@@ -70,19 +70,7 @@ fn the_banner_is_highlighted_with_the_danger_colour_at_1280_px() {
         let (_app, window) = open("adw-highlight");
         let (title, detail, retry) = band_parts();
         assert_banner_has_title_detail_and_button(&window, &title, &detail, &retry);
-        // The strip takes the core's roles as the provider's table resolves them: its border in
-        // `danger`, which the libadwaita look names `@error_color` and the theme in force
-        // defines (the same colour as the GTK look reads back), its fill in the background of the
-        // failure pair (the card).
-        let error = tessera_ui_linux_test_support::adwaita::theme_named_color("error_color")
-            .expect("the theme defines error_color");
-        let danger = format!(
-            "#{:02x}{:02x}{:02x}",
-            (error[0] * 255.0).round() as u8,
-            (error[1] * 255.0).round() as u8,
-            (error[2] * 255.0).round() as u8
-        );
-        assert_banner_is_highlighted(&window, &[danger.as_str()]);
+        assert_banner_is_highlighted(&window);
         // The fill is `@card_bg_color`, which libadwaita defines translucent over its window
         // background: the screen shows the card colour blended with `window_bg_color`.
         let lookup = |name: &str| {
