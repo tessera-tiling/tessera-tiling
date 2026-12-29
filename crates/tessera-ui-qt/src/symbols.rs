@@ -17,7 +17,7 @@ use tessera_ui::toolkit::names::{Color, ColorScheme, ColorSpec, ThemePalette};
 use tessera_ui_tables::qt::QtTable;
 
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(0);
-static SOURCES: Mutex<BTreeMap<usize, Weak<Registered>>> = Mutex::new(BTreeMap::new());
+static SOURCES: Mutex<BTreeMap<usize, (String, Weak<Registered>)>> = Mutex::new(BTreeMap::new());
 
 #[derive(Debug)]
 struct Registered {
@@ -69,6 +69,19 @@ pub fn publish(node: &ResolvedNode) -> Option<SymbolArt> {
     node.symbol_picture(context)?;
     let source = SymbolPictureSource::of(node);
     let identity = format!("{source:?}");
+    // A live picture keeps its key: a page that did not change must serialize unchanged, or
+    // QML rebuilds its delegates and drops the focus and the drag.
+    let mut sources = SOURCES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(lease) = sources
+        .values()
+        .find(|(known, _)| *known == identity)
+        .and_then(|(_, lease)| lease.upgrade())
+    {
+        return Some(SymbolArt {
+            key: lease.key,
+            lease,
+        });
+    }
     #[allow(deprecated)]
     let key = NEXT_KEY
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |key| {
@@ -77,13 +90,10 @@ pub fn publish(node: &ResolvedNode) -> Option<SymbolArt> {
         .expect("symbol identifiers exhausted");
     let lease = Arc::new(Registered {
         key,
-        identity,
+        identity: identity.clone(),
         source,
     });
-    SOURCES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(key, Arc::downgrade(&lease));
+    sources.insert(key, (identity, Arc::downgrade(&lease)));
     Some(SymbolArt { key, lease })
 }
 
@@ -162,6 +172,7 @@ pub fn raster(id: &str) -> Option<Thumbnail> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&key)?
+        .1
         .upgrade()?;
     let scheme = if dark {
         ColorScheme::Dark
@@ -202,6 +213,11 @@ mod tests {
             Rc::new(DrawnValues::DEFAULT),
         );
         let art = publish(&node).expect("symbol is published");
+        assert_eq!(
+            publish(&node).map(|again| again.key),
+            Some(art.key),
+            "an unchanged symbol keeps its key"
+        );
         let url = format!("{}/0/0/0/1//18,4,8,16,19,15,18", art.key);
         let larger = format!("{}/0/0/0/1//18,4,8,24,19,15,18", art.key);
         assert_eq!(raster(&url).unwrap().width, 16);
