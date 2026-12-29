@@ -163,10 +163,10 @@ impl ComparisonWorker {
 }
 
 pub(super) fn cancel(worker: &std::rc::Weak<RefCell<Option<Worker>>>) {
-    if let Some(worker) = worker.upgrade() {
-        if let Some(worker) = worker.borrow().as_ref() {
-            worker.cancel();
-        }
+    if let Some(worker) = worker.upgrade()
+        && let Some(worker) = worker.borrow().as_ref()
+    {
+        worker.cancel();
     }
 }
 
