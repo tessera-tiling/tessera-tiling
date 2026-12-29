@@ -93,6 +93,7 @@ impl Selection {
 
 /// The names of the cases of the running binary, set by [`run_cases`].
 static CASES: OnceLock<Vec<&'static str>> = OnceLock::new();
+static SINGLE_CASE: OnceLock<&'static str> = OnceLock::new();
 
 /// The command-line filters of the sub-cases of the running case: those that select no case
 /// of the binary (see [`Selection::sub_filters`]). Empty when the run names no sub-case, so a
@@ -134,9 +135,21 @@ pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
     }
     // A single selected case needs no isolation: it runs in this process, which is what a host
     // started through LaunchServices (`open --args <case> --exact`) must do to stay the one it started.
-    if std::env::var_os(CHILD).is_some() || selected.len() == 1 {
-        return run_in_child(&selected);
-    }
+    if std::env::var_os(CHILD).is_some() {
+            return run_in_child(&selected);
+        }
+        if selected.len() == 1 {
+            let _ = SINGLE_CASE.set(selected[0].0);
+            let result = run_in_child(&selected);
+            if result == ExitCode::SUCCESS {
+                println!("case {} ... ok", selected[0].0);
+                print_summary(1, 0, 0);
+            } else {
+                println!("case {} ... FAILED", selected[0].0);
+                print_summary(0, 1, 0);
+            }
+            return result;
+        }
     let forwarded: Vec<String> = std::env::args()
         .skip(1)
         .filter(|arg| arg == "--ignored" || arg == "--nocapture")
@@ -160,13 +173,7 @@ pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
             }
         }
     }
-    println!(
-        "case result: {}. {} passed; {} failed; {} unrun",
-        if failed.is_empty() { "ok" } else { "FAILED" },
-        selected.len() - failed.len() - unrun.len(),
-        failed.len(),
-        unrun.len()
-    );
+    print_summary(selected.len() - failed.len() - unrun.len(), failed.len(), unrun.len());
     if !failed.is_empty() {
         println!("failures:\n    {}", failed.join("\n    "));
         ExitCode::FAILURE
@@ -177,11 +184,21 @@ pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
     }
 }
 
-enum Outcome {
-    Passed,
-    Unrun,
-    Failed(String),
+fn print_summary(passed: usize, failed: usize, unrun: usize) {
+    println!("case result: {}. {passed} passed; {failed} failed; {unrun} unrun", if failed == 0 { "ok" } else { "FAILED" });
 }
+
+pub(crate) fn report_single_unrun() {
+    if let Some(name) = SINGLE_CASE.get() {
+        println!("case {name} ... UNRUN");
+        print_summary(0, 0, 1);
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+    }
+}
+
+enum Outcome { Passed,
+Unrun,
+Failed(String), }
 
 fn run_in_child(selected: &[&Case]) -> ExitCode {
     for (_, case) in selected {
