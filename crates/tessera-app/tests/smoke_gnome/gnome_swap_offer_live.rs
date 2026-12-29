@@ -83,6 +83,12 @@ fn ensure_clean_shell() {
     );
 }
 
+fn clear_previous_swap_notices() {
+    shell(
+        "(() => { for(const s of Main.messageTray.getSources()) for(const n of [...s.notifications]) { const body=n.body || ''; if((n.title==='Tessera' && (body.includes('This swap does not fit here') || body.includes('swapped places'))) || (n.title==='Tessera swap evidence' && body.includes('do not fit'))) n.destroy(); } return true; })()",
+    );
+}
+
 fn numbers(code: &str) -> Vec<i32> {
     let raw = shell(code);
     let decoded = decode_shell_value(&raw);
@@ -154,6 +160,7 @@ impl GnomeDesktop {
 
 impl scenario::Desktop for GnomeDesktop {
     fn start(&mut self, config: &str) {
+        clear_previous_swap_notices();
         std::fs::write(self.config.join("tessera/tessera.yml"), config).unwrap();
         let log = std::fs::File::create(self.dir.join("tessera.log")).unwrap();
         let binary = tessera_app_test_support::harness::cli::cli_test_binary();
@@ -212,7 +219,7 @@ impl scenario::Desktop for GnomeDesktop {
     fn press_button(&mut self, label: &str) {
         shell("Main.panel.statusArea.dateMenu.menu.open(); true");
         let code = format!(
-            "(() => {{ let found=''; function walk(o) {{ if(o.constructor?.name==='NotificationMessage') {{ let b=o._buttonBox.get_children().find(b=>b.label==={label:?}); if(b && b.mapped) {{ let [x,y]=b.get_transformed_position(); let [w,h]=b.get_transformed_size(); found=[Math.round(x+w/2),Math.round(y+h/2)].join(','); }} }} for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+            "(() => {{ let found=''; function walk(o) {{ const n=o.notification; if(o.constructor?.name==='NotificationMessage' && n?.title==='Tessera' && (n.body?.includes('This swap does not fit here') || n.body?.includes('swapped places'))) {{ if(!o.expanded) o.expand(); let b=o._buttonBox.get_children().find(b=>b.label==={label:?}); if(b && b.mapped) {{ let [x,y]=b.get_transformed_position(); let [w,h]=b.get_transformed_size(); found=[Math.round(x+w/2),Math.round(y+h/2)].join(','); }} }} for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
         );
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         let coords = loop {
@@ -236,11 +243,19 @@ impl scenario::Desktop for GnomeDesktop {
 
     fn capture(&mut self, case: &str) {
         let opened = shell(
-            "(() => { Main.panel.statusArea.dateMenu.menu.open(); let hit=false; function walk(o) { if(o.constructor?.name === 'NotificationMessageGroup' && o.source.notifications.some(n => n.body?.includes('do not fit') || n.body?.includes('does not fit') || n.body?.includes('No other layout has room'))) { o.expand(); hit=true; } for(const c of o.get_children?.() || []) walk(c); } walk(Main.panel.statusArea.dateMenu.menu.actor); return hit; })()",
+            "(() => { Main.panel.statusArea.dateMenu.menu.open(); let hit=false; function walk(o) { if(o.constructor?.name === 'NotificationMessageGroup' && o.source.notifications.some(n => n.title==='Tessera' && n.body?.includes('This swap does not fit here'))) { o.expand(); hit=true; } for(const c of o.get_children?.() || []) walk(c); } walk(Main.panel.statusArea.dateMenu.menu.actor); return hit; })()",
         );
         assert!(
             opened.contains("'true'"),
             "the offer is not visible in the GNOME tray"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        let expanded = shell(
+            "(() => { let hit=false; function walk(o) { if(o.constructor?.name==='NotificationMessage' && o.notification?.title==='Tessera' && o.notification.body?.includes('This swap does not fit here')) { o.expand(); hit=true; } for(const c of o.get_children?.() || []) walk(c); } walk(Main.panel.statusArea.dateMenu.menu.actor); return hit; })()",
+        );
+        assert!(
+            expanded.contains("'true'"),
+            "the current Tessera notice could not be expanded"
         );
         std::thread::sleep(Duration::from_millis(500));
         let path = format!("/tmp/tessera-swap-gnome-{case}.png");
@@ -270,13 +285,13 @@ impl scenario::Desktop for GnomeDesktop {
 
     fn notice_text(&mut self) -> String {
         shell_value(
-            "(() => { let n=Main.messageTray.getSources().flatMap(s=>s.notifications).findLast(n=>n.body?.includes('do not fit') || n.body?.includes('does not fit') || n.body?.includes('No other layout has room')); return n ? n.body.replaceAll(\"'\",'') : ''; })()",
+            "(() => { let n=Main.messageTray.getSources().flatMap(s=>s.notifications).findLast(n=>n.title==='Tessera' && n.body?.includes('This swap does not fit here')); return n ? n.body.replaceAll(\"'\",'') : ''; })()",
         )
     }
 
     fn button_visible(&mut self, label: &str) -> bool {
         let code = format!(
-            "(() => {{ let found=false; function walk(o) {{ if(o.constructor?.name==='NotificationMessage') found ||= o._buttonBox.get_children().some(b=>b.label==={label:?} && b.mapped); for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+            "(() => {{ let found=false; function walk(o) {{ if(o.constructor?.name==='NotificationMessage' && o.notification?.title==='Tessera' && o.notification.body?.includes('This swap does not fit here')) found ||= o._buttonBox.get_children().some(b=>b.label==={label:?} && b.mapped); for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
         );
         shell(&code).contains("'true'")
     }
@@ -375,6 +390,10 @@ fn real_swap_offer_expiry_keeps_frames() {
     let localizer = tessera_i18n::Localizer::with_locale("en");
     let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
     scenario::theme(&mut desktop, "expiry", CONFIG, &minima, work, &name);
+    assert!(
+        scenario::Desktop::button_visible(&mut desktop, "Use this layout and swap"),
+        "expiry check requires an initially visible action"
+    );
     let lifetime = Duration::from_millis(
         u64::from(
             tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
@@ -382,9 +401,11 @@ fn real_swap_offer_expiry_keeps_frames() {
                 .action_timeout_ms,
         ) + 1000,
     );
-    eprintln!(
-        "expiry observation: {:?}",
-        scenario::expiry(&mut desktop, lifetime)
+    let observed = scenario::expiry(&mut desktop, lifetime);
+    assert_eq!(
+        observed,
+        scenario::ExpiryObservation::NoVisibleButton,
+        "the initially visible action did not disappear after expiry"
     );
 }
 
