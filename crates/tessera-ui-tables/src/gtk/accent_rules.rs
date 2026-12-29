@@ -51,10 +51,10 @@ pub fn preference_rules(
 }
 
 /// Rules for accent-colored controls and selection.
-pub fn control_rules(w: &str, system: &str, paint: AccentPaint, user: bool, _dark: bool) -> String {
+pub fn control_rules(w: &str, system: &str, paint: AccentPaint, user: bool, dark: bool) -> String {
     let accent = to_hex(paint.control_mark());
     if user {
-        let focus = to_hex(paint.text());
+        let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
         let offset = Ringed::ListRow.outset() - WIDTH;
         format!(
             "{w}:not(.{system}) row.tessera-cycle-row:focus-visible, {w}:not(.{system}) button.tessera-add-row:focus-visible {{ outline: {WIDTH}px solid {focus}; outline-offset: {offset}px; }}\n"

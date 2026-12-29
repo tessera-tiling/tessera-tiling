@@ -498,25 +498,7 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                     tessera_ui::accent::report_system_accent(accent);
                     tessera_ui::plugin::notify_accent(user.then_some(accent));
                     settle();
-                    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
-                    let scheme = if dark {
-                        ColorScheme::Dark
-                    } else {
-                        ColorScheme::Light
-                    };
-                    let theme = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
-                    let ground = |role| {
-                        let c = theme.color(role, scheme);
-                        [c.red, c.green, c.blue]
-                    };
-                    let expected = tessera_ui::accent::AccentPaint::in_preferences(
-                        accent,
-                        dark,
-                        ground(Color::WindowBackground),
-                        ground(Color::Card),
-                        ground(Color::Sidebar),
-                    )
-                    .text();
+                    let expected = tessera_ui::toolkit::focus_ring::color(dark);
                     other.grab_focus();
                     crate::support::test_helpers::settle_frames();
                     let (before, width, height) = paint_widget(&win.window, &win.window);
