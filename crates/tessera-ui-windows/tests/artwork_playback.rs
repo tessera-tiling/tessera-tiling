@@ -22,6 +22,7 @@ struct PictureCase {
     layout: LayoutId,
     dark: bool,
     size: (f64, f64),
+    switch_before_mount: bool,
 }
 
 #[derive(Clone)]
@@ -36,7 +37,7 @@ impl PartialEq for Input {
     }
 }
 
-struct PlaybackProbe(PictureCase);
+struct PlaybackProbe(PictureCase, std::cell::Cell<bool>);
 
 impl Component for PlaybackProbe {
     type Input = Input;
@@ -47,7 +48,10 @@ impl Component for PlaybackProbe {
             .sender
             .send(context.completion())
             .expect("picture control sender");
-        Self(input.picture)
+        Self(
+            input.picture,
+            std::cell::Cell::new(input.picture.switch_before_mount),
+        )
     }
 
     fn update(&mut self, picture: PictureCase, _: &ComponentContext<Self>) {
@@ -65,6 +69,18 @@ impl Component for PlaybackProbe {
             5,
             Some(LayoutOptions::default()),
         );
+        let reduced = !windows::UI::ViewManagement::UISettings::new()
+            .and_then(|settings| settings.AnimationsEnabled())
+            .expect("animation setting");
+        if self.1.replace(false) {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE, SystemParametersInfoW,
+            };
+            tracing::info!(target: "tessera_ui::winui_picture", "switch before picture mount");
+            // SAFETY: this flag passes the BOOL false as a null pointer value.
+            unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, None, SPIF_SENDCHANGE) }
+                .expect("switch animation before picture mount");
+        }
         context.window_title("Tessera playback test");
         context.window_visuals(
             WindowVisuals::new()
@@ -81,9 +97,7 @@ impl Component for PlaybackProbe {
                 drawn,
                 self.0.dark,
                 self.0.size,
-                !windows::UI::ViewManagement::UISettings::new()
-                    .and_then(|settings| settings.AnimationsEnabled())
-                    .expect("animation setting"),
+                reduced,
             ))
             .into()
     }
@@ -184,9 +198,11 @@ impl LivePicture {
     fn painted(&self) -> Vec<u8> {
         common::uia::wait_until(Duration::from_secs(30), || {
             let image = self.capture();
-            image
+            (image
                 .chunks_exact(4)
-                .any(|pixel| pixel[..3] != [0, 0, 0])
+                .filter(|pixel| pixel[..3].iter().any(|value| *value > 32))
+                .count()
+                > 50)
                 .then_some(image)
         })
         .expect("picture did not paint")
@@ -213,6 +229,7 @@ fn normal() -> PictureCase {
         layout: LayoutId::Tall,
         dark: false,
         size: (160.0, 100.0),
+        switch_before_mount: false,
     }
 }
 
@@ -320,7 +337,13 @@ fn switching_reduced_motion_stops_the_live_picture() {
         (picture.capture() != first).then_some(())
     })
     .expect("picture never started moving");
+    tracing::info!(target: "tessera_ui::winui_picture", "switch after picture started");
     let _reduced = MotionSetting::set(false);
+    let enabled = windows::UI::ViewManagement::UISettings::new()
+        .and_then(|settings| settings.AnimationsEnabled())
+        .expect("read animation setting after switch");
+    tracing::info!(target: "tessera_ui::winui_picture", enabled, "motion setting after switch");
+    assert!(!enabled, "the VM did not apply reduced motion");
     common::uia::pump_for(Duration::from_secs(2));
     let settled = picture.capture();
     common::uia::pump_for(Duration::from_secs(1));
@@ -328,6 +351,30 @@ fn switching_reduced_motion_stops_the_live_picture() {
         picture.capture(),
         settled,
         "picture moved after reduced motion was enabled"
+    );
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn motion_changed_between_read_and_registration_is_respected() {
+    use tracing_subscriber::prelude::*;
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_test_writer()),
+    )
+    .expect("install logging");
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(true);
+    let picture = LivePicture::open(PictureCase {
+        switch_before_mount: true,
+        ..normal()
+    });
+    common::uia::pump_for(Duration::from_millis(500));
+    let settled = picture.painted();
+    common::uia::pump_for(Duration::from_secs(1));
+    assert_eq!(
+        picture.capture(),
+        settled,
+        "a motion change before registration was lost"
     );
 }
 
