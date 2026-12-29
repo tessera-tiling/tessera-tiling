@@ -12,6 +12,11 @@ use tessera_ui::preview::artwork::{
     PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSpec,
 };
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_GATE: RefCell<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>> = const { RefCell::new(None) };
+}
+
 struct Pixels {
     bytes: Vec<u8>,
     size: (u32, u32),
@@ -168,6 +173,8 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
         let (send, receive) = mpsc::channel();
         driver.borrow_mut().receiver = Some((ticket, receive));
         let worker_cancel = cancellation.clone();
+        #[cfg(test)]
+        let gate = TEST_GATE.with_borrow_mut(Option::take);
         let submitted = PictureQueue::shared()
             .submit(
                 cancellation,
@@ -192,6 +199,11 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
                             frame.frame_ms,
                         ))
                     })();
+                    #[cfg(test)]
+                    if let Some((started, release)) = gate {
+                        let _ = started.send(());
+                        let _ = release.recv();
+                    }
                     Prepared { ticket, frame }
                 },
                 move |result| {
