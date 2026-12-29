@@ -532,6 +532,8 @@ fn gtk_artwork_does_not_publish_a_preparation_after_close() {
         while gtk4::glib::MainContext::default().iteration(false) {}
         surface.close();
         release_tx.send(()).unwrap();
+        surface.window = gtk4::Window::builder().decorated(false).build();
+        surface.window.set_child(surface.area.as_ref());
         surface.window.present();
         surface.show(&first);
         let expected = PictureSource::of(&first.node)
