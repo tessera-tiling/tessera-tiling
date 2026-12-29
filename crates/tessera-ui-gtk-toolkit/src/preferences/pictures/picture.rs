@@ -156,7 +156,7 @@ pub fn paint(
 ) {
     refresh(held, area, width, height);
     if let Some(surface) = held.cache.borrow().surface() {
-        super::layout_preview::draw_artwork_surface(cr, surface, width, height);
+        super::draw_artwork_surface(cr, surface, width, height);
     }
 }
 

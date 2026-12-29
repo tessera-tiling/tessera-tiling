@@ -2,13 +2,14 @@
 //! Cairo presentation of neutral picture pixels.
 
 #[cfg(test)]
+use super::draw_artwork;
+#[cfg(test)]
 use crate::hud::CairoVectorPainter;
 use gtk4::cairo;
 #[cfg(test)]
 use tessera_ui::EnvironmentAppearance;
 #[cfg(test)]
 use tessera_ui::preferences::pages::previews::picture_plan;
-use tessera_ui::preview::artwork::PaintedFrame;
 #[cfg(test)]
 use tessera_ui::preview::artwork::Playback;
 #[cfg(test)]
@@ -94,54 +95,6 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
             draw_artwork(cr, &image, paint.width, paint.height);
         }
     }
-}
-
-pub(crate) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64, height: f64) {
-    if let Some(surface) = artwork_surface(
-        frame.pixels.width,
-        frame.pixels.height,
-        frame.pixels.rgba.clone(),
-    ) {
-        draw_artwork_surface(cr, &surface, width, height);
-    }
-}
-
-pub(crate) fn artwork_surface(
-    w: usize,
-    h: usize,
-    mut bytes: Vec<u8>,
-) -> Option<cairo::ImageSurface> {
-    for pixel in bytes.as_chunks_mut::<4>().0 {
-        let [r, g, b, a] = [pixel[0], pixel[1], pixel[2], pixel[3]];
-        let component = |v: u8| (u32::from(v) * u32::from(a) + 127) / 255;
-        let argb = (u32::from(a) << 24) | (component(r) << 16) | (component(g) << 8) | component(b);
-        pixel.copy_from_slice(&argb.to_ne_bytes());
-    }
-    cairo::ImageSurface::create_for_data(
-        bytes,
-        cairo::Format::ARgb32,
-        i32::try_from(w).ok()?,
-        i32::try_from(h).ok()?,
-        i32::try_from(w.checked_mul(4)?).ok()?,
-    )
-    .ok()
-}
-
-pub(crate) fn draw_artwork_surface(
-    cr: &cairo::Context,
-    surface: &cairo::ImageSurface,
-    width: f64,
-    height: f64,
-) {
-    let _ = cr.save();
-    cr.scale(
-        width / f64::from(surface.width()),
-        height / f64::from(surface.height()),
-    );
-    if cr.set_source_surface(surface, 0., 0.).is_ok() {
-        let _ = cr.paint();
-    }
-    let _ = cr.restore();
 }
 
 /// Paints a declared preview through the neutral renderer.
