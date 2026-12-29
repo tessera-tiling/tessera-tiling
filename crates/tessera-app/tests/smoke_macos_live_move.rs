@@ -8,6 +8,9 @@
 
 use tessera_app::{StartupMode, platform};
 
+#[cfg(target_os = "macos")]
+#[path = "smoke_macos/macos_restore_live.rs"]
+mod macos_restore_live;
 #[path = "smoke_shared/notice.rs"]
 mod notice_live;
 
@@ -15,6 +18,8 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("notice_card_focus_live") => notice_live::run(true),
         Some("notice_buttons_live") => notice_live::run(false),
+        #[cfg(target_os = "macos")]
+        Some("put_windows_back_live") => macos_restore_live::run(),
         _ => original_scenario(),
     }
 }
