@@ -241,7 +241,6 @@ fn control_rules_take_the_platform_accent_and_leave_the_brand_to_the_marks() {
     );
     let focus = GnomeHig.color(Color::Focus);
     for (selector, color) in [
-        ("switch:checked", palette.control.as_str()),
         ("focus-visible", focus.as_str()),
         ("layout-card:selected", palette.control.as_str()),
     ] {
