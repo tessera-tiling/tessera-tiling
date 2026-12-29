@@ -315,6 +315,11 @@ impl Picture {
         Self { area, held }
     }
 
+    #[cfg(feature = "test-support")]
+    pub(crate) fn set_test_time(&self, now: u64) {
+        super::cache::set_test_time(&self.held.borrow().cache, &self.area, now);
+    }
+
     /// Moves the picture to the compact form of its window, or back to the wide one.
     pub fn set_compact(&self, compact: bool) {
         let changed = self.held.borrow().compact != compact;

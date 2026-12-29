@@ -518,6 +518,11 @@ fn main() -> std::process::ExitCode {
             ),
             ("accent_well_click", accent_well_click::run),
             ("artwork_pixels", artwork_pixels::run),
+            #[cfg(debug_assertions)]
+            (
+                "appkit_artwork_full_conformance",
+                artwork_pixels::appkit_artwork_full_conformance,
+            ),
             (
                 "artwork_appearance_changes_offscreen",
                 artwork_pixels::artwork_appearance_changes_offscreen,

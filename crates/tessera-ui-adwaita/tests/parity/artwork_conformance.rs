@@ -77,12 +77,38 @@ impl RealizedStillArtwork for AdwPicture {
     fn show(&mut self, case: &ArtworkCase) {
         use tessera_ui::preview::artwork::{PictureContext, PictureSource, Playback};
         tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(&self.window, case.dark);
+        if self
+            .case
+            .as_ref()
+            .is_some_and(|old| old.node.id != case.node.id)
+        {
+            self.window.set_child(None::<&gtk4::Widget>);
+            if let Some(mut peer) = self.peer.take() {
+                peer.remove();
+            }
+            self.area = None;
+        }
         if self.peer.is_none() {
-            self.peer = Some(self.factory.diagram(&case.node));
+            self.peer = Some(
+                if case.node.kind == tessera_ui::toolkit::component::NodeKind::Preview {
+                    self.factory.preview(&case.node)
+                } else {
+                    self.factory.diagram(&case.node)
+                },
+            );
             self.area = self.factory.native(&case.node.id);
             self.window
                 .set_child(Some(self.area.as_ref().expect("diagram widget")));
             self.window.present();
+        }
+        #[cfg(feature = "test-support")]
+        {
+            self.peer.as_ref().unwrap().set_picture_time_for_test(0);
+            gtk4::Settings::default()
+                .unwrap()
+                .set_gtk_enable_animations(
+                    case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+                );
         }
         self.peer.as_mut().unwrap().update(&case.node);
         self.case = Some(case.clone());
@@ -93,18 +119,21 @@ impl RealizedStillArtwork for AdwPicture {
                 dark: case.dark,
                 high_contrast: false,
                 size: (f64::from(case.size.0), f64::from(case.size.1)),
-                playback: Playback::Still,
+                playback: if case.motion
+                    == tessera_ui_test_support::conformance::ArtworkMotion::Normal
+                {
+                    Playback::At(0)
+                } else {
+                    Playback::Still
+                },
             })
             .unwrap()
             .raster(case.size.0 * case.scale, case.size.1 * case.scale)
             .unwrap();
-        let offset = ((10 * case.scale * case.size.0 * case.scale + 50 * case.scale) * 4) as usize;
         crate::support::settle_until("Adwaita artwork is painted", || {
             self.pixels(case.scale).is_some_and(|actual| {
-                actual.rgba[offset..offset + 4]
-                    .iter()
-                    .zip(&expected.rgba[offset..offset + 4])
-                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+                tessera_ui_test_support::conformance::compare_artwork_pixels(&actual, &expected)
+                    .is_ok()
             })
         });
         assert_eq!(
@@ -126,6 +155,111 @@ impl RealizedStillArtwork for AdwPicture {
     fn close(&mut self) {
         self.window.close();
     }
+}
+
+#[cfg(feature = "test-support")]
+impl tessera_ui_test_support::conformance::RealizedArtwork for AdwPicture {
+    fn show(&mut self, case: &ArtworkCase) {
+        RealizedStillArtwork::show(self, case);
+    }
+    fn advance(&mut self, elapsed_ms: u32) {
+        use tessera_ui::preview::artwork::{PictureContext, PictureSource, Playback};
+        let case = self.case.as_ref().unwrap();
+        let source = PictureSource::of(&case.node);
+        let context = PictureContext {
+            dark: case.dark,
+            high_contrast: false,
+            size: (f64::from(case.size.0), f64::from(case.size.1)),
+            playback: Playback::At(0),
+        };
+        let duration = source.artwork(context).unwrap().duration_ms;
+        let playback = if case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal
+            || elapsed_ms >= duration
+        {
+            Playback::Still
+        } else {
+            Playback::At(elapsed_ms)
+        };
+        let expected = source
+            .artwork(PictureContext {
+                playback,
+                ..context
+            })
+            .unwrap()
+            .raster(case.size.0 * case.scale, case.size.1 * case.scale)
+            .unwrap();
+        self.peer
+            .as_ref()
+            .unwrap()
+            .set_picture_time_for_test(u64::from(elapsed_ms));
+        crate::support::settle_until("Adwaita animation frame", || {
+            self.pixels(case.scale).is_some_and(|actual| {
+                tessera_ui_test_support::conformance::compare_artwork_pixels(&actual, &expected)
+                    .is_ok()
+            })
+        });
+    }
+    fn capture(&mut self) -> Thumbnail {
+        RealizedStillArtwork::capture(self)
+    }
+    fn decoration_exposed(&self) -> bool {
+        RealizedStillArtwork::decoration_exposed(self)
+    }
+    fn close(&mut self) {
+        RealizedStillArtwork::close(self);
+    }
+}
+
+#[cfg(feature = "test-support")]
+fn adwaita_full_artwork_matrix(scale: u32) {
+    crate::support::synced(move || {
+        gtk4::init().expect("GTK display");
+        let look =
+            tessera_ui_linux_test_support::adwaita::widget_suite_look().expect("libadwaita look");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.Tessera.AdwArtworkConformance")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        let factory = AdwFactory::new(
+            look.adw(),
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("libadwaita factory");
+        let mut surface = AdwPicture {
+            factory,
+            peer: None,
+            area: None,
+            window: gtk4::Window::builder().decorated(false).build(),
+            case: None,
+        };
+        if surface.window.scale_factor() as u32 != scale {
+            tessera_ui_test_support::test_support::test_env::unrun(
+                "adwaita_full_artwork_matrix",
+                "GDK_SCALE",
+                "display scale differs from the requested matrix scale",
+            );
+        }
+        tessera_ui_test_support::conformance::assert_artwork_conforms_at_scale(&mut surface, scale);
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn adwaita_artwork_full_conformance_1x() {
+    adwaita_full_artwork_matrix(1);
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn adwaita_artwork_full_conformance_2x() {
+    adwaita_full_artwork_matrix(2);
 }
 
 #[test]

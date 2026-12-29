@@ -8,7 +8,7 @@ use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
     NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep,
-    NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSView,
+    NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSStackView, NSView,
 };
 use objc2_foundation::{NSData, NSPoint, NSRect, NSSize};
 use tessera_i18n::Localizer;
@@ -83,11 +83,32 @@ struct MacPicture {
     factory: AppKitFactory,
     peer: Option<AppKitPeer>,
     view: Option<objc2::rc::Retained<NSView>>,
+    case: Option<ArtworkCase>,
     scale: u32,
 }
 
 impl RealizedStillArtwork for MacPicture {
     fn show(&mut self, case: &ArtworkCase) {
+        let unchanged = self.case.as_ref().is_some_and(|old| {
+            tessera_ui::preview::artwork::PictureSource::of(&old.node)
+                == tessera_ui::preview::artwork::PictureSource::of(&case.node)
+                && old.dark == case.dark
+                && old.size == case.size
+                && old.scale == case.scale
+                && (old.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal)
+                    == (case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal)
+        });
+        tessera_ui_macos::set_reduce_motion_for_test(Some(
+            case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+        ));
+        if self
+            .case
+            .as_ref()
+            .is_some_and(|old| old.node.id != case.node.id)
+        {
+            self.peer.take();
+            self.view.take();
+        }
         // SAFETY: AppKit appearance name constants are valid on macOS.
         let name = unsafe {
             if case.dark {
@@ -97,10 +118,28 @@ impl RealizedStillArtwork for MacPicture {
             }
         };
         if self.peer.is_none() {
-            self.peer = Some(self.factory.diagram(&case.node));
-            self.view = self.factory.view_of(&case.node.id);
+            self.peer = Some(if case.node.kind == NodeKind::Preview {
+                self.factory.preview(&case.node)
+            } else {
+                self.factory.diagram(&case.node)
+            });
+            let root = self.factory.view_of(&case.node.id).expect("picture peer");
+            self.view = Some(if let Some(stack) = root.downcast_ref::<NSStackView>() {
+                stack
+                    .arrangedSubviews()
+                    .iter()
+                    .find(|child| child.downcast_ref::<NSImageView>().is_some())
+                    .expect("preview image")
+            } else {
+                root
+            });
         }
         let view = self.view.as_ref().expect("native diagram view");
+        #[cfg(debug_assertions)]
+        tessera_ui_macos::preferences::pictures::set_picture_time_for_native_test(
+            view.downcast_ref::<NSImageView>().unwrap(),
+            0,
+        );
         #[cfg(debug_assertions)]
         tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
             view.downcast_ref::<NSImageView>().unwrap(),
@@ -118,9 +157,12 @@ impl RealizedStillArtwork for MacPicture {
         );
         let previous = view.downcast_ref::<NSImageView>().unwrap().image();
         self.peer.as_mut().unwrap().update(&case.node);
-        wait_image(view, previous);
+        if !unchanged || previous.is_none() {
+            wait_image(view, previous);
+        }
         view.layoutSubtreeIfNeeded();
         self.scale = case.scale;
+        self.case = Some(case.clone());
     }
 
     fn capture(&mut self) -> Thumbnail {
@@ -153,7 +195,89 @@ impl RealizedStillArtwork for MacPicture {
     fn close(&mut self) {
         self.peer.take();
         self.view.take();
+        self.case = None;
     }
+}
+
+#[cfg(debug_assertions)]
+impl tessera_ui_test_support::conformance::RealizedArtwork for MacPicture {
+    fn show(&mut self, case: &ArtworkCase) {
+        RealizedStillArtwork::show(self, case);
+    }
+    fn advance(&mut self, elapsed_ms: u32) {
+        use tessera_ui::preview::artwork::PictureSource;
+        let case = self.case.as_ref().unwrap().clone();
+        let source = PictureSource::of(&case.node);
+        let context = PictureContext {
+            dark: case.dark,
+            high_contrast: false,
+            size: (f64::from(case.size.0), f64::from(case.size.1)),
+            playback: Playback::At(0),
+        };
+        let duration = source.artwork(context).unwrap().duration_ms;
+        let playback = if case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal
+            || elapsed_ms >= duration
+        {
+            Playback::Still
+        } else {
+            Playback::At(elapsed_ms)
+        };
+        let expected = source
+            .artwork(PictureContext {
+                playback,
+                ..context
+            })
+            .unwrap()
+            .raster(case.size.0 * case.scale, case.size.1 * case.scale)
+            .unwrap();
+        let view = self
+            .view
+            .as_ref()
+            .unwrap()
+            .downcast_ref::<NSImageView>()
+            .unwrap();
+        tessera_ui_macos::preferences::pictures::set_picture_time_for_native_test(
+            view,
+            u64::from(elapsed_ms),
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let actual = RealizedStillArtwork::capture(self);
+            if compare_artwork_pixels(&actual, &expected).is_ok() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "AppKit frame {elapsed_ms} did not arrive"
+            );
+            crate::common::spin_for(0.01);
+        }
+    }
+    fn capture(&mut self) -> Thumbnail {
+        RealizedStillArtwork::capture(self)
+    }
+    fn decoration_exposed(&self) -> bool {
+        RealizedStillArtwork::decoration_exposed(self)
+    }
+    fn close(&mut self) {
+        RealizedStillArtwork::close(self);
+    }
+}
+
+#[cfg(debug_assertions)]
+pub fn appkit_artwork_full_conformance() {
+    let mtm = MainThreadMarker::new().expect("AppKit main thread");
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let mut surface = MacPicture {
+        factory: AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {})),
+        peer: None,
+        view: None,
+        case: None,
+        scale: 1,
+    };
+    tessera_ui_test_support::conformance::assert_artwork_conforms(&mut surface);
+    tessera_ui_macos::set_reduce_motion_for_test(None);
 }
 
 pub fn open_window_repaints_artwork_on_appearance_change() {
@@ -294,6 +418,7 @@ pub fn artwork_appearance_changes_offscreen() {
         factory: AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {})),
         peer: None,
         view: None,
+        case: None,
         scale: 2,
     };
     let case = ArtworkCase {
@@ -446,6 +571,7 @@ pub fn run() {
         factory: AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {})),
         peer: None,
         view: None,
+        case: None,
         scale: 1,
     });
     tessera_ui_macos::set_reduce_motion_for_test(None);
