@@ -381,7 +381,7 @@ fn each_look_takes_the_accent_it_declares() {
             switch.set_active(true);
             sidebar_box.append(&switch);
             settle_frames(&win.window);
-            let (toggle, _, _) = paint("the switch", &win.window, &switch);
+            let (toggle, toggle_width, toggle_height) = paint("the switch", &win.window, &switch);
             let brand_switch = any_pixel_near(&toggle, accent, 6);
 
             let frame = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -408,7 +408,15 @@ fn each_look_takes_the_accent_it_declares() {
                     );
                     assert!(
                         brand_switch,
-                        "the plain look tints the switch with its brand"
+                        "the plain look tints the switch with its brand {accent:?}; system {:?}, raw {:?}, in force {:?}, scale {}, bounds {:?}, size {toggle_width}x{toggle_height}, pixels {:?}",
+                        system_accent(),
+                        tessera_ui::accent::raw_accent_in_force(false),
+                        tessera_ui::accent::accent_in_force(false),
+                        switch.scale_factor(),
+                        switch.compute_bounds(&win.window),
+                        (0..toggle_width)
+                            .map(|x| pixel_rgb(&toggle, toggle_width, x, toggle_height / 2))
+                            .collect::<Vec<_>>()
                     );
                     assert!(
                         brand_card,
