@@ -52,7 +52,7 @@ pub fn raster_artwork_url(source: &str, width: u32, height: u32) -> Option<Strin
     }
     Some(format!(
         "data:image/png,{}",
-        percent_encoding::percent_encode(&png, &NON_ALPHANUMERIC)
+        percent_encoding::percent_encode(&png, NON_ALPHANUMERIC)
     ))
 }
 
