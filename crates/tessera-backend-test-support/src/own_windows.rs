@@ -26,6 +26,40 @@ const SCRIPT: &str = "function run(argv) {
     app.run;
 }";
 
+/// Turns the main run loop until AppKit lists the test-owned process or the deadline expires.
+#[cfg(target_os = "macos")]
+pub fn wait_for_mac_app(pid: u32, deadline: std::time::Instant) -> bool {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSDate, NSRunLoop};
+
+    assert!(MainThreadMarker::new().is_some(), "the AppKit run loop must run on the main thread");
+    let workspace = NSWorkspace::sharedWorkspace();
+    while std::time::Instant::now() < deadline {
+        NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.05));
+        if workspace.runningApplications().iter().any(|app| app.processIdentifier() == pid as i32) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The process AppKit currently considers frontmost.
+#[cfg(target_os = "macos")]
+pub fn mac_front_pid() -> Option<u32> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .and_then(|app| u32::try_from(app.processIdentifier()).ok())
+}
+
+/// Requests activation of a test-owned process.
+#[cfg(target_os = "macos")]
+pub fn activate_mac_app(pid: u32) -> bool {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32)
+        .is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::empty()))
+}
+
 /// The applications a test started. Dropping it stops them and no other process.
 #[derive(Default)]
 pub struct OwnWindows(Vec<Child>);
