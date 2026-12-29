@@ -88,6 +88,21 @@ fn a_swap_preserves_tall_when_its_new_order_cannot_fit(#[case] command: Command)
 }
 
 #[test]
+fn a_missing_swap_offer_button_says_no_suggestion_is_waiting() {
+    use tessera_ui::preferences::SwapAnswer;
+    use tessera_ui::tray::TrayAction;
+    let mut fx = start("tall", &TALL);
+    let before = frames(&fx);
+    let answer = fx.session.handle(Input::Tray(TrayAction::AnswerSwap {
+        id: "missing".into(),
+        answer: SwapAnswer::Apply,
+    }));
+    answer.result.unwrap();
+    assert!(answer.feedback.iter().any(|notice| notice.text == "No layout suggestion is waiting for this monitor."));
+    assert_eq!(frames(&fx), before);
+}
+
+#[test]
 fn swap_offer_duplicate_actions_leave_unrelated_layout_unchanged() {
     use tessera_core::layout::LayoutId;
     let mut fx = start("tall", &TALL);
@@ -1529,18 +1544,70 @@ fn swap_offer_accept_unconfirmed_frames_restore_previous_arrangement() {
     assert_eq!(frames(&fx), before);
 }
 #[rstest]
-#[case::current(false, false)]
-#[case::changed_script(true, false)]
-#[case::licence_lost(false, true)]
+#[case::current(false, false, false, false)]
+#[case::changed_script(true, false, false, false)]
+#[case::licence_lost(false, true, false, false)]
+#[case::lease_expired(false, false, true, false)]
+#[case::lease_expired_and_projected(false, false, true, true)]
 fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(
     #[case] stale: bool,
     #[case] licence_lost: bool,
+    #[case] lease_expired: bool,
+    #[case] project_expiry: bool,
 ) {
     use std::sync::{Arc, Mutex};
     use tessera_app::{EvaluationOutcome, LayoutResult};
     use tessera_app_test_support::{FakeCustomLayouts, harness::pro};
     use tessera_core::layout::Placement;
     let mut fx = start("tall", &TALL);
+    let expired = std::rc::Rc::new(std::cell::Cell::new(false));
+    if lease_expired {
+        use tessera_app::{AppError, Feature, FeatureGate, LicenseChange, LicensePort, LicenseState};
+        struct Expiring(std::rc::Rc<std::cell::Cell<bool>>);
+        impl LicensePort for Expiring {
+            fn access(&self, _: Option<tessera_ui::Platform>) -> Result<LicenseState, AppError> {
+                Ok(pro())
+            }
+            fn gate(&self, _: &LicenseState, _: Feature) -> FeatureGate {
+                FeatureGate::Available
+            }
+            fn require(&self, _: &LicenseState, _: Feature) -> Result<(), AppError> {
+                if self.0.get() {
+                    Err(AppError::new(tessera_i18n::ids::ERROR_PRO_REQUIRED))
+                } else {
+                    Ok(())
+                }
+            }
+            fn change(&self, _: Option<tessera_ui::Platform>, _: LicenseChange<'_>) -> Result<(), AppError> {
+                Err(AppError::new(tessera_i18n::ids::ERROR_PRO_REQUIRED))
+            }
+            fn report(&self, _: &LicenseState) -> Option<serde_json::Value> {
+                None
+            }
+        }
+        static FACTORY: std::sync::OnceLock<tessera_app_test_support::harness::Factory> =
+            std::sync::OnceLock::new();
+        let factory = FACTORY.get_or_init(|| {
+            tessera_app_test_support::harness::Factory(Arc::clone(&fx.shared))
+        });
+        let registry = tessera_backend::BackendRegistry::new().register(factory);
+        let env = tessera_app::wiring::StartupEnv::hermetic();
+        fx.session = tessera_app::wiring::App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &registry,
+            Box::new(tessera_app::wiring::SystemClock),
+            tessera_app::wiring::StartupEnv {
+                extensions: tessera_app::Extensions::none().with_license(Expiring(expired.clone())),
+                ..env
+            },
+        )
+        .unwrap()
+        .0;
+        fx.session.with_feature_access(pro());
+        fx.handle(Input::Start).unwrap();
+        settle(&mut fx);
+    }
     fx.session.with_feature_access(pro());
     let answers = Arc::new(Mutex::new(Vec::new()));
     fx.session.install_custom_layouts(Box::new(
@@ -1637,6 +1704,34 @@ fn swap_offer_accept_rechecks_custom_script_and_undo_restores_native_layout(
             "custom-fit".into()
         ))
     );
+    if lease_expired {
+        assert!(fx.session.state().policy.custom_layouts);
+        expired.set(true);
+        assert!(
+            fx.session.state().policy.custom_layouts,
+            "the policy was not projected again"
+        );
+        assert!(
+            fx.session.swap_search_outcome().is_none(),
+            "an expired custom offer stays visible"
+        );
+        assert!(
+            tessera_app::wiring::preferences_model(&fx.session)
+                .swap_offer
+                .is_none()
+        );
+        let action = notice.actions.as_ref().unwrap().0.action.clone();
+        if project_expiry {
+            fx.session.with_feature_access(tessera_app_test_support::harness::free());
+            settle(&mut fx);
+        }
+        let result = fx.session.handle(Input::Tray(action));
+        result.result.unwrap();
+        assert!(result.feedback.iter().any(|notice| notice.text == "Tessera Pro is no longer active."));
+        assert_eq!(frames(&fx), before);
+        assert_eq!(fx.session.pending_custom_layouts(), 0);
+        return;
+    }
     if licence_lost {
         fx.session
             .with_feature_access(tessera_app_test_support::harness::free());
