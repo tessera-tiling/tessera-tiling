@@ -70,6 +70,7 @@ struct WinUiArtwork {
 }
 
 fn bounds(window: HWND, name: &str) -> Option<RECT> {
+    // SAFETY: UI Automation keeps the live window and element valid for this query.
     common::uia::with_uia(window, |automation, root| unsafe {
         common::uia::named_element(automation, root, name)?.CurrentBoundingRectangle()
     })
@@ -131,7 +132,7 @@ impl WinUiArtwork {
         node.miniature = case.node.miniature.clone();
         let input = Input {
             node,
-            drawn: (*case.node.drawn).clone(),
+            drawn: *case.node.drawn,
             dark: case.dark,
             size: case.size,
             white,
@@ -182,14 +183,18 @@ impl WinUiArtwork {
             .expect("neutral pixels");
         let (opaque, pixel) = expected
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
             .max_by_key(|(_, rgba)| rgba[3])
             .expect("neutral artwork pixels");
         assert!(pixel[3] > 0, "neutral artwork has visible pixels");
         let (transparent, pixel) = expected
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
             .min_by_key(|(_, rgba)| rgba[3])
             .expect("neutral artwork pixels");
@@ -277,7 +282,12 @@ impl RealizedStillArtwork for WinUiArtwork {
             "both mattes must show the same settled frame"
         );
         let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-        for (b, w) in black.chunks_exact(4).zip(white.chunks_exact(4)) {
+        for (b, w) in black
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(white.as_chunks::<4>().0.iter())
+        {
             let alpha = 255u16
                 - (0..3)
                     .map(|c| u16::from(w[c].saturating_sub(b[c])))
