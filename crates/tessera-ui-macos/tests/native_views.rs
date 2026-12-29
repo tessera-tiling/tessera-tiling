@@ -518,6 +518,10 @@ fn main() -> std::process::ExitCode {
             ),
             ("accent_well_click", accent_well_click::run),
             ("artwork_pixels", artwork_pixels::run),
+            (
+                "open_window_repaints_artwork_on_appearance_change",
+                artwork_pixels::open_window_repaints_artwork_on_appearance_change,
+            ),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
             ("areas_portrait_picture", areas_portrait_picture::run),

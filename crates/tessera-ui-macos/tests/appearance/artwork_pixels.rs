@@ -177,6 +177,84 @@ impl RealizedStillArtwork for MacPicture {
     }
 }
 
+pub fn open_window_repaints_artwork_on_appearance_change() {
+    use objc2::MainThreadOnly;
+    use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask, NSWorkspace};
+
+    let mtm = MainThreadMarker::new().expect("AppKit main thread");
+    let app = NSApplication::sharedApplication(mtm);
+    let original_appearance = app.appearance();
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+    let id = NodeId::root(Surface::Preferences).child("appearance-change");
+    let tree = TreeNode::new(id.clone(), NodeKind::Diagram)
+        .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    let node = ResolvedNode::of(
+        &tree,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let mut factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}));
+    let _peer = factory.diagram(&node);
+    let view = factory.view_of(&id).expect("picture view");
+    view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(72.0, 48.0)));
+    // SAFETY: the window is created on AppKit's main thread.
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(72.0, 48.0)),
+            NSWindowStyleMask::Titled,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
+    crate::common::make_invisible(&window);
+    // SAFETY: this is an immutable AppKit appearance constant.
+    app.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua }).as_deref());
+    window.setContentView(Some(&view));
+    window.orderFront(None);
+    let image = view.downcast_ref::<NSImageView>().unwrap();
+    for (index, dark) in [false, true, false].into_iter().enumerate() {
+        // SAFETY: these are immutable AppKit appearance constants.
+        let name = unsafe {
+            if dark {
+                NSAppearanceNameDarkAqua
+            } else {
+                NSAppearanceNameAqua
+            }
+        };
+        let previous = image.image();
+        if index > 0 {
+            app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+        }
+        wait_image(&view, if index == 0 { None } else { previous });
+        let actual = capture(&view);
+        let expected = node
+            .picture_artwork(PictureContext {
+                dark,
+                high_contrast: NSWorkspace::sharedWorkspace()
+                    .accessibilityDisplayShouldIncreaseContrast(),
+                size: (72.0, 48.0),
+                playback: Playback::Still,
+            })
+            .expect("neutral picture")
+            .raster(actual.width as u32, actual.height as u32)
+            .unwrap();
+        assert_artwork_pixels(&actual, &expected);
+    }
+    window.orderOut(None);
+    app.setAppearance(original_appearance.as_deref());
+    tessera_ui_macos::set_reduce_motion_for_test(None);
+}
+
 pub fn run() {
     let mtm = MainThreadMarker::new().expect("AppKit main thread");
     NSApplication::sharedApplication(mtm)
