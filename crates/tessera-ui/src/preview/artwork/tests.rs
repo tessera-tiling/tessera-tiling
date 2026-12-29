@@ -3,6 +3,7 @@ mod approved_pixels;
 mod budget_contract;
 mod live_paint;
 mod review_contract;
+mod symbols;
 
 use super::*;
 use crate::toolkit::drawn::DrawnValues;
