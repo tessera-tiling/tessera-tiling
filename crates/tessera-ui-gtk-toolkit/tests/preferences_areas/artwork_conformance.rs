@@ -324,14 +324,18 @@ fn gtk_artwork_keeps_the_last_frame_while_its_replacement_is_prepared() {
 
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        assert!(PictureQueue::shared().submit(
-            PictureCancellation::default(),
-            move || {
-                started_tx.send(()).unwrap();
-                let _ = release_rx.recv();
-            },
-            |_| {},
-        ));
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    move || {
+                        started_tx.send(()).unwrap();
+                        let _ = release_rx.recv();
+                    },
+                    |_| {},
+                )
+                .is_ok()
+        );
         started_rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("worker starts");
@@ -392,14 +396,18 @@ fn gtk_artwork_discards_an_old_theme_preparation() {
 
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        assert!(PictureQueue::shared().submit(
-            PictureCancellation::default(),
-            move || {
-                started_tx.send(()).unwrap();
-                let _ = release_rx.recv();
-            },
-            |_| {},
-        ));
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    move || {
+                        started_tx.send(()).unwrap();
+                        let _ = release_rx.recv();
+                    },
+                    |_| {},
+                )
+                .is_ok()
+        );
         started_rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("worker starts");
@@ -516,14 +524,18 @@ fn gtk_artwork_does_not_publish_a_preparation_after_close() {
         surface.show(&first);
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        assert!(PictureQueue::shared().submit(
-            PictureCancellation::default(),
-            move || {
-                started_tx.send(()).unwrap();
-                let _ = release_rx.recv();
-            },
-            |_| {},
-        ));
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    move || {
+                        started_tx.send(()).unwrap();
+                        let _ = release_rx.recv();
+                    },
+                    |_| {},
+                )
+                .is_ok()
+        );
         started_rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("worker starts");
@@ -552,9 +564,12 @@ fn gtk_artwork_does_not_publish_a_preparation_after_close() {
     });
 }
 
-struct PlaybackTicks(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+struct EventCounter {
+    count: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    target: &'static str,
+}
 
-impl tracing::Subscriber for PlaybackTicks {
+impl tracing::Subscriber for EventCounter {
     fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
         true
     }
@@ -564,8 +579,9 @@ impl tracing::Subscriber for PlaybackTicks {
     fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
     fn event(&self, event: &tracing::Event<'_>) {
-        if event.metadata().target() == "tessera_ui::artwork_playback" {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if event.metadata().target() == self.target {
+            self.count
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
     }
     fn enter(&self, _: &tracing::span::Id) {}
@@ -587,7 +603,10 @@ fn gtk_artwork_ticks_only_while_the_picture_moves() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display");
         let ticks = Arc::new(AtomicUsize::new(0));
-        let _subscriber = tracing::subscriber::set_default(PlaybackTicks(Arc::clone(&ticks)));
+        let _subscriber = tracing::subscriber::set_default(EventCounter {
+            count: Arc::clone(&ticks),
+            target: "tessera_ui::artwork_playback",
+        });
         let settings = gtk4::Settings::default().expect("GTK settings");
         let old_motion = settings.is_gtk_enable_animations();
         settings.set_gtk_enable_animations(true);
@@ -616,5 +635,50 @@ fn gtk_artwork_ticks_only_while_the_picture_moves() {
         );
         surface.close();
         settings.set_gtk_enable_animations(old_motion);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_empty_artwork_stops_drawing_after_its_first_draw() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tessera_ui::preferences::diagram::RowDiagram;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let draws = Arc::new(AtomicUsize::new(0));
+        let _subscriber = tracing::subscriber::set_default(EventCounter {
+            count: Arc::clone(&draws),
+            target: "tessera_ui_gtk_toolkit::picture_draw",
+        });
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        case.node.diagram = None;
+        surface.peer = Some(surface.factory.diagram(&case.node));
+        surface.area = surface.factory.native(&case.node.id);
+        surface.case = Some(case);
+        let area = surface.area.as_ref().expect("diagram widget");
+        surface.window.set_child(Some(area));
+        surface.window.set_default_size(72, 48);
+        surface.window.present();
+        crate::support::settle_until("empty picture's first draw", || {
+            draws.load(Ordering::Relaxed) > 0
+        });
+        let first = draws.load(Ordering::Relaxed);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while std::time::Instant::now() < until {
+            while gtk4::glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(
+            draws.load(Ordering::Relaxed),
+            first,
+            "empty artwork must stop redrawing"
+        );
+        surface.close();
     });
 }
