@@ -2,6 +2,8 @@
 //! AppKit presentation of the neutral symbol raster.
 
 use objc2::Message;
+use objc2::rc::Retained;
+use objc2::rc::Weak;
 use objc2_app_kit::{NSAppearance, NSImage, NSUserInterfaceLayoutDirection, NSView, NSWorkspace};
 use tessera_ui::preview::artwork::SymbolPictureContext;
 use tessera_ui::toolkit::factory::ResolvedNode;
