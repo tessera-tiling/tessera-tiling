@@ -44,6 +44,10 @@ pub enum Outcome<'a> {
 }
 
 impl Report {
+    #[cfg(test)]
+    pub(crate) fn for_test(file: File, suite: &str) -> Self {
+        Self { file, suite: suite.to_owned() }
+    }
     pub(crate) fn begin_case(&self, name: &str) {
         ACTIVE.with_borrow_mut(|active| {
             *active = Some((
@@ -136,6 +140,7 @@ mod tests {
         report
             .case("a\"b", Outcome::Passed, Duration::from_millis(4))
             .unwrap();
+        report.case("bad", Outcome::Failed("failure\tmessage"), Duration::from_millis(6)).unwrap();
         report
             .case(
                 "missing",
@@ -152,8 +157,10 @@ mod tests {
         assert_eq!(records[1]["name"], "a\"b");
         assert_eq!(records[1]["result"], "passed");
         assert!(records[1].get("reason").is_none());
-        assert_eq!(records[2]["result"], "unrun");
-        assert_eq!(records[2]["reason"], "missing\nservice");
+        assert_eq!(records[2]["result"], "failed");
+        assert_eq!(records[2]["reason"], "failure\tmessage");
+        assert_eq!(records[3]["result"], "unrun");
+        assert_eq!(records[3]["reason"], "missing\nservice");
         drop(report);
         std::fs::remove_file(path).unwrap();
     }

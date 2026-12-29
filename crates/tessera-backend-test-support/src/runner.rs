@@ -209,7 +209,20 @@ fn run_in_child(selected: &[&Case], mut report: Option<&mut crate::report::Repor
         let failed = result.is_err() || (report.is_some() && inner_failure.is_some());
         if let Some(report) = &mut report {
             let failure = inner_failure.map_or_else(
-                || "case panicked".to_owned(),
+                || {
+                    result
+                        .as_ref()
+                        .err()
+                        .map(|payload| {
+                            payload
+                                .downcast_ref::<String>()
+                                .map(String::as_str)
+                                .or_else(|| payload.downcast_ref::<&str>().copied())
+                                .unwrap_or("case panicked")
+                                .to_owned()
+                        })
+                        .unwrap_or_default()
+                },
                 |inner| format!("inner case {inner} failed"),
             );
             let outcome = if failed {
@@ -265,7 +278,7 @@ fn run_child(
     if let Some(path) = &child_report {
         command.env("TESSERA_TEST_REPORT", path);
     }
-    let outcome = match command.spawn() {
+    let mut outcome = match command.spawn() {
         Err(error) => Outcome::Failed(format!("cannot start: {error}")),
         Ok(mut child) => {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
@@ -303,6 +316,9 @@ fn run_child(
             report
                 .case(name, result, started.elapsed())
                 .expect("cannot write test report case");
+            if matches!(outcome, Outcome::Passed) {
+                outcome = Outcome::Unrun;
+            }
         }
     }
     outcome
@@ -377,5 +393,53 @@ mod tests {
         ]);
         assert!(selection.list);
         assert!(selection.filters.is_empty());
+    }
+
+    #[test]
+    fn single_cases_report_pass_failure_and_unrun() {
+        fn pass() {}
+        fn fail() {
+            panic!("boom");
+        }
+        fn skip() {
+            crate::live_session::mark_unrun("missing display");
+        }
+        let path = std::env::temp_dir().join(format!(
+            "tessera-runner-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .append(true)
+            .open(&path)
+            .unwrap();
+        let mut report = crate::report::Report::for_test(file, "pkg::bin");
+        let cases: &[super::Case] = &[("pass", pass), ("fail", fail), ("skip", skip)];
+        let refs: Vec<&super::Case> = cases.iter().collect();
+        assert_eq!(
+            super::run_in_child(&refs[0..1], Some(&mut report)),
+            std::process::ExitCode::SUCCESS
+        );
+        assert_eq!(
+            super::run_in_child(&refs[1..2], Some(&mut report)),
+            std::process::ExitCode::FAILURE
+        );
+        assert_eq!(
+            super::run_in_child(&refs[2..3], Some(&mut report)),
+            std::process::ExitCode::from(3)
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        let records: Vec<serde_json::Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(records[0]["result"], "passed");
+        assert!(records[0].get("reason").is_none());
+        assert_eq!(records[1]["result"], "failed");
+        assert_eq!(records[2]["result"], "unrun");
+        assert_eq!(records[2]["reason"], "missing display");
+        drop(report);
+        std::fs::remove_file(path).unwrap();
     }
 }
