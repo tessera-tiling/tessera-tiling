@@ -48,7 +48,7 @@ mod native {
         cap_width: Some(SIZE.0),
         ..FRAME
     };
-    fn show(view: &NSImageView, frame: PreviewFrame) {
+    fn show_raw(view: &NSImageView, frame: PreviewFrame) {
         use tessera_ui::toolkit::component::{NodeKind, TreeNode};
         use tessera_ui::toolkit::factory::{Position, ResolvedNode};
         use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -68,6 +68,22 @@ mod native {
         );
         show_picture(view, &node);
     }
+    fn show(view: &NSImageView, frame: PreviewFrame) {
+        let previous = view.image();
+        show_raw(view, frame);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while view.image().is_none_or(|image| {
+            previous
+                .as_ref()
+                .is_some_and(|old| std::ptr::eq(&*image, &**old))
+        }) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "preview frame was not prepared"
+            );
+            common::spin_for(0.01);
+        }
+    }
     /// The pictures `view` shows over `frames` turns of the run loop, the first one straight away.
     fn shown_over(view: &NSImageView, frames: usize) -> Vec<Vec<[u8; 4]>> {
         let mut seen = vec![pixels(&view.image().expect("an image"))];
@@ -80,7 +96,90 @@ mod native {
 
     fn preview_view() -> Retained<NSImageView> {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-        NSImageView::new(mtm)
+        tessera_ui_macos::preferences::pictures::picture_view_for_native_test(mtm)
+    }
+
+    fn an_oversized_preview_does_not_allocate_a_frame() {
+        let view = preview_view();
+        view.setFrameSize(NSSize::new(20_000.0, 20_000.0));
+        show_raw(&view, FRAME);
+        assert!(
+            view.image().is_none(),
+            "an oversized preview must not allocate artwork"
+        );
+    }
+
+    fn a_hidden_view_does_not_receive_a_frame() {
+        let view = preview_view();
+        show_raw(&view, FRAME);
+        view.setHidden(true);
+        common::spin_for(0.3);
+        assert!(view.image().is_none(), "a hidden view received artwork");
+    }
+    fn a_hidden_view_does_not_schedule_a_timer() {
+        use objc2_foundation::{NSDefaultRunLoopMode, NSRunLoop};
+        let run_loop = NSRunLoop::mainRunLoop();
+        // SAFETY: the Foundation run-loop mode is a process-wide immutable constant.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        let before = run_loop.limitDateForMode(mode);
+        let view = preview_view();
+        view.setHidden(true);
+        show_raw(&view, FRAME);
+        let after = run_loop.limitDateForMode(mode);
+        assert_eq!(before, after, "a hidden picture scheduled a timer");
+    }
+
+    fn a_reshown_view_prepares_its_frame() {
+        let view = preview_view();
+        show_raw(&view, FRAME);
+        view.setHidden(true);
+        common::spin_for(0.2);
+        view.setHidden(false);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while view.image().is_none() && std::time::Instant::now() < deadline {
+            common::spin_for(0.01);
+        }
+        assert!(
+            view.image().is_some(),
+            "a reshown preview must prepare its artwork"
+        );
+    }
+
+    fn prepared_preview_matches_the_neutral_frame() {
+        use objc2_app_kit::{NSAppearanceCustomization, NSWorkspace};
+        use tessera_ui::preview::artwork::Playback;
+        let view = preview_view();
+        set_reduce_motion_for_test(Some(true));
+        show(&view, THUMBNAIL);
+        let image = view.image().expect("prepared image");
+        let size = image.size();
+        let dark = tessera_ui_platform_macos::thumbnail::is_dark(&view.effectiveAppearance());
+        let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+        let expected = THUMBNAIL
+            .artwork(&DRAWN, dark, high, size.width, size.height, Playback::Still)
+            .expect("neutral artwork")
+            .raster(size.width as u32, size.height as u32)
+            .expect("neutral pixels");
+        let actual = pixels(&image);
+        let matches = actual
+            .iter()
+            .zip(expected.rgba.chunks_exact(4))
+            .filter(|(a, e)| {
+                let alpha = u16::from(e[3]);
+                let expected = [
+                    (u16::from(e[0]) * alpha / 255) as u8,
+                    (u16::from(e[1]) * alpha / 255) as u8,
+                    (u16::from(e[2]) * alpha / 255) as u8,
+                    e[3],
+                ];
+                a.iter().zip(expected).all(|(x, y)| x.abs_diff(y) <= 20)
+            })
+            .count();
+        set_reduce_motion_for_test(None);
+        assert!(
+            matches * 10 >= actual.len() * 8,
+            "prepared preview differs from neutral artwork"
+        );
     }
 
     /// The preview moves on the run loop along the clock the core declares: the picture it shows
@@ -155,11 +254,16 @@ mod native {
         window.setContentView(Some(&holder));
         let view = preview_view();
         holder.addSubview(&view);
-        show(&view, FRAME);
-        if !before_a_tick {
-            // The timer has seen the view in its window before it leaves.
-            common::spin_for(0.15);
+        if before_a_tick {
+            show_raw(&view, FRAME);
+            view.removeFromSuperview();
+            common::spin_for(0.3);
+            set_reduce_motion_for_test(None);
+            assert!(view.image().is_none(), "a hidden view received a frame");
+            return;
         }
+        show(&view, FRAME);
+        common::spin_for(0.15);
         view.removeFromSuperview();
         common::spin_for(0.1);
         let left = pixels(&view.image().expect("an image"));
@@ -183,6 +287,46 @@ mod native {
         assert!(
             pixels(&view.image().expect("still image")) == still,
             "the previous animation replaced the still picture"
+        );
+        set_reduce_motion_for_test(None);
+    }
+
+    #[cfg(debug_assertions)]
+    fn replacing_a_running_picture_discards_its_result() {
+        use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
+        set_reduce_motion_for_test(Some(true));
+        let replacement = PreviewFrame {
+            layout: Some(LayoutId::Grid),
+            ..THUMBNAIL
+        };
+        let reference = preview_view();
+        show(&reference, replacement);
+        let expected = pixels(&reference.image().unwrap());
+        let view = preview_view();
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release, release_recv) = std::sync::mpsc::channel();
+        gate_next_picture_for_native_test(started_send, release_recv);
+        show_raw(&view, THUMBNAIL);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while started.try_recv().is_err() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "old picture job did not start"
+            );
+            common::spin_for(0.01);
+        }
+        show_raw(&view, replacement);
+        release.send(()).unwrap();
+        while view.image().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "replacement picture did not arrive"
+            );
+            common::spin_for(0.01);
+        }
+        assert!(
+            pixels(&view.image().unwrap()) == expected,
+            "old picture replaced the new picture"
         );
         set_reduce_motion_for_test(None);
     }
@@ -231,7 +375,32 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 7] = [
+        let cases: [(&str, fn()); 12 + cfg!(debug_assertions) as usize] = [
+            #[cfg(debug_assertions)]
+            (
+                "replacing_a_running_picture_discards_its_result",
+                replacing_a_running_picture_discards_its_result,
+            ),
+            (
+                "a_hidden_view_does_not_schedule_a_timer",
+                a_hidden_view_does_not_schedule_a_timer,
+            ),
+            (
+                "a_reshown_view_prepares_its_frame",
+                a_reshown_view_prepares_its_frame,
+            ),
+            (
+                "a_hidden_view_does_not_receive_a_frame",
+                a_hidden_view_does_not_receive_a_frame,
+            ),
+            (
+                "prepared_preview_matches_the_neutral_frame",
+                prepared_preview_matches_the_neutral_frame,
+            ),
+            (
+                "an_oversized_preview_does_not_allocate_a_frame",
+                an_oversized_preview_does_not_allocate_a_frame,
+            ),
             (
                 "replacing_an_animation_with_a_still_picture_stops_the_old_timer",
                 replacing_an_animation_with_a_still_picture_stops_the_old_timer,

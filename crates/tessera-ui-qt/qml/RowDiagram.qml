@@ -7,6 +7,7 @@ Item {
     id: diagram
     required property string shapes
     required property string description
+    property bool decorative: false
     readonly property var model: shapes !== "" ? JSON.parse(shapes) : null
     readonly property real gridWidth: model ? model.width : 0
     readonly property real gridHeight: model ? model.height : 0
@@ -24,7 +25,7 @@ Item {
     height: implicitHeight
     Accessible.role: Accessible.Graphic
     Accessible.name: description
-    Accessible.ignored: !drawn
+    Accessible.ignored: !drawn || decorative
     onModelChanged: frameIndex = 0
     onDarkChanged: frameIndex = 0
 

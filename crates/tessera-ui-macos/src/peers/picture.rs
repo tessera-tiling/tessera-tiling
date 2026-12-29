@@ -2,7 +2,7 @@
 //! Pictures: diagrams and previews.
 
 use objc2::rc::{Retained, Weak};
-use objc2::{AnyThread, MainThreadMarker, Message};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSApplication, NSBox, NSGraphicsContext, NSImage,
     NSImageScaling, NSImageView, NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh,
@@ -22,6 +22,49 @@ use super::peer::AppKitPeer;
 use crate::peers::helpers::child;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
+#[derive(Default)]
+pub(crate) struct PictureIvars {
+    pub node: std::cell::RefCell<Option<ResolvedNode>>,
+    pub timer: std::cell::RefCell<Option<crate::platform::runloop::Pending>>,
+    pub entered: std::cell::Cell<bool>,
+}
+
+define_class!(
+    // SAFETY: NSImageView is subclassed on the main thread with owned Rust ivars.
+    #[unsafe(super(NSImageView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TesseraPictureView"]
+    #[ivars = PictureIvars]
+    pub(crate) struct PictureView;
+    impl PictureView {
+        #[unsafe(method(viewDidHide))]
+        fn did_hide(&self) {
+            // SAFETY: NSView declares this no-argument lifecycle method.
+            let _: () = unsafe { msg_send![super(self), viewDidHide] };
+            crate::preferences::pictures::picture_visibility_changed(self);
+        }
+        #[unsafe(method(viewDidUnhide))]
+        fn did_unhide(&self) {
+            // SAFETY: NSView declares this no-argument lifecycle method.
+            let _: () = unsafe { msg_send![super(self), viewDidUnhide] };
+            crate::preferences::pictures::picture_visibility_changed(self);
+        }
+        #[unsafe(method(viewDidMoveToWindow))]
+        fn did_move_to_window(&self) {
+            // SAFETY: NSView declares this no-argument lifecycle method.
+            let _: () = unsafe { msg_send![super(self), viewDidMoveToWindow] };
+            crate::preferences::pictures::picture_visibility_changed(self);
+        }
+    }
+);
+
+impl PictureView {
+    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(PictureIvars::default());
+        // SAFETY: this is a freshly allocated NSImageView subclass.
+        unsafe { msg_send![super(this), init] }
+    }
+}
 
 /// The picture of a Mouse option: the diagram its control names (`diagram:<control id>` or the
 /// `diagram` of the row of that control), drawn as the page draws it, at the grid of the drawn
@@ -139,6 +182,16 @@ fn animate_diagram(view: &NSImageView, node: &ResolvedNode, mtm: MainThreadMarke
             !finished
         }),
     );
+}
+
+pub(super) fn update_diagram(view: &NSImageView, node: &ResolvedNode, mtm: MainThreadMarker) {
+    let playback = tessera_ui::preview::artwork::Playback::at(
+        0,
+        crate::preferences::widgets::motion::reduce_motion(),
+        false,
+    );
+    view.setImage(diagram_image(mtm, node, playback).as_deref());
+    animate_diagram(view, node, mtm);
 }
 
 /// The icon of the installed application with the bundle id `id`; `None` when no bundle has it
@@ -295,13 +348,7 @@ impl AppKitFactory {
             let built = Built::view(stack.clone()).with_slot(Slot::Titled(stack));
             return self.peer(node, NodeKind::Diagram, built);
         }
-        let playback = tessera_ui::preview::artwork::Playback::at(
-            0,
-            crate::preferences::widgets::motion::reduce_motion(),
-            false,
-        );
-        image.setImage(diagram_image(self.mtm, node, playback).as_deref());
-        animate_diagram(&image, node, self.mtm);
+        update_diagram(&image, node, self.mtm);
         // A picture is the grid the core declares: the row never shrinks it to its image's
         // intrinsic fit.
         if let Some(grid) = &node.diagram {
@@ -339,7 +386,7 @@ impl AppKitFactory {
             // its holder keeps.
             if node.miniature.is_some() {
                 let stack = stack::stack(self.mtm, stack::Axis::Vertical, 0.0);
-                let picture = NSImageView::new(self.mtm);
+                let picture = PictureView::new(self.mtm);
                 widgets::decorative(&picture);
                 for orientation in [
                     NSLayoutConstraintOrientation::Horizontal,
@@ -356,7 +403,7 @@ impl AppKitFactory {
             }
             return self.container(node, NodeKind::Preview);
         };
-        let image = NSImageView::new(self.mtm);
+        let image = PictureView::new(self.mtm);
         crate::preferences::pictures::show_picture(&image, node);
         // A card narrower than the picture shows it smaller instead of widening the page.
         image.setImageScaling(NSImageScaling::ScaleProportionallyDown);
@@ -385,7 +432,11 @@ impl AppKitFactory {
                 );
             }
         }
-        self.peer(node, NodeKind::Preview, Built::view(image))
+        self.peer(
+            node,
+            NodeKind::Preview,
+            Built::view(Retained::into_super(image)),
+        )
     }
 }
 

@@ -202,6 +202,7 @@ struct Scene {
     /// The pane key of the window this one is a dialog of.
     parent: Option<u64>,
     size: iced::Size,
+    scale: Option<f32>,
     /// Where the window last reported it stands; unknown until it does.
     origin: Option<iced::Point>,
     /// The cycle row being dragged; a repaint keeps it.
@@ -238,11 +239,21 @@ impl Panes {
                 }
             }
         }
+        if let Some(previous) = self.scenes.get(&key) {
+            for old in &previous.items {
+                if let surface_draw::Widget::Picture(picture) = &old.widget
+                    && !items.iter().any(|item| matches!(&item.widget, surface_draw::Widget::Picture(next) if picture.shares_work_with(next)))
+                {
+                    picture.cancel();
+                }
+            }
+        }
         let window = open.and_then(|scene| scene.window);
         let origin = open.and_then(|scene| scene.origin);
         let drag = open.and_then(|scene| scene.drag.clone());
         let typed = open.and_then(|scene| scene.typed.clone());
         let size = open.map_or(size, |scene| scene.size);
+        let scale = open.and_then(|scene| scene.scale);
         self.scenes.insert(
             key,
             Scene {
@@ -253,6 +264,7 @@ impl Panes {
                 window,
                 parent,
                 size,
+                scale,
                 origin,
                 drag,
                 typed: None,
@@ -276,7 +288,13 @@ impl Panes {
 
     /// Drops the key's scene; the window to close, if one was open.
     fn close(&mut self, key: u64) -> Option<window::Id> {
-        let window = self.scenes.remove(&key)?.window?;
+        let scene = self.scenes.remove(&key)?;
+        for item in &scene.items {
+            if let surface_draw::Widget::Picture(picture) = &item.widget {
+                picture.cancel();
+            }
+        }
+        let window = scene.window?;
         self.windows.remove(&window);
         Some(window)
     }
@@ -331,6 +349,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         {
             slot.scale = scale;
             slot.regenerate();
+        }
+        if let Some(scene) = state.panes.scene_of(id) {
+            scene.scale = Some(scale);
         }
         return Task::none();
     }
@@ -504,6 +525,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return shape(state, window);
     }
     if let Message::Opened(window) = message {
+        if state.panes.windows.contains_key(&window) {
+            return window::scale_factor(window).map(move |scale| Message::Rescaled(window, scale));
+        }
         if let Some(slot) = state
             .windows
             .get(&window)
@@ -521,6 +545,18 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick(_)) {
+        for scene in state
+            .panes
+            .scenes
+            .values()
+            .filter(|scene| scene.window.is_some() && scene.scale.is_some())
+        {
+            for item in &scene.items {
+                if let surface_draw::Widget::Picture(picture) = &item.widget {
+                    picture.prepare(scene.dark, item.frame.2, item.frame.3, scene.scale.unwrap());
+                }
+            }
+        }
         shared.tick();
         batch.append(&mut shared.take_queue());
     }

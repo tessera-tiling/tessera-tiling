@@ -143,7 +143,98 @@ mod values {
         .expect("HUD raster")
     }
 
+    struct QtArtwork {
+        open: OpenWindow,
+        factory: QtFactory,
+        peer: Option<tessera_ui_qt::peers::QtPeer>,
+        case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
+    }
+
+    impl tessera_ui_test_support::conformance::RealizedStillArtwork for QtArtwork {
+        fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::ToolkitFactory;
+            use tessera_ui::toolkit::peers::Peer;
+            let node = TreeNode::new(case.node.id.clone(), NodeKind::Diagram)
+                .with_diagram(case.node.diagram.clone().expect("diagram case"))
+                .with_decorative(case.node.decorative);
+            if self.peer.is_none() {
+                self.peer = Some(self.factory.diagram(&case.node));
+            }
+            self.peer.as_mut().unwrap().update(&case.node);
+            let json = node_json(&self.factory, &node).expect("realized diagram JSON");
+            assert!(
+                self.open
+                    .root
+                    .set_text("artwork-probe", "dark", &case.dark.to_string())
+            );
+            assert!(
+                self.open
+                    .root
+                    .set_text("artwork-probe", "dataJson", &json.to_string())
+            );
+            support::settle();
+            let image = format!("{}-artwork", case.node.id);
+            assert!(support::until(|| self
+                .open
+                .root
+                .text_of(&image, "status")
+                .as_deref()
+                == Some("Ready")));
+            self.case = Some(case.clone());
+        }
+
+        fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+            let case = self.case.as_ref().unwrap();
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            tessera_ui::thumbnail::Thumbnail {
+                width: width as usize,
+                height: height as usize,
+                rgba: self
+                    .open
+                    .root
+                    .item_rgba(&case.node.id.to_string(), width, height)
+                    .expect("Qt picture at display scale"),
+            }
+        }
+
+        fn decoration_exposed(&self) -> bool {
+            let name = self.case.as_ref().unwrap().node.id.to_string();
+            self.open
+                .root
+                .item_accessible_exposed(&name)
+                .expect("Qt accessibility tree")
+                || self.open.root.text_of(&name, "activeFocusOnTab").as_deref() == Some("true")
+        }
+
+        fn close(&mut self) {
+            support::destroy_loaded_and_flush();
+        }
+    }
+
     support::qt_tests! {
+        fn qt_artwork_still_conforms() {
+            let qml = QmlProbe::write_file("Artwork.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "artwork-probe"
+    width: 180; height: 120; visible: true
+    property bool dark: false
+    property string dataJson: "null"
+    Item { objectName: "scale-probe" }
+    TreeNodeView { node: JSON.parse(probe.dataJson) }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let mut surface = QtArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None };
+            let scale = surface.open.root.item_scale("scale-probe");
+            let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            assert_eq!(scale, f64::from(expected), "Qt window scale");
+            tessera_ui_test_support::conformance::assert_still_artwork_at_scale(&mut surface, expected);
+        }
+
         fn undo_notice_keyboard_and_long_question() {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }

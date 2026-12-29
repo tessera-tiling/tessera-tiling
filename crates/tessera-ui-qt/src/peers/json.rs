@@ -139,6 +139,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         },
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
+        "decorative": node.decorative,
         "text": record.text,
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,

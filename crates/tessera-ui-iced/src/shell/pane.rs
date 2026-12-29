@@ -16,6 +16,13 @@ impl Panes {
 
     /// Drops every scene; the windows to close.
     pub(super) fn close_all(&mut self) -> Vec<window::Id> {
+        for scene in self.scenes.values() {
+            for item in &scene.items {
+                if let surface_draw::Widget::Picture(picture) = &item.widget {
+                    picture.cancel();
+                }
+            }
+        }
         self.scenes.clear();
         self.windows.drain().map(|(window, _)| window).collect()
     }

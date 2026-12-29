@@ -432,8 +432,7 @@ pub(super) fn picture(
         },
     };
     let animated = resolved.picture_artwork(context)?;
-    let artwork = initial_artwork(&resolved, context)?;
-    let initial = crate::preferences::svg::artwork_png(&artwork, width, height)?;
+    let initial = initial_artwork(&resolved, context)?;
     let picture = View::component::<super::picture::Picture>(super::picture::PictureInput {
         node: node.clone(),
         resolved: Rc::new(resolved),

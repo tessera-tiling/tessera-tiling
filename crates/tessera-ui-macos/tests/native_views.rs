@@ -50,6 +50,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/artwork_pixels.rs"]
+mod artwork_pixels;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/push_button_ink.rs"]
 mod push_button_ink;
 
@@ -513,6 +517,7 @@ fn main() -> std::process::ExitCode {
                 rapid_moves::rule_move_space_with_desktop_focus,
             ),
             ("accent_well_click", accent_well_click::run),
+            ("artwork_pixels", artwork_pixels::run),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
             ("areas_portrait_picture", areas_portrait_picture::run),

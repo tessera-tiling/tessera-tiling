@@ -110,6 +110,9 @@ int tessera_qt_grab_stats(void *root, int *out);
 // blue. Returns 0 when there is no such item, it is empty, or the grab does not finish.
 double tessera_qt_notice_contrast(void *root, const char *name);
 int tessera_qt_item_pixel(void *root, const char *object_name, double x, double y, int *out);
+int tessera_qt_item_rgba(void *root, const char *name, int width, int height, unsigned char *out);
+double tessera_qt_item_scale(void *root, const char *name);
+int tessera_qt_item_accessible_exposed(void *root, const char *name);
 // How many visible QQuick items of the window `root` whose object name starts with `prefix`
 // paint an opaque pixel of `0xRRGGBB` `rgb` (each channel within one step) where they lie in the
 // rendered window; -1 when no such item is visible or the window does not render.
