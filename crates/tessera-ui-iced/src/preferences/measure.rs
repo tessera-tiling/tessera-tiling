@@ -65,6 +65,49 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     use tessera_ui::preferences::pages::shortcuts::keycap_titles;
     use tessera_ui::toolkit::component::NodeState;
     use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
+    let symbol_size = node.symbol.and_then(|_| {
+        use tessera_ui::preview::artwork::SymbolPictureContext;
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::layout::Rect;
+        use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
+        let resolved = ResolvedNode::of(
+            node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            }),
+            localizer,
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+        );
+        let context = SymbolPictureContext::of(
+            &resolved,
+            &DefaultThemePalette,
+            ColorScheme::Light,
+            false,
+            tessera_ui::Design::Gnome,
+            false,
+            1.0,
+            &IcedTable,
+        );
+        resolved
+            .symbol_picture(context)
+            .map(|_| context.artwork.size)
+    });
+    if node.kind == NodeKind::Button
+        && node.text.is_none()
+        && let Some((symbol_width, symbol_height)) = symbol_size
+    {
+        let padding = iced::widget::button::DEFAULT_PADDING;
+        return Size {
+            width: symbol_width.ceil() as u32 + (padding.left + padding.right) as u32,
+            height: (symbol_height.ceil() as u32 + (padding.top + padding.bottom) as u32)
+                .max(CONTROL_HEIGHT),
+        };
+    }
     let text = if node.kind == NodeKind::ShortcutRecorder
         && let NodeState::Text(keys) = &node.state
         && ShortcutCaptureMachine::shows_keys(
@@ -77,10 +120,13 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
         node.text
             .as_ref()
             .map(|text| text.resolve(localizer))
-            // A button with no text draws the glyph of its symbol.
-            .or_else(|| {
-                let symbol = node.symbol.filter(|_| node.kind == NodeKind::Button);
-                DesignValues::iced_action_glyph(symbol).map(str::to_owned)
+            .or_else(|| match node.symbol {
+                Some(tessera_ui::toolkit::component::Symbol::Section(section))
+                    if node.kind == NodeKind::Button =>
+                {
+                    section.glyph().map(str::to_owned)
+                }
+                _ => None,
             })
             .unwrap_or_default()
     };
@@ -209,8 +255,23 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     } else {
         text_width
     };
+    let symbol_width = if matches!(
+        node.kind,
+        NodeKind::Button
+            | NodeKind::FieldButton
+            | NodeKind::NavItem
+            | NodeKind::Link
+            | NodeKind::Chip
+            | NodeKind::Fold
+    ) {
+        symbol_size.map_or(0, |(width, _)| {
+            width.ceil() as u32 + IcedTable.spacing(tessera_ui::toolkit::names::Spacing::Symbol)
+        })
+    } else {
+        0
+    };
     Size {
-        width: (text_width + padding).max(least_width),
+        width: (text_width + padding + symbol_width).max(least_width),
         height: height.max(least_height),
     }
 }

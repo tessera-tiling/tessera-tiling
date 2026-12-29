@@ -83,9 +83,15 @@ impl Style {
     }
 }
 
+fn extension_glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+    match symbol {
+        Some(Symbol::Section(section @ tessera_ui::SectionId::Contributed(_))) => section.glyph(),
+        _ => None,
+    }
+}
+
 fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
-    if let Some(text) = tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(symbol)
-    {
+    if let Some(text) = extension_glyph(symbol) {
         return Some(TabIcon::Glyph(text));
     }
     let Symbol::Section(section) = symbol? else {
@@ -127,8 +133,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
     if node.text.is_none()
         && node.kind == NodeKind::Button
         && !approved
-        && let Some(glyph) =
-            tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
+        && let Some(glyph) = extension_glyph(node.symbol)
     {
         return Widget::Button(glyph.to_owned());
     }
@@ -182,9 +187,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
                 _ => text,
             },
             icon: (!approved)
-                .then(|| {
-                    tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
-                })
+                .then(|| extension_glyph(node.symbol))
                 .flatten()
                 .map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
