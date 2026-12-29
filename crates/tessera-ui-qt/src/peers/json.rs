@@ -24,10 +24,42 @@ pub use picture::*;
 /// order. `id` is the whole node id; `name` and `key` are its last segment, split at the
 /// colon of a keyed one. A node whose peer is gone is left out.
 pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Value> {
+    fn collect(
+        factory: &QtFactory,
+        node: &TreeNode,
+        localizer: &tessera_i18n::Localizer,
+        sources: &mut std::collections::HashMap<
+            String,
+            tessera_ui::preview::artwork::PictureSource,
+        >,
+    ) {
+        if let Some(record) = factory.record(&node.id)
+            && let Some(source) =
+                crate::preferences::pictures::sources::source_for(node, record.drawn, localizer)
+        {
+            sources.insert(node.id.to_string(), source);
+        }
+        for child in &node.children {
+            collect(factory, child, localizer, sources);
+        }
+    }
+    let mut sources = std::collections::HashMap::new();
+    collect(
+        factory,
+        node,
+        &tessera_i18n::Localizer::with_locale("en"),
+        &mut sources,
+    );
+    factory.picture_scope.borrow_mut().replace(sources);
+    node_json_inner(factory, node)
+}
+
+fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Value> {
     use serde_json::json;
 
     let record = factory.record(&node.id)?;
     let id = node.id.to_string();
+    let picture_key = factory.picture_scope.borrow().key(&id);
     let last = id.rsplit('/').next().unwrap_or_default();
     let (name, key) = match last.split_once(':') {
         Some((name, key)) => (name.to_owned(), Some(key.to_owned())),
@@ -67,6 +99,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 "width": record.drawn.hud.thumbnail_width,
                 "height": record.drawn.hud.thumbnail_height(),
                 "frames": crate::hud::miniature_frames_json(&record.drawn, miniature),
+                "artwork": picture_key,
             })
         })
         .or_else(|| {
@@ -77,18 +110,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                     "frames": frame
                         .layout
                         .map(|layout| crate::hud::layout_frames_json(&record.drawn, layout)),
-                    "artwork": ({
-                        let (width, height) = extent(&frame, &record.drawn);
-                        crate::preferences::pictures::artwork_json(|dark, playback| {
-                            frame.artwork(&record.drawn, dark, false, width, height, playback)
-                        })
-                    }),
-                    "artworkHighContrast": ({
-                        let (width, height) = extent(&frame, &record.drawn);
-                        crate::preferences::pictures::artwork_json(|dark, playback| {
-                            frame.artwork(&record.drawn, dark, true, width, height, playback)
-                        })
-                    }),
+                    "artwork": picture_key,
                     "spacing": frame.spacing.map(spacing_json),
                     "picturePlanSettled": settled_plan_json.clone(),
                 })
@@ -139,6 +161,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         },
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
+        "decorative": node.decorative,
         "text": record.text,
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,
@@ -217,7 +240,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "diagram": record
             .diagram
             .as_ref()
-            .map(|geometry| crate::preferences::pictures::diagram::shapes_json(&record.drawn, geometry)),
+            .map(|geometry| crate::preferences::pictures::diagram::shapes_json(&record.drawn, geometry, Some(serde_json::to_value(&picture_key).expect("picture key")))),
         // What a preview draws: the miniature the core declared, else the tiles of its layout.
         "preview": preview_json_val,
         // A `Wrap` row also puts its last child on a line of its own in the compact form.
@@ -255,7 +278,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             .children
             .iter()
             .filter_map(|child| {
-                let mut json = node_json(factory, child)?;
+                let mut json = node_json_inner(factory, child)?;
                 // FormControl renders muted text beside the copy through its Note label.
                 // The Info nodes inside the copy keep their normal text delegates.
                 let kind = tessera_ui::toolkit::layout::form_child_kind(node.look, child.look, child.kind);

@@ -17,9 +17,16 @@ pub use labels::ArtworkLabel;
 mod live;
 mod motion;
 mod node;
+mod player;
+pub use player::{PictureAction, PictureEvent, PicturePlayer, PictureSpec};
 mod paths;
 mod prepared;
 pub use prepared::{PREPARED_BYTES_LIMIT, PaintedFrame, PreparedAnimation, PreparedSwap};
+mod work;
+pub use work::{
+    PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureCancellation, PictureQueue,
+    PictureReservation, picture_preparation_bytes, png_rgba_bound,
+};
 mod plates;
 pub use motion::{PASS_MS, Playback, comparison_miniatures, swap_frames};
 pub use node::{ArtworkContext, PictureContext, PictureSource};
@@ -271,6 +278,11 @@ impl Frame {
     }
     /// Straight-alpha artwork, including text, in SVG document order.
     pub fn raster(&self, width: u32, height: u32) -> Option<Thumbnail> {
+        Self::raster_svg(&self.svg, width, height)
+    }
+
+    /// Rasterizes an already sampled artwork SVG with the same renderer as a frame.
+    pub fn raster_svg(svg: &str, width: u32, height: u32) -> Option<Thumbnail> {
         static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
             usvg::FontdbResolver::new(|| {
                 let mut db = usvg::fontdb::Database::new();
@@ -307,7 +319,7 @@ impl Frame {
             font: &*FONTS,
             ..Default::default()
         };
-        let tree = usvg::Tree::from_str(&self.svg, &usvg::Options::default(), &resolvers).ok()?;
+        let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).ok()?;
         let mut pixels = tiny_skia::Pixmap::new(width, height)?;
         let factor = (width as f32 / tree.size().width()).min(height as f32 / tree.size().height());
         let left = (width as f32 - tree.size().width() * factor) / 2.;

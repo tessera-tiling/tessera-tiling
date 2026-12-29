@@ -33,31 +33,16 @@ Item {
         implicitHeight: height
         // The settled plan computed by core for this spacing preview, scaled when narrower than capWidth.
         readonly property var plan: frame && frame.picturePlanSettled ? frame.picturePlanSettled : null
-        readonly property var artwork: Translation.moreContrast ? frame?.artworkHighContrast ?? null : frame?.artwork ?? null
-        readonly property var track: artwork ? artwork[header.dark ? "dark" : "light"] : null
-        property int frameIndex: 0
-        onArtworkChanged: frameIndex = 0
-        onTrackChanged: frameIndex = 0
-        Image {
+        readonly property var artwork: frame?.artwork ?? null
+        ArtworkView {
             objectName: "appearance-spacing-artwork"
-            readonly property bool schemeDark: header.dark
-            readonly property bool settled: !picture.track || Translation.lessMotion || picture.frameIndex >= picture.track.frames.length
             anchors.fill: parent
             visible: picture.artwork !== null
-            retainWhileLoading: true
-            fillMode: Image.PreserveAspectFit
-            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-            sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-            source: !picture.track ? "" : Translation.lessMotion || picture.frameIndex >= picture.track.frames.length
-                ? picture.track.still : picture.track.frames[picture.frameIndex]
+            pictureKey: picture.artwork
+            dark: header.dark
+            contrast: Translation.moreContrast
+            reducedMotion: Translation.lessMotion
             Accessible.ignored: true
-        }
-        Timer {
-            interval: picture.artwork ? Math.max(1, picture.artwork.frameMs) : 1
-            repeat: true
-            running: picture.visible && !Translation.lessMotion && picture.track && picture.frameIndex < picture.track.frames.length
-            onTriggered: picture.frameIndex = picture.artwork.loopMs > 0
-                ? (picture.frameIndex + 1) % Math.min(picture.track.frames.length, Math.ceil(picture.artwork.loopMs / Math.max(1, picture.artwork.frameMs))) : picture.frameIndex + 1
         }
         readonly property var screen: plan && plan.screen ? plan.screen : null
         readonly property var fit: plan && plan.fit ? plan.fit : null

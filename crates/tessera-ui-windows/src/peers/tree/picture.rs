@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use std::time::Duration;
-use tessera_ui::preview::artwork::{PictureContext, Playback};
+use std::time::{Duration, Instant};
+use tessera_ui::preview::artwork::{
+    Frame, PREPARED_BYTES_LIMIT, PictureCancellation, PictureContext, PictureQueue, Playback,
+};
 use tessera_ui::toolkit::factory::ResolvedNode;
-use windows_reactor::{Component, ComponentContext, ComponentTask, ComponentTimer};
+use windows_reactor::{Component, ComponentContext, ComponentTimer};
+#[cfg(test)]
+thread_local! {
+    static TEST_GATE: std::cell::RefCell<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>> = const { std::cell::RefCell::new(None) };
+}
 
 pub(super) fn reduced_motion() -> bool {
     windows::UI::ViewManagement::UISettings::new()
@@ -17,7 +23,7 @@ pub(super) struct PictureInput {
     pub resolved: Rc<ResolvedNode>,
     pub context: PictureContext,
     pub name: String,
-    pub initial: Vec<u8>,
+    pub initial: Frame,
     pub duration_ms: u32,
     pub frame_ms: u32,
     pub reduced_motion: fn() -> bool,
@@ -33,113 +39,119 @@ impl PartialEq for PictureInput {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Render {
+    Initial,
+    Frame(u32),
+    Final,
+}
+
 #[derive(Clone)]
 pub(super) enum PictureMessage {
-    StillOpened,
-    Prepared(Option<Vec<EncodedImage>>),
-    FrameOpened,
-    FrameFailed,
-    Tick,
+    Ready(u64, Render, Option<EncodedImage>),
+    Opened(u64),
+    Failed(u64),
+    Retry(u64, Render),
+    Tick(u64),
 }
 
 pub(super) struct Picture {
-    still: EncodedImage,
+    generation: u64,
+    cancel: PictureCancellation,
     sources: [Option<EncodedImage>; 2],
-    decoded: [bool; 2],
     shown: usize,
-    loading: Option<usize>,
-    frames: Vec<EncodedImage>,
-    next: usize,
+    loading: Option<(usize, Render)>,
+    started: Option<Instant>,
     finished: bool,
-    task: Option<ComponentTask>,
     timer: Option<ComponentTimer>,
     window: Option<windows::Win32::Foundation::HWND>,
 }
 
 impl Picture {
     fn restart(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
-        if let Some(task) = self.task.take() {
-            task.cancel();
-        }
+        self.cancel.cancel();
+        self.cancel = PictureCancellation::default();
         self.timer = None;
-        let same_still = self.decoded[0]
-            && self.sources[0]
-                .as_ref()
-                .is_some_and(|source| source.as_bytes() == input.initial);
-        self.still = EncodedImage::new(input.initial.clone());
-        self.sources = [Some(self.still.clone()), None];
-        self.decoded = [same_still, false];
-        self.shown = 0;
+        self.generation = self.generation.wrapping_add(1);
         self.loading = None;
-        self.frames.clear();
-        self.next = 0;
-        self.finished = input.duration_ms == 0;
+        self.sources[1 - self.shown] = None;
+        self.started = None;
+        self.finished = false;
         self.window = None;
-        self.task = (!self.finished).then(|| {
-            let source = tessera_ui::preview::artwork::PictureSource::of(&input.resolved);
-            let sample = input.context;
-            let duration = input.duration_ms;
-            let interval = input.frame_ms.max(1);
-            let still = self.still.clone();
-            context.spawn_background(move |cancel| {
-                let prepare = || -> Option<Vec<EncodedImage>> {
-                    let count = usize::try_from(duration.div_ceil(interval))
-                        .ok()?
-                        .checked_add(1)?;
-                    let width = (sample.size.0 * 2.0).round() as usize;
-                    let height = (sample.size.1 * 2.0).round() as usize;
-                    if width
-                        .checked_mul(height)?
-                        .checked_mul(4)?
-                        .checked_mul(count)?
-                        > tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT
-                    {
-                        return None;
-                    }
-                    let mut frames = Vec::with_capacity(count);
-                    for elapsed in (0..duration).step_by(interval as usize) {
-                        if cancel.is_cancelled() {
-                            return None;
-                        }
-                        let frame = source.artwork(PictureContext {
-                            playback: Playback::At(elapsed),
-                            ..sample
-                        })?;
-                        frames.push(EncodedImage::new(crate::preferences::svg::artwork_png(
-                            &frame,
-                            sample.size.0,
-                            sample.size.1,
-                        )?));
-                    }
-                    frames.push(still);
-                    Some(frames)
-                };
-                PictureMessage::Prepared(prepare())
-            })
-        });
+        self.prepare(Render::Initial, input, context);
     }
 
-    fn load_next(&mut self, context: &ComponentContext<Self>) {
-        let Some(frame) = self.frames.get(self.next).cloned() else {
-            self.finished = true;
-            return;
-        };
-        let slot = 1 - self.shown;
-        let ready = self.decoded[slot] && self.sources[slot].as_ref() == Some(&frame);
-        self.sources[slot] = Some(frame);
-        self.decoded[slot] = ready;
-        self.loading = Some(slot);
-        if ready {
-            let _ = context.sender().send(PictureMessage::FrameOpened);
+    fn prepare(&mut self, render: Render, input: &PictureInput, context: &ComponentContext<Self>) {
+        let sample = input.context;
+        let source = tessera_ui::preview::artwork::PictureSource::of(&input.resolved);
+        let initial = matches!(render, Render::Initial).then(|| input.initial.clone());
+        let cancel = self.cancel.clone();
+        let generation = self.generation;
+        let completion = context.completion();
+        #[cfg(test)]
+        let gate = TEST_GATE.with_borrow_mut(Option::take);
+        let submitted = PictureQueue::shared()
+            .submit(
+                cancel,
+                move || {
+                    // The limit covers one raster being prepared, not the native decoded images.
+                    let bytes = ((sample.size.0 * 2.0).round() as usize)
+                        .checked_mul((sample.size.1 * 2.0).round() as usize)
+                        .and_then(|size| size.checked_mul(4));
+                    let image = bytes
+                        .filter(|&size| size <= PREPARED_BYTES_LIMIT)
+                        .and_then(|_| {
+                            let frame = match render {
+                                Render::Initial => initial,
+                                Render::Frame(elapsed) => source.artwork(PictureContext {
+                                    playback: Playback::At(elapsed),
+                                    ..sample
+                                }),
+                                Render::Final => source.artwork(PictureContext {
+                                    playback: Playback::Still,
+                                    ..sample
+                                }),
+                            }?;
+                            crate::preferences::svg::artwork_png(
+                                &frame,
+                                sample.size.0,
+                                sample.size.1,
+                            )
+                            .map(EncodedImage::new)
+                        });
+                    image
+                },
+                move |image| {
+                    #[cfg(test)]
+                    let completed = gate.map(|(started, release)| {
+                        let _ = started.send(());
+                        let _ = release.recv();
+                        started
+                    });
+                    let _ = completion.complete(PictureMessage::Ready(
+                        generation,
+                        render,
+                        image.flatten(),
+                    ));
+                    #[cfg(test)]
+                    if let Some(completed) = completed {
+                        let _ = completed.send(());
+                    }
+                },
+            )
+            .is_ok();
+        if !submitted {
+            self.timer = Some(context.set_timeout(
+                Duration::from_millis(20),
+                PictureMessage::Retry(generation, render),
+            ));
         }
     }
 }
 
 impl Drop for Picture {
     fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.cancel();
-        }
+        self.cancel.cancel();
     }
 }
 
@@ -148,17 +160,14 @@ impl Component for Picture {
     type Message = PictureMessage;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
-        let still = EncodedImage::new(input.initial.clone());
         let mut picture = Self {
-            still: still.clone(),
-            sources: [Some(still), None],
-            decoded: [false; 2],
+            generation: 0,
+            cancel: PictureCancellation::default(),
+            sources: [None, None],
             shown: 0,
             loading: None,
-            frames: Vec::new(),
-            next: 0,
+            started: None,
             finished: false,
-            task: None,
             timer: None,
             window: None,
         };
@@ -173,48 +182,54 @@ impl Component for Picture {
     fn update(&mut self, message: PictureMessage, context: &ComponentContext<Self>) {
         let input = context.input();
         match message {
-            PictureMessage::StillOpened => {
-                self.decoded[0] = true;
-                if !self.frames.is_empty() && self.loading.is_none() && !self.finished {
-                    self.load_next(context);
+            PictureMessage::Ready(generation, render, Some(image))
+                if generation == self.generation && !self.cancel.is_cancelled() =>
+            {
+                if matches!(render, Render::Frame(_)) && (input.reduced_motion)() {
+                    self.prepare(Render::Final, input, context);
+                    return;
                 }
-            }
-            PictureMessage::Prepared(frames) => {
-                self.task = None;
-                if (input.reduced_motion)() {
-                    self.finished = true;
-                } else if let Some(frames) = frames {
-                    self.frames = frames;
-                    if self.decoded[0] {
-                        self.load_next(context);
-                    }
+                let slot = if self.sources[self.shown].is_none() {
+                    self.shown
                 } else {
-                    self.finished = true;
-                }
+                    1 - self.shown
+                };
+                self.sources[slot] = Some(image);
+                self.loading = Some((slot, render));
             }
-            PictureMessage::FrameOpened => {
-                let Some(slot) = self.loading.take() else {
+            PictureMessage::Ready(generation, _, None) | PictureMessage::Failed(generation)
+                if generation == self.generation && !self.cancel.is_cancelled() =>
+            {
+                self.loading = None;
+                self.sources[1 - self.shown] = None;
+                self.finished = true;
+            }
+            PictureMessage::Opened(generation) if generation == self.generation => {
+                let Some((slot, render)) = self.loading.take() else {
                     return;
                 };
-                self.decoded[slot] = true;
                 self.shown = slot;
-                self.next += 1;
-                if self.next < self.frames.len() && !self.finished {
-                    self.timer = Some(context.set_timeout(
-                        Duration::from_millis(u64::from(input.frame_ms.max(1))),
-                        PictureMessage::Tick,
-                    ));
-                } else {
-                    self.finished = true;
-                    self.frames.clear();
+                self.sources[1 - slot] = None;
+                match render {
+                    Render::Initial if input.duration_ms > 0 && !(input.reduced_motion)() => {
+                        self.started = Some(Instant::now());
+                        self.prepare(Render::Frame(0), input, context);
+                    }
+                    Render::Frame(elapsed) => {
+                        let deadline = Duration::from_millis(u64::from(
+                            elapsed.saturating_add(input.frame_ms.max(1)),
+                        ));
+                        let delay = deadline.saturating_sub(self.started.unwrap().elapsed());
+                        self.timer =
+                            Some(context.set_timeout(delay, PictureMessage::Tick(generation)));
+                    }
+                    _ => self.finished = true,
                 }
             }
-            PictureMessage::FrameFailed => {
-                self.loading = None;
-                self.finished = true;
-                self.frames.clear();
+            PictureMessage::Retry(generation, render) if generation == self.generation => {
+                self.prepare(render, input, context);
             }
-            PictureMessage::Tick => {
+            PictureMessage::Tick(generation) if generation == self.generation && !self.finished => {
                 if self.window.is_none() {
                     let secondary =
                         input.node.id.surface() == tessera_ui::toolkit::id::Surface::Secondary;
@@ -233,11 +248,18 @@ impl Component for Picture {
                         windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool()
                     }
                 });
-                if hidden || (input.reduced_motion)() {
-                    self.next = self.frames.len().saturating_sub(1);
-                }
-                self.load_next(context);
+                let elapsed = self.started.unwrap().elapsed().as_millis();
+                let render = if hidden
+                    || (input.reduced_motion)()
+                    || elapsed >= u128::from(input.duration_ms)
+                {
+                    Render::Final
+                } else {
+                    Render::Frame(elapsed as u32)
+                };
+                self.prepare(render, input, context);
             }
+            _ => {}
         }
     }
 
@@ -251,12 +273,10 @@ impl Component for Picture {
                 return image;
             };
             let image = image.source_data(source.clone());
-            if self.loading == Some(slot) {
+            if self.loading.is_some_and(|(loading, _)| loading == slot) {
                 image
-                    .on_opened(context.message(PictureMessage::FrameOpened))
-                    .on_failed(context.message(PictureMessage::FrameFailed))
-            } else if slot == 0 && !self.decoded[0] {
-                image.on_opened(context.message(PictureMessage::StillOpened))
+                    .on_opened(context.message(PictureMessage::Opened(self.generation)))
+                    .on_failed(context.message(PictureMessage::Failed(self.generation)))
             } else {
                 image
             }
@@ -285,10 +305,14 @@ mod tests {
     struct Services {
         work: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
         timers: AtomicUsize,
+        delays: Mutex<Vec<Duration>>,
+        cancellations: Arc<AtomicUsize>,
     }
-    struct Timer;
+    struct Timer(Arc<AtomicUsize>);
     impl ComponentTimerRegistration for Timer {
-        fn cancel(&self) {}
+        fn cancel(&self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
     }
     impl ComponentServices for Services {
         fn spawn_background(&self, work: Box<dyn FnOnce() + Send>) {
@@ -296,11 +320,12 @@ mod tests {
         }
         fn set_timeout(
             &self,
-            _: Duration,
+            delay: Duration,
             _: Box<dyn FnOnce() + Send>,
         ) -> Arc<dyn ComponentTimerRegistration> {
             self.timers.fetch_add(1, Ordering::SeqCst);
-            Arc::new(Timer)
+            self.delays.lock().unwrap().push(delay);
+            Arc::new(Timer(self.cancellations.clone()))
         }
     }
 
@@ -314,7 +339,7 @@ mod tests {
         check_playback(true);
     }
 
-    fn check_playback(reduced: bool) {
+    fn input(duration_ms: u32) -> PictureInput {
         use tessera_ui::toolkit::factory::{Position, ResolvedNode};
         use tessera_ui::toolkit::id::{NodeId, Surface};
         use tessera_ui::toolkit::layout::Rect;
@@ -340,7 +365,15 @@ mod tests {
             &tessera_i18n::Localizer::with_locale("en"),
             Rc::new(DrawnValues::DEFAULT),
         );
-        let input = PictureInput {
+        let initial = resolved
+            .picture_artwork(PictureContext {
+                dark: false,
+                high_contrast: false,
+                size: (32.0, 20.0),
+                playback: Playback::Still,
+            })
+            .unwrap();
+        PictureInput {
             node,
             resolved: Rc::new(resolved),
             context: PictureContext {
@@ -350,52 +383,210 @@ mod tests {
                 playback: Playback::At(0),
             },
             name: String::new(),
-            initial: vec![1],
-            duration_ms: 4900,
+            initial,
+            duration_ms,
             frame_ms: 40,
-            reduced_motion: if reduced { || true } else { || false },
-        };
+            reduced_motion: || false,
+        }
+    }
+
+    fn check_playback(reduced: bool) {
+        let mut sample = input(4900);
+        sample.reduced_motion = if reduced { || true } else { || false };
         let services = Arc::new(Services::default());
         let mut host = ComponentHost::mount_with_services(
             RecordingAdapter::default(),
             services.clone(),
-            [component::<Picture>("picture", input)],
+            [component::<Picture>("picture", sample)],
         );
+        finish_worker();
+        host.drain(64);
         let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
-        let _ = sender.send(PictureMessage::StillOpened);
+        let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
         let still = host.test_adapter_mut().clone();
         assert_eq!(
             services.timers.load(Ordering::SeqCst),
             0,
-            "reduced_motion={reduced}; last action=StillOpened"
+            "the still starts no timer"
         );
-        let work = services
-            .work
-            .lock()
-            .unwrap()
-            .pop()
-            .expect("frame preparation starts");
-        work();
-        let prepared = host.drain(64);
-        let _ = sender.send(PictureMessage::FrameOpened);
-        let opened = host.drain(64);
         if reduced {
+            finish_worker();
+            host.drain(64);
             assert_eq!(
                 services.timers.load(Ordering::SeqCst),
                 0,
-                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+                "reduced motion starts no timer"
             );
             assert_eq!(
                 *host.test_adapter_mut(),
                 still,
-                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+                "reduced motion keeps the still"
             );
         } else {
+            finish_worker();
+            host.drain(64);
+            let _ = sender.send(PictureMessage::Opened(1));
+            host.drain(64);
             assert!(
                 services.timers.load(Ordering::SeqCst) > 0,
-                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+                "opened animation starts its timer"
             );
         }
+    }
+
+    fn finish_worker() {
+        let (send, receive) = std::sync::mpsc::channel();
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = send.send(());
+                    }
+                )
+                .is_ok()
+        );
+        receive.recv_timeout(Duration::from_secs(20)).unwrap();
+    }
+
+    #[test]
+    fn unopened_picture_does_not_block_another_still() {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [
+                component::<Picture>("unopened", input(4900)),
+                component::<Picture>("visible", input(0)),
+            ],
+        );
+        finish_worker();
+        assert_eq!(host.drain(64).dispatched, 2, "both stills become available");
+        assert!(
+            services.work.lock().unwrap().is_empty(),
+            "shared pool is not occupied"
+        );
+        assert_eq!(services.timers.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn still_is_prepared_off_thread_when_motion_is_disabled() {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", input(0))],
+        );
+        finish_worker();
+        assert_eq!(host.drain(64).dispatched, 1);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        assert_eq!(services.timers.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn playback_waits_for_frame_to_open() {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", input(4900))],
+        );
+        finish_worker();
+        host.drain(64);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        finish_worker();
+        host.drain(64);
+        assert_eq!(services.timers.load(Ordering::SeqCst), 0);
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        assert_eq!(services.timers.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn delayed_frame_does_not_add_another_frame_interval() {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", input(4900))],
+        );
+        finish_worker();
+        host.drain(64);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        finish_worker();
+        host.drain(64);
+        std::thread::sleep(Duration::from_millis(100));
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        let still = host.test_adapter_mut().clone();
+        assert_eq!(
+            services.delays.lock().unwrap().last(),
+            Some(&Duration::ZERO)
+        );
+    }
+
+    #[test]
+    fn replacing_running_picture_discards_late_result() {
+        let (signal, signals) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        TEST_GATE.with_borrow_mut(|gate| *gate = Some((signal, released)));
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            Arc::new(Services::default()),
+            [component::<Picture>("picture", input(0))],
+        );
+        signals
+            .recv_timeout(Duration::from_secs(20))
+            .expect("old job did not reach delivery");
+        let mut replacement = input(0);
+        replacement.name = "replacement".into();
+        host.update_input::<Picture>(&Key::from("picture"), replacement);
+        release.send(()).unwrap();
+        signals
+            .recv_timeout(Duration::from_secs(20))
+            .expect("old job did not deliver");
+        assert_eq!(host.drain(1).mutations, 0, "old picture changed the view");
+        finish_worker();
+        assert!(
+            host.drain(64).mutations > 0,
+            "replacement picture was not displayed"
+        );
+    }
+
+    #[test]
+    fn restart_rejects_old_results_and_cancels_timer() {
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", input(4900))],
+        );
+        finish_worker();
+        host.drain(64);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        finish_worker();
+        host.drain(64);
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        assert_eq!(services.timers.load(Ordering::SeqCst), 1);
+        let mut replacement = input(4900);
+        replacement.name = "replacement".into();
+        host.update_input::<Picture>(&Key::from("picture"), replacement);
+        assert_eq!(services.cancellations.load(Ordering::SeqCst), 1);
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        assert_eq!(services.timers.load(Ordering::SeqCst), 1);
+        drop(host);
+        finish_worker();
     }
 }

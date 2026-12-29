@@ -14,7 +14,11 @@ use tessera_ui::toolkit::paint::{
 
 /// The picture of a Mouse option as the JSON object `RowDiagram.qml` parses: the size of the
 /// picture and what the core paints in it on each scheme.
-pub fn shapes_json(drawn: &DrawnValues, geometry: &DiagramGeometry) -> String {
+pub fn shapes_json(
+    drawn: &DrawnValues,
+    geometry: &DiagramGeometry,
+    artwork: Option<serde_json::Value>,
+) -> String {
     let values = drawn.diagram;
     let (width, height) = (DiagramGeometry::ROW_COLUMN_WIDTH, values.height);
     let geometry = DiagramGeometry {
@@ -37,18 +41,6 @@ pub fn shapes_json(drawn: &DrawnValues, geometry: &DiagramGeometry) -> String {
         );
         painter.ops
     };
-    let artwork =
-        tessera_ui::preview::artwork::Diagram::for_geometry(&geometry, false).and_then(|diagram| {
-            super::artwork_json(|dark, playback| {
-                let palette = tessera_ui::preview::preview_palette(drawn, dark);
-                tessera_ui::preview::artwork::Artwork::Diagram(diagram).frame(
-                    dark,
-                    Some(palette),
-                    None,
-                    playback,
-                )
-            })
-        });
     serde_json::to_string(&DiagramJson {
         width,
         height,
@@ -322,29 +314,61 @@ mod tests {
     use super::*;
     use tessera_ui::preferences::diagram::RowDiagram;
 
-    fn model(diagram: RowDiagram) -> serde_json::Value {
-        let json = shapes_json(&DrawnValues::DEFAULT, &diagram.geometry());
-        serde_json::from_str(&json).expect("the picture is JSON")
+    fn model(
+        diagram: RowDiagram,
+    ) -> (
+        serde_json::Value,
+        crate::preferences::pictures::sources::PictureScope,
+    ) {
+        use crate::preferences::pictures::sources::{PictureScope, source_for};
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        let node = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("diagram"),
+            NodeKind::Diagram,
+        )
+        .with_diagram(diagram.geometry());
+        let mut scope = PictureScope::default();
+        let source = source_for(
+            &node,
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+            &tessera_i18n::Localizer::with_locale("en"),
+        )
+        .unwrap();
+        scope.replace(std::collections::HashMap::from([(
+            node.id.to_string(),
+            source,
+        )]));
+        let key = serde_json::to_value(scope.key(&node.id.to_string())).unwrap();
+        let json = shapes_json(&DrawnValues::DEFAULT, &diagram.geometry(), Some(key));
+        (
+            serde_json::from_str(&json).expect("the picture is JSON"),
+            scope,
+        )
     }
 
     #[test]
-    fn artwork_qt_mouse_diagram_exposes_neutral_still_and_frames() {
-        let picture = model(RowDiagram::SwapOnDrag);
-        let artwork = &picture["artwork"];
-        for theme in ["light", "dark"] {
-            let track = &artwork[theme];
-            assert!(
-                track["still"]
-                    .as_str()
-                    .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-            );
-            assert!(
-                track["frames"]
-                    .as_array()
-                    .is_some_and(|frames| !frames.is_empty())
-            );
+    fn artwork_qt_mouse_diagram_exposes_a_live_neutral_source() {
+        let (picture, _scope) = model(RowDiagram::SwapOnDrag);
+        let key = serde_json::from_value(picture["artwork"].clone()).unwrap();
+        let source = crate::preferences::pictures::sources::lookup(&key).expect("published source");
+        for dark in [false, true] {
+            for playback in [
+                tessera_ui::preview::artwork::Playback::At(0),
+                tessera_ui::preview::artwork::Playback::Still,
+            ] {
+                assert!(
+                    source
+                        .artwork(tessera_ui::preview::artwork::PictureContext {
+                            dark,
+                            high_contrast: false,
+                            size: (72.0, 48.0),
+                            playback
+                        })
+                        .is_some()
+                );
+            }
         }
-        assert!(artwork["frameMs"].as_u64().is_some_and(|ms| ms > 0));
     }
 
     #[test]
@@ -355,12 +379,11 @@ mod tests {
             RowDiagram::SwapOnDrag,
             RowDiagram::ResizeOnDrag,
         ] {
-            let picture = model(diagram);
+            let (picture, _scope) = model(diagram);
             assert_eq!(picture["width"], DiagramGeometry::ROW_COLUMN_WIDTH);
+            let key = serde_json::from_value(picture["artwork"].clone()).unwrap();
             assert!(
-                picture["artwork"]["light"]["still"]
-                    .as_str()
-                    .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")),
+                crate::preferences::pictures::sources::lookup(&key).is_some(),
                 "{diagram:?}"
             );
         }

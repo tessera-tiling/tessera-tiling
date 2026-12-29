@@ -131,29 +131,15 @@ Kirigami.ShadowedRectangle {
             anchors.verticalCenter: parent.verticalCenter
             // Decorative: the name beside it already says which layout.
             Accessible.ignored: true
-            Image {
-                id: thumbnailArt
+            ArtworkView {
                 objectName: card.namePrefix + "thumbnail-artwork"
                 anchors.fill: parent
                 visible: card.artwork !== null
-                readonly property var track: card.artwork?.dark ?? null
-                property int frameIndex: 0
-                readonly property bool settled: !track || Translation.lessMotion || frameIndex >= track.frames.length
-                onTrackChanged: frameIndex = 0
-                retainWhileLoading: true
-                fillMode: Image.PreserveAspectFit
-                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-                sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-                source: !track ? "" : Translation.lessMotion || frameIndex >= track.frames.length
-                    ? track.still : track.frames[frameIndex]
+                pictureKey: card.artwork
+                dark: true
+                contrast: Translation.moreContrast
+                reducedMotion: Translation.lessMotion
                 Accessible.ignored: true
-                Timer {
-                    interval: card.artwork ? Math.max(1, card.artwork.frameMs) : 1
-                    repeat: true
-                    running: thumbnail.visible && !Translation.lessMotion && thumbnailArt.track && thumbnailArt.frameIndex < thumbnailArt.track.frames.length
-                    onTriggered: thumbnailArt.frameIndex = card.artwork.loopMs > 0
-                        ? (thumbnailArt.frameIndex + 1) % Math.min(thumbnailArt.track.frames.length, Math.ceil(card.artwork.loopMs / Math.max(1, card.artwork.frameMs))) : thumbnailArt.frameIndex + 1
-                }
             }
             readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,
                                                 card.tileFill, card.tileBorder, card.tileBorderWidth]

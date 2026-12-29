@@ -143,7 +143,300 @@ mod values {
         .expect("HUD raster")
     }
 
+    struct QtArtwork {
+        open: OpenWindow,
+        factory: QtFactory,
+        peer: Option<tessera_ui_qt::peers::QtPeer>,
+        case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
+    }
+
+    impl tessera_ui_test_support::conformance::RealizedStillArtwork for QtArtwork {
+        fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::ToolkitFactory;
+            use tessera_ui::toolkit::peers::Peer;
+            let node = TreeNode::new(case.node.id.clone(), NodeKind::Diagram)
+                .with_diagram(case.node.diagram.clone().expect("diagram case"))
+                .with_decorative(case.node.decorative);
+            if self.peer.is_none() {
+                self.peer = Some(self.factory.diagram(&case.node));
+            }
+            self.peer.as_mut().unwrap().update(&case.node);
+            let json = node_json(&self.factory, &node).expect("realized diagram JSON");
+            assert!(
+                self.open
+                    .root
+                    .set_text("artwork-probe", "dark", &case.dark.to_string())
+            );
+            assert!(
+                self.open
+                    .root
+                    .set_text("artwork-probe", "dataJson", &json.to_string())
+            );
+            support::settle();
+            assert!(
+                self.open
+                    .root
+                    .set_text(&case.node.id.to_string(), "lessMotion", "true")
+            );
+            support::settle();
+            let image = format!("{}-artwork", case.node.id);
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+                .artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: case.dark,
+                    high_contrast: false,
+                    size: (f64::from(case.size.0), f64::from(case.size.1)),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .unwrap()
+                .raster(width, height)
+                .unwrap();
+            assert!(support::until(|| {
+                if self.open.root.text_of(&image, "ready").as_deref() != Some("true") {
+                    return false;
+                }
+                self.open
+                    .root
+                    .item_rgba(&case.node.id.to_string(), width, height)
+                    .is_some_and(|rgba| {
+                        let actual = tessera_ui::thumbnail::Thumbnail {
+                            width: width as usize,
+                            height: height as usize,
+                            rgba,
+                        };
+                        tessera_ui_test_support::conformance::compare_artwork_pixels(
+                            &actual, &expected,
+                        )
+                        .is_ok()
+                    })
+            }));
+            self.case = Some(case.clone());
+        }
+
+        fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+            let case = self.case.as_ref().unwrap();
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let rgba = self
+                .open
+                .root
+                .item_rgba(&case.node.id.to_string(), width, height)
+                .expect("Qt picture at display scale");
+            tessera_ui::thumbnail::Thumbnail {
+                width: width as usize,
+                height: height as usize,
+                rgba,
+            }
+        }
+
+        fn decoration_exposed(&self) -> bool {
+            let name = self.case.as_ref().unwrap().node.id.to_string();
+            self.open
+                .root
+                .item_accessible_exposed(&name)
+                .expect("Qt accessibility tree")
+                || self.open.root.text_of(&name, "activeFocusOnTab").as_deref() == Some("true")
+        }
+
+        fn close(&mut self) {
+            support::destroy_loaded_and_flush();
+        }
+    }
+
+    struct QtPlaybackArtwork {
+        open: OpenWindow,
+        factory: QtFactory,
+        peer: Option<tessera_ui_qt::peers::QtPeer>,
+        case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
+        started: std::time::Instant,
+    }
+
+    impl tessera_ui_test_support::conformance::RealizedArtwork for QtPlaybackArtwork {
+        fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::ToolkitFactory;
+            use tessera_ui::toolkit::peers::Peer;
+            let diagram = case.node.diagram.is_some();
+            let mut node = TreeNode::new(
+                case.node.id.clone(),
+                if diagram {
+                    NodeKind::Diagram
+                } else {
+                    NodeKind::Preview
+                },
+            )
+            .with_decorative(case.node.decorative);
+            if let Some(geometry) = &case.node.diagram {
+                node = node.with_diagram(geometry.clone());
+            }
+            if let Some(miniature) = &case.node.miniature {
+                node = node.with_miniature(miniature.clone());
+            }
+            if self
+                .case
+                .as_ref()
+                .is_none_or(|old| old.node.id != case.node.id)
+            {
+                self.peer = Some(if diagram {
+                    self.factory.diagram(&case.node)
+                } else {
+                    self.factory.preview(&case.node)
+                });
+            }
+            self.peer.as_mut().unwrap().update(&case.node);
+            let json = node_json(&self.factory, &node).expect("realized picture JSON");
+            let root = &self.open.root;
+            assert!(root.set_text("artwork-probe", "dark", &case.dark.to_string()));
+            assert!(
+                root.set_text(
+                    "artwork-probe",
+                    "reduced",
+                    &(case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal)
+                        .to_string()
+                )
+            );
+            assert!(root.set_text("artwork-probe", "pictureWidth", &case.size.0.to_string()));
+            assert!(root.set_text("artwork-probe", "pictureHeight", &case.size.1.to_string()));
+            assert!(root.set_text("artwork-probe", "dataJson", &json.to_string()));
+            let playback =
+                if case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal {
+                    tessera_ui::preview::artwork::Playback::At(0)
+                } else {
+                    tessera_ui::preview::artwork::Playback::Still
+                };
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+                .artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: case.dark,
+                    high_contrast: false,
+                    size: (f64::from(case.size.0), f64::from(case.size.1)),
+                    playback,
+                })
+                .unwrap()
+                .raster(width, height)
+                .unwrap();
+            assert!(
+                support::until(|| {
+                    root.text_of("picture", "ready").as_deref() == Some("true")
+                        && root
+                            .item_rgba("picture", width, height)
+                            .is_some_and(|rgba| {
+                                let actual = tessera_ui::thumbnail::Thumbnail {
+                                    width: width as usize,
+                                    height: height as usize,
+                                    rgba,
+                                };
+                                tessera_ui_test_support::conformance::compare_artwork_pixels(
+                                    &actual, &expected,
+                                )
+                                .is_ok()
+                            })
+                }),
+                "the displayed picture did not reach its initial frame"
+            );
+            self.case = Some(case.clone());
+            self.started = std::time::Instant::now();
+        }
+
+        fn advance(&mut self, elapsed_ms: u32) {
+            let deadline = self.started + std::time::Duration::from_millis(u64::from(elapsed_ms));
+            while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+                if remaining.is_zero() {
+                    break;
+                }
+                shim::process_events(remaining.min(std::time::Duration::from_millis(5)));
+            }
+        }
+
+        fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+            let case = self.case.as_ref().unwrap();
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let rgba = self
+                .open
+                .root
+                .item_rgba("picture", width, height)
+                .expect("displayed Qt picture");
+            tessera_ui::thumbnail::Thumbnail {
+                width: width as usize,
+                height: height as usize,
+                rgba,
+            }
+        }
+
+        fn decoration_exposed(&self) -> bool {
+            self.open
+                .root
+                .item_accessible_exposed("picture")
+                .expect("Qt accessibility tree")
+                || self
+                    .open
+                    .root
+                    .text_of("picture", "activeFocusOnTab")
+                    .as_deref()
+                    == Some("true")
+        }
+
+        fn close(&mut self) {
+            support::destroy_loaded_and_flush();
+        }
+    }
+
     support::qt_tests! {
+        fn qt_artwork_animation_conforms() {
+            let qml = QmlProbe::write_file("ArtworkPlayback.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "artwork-probe"
+    width: 180; height: 120; visible: true
+    property bool dark: false
+    property bool reduced: false
+    property int pictureWidth: 72
+    property int pictureHeight: 48
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
+    Item { objectName: "scale-probe" }
+    ArtworkView {
+        objectName: "picture"
+        width: probe.pictureWidth; height: probe.pictureHeight
+        pictureKey: probe.node?.diagram ? JSON.parse(probe.node.diagram).artwork : probe.node?.preview?.artwork ?? null
+        dark: probe.dark
+        reducedMotion: probe.reduced
+        Accessible.ignored: true
+    }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let mut surface = QtPlaybackArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None, started: std::time::Instant::now() };
+            let scale = surface.open.root.item_scale("scale-probe");
+            let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            assert_eq!(scale, f64::from(expected), "Qt window scale");
+            tessera_ui_test_support::conformance::assert_artwork_conforms_at_scale(&mut surface, expected);
+        }
+
+        fn qt_artwork_still_conforms() {
+            let qml = QmlProbe::write_file("Artwork.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "artwork-probe"
+    width: 180; height: 120; visible: true
+    property bool dark: false
+    property string dataJson: "null"
+    Item { objectName: "scale-probe" }
+    TreeNodeView { node: JSON.parse(probe.dataJson) }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let mut surface = QtArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None };
+            let scale = surface.open.root.item_scale("scale-probe");
+            let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            assert_eq!(scale, f64::from(expected), "Qt window scale");
+            tessera_ui_test_support::conformance::assert_still_artwork_at_scale(&mut surface, expected);
+        }
+
         fn undo_notice_keyboard_and_long_question() {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }

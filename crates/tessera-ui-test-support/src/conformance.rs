@@ -14,6 +14,7 @@ mod problems;
 pub use problems::{ignored_settings_notice, problem_trees};
 mod accent;
 mod announcements;
+mod artwork;
 mod badge;
 pub use badge::{BadgeDrawn, assert_badge_is_core};
 mod chord;
@@ -36,6 +37,12 @@ pub use accent::{
     assert_permission_paint,
 };
 pub use announcements::RecordedAnnouncements;
+pub use artwork::{
+    ARTWORK_CHANNEL_TOLERANCE, ArtworkCase, ArtworkMotion, RealizedArtwork, RealizedStillArtwork,
+    assert_artwork_conforms, assert_artwork_conforms_at_scale, assert_artwork_pixels,
+    assert_still_artwork_at_scale, assert_still_artwork_conforms, check_still_artwork_at_scale,
+    compare_artwork_pixels,
+};
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};

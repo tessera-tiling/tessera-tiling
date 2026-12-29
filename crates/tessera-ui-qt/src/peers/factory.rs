@@ -9,6 +9,7 @@
 //! `qml/RowDelegate.qml`; `tests/qml_components.rs` checks the names.
 
 use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -37,6 +38,7 @@ pub struct QtFactory {
     /// Whether an event is being applied: the peers are brought to the new model then, and
     /// what a control signals for that is not the reader's.
     applying: Rc<Cell<bool>>,
+    pub(crate) picture_scope: Rc<RefCell<crate::preferences::pictures::sources::PictureScope>>,
 }
 
 impl QtFactory {
@@ -46,6 +48,7 @@ impl QtFactory {
             inventory: Inventory::default(),
             events,
             applying: Rc::default(),
+            picture_scope: Rc::default(),
         }
     }
 

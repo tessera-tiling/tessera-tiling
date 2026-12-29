@@ -10,7 +10,7 @@ use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::{ArrangementChoice, PreferencesChange, PreferencesModel};
 use tessera_ui::preview::PreviewColorScheme;
 
-use super::common::{GALLERY_URL, IMAGE_READY, gallery_model, open_panel, svg_of};
+use super::common::{GALLERY_URL, gallery_model, open_panel, svg_of};
 
 /// The gallery panel alone in a window of `width` px (`compact` says so, as the Preferences
 /// window does), its texts in `locale`, over `gallery_model`. The probe file lives as long as
@@ -80,22 +80,25 @@ crate::support::qt_tests! {
     fn gallery_artwork_updates_when_contrast_changes() {
         let panel = open_panel(GALLERY_URL, gallery_model());
         let image = "layout-detail-preview";
-        assert!(panel.root.set_text(image, "lessMotion", "true"));
-        assert!(support::until(|| panel.text(image, "status") == IMAGE_READY));
+        assert!(panel.root.set_text(image, "reducedMotion", "true"));
         assert!(panel.root.set_text("", "moreContrast", "false"));
-        let normal = panel.text(image, "source");
+        assert!(support::until(|| panel.text(image, "ready") == "true"));
+        let width = number(&panel, image, "width").round() as u32;
+        let height = number(&panel, image, "height").round() as u32;
+        let normal = panel.root.item_rgba(image, width, height).unwrap();
         assert!(panel.root.set_text("", "moreContrast", "true"));
-        assert_ne!(normal, panel.text(image, "source"));
+        assert!(support::until(|| panel.root.item_rgba(image, width, height).is_some_and(|pixels| pixels != normal)));
     }
 
     fn the_gallery_detail_replays_at_the_loop_boundary() {
         let panel = open_panel(GALLERY_URL, gallery_model());
         let picture = "layout-detail-preview";
-        assert!(support::until(|| number(&panel, picture, "frameCount") > 1.0));
-        assert!(number(&panel, picture, "loopMs") > 0.0);
-        let last = number(&panel, picture, "frameCount") as i32 - 1;
-        assert!(panel.root.set_text(picture, "frameIndex", &last.to_string()));
-        assert!(support::until(|| number(&panel, picture, "frameIndex") < last as f64));
+        assert!(panel.root.set_text(picture, "reducedMotion", "false"));
+        assert!(support::until(|| panel.text(picture, "ready") == "true"));
+        let width = number(&panel, picture, "width").round() as u32;
+        let height = number(&panel, picture, "height").round() as u32;
+        let first = panel.root.item_rgba(picture, width, height).unwrap();
+        assert!(support::until(|| panel.root.item_rgba(picture, width, height).is_some_and(|frame| frame != first)));
     }
 
     /// One card for each layout of the cycle, with its number, its name and its picture; the

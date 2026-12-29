@@ -50,6 +50,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/artwork_pixels.rs"]
+mod artwork_pixels;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/push_button_ink.rs"]
 mod push_button_ink;
 
@@ -513,6 +517,20 @@ fn main() -> std::process::ExitCode {
                 rapid_moves::rule_move_space_with_desktop_focus,
             ),
             ("accent_well_click", accent_well_click::run),
+            ("artwork_pixels", artwork_pixels::run),
+            #[cfg(debug_assertions)]
+            (
+                "appkit_artwork_full_conformance",
+                artwork_pixels::appkit_artwork_full_conformance,
+            ),
+            (
+                "artwork_appearance_changes_offscreen",
+                artwork_pixels::artwork_appearance_changes_offscreen,
+            ),
+            (
+                "open_window_repaints_artwork_on_appearance_change",
+                artwork_pixels::open_window_repaints_artwork_on_appearance_change,
+            ),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
             ("areas_portrait_picture", areas_portrait_picture::run),
@@ -710,6 +728,24 @@ fn main() -> std::process::ExitCode {
             ("preview_accent", preview_accent::run),
             ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
+            #[cfg(debug_assertions)]
+            (
+                "visible_frame_does_not_block_a_full_budget_replacement",
+                preview_plan::visible_frame_does_not_block_a_full_budget_replacement,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "closing_during_preparation_returns_the_reservation",
+                preview_plan::closing_during_preparation_returns_the_reservation,
+            ),
+            (
+                "playback_ticks_stop_for_still_and_reduced_motion",
+                preview_plan::playback_ticks_stop_for_still_and_reduced_motion,
+            ),
+            (
+                "empty_picture_does_not_request_repeated_redraws",
+                preview_plan::empty_picture_does_not_request_repeated_redraws,
+            ),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
             ("row_text_gives_way", row_text_gives_way::run),

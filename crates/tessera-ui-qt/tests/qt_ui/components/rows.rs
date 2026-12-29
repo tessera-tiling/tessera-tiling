@@ -83,9 +83,9 @@ Window {
             let model: serde_json::Value = serde_json::from_str(&open.text(&diagram, "shapes"))
                 .expect("the picture is JSON");
             let image = format!("{diagram}-artwork");
-            assert_eq!(open.text(&image, "status"), "Ready", "{anchor}: Qt must render the neutral artwork");
-            assert!(open.number(&image, "paintedWidth") > 0.0, "{anchor}: image has visible extent");
-            assert!(model["artwork"]["light"]["still"].as_str().is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")), "{anchor}: the diagram uses shared artwork");
+            assert!(support::until(|| open.text(&image, "ready") == "true"), "{anchor}: Qt must render the neutral artwork");
+            assert!(open.number(&image, "width") > 0.0, "{anchor}: image has visible extent");
+            assert!(model["artwork"].is_object(), "{anchor}: the diagram uses shared artwork");
         }
         // A switch of another page carries no picture.
         open.show(SectionId::Spacing);
@@ -376,10 +376,11 @@ Window {
         assert_eq!(open.root.type_of("appearance-spacing-preview"), None);
         open.show(SectionId::Spacing);
         let image = "appearance-spacing-artwork";
-        assert!(support::until(|| open.root.text_of(image, "status").as_deref() == Some("Ready")));
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| open.root.text_of(image, "ready").as_deref() == Some("true")));
         let width = open.number(image, "width").round() as u32;
         let height = open.number(image, "height").round() as u32;
-        let dark = open.text(image, "schemeDark") == "true";
+        let dark = open.text(image, "dark") == "true";
         let drawn = &open.app().drawn();
         let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing, drawn);
         let frame = node.preview.unwrap();

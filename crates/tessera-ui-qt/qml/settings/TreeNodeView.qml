@@ -329,6 +329,7 @@ Item {
         RowDiagram {
             objectName: view.node.id
             shapes: view.node.diagram
+            decorative: view.node.decorative ?? false
             description: ""
         }
     }

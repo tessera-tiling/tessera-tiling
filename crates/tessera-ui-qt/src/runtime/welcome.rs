@@ -19,15 +19,11 @@ fn artwork_qt_welcome_uses_neutral_pictures() {
         can_arrange: true,
         needs_permission: false,
     });
-    let value = payload(&model, &welcome::Install::default()).unwrap();
+    let mut scope = crate::preferences::pictures::sources::PictureScope::default();
+    let value = payload(&model, &welcome::Install::default(), &mut scope).unwrap();
     for figure in value["pictures"].as_array().unwrap() {
-        for theme in ["light", "dark"] {
-            assert!(
-                figure["picture"]["artwork"][theme]["still"]
-                    .as_str()
-                    .is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,"))
-            );
-        }
+        let key = serde_json::from_value(figure["picture"]["artwork"].clone()).unwrap();
+        assert!(crate::preferences::pictures::sources::lookup(&key).is_some());
     }
 }
 
@@ -42,7 +38,8 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
         can_arrange: true,
         needs_permission: false,
     });
-    let value = payload(&model, &welcome::Install::default()).unwrap();
+    let mut scope = crate::preferences::pictures::sources::PictureScope::default();
+    let value = payload(&model, &welcome::Install::default(), &mut scope).unwrap();
     assert_eq!(value["rows"].as_array().unwrap().len(), 5);
     assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
     assert_eq!(value["enabled"], true);
@@ -80,12 +77,12 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
         assert!(line["parts"].as_array().unwrap().len() > 1, "{line}");
     }
     model.welcome.as_mut().unwrap().can_arrange = false;
-    let waiting = payload(&model, &welcome::Install::default()).unwrap();
+    let waiting = payload(&model, &welcome::Install::default(), &mut scope).unwrap();
     assert_eq!(waiting["defaultAction"], "later");
     assert!(waiting["waiting"].as_str().is_some_and(|s| !s.is_empty()));
     let state = model.welcome.as_mut().unwrap();
     state.needs_permission = true;
-    let lacking = payload(&model, &welcome::Install::default()).unwrap();
+    let lacking = payload(&model, &welcome::Install::default(), &mut scope).unwrap();
     assert_eq!(lacking["notice"]["symbol"], "level(warning)");
     assert!(
         lacking["notice"]["detail"]
@@ -93,10 +90,14 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
             .is_some_and(|s| !s.is_empty())
     );
     model.welcome = None;
-    assert!(payload(&model, &welcome::Install::default()).is_none());
+    assert!(payload(&model, &welcome::Install::default(), &mut scope).is_none());
 }
 
-fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value> {
+fn payload(
+    model: &PreferencesModel,
+    install: &welcome::Install,
+    scope: &mut crate::preferences::pictures::sources::PictureScope,
+) -> Option<Value> {
     let root = install.tree(model)?;
     let l = model.localizer();
     let label = |n: &TreeNode| n.text.as_ref().map(|t| t.resolve(&l)).unwrap_or_default();
@@ -138,7 +139,8 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
         })
         .collect();
     let drawn = model.drawn.with_accent_in_force();
-    // A figure: the picture and the words under it.
+    let picture_drawn = Rc::new(drawn);
+    let mut sources = std::collections::HashMap::new();
     let pictures: Vec<_> = part("picture")?
         .children
         .iter()
@@ -146,7 +148,7 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
             let [picture, caption] = figure.children.as_slice() else {
                 return None;
             };
-            let mut drawing = crate::preferences::pictures::diagram::miniature_ops(
+            let drawing = crate::preferences::pictures::diagram::miniature_ops(
                 picture.miniature.as_ref()?,
                 &drawn,
             );
@@ -162,21 +164,22 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
                     height: area.height(),
                 }),
                 &l,
-                Rc::new(drawn),
+                Rc::clone(&picture_drawn),
             );
-            drawing["artwork"] = crate::preferences::pictures::artwork_json(|dark, playback| {
-                node.picture_artwork(tessera_ui::preview::artwork::PictureContext {
-                    dark,
-                    high_contrast: false,
-                    size: (f64::from(area.width()), f64::from(area.height())),
-                    playback,
-                })
-            })
-            .unwrap_or(Value::Null);
-            Some(json!({
-                "picture": drawing,
-                "caption": label(caption),
-            }))
+            let id = picture.id.to_string();
+            sources.insert(
+                id.clone(),
+                tessera_ui::preview::artwork::PictureSource::of(&node),
+            );
+            Some((id, drawing, label(caption)))
+        })
+        .collect();
+    scope.replace(sources);
+    let pictures: Vec<_> = pictures
+        .into_iter()
+        .map(|(id, mut drawing, caption)| {
+            drawing["artwork"] = serde_json::to_value(scope.key(&id)).expect("picture key");
+            json!({"picture": drawing, "caption": caption})
         })
         .collect();
     let [mark, texts] = part("head")?.children.as_slice() else {
@@ -249,19 +252,53 @@ fn payload(model: &PreferencesModel, install: &welcome::Install) -> Option<Value
 pub(super) struct Welcome {
     root: Cell<Option<shim::Root>>,
     install: RefCell<welcome::Install>,
+    scope: RefCell<crate::preferences::pictures::sources::PictureScope>,
+    preview: Cell<bool>,
 }
 
-/// Opens the window of the first start alone, for a capture: nothing answers its buttons.
-pub fn open_first_start(services: Services) -> Option<shim::Root> {
+/// Holds the preview window and its picture sources until the caller closes it.
+pub struct WelcomePreview {
+    root: shim::Root,
+    welcome: Rc<Welcome>,
+}
+
+impl WelcomePreview {
+    pub fn root(&self) -> shim::Root {
+        self.root
+    }
+}
+
+impl Drop for WelcomePreview {
+    fn drop(&mut self) {
+        self.welcome.scope.borrow_mut().clear();
+        self.welcome.root.take();
+    }
+}
+
+/// Opens the window of the first start alone, for a capture.
+pub fn open_first_start(services: Services) -> Option<WelcomePreview> {
     let welcome = Rc::new(Welcome::default());
+    welcome.preview.set(true);
     welcome.show(services, true);
-    welcome.root.get()
+    Some(WelcomePreview {
+        root: welcome.root.get()?,
+        welcome,
+    })
 }
 
 impl Welcome {
     pub(super) fn show(self: &Rc<Self>, services: Services, raise: bool) -> bool {
+        if self.root.get().is_none() && !raise {
+            self.scope.borrow_mut().clear();
+            return false;
+        }
         let model = (services.snapshot)();
-        let Some(data) = payload(&model, &self.install.borrow()) else {
+        let data = {
+            let mut scope = self.scope.borrow_mut();
+            payload(&model, &self.install.borrow(), &mut scope)
+        };
+        let Some(data) = data else {
+            self.scope.borrow_mut().clear();
             if let Some(root) = self.root.take() {
                 root.invoke("dismiss");
             }
@@ -276,6 +313,7 @@ impl Welcome {
             let Some(root) =
                 shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
             else {
+                self.scope.borrow_mut().clear();
                 return false;
             };
             self.root.set(Some(root));
@@ -312,12 +350,20 @@ impl Welcome {
             return;
         }
         root.set_text("welcome", "answer", "");
+        if self.preview.get() && answer == "closed" {
+            let _ = (services.on_change)(PreferencesChange::PressWelcome(WelcomePress::Closed));
+            self.root.take();
+            self.scope.borrow_mut().clear();
+            root.invoke("dismiss");
+            return;
+        }
         if !login.is_empty() {
             root.set_text("welcome", "loginEdit", "");
             let _ = (services.on_change)(PreferencesChange::SetWelcomeStartAtLogin(login == "on"));
         }
         let model = (services.snapshot)();
         let Some(w) = model.welcome else {
+            self.scope.borrow_mut().clear();
             self.root.take();
             root.invoke("dismiss");
             return;

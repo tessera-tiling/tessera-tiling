@@ -87,7 +87,7 @@ pub struct QtHud {
     drawn: DrawnValues,
     /// The peers the tree of the notice makes: the HUD is realized by the factory, like every
     /// other surface of the library.
-    realizer: RefCell<Realizer<QtFactory>>,
+    realizer: Rc<RefCell<Realizer<QtFactory>>>,
     shown: Rc<RefCell<Option<(Tree, DrawnValues)>>>,
     comparison_worker: ComparisonWorker,
 }
@@ -109,7 +109,7 @@ impl QtHud {
             failures,
             localizer,
             drawn,
-            realizer: RefCell::new(Realizer::new(QtFactory::new(Rc::new(|_| {})))),
+            realizer: Rc::new(RefCell::new(Realizer::new(QtFactory::new(Rc::new(|_| {}))))),
             shown: Rc::new(RefCell::new(None)),
             comparison_worker: ComparisonWorker::default(),
         }
@@ -167,6 +167,7 @@ impl QtHud {
         self.root.replace(Some(Rc::clone(&guarded)));
         let window = Rc::downgrade(&self.root);
         let shown = Rc::downgrade(&self.shown);
+        let realizer = Rc::downgrade(&self.realizer);
         let localizer = self.localizer.clone();
         let card = self.drawn.hud;
         tessera_ui::plugin::connect_accent_changed(move |_| {
@@ -182,14 +183,16 @@ impl QtHud {
             let window = window.clone();
             let shown = shown.clone();
             let localizer = localizer.clone();
+            let realizer = realizer.clone();
             shim::once(
                 Duration::ZERO,
                 Box::new(move || {
-                    let (Some(root), Some(shown)) = (
+                    let (Some(root), Some(shown), Some(realizer)) = (
                         window.upgrade().and_then(|window| {
                             window.borrow().as_ref().and_then(|root| root.get())
                         }),
                         shown.upgrade(),
+                        realizer.upgrade(),
                     ) else {
                         return;
                     };
@@ -204,7 +207,10 @@ impl QtHud {
                         root.text_of(OBJECT_NAME, "moreContrast").as_deref() == Some("true"),
                     );
                     let drawn = drawn.for_notice(&appearance);
-                    if let Some(artwork) = card_content(tree, &localizer, &drawn).artwork {
+                    let realizer = realizer.borrow();
+                    if let Some(artwork) =
+                        card_content_of(realizer.factory(), tree, &drawn, &localizer).artwork
+                    {
                         root.set_text(OBJECT_NAME, "updatedArtwork", &artwork.to_string());
                     }
                 }),

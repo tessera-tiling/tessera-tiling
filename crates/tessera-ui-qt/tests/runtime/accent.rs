@@ -56,7 +56,8 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
         assert_ne!(theme, rotated, "the theme accent is not grey");
         let window = open_on(SectionId::Spacing);
         let image = "appearance-spacing-artwork";
-        let settled = || window.text_of(image, "status").as_deref() == Some("Ready") && window.text_of(image, "settled").as_deref() == Some("true");
+        assert!(window.set_text(image, "reducedMotion", "true"));
+        let settled = || window.text_of(image, "ready").as_deref() == Some("true") && window.text_of(image, "wakePending").as_deref() == Some("false");
         assert!(support::until(settled));
         let width: f64 = window.text_of(image, "width").unwrap().parse().unwrap();
         let height: f64 = window.text_of(image, "height").unwrap().parse().unwrap();

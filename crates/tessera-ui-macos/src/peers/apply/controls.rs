@@ -10,6 +10,12 @@ impl AppKitPeer {
         if let Native::View(view) = &self.native {
             apply_state(view, node);
             if node.kind == NodeKind::Diagram
+                && node.diagram.is_some()
+                && let Some(image) = view.downcast_ref::<NSImageView>()
+            {
+                crate::preferences::pictures::show_picture(image, node);
+            }
+            if node.kind == NodeKind::Diagram
                 && let Some(stack) = view.downcast_ref::<NSStackView>()
                 && let Some(image) = stack
                     .arrangedSubviews()

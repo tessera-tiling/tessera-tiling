@@ -96,7 +96,6 @@ pub(super) fn draw_thumbnail(cr: &cairo::Context, paint: ThumbnailPaint<'_>) {
     }
 }
 
-/// Paints an already prepared neutral frame into the supplied Cairo surface.
 pub(crate) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64, height: f64) {
     if let Some(surface) = artwork_surface(
         frame.pixels.width,
