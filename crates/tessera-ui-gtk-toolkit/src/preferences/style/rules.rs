@@ -179,6 +179,8 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 {accent}; }}
 {window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 @accent_bg_color; }}
 {window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 @accent_bg_color; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-area-current.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 {ring}; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-area-current.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 {ring}; }}
 {window} .tessera-area-brand {{ background-color: transparent; color: {accent}; \
  border: {hairline} solid {accent}; }}
 {window} .tessera-area-selected {{ background-color: {active}; }}
