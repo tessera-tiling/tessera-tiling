@@ -390,6 +390,9 @@ mod tests {
     #[test]
     fn status_signs_match_the_approved_artwork() {
         use tessera_ui::preview::artwork::Playback;
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let card = DrawnValues::DEFAULT.hud;
         let side = card.sign;
         for level in [Level::Warning, Level::Failure] {
@@ -399,7 +402,20 @@ mod tests {
                 .frame(true, None, None, Playback::Still)
                 .unwrap();
             let expected = frame.raster(side, side).unwrap();
-            let image = sign_image(level, card);
+            let notice = tessera_ui::hud::HudNotice::told(level, "Status".to_owned());
+            let tree = tessera_ui::hud::Hud::tree(&notice);
+            let title = HudParts::of(&tree).unwrap().title;
+            let nodes = tessera_ui::toolkit::realize::resolve_tree(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+                false,
+            )
+            .unwrap();
+            let node = nodes.iter().find(|node| node.id == title.id).unwrap();
+            let view = picture(mtm);
+            let image = crate::peers::symbol::image(node, &view).unwrap();
             let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
             let mut compared = 0;
             let mut matched = 0;

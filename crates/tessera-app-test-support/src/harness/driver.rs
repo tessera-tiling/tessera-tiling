@@ -315,9 +315,10 @@ impl GeometryRequest for Driver {
             .copied()
             .unwrap_or(GeometryStatus::Applied);
         let current = self
-            .snapshot()
-            .ok()
-            .and_then(|inventory| inventory.window(window).map(|info| info.frame));
+            .snapshot()?
+            .window(window)
+            .map(|info| info.frame)
+            .ok_or(BackendError::WindowGone { window })?;
         let ceiling = self.0.max_widths.lock().unwrap().get(&window).copied();
         let height_ceiling = self.0.max_heights.lock().unwrap().get(&window).copied();
         let min_width = self.0.min_widths.lock().unwrap().get(&window).copied();
@@ -340,7 +341,7 @@ impl GeometryRequest for Driver {
         } else if min_width.is_some() || min_height.is_some() {
             (GeometryStatus::Applied, target)
         } else {
-            (status, answered_frame(status, target, current))
+            (status, answered_frame(status, target, Some(current)))
         };
         if *self.0.apply_frames.lock().unwrap() {
             let delay = self.0.apply_delay.lock().unwrap().get(&window).copied();
@@ -357,6 +358,25 @@ impl GeometryRequest for Driver {
                 Shared::apply_frame(&mut self.0.inventory.lock().unwrap(), window, effective);
             }
         }
+        let actual = self
+            .snapshot()?
+            .window(window)
+            .map(|info| info.frame)
+            .ok_or(BackendError::WindowGone { window })?;
+        let (status, effective) = if actual != effective {
+            (
+                if actual == target {
+                    GeometryStatus::Applied
+                } else if actual == current {
+                    GeometryStatus::Rejected
+                } else {
+                    GeometryStatus::Clamped
+                },
+                actual,
+            )
+        } else {
+            (status, effective)
+        };
         let observed = GeometryOutcome::new(window, target, effective, status);
         Ok(match status {
             GeometryStatus::Applied => OperationResult::Applied {
@@ -542,5 +562,33 @@ impl WindowSticky for Driver {
             observed: WindowStickyOutcome::Executed { window, sticky },
             at: Instant::now(),
         })
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn geometry_result_matches_the_observed_inventory() {
+        let shared = Arc::new(Shared::default());
+        let driver = Driver(shared.clone());
+        let window = WindowId::new(1);
+        let target = Rect::new(25, 30, 400, 500).unwrap();
+        let before = driver.snapshot().unwrap().window(window).unwrap().frame;
+
+        let result = driver.request(window, target).unwrap();
+        let after = driver.snapshot().unwrap().window(window).unwrap().frame;
+        assert_eq!(after, before);
+        assert!(
+            matches!(result, OperationResult::Partial { observed: Some(outcome), .. }
+            if outcome.effective == after && outcome.status == GeometryStatus::Rejected)
+        );
+
+        *shared.apply_frames.lock().unwrap() = true;
+        let result = driver.request(window, target).unwrap();
+        let after = driver.snapshot().unwrap().window(window).unwrap().frame;
+        assert_eq!(after, target);
+        assert!(matches!(result, OperationResult::Applied { observed, .. }
+            if observed.effective == after && observed.status == GeometryStatus::Applied));
     }
 }

@@ -268,6 +268,11 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let plan = drawn.windows_tag_paint(look, contrast.is_some());
     let (outline, ink, fill) = match plan.skin {
         WinTagSkin::Roles(outline, ink) => (role(outline), role(ink), None),
+        WinTagSkin::Failure => {
+            let danger = role(Role::Danger);
+            let [r, g, b] = tessera_ui::accent::on_accent([danger.r, danger.g, danger.b]);
+            (danger, Color::rgb(r, g, b), Some(danger))
+        }
         WinTagSkin::AccentOutline => {
             let ink = native_color(accent_paint(dark, Role::Card).text());
             (ink, ink, None)
