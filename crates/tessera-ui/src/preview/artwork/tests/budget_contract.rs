@@ -69,16 +69,19 @@ impl Picture {
         match budget.reserve_or_wait(bytes, move || {
             let _ = wake.send(());
         }) {
-            PictureBudgetRequest::Reserved(reservation) => {
+            Some(PictureBudgetRequest::Reserved(reservation)) => {
                 self.held = Some(reservation);
                 true
             }
-            PictureBudgetRequest::Waiting(wait) => {
+            Some(PictureBudgetRequest::Waiting(wait)) => {
                 self.wait = Some(wait);
                 self.event(PictureEvent::BudgetBlocked { ticket });
                 false
             }
-            PictureBudgetRequest::Oversized => false,
+            None => {
+                self.event(PictureEvent::Failed { ticket });
+                false
+            }
         }
     }
 }
@@ -125,9 +128,18 @@ fn request_larger_than_limit_never_waits() {
         budget.reserve_or_wait(129, move || {
             let _ = tx.send(());
         }),
-        PictureBudgetRequest::Oversized
+        None
     ));
     assert!(rx.try_recv().is_err());
+    let mut picture = Picture::new();
+    let ticket = picture.start();
+    assert!(!picture.reserve(&budget, 129, ticket));
+    assert!(
+        picture
+            .event(PictureEvent::BudgetAvailable { ticket })
+            .prepare
+            .is_none()
+    );
 }
 
 #[test]
@@ -137,6 +149,8 @@ fn oversized_still_keeps_same_subject_but_clears_another() {
     picture.show(ticket);
     let mut same = playback_test_spec();
     same.pixels = (4097, 4097);
+    same.still_bytes = picture_preparation_bytes(4097, 4097, false);
+    same.frame_bytes = same.still_bytes;
     assert!(!picture.event(PictureEvent::Input(Box::new(same))).clear);
     assert!(picture.visible);
     let mut different = playback_test_spec();
@@ -166,6 +180,8 @@ fn oversized_still_keeps_same_subject_but_clears_another() {
     );
     different.source = PictureSource::of(&resolved);
     different.pixels = (4097, 4097);
+    different.still_bytes = picture_preparation_bytes(4097, 4097, false);
+    different.frame_bytes = different.still_bytes;
     assert!(
         picture
             .event(PictureEvent::Input(Box::new(different)))
@@ -205,7 +221,7 @@ fn replacement_cancels_old_wait_and_ignores_its_preparation() {
     assert!(picture.wake_rx.try_recv().is_err());
     assert_eq!(
         picture
-            .event(PictureEvent::BudgetAvailable)
+            .event(PictureEvent::BudgetAvailable { ticket: new_ticket })
             .prepare
             .unwrap()
             .0,
@@ -224,7 +240,7 @@ fn closing_waiting_picture_cancels_wait_and_returns_held_bytes() {
         let _ = tx.send(());
     });
     picture.wait = match wait {
-        PictureBudgetRequest::Waiting(wait) => Some(wait),
+        Some(PictureBudgetRequest::Waiting(wait)) => Some(wait),
         _ => panic!("expected wait"),
     };
     picture.event(PictureEvent::BudgetBlocked { ticket });

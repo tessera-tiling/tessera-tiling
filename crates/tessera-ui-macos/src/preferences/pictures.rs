@@ -333,7 +333,7 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
                         pixels
                     },
                     move |pixels| {
-                        let _ = send.try_send((desired, pixels));
+                        let _ = send.try_send((desired, pixels.flatten()));
                     },
                 );
             }

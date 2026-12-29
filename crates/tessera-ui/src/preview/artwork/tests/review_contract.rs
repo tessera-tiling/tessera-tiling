@@ -27,11 +27,38 @@ fn worker_panic_delivers_a_terminal_result() {
     assert!(queue.submit(
         PictureCancellation::default(),
         || -> () { panic!("worker panic") },
-        move |()| {
-            tx.send(()).unwrap();
+        move |result| {
+            tx.send(result).unwrap();
         }
     ));
-    assert!(rx.recv_timeout(Duration::from_secs(2)).is_ok());
+    assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), None);
+}
+
+#[test]
+fn rejected_work_delivers_failure() {
+    let queue = PictureQueue::new(1);
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    assert!(queue.submit(
+        PictureCancellation::default(),
+        move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+        },
+        |_| {}
+    ));
+    started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(queue.submit(PictureCancellation::default(), || (), |_| {}));
+    let (tx, rx) = mpsc::channel();
+    assert!(!queue.submit(
+        PictureCancellation::default(),
+        || (),
+        move |result| {
+            tx.send(result).unwrap();
+        }
+    ));
+    assert_eq!(rx.try_recv(), Ok(None));
+    release_tx.send(()).unwrap();
 }
 
 #[test]
@@ -39,7 +66,7 @@ fn early_budget_wake_is_not_lost() {
     let (mut player, ticket) = preparing();
     assert!(
         player
-            .event(1, PictureEvent::BudgetAvailable)
+            .event(1, PictureEvent::BudgetAvailable { ticket })
             .prepare
             .is_none()
     );
@@ -60,7 +87,7 @@ fn cancelling_wait_drops_captured_reservation_outside_lock() {
         let budget = PictureBudget::new(100);
         let held = budget.reserve(80).unwrap();
         let wait = budget.reserve_or_wait(30, move || drop(held));
-        assert!(matches!(wait, PictureBudgetRequest::Waiting(_)));
+        assert!(matches!(wait, Some(PictureBudgetRequest::Waiting(_))));
         drop(wait);
         done_tx.send(()).unwrap();
     });
@@ -85,6 +112,8 @@ fn a_panicking_waiter_does_not_strand_later_waiters() {
 fn oversized_winui_still_is_unavailable_before_preparing() {
     let mut spec = playback_test_spec();
     spec.pixels = (3500, 3500);
+    spec.still_bytes = picture_preparation_bytes(3500, 3500, true);
+    spec.frame_bytes = spec.still_bytes;
     let mut player = PicturePlayer::default();
     let input = player.event(0, PictureEvent::Input(Box::new(spec)));
     assert!(input.clear);
@@ -125,4 +154,61 @@ fn late_preparation_settles_instead_of_showing_obsolete_frame() {
     assert!(late.show.is_none());
     assert_eq!(late.prepare.unwrap().1, Playback::Still);
     assert!(!late.clear);
+}
+
+#[test]
+fn late_frame_skips_intermediate_frames() {
+    let (mut player, first) = preparing();
+    player.event(
+        0,
+        PictureEvent::Prepared {
+            ticket: first,
+            duration_ms: 1000,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    let (ticket, _) = player.event(100, PictureEvent::Wake).prepare.unwrap();
+    let late = player.event(
+        350,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 1000,
+            loop_ms: 0,
+            frame_ms: 100,
+        },
+    );
+    assert_eq!(late.show, Some(Playback::At(100)));
+    assert_eq!(late.wake_ms, Some(0));
+    assert_eq!(
+        player.event(350, PictureEvent::Wake).prepare.unwrap().1,
+        Playback::At(300)
+    );
+}
+
+#[test]
+fn stale_budget_wake_cannot_release_a_new_wait() {
+    let (mut player, old) = preparing();
+    let mut changed = playback_test_spec();
+    changed.context.dark = true;
+    let current = player
+        .event(1, PictureEvent::Input(Box::new(changed)))
+        .prepare
+        .unwrap()
+        .0;
+    player.event(2, PictureEvent::BudgetAvailable { ticket: old });
+    assert!(
+        player
+            .event(3, PictureEvent::BudgetBlocked { ticket: current })
+            .prepare
+            .is_none()
+    );
+    assert_eq!(
+        player
+            .event(4, PictureEvent::BudgetAvailable { ticket: current })
+            .prepare
+            .unwrap()
+            .0,
+        current
+    );
 }
