@@ -17,7 +17,6 @@ use tessera_ui::WINDOW_ICON_NAME;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::areas::{board_layout_of_scaled, dragged_window, drop_edit};
 use tessera_ui::preferences::pages::dialogs::DialogHeight;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
     GroupFrame as DeclaredFrame, HeadingLevel, Level, Look, Miniature, NodeKind, Symbol, TagTone,
     Tree, TreeNode,

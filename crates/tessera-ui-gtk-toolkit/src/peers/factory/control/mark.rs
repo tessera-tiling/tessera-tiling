@@ -169,16 +169,23 @@ impl GtkFactory {
         let area = gtk4::DrawingArea::builder()
             .accessible_role(gtk4::AccessibleRole::Presentation)
             .build();
-        let glyph = match node.symbol {
-            Some(Symbol::Application(glyph)) => Self::symbolic_app_glyph(glyph),
-            _ => "",
+        let tile = application_icon(node.text.as_deref().unwrap_or_default());
+        let symbol = if tile.is_none() {
+            self.symbol_widget(node)
+        } else {
+            None
         };
-        let tile = application_icon(node.text.as_deref().unwrap_or_default(), glyph);
         let root = gtk4::Overlay::new();
+        root.add_css_class("tessera-area-icon");
         root.set_child(Some(&area));
-        root.add_overlay(&tile);
+        if let Some(tile) = tile {
+            root.add_overlay(&tile);
+        } else if let Some((glyph, _)) = &symbol {
+            root.add_overlay(glyph);
+        }
         let mut built = Built::new(&area, TextSink::Kept);
         built.root = root.upcast();
+        built.symbol = symbol;
         let core = self.core(node, built);
         finished(
             GtkDiagram {

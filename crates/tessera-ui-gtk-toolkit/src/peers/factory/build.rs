@@ -376,26 +376,20 @@ pub(super) fn application_icon_size(_drawn: &DrawnValues) -> (i32, i32) {
     (side, side)
 }
 
-/// The icon of the application `app` (`org.mozilla.firefox`): the glyph the look's table names
-/// for its kind when the theme has it (every application is a glyph in an
-/// accent tile), else the theme's own icon under its id or its last name (`firefox`), else the
-/// generic executable mark. The tile it sits in is the style's (`.tessera-area-icon`); the
-/// application's name is the text of the row, never the icon's.
-pub(super) fn application_icon(app: &str, glyph: &str) -> gtk4::Image {
+/// The application's own icon, when the theme knows its id or its last name.
+pub(super) fn application_icon(app: &str) -> Option<gtk4::Image> {
     let image = gtk4::Image::builder()
         .pixel_size(APPLICATION_ICON_PIXEL)
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build();
-    image.add_css_class("tessera-area-icon");
     let theme = gtk4::IconTheme::for_display(&image.display());
-    let icon = tessera_ui::toolkit::app_glyph::application_icon(
-        app,
-        glyph,
-        super::super::GENERIC_LAUNCHER_ICON,
-        |name| theme.has_icon(name),
-    );
+    let icon =
+        tessera_ui::toolkit::app_glyph::application_icon(app, "", "", |name| theme.has_icon(name));
+    if icon.is_empty() {
+        return None;
+    }
     image.set_icon_name(Some(icon.as_ref()));
-    image
+    Some(image)
 }
 
 /// A native widget before it has a peer.

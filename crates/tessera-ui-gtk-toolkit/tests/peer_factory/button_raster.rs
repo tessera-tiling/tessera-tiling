@@ -5,6 +5,7 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::EnvironmentAppearance;
 use tessera_ui::preview::artwork::SymbolPictureContext;
+use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol, SymbolInk, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
@@ -31,6 +32,13 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
             (NodeKind::Button, Symbol::Plus),
             (NodeKind::Banner, Symbol::Level(Level::Failure)),
             (NodeKind::Card, Symbol::StatusGranted),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Browser)),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Terminal)),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Editor)),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Calculator)),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Folder)),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Music)),
+            (NodeKind::Diagram, Symbol::Application(AppGlyph::Window)),
         ] {
             let tree = TreeNode::new(NodeId::root(Surface::Preferences), kind)
                 .with_symbol(symbol)
@@ -57,10 +65,16 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 NodeKind::Button => Box::new(factory.button(&node)),
                 NodeKind::Banner => Box::new(factory.banner(&node)),
                 NodeKind::Card => Box::new(factory.card(&node)),
+                NodeKind::Diagram => Box::new(factory.diagram(&node)),
                 _ => unreachable!(),
             };
-            let root = factory.native(&node.id).expect("button");
-            let icon = root.first_child().expect("button symbol");
+            let root = factory.native(&node.id).expect("symbol node");
+            let icon = if kind == NodeKind::Diagram {
+                root.last_child()
+            } else {
+                root.first_child()
+            }
+            .expect("symbol widget");
             let window = gtk4::Window::builder().child(&root).build();
             window.present();
             let scale = icon.scale_factor() as u32;

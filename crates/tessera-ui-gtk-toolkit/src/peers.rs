@@ -82,8 +82,6 @@ pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
 /// Zero spacing on a `GtkBox` whose per-child margins carry the declared gaps.
 const NO_GAP: i32 = 0;
 
-/// The icon of a launcher whose own icon the theme does not have.
-const GENERIC_LAUNCHER_ICON: &str = "application-x-executable-symbolic";
 /// Speaks `text` from the window holding `widget` (falling back to `widget` when detached):
 /// newly inserted live widgets have an unrealized AT context that GTK would drop.
 pub(crate) fn announce(
