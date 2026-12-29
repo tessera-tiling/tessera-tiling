@@ -415,7 +415,7 @@ fn a_cycle_row_drags_and_its_line_marks_where_it_lands() {
     );
     assert_eq!(drop_line(&items, &drag(Some("b"))), None);
     assert_eq!(drop_line(&items, &drag(None)), None);
-    let _ = element(&items, false, Some(&drag(Some("c"))), None);
+    let _ = element_at_scale(&items, false, Some(&drag(Some("c"))), None, 1.0);
 }
 
 /// A kind with no widget draws a visible placeholder naming it, not nothing.
@@ -431,7 +431,7 @@ fn unknown_kind_draws_a_placeholder() {
     );
     let items = plan(&store, Surface::Preferences);
     assert!(matches!(&items[0].widget, Widget::Placeholder(label) if label.contains("TrayMenu")));
-    let _ = element(&items, false, None, None);
+    let _ = element_at_scale(&items, false, None, None, 1.0);
 }
 
 #[test]
@@ -684,7 +684,7 @@ fn drawn_pictures_are_not_placeholders() {
     assert!(matches!(by("diagram"), Widget::Picture(_)));
     assert!(matches!(by("preview"), Widget::Picture(_)));
     assert!(matches!(by("board"), Widget::Container));
-    let _ = element(&items, true, None, None);
+    let _ = element_at_scale(&items, true, None, None, 1.0);
 }
 
 #[test]

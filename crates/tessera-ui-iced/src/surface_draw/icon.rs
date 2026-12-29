@@ -17,6 +17,8 @@ pub(crate) enum TabIcon {
 #[derive(Clone, Debug)]
 pub(crate) struct NeutralSymbol {
     source: tessera_ui::preview::artwork::SymbolPictureSource,
+    design: tessera_ui::Design,
+    rtl: bool,
     key: tessera_ui::preview::artwork::SymbolPictureKey,
     cache: std::sync::Arc<
         std::sync::Mutex<
@@ -48,21 +50,27 @@ impl tessera_ui::toolkit::names::ThemePalette for Palette {
 }
 
 impl NeutralSymbol {
-    pub(crate) fn new(node: &tessera_ui::toolkit::factory::ResolvedNode) -> Option<Self> {
+    pub(crate) fn new(
+        node: &tessera_ui::toolkit::factory::ResolvedNode,
+        design: tessera_ui::Design,
+        rtl: bool,
+    ) -> Option<Self> {
         let source = tessera_ui::preview::artwork::SymbolPictureSource::of(node);
         let key = source
             .picture(
                 &Palette,
                 tessera_ui::toolkit::names::ColorScheme::Light,
                 false,
-                tessera_ui::Design::Gnome,
-                false,
+                design,
+                rtl,
                 1.0,
                 &tessera_ui_tables::iced::IcedTable,
             )?
             .key;
         Some(Self {
             source,
+            design,
+            rtl,
             key,
             cache: Default::default(),
         })
@@ -87,8 +95,8 @@ impl NeutralSymbol {
             &Palette,
             scheme,
             crate::platform::prefers_high_contrast(),
-            tessera_ui::Design::Gnome,
-            false,
+            self.design,
+            self.rtl,
             f64::from(scale),
             &tessera_ui_tables::iced::IcedTable,
         ) else {

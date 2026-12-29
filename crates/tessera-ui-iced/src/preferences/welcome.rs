@@ -37,6 +37,7 @@ impl Host {
             height: self.size.1,
         };
         let compact = self.compact();
+        let design = self.store.context().0;
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,
@@ -45,9 +46,11 @@ impl Host {
             Direction::Ltr,
             &self.drawn,
             &localizer,
-            |node, width| measure(node, width, &localizer),
+            |node, width| measure_with_design(node, width, &localizer, design),
         );
         debug_assert!(realized.is_ok(), "{realized:?}");
+        self.store
+            .set_direction(localizer.text_direction() == tessera_i18n::TextDirection::Rtl);
         (self.paint)(
             surface_draw::plan(&self.store, Surface::Secondary),
             self.size,

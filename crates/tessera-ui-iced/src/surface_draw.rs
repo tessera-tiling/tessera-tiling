@@ -512,15 +512,6 @@ pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
 
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
 /// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
-pub(crate) fn element<'a>(
-    items: &'a [Item],
-    dark: bool,
-    drag: Option<&RowDrag>,
-    focus: Option<&NodeId>,
-) -> Element<'a, Report> {
-    element_at_scale(items, dark, drag, focus, 1.0)
-}
-
 pub(crate) fn element_at_scale<'a>(
     items: &'a [Item],
     dark: bool,

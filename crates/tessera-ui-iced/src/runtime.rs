@@ -51,6 +51,7 @@ pub struct IcedRuntime {
     reduced_motion: Rc<dyn Fn() -> bool>,
     renderer: IcedRenderer,
     placement: HudPlacement,
+    design: tessera_ui::Design,
     picture_directory: Option<std::path::PathBuf>,
     pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
@@ -71,6 +72,11 @@ impl IcedRuntime {
             #[cfg(not(target_os = "linux"))]
             reduced_motion: Rc::new(crate::platform::reduced_motion),
             renderer,
+            design: tessera_ui::Design::of(
+                crate::platform::HERE,
+                tessera_ui::UiProviderId::ICED,
+                None,
+            ),
             placement: crate::process::placement_in(
                 placement,
                 std::env::var_os(crate::process::WINDOW_PROCESS_VARIABLE).is_some(),
@@ -82,6 +88,11 @@ impl IcedRuntime {
             #[cfg(target_os = "linux")]
             tray: tessera_ui_platform_freedesktop::FreedesktopTrayHost::default(),
         }
+    }
+
+    pub(crate) fn with_design(mut self, design: tessera_ui::Design) -> Self {
+        self.design = design;
+        self
     }
 
     pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
@@ -120,6 +131,7 @@ struct RuntimeHud {
     shared: Arc<shell::Shared>,
     localizer: Arc<tessera_i18n::Localizer>,
     drawn: DrawnValues,
+    design: tessera_ui::Design,
     id: u64,
     timeout: std::cell::Cell<Duration>,
     area: std::cell::Cell<Option<tessera_core::geometry::Rect>>,
@@ -223,7 +235,11 @@ impl HudSurface for RuntimeHud {
             Rc::new(self.drawn),
         );
         title_node.surface_color = self.drawn.hud.background;
-        let sign_picture = surface_draw::NeutralSymbol::new(&title_node);
+        let sign_picture = surface_draw::NeutralSymbol::new(
+            &title_node,
+            self.design,
+            self.localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+        );
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
@@ -344,6 +360,7 @@ impl HudHost for IcedRuntime {
             shared: Arc::clone(&self.shared),
             localizer,
             drawn,
+            design: self.design,
             id: NEXT_HUD_ID.fetch_add(1, Ordering::Relaxed),
             timeout: std::cell::Cell::new(timeout),
             area: std::cell::Cell::new(None),
@@ -479,6 +496,7 @@ impl PreferencesHost for IcedRuntime {
                 }),
             },
         )));
+        host.borrow().set_design(self.design);
         preferences::listen_for_accent_changes(&host);
         let open = |host: &preferences::Shared, section| {
             let host = Rc::downgrade(host);

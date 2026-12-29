@@ -48,9 +48,11 @@ impl IcedProvider {
     fn start_wgpu(
         placement: HudPlacement,
         directory: Option<&std::path::Path>,
+        design: tessera_ui::Design,
     ) -> Result<ApplicationHandle, String> {
         Ok(ApplicationHandle::from_runtime(
             IcedRuntime::new(IcedRenderer::Wgpu, placement)
+                .with_design(design)
                 .with_picture_directory(directory.map(std::path::Path::to_owned)),
         ))
     }
@@ -59,9 +61,11 @@ impl IcedProvider {
     fn start_software(
         placement: HudPlacement,
         directory: Option<&std::path::Path>,
+        design: tessera_ui::Design,
     ) -> Result<ApplicationHandle, String> {
         Ok(ApplicationHandle::from_runtime(
             IcedRuntime::new(IcedRenderer::Software, placement)
+                .with_design(design)
                 .with_picture_directory(directory.map(std::path::Path::to_owned)),
         ))
     }
@@ -95,9 +99,14 @@ impl UiProviderFactory for IcedProvider {
             return Err(UiUnavailableReason::NoDisplay);
         }
         let placement = session_placement(facts);
+        let design = tessera_ui::Design::of(
+            facts.os,
+            UiProviderId::ICED,
+            facts.desktop.and_then(tessera_ui::Desktop::named_by),
+        );
         Self::renderer_or_refusal(
-            Self::start_wgpu(placement, facts.picture_directory),
-            Self::start_software(placement, facts.picture_directory),
+            Self::start_wgpu(placement, facts.picture_directory, design),
+            Self::start_software(placement, facts.picture_directory, design),
         )
     }
 }
