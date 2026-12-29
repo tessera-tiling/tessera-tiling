@@ -9,7 +9,6 @@ use std::rc::Rc;
 use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{ControlSize, Text};
 
 use tessera_ui::toolkit::drawn::DrawnValues;

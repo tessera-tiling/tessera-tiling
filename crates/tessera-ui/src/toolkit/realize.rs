@@ -448,7 +448,7 @@ fn resolve(
         };
         let mut resolved_node = ResolvedNode::of(
             node,
-            parent.cloned(),
+            parent.map(|p: &NodeId| p.clone()),
             index,
             position,
             localizer,

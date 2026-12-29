@@ -8,7 +8,7 @@ use objc2_app_kit::{
     NSStackView, NSStackViewDistribution, NSTextField, NSUserInterfaceLayoutDirection,
     NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSString};
+use objc2_foundation::NSEdgeInsets;
 use tessera_ui::toolkit::component::{Look, NodeKind, Symbol};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{
