@@ -2,7 +2,7 @@
 //! Live WinUI picture playback. UNRUN outside an interactive Windows desktop.
 #![cfg(windows)]
 
-mod common;
+use crate::common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};

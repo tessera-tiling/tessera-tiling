@@ -2,7 +2,7 @@
 //! Live WinUI artwork pixels; UNRUN outside an interactive Windows desktop.
 #![cfg(windows)]
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 use tessera_ui::thumbnail::Thumbnail;
