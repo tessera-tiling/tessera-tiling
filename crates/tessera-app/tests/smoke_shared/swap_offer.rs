@@ -222,20 +222,68 @@ pub fn prove_no_fit(
     );
 }
 
-/// Scales the three-window no-fit fixture to the given work area and checks the neutral solver.
+/// Finds minimums that fit Tall but leave no built-in alternative after swapping windows 1 and 2.
 pub fn scaled_no_fit_minima(
     work: Rect,
     cycle: &[tessera_core::layout::LayoutId],
 ) -> [(u32, u32); 3] {
-    let width = |value: u64| (u64::from(work.width()) * value / 1280) as u32;
-    let height = |value: u64| (u64::from(work.height()) * value / 800) as u32;
-    let minima = [
-        (width(500), height(700)),
-        (width(500), height(300)),
-        (width(300), height(300)),
-    ];
-    prove_no_fit(work, &minima, cycle, 1);
-    minima
+    use tessera_core::commands::{Command, apply_command};
+    use tessera_core::layout::{WindowId, suggest_builtin_swap_layout};
+    let width = |percent: u64| (u64::from(work.width()) * percent / 100) as u32;
+    let height = |percent: u64| (u64::from(work.height()) * percent / 100) as u32;
+    for first_width in [35, 42, 48] {
+        for second_width in [35, 42, 48] {
+            for third_width in [25, 35, 45] {
+                for first_height in [80, 85, 90] {
+                    for second_height in [25, 35, 42] {
+                        for third_height in [25, 35, 42] {
+                            let minima = [
+                                (width(first_width), height(first_height)),
+                                (width(second_width), height(second_height)),
+                                (width(third_width), height(third_height)),
+                            ];
+                            let mut session = tall_session(work, &minima);
+                            session
+                                .set_configured_layouts(cycle.to_vec())
+                                .expect("fixture layout cycle");
+                            if session
+                                .placements_for_output(tessera_core::model::OutputId::new(0))
+                                .is_err()
+                            {
+                                continue;
+                            }
+                            let Err(tessera_core::CoreError::ExchangeRefused(facts)) =
+                                apply_command(
+                                    &mut session,
+                                    Command::SwapWindows {
+                                        left: WindowId::new(1),
+                                        right: WindowId::new(2),
+                                    },
+                                )
+                            else {
+                                continue;
+                            };
+                            if suggest_builtin_swap_layout(&session, &facts).is_none() {
+                                return minima;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    panic!("no three-window no-fit fixture found for work area {work:?}");
+}
+
+#[test]
+fn no_fit_minima_are_proven_for_desktop_work_areas() {
+    use tessera_core::layout::LayoutId;
+    let cycle = [LayoutId::Tall, LayoutId::Wide];
+    for (width, height) in [(1600, 900), (1920, 1080), (2048, 1152)] {
+        let work = Rect::new(0, 0, width, height).unwrap();
+        let minima = scaled_no_fit_minima(work, &cycle);
+        prove_no_fit(work, &minima, &cycle, 1);
+    }
 }
 
 #[test]
