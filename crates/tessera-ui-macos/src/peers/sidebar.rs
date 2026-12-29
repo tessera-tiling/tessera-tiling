@@ -221,6 +221,11 @@ impl AppKitFactory {
         symbol: Option<&'static str>,
     ) -> AppKitPeer {
         let cell = widgets::sidebar_cell(self.mtm, "", symbol, None, None);
+        if let Some(icon) = unsafe { cell.imageView() }
+            && let Some(image) = super::symbol::image(node, &icon)
+        {
+            icon.setImage(Some(&image));
+        }
         self.realize_nav_cell(node, kind, cell)
     }
 
