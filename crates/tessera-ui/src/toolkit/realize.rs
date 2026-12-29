@@ -428,7 +428,7 @@ fn resolve(
     let mut resolved = Vec::new();
     let mut pending = vec![(
         tree.root(),
-        None,
+        None::<&NodeId>,
         0,
         (
             super::names::ColorSpec::role(super::names::Color::WindowBackground),
