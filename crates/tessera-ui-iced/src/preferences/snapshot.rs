@@ -1112,3 +1112,12 @@ fn contributed_page_sheet_paints_save_and_returns_focus() {
     assert!(page.tree().nodes().any(|n| n.id == fake_entry_id(&id)
         && n.state == tessera_ui::toolkit::component::NodeState::Text(CARDS[0].into())));
 }
+#[test]
+fn symbol_nodes_paint_the_neutral_colour_and_size() {
+    use tessera_ui::preview::artwork::SymbolPictureContext;
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+    use tessera_ui::toolkit::peers::Peer;
