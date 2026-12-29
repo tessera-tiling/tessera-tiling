@@ -26,10 +26,10 @@ pub(super) fn painted_surface(
         }
     };
     let mut result = base.map_or(inherited, |base| (base, Vec::new()));
-    if node.state == NodeState::Checked(true) {
-        if let Some(tint) = node.layout.selected_fill {
-            result.1.push(tint);
-        }
+    if node.state == NodeState::Checked(true)
+        && let Some(tint) = node.layout.selected_fill
+    {
+        result.1.push(tint);
     }
     result
 }
