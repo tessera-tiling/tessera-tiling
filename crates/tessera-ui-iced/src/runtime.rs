@@ -209,6 +209,21 @@ impl HudSurface for RuntimeHud {
                     }),
             }
         });
+        let mut title_node = tessera_ui::toolkit::factory::ResolvedNode::of(
+            parts.title,
+            None,
+            0,
+            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            }),
+            &self.localizer,
+            Rc::new(self.drawn),
+        );
+        title_node.surface_color = self.drawn.hud.background;
+        let sign_picture = surface_draw::NeutralSymbol::new(&title_node);
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
@@ -218,6 +233,8 @@ impl HudSurface for RuntimeHud {
                 said: text(tree.root()),
                 title,
                 sign: parts.sign(),
+                sign_picture,
+                scale: 1.0,
                 direction: self.localizer.text_direction(),
                 detail,
                 thumbnail,

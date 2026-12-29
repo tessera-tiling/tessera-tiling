@@ -18,6 +18,16 @@ pub(crate) enum TabIcon {
 pub(crate) struct NeutralSymbol {
     source: tessera_ui::preview::artwork::SymbolPictureSource,
     key: tessera_ui::preview::artwork::SymbolPictureKey,
+    cache: std::sync::Arc<
+        std::sync::Mutex<
+            Option<(
+                tessera_ui::preview::artwork::SymbolPictureKey,
+                iced::widget::image::Handle,
+                f32,
+                f32,
+            )>,
+        >,
+    >,
 }
 
 struct Palette;
@@ -51,40 +61,59 @@ impl NeutralSymbol {
                 &tessera_ui_tables::iced::IcedTable,
             )?
             .key;
-        Some(Self { source, key })
+        Some(Self {
+            source,
+            key,
+            cache: Default::default(),
+        })
     }
 
     pub(crate) fn element<M: 'static>(&self, dark: bool, scale: f32) -> Element<'static, M> {
+        self.element_with_opacity(dark, scale, 1.0)
+    }
+
+    pub(crate) fn element_with_opacity<M: 'static>(
+        &self,
+        dark: bool,
+        scale: f32,
+        opacity: f32,
+    ) -> Element<'static, M> {
         let scheme = if dark {
             tessera_ui::toolkit::names::ColorScheme::Dark
         } else {
             tessera_ui::toolkit::names::ColorScheme::Light
         };
-        let Some(pixels) = self
-            .source
-            .picture(
-                &Palette,
-                scheme,
-                crate::platform::prefers_high_contrast(),
-                tessera_ui::Design::Gnome,
-                false,
-                f64::from(scale),
-                &tessera_ui_tables::iced::IcedTable,
-            )
-            .and_then(|picture| picture.raster())
-        else {
+        let Some(picture) = self.source.picture(
+            &Palette,
+            scheme,
+            crate::platform::prefers_high_contrast(),
+            tessera_ui::Design::Gnome,
+            false,
+            f64::from(scale),
+            &tessera_ui_tables::iced::IcedTable,
+        ) else {
             return iced::widget::Space::new().into();
         };
-        let width = pixels.width as f32 / scale;
-        let height = pixels.height as f32 / scale;
-        iced::widget::image(iced::widget::image::Handle::from_rgba(
-            pixels.width as u32,
-            pixels.height as u32,
-            pixels.rgba,
-        ))
-        .width(width)
-        .height(height)
-        .into()
+        let mut cache = self.cache.lock().unwrap();
+        if cache.as_ref().is_none_or(|(key, ..)| *key != picture.key) {
+            let Some(pixels) = picture.raster() else {
+                return iced::widget::Space::new().into();
+            };
+            let width = pixels.width as f32 / scale;
+            let height = pixels.height as f32 / scale;
+            let image = iced::widget::image::Handle::from_rgba(
+                pixels.width as u32,
+                pixels.height as u32,
+                pixels.rgba,
+            );
+            *cache = Some((picture.key, image, width, height));
+        }
+        let (_, image, width, height) = cache.as_ref().unwrap();
+        iced::widget::image(image.clone())
+            .width(*width)
+            .height(*height)
+            .opacity(opacity)
+            .into()
     }
 }
 

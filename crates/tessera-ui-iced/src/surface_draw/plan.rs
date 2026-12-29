@@ -30,6 +30,9 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
     let (ink, monospace, fill) = tessera_ui::toolkit::component::iced_text_style(node);
     Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
+        symbol: (node.kind != NodeKind::Banner)
+            .then(|| super::icon::NeutralSymbol::new(node))
+            .flatten(),
         levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
             .then(|| (node.drawn.levels(), node.prominent)),
         outline: None,
@@ -94,6 +97,7 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
 
 fn widget_of(node: &ResolvedNode) -> Widget {
     let text = node.text.clone().unwrap_or_default();
+    let approved = super::icon::NeutralSymbol::new(node).is_some();
     if let NodeState::Number(number) = &node.state {
         if node.stepper {
             return Widget::Stepper {
@@ -122,10 +126,14 @@ fn widget_of(node: &ResolvedNode) -> Widget {
     // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
     if node.text.is_none()
         && node.kind == NodeKind::Button
+        && !approved
         && let Some(glyph) =
             tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
     {
         return Widget::Button(glyph.to_owned());
+    }
+    if node.kind == NodeKind::Diagram && node.look == Look::IconTile && approved {
+        return Widget::IconTile(TabIcon::Glyph(""), node.drawn.icon_tile());
     }
     if node.kind == NodeKind::Diagram
         && node.look == Look::IconTile
@@ -173,7 +181,11 @@ fn widget_of(node: &ResolvedNode) -> Widget {
                 _ if node.kind == NodeKind::Search => String::new(),
                 _ => text,
             },
-            icon: tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
+            icon: (!approved)
+                .then(|| {
+                    tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
+                })
+                .flatten()
                 .map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
         NodeKind::ShortcutRecorder
@@ -197,7 +209,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         }),
         NodeKind::NavItem => Widget::Tab {
             label: text,
-            icon: tab_icon(node.symbol),
+            icon: (!approved).then(|| tab_icon(node.symbol)).flatten(),
             open: matches!(node.state, NodeState::Checked(true)),
             row: node.drawn.sidebar_item,
         },
@@ -223,10 +235,12 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         | NodeKind::Question
         | NodeKind::Sheet
         | NodeKind::SecondarySurface => Widget::Container,
-        NodeKind::Note if matches!(node.symbol, Some(Symbol::Level(_))) => Widget::Reason {
-            sign: notice_icon(node.symbol).0,
-            text,
-        },
+        NodeKind::Note if !approved && matches!(node.symbol, Some(Symbol::Level(_))) => {
+            Widget::Reason {
+                sign: notice_icon(node.symbol).0,
+                text,
+            }
+        }
         NodeKind::Note
         | NodeKind::Info
         | NodeKind::Feedback
@@ -362,7 +376,8 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                         icon_frame.width,
                         icon_frame.height,
                     ),
-                    widget: Widget::Label(mark.to_owned()),
+                    widget: super::icon::NeutralSymbol::new(node)
+                        .map_or_else(|| Widget::Label(mark.to_owned()), Widget::Symbol),
                     enabled: true,
                     style: Style {
                         ink: Some(ink),

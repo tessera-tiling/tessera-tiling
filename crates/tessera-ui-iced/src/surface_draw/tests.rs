@@ -278,11 +278,19 @@ fn a_symbol_without_text_draws_a_glyph() {
             .widget
             .clone()
     };
-    assert_eq!(
-        widget("rule"),
-        Widget::Button(SectionId::Rules.glyph().expect("core glyph").to_owned())
-    );
-    assert_eq!(widget("edit"), Widget::Button("✎".to_owned()));
+    assert_eq!(widget("rule"), Widget::Button(String::new()));
+    assert_eq!(widget("edit"), Widget::Button(String::new()));
+    for name in ["rule", "edit"] {
+        assert!(
+            items
+                .iter()
+                .find(|item| item.id == root.child(name))
+                .unwrap()
+                .style
+                .symbol
+                .is_some()
+        );
+    }
     assert!(matches!(widget("icon"), Widget::Symbol(_)));
 }
 
@@ -299,9 +307,10 @@ fn icon_tile_draws_the_edit_glyph() {
             .with_decorative(true),
     );
     let items = plan(&store, Surface::Preferences);
-    let Widget::IconTile(TabIcon::Glyph("✎"), tile) = &items[0].widget else {
+    let Widget::IconTile(_, tile) = &items[0].widget else {
         panic!("missing tile")
     };
+    assert!(items[0].style.symbol.is_some());
     assert_eq!(tile.side, 32);
     let style = tile_style(*tile, false);
     assert!(style.background.is_some());
@@ -443,21 +452,11 @@ fn painted_notice_icons_in_both_schemes() {
                 .with_symbol(Symbol::Level(level))
                 .with_look(Look::StatusBanner),
         );
-        let mut items = plan(&store, Surface::Preferences);
-        // Measure information at native size. Keep the enlarged ink check for other signs.
-        if level != Level::Info {
-            for item in &mut items {
-                let (x, y, w, h) = item.frame;
-                item.frame = (4 * x, 4 * y, 4 * w, 4 * h);
-                item.style.size = item.style.size.map(|size| 4.0 * size);
-            }
-        }
+        let items = plan(&store, Surface::Preferences);
         let mut icons = items.iter().filter(|item| item.id == id.child("icon"));
         let icon = icons.next().expect("banner paints its symbol");
         let (x, y, w, h) = icon.frame;
-        if level == Level::Info {
-            assert_eq!(icon.widget, Widget::Label("ℹ".to_owned()));
-        }
+        assert!(matches!(icon.widget, Widget::Symbol(_)));
         assert!(icons.next().is_none(), "duplicate icon for {key}");
         for dark in [false, true] {
             let pixels = crate::preferences::snapshot::render(&items, (576, 224), dark);

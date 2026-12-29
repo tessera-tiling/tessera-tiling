@@ -20,6 +20,7 @@ use tessera_ui::preferences::pages::dialogs::{
 use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::Color;
 
 use crate::input::IcedInput;
@@ -30,7 +31,7 @@ mod button_look;
 pub(crate) use button_look::accent_button;
 pub(crate) use button_look::button_style;
 mod icon;
-pub(crate) use icon::TabIcon;
+pub(crate) use icon::{NeutralSymbol, TabIcon};
 mod look;
 pub(crate) use look::{
     BODY, CHECK_GAP, CHECK_SIDE, FONT, HEADING_ONE, HEADING_TWO, RADIO_GAP, RADIO_SIDE, pill,
@@ -179,6 +180,7 @@ pub(crate) struct Semantics {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
+    pub(crate) symbol: Option<icon::NeutralSymbol>,
     pub(crate) ink: Option<Color>,
     /// The outline of a badge on a selected row: its width and the role of the row's text.
     pub(crate) outline: Option<(u32, Color)>,
@@ -273,6 +275,16 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
             }
             if let Some(cap) = item.style.keycap {
                 return keycap(content, cap, dark);
+            }
+            if let Some(symbol) = &item.style.symbol {
+                return row![symbol.element(dark, scale), label]
+                    .spacing(
+                        tessera_ui_tables::iced::IcedTable
+                            .spacing(tessera_ui::toolkit::names::Spacing::Symbol)
+                            as f32,
+                    )
+                    .align_y(iced::Alignment::Center)
+                    .into();
             }
             match &item.widget {
                 Widget::TitleBar { inset, .. } => title_bar(label, *inset, dark),
@@ -372,18 +384,36 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
                     side: text_input::Side::Left,
                 });
             }
-            field.into()
+            if let Some(symbol) = &item.style.symbol {
+                row![symbol.element(dark, scale), field]
+                    .align_y(iced::Alignment::Center)
+                    .into()
+            } else {
+                field.into()
+            }
         }
         Widget::Button(label) => button(
-            words(label.as_str())
-                .size(BODY)
-                .wrapping(if item.style.wrap_answer {
-                    iced::widget::text::Wrapping::WordOrGlyph
-                } else {
-                    iced::widget::text::Wrapping::None
-                })
-                .align_y(iced::alignment::Vertical::Center)
-                .height(Length::Fill),
+            row(item
+                .style
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.element(dark, scale))
+                .into_iter()
+                .chain([words(label.as_str())
+                    .size(BODY)
+                    .wrapping(if item.style.wrap_answer {
+                        iced::widget::text::Wrapping::WordOrGlyph
+                    } else {
+                        iced::widget::text::Wrapping::None
+                    })
+                    .align_y(iced::alignment::Vertical::Center)
+                    .height(Length::Fill)
+                    .into()]))
+            .spacing(
+                tessera_ui_tables::iced::IcedTable
+                    .spacing(tessera_ui::toolkit::names::Spacing::Symbol) as f32,
+            )
+            .align_y(iced::Alignment::Center),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -397,10 +427,16 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
             open,
             row: values,
         } => button(
-            row(icon
-                .map(|icon| match icon {
-                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
-                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
+            row(item
+                .style
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.element(dark, scale))
+                .or_else(|| {
+                    icon.map(|icon| match icon {
+                        TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                        TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
+                    })
                 })
                 .into_iter()
                 .chain([words(label.as_str())
@@ -418,10 +454,15 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
         .into(),
         Widget::IconTile(icon, tile) => {
             let style = tile_style(*tile, dark);
-            let content: Element<'_, Msg> = match *icon {
-                TabIcon::Glyph(text) => words(text).size(BODY).into(),
-                TabIcon::Svg(svg) => icon::drawn(svg, false, dark, style.text_color),
-            };
+            let content: Element<'_, Msg> = item
+                .style
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.element(dark, scale))
+                .unwrap_or_else(|| match *icon {
+                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                    TabIcon::Svg(svg) => icon::drawn(svg, false, dark, style.text_color),
+                });
             container(content)
                 .center(tile.side as f32)
                 .style(move |_| style)
