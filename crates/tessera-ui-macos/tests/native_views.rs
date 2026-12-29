@@ -519,6 +519,10 @@ fn main() -> std::process::ExitCode {
             ("accent_well_click", accent_well_click::run),
             ("artwork_pixels", artwork_pixels::run),
             (
+                "artwork_appearance_changes_offscreen",
+                artwork_pixels::artwork_appearance_changes_offscreen,
+            ),
+            (
                 "open_window_repaints_artwork_on_appearance_change",
                 artwork_pixels::open_window_repaints_artwork_on_appearance_change,
             ),

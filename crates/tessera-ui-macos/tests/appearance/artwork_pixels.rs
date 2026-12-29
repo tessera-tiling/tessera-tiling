@@ -8,7 +8,7 @@ use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
     NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep,
-    NSColorSpace, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSView,
+    NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSView,
 };
 use objc2_foundation::{NSData, NSPoint, NSRect, NSSize};
 use tessera_i18n::Localizer;
@@ -28,20 +28,12 @@ use tessera_ui_test_support::conformance::{
     ArtworkCase, RealizedStillArtwork, assert_artwork_pixels, assert_still_artwork_conforms,
 };
 
-fn capture(view: &NSView) -> Thumbnail {
-    let bitmap = view
-        .bitmapImageRepForCachingDisplayInRect(view.bounds())
-        .expect("bitmap");
-    view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
+fn bitmap_pixels(bitmap: &NSBitmapImageRep) -> Thumbnail {
     let (width, height) = (bitmap.pixelsWide() as usize, bitmap.pixelsHigh() as usize);
     let mut rgba = Vec::with_capacity(width * height * 4);
     for y in 0..height {
         for x in 0..width {
-            let color = bitmap
-                .colorAtX_y(x as isize, y as isize)
-                .expect("pixel")
-                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
-                .expect("sRGB pixel");
+            let color = bitmap.colorAtX_y(x as isize, y as isize).expect("pixel");
             for channel in [
                 color.redComponent(),
                 color.greenComponent(),
@@ -57,6 +49,14 @@ fn capture(view: &NSView) -> Thumbnail {
         height,
         rgba,
     }
+}
+
+fn capture(view: &NSView) -> Thumbnail {
+    let bitmap = view
+        .bitmapImageRepForCachingDisplayInRect(view.bounds())
+        .expect("bitmap");
+    view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
+    bitmap_pixels(&bitmap)
 }
 
 fn wait_image(view: &NSView, previous: Option<objc2::rc::Retained<NSImage>>) {
@@ -141,29 +141,7 @@ impl RealizedStillArtwork for MacPicture {
             .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
                 view.displayRectIgnoringOpacity_inContext(view.bounds(), &context);
             }));
-        let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
-        for y in 0..height {
-            for x in 0..width {
-                let color = bitmap
-                    .colorAtX_y(x, y)
-                    .unwrap()
-                    .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
-                    .unwrap();
-                for channel in [
-                    color.redComponent(),
-                    color.greenComponent(),
-                    color.blueComponent(),
-                    color.alphaComponent(),
-                ] {
-                    rgba.push((channel * 255.0).round() as u8);
-                }
-            }
-        }
-        Thumbnail {
-            width: width as usize,
-            height: height as usize,
-            rgba,
-        }
+        bitmap_pixels(&bitmap)
     }
 
     fn decoration_exposed(&self) -> bool {
@@ -283,6 +261,75 @@ pub fn open_window_repaints_artwork_on_appearance_change() {
     }
     window.orderOut(None);
     app.setAppearance(original_appearance.as_deref());
+    tessera_ui_macos::set_reduce_motion_for_test(None);
+}
+
+pub fn artwork_appearance_changes_offscreen() {
+    use tessera_ui_test_support::conformance::ArtworkMotion;
+    let mtm = MainThreadMarker::new().expect("AppKit main thread");
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+    let tree = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("offscreen-appearance"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(RowDiagram::SwapOnDrag.geometry())
+    .with_decorative(true);
+    let node = ResolvedNode::of(
+        &tree,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let mut picture = MacPicture {
+        factory: AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {})),
+        peer: None,
+        view: None,
+        scale: 2,
+    };
+    let case = ArtworkCase {
+        node,
+        dark: false,
+        size: (72, 48),
+        scale: 2,
+        motion: ArtworkMotion::Reduced,
+        fallback: false,
+    };
+    picture.show(&case);
+    for (index, dark) in [false, true, false].into_iter().enumerate() {
+        if index > 0 {
+            let view = picture.view.as_ref().unwrap();
+            let previous = view.downcast_ref::<NSImageView>().unwrap().image();
+            // SAFETY: these are immutable AppKit appearance constants.
+            let name = unsafe { if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } };
+            view.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+            wait_image(view, previous);
+        }
+        let actual = picture.capture();
+        let frame = |dark| {
+            case.node
+                .picture_artwork(PictureContext {
+                    dark,
+                    high_contrast: false,
+                    size: (72.0, 48.0),
+                    playback: Playback::Still,
+                })
+                .unwrap()
+                .raster(144, 96)
+                .unwrap()
+        };
+        let expected = frame(dark);
+        assert_artwork_pixels(&actual, &expected);
+    }
+    picture.close();
     tessera_ui_macos::set_reduce_motion_for_test(None);
 }
 
