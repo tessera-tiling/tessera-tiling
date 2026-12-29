@@ -15,6 +15,7 @@ pub mod own_windows;
 pub mod pick;
 pub mod pointer;
 pub mod query_hook;
+pub mod report;
 
 pub mod runner;
 #[cfg(windows)]

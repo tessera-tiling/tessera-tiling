@@ -16,6 +16,13 @@ pub mod input;
 pub mod rerun;
 
 use tessera_ui_qt::platform::shim::Root;
+thread_local! {
+    static MISSING_CASES: std::cell::RefCell<Vec<(&'static str, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn take_missing_cases() -> Vec<(&'static str, String)> {
+    MISSING_CASES.with_borrow_mut(std::mem::take)
+}
 
 pub fn show_card(
     root: Root,
@@ -60,6 +67,11 @@ pub fn activated(root: Root) {
 pub fn needing(module: &str, tests: &[(&'static str, fn())]) -> Vec<(&'static str, fn())> {
     if module_installed(module) {
         return tests.to_vec();
+    }
+    if std::env::var_os("TESSERA_TEST_REPORT").is_some() {
+        MISSING_CASES.with_borrow_mut(|missing| {
+            missing.extend(tests.iter().map(|(name, _)| (*name, format!("the QML module {module} is not installed"))));
+        });
     }
     skip_test(module, &format!("the QML module {module} is not installed"));
     Vec::new()

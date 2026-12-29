@@ -6,7 +6,7 @@ use tessera_backend_test_support::{assert_eq, live_session, own_windows::OwnWind
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudPlacement};
 
-pub(super) fn run(card_only: bool) {
+pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
     use std::{
         sync::Arc,
         time::{Duration, Instant},
@@ -87,7 +87,7 @@ pub(super) fn run(card_only: bool) {
         let Some(witness) = FocusWindow::open(&mut windows) else {
             drop(windows);
             platform::leave_integrations();
-            unavailable(name);
+            unavailable(name, on_unavailable);
         };
         Some(witness)
     } else {
@@ -152,7 +152,7 @@ pub(super) fn run(card_only: bool) {
     platform::leave_integrations();
     match outcome.get() {
         Some(Ok(())) => {}
-        Some(Err(FocusError::Unavailable)) => unavailable(name),
+        Some(Err(FocusError::Unavailable)) => unavailable(name, on_unavailable),
         Some(Err(FocusError::Lost(id))) => panic!("focus moved to {id:?}"),
         None => panic!("{name} ended before the final observation"),
     }
@@ -175,7 +175,8 @@ pub(super) fn run(card_only: bool) {
     println!("test {name} ... ok");
 }
 
-fn unavailable(name: &str) -> ! {
+fn unavailable(name: &str, on_unavailable: impl FnOnce()) -> ! {
+    on_unavailable();
     live_session::exit_unrun(
         name,
         "session inventory",

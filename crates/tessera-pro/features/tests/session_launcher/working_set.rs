@@ -13,6 +13,7 @@ use std::{
 };
 use tessera_app::wiring::{App, Input, Reply, StartupEnv, SystemClock};
 use tessera_backend::ShortcutAction;
+#[cfg(not(target_os = "macos"))]
 use tessera_backend_test_support::live_session;
 use tessera_core::{
     model::{IdentityField, OutputKey},
@@ -115,6 +116,7 @@ fn working_set_live() {
     run()
 }
 
+#[cfg(not(target_os = "macos"))]
 const TEST: &str = "working_set::working_set_live";
 
 fn press(app: &mut App, key: u8) -> Result<(), String> {
@@ -133,7 +135,7 @@ fn press(app: &mut App, key: u8) -> Result<(), String> {
     }
 }
 
-pub fn run() {
+pub fn run() -> Result<(), String> {
     #[cfg(not(target_os = "macos"))]
     {
         if !live_session::require_profile(TEST, desktop::PROFILES) {
@@ -142,10 +144,7 @@ pub fn run() {
         live_session::needs_disposable_desktop(TEST);
         let _ = tessera_app::init_logging(true);
     }
-    // exit_unrun terminates without unwinding, so release fixtures first.
-    if let Err(reason) = scenario() {
-        live_session::exit_unrun(TEST, "isolated working set fixtures", &reason);
-    }
+    scenario()
 }
 
 /// The applications of the open windows, as a save names them: no panel and no desktop is in it.
