@@ -20,7 +20,16 @@ impl Session {
         minimum: crate::overflow::LearnedMinimum,
     ) {
         if let Some(win) = self.window_mut(window) {
-            win.model.declared_minimum = (!minimum.is_unknown()).then_some(minimum);
+            let declared = (!minimum.is_unknown()).then_some(minimum);
+            if win.model.declared_minimum != declared
+                && matches!(
+                    win.model.limit_measurement,
+                    super::limit_measurement::LimitMeasurement::Healed(..)
+                )
+            {
+                win.model.limit_measurement = super::limit_measurement::LimitMeasurement::Idle;
+            }
+            win.model.declared_minimum = declared;
         }
     }
 
@@ -104,11 +113,11 @@ impl Session {
             window.model.learned_minimum = (!limit.is_unknown()).then_some(limit);
         }
         if changed
-            && let super::limit_measurement::LimitMeasurement::Measured(original, effective) =
+            && let super::limit_measurement::LimitMeasurement::Measured(original, effective, probe) =
                 window.model.limit_measurement
         {
             window.model.limit_measurement =
-                super::limit_measurement::LimitMeasurement::Healed(original, effective);
+                super::limit_measurement::LimitMeasurement::Healed(original, effective, probe);
         }
         changed.then(|| window.output())
     }
@@ -206,7 +215,16 @@ impl Session {
         maximum: crate::overflow::LearnedMaximum,
     ) {
         if let Some(win) = self.window_mut(window) {
-            win.model.declared_maximum = (!maximum.is_unknown()).then_some(maximum);
+            let declared = (!maximum.is_unknown()).then_some(maximum);
+            if win.model.declared_maximum != declared
+                && matches!(
+                    win.model.limit_measurement,
+                    super::limit_measurement::LimitMeasurement::Healed(..)
+                )
+            {
+                win.model.limit_measurement = super::limit_measurement::LimitMeasurement::Idle;
+            }
+            win.model.declared_maximum = declared;
         }
     }
 

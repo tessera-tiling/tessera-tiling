@@ -338,6 +338,65 @@ mod session_model {
         }
 
         #[test]
+        fn a_different_limit_can_be_learned_after_healing() {
+            use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+            for (width, native_hint) in [(710, false), (710, true), (740, false)] {
+                let (mut state, id) = session();
+                let first = measured(id, 900, 520);
+                state.measure_size_reply(first);
+                inventory(&mut state, id, Some(first.effective));
+                let (_, probe) = state.size_measurement_request(id, first.effective).unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: probe,
+                    effective: first.effective,
+                    status: SettleStatus::Rejected,
+                });
+                inventory(&mut state, id, Some(first.effective));
+                assert!(state.corroborate_size_reply(id, first.requested, first.effective));
+                inventory(&mut state, id, Some(first.requested));
+                assert!(state.disprove_observed_limits(id).is_some());
+                let changed = SettleOutcome {
+                    status: SettleStatus::Rejected,
+                    ..measured(id, 900, width)
+                };
+                state.measure_size_reply(changed);
+                inventory(&mut state, id, Some(changed.effective));
+                if width == 710 {
+                    assert_eq!(state.size_measurement_request(id, changed.effective), None);
+                    if native_hint {
+                        state.set_declared_minimum(
+                            id,
+                            LearnedMinimum {
+                                width: 1,
+                                height: 0,
+                            },
+                        );
+                    } else {
+                        state.cancel_size_measurement(
+                            id,
+                            Some(Rect::new(10, 50, 901, 800).unwrap()),
+                        );
+                    }
+                    state.measure_size_reply(changed);
+                    inventory(&mut state, id, Some(changed.effective));
+                }
+                let (_, next) = state
+                    .size_measurement_request(id, changed.effective)
+                    .unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: next,
+                    effective: changed.effective,
+                    status: SettleStatus::Rejected,
+                });
+                inventory(&mut state, id, Some(changed.effective));
+                assert!(state.corroborate_size_reply(id, changed.requested, changed.effective));
+                assert_eq!(state.maximum_ceiling(id).width, width);
+            }
+        }
+
+        #[test]
         fn a_deferred_sample_is_discarded_when_its_measured_axis_changes() {
             let (mut state, id) = session();
             let first = measured(id, 900, 520);

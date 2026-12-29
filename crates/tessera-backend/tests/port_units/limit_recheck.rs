@@ -624,6 +624,19 @@ fn a_late_larger_frame_removes_a_learned_maximum_and_restores_the_plan() {
         );
     }
     assert_eq!(client.0.borrow().len(), 3);
+    let delayed_midpoint = SettleOutcome {
+        window: ID,
+        requested: frame(900),
+        effective: midpoint,
+        status: SettleStatus::Rejected,
+    };
+    session.measure_size_reply(delayed_midpoint);
+    inventory(&mut session, midpoint, 1800);
+    assert_eq!(
+        session.size_measurement_request(ID, midpoint),
+        None,
+        "a delayed prior midpoint must not start a new measurement"
+    );
     let new_limit = SettleOutcome {
         window: ID,
         requested: frame(900),
