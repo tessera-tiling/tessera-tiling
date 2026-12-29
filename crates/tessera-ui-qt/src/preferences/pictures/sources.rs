@@ -127,8 +127,8 @@ impl PictureScope {
 
 impl Drop for PictureScope {
     fn drop(&mut self) {
-        SOURCES.with_borrow_mut(|all| {
-            all.remove(&self.id);
+        let _ = SOURCES.try_with(|sources| {
+            sources.borrow_mut().remove(&self.id);
         });
     }
 }
@@ -152,6 +152,18 @@ mod tests {
     use tessera_ui::preview::artwork::{PictureContext, Playback};
     use tessera_ui::toolkit::component::{NodeKind, TreeNode};
     use tessera_ui::toolkit::id::{NodeId, Surface};
+
+    #[test]
+    fn scope_drops_after_thread_local_registry() {
+        thread_local! {
+            static HELD: RefCell<Option<PictureScope>> = const { RefCell::new(None) };
+        }
+        std::thread::spawn(|| {
+            HELD.with(|held| *held.borrow_mut() = Some(PictureScope::default()));
+        })
+        .join()
+        .expect("a scope retained in thread-local state must drop cleanly");
+    }
 
     #[test]
     fn replacement_and_drop_remove_keys_but_not_cloned_sources() {
