@@ -12,6 +12,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::diagram::{DiagramGeometry, RowDiagram};
 use tessera_ui::preferences::pages::previews;
+use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -33,15 +34,24 @@ crate::support::qt_tests! {
             assert!(model["artwork"][scheme]["still"].as_str().is_some_and(|s| s.starts_with("data:image/svg+xml;utf8,")));
             assert!(model[scheme].as_array().is_some_and(Vec::is_empty), "artwork must not draw fallback operations");
         }
-        let open = OpenWindow::open();
+        let open = OpenWindow::builder().drawn(drawn).open();
         open.show(tessera_ui::SectionId::Mouse);
-        let image = format!("{}-diagram-artwork", open.row("general.pointer-warp"));
+        let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
+        let image = format!("{diagram}-artwork");
+        assert!(open.root.set_text(&diagram, "frameIndex", "100000"));
         assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")));
-        let width = open.number(&image, "width");
-        let height = open.number(&image, "height");
-        assert!([0.2, 0.4, 0.6, 0.8].into_iter().any(|x|
-            [0.2, 0.4, 0.6, 0.8].into_iter().any(|y|
-                open.root.item_pixel(&image, width * x, height * y).is_some_and(|p| p[0] > 0))));
+        let width = open.number(&image, "width").round() as u32;
+        let height = open.number(&image, "height").round() as u32;
+        let dark = open.root.text_of(&diagram, "dark").as_deref() == Some("true");
+        let expected = Artwork::Diagram(Diagram::for_geometry(&geometry, false).unwrap())
+            .frame(dark, Some(tessera_ui::preview::preview_palette(&drawn, dark)), None, Playback::Still)
+            .unwrap().raster(width, height).unwrap();
+        let actual = tessera_ui::thumbnail::Thumbnail {
+            width: width as usize,
+            height: height as usize,
+            rgba: open.root.item_rgba(&image, width, height).expect("the artwork paints"),
+        };
+        tessera_ui_test_support::conformance::assert_artwork_pixels(&actual, &expected);
     }
 
     /// The previews and the diagram of the core are nodes the factory realizes: each gets a
