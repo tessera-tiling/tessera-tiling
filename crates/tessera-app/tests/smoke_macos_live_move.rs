@@ -47,7 +47,7 @@ fn main() {
     let selected = std::env::args().nth(1);
     let original = !matches!(
         selected.as_deref(),
-        Some("notice_card_focus_live" | "notice_buttons_live")
+        Some("notice_card_focus_live" | "notice_buttons_live" | "put_windows_back_live")
     );
     if let Some(reason) = macos_move::precondition(original) {
         report

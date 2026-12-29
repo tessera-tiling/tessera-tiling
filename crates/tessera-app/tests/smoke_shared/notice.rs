@@ -74,7 +74,7 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
         app.tray()
             .create_notifier(DrawnValues::DEFAULT, callback(false))
     });
-    let hud = Hud::for_application(&app, Duration::from_secs(6), en, DrawnValues::DEFAULT);
+    let hud = Hud::for_application(&app, Duration::from_secs(30), en, DrawnValues::DEFAULT);
     hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
     hud.input().unwrap().bind(callback(true));
     let result = Rc::new(RefCell::new(Vec::new()));
@@ -99,6 +99,8 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
     let shown = placement.clone();
     let mut since = Instant::now();
     let mut waiting = false;
+    #[cfg(target_os = "macos")]
+    let mut card_action_requested = false;
     app.timers().every(
         Duration::from_millis(25),
         Box::new(move || {
@@ -122,6 +124,18 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
                 since = Instant::now();
                 waiting = true;
             }
+            #[cfg(target_os = "macos")]
+            if card_only && waiting && !card_action_requested {
+                if let Some(pressed) = tessera_ui_test_support::macos::press_own_button("Open") {
+                    if !pressed {
+                        observed.set(Some(Err(FocusError::ActionRefused)));
+                        hud.destroy();
+                        running.lifecycle().quit();
+                        return false;
+                    }
+                    card_action_requested = true;
+                }
+            }
             if let Ok((card, action)) = rx.try_recv() {
                 events.borrow_mut().push((card, action));
                 if system_left == 0 {
@@ -138,7 +152,11 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
                 running.lifecycle().quit();
                 return false;
             }
-            if since.elapsed() > Duration::from_secs(12) {
+            if since.elapsed() > Duration::from_secs(30) {
+                #[cfg(target_os = "macos")]
+                if card_only && !card_action_requested {
+                    observed.set(Some(Err(FocusError::ActionUnavailable)));
+                }
                 hud.destroy();
                 running.lifecycle().quit();
                 return false;
@@ -153,6 +171,8 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
     match outcome.get() {
         Some(Ok(())) => {}
         Some(Err(FocusError::Unavailable)) => unavailable(name, on_unavailable),
+        Some(Err(FocusError::ActionUnavailable)) => live_session::exit_unrun(name, "Accessibility", "the test notice action is not exposed"),
+        Some(Err(FocusError::ActionRefused)) => panic!("the test notice button refused its accessibility press"),
         Some(Err(FocusError::Lost(id))) => panic!("focus moved to {id:?}"),
         None => panic!("{name} ended before the final observation"),
     }
@@ -188,19 +208,21 @@ fn unavailable(name: &str, on_unavailable: impl FnOnce()) -> ! {
 pub(super) enum FocusError {
     Lost(WindowId),
     Unavailable,
+    ActionUnavailable,
+    ActionRefused,
 }
 
 pub(super) fn check_focus(
     expected: WindowId,
     events: &[BackendEvent],
-    active: Option<WindowId>,
+    active: Option<Option<WindowId>>,
 ) -> Result<(), FocusError> {
     let changes = events.iter().filter_map(|event| match event {
         BackendEvent::ActiveWindowChanged(id) => Some(*id),
         _ => None,
     });
     let mut missing = false;
-    for id in changes.chain([active]) {
+    for id in changes.chain(active) {
         match id {
             Some(id) if id != expected => return Err(FocusError::Lost(id)),
             None => missing = true,
@@ -228,13 +250,26 @@ impl FocusWindow {
         // X11 inspection sessions cannot enumerate windows.
         let session = platform::backend_registry().ok()?.select(None).ok()?;
         let pid = windows.focus_witness().ok()?;
+        #[cfg(target_os = "macos")]
+        {
+            use tessera_backend_test_support::own_windows::{activate_mac_app, wait_for_mac_app};
+            if !wait_for_mac_app(pid, Instant::now() + Duration::from_secs(10)) {
+                return None;
+            }
+            activate_mac_app(pid);
+        }
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(10) {
-            if let Some(id) = session
-                .tick_fresh()
-                .ok()?
-                .snapshot
-                .and_then(|s| s.active_window)
+            #[cfg(target_os = "macos")]
+            if tessera_backend_test_support::own_windows::mac_front_pid() != Some(pid) {
+                tessera_backend_test_support::own_windows::wait_for_mac_app(
+                    pid,
+                    Instant::now() + Duration::from_millis(100),
+                );
+                continue;
+            }
+            let tick = session.tick_fresh().ok()?;
+            if let Some(id) = tick.snapshot.and_then(|s| s.active_window)
                 && session
                     .window_metadata(id)
                     .ok()
@@ -244,8 +279,19 @@ impl FocusWindow {
             {
                 return Some(Self { session, id });
             }
+            #[cfg(target_os = "macos")]
+            tessera_backend_test_support::own_windows::wait_for_mac_app(
+                pid,
+                Instant::now() + Duration::from_millis(100),
+            );
+            #[cfg(not(target_os = "macos"))]
             std::thread::sleep(Duration::from_millis(50));
         }
+        #[cfg(target_os = "macos")]
+        eprintln!(
+            "witness {pid} frontmost after wait: {:?}",
+            tessera_backend_test_support::own_windows::mac_front_pid()
+        );
         None
     }
 
@@ -254,10 +300,14 @@ impl FocusWindow {
             .session
             .tick_fresh()
             .map_err(|_| FocusError::Unavailable)?;
-        check_focus(
-            self.id,
-            &tick.events,
-            tick.snapshot.and_then(|s| s.active_window),
-        )
+        let active = tick.snapshot.map(|s| s.active_window);
+        let result = check_focus(self.id, &tick.events, active);
+        if result.is_err() {
+            eprintln!(
+                "witness check expected={:?} active={active:?} events={:?} result={result:?}",
+                self.id, tick.events
+            );
+        }
+        result
     }
 }

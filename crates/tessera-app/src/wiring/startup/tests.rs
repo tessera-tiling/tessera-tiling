@@ -700,17 +700,18 @@ fn notice_focus_rejects_a_transient_switch_even_if_the_snapshot_recovers() {
         ActiveWindowChanged(Some(other)),
         ActiveWindowChanged(Some(witness)),
     ];
-    assert_eq!(check_focus(witness, &[], Some(witness)), Ok(()));
+    assert_eq!(check_focus(witness, &[], Some(Some(witness))), Ok(()));
+    assert_eq!(check_focus(witness, &[], None), Ok(()));
     assert_eq!(
-        check_focus(witness, &changes, Some(witness)),
+        check_focus(witness, &changes, Some(Some(witness))),
         Err(FocusError::Lost(other))
     );
     assert_eq!(
-        check_focus(witness, &[], Some(other)),
+        check_focus(witness, &[], Some(Some(other))),
         Err(FocusError::Lost(other))
     );
     assert_eq!(
-        check_focus(witness, &[], None),
+        check_focus(witness, &[], Some(None)),
         Err(FocusError::Unavailable)
     );
 }

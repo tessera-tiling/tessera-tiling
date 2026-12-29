@@ -14,6 +14,20 @@ tessera-backend.workspace = true
 tessera-core.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, features = ["std"] }
+objc2-app-kit = { workspace = true, features = [
+  "libc",
+  "NSRunningApplication",
+  "NSWorkspace",
+] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSDate",
+  "NSEnumerator",
+  "NSRunLoop",
+] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
   "Win32_Foundation",

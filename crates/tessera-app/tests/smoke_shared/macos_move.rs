@@ -16,6 +16,11 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
 }
 
 pub(super) fn run() {
+    #[path = "../smoke_macos/macos_restore_live.rs"]
+    mod macos_restore_live;
+    if std::env::args().any(|argument| argument == "put_windows_back_live") {
+        return macos_restore_live::run();
+    }
     #[path = "macos_windows_return.rs"]
     mod windows_return;
     if std::env::args().any(|argument| argument == "windows_return") {
