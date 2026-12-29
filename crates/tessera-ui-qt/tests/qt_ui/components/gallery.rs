@@ -10,7 +10,7 @@ use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::{ArrangementChoice, PreferencesChange, PreferencesModel};
 use tessera_ui::preview::PreviewColorScheme;
 
-use super::common::{GALLERY_URL, gallery_model, open_panel, svg_of};
+use super::common::{GALLERY_URL, IMAGE_READY, gallery_model, open_panel, svg_of};
 
 /// The gallery panel alone in a window of `width` px (`compact` says so, as the Preferences
 /// window does), its texts in `locale`, over `gallery_model`. The probe file lives as long as

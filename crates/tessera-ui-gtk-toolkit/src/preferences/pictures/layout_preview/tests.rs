@@ -151,27 +151,24 @@ fn artwork_replaced_node_never_delivers_old_pixels() {
             .paint(320 * scale, 200 * scale)
             .unwrap();
         let expected = render(|cr| draw_artwork(cr, &frame, 320.0, 200.0));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        loop {
-            while gtk4::glib::MainContext::default().iteration(false) {}
-            let actual = render(|cr| {
-                super::super::picture::paint(
-                    &picture.held.borrow(),
-                    &picture.area,
-                    cr,
-                    320.0,
-                    200.0,
-                )
-            });
-            if picture.held.borrow().has_prepared_frame() && actual.data == expected.data {
-                break;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "old picture replaced the new picture"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        assert!(
+            tessera_ui_linux_test_support::gtk::wait_until_within(
+                std::time::Duration::from_secs(15),
+                || {
+                    let actual = render(|cr| {
+                        super::super::picture::paint(
+                            &picture.held.borrow(),
+                            &picture.area,
+                            cr,
+                            320.0,
+                            200.0,
+                        )
+                    });
+                    picture.held.borrow().has_prepared_frame() && actual.data == expected.data
+                },
+            ),
+            "old picture replaced the new picture"
+        );
         window.set_child(None::<&gtk4::Widget>);
         window.destroy();
     });
@@ -190,24 +187,32 @@ fn render_picture(
     let _ = render(|cr| {
         super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
     });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-    let result = loop {
-        while gtk4::glib::MainContext::default().iteration(false) {}
-        let pixels = render(|cr| {
-            super::super::picture::paint(&picture.held.borrow(), &picture.area, cr, 320., 200.)
-        });
-        if picture.held.borrow().has_prepared_frame() && ready(&pixels) {
-            break pixels;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "picture preparation timed out"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    };
+    let mut result = None;
+    assert!(
+        tessera_ui_linux_test_support::gtk::wait_until_within(
+            std::time::Duration::from_secs(15),
+            || {
+                let pixels = render(|cr| {
+                    super::super::picture::paint(
+                        &picture.held.borrow(),
+                        &picture.area,
+                        cr,
+                        320.,
+                        200.,
+                    )
+                });
+                let done = picture.held.borrow().has_prepared_frame() && ready(&pixels);
+                if done {
+                    result = Some(pixels);
+                }
+                done
+            },
+        ),
+        "picture preparation timed out"
+    );
     window.set_child(None::<&gtk4::Widget>);
     window.destroy();
-    result
+    result.expect("prepared picture")
 }
 
 fn opaque(color: PreviewColor) -> [u8; 4] {

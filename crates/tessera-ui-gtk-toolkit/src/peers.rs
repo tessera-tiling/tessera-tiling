@@ -179,7 +179,7 @@ pub struct GtkDiagram {
     picture: Option<Picture>,
 }
 
-#[cfg(feature = "test-support")]
+#[doc(hidden)]
 impl GtkDiagram {
     /// Drives the neutral picture player at an explicit elapsed time in conformance tests.
     pub fn set_picture_time_for_test(&self, now: u64) {

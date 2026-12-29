@@ -137,42 +137,46 @@ impl State {
 
     fn receive(&mut self, now: u128) {
         while let Ok(delivery) = self.receiver.try_recv() {
-            match delivery {
-                Delivery::BudgetAvailable(ticket)
-                    if self
-                        .wait
-                        .as_ref()
-                        .is_some_and(|(waiting, _)| *waiting == ticket) =>
-                {
-                    self.wait = None;
-                    self.event(now, PictureEvent::BudgetAvailable { ticket });
+            self.deliver(now, delivery);
+        }
+    }
+
+    fn deliver(&mut self, now: u128, delivery: Delivery) {
+        match delivery {
+            Delivery::BudgetAvailable(ticket)
+                if self
+                    .wait
+                    .as_ref()
+                    .is_some_and(|(waiting, _)| *waiting == ticket) =>
+            {
+                self.wait = None;
+                self.event(now, PictureEvent::BudgetAvailable { ticket });
+            }
+            Delivery::BudgetAvailable(_) => {}
+            Delivery::Ready { ticket, image } => {
+                if self.pending != Some(ticket) {
+                    return;
                 }
-                Delivery::BudgetAvailable(_) => {}
-                Delivery::Ready { ticket, image } => {
-                    if self.pending != Some(ticket) {
-                        continue;
-                    }
-                    self.pending = None;
-                    let Some((image, duration_ms, loop_ms, frame_ms)) = image else {
-                        self.event(now, PictureEvent::Failed { ticket });
-                        continue;
-                    };
-                    let action = self.player.event(
-                        now,
-                        PictureEvent::Prepared {
-                            ticket,
-                            duration_ms,
-                            loop_ms,
-                            frame_ms,
-                        },
-                    );
-                    if action.show.is_some() {
-                        self.image = Some(image.show());
-                    } else {
-                        drop(image);
-                    }
-                    self.apply(now, action);
+                self.pending = None;
+                let Some((image, duration_ms, loop_ms, frame_ms)) = image else {
+                    self.event(now, PictureEvent::Failed { ticket });
+                    return;
+                };
+                let action = self.player.event(
+                    now,
+                    PictureEvent::Prepared {
+                        ticket,
+                        duration_ms,
+                        loop_ms,
+                        frame_ms,
+                    },
+                );
+                if action.show.is_some() {
+                    self.image = Some(image.show());
+                } else {
+                    drop(image);
                 }
+                self.apply(now, action);
             }
         }
     }
@@ -317,11 +321,15 @@ impl Picture {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             self.prepare_at(dark, width, height, scale, elapsed);
-            if self.state.lock().unwrap().pending.is_none() {
+            let mut state = self.state.lock().unwrap();
+            if state.pending.is_none() {
                 break;
             }
-            assert!(Instant::now() < deadline, "picture preparation timed out");
-            std::thread::sleep(Duration::from_millis(1));
+            let delivery = state
+                .receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("picture preparation timed out");
+            state.deliver(elapsed.as_millis(), delivery);
         }
     }
 

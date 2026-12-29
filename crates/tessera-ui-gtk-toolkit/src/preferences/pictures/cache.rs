@@ -61,7 +61,6 @@ struct Prepared {
 pub(super) struct Driver {
     player: PicturePlayer,
     started: Instant,
-    #[cfg(feature = "test-support")]
     test_now: Option<u128>,
     timer: Option<glib::SourceId>,
     receiver: Option<(u64, mpsc::Receiver<Prepared>)>,
@@ -77,7 +76,6 @@ impl Default for Driver {
         Self {
             player: PicturePlayer::default(),
             started: Instant::now(),
-            #[cfg(feature = "test-support")]
             test_now: None,
             timer: None,
             receiver: None,
@@ -91,7 +89,6 @@ impl Default for Driver {
 
 impl Driver {
     fn now(&self) -> u128 {
-        #[cfg(feature = "test-support")]
         if let Some(now) = self.test_now {
             return now;
         }
@@ -112,7 +109,6 @@ pub(super) fn event(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, even
     apply(driver, area, action);
 }
 
-#[cfg(feature = "test-support")]
 pub(super) fn set_test_time(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, now: u64) {
     driver.borrow_mut().test_now = Some(u128::from(now));
     event(driver, area, PictureEvent::Wake);

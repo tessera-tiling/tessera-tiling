@@ -135,15 +135,12 @@ impl RealizedStillArtwork for GtkPicture {
             self.window.set_child(Some(area));
             self.window.present();
         }
-        #[cfg(feature = "test-support")]
-        {
-            self.peer.as_ref().unwrap().set_picture_time_for_test(0);
-            gtk4::Settings::default()
-                .unwrap()
-                .set_gtk_enable_animations(
-                    case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal,
-                );
-        }
+        self.peer.as_ref().unwrap().set_picture_time_for_test(0);
+        gtk4::Settings::default()
+            .unwrap()
+            .set_gtk_enable_animations(
+                case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+            );
         self.peer.as_mut().unwrap().update(&case.node);
         self.case = Some(case.clone());
         self.window
@@ -192,7 +189,6 @@ impl RealizedStillArtwork for GtkPicture {
     }
 }
 
-#[cfg(feature = "test-support")]
 impl tessera_ui_test_support::conformance::RealizedArtwork for GtkPicture {
     fn show(&mut self, case: &ArtworkCase) {
         RealizedStillArtwork::show(self, case);
@@ -244,7 +240,6 @@ impl tessera_ui_test_support::conformance::RealizedArtwork for GtkPicture {
     }
 }
 
-#[cfg(feature = "test-support")]
 fn gtk_full_artwork_matrix(scale: u32) {
     gtk4::test_synced(move || {
         gtk4::init().expect("GTK display");
@@ -263,14 +258,12 @@ fn gtk_full_artwork_matrix(scale: u32) {
     });
 }
 
-#[cfg(feature = "test-support")]
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gtk_artwork_full_conformance_1x() {
     gtk_full_artwork_matrix(1);
 }
 
-#[cfg(feature = "test-support")]
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gtk_artwork_full_conformance_2x() {
@@ -781,11 +774,7 @@ fn gtk_artwork_ticks_only_while_the_picture_moves() {
         settings.set_gtk_enable_animations(false);
         surface.show(&case);
         let settled = ticks.load(Ordering::Relaxed);
-        let until = std::time::Instant::now() + std::time::Duration::from_millis(300);
-        while std::time::Instant::now() < until {
-            while gtk4::glib::MainContext::default().iteration(false) {}
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        tessera_ui_linux_test_support::gtk::pump_for(std::time::Duration::from_millis(300));
         assert_eq!(
             ticks.load(Ordering::Relaxed),
             settled,
@@ -826,17 +815,9 @@ fn gtk_empty_artwork_stops_drawing_after_its_first_draw() {
         crate::support::settle_until("empty picture's first draw", || {
             draws.load(Ordering::Relaxed) > 0
         });
-        let warmup = std::time::Instant::now() + std::time::Duration::from_millis(300);
-        while std::time::Instant::now() < warmup {
-            while gtk4::glib::MainContext::default().iteration(false) {}
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        tessera_ui_linux_test_support::gtk::pump_for(std::time::Duration::from_millis(300));
         let first = draws.load(Ordering::Relaxed);
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        while std::time::Instant::now() < until {
-            while gtk4::glib::MainContext::default().iteration(false) {}
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        tessera_ui_linux_test_support::gtk::pump_for(std::time::Duration::from_secs(1));
         assert_eq!(
             draws.load(Ordering::Relaxed),
             first,

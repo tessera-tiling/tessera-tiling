@@ -101,15 +101,12 @@ impl RealizedStillArtwork for AdwPicture {
                 .set_child(Some(self.area.as_ref().expect("diagram widget")));
             self.window.present();
         }
-        #[cfg(feature = "test-support")]
-        {
-            self.peer.as_ref().unwrap().set_picture_time_for_test(0);
-            gtk4::Settings::default()
-                .unwrap()
-                .set_gtk_enable_animations(
-                    case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal,
-                );
-        }
+        self.peer.as_ref().unwrap().set_picture_time_for_test(0);
+        gtk4::Settings::default()
+            .unwrap()
+            .set_gtk_enable_animations(
+                case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+            );
         self.peer.as_mut().unwrap().update(&case.node);
         self.case = Some(case.clone());
         self.window
@@ -157,7 +154,6 @@ impl RealizedStillArtwork for AdwPicture {
     }
 }
 
-#[cfg(feature = "test-support")]
 impl tessera_ui_test_support::conformance::RealizedArtwork for AdwPicture {
     fn show(&mut self, case: &ArtworkCase) {
         RealizedStillArtwork::show(self, case);
@@ -210,7 +206,6 @@ impl tessera_ui_test_support::conformance::RealizedArtwork for AdwPicture {
     }
 }
 
-#[cfg(feature = "test-support")]
 fn adwaita_full_artwork_matrix(scale: u32) {
     crate::support::synced(move || {
         gtk4::init().expect("GTK display");
@@ -248,14 +243,12 @@ fn adwaita_full_artwork_matrix(scale: u32) {
     });
 }
 
-#[cfg(feature = "test-support")]
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn adwaita_artwork_full_conformance_1x() {
     adwaita_full_artwork_matrix(1);
 }
 
-#[cfg(feature = "test-support")]
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn adwaita_artwork_full_conformance_2x() {

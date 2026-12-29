@@ -315,7 +315,6 @@ impl Picture {
         Self { area, held }
     }
 
-    #[cfg(feature = "test-support")]
     pub(crate) fn set_test_time(&self, now: u64) {
         super::cache::set_test_time(&self.held.borrow().cache, &self.area, now);
     }

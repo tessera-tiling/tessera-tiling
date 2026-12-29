@@ -10,9 +10,6 @@ publish = false
 [lints]
 workspace = true
 
-[features]
-test-support = []
-
 # The crate compiles to nothing off Linux (`#![cfg(target_os = "linux")]`), so every dependency is scoped to it.
 [target.'cfg(target_os = "linux")'.dependencies]
 tessera-settings = { workspace = true }
