@@ -215,7 +215,7 @@ impl RealizedAccent for AccentWindow {
                     if highlight.is_none() {
                         eprintln!(
                             "Number: scale found, highlight missing; scale bounds {:?}, scale factor {}",
-                            slider.compute_bounds(open.window.upcast_ref()),
+                            slider.compute_bounds(&open.window),
                             slider.scale_factor()
                         );
                     }
@@ -244,7 +244,7 @@ impl RealizedAccent for AccentWindow {
             eprintln!(
                 "{part:?}: widget {} bounds {:?}, scale {}, expected {accent:?}, most frequent RGBA pixels {colors:?}",
                 painted.css_name(),
-                painted.compute_bounds(open.window.upcast_ref()),
+                painted.compute_bounds(&open.window),
                 painted.scale_factor()
             );
         }
