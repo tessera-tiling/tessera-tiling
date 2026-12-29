@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Carries the neutral picture player's actions to a Qt picture item.
 #![allow(unsafe_code)]
+#![expect(
+    clippy::too_many_arguments,
+    reason = "the Qt invokable takes the item's properties one by one"
+)]
 
 use std::pin::Pin;
 use std::time::Instant;
@@ -106,10 +110,11 @@ impl qobject::ArtworkPlayer {
     ) {
         let key = key.to_string();
         if key.is_empty() {
-            let mut state = self.as_mut().rust_mut();
-            state.key.clear();
-            state.source = None;
-            drop(state);
+            {
+                let mut state = self.as_mut().rust_mut();
+                state.key.clear();
+                state.source = None;
+            }
             self.event(PictureEvent::Empty);
             return;
         }
@@ -298,13 +303,13 @@ impl qobject::ArtworkPlayer {
         if action.show.is_some() || action.prepare.is_some() || action.clear {
             self.as_mut().cancel_wake();
         }
-        if let Some(frame) = prepared {
-            if action.show.is_some() {
-                let pixels = QByteArray::from(frame.pixels.as_slice());
-                self.as_mut()
-                    .frame_ready(&pixels, frame.width as i32, frame.height as i32);
-                drop(frame.reservation);
-            }
+        if let Some(frame) = prepared
+            && action.show.is_some()
+        {
+            let pixels = QByteArray::from(frame.pixels.as_slice());
+            self.as_mut()
+                .frame_ready(&pixels, frame.width as i32, frame.height as i32);
+            drop(frame.reservation);
         }
         self.apply(action);
     }
