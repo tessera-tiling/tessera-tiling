@@ -362,10 +362,6 @@ fn not_a_desktop(wire: u32) -> KWinIpcError {
 }
 
 #[cfg(test)]
-#[path = "snapshot/output_cases.rs"]
-mod outputs_tests;
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use std::path::Path;
@@ -447,6 +443,12 @@ mod tests {
             ]
         );
     }
+}
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::*;
+    use std::path::Path;
 
     #[test]
     fn an_empty_snapshot_page_list_is_rejected() {
@@ -531,3 +533,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "snapshot/output_cases.rs"]
+mod outputs_tests;

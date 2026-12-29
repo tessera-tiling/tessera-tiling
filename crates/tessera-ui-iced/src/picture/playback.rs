@@ -449,6 +449,11 @@ mod tests {
         );
         assert_eq!(visible.len(), 32);
     }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
 
     #[test]
     fn replacing_the_visible_frame_releases_the_old_frame() {

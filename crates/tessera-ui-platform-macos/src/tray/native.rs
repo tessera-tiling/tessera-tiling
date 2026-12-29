@@ -438,17 +438,15 @@ mod key_tests {
 }
 
 #[cfg(test)]
-mod artwork_tests {
+mod artwork_rendering {
     use super::*;
     use objc2_app_kit::{
         NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBezierPath, NSColor,
-        NSDeviceRGBColorSpace, NSGraphicsContext, NSImageRep,
+        NSDeviceRGBColorSpace, NSGraphicsContext,
     };
-    use tessera_ui::preview::artwork::Playback;
     use tessera_ui::thumbnail::Thumbnail;
-    use tessera_ui_test_support::conformance::assert_artwork_pixels;
 
-    fn luminance(rgb: [u8; 3]) -> f64 {
+    pub(super) fn luminance(rgb: [u8; 3]) -> f64 {
         let linear = rgb.map(|value| {
             let s = f64::from(value) / 255.0;
             if s <= 0.04045 {
@@ -460,7 +458,7 @@ mod artwork_tests {
         0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
     }
 
-    fn rendered(
+    pub(super) fn rendered(
         image: &NSImage,
         side: u32,
         pixels: u32,
@@ -523,6 +521,16 @@ mod artwork_tests {
             rgba,
         }
     }
+}
+
+#[cfg(test)]
+mod artwork_tests {
+    use super::artwork_rendering::{luminance, rendered};
+    use super::*;
+    use objc2_app_kit::NSImageRep;
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::thumbnail::Thumbnail;
+    use tessera_ui_test_support::conformance::assert_artwork_pixels;
 
     #[test]
     fn menu_bar_images_match_the_neutral_raster_and_contrast_in_both_appearances() {
