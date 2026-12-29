@@ -9,8 +9,109 @@ pub mod rules_session;
 pub mod session;
 
 /// Test-only environment guards shared by UI provider crates.
+#[allow(clippy::disallowed_methods)]
 pub mod test_env {
     pub use tessera_backend_test_support::live_session::*;
+
+    const GTK_ROUTES: &str = include_str!("test_support/gtk_live_routes.tsv");
+
+    fn gtk_route(binary: &str, case: &str) -> Option<(&'static str, &'static str)> {
+        GTK_ROUTES
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .find_map(|line| {
+                let mut fields = line.split('\t');
+                let (id, name, route, profile) = (
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                );
+                (id == binary && name == case && fields.next().is_none())
+                    .then_some((route, profile))
+            })
+    }
+
+    fn gtk_route_accepts(binary: &str, case: &str, actual: &str) -> bool {
+        gtk_route(binary, case)
+            .is_some_and(|(_, profile)| actual.split(':').next() == Some(profile))
+    }
+
+    /// Enforces the registered route for one Nextest GTK live case.
+    pub fn require_gtk_live_route() {
+        let binary = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let case = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        let Some((route, profile)) = gtk_route(&binary, &case) else {
+            exit_unrun(
+                &case,
+                "GTK live route",
+                &format!("unregistered case {binary} {case}"),
+            );
+        };
+        let actual = std::env::var("TESSERA_TEST_ENV").unwrap_or_default();
+        if !gtk_route_accepts(&binary, &case, &actual) {
+            exit_unrun(
+                &case,
+                profile,
+                &format!("route {route} requires profile {profile}, observed {actual:?}"),
+            );
+        }
+    }
+
+    /// Uses the registered route when the current GTK case has one.
+    pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
+        let binary = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let case = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        if gtk_route(&binary, &case).is_some() {
+            require_gtk_live_route();
+            true
+        } else {
+            tessera_backend_test_support::live_session::require_profile(test, profiles)
+        }
+    }
+
+    #[cfg(test)]
+    mod gtk_route_tests {
+        use super::{GTK_ROUTES, gtk_route, gtk_route_accepts};
+
+        #[test]
+        fn registered_routes_are_unique_and_match_their_required_profile() {
+            let mut names = std::collections::BTreeSet::new();
+            for line in GTK_ROUTES.lines().filter(|line| !line.starts_with('#')) {
+                let fields: Vec<_> = line.split('\t').collect();
+                assert_eq!(fields.len(), 4);
+                assert!(
+                    names.insert((fields[0], fields[1])),
+                    "duplicate route {line}"
+                );
+                assert_eq!(
+                    gtk_route(fields[0], fields[1]),
+                    Some((fields[2], fields[3]))
+                );
+                assert!(matches!(
+                    (fields[2], fields[3]),
+                    ("xfce", "xfce") | ("gnome", "gnome")
+                ));
+            }
+            assert_eq!(
+                names.len(),
+                24,
+                "the scoped GTK live inventory must retain all cases"
+            );
+            assert_eq!(gtk_route("missing", "missing"), None);
+            assert!(gtk_route_accepts(
+                "tessera-ui-gtk-toolkit::probe",
+                "the_page_head_action_ends_the_head_line",
+                "xfce:42"
+            ));
+            assert!(!gtk_route_accepts(
+                "tessera-ui-gtk-toolkit::probe",
+                "the_page_head_action_ends_the_head_line",
+                "all:42"
+            ));
+            assert!(!gtk_route_accepts("missing", "missing", "xfce:42"));
+        }
+    }
 
     /// Display profiles accepted by GTK-family live tests.
     pub const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "gnome-wayland", "all"];
