@@ -8,8 +8,8 @@ use tessera_core::geometry::Rect;
 pub trait Desktop {
     /// Starts the real Tessera application with the supplied private configuration.
     fn start(&mut self, config: &str);
-    /// Opens `n` fixture windows on the test output.
-    fn open_windows(&mut self, n: usize);
+    /// Opens one fixture window per minimum size, in order, on the test output.
+    fn open_windows(&mut self, minimum_sizes: &[(u32, u32)]);
     /// Reads the fixture window frames from the compositor, not from Tessera.
     fn frames(&mut self) -> Vec<Rect>;
     /// Sends the named configured shortcut through the desktop's real input mechanism.
@@ -33,15 +33,15 @@ pub enum Decision {
 pub fn setup(
     desktop: &mut impl Desktop,
     config: &str,
-    count: usize,
+    minimum_sizes: &[(u32, u32)],
     output_left: i32,
 ) -> Vec<Rect> {
     desktop.start(config);
-    desktop.open_windows(count);
+    desktop.open_windows(minimum_sizes);
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let actual = desktop.frames();
-        if actual.len() == count && actual.iter().all(|frame| frame.x() >= output_left) {
+        if actual.len() == minimum_sizes.len() && actual.iter().all(|frame| frame.x() >= output_left) {
             return actual;
         }
         assert!(
@@ -134,9 +134,9 @@ pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) {
 }
 
 /// Starts a fresh private application configuration, shows an offer and captures the selected theme.
-pub fn theme(desktop: &mut impl Desktop, case: &str, config: &str, count: usize, output_left: i32) {
+pub fn theme(desktop: &mut impl Desktop, case: &str, config: &str, minimum_sizes: &[(u32, u32)], output_left: i32) {
     desktop.stop();
-    setup(desktop, config, count, output_left);
+    setup(desktop, config, minimum_sizes, output_left);
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
 }
