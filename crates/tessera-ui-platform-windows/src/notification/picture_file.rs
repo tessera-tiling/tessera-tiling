@@ -198,11 +198,8 @@ pub(super) fn create(path: &Path) -> io::Result<std::fs::File> {
 }
 
 #[cfg(test)]
-mod tests {
+mod security_descriptor_tests {
     use super::*;
-    use std::os::windows::io::AsRawHandle;
-    use windows::Win32::Security::Authorization::GetSecurityInfo;
-    use windows::Win32::Security::DACL_SECURITY_INFORMATION;
     #[test]
     fn local_administrator_sid_has_the_same_dacl_as_its_alias() {
         use windows::Win32::Security::{
@@ -255,6 +252,14 @@ mod tests {
             let _ = LocalFree(Some(HLOCAL(alias.0)));
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Security::Authorization::GetSecurityInfo;
+    use windows::Win32::Security::DACL_SECURITY_INFORMATION;
     #[test]
     fn startup_retires_expired_pictures_without_a_new_notification() {
         let root = tempfile::tempdir().unwrap();
