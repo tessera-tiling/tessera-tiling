@@ -107,6 +107,31 @@ fn a_nav_badge_draws_in_the_colour_of_its_level() {
     );
 }
 
+#[test]
+fn a_failure_tag_reaches_the_iced_draw_plan() {
+    use tessera_ui::toolkit::component::{Look, TagTone};
+    let store = MirrorStore::new();
+    let root = NodeId::root(Surface::Preferences);
+    put_node(
+        &store,
+        &TreeNode::new(root.child("failed"), NodeKind::Info)
+            .with_look(Look::Tag(TagTone::Failure))
+            .with_text(tessera_ui::toolkit::component::TextRef::verbatim(
+                "Failed".to_owned(),
+            )),
+    );
+    let items = plan(&store, Surface::Preferences);
+    let tag = items
+        .iter()
+        .find(|item| item.id == root.child("failed"))
+        .expect("the failure tag item");
+    assert_eq!(tag.style.failure_tag, Some(DrawnValues::DEFAULT.areas.tag));
+    assert_eq!(
+        tag.style.size,
+        Some(pill_text(DrawnValues::DEFAULT.areas.tag))
+    );
+}
+
 /// On a selected row the error pill is outlined outside its frame, and the row is read with
 /// the core's words for it.
 #[test]

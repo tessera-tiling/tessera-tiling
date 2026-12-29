@@ -353,6 +353,7 @@ fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
         for look in [
             Look::Tag(TagTone::Muted),
             Look::Tag(TagTone::Brand),
+            Look::Tag(TagTone::Failure),
             Look::NavBadge(Level::Warning),
             Look::Effect,
             Look::Here,
@@ -366,6 +367,18 @@ fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
         }
         theme::set_contrast(None);
         assert_eq!(role(Role::Text), before, "the colours of before come back");
+    }
+}
+
+#[test]
+fn a_failure_tag_paints_solid_danger_fill_with_contrasting_ink() {
+    for dark in [false, true] {
+        let paint = tag_paint(Look::Tag(TagTone::Failure), dark);
+        let danger = ink(ColorSpec::role(Role::Danger), dark);
+        assert_eq!(paint.fill, Some(danger));
+        assert_eq!(paint.border_width, 0);
+        let [r, g, b] = tessera_ui::accent::on_accent([danger.r, danger.g, danger.b]);
+        assert_eq!(paint.ink, Color::rgb(r, g, b));
     }
 }
 
