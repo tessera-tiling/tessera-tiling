@@ -466,10 +466,22 @@ impl Xfwm4Session {
                 drain.refresh = true;
             }
             Some(DragStep::ResizeEnded { window, notified }) => {
-                drain.events.push(BackendEvent::WindowResizedByMouse {
-                    window,
-                    frame: notified,
-                });
+                // The notifications can trail the live resize: the frame the window has at the
+                // release is the user's, and the last one notified is only the fallback.
+                let reader = crate::client::controller::XSession {
+                    connection: &self.connection,
+                    root: self.root,
+                    atoms: &self.atoms,
+                };
+                let reread = tessera_backend::confirm::FrameReader::read(&reader, window)
+                    .ok()
+                    .flatten()
+                    .map(|observed| observed.frame);
+                let frame = tessera_backend::events::drag::resize_end_frame(notified, reread);
+                inner.frames.insert(window, frame);
+                drain
+                    .events
+                    .push(BackendEvent::WindowResizedByMouse { window, frame });
                 drain.refresh = true;
             }
             Some(live) => push_live_drag(live, drain),

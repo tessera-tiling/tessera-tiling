@@ -1149,9 +1149,138 @@ fn an_inventory_refresh_does_not_replace_the_held_resize_frame() {
             .into_iter()
             .filter(|event| names_window(event, id))
             .collect::<Vec<_>>(),
-        [BackendEvent::WindowResizedByMouse { window: id, frame }],
+        [BackendEvent::WindowResizedByMouse {
+            window: id,
+            frame: polled
+        }],
     );
     assert_eq!(session.inner.borrow().frames[&id], polled);
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
+fn a_resize_release_reports_the_frame_the_window_has_at_the_release() {
+    use tessera_core::geometry::Rect;
+    use x11rb::protocol::xproto::ConfigureNotifyEvent;
+
+    let client = 0x0060_0011;
+    let id = WindowId::new(u64::from(client));
+    let mut script = Script::default();
+    script_desktops(&mut script, &[client]);
+    script.frames.insert(client, [10, 20, 400, 300]);
+    let (session, _, server, thread) = clocked_session(script);
+    let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
+    drain(&session, &server, refresh());
+
+    server.lock().unwrap().script.pointer_mask = 1 << 8;
+    let mut pressed = tessera_backend_x11::session_internals::EventDrain {
+        button_mask: 1 << 8,
+        ..Default::default()
+    };
+    session.handle_configure_notify(
+        id,
+        &ConfigureNotifyEvent {
+            response_type: 22,
+            event: ROOT,
+            window: client + 1,
+            x: 10,
+            y: 20,
+            width: 480,
+            height: 300,
+            ..Default::default()
+        },
+        &mut pressed,
+    );
+
+    // The window is resized after the last notification: the read sees the newer frame.
+    let at_release = Rect::new(10, 20, 520, 300).unwrap();
+    server
+        .lock()
+        .unwrap()
+        .script
+        .frames
+        .insert(client, [10, 20, 520, 300]);
+
+    server.lock().unwrap().script.pointer_mask = 0;
+    let released = drain(&session, &server, vec![]);
+    assert_eq!(
+        released
+            .into_iter()
+            .filter(|event| names_window(event, id))
+            .collect::<Vec<_>>(),
+        [BackendEvent::WindowResizedByMouse {
+            window: id,
+            frame: at_release
+        }],
+    );
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
+fn a_resize_release_falls_back_to_the_notification_when_the_read_fails() {
+    use std::collections::HashMap;
+    use tessera_core::geometry::Rect;
+
+    // A window the tracker holds but the X server does not have: the release read cannot
+    // answer, so the release reports the notification.
+    let client = 0x0060_0011_u32;
+    let gone = 0x0060_0099_u32;
+    let id = WindowId::new(u64::from(gone));
+    let mut script = Script::default();
+    script_desktops(&mut script, &[client]);
+    let (session, clock, server, thread) = clocked_session(script);
+    let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
+    drain(&session, &server, refresh());
+
+    let tracked = Rect::new(10, 20, 400, 300).unwrap();
+    session.inner.borrow_mut().frames.insert(id, tracked);
+
+    server.lock().unwrap().script.pointer_mask = 1 << 8;
+    let notified = Rect::new(10, 20, 480, 300).unwrap();
+    {
+        let mut inner = session.inner.borrow_mut();
+        let inner = &mut *inner;
+        // A resize starts on the border: an interior press with a size change is
+        // ignored as a zoom or self-resize, so the press sits on the resize band.
+        inner
+            .drag
+            .press(Some((407, 150)), &HashMap::from([(id, tracked)]));
+        inner.drag.external_change(id, Some(tracked), notified);
+        inner.frames.insert(id, notified);
+        let frames = std::mem::take(&mut inner.frames);
+        inner
+            .drag
+            .poll(true, || Some((50, 50)), &frames, clock.now());
+        inner.frames = frames;
+    }
+    assert_eq!(
+        session.inner.borrow().drag.held_window(),
+        Some(id),
+        "the tracker holds the window the read cannot answer for"
+    );
+
+    server.lock().unwrap().script.pointer_mask = 0;
+    // The mouse-up notification: a direct press pins the button down, so the
+    // release drain below would report live instead of ending the drag.
+    session.inner.borrow_mut().drag.release();
+
+    let released = drain(&session, &server, vec![]);
+    assert_eq!(
+        released
+            .iter()
+            .filter(|event| {
+                matches!(event, BackendEvent::WindowResizedByMouse { window: w, .. } if *w == id)
+            })
+            .copied()
+            .collect::<Vec<_>>(),
+        [BackendEvent::WindowResizedByMouse {
+            window: id,
+            frame: notified
+        }],
+        "a read that cannot answer reports the notification: {released:?}"
+    );
     drop(session);
     thread.join().expect("the scripted server");
 }
