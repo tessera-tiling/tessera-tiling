@@ -4,6 +4,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::EnvironmentAppearance;
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preview::artwork::SymbolPictureContext;
 use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol, SymbolInk, TreeNode};
@@ -33,6 +34,7 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
             (NodeKind::Link, Symbol::Disclosure),
             (NodeKind::Note, Symbol::Level(Level::Failure)),
             (NodeKind::Diagram, Symbol::Edit),
+            (NodeKind::NavItem, Symbol::Section(SectionId::Layouts)),
             (NodeKind::Banner, Symbol::Level(Level::Failure)),
             (NodeKind::Card, Symbol::StatusGranted),
             (NodeKind::Diagram, Symbol::Application(AppGlyph::Browser)),
@@ -71,6 +73,7 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 NodeKind::Diagram => Box::new(factory.diagram(&node)),
                 NodeKind::Link => Box::new(factory.link(&node)),
                 NodeKind::Note => Box::new(factory.note(&node)),
+                NodeKind::NavItem => Box::new(factory.nav_item(&node)),
                 _ => unreachable!(),
             };
             let native = factory.native(&node.id).expect("symbol node");
@@ -82,10 +85,18 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
             let icon = match kind {
                 NodeKind::Diagram => root.last_child(),
                 NodeKind::Link => root.first_child().and_then(|content| content.last_child()),
+                NodeKind::NavItem => root.first_child().and_then(|content| content.first_child()),
                 _ => root.first_child(),
             }
             .expect("symbol widget");
-            let window = gtk4::Window::builder().child(&root).build();
+            let holder = if kind == NodeKind::NavItem {
+                let list = gtk4::ListBox::new();
+                list.append(&root);
+                list.upcast::<gtk4::Widget>()
+            } else {
+                root
+            };
+            let window = gtk4::Window::builder().child(&holder).build();
             window.present();
             let scale = icon.scale_factor() as u32;
             let expected = node

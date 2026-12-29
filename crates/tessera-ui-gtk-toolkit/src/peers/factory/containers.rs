@@ -59,13 +59,27 @@ impl GtkFactory {
     pub(super) fn realize_nav_item(&mut self, node: &ResolvedNode) -> GtkControl {
         let send = Rc::new(self.reporter(node));
         let height = px(self.table.metric(Measure::NavRowHeight));
-        let built = self.adopted_or(node, move || {
+        let built = if let Some(built) = self.adopted(node) {
+            built
+        } else {
+            let symbol = self.symbol_widget(node);
+            let glyph = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol));
             let label = line();
             let row = gtk4::ListBoxRow::builder()
                 .activatable(true)
                 .height_request(height)
-                .child(&label)
                 .build();
+            if let Some(glyph) = glyph {
+                let content = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
+                content.append(&glyph);
+                content.append(&label);
+                row.set_child(Some(&content));
+            } else {
+                row.set_child(Some(&label));
+            }
             // The keys reach the row through its `activate` signal; a click reaches the list,
             // which activates the row without it, so the row hears the click itself.
             row.connect_activate({
@@ -75,8 +89,10 @@ impl GtkFactory {
             let click = gtk4::GestureClick::new();
             click.connect_released(move |_, _, _, _| send(Edit::Press));
             row.add_controller(click);
-            Built::new(&row, TextSink::Titled(label, row.clone().upcast()))
-        });
+            let mut built = Built::new(&row, TextSink::Titled(label, row.clone().upcast()));
+            built.symbol = symbol;
+            built
+        };
         self.control(node, built)
     }
 
