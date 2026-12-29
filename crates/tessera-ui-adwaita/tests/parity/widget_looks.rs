@@ -321,12 +321,38 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                     let Some(grid) = PaintGrid::snapshot(widget) else {
                         return;
                     };
+                    // The resolved neutral value beside the palette roles: the colours of the
+                    // neutral artwork the core approves for this picture, at the same
+                    // position. A look painting anything else is foreign.
+                    use tessera_ui::preview::artwork::{Artwork, Playback};
+                    let dark = window.has_css_class("tessera-dark");
+                    let palette = tessera_ui::preview::preview_palette(&drawn, dark);
+                    let rasters: Vec<Vec<u8>> = tessera_core::layout::LayoutId::ALL
+                        .into_iter()
+                        .filter_map(|layout| {
+                            let frame = Artwork::Layout(layout, widget.width() as u32).frame(
+                                dark,
+                                Some(palette),
+                                None,
+                                Playback::Still,
+                            )?;
+                            Some(frame.raster(grid.width as u32, grid.height as u32)?.rgba)
+                        })
+                        .collect();
+                    let in_artwork = |x: usize, y: usize, colour: (u8, u8, u8)| {
+                        let at = (y * grid.width + x) * 4;
+                        rasters.iter().any(|rgba| {
+                            rgba.get(at..at + 4)
+                                .is_some_and(|pixel| close(colour, (pixel[0], pixel[1], pixel[2])))
+                        })
+                    };
                     if first_foreign.is_none() {
                         let point = (0..grid.height).find_map(|y| {
                             (0..grid.width).find_map(|x| {
                                 let [r, g, b] = grid.at(x, y)?;
                                 (grid.is_flat(x, y)
-                                    && !allowed.iter().any(|wanted| close((r, g, b), *wanted)))
+                                    && !allowed.iter().any(|wanted| close((r, g, b), *wanted))
+                                    && !in_artwork(x, y, (r, g, b)))
                                 .then_some((x, y, [r, g, b]))
                             })
                         });
@@ -360,9 +386,15 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                         }
                     }
                     foreign.extend(
-                        grid.flat()
-                            .into_iter()
-                            .filter(|colour| !allowed.iter().any(|wanted| close(*colour, *wanted))),
+                        (0..grid.height)
+                            .flat_map(|y| (0..grid.width).map(move |x| (x, y)))
+                            .filter(|&(x, y)| grid.is_flat(x, y))
+                            .filter_map(|(x, y)| {
+                                let [r, g, b] = grid.at(x, y)?;
+                                (!allowed.iter().any(|wanted| close((r, g, b), *wanted))
+                                    && !in_artwork(x, y, (r, g, b)))
+                                .then_some((r, g, b))
+                            }),
                     );
                     let area = grid.opaque();
                     if area.len() > picture_len {

@@ -133,7 +133,7 @@ impl AccentWindow {
     #[must_use]
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
         use tessera_ui::AppLifecycle;
-        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new(Rc::clone(&look));
+        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new_isolated(Rc::clone(&look));
         runtime.register().expect("isolated GTK application");
         Self {
             look,
@@ -252,7 +252,50 @@ impl RealizedAccent for AccentWindow {
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-        self.previews().iter().any(|preview| paints(preview, rgb))
+        self.previews().iter().any(|preview| {
+            let (width, height) = (preview.width().max(1), preview.height().max(1));
+            // A picture is prepared off-thread and repainted after every accent change: the
+            // read waits, bounded, for a painted frame holding the colour, the readiness rule
+            // of the picture cases. A frame painted without it leaves the fault with the
+            // product, and the dump below says what the picture did paint.
+            let mut painted = false;
+            let shown = super::wait_until_within(std::time::Duration::from_secs(5), || {
+                let Some((data, _)) = super::painted_picture(
+                    preview,
+                    width,
+                    height,
+                    std::time::Duration::from_millis(100),
+                ) else {
+                    return false;
+                };
+                painted = true;
+                data.chunks_exact(4)
+                    .any(|pixel| pixel[3] == 255 && [pixel[2], pixel[1], pixel[0]] == rgb)
+            });
+            if !shown {
+                let (data, _) = super::painted_picture(
+                    preview,
+                    width,
+                    height,
+                    std::time::Duration::from_millis(200),
+                )
+                .unwrap_or((Vec::new(), 0));
+                let mut counts = std::collections::BTreeMap::new();
+                for pixel in data.chunks_exact(4).filter(|pixel| pixel[3] == 255) {
+                    *counts
+                        .entry([pixel[2], pixel[1], pixel[0]])
+                        .or_insert(0usize) += 1;
+                }
+                let mut top: Vec<_> = counts.into_iter().collect();
+                top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+                top.truncate(8);
+                eprintln!(
+                    "{:?}: preview painted {painted}, missing {rgb:?}; top opaque colours {top:?}",
+                    preview.css_name()
+                );
+            }
+            shown
+        })
     }
 
     fn close(&mut self) {

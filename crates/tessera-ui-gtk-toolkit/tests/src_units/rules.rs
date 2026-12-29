@@ -492,36 +492,53 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                     tessera_ui::plugin::notify_accent(user.then_some(accent));
                     settle();
                     let expected = tessera_ui::toolkit::focus_ring::color(dark);
-                    other.grab_focus();
-                    crate::support::test_helpers::settle_frames();
-                    let (before, width, height) = paint_widget(&win.window, &win.window);
-                    button.grab_focus();
-                    crate::support::test_helpers::settle_frames();
-                    let (after, _, _) = paint_widget(&win.window, &win.window);
-                    let bounds = button.compute_bounds(&win.window).expect("button bounds");
-                    let left = (bounds.x() as i32 - 4).max(0) as usize;
-                    let top = (bounds.y() as i32 - 4).max(0) as usize;
-                    let right = ((bounds.x() + bounds.width()) as usize + 4).min(width - 1);
-                    let bottom = ((bounds.y() + bounds.height()) as usize + 4).min(height - 1);
+                    // The ring fades in with the focus, so a paint right after it can be
+                    // early: the check repeats and fails on what the last paint shows, with
+                    // the changed opaque pixels beside the value the neutral rule declares.
+                    let mut found = false;
+                    let mut seen: Vec<[u8; 3]> = Vec::new();
+                    for _ in 0..30 {
+                        other.grab_focus();
+                        crate::support::test_helpers::settle_frames();
+                        let (before, width, height) = paint_widget(&win.window, &win.window);
+                        button.grab_focus();
+                        crate::support::test_helpers::settle_frames();
+                        let (after, _, _) = paint_widget(&win.window, &win.window);
+                        let bounds = button.compute_bounds(&win.window).expect("button bounds");
+                        let left = (bounds.x() as i32 - 4).max(0) as usize;
+                        let top = (bounds.y() as i32 - 4).max(0) as usize;
+                        let right = ((bounds.x() + bounds.width()) as usize + 4).min(width - 1);
+                        let bottom = ((bounds.y() + bounds.height()) as usize + 4).min(height - 1);
+                        seen.clear();
+                        found = (top..=bottom).any(|y| {
+                            (left..=right).any(|x| {
+                                let i = (y * width + x) * 4;
+                                let p = &after[i..i + 4];
+                                if p != &before[i..i + 4] && p[3] > 200 {
+                                    seen.push([p[2], p[1], p[0]]);
+                                }
+                                p != &before[i..i + 4]
+                                    && p[3] > 200
+                                    && p[2].abs_diff(expected[0]) < 4
+                                    && p[1].abs_diff(expected[1]) < 4
+                                    && p[0].abs_diff(expected[2]) < 4
+                                    && wcag::contrast_ratio(
+                                        [f64::from(p[2]), f64::from(p[1]), f64::from(p[0])],
+                                        [
+                                            f64::from(before[i + 2]),
+                                            f64::from(before[i + 1]),
+                                            f64::from(before[i]),
+                                        ],
+                                    ) >= 3.0
+                            })
+                        });
+                        if found {
+                            break;
+                        }
+                    }
                     assert!(
-                        (top..=bottom).any(|y| (left..=right).any(|x| {
-                            let i = (y * width + x) * 4;
-                            let p = &after[i..i + 4];
-                            p != &before[i..i + 4]
-                                && p[3] > 200
-                                && p[2].abs_diff(expected[0]) < 4
-                                && p[1].abs_diff(expected[1]) < 4
-                                && p[0].abs_diff(expected[2]) < 4
-                                && wcag::contrast_ratio(
-                                    [f64::from(p[2]), f64::from(p[1]), f64::from(p[0])],
-                                    [
-                                        f64::from(before[i + 2]),
-                                        f64::from(before[i + 1]),
-                                        f64::from(before[i]),
-                                    ],
-                                ) >= 3.0
-                        })),
-                        "focused control ring must paint {expected:?} with 3:1 contrast dark={dark} user={user} accent={accent:?}"
+                        found,
+                        "focused control ring must paint {expected:?} with 3:1 contrast dark={dark} user={user} accent={accent:?}; changed opaque pixels {seen:?}"
                     );
                 }
             }

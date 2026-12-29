@@ -46,37 +46,16 @@ impl Pixels {
     }
 }
 
+/// The pixels `area` paints, once a painted, non-transparent frame arrives: the shared
+/// frame-readiness helper. Panics when the picture stays empty.
 fn painted_picture(
     area: &gtk4::Widget,
     width: i32,
     height: i32,
     timeout: std::time::Duration,
 ) -> (Vec<u8>, usize) {
-    let mut pixels = None;
-    support::settle_until_within("the picture frame is painted", timeout, || {
-        let snapshot = gtk4::Snapshot::new();
-        gtk4::WidgetPaintable::new(Some(area)).snapshot(
-            &snapshot,
-            f64::from(width),
-            f64::from(height),
-        );
-        let Some(render) = snapshot.to_node() else {
-            return false;
-        };
-        let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, width, height)
-            .expect("a surface");
-        let cr = gtk4::cairo::Context::new(&surface).expect("a context");
-        render.draw(&cr);
-        drop(cr);
-        let stride = usize::try_from(surface.stride()).expect("a stride");
-        let data = surface.take_data().expect("the pixels").to_vec();
-        if !data.chunks_exact(4).any(|pixel| pixel[3] != 0) {
-            return false;
-        }
-        pixels = Some((data, stride));
-        true
-    });
-    pixels.expect("the picture painted")
+    tessera_ui_linux_test_support::gtk::painted_picture(area, width, height, timeout)
+        .expect("the picture painted")
 }
 
 #[test]
