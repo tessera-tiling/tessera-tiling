@@ -3,6 +3,7 @@ mod approved_pixels;
 mod budget_contract;
 mod live_paint;
 mod review_contract;
+mod symbol_context;
 mod symbols;
 
 use super::*;

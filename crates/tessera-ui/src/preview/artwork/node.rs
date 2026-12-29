@@ -27,6 +27,62 @@ pub struct SymbolPictureContext {
     pub background: PreviewColor,
     pub scale: f64,
 }
+impl SymbolPictureContext {
+    /// Resolves a node's declared appearance using the toolkit's palette and measures.
+    pub fn of(
+        node: &ResolvedNode,
+        palette: &dyn crate::toolkit::names::ThemePalette,
+        scheme: crate::toolkit::names::ColorScheme,
+        high_contrast: bool,
+        design: Design,
+        rtl: bool,
+        scale: f64,
+        table: &dyn crate::toolkit::layout::TranslationTable,
+    ) -> Self {
+        use crate::toolkit::component::SymbolInk;
+        use crate::toolkit::layout::SizeRule;
+        use crate::toolkit::names::{Color, Measure};
+        let color = |role| {
+            let value = palette.color(role, scheme);
+            PreviewColor(value.red, value.green, value.blue)
+        };
+        let ink = node.ink().unwrap_or(if !node.enabled {
+            Color::DisabledText
+        } else {
+            match node.surface_color {
+                Color::Accent => Color::OnAccent,
+                Color::Selection => Color::OnSelection,
+                _ => Color::Text,
+            }
+        });
+        let foreground = match node.symbol_ink {
+            Some(SymbolInk::Brand) => crate::brand::brand(scheme.is_dark()).brand,
+            None => color(ink),
+        };
+        let side = match node.layout.size {
+            SizeRule::Metric(measure) => table.metric(measure),
+            _ => table.metric(Measure::IconSide),
+        };
+        let size = if node.symbol == Some(Symbol::Grip) {
+            (12.0, 16.0)
+        } else {
+            (f64::from(side), f64::from(side))
+        };
+        Self {
+            artwork: ArtworkContext {
+                design,
+                dark: scheme.is_dark(),
+                high_contrast,
+                rtl,
+                foreground,
+                size,
+                playback: Playback::Still,
+            },
+            background: color(node.surface_color),
+            scale,
+        }
+    }
+}
 
 /// Inputs that identify a symbol raster across toolkit image caches.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
