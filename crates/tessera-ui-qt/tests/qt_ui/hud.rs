@@ -28,7 +28,11 @@ use tessera_ui_qt::platform::shim::{self, Root};
 struct HudGuard(QtHud);
 
 impl HudGuard {
-    fn detached(timeout: std::time::Duration, localizer: std::sync::Arc<Localizer>, drawn: DrawnValues) -> Self {
+    fn detached(
+        timeout: std::time::Duration,
+        localizer: std::sync::Arc<Localizer>,
+        drawn: DrawnValues,
+    ) -> Self {
         Self(QtHud::detached(timeout, localizer, drawn))
     }
 }
