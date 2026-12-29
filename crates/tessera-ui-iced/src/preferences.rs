@@ -224,19 +224,21 @@ impl Host {
         };
         let drawn = self.drawn;
         let design = self.store.context().0;
+        let direction = Direction::Ltr;
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,
             &IcedTable,
             Viewport { size, compact },
-            Direction::Ltr,
+            direction,
             &drawn,
             &localizer,
-            |node, width| measure_with_design(node, width, &localizer, design),
+            |node, width| {
+                measure_with_design(node, width, &localizer, design, direction == Direction::Rtl)
+            },
         );
         debug_assert!(realized.is_ok(), "the window realizes: {realized:?}");
-        self.store
-            .set_direction(localizer.text_direction() == tessera_i18n::TextDirection::Rtl);
+        self.store.set_direction(direction == Direction::Rtl);
         let mut items = surface_draw::plan(&self.store, Surface::Preferences);
         surface_draw::set_order(&mut items, &tree);
         if let Some(toast) = self.toast.clone().or_else(|| self.session.toast())

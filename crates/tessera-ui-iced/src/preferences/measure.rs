@@ -62,7 +62,7 @@ pub(crate) fn on_one_line(layout: &tessera_ui::toolkit::layout::LayoutSpec) -> b
 
 #[cfg(test)]
 pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size {
-    measure_with_design(node, room, localizer, tessera_ui::Design::Gnome)
+    measure_with_design(node, room, localizer, tessera_ui::Design::Gnome, false)
 }
 
 pub(crate) fn measure_with_design(
@@ -70,6 +70,7 @@ pub(crate) fn measure_with_design(
     room: u32,
     localizer: &Localizer,
     design: tessera_ui::Design,
+    rtl: bool,
 ) -> Size {
     let width = room;
     use tessera_ui::preferences::pages::shortcuts::keycap_titles;
@@ -99,7 +100,7 @@ pub(crate) fn measure_with_design(
             ColorScheme::Light,
             false,
             design,
-            localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+            rtl,
             1.0,
             &IcedTable,
         );

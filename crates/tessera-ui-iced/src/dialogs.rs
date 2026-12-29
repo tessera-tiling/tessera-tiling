@@ -32,13 +32,21 @@ fn with_lines(
     localizer: &Localizer,
     drawn: &DrawnValues,
     design: tessera_ui::Design,
+    direction: Direction,
 ) -> Tree {
     let mut root = tree.root().clone();
     if !insert_dialog_heading(&mut root, drawn) {
         return tree.clone();
     }
     layout::answer_lines(&mut root, width, &IcedTable, drawn, |node, room| {
-        crate::preferences::measure_with_design(node, room, localizer, design).width
+        crate::preferences::measure_with_design(
+            node,
+            room,
+            localizer,
+            design,
+            direction == Direction::Rtl,
+        )
+        .width
     });
     Tree::new(root).unwrap_or_else(|_| tree.clone())
 }
@@ -58,7 +66,8 @@ pub(crate) fn paint_tree(
         width,
         height: least,
     } = PreferencesWindowPolicy::dialog_open_size(width, most);
-    let tree = &with_lines(tree, width, localizer, drawn, store.context().0);
+    let direction = Direction::Ltr;
+    let tree = &with_lines(tree, width, localizer, drawn, store.context().0, direction);
     let viewport = |height| Viewport {
         size: Size { width, height },
         compact: false,
@@ -68,23 +77,27 @@ pub(crate) fn paint_tree(
             let pad = iced::widget::button::DEFAULT_PADDING;
             let inline = (pad.left + pad.right) as u32;
             let room = width.saturating_sub(inline).max(1);
-            let mut size =
-                crate::preferences::measure_with_design(node, room, localizer, store.context().0);
+            let mut size = crate::preferences::measure_with_design(
+                node,
+                room,
+                localizer,
+                store.context().0,
+                direction == Direction::Rtl,
+            );
             size.width = size.width.min(width);
             size.height += (pad.top + pad.bottom) as u32;
             size
         } else {
-            crate::preferences::measure_with_design(node, width, localizer, store.context().0)
+            crate::preferences::measure_with_design(
+                node,
+                width,
+                localizer,
+                store.context().0,
+                direction == Direction::Rtl,
+            )
         }
     };
-    let frames = layout::solve(
-        tree,
-        &IcedTable,
-        viewport(least),
-        Direction::Ltr,
-        drawn,
-        measure,
-    );
+    let frames = layout::solve(tree, &IcedTable, viewport(least), direction, drawn, measure);
     let gap = container_hints(tree.root(), false, drawn)
         .gap
         .map_or(0, |gap| IcedTable.spacing(gap));
@@ -102,13 +115,13 @@ pub(crate) fn paint_tree(
         tree,
         &IcedTable,
         viewport(height),
-        Direction::Ltr,
+        direction,
         drawn,
         localizer,
         measure,
     );
     debug_assert!(realized.is_ok(), "the dialog realizes: {realized:?}");
-    store.set_direction(localizer.text_direction() == tessera_i18n::TextDirection::Rtl);
+    store.set_direction(direction == Direction::Rtl);
     let mut items = surface_draw::plan(store, Surface::Preferences);
     surface_draw::set_order(&mut items, tree);
     for item in &mut items {
