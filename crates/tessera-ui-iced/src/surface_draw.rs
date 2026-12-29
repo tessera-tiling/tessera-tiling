@@ -53,6 +53,7 @@ pub(crate) use semantics::set_order;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Widget {
     IconTile(TabIcon, IconTileValues),
+    Symbol(icon::NeutralSymbol),
     Label(String),
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
@@ -218,7 +219,7 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
-fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
+fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
     let id = item.id.clone();
     let on = item.enabled;
     match &item.widget {
@@ -426,6 +427,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 .style(move |_| style)
                 .into()
         }
+        Widget::Symbol(symbol) => symbol.element(dark, scale),
         Widget::Picture(picture) => match picture.image(dark, item.frame.2, item.frame.3) {
             Some(image) => iced::widget::image(image)
                 .width(Length::Fill)
@@ -475,6 +477,16 @@ pub(crate) fn element<'a>(
     drag: Option<&RowDrag>,
     focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
+    element_at_scale(items, dark, drag, focus, 1.0)
+}
+
+pub(crate) fn element_at_scale<'a>(
+    items: &'a [Item],
+    dark: bool,
+    drag: Option<&RowDrag>,
+    focus: Option<&NodeId>,
+    scale: f32,
+) -> Element<'a, Report> {
     let footer = footer_id(items);
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
@@ -494,7 +506,7 @@ pub(crate) fn element<'a>(
         let y = y - top;
         let drawn = match &item.widget {
             Widget::Stepper { number, text } => parts::stepper(item, number, text),
-            _ => control(item, dark).map(Report::Control),
+            _ => control(item, dark, scale).map(Report::Control),
         };
         let drawn = if matches!(item.widget, Widget::Button(_)) {
             mouse_area(drawn)

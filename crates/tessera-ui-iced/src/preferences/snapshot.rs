@@ -7,7 +7,7 @@ use iced::advanced::{Layout, layout, mouse};
 use iced::{Pixels, Rectangle, Size};
 
 use super::*;
-use crate::surface_draw::{element, theme};
+use crate::surface_draw::theme;
 
 mod agents;
 
@@ -60,8 +60,11 @@ fn render_scaled_on(
     .expect("tiny-skia draws without a display");
     let theme = theme(dark);
     let bounds = Size::new(size.0 as f32, size.1 as f32);
-    let mut drawn: iced::Element<'_, _> =
-        iced::widget::themer(Some(theme.clone()), element(items, dark, None, focus)).into();
+    let mut drawn: iced::Element<'_, _> = iced::widget::themer(
+        Some(theme.clone()),
+        crate::surface_draw::element_at_scale(items, dark, None, focus, scale as f32),
+    )
+    .into();
     let mut tree = Tree::new(&drawn);
     let node = drawn.as_widget_mut().layout(
         &mut tree,

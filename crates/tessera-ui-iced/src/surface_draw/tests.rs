@@ -283,7 +283,7 @@ fn a_symbol_without_text_draws_a_glyph() {
         Widget::Button(SectionId::Rules.glyph().expect("core glyph").to_owned())
     );
     assert_eq!(widget("edit"), Widget::Button("✎".to_owned()));
-    assert_eq!(widget("icon"), Widget::Label("F".to_owned()));
+    assert!(matches!(widget("icon"), Widget::Symbol(_)));
 }
 
 #[test]

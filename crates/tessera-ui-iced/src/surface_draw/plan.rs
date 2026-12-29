@@ -112,6 +112,13 @@ fn widget_of(node: &ResolvedNode) -> Widget {
     if node.miniature.is_some() {
         return Widget::Picture(Box::new(Picture::new(node)));
     }
+    if node.kind == NodeKind::Diagram
+        && node.look != Look::IconTile
+        && node.diagram.is_none()
+        && let Some(symbol) = super::icon::NeutralSymbol::new(node)
+    {
+        return Widget::Symbol(symbol);
+    }
     // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
     if node.text.is_none()
         && node.kind == NodeKind::Button

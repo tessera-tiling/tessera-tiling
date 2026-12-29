@@ -14,6 +14,86 @@ pub(crate) enum TabIcon {
     Svg(&'static [u8]),
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct NeutralSymbol {
+    source: tessera_ui::preview::artwork::SymbolPictureSource,
+    key: tessera_ui::preview::artwork::SymbolPictureKey,
+}
+
+struct Palette;
+impl tessera_ui::toolkit::names::ThemePalette for Palette {
+    fn color(
+        &self,
+        role: tessera_ui::toolkit::names::Color,
+        scheme: tessera_ui::toolkit::names::ColorScheme,
+    ) -> tessera_ui::hud::HudColor {
+        let [red, green, blue, _] = super::role(role, scheme.is_dark()).into_rgba8();
+        tessera_ui::hud::HudColor {
+            red,
+            green,
+            blue,
+            alpha_percent: 100,
+        }
+    }
+}
+
+impl NeutralSymbol {
+    pub(crate) fn new(node: &tessera_ui::toolkit::factory::ResolvedNode) -> Option<Self> {
+        let source = tessera_ui::preview::artwork::SymbolPictureSource::of(node);
+        let key = source
+            .picture(
+                &Palette,
+                tessera_ui::toolkit::names::ColorScheme::Light,
+                false,
+                tessera_ui::Design::Gnome,
+                false,
+                1.0,
+                &tessera_ui_tables::iced::IcedTable,
+            )?
+            .key;
+        Some(Self { source, key })
+    }
+
+    pub(crate) fn element<M: 'static>(&self, dark: bool, scale: f32) -> Element<'static, M> {
+        let scheme = if dark {
+            tessera_ui::toolkit::names::ColorScheme::Dark
+        } else {
+            tessera_ui::toolkit::names::ColorScheme::Light
+        };
+        let Some(pixels) = self
+            .source
+            .picture(
+                &Palette,
+                scheme,
+                crate::platform::prefers_high_contrast(),
+                tessera_ui::Design::Gnome,
+                false,
+                f64::from(scale),
+                &tessera_ui_tables::iced::IcedTable,
+            )
+            .and_then(|picture| picture.raster())
+        else {
+            return iced::widget::Space::new().into();
+        };
+        let width = pixels.width as f32 / scale;
+        let height = pixels.height as f32 / scale;
+        iced::widget::image(iced::widget::image::Handle::from_rgba(
+            pixels.width as u32,
+            pixels.height as u32,
+            pixels.rgba,
+        ))
+        .width(width)
+        .height(height)
+        .into()
+    }
+}
+
+impl PartialEq for NeutralSymbol {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
 /// The side of the grid that the shipped icons are drawn on.
 const GRID: f32 = 24.0;
 /// The straight pieces of one arc: under a tenth of a pixel from the curve at the size of an icon.
