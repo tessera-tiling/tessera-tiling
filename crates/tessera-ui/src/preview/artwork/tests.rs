@@ -56,7 +56,7 @@ fn playback_spec(empty: bool) -> PictureSpec {
 }
 
 #[test]
-fn absent_input_clears_and_invalidates_old_work_immediately() {
+fn absent_input_invalidates_old_work_without_clearing_an_unshown_frame() {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
     let ticket = player
@@ -71,7 +71,7 @@ fn absent_input_clears_and_invalidates_old_work_immediately() {
         .unwrap()
         .0;
     let empty = player.event(1, PictureEvent::Input(Box::new(playback_spec(true))));
-    assert!(empty.drop && empty.clear);
+    assert!(empty.drop && !empty.clear);
     assert!(empty.prepare.is_none());
     assert_eq!(
         player.event(
@@ -517,7 +517,7 @@ fn still_that_exceeds_budget_is_unavailable_without_retry() {
     spec.frame_bytes = spec.still_bytes;
     let mut player = PicturePlayer::default();
     let action = player.event(0, PictureEvent::Input(Box::new(spec)));
-    assert!(action.clear);
+    assert!(!action.clear);
     let visible = player.event(
         1,
         PictureEvent::Visibility {
@@ -660,8 +660,38 @@ fn failed_replacement_requires_a_visible_clear_action() {
         .prepare
         .unwrap()
         .0;
-    assert!(player.event(1, PictureEvent::Failed { ticket }).clear);
-    assert!(player.event(2, PictureEvent::Empty).clear);
+    assert!(
+        player
+            .event(
+                1,
+                PictureEvent::Prepared {
+                    ticket,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some()
+    );
+    let mut changed = playback_test_spec();
+    changed.context.dark = true;
+    let replacement = player
+        .event(2, PictureEvent::Input(Box::new(changed)))
+        .prepare
+        .unwrap()
+        .0;
+    assert!(
+        player
+            .event(
+                3,
+                PictureEvent::Failed {
+                    ticket: replacement
+                }
+            )
+            .clear
+    );
+    assert!(!player.event(4, PictureEvent::Empty).clear);
 }
 
 #[test]
