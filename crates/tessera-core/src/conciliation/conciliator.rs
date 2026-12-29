@@ -5,7 +5,7 @@ use std::time::Instant;
 use crate::geometry::Rect;
 use crate::layout::{Placement, WindowId};
 
-use super::frame_ledger::FrameLedger;
+use super::frame_ledger::{FrameLedger, FrameMeasurement};
 use super::gate::Gate;
 use super::ledger::{Ledger, Slot, Wait};
 use super::order::{ObservedWindow, Order, StateOrder};
@@ -243,7 +243,11 @@ impl LayoutConciliator {
         if budget == 0 || frame.target != original || frame.one_off || frame.measurement.is_some() {
             return false;
         }
-        frame.measurement = (target != original).then_some((target, purpose));
+        frame.measurement = (target != original).then_some(FrameMeasurement {
+            target,
+            purpose,
+            first: frame.outcome,
+        });
         frame.core.attempts = budget - 1;
         frame.outcome = None;
         frame.core.wait = Wait::Unsent;

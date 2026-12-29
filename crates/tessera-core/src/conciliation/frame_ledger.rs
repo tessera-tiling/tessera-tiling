@@ -88,11 +88,18 @@ pub enum MeasurementPurpose {
     RecheckHeight,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct FrameMeasurement {
+    pub(super) target: Rect,
+    pub(super) purpose: MeasurementPurpose,
+    pub(super) first: Option<SettleOutcome>,
+}
+
 /// A frame order and what the conciliator knows about it.
 #[derive(Debug)]
 pub(super) struct FrameLedger {
     pub(super) target: Rect,
-    pub(super) measurement: Option<(Rect, MeasurementPurpose)>,
+    pub(super) measurement: Option<FrameMeasurement>,
     pub(super) core: Core,
     /// Set for an order outside the plan (`LayoutConciliator::order_frame`):
     /// it ends when satisfied or given up instead of when a plan omits it.
@@ -129,10 +136,24 @@ impl FrameLedger {
     }
 
     pub(super) fn requested_frame(&self) -> Rect {
-        self.measurement.map_or(self.target, |(frame, _)| frame)
+        self.measurement
+            .map_or(self.target, |measurement| measurement.target)
     }
 
     pub(super) fn standing(&self, seen: &ObservedWindow, now: Instant) -> Standing {
+        if self.measurement.is_some_and(|measurement| {
+            measurement.target == seen.frame
+                && measurement.purpose == MeasurementPurpose::ConfirmLimit
+        }) && self.outcome.is_none()
+        {
+            return self.core.unless_waiting(
+                now,
+                DivergenceKind::FrameMismatch {
+                    requested: seen.frame,
+                    observed: seen.frame,
+                },
+            );
+        }
         if seen.frame == self.requested_frame() {
             return Standing::Satisfied;
         }
@@ -147,9 +168,10 @@ impl FrameLedger {
             // An answer arrived: it explains the observation, or the
             // observation contradicts it and a retry is due now.
             Some(outcome)
-                if self.measurement
-                    == Some((outcome.requested, MeasurementPurpose::ConfirmLimit))
-                    && outcome.status == SettleStatus::Applied =>
+                if self.measurement.is_some_and(|measurement| {
+                    measurement.target == outcome.requested
+                        && measurement.purpose == MeasurementPurpose::ConfirmLimit
+                }) && outcome.status == SettleStatus::Applied =>
             {
                 self.core.unless_waiting(now, kind)
             }
@@ -171,11 +193,22 @@ impl FrameLedger {
     }
 
     pub(super) fn finish_measurement(&mut self, seen: Rect) {
-        if self.measurement == Some((seen, MeasurementPurpose::ConfirmLimit))
-            && self.outcome.is_some_and(|outcome| {
-                outcome.status == SettleStatus::Applied && outcome.effective == seen
-            })
+        let Some(measurement) = self.measurement else {
+            return;
+        };
+        let Some(outcome) = self.outcome else {
+            return;
+        };
+        if measurement.purpose != MeasurementPurpose::ConfirmLimit
+            || outcome.effective != seen
+            || outcome.status == SettleStatus::Suppressed
         {
+            return;
+        }
+        let confirms = measurement.first.is_some_and(|first| {
+            crate::model::limit_measurement::confirmed_axes(first, outcome) != (0, 0)
+        });
+        if !confirms {
             self.measurement = None;
             self.outcome = None;
             self.core.attempts = 0;

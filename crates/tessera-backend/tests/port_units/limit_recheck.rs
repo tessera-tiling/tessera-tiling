@@ -255,3 +255,207 @@ fn limit_recheck_never_sends_or_learns_while_the_window_is_dragged() {
     assert_eq!(session.maximum_ceiling(ID).width, 0);
     assert!(client.0.borrow().is_empty());
 }
+
+#[test]
+fn fixed_main_window_gives_its_unused_width_to_both_stack_windows() {
+    use std::collections::HashSet;
+    use tessera_core::conciliation::{
+        Correction, LayoutConciliator, MeasurementPurpose, ObservedWindow, RetryPolicy,
+    };
+
+    let clock = FakeClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut backend = FrameRequestLedger::new(timings, timings.settle);
+    let client = Client::default();
+    let mut session = Session::default();
+    let output = OutputId::new(0);
+    let workspace = WorkspaceId::new(0);
+    let main = WindowId::new(1);
+    let area = Rect::new(5, 45, 1790, 1119).unwrap();
+    let fixed = Rect::new(5, 45, 740, 1119).unwrap();
+    let upper = Rect::new(1196, 45, 599, 557).unwrap();
+    let lower = Rect::new(1196, 607, 599, 557).unwrap();
+    let snapshot = |current| {
+        let windows = [
+            (main, current),
+            (WindowId::new(3), upper),
+            (WindowId::new(5), lower),
+        ]
+        .into_iter()
+        .map(|(id, frame)| {
+            let mut window = Window::new(id, output, workspace);
+            window.observed.frame = Some(frame);
+            window
+        })
+        .collect();
+        ObservedSnapshot {
+            epoch: SessionEpoch::initial(),
+            screen: Some(area),
+            screen_space: None,
+            work_area_source: WorkAreaSource::PlatformEnforcedReservation,
+            class_field: IdentityField::WmClass,
+            outputs: Vec::new(),
+            workspaces: Vec::new(),
+            count_known: false,
+            active_workspace: workspace,
+            outputs_on_every_workspace: Vec::new(),
+            windows,
+            active_window: Some(main),
+        }
+    };
+    session.set_work_area(output, area);
+    session.set_output_layout(output, LayoutId::Tall);
+    session.update_policy(|policy| policy.window_frame_margins.enabled = false);
+    session.observe(ObservedChange::Rebuild(snapshot(fixed)));
+    let plan = session.placements_for_output(output).unwrap();
+    let desired = plan.iter().find(|p| p.window == main).unwrap().frame;
+    assert!(desired.width() > 740, "main target {desired:?}");
+    let mut conc = LayoutConciliator::new(RetryPolicy::default());
+    conc.plan_frames(&plan);
+    let observed = |current| {
+        vec![
+            ObservedWindow {
+                window: main,
+                frame: current,
+                workspace,
+                mapped: true,
+                fullscreen: false,
+            },
+            ObservedWindow {
+                window: WindowId::new(3),
+                frame: upper,
+                workspace,
+                mapped: true,
+                fullscreen: false,
+            },
+            ObservedWindow {
+                window: WindowId::new(5),
+                frame: lower,
+                workspace,
+                mapped: true,
+                fullscreen: false,
+            },
+        ]
+    };
+    let held = HashSet::new();
+    assert!(
+        conc.reconcile(&observed(fixed), &held, clock.now())
+            .corrections
+            .contains(&Correction::RequestFrame {
+                window: main,
+                frame: desired
+            })
+    );
+    let seen = ObservedFrame {
+        frame: fixed,
+        extents: None,
+    };
+    assert!(matches!(
+        request_frame(
+            &mut backend,
+            &client,
+            main,
+            desired,
+            seen,
+            OnReplace::Coalesce,
+            clock.now()
+        )
+        .unwrap(),
+        Submission::Send
+    ));
+    clock.advance(timings.settle + Duration::from_millis(1));
+    let first = settle_pending(
+        &mut backend,
+        &client,
+        &Read(fixed),
+        &Reread::EVERY_PASS,
+        &[],
+        clock.now(),
+    )
+    .unwrap()[0];
+    assert_eq!(first.status, GeometryStatus::Rejected);
+    let first = SettleOutcome {
+        window: main,
+        requested: desired,
+        effective: fixed,
+        status: SettleStatus::Rejected,
+    };
+    conc.settle(first);
+    session.measure_size_reply(first);
+    session.observe(ObservedChange::Rebuild(snapshot(fixed)));
+    let (original, midpoint) = session
+        .size_measurement_request(main, fixed)
+        .unwrap_or_else(|| panic!("no recheck for desired={desired:?}, fixed={fixed:?}"));
+    assert_ne!(midpoint, original, "the confirmation must reach the client");
+    assert!(conc.measure_frame(main, original, midpoint, MeasurementPurpose::ConfirmLimit));
+    assert!(
+        conc.reconcile(&observed(fixed), &held, clock.now())
+            .corrections
+            .contains(&Correction::RequestFrame {
+                window: main,
+                frame: midpoint
+            })
+    );
+    assert!(matches!(
+        request_frame(
+            &mut backend,
+            &client,
+            main,
+            midpoint,
+            seen,
+            OnReplace::Coalesce,
+            clock.now()
+        )
+        .unwrap(),
+        Submission::Send
+    ));
+    clock.advance(timings.settle + Duration::from_millis(1));
+    let second = settle_pending(
+        &mut backend,
+        &client,
+        &Read(fixed),
+        &Reread::EVERY_PASS,
+        &[],
+        clock.now(),
+    )
+    .unwrap()[0];
+    assert_eq!(second.status, GeometryStatus::Rejected);
+    let second = SettleOutcome {
+        window: main,
+        requested: midpoint,
+        effective: fixed,
+        status: SettleStatus::Rejected,
+    };
+    conc.settle(second);
+    session.measure_size_reply(second);
+    session.observe(ObservedChange::Rebuild(snapshot(fixed)));
+    assert!(session.corroborate_size_reply(main, original, fixed));
+    assert_eq!(session.maximum_ceiling(main).width, 740);
+    let final_plan = session.placements_for_output(output).unwrap();
+    let main_frame = final_plan.iter().find(|p| p.window == main).unwrap().frame;
+    assert_eq!(main_frame.width(), 740);
+    for stack in final_plan.iter().filter(|p| p.window != main) {
+        assert_eq!(stack.frame.x(), main_frame.x() + main_frame.width() as i32);
+        assert_eq!(stack.frame.width(), area.width() - main_frame.width());
+    }
+    conc.plan_frames(&final_plan);
+    let settled: Vec<_> = final_plan
+        .iter()
+        .map(|p| ObservedWindow {
+            window: p.window,
+            frame: p.frame,
+            workspace,
+            mapped: true,
+            fullscreen: false,
+        })
+        .collect();
+    for _ in 0..4 {
+        clock.advance(Duration::from_secs(1));
+        assert!(
+            conc.reconcile(&settled, &held, clock.now())
+                .corrections
+                .is_empty()
+        );
+    }
+    assert_eq!(client.0.borrow().len(), 2);
+}

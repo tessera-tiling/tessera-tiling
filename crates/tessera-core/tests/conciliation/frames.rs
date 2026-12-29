@@ -439,6 +439,60 @@ fn accepted_midpoint_does_not_restore_before_the_inventory_observes_it() {
 }
 
 #[test]
+fn a_midpoint_that_reaches_a_different_size_restores_the_plan() {
+    let t0 = Instant::now();
+    let original = rect(0, 0, 900, 100);
+    let midpoint = rect(0, 0, 710, 100);
+    let first = rect(0, 0, 520, 100);
+    let second = rect(0, 0, 524, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), original)]);
+    c.reconcile(&[seen(wid(1), first)], &none(), t0);
+    c.settle(outcome(wid(1), original, first, SettleStatus::Clamped));
+    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    c.reconcile(&[seen(wid(1), first)], &none(), at(t0, 1));
+    c.settle(outcome(wid(1), midpoint, second, SettleStatus::Clamped));
+    assert_eq!(
+        c.reconcile(&[seen(wid(1), second)], &none(), at(t0, 2))
+            .corrections,
+        vec![request(wid(1), original)]
+    );
+    c.settle(outcome(wid(1), original, second, SettleStatus::Rejected));
+    assert!(
+        c.reconcile(&[seen(wid(1), second)], &none(), at(t0, 1000))
+            .corrections
+            .is_empty()
+    );
+}
+
+#[test]
+fn midpoint_observed_before_its_answer_still_restores_the_plan() {
+    let t0 = Instant::now();
+    let original = rect(0, 0, 900, 100);
+    let midpoint = rect(0, 0, 710, 100);
+    let clamped = rect(0, 0, 520, 100);
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), original)]);
+    c.reconcile(&[seen(wid(1), clamped)], &none(), t0);
+    c.settle(outcome(wid(1), original, clamped, SettleStatus::Clamped));
+    assert!(c.measure_frame(wid(1), original, midpoint, MeasurementPurpose::ConfirmLimit));
+    c.reconcile(&[seen(wid(1), clamped)], &none(), at(t0, 1));
+    assert!(
+        c.reconcile(&[seen(wid(1), midpoint)], &none(), at(t0, 2))
+            .corrections
+            .is_empty()
+    );
+    let answer = outcome(wid(1), midpoint, midpoint, SettleStatus::Applied);
+    assert!(c.accepts_outcome(answer));
+    c.settle(answer);
+    assert_eq!(
+        c.reconcile(&[seen(wid(1), midpoint)], &none(), at(t0, 3))
+            .corrections,
+        vec![request(wid(1), original)]
+    );
+}
+
+#[test]
 fn dragging_during_measurement_rejects_its_late_answer() {
     let t0 = Instant::now();
     let original = rect(0, 0, 900, 100);

@@ -29,6 +29,35 @@ fn measurable_axis(status: SettleStatus, requested: u32, effective: u32) -> bool
                 || requested - effective >= crate::conciliation::CEILING_PROBE_MIN_SHORTFALL))
 }
 
+pub(crate) fn confirmed_axes(first: SettleOutcome, second: SettleOutcome) -> (u32, u32) {
+    let confirm = |a: u32, b: u32, observed: u32, new: u32| {
+        if measurable_axis(first.status, a, observed)
+            && a != b
+            && observed == new
+            && b != new
+            && (a < observed) == (b < new)
+        {
+            new
+        } else {
+            0
+        }
+    };
+    (
+        confirm(
+            first.requested.width(),
+            second.requested.width(),
+            first.effective.width(),
+            second.effective.width(),
+        ),
+        confirm(
+            first.requested.height(),
+            second.requested.height(),
+            first.effective.height(),
+            second.effective.height(),
+        ),
+    )
+}
+
 impl Session {
     /// Stores attributed replies until an independent request confirms the same bound.
     pub fn measure_size_reply(&mut self, outcome: SettleOutcome) -> bool {
@@ -80,30 +109,7 @@ impl Session {
                 return false;
             }
         };
-        let confirm = |a: u32, b: u32, observed: u32, new: u32| {
-            if measurable_axis(first.status, a, observed)
-                && a != b
-                && observed == new
-                && b != new
-                && (a < observed) == (b < new)
-            {
-                new
-            } else {
-                0
-            }
-        };
-        let width = confirm(
-            first.requested.width(),
-            outcome.requested.width(),
-            first.effective.width(),
-            outcome.effective.width(),
-        );
-        let height = confirm(
-            first.requested.height(),
-            outcome.requested.height(),
-            first.effective.height(),
-            outcome.effective.height(),
-        );
+        let (width, height) = confirmed_axes(first, outcome);
         let floor = LearnedMinimum {
             width: if outcome.requested.width() < width {
                 width
