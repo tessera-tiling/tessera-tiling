@@ -107,6 +107,7 @@ pub(crate) const fn metric_value(name: Measure) -> u32 {
         Measure::FormDialogWidth => 520,
         Measure::FormDialogMinHeight => 648,
         Measure::WideDialogWidth => 640,
+        Measure::GalleryDialogWidth => 641,
         Measure::CompactInset => 13,
         Measure::CardRadius => 7,
         Measure::CardBorder => 1,

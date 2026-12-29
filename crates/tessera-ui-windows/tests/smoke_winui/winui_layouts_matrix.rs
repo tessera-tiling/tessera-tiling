@@ -24,8 +24,8 @@ use tessera_ui_windows::{WinUiProviderFactory, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::TreeScope_Descendants;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_ESCAPE,
-    VK_RETURN, VK_SPACE,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_RETURN,
+    VK_SPACE,
 };
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
@@ -86,6 +86,279 @@ fn bounds_of(window: HWND, name: &str) -> Option<(RECT, RECT)> {
             ))
         }
     })
+}
+fn gallery_viewport_bounds(window: HWND, name: &str) -> Option<(RECT, RECT)> {
+    use windows::Win32::UI::Accessibility::UIA_ScrollPatternId;
+    with_uia(window, |automation, root| {
+        // SAFETY: these are reads of the live UI Automation tree.
+        unsafe {
+            let element = common::uia::named_element(automation, root, name)?;
+            let card = element.CurrentBoundingRectangle()?;
+            let walker = automation.ControlViewWalker()?;
+            let mut parent = walker.GetParentElement(&element)?;
+            loop {
+                if parent.GetCurrentPattern(UIA_ScrollPatternId).is_ok() {
+                    return Ok((parent.CurrentBoundingRectangle()?, card));
+                }
+                parent = walker.GetParentElement(&parent)?;
+            }
+        }
+    })
+}
+
+fn card_label_bounds(window: HWND, name: &str) -> Option<(RECT, RECT)> {
+    with_uia(window, |automation, root| {
+        // SAFETY: these are reads of the live UI Automation tree.
+        unsafe {
+            let card = common::uia::named_element(automation, root, name)?;
+            let label = common::uia::named_element(automation, &card, name)?;
+            Ok((
+                card.CurrentBoundingRectangle()?,
+                label.CurrentBoundingRectangle()?,
+            ))
+        }
+    })
+}
+
+fn visible_label_text(window: HWND, name: &str) -> Option<String> {
+    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, UIA_TextPatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: these are reads of the live UI Automation tree.
+        unsafe {
+            let card = common::uia::named_element(automation, root, name)?;
+            let label = common::uia::named_element(automation, &card, name)?;
+            let pattern = label
+                .GetCurrentPattern(UIA_TextPatternId)?
+                .cast::<IUIAutomationTextPattern>()?;
+            let ranges = pattern.GetVisibleRanges()?;
+            let mut text = String::new();
+            for index in 0..ranges.Length()? {
+                text.push_str(&String::from_utf16_lossy(
+                    &ranges.GetElement(index)?.GetText(-1)?,
+                ));
+            }
+            Ok(text)
+        }
+    })
+}
+
+fn label_text_rectangles(window: HWND, name: &str) -> Option<Vec<RECT>> {
+    use windows::Win32::System::Ole::{
+        SafeArrayAccessData, SafeArrayDestroy, SafeArrayGetLBound, SafeArrayGetUBound,
+        SafeArrayUnaccessData,
+    };
+    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, UIA_TextPatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: the UIA range and its returned SAFEARRAY are owned and released in this scope.
+        unsafe {
+            let card = common::uia::named_element(automation, root, name)?;
+            let label = common::uia::named_element(automation, &card, name)?;
+            let pattern = label
+                .GetCurrentPattern(UIA_TextPatternId)?
+                .cast::<IUIAutomationTextPattern>()?;
+            let range = pattern.DocumentRange()?;
+            let array = range.GetBoundingRectangles()?;
+            let lower = SafeArrayGetLBound(array, 1)?;
+            let upper = SafeArrayGetUBound(array, 1)?;
+            let mut data = std::ptr::null_mut();
+            SafeArrayAccessData(array, &mut data)?;
+            let values =
+                std::slice::from_raw_parts(data.cast::<f64>(), (upper - lower + 1) as usize);
+            let rects = values
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|r| RECT {
+                    left: r[0].floor() as i32,
+                    top: r[1].floor() as i32,
+                    right: (r[0] + r[2]).ceil() as i32,
+                    bottom: (r[1] + r[3]).ceil() as i32,
+                })
+                .collect();
+            SafeArrayUnaccessData(array)?;
+            SafeArrayDestroy(array)?;
+            Ok(rects)
+        }
+    })
+}
+
+fn painted_label_pixels(label: RECT, dark: bool, spans: &[RECT], band: i32) -> (usize, bool) {
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_tables::windows::Win32Translation;
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+    };
+    let ink = Win32Translation::role(Color::Text, dark);
+    let (width, height) = (label.right - label.left, label.bottom - label.top);
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: the bitmap and DCs are owned here, and the DIB is read before it is deleted.
+    unsafe {
+        let screen = GetDC(None);
+        let copy = CreateCompatibleDC(Some(screen));
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+            .expect("create label bitmap");
+        let old = SelectObject(copy, bitmap.into());
+        let copied = BitBlt(
+            copy,
+            0,
+            0,
+            width,
+            height,
+            Some(screen),
+            label.left,
+            label.top,
+            SRCCOPY,
+        );
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize);
+        let color = |p: &[u8]| u32::from(p[2]) | (u32::from(p[1]) << 8) | (u32::from(p[0]) << 16);
+        let background = color(&pixels[..4]);
+        let distance = |a: u32, b: u32| {
+            [0, 8, 16]
+                .into_iter()
+                .map(|shift| ((a >> shift) & 255).abs_diff((b >> shift) & 255))
+                .max()
+                .unwrap()
+        };
+        let is_ink = |p: &[u8]| {
+            let value = color(p);
+            distance(value, ink) <= 80 && distance(value, background) >= 60
+        };
+        let count = pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| is_ink(*p))
+            .count();
+        let covered = !spans.is_empty()
+            && spans.iter().all(|span| {
+                let left = (span.left - label.left).max(0);
+                let right = (span.right - label.left).min(width);
+                let top = (span.top - label.top).max(0);
+                let bottom = (span.bottom - label.top).min(height);
+                let mut bands = Vec::new();
+                for start in (left..right).step_by(band as usize) {
+                    let end = (start + band).min(right);
+                    bands.push((top..bottom).any(|y| {
+                        (start..end).any(|x| {
+                            let offset = ((y * width + x) * 4) as usize;
+                            is_ink(&pixels[offset..offset + 4])
+                        })
+                    }));
+                }
+                bands.iter().take(2).any(|&ink| ink)
+                    && bands.iter().rev().take(2).any(|&ink| ink)
+                    && !bands.windows(2).any(|pair| !pair[0] && !pair[1])
+            });
+        SelectObject(copy, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(copy);
+        ReleaseDC(None, screen);
+        copied.expect("capture label pixels");
+        (count, covered)
+    }
+}
+
+fn painted_card_right_edge(card: RECT, viewport: RECT, dpi: u32) -> bool {
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+    };
+    let inset = ((20 * dpi / 96) as i32).max(4);
+    let area = RECT {
+        left: (card.right - inset).max(viewport.left),
+        top: card.top + (card.bottom - card.top) / 4,
+        right: (card.right + 3).min(viewport.right),
+        bottom: card.bottom - (card.bottom - card.top) / 4,
+    };
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    if width < 5 || height < 4 {
+        return false;
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: the bitmap and DCs are owned here, and the DIB is read before it is deleted.
+    unsafe {
+        let screen = GetDC(None);
+        let copy = CreateCompatibleDC(Some(screen));
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+            .expect("create card edge bitmap");
+        let old = SelectObject(copy, bitmap.into());
+        let copied = BitBlt(
+            copy,
+            0,
+            0,
+            width,
+            height,
+            Some(screen),
+            area.left,
+            area.top,
+            SRCCOPY,
+        );
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize);
+        let edge = (2..width - 2).any(|x| {
+            let darker = (0..height)
+                .filter(|&y| {
+                    let at = |x| ((y * width + x) * 4) as usize;
+                    let center = pixels[at(x)] as i16;
+                    center + 7 <= pixels[at(x - 2)] as i16 && center + 3 <= pixels[at(x + 2)] as i16
+                })
+                .count();
+            darker * 2 >= height as usize
+        });
+        SelectObject(copy, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(copy);
+        ReleaseDC(None, screen);
+        copied.expect("capture card edge");
+        edge
+    }
+}
+
+fn close_gallery(window: HWND, card_name: &str, close_name: &str) -> bool {
+    use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
+    use windows::core::Interface;
+    with_uia(window, |automation, root| {
+        // SAFETY: the pattern acts on the live sheet's close button.
+        unsafe {
+            let card = common::uia::named_element(automation, root, card_name)?;
+            let walker = automation.ControlViewWalker()?;
+            let mut parent = walker.GetParentElement(&card)?;
+            loop {
+                if let Ok(close) = common::uia::named_element(automation, &parent, close_name)
+                    && let Ok(pattern) = close.GetCurrentPattern(UIA_InvokePatternId)
+                {
+                    pattern.cast::<IUIAutomationInvokePattern>()?.Invoke()?;
+                    return Ok(());
+                }
+                parent = walker.GetParentElement(&parent)?;
+            }
+        }
+    })
+    .is_some()
 }
 
 #[test]
@@ -164,6 +437,36 @@ fn names(window: HWND) -> Vec<String> {
         }
     })
     .unwrap_or_default()
+}
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_later_gallery_row_keeps_the_card_right_edge_at_430() {
+    let _live = common::uia::live_window();
+    let _area = common::work_area::narrow_work_area();
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
+    let window = open_section(&adapter, SectionId::Layouts);
+    let add = localizer.text("ui-layouts-add-layout");
+    wait_until(TIMEOUT, || has_named_element(window, &add).then_some(())).expect("add row");
+    assert!(invoke_named(window, &add), "open gallery");
+    let card_name = localizer.text(tessera_ui::preferences::layout_message(
+        LayoutId::AdaptiveColumns,
+    ));
+    let (viewport, card) = wait_until(TIMEOUT, || {
+        seek(window, &card_name)?;
+        gallery_viewport_bounds(window, &card_name)
+    })
+    .expect("later-row card appears");
+    // SAFETY: the Preferences window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert!(
+        card.left >= viewport.left && card.right <= viewport.right,
+        "later card {card:?} in {viewport:?}"
+    );
+    assert!(
+        painted_card_right_edge(card, viewport, dpi),
+        "later card has no painted right edge: {card:?} in {viewport:?}"
+    );
 }
 
 /// Scrolls every vertically scrollable element under the window to `percent` of its extent.
@@ -249,12 +552,6 @@ fn seek(window: HWND, name: &str) -> Option<(RECT, RECT)> {
     })
 }
 
-fn escape(window: HWND) {
-    // SAFETY: the gallery window is live.
-    let _ = unsafe { SetForegroundWindow(window) };
-    press_key(VK_ESCAPE);
-}
-
 fn press_key(code: VIRTUAL_KEY) {
     let key = |flags| INPUT {
         r#type: INPUT_KEYBOARD,
@@ -281,6 +578,27 @@ fn cards(node: &TreeNode, out: &mut Vec<TreeNode>) {
     }
     for child in &node.children {
         cards(child, out);
+    }
+}
+
+fn card_rows(node: &TreeNode, columns: usize, localizer: &Localizer, out: &mut Vec<Vec<String>>) {
+    if !node.children.is_empty()
+        && node
+            .children
+            .iter()
+            .all(|child| child.kind == NodeKind::Card)
+    {
+        for row in node.children.chunks(columns) {
+            out.push(
+                row.iter()
+                    .map(|card| card.text.as_ref().unwrap().resolve(localizer))
+                    .collect(),
+            );
+        }
+    } else {
+        for child in &node.children {
+            card_rows(child, columns, localizer, out);
+        }
     }
 }
 
@@ -319,27 +637,197 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
             wait_until(TIMEOUT, || has_named_element(window, &title).then_some(()))
                 .unwrap_or_else(|| panic!("{what}: the sheet opens"));
             let mut shown = 0;
+            let (_, first) = gallery_viewport_bounds(window, &names[0]).expect("first card");
+            use tessera_ui::toolkit::layout::TranslationTable;
+            use tessera_ui::toolkit::names::{Measure, Spacing};
+            let table = tessera_ui_windows::WinUiTranslation::default();
+            // SAFETY: the Preferences window is live.
+            let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+            let (viewport, _) =
+                gallery_viewport_bounds(window, &names[0]).expect("gallery viewport");
+            let room = ((viewport.right - viewport.left) as u32 * 96) / dpi;
+            let minimum = table.metric(Measure::GalleryCardMinWidth);
+            let expected_columns = tessera_ui::toolkit::layout::grid_columns(
+                room,
+                table.spacing(Spacing::Related),
+                minimum,
+                tessera_ui::toolkit::design_values::DesignValues::GALLERY_COLUMNS,
+                names.len(),
+            ) as usize;
+            let actual_columns = names
+                .iter()
+                .skip(1)
+                .take_while(|name| {
+                    gallery_viewport_bounds(window, name)
+                        .is_some_and(|(_, card)| card.left > first.left)
+                })
+                .count()
+                + 1;
+            assert_eq!(actual_columns, expected_columns, "{what}: gallery columns");
+            let mut rows = Vec::new();
+            card_rows(&sheet, expected_columns, &localizer, &mut rows);
+            for row in rows.iter().filter(|row| row.len() > 1) {
+                let bounds = [0.0, 25.0, 50.0, 75.0, 100.0]
+                    .into_iter()
+                    .find_map(|position| {
+                        scroll_to(window, position);
+                        let bounds: Option<Vec<_>> = row
+                            .iter()
+                            .map(|name| gallery_viewport_bounds(window, name))
+                            .collect();
+                        let bounds = bounds?;
+                        bounds
+                            .iter()
+                            .all(|(viewport, card)| {
+                                card.top >= viewport.top && card.bottom <= viewport.bottom
+                            })
+                            .then_some(bounds)
+                    })
+                    .unwrap_or_else(|| panic!("{what}: row {row:?} was not fully visible"));
+                let first = bounds[0].1;
+                for (_, card) in &bounds[1..] {
+                    assert_eq!(
+                        (card.top, card.bottom),
+                        (first.top, first.bottom),
+                        "{what}: row {row:?} has uneven cards"
+                    );
+                }
+            }
+            scroll_to(window, 0.0);
+            for name in names.iter().take(3) {
+                let (_, card) = gallery_viewport_bounds(window, name)
+                    .unwrap_or_else(|| panic!("{what}: card {name} is missing"));
+                assert!(
+                    card.right - card.left + 1 >= first.right - first.left,
+                    "{what}: card {name} is clipped: {card:?}, first {first:?}"
+                );
+                let (card, label) = card_label_bounds(window, name)
+                    .unwrap_or_else(|| panic!("{what}: label for {name} is missing"));
+                assert!(
+                    label.left >= card.left
+                        && label.right <= card.right
+                        && label.top >= card.top
+                        && label.bottom <= card.bottom
+                        && label.right > label.left
+                        && label.bottom > label.top,
+                    "{what}: label for {name} is clipped: {label:?} in {card:?}"
+                );
+            }
             for name in &names {
-                if let Some((frame, card)) =
-                    wait_until(Duration::from_secs(5), || bounds_of(window, name))
+                if let Some((viewport, card)) = gallery_viewport_bounds(window, name)
+                    && card.bottom > viewport.top
+                    && card.top < viewport.bottom
                 {
+                    assert!(
+                        (card.right - card.left) as u32 * 96 >= minimum * dpi,
+                        "{what}: card {name} is narrower than the gallery minimum: {card:?}"
+                    );
                     shown += 1;
                     assert!(
-                        card.left >= frame.left && card.right <= frame.right,
-                        "{what}: the card {name} leaves the window: {card:?} in {frame:?}"
+                        card.left >= viewport.left && card.right <= viewport.right,
+                        "{what}: card {name} is clipped: {card:?} in {viewport:?}"
                     );
-                    assert!(card.right > card.left && card.bottom > card.top, "{what}");
                 }
             }
             assert!(
                 shown >= 3,
                 "{what}: {shown} cards of {names:?} are on screen"
             );
-            escape(window);
+            for name in &names {
+                let label = [0.0, 25.0, 50.0, 75.0, 100.0]
+                    .into_iter()
+                    .find_map(|position| {
+                        scroll_to(window, position);
+                        let (card, label) = card_label_bounds(window, name)?;
+                        let (viewport, _) = gallery_viewport_bounds(window, name)?;
+                        (card.left >= viewport.left
+                            && card.right <= viewport.right
+                            && card.top >= viewport.top
+                            && card.bottom <= viewport.bottom
+                            && label.left >= card.left
+                            && label.right <= card.right
+                            && label.top >= card.top
+                            && label.bottom <= card.bottom
+                            && label.right > label.left
+                            && label.bottom > label.top
+                            && visible_label_text(window, name).as_deref() == Some(name.as_str()))
+                        .then_some((card, viewport, label))
+                    });
+                let (card, viewport, label) = label.unwrap_or_else(|| {
+                    panic!("{what}: card and label for {name} are not fully visible")
+                });
+                assert!(
+                    painted_card_right_edge(card, viewport, dpi),
+                    "{what}: card {name} has no painted right edge: {card:?} in {viewport:?}"
+                );
+                let spans = label_text_rectangles(window, name).expect("read label text bounds");
+                let (pixels, covered) = painted_label_pixels(
+                    label,
+                    scheme == "dark",
+                    &spans,
+                    (8 * dpi / 96).max(1) as i32,
+                );
+                assert!(
+                    pixels >= 12,
+                    "{what}: label for {name} has only {pixels} painted text pixels in {label:?}"
+                );
+                assert!(
+                    covered,
+                    "{what}: label for {name} has a gap in its painted text: {spans:?}"
+                );
+            }
+            scroll_to(window, 0.0);
+            if !compact && scheme == "light" {
+                use windows::Win32::UI::WindowsAndMessaging::{
+                    GetWindowRect, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+                };
+                let mut original = RECT::default();
+                // SAFETY: the live window and output rectangle are valid.
+                unsafe { GetWindowRect(window, &mut original) }.expect("window bounds");
+                {
+                    let _narrow = common::work_area::narrow_work_area();
+                    // SAFETY: resizing the live test window leaves its position unchanged.
+                    unsafe {
+                        SetWindowPos(
+                            window,
+                            None,
+                            0,
+                            0,
+                            (430 * dpi / 96) as i32,
+                            original.bottom - original.top,
+                            SWP_NOMOVE | SWP_NOZORDER,
+                        )
+                    }
+                    .expect("resize the open gallery");
+                    wait_until(TIMEOUT, || {
+                        let (_, first) = gallery_viewport_bounds(window, &names[0])?;
+                        let (_, third) = gallery_viewport_bounds(window, &names[2])?;
+                        (third.left <= first.left).then_some(())
+                    })
+                    .expect("the open gallery reflows into two columns");
+                }
+                // SAFETY: restore the live test window after restoring the work area.
+                unsafe {
+                    SetWindowPos(
+                        window,
+                        None,
+                        0,
+                        0,
+                        original.right - original.left,
+                        original.bottom - original.top,
+                        SWP_NOMOVE | SWP_NOZORDER,
+                    )
+                }
+                .expect("restore the window");
+            }
+            assert!(
+                close_gallery(window, &names[0], &localizer.text("ui-button-close")),
+                "{what}: close the sheet"
+            );
             wait_until(TIMEOUT, || {
                 (!has_named_element(window, &title)).then_some(())
             })
-            .unwrap_or_else(|| panic!("{what}: Escape closes the sheet"));
+            .unwrap_or_else(|| panic!("{what}: the sheet closes"));
         }
     }
 }

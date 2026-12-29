@@ -24,6 +24,7 @@ QQC2.ScrollView {
         id: artworkImage
         property var picture
         property url fallback
+        property bool lessMotion: Translation.lessMotion
         readonly property var artwork: root.moreContrast ? picture?.preview?.artworkHighContrast ?? null : picture?.preview?.artwork ?? null
         readonly property var track: artwork?.[root.dark ? "dark" : "light"] ?? null
         readonly property int frameCount: !track ? 0 : artwork.loopMs > 0 ? Math.min(track.frames.length, Math.ceil(artwork.loopMs / Math.max(1, artwork.frameMs))) : track.frames.length
@@ -31,11 +32,11 @@ QQC2.ScrollView {
         property int frameIndex: 0
         onArtworkChanged: frameIndex = 0
         onTrackChanged: frameIndex = 0
-        source: !track ? fallback : Translation.lessMotion || frameIndex >= track.frames.length ? track.still : track.frames[frameIndex]
+        source: !track ? fallback : lessMotion || frameIndex >= track.frames.length ? track.still : track.frames[frameIndex]
         Timer {
             interval: artworkImage.artwork ? Math.max(1, artworkImage.artwork.frameMs) : 1
             repeat: true
-            running: artworkImage.visible && !Translation.lessMotion && artworkImage.track && artworkImage.frameIndex < artworkImage.track.frames.length
+            running: artworkImage.visible && !artworkImage.lessMotion && artworkImage.track && artworkImage.frameIndex < artworkImage.track.frames.length
             onTriggered: artworkImage.frameIndex = artworkImage.artwork.loopMs > 0
                 ? (artworkImage.frameIndex + 1) % artworkImage.frameCount : artworkImage.frameIndex + 1
         }

@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::Selection;
+
+fn parse(args: &[&str]) -> Selection {
+    Selection::parse(args.iter().map(|arg| (*arg).to_owned()))
+}
+
+#[test]
+fn a_filter_matches_a_substring_and_exact_matches_the_whole_name() {
+    assert!(parse(&["headings"]).selects("a11y_headings_ax"));
+    assert!(!parse(&["headings", "--exact"]).selects("a11y_headings_ax"));
+    assert!(parse(&["a11y_headings_ax", "--exact"]).selects("a11y_headings_ax"));
+    assert!(parse(&[]).selects("anything"));
+}
+
+#[test]
+fn a_skipped_case_does_not_run() {
+    for args in [&["--skip", "accent"][..], &["--skip=accent"]] {
+        assert!(!parse(args).selects("accent_well_click"));
+        assert!(parse(args).selects("notices"));
+    }
+    assert!(!parse(&["accent", "--skip", "accent"]).selects("accent_well_click"));
+}
+
+#[test]
+fn an_option_that_is_not_known_is_kept_for_the_refusal() {
+    for (args, unknown) in [
+        (
+            &["--no-such-option", "accent"][..],
+            Some("--no-such-option"),
+        ),
+        (&["--shuffle"], Some("--shuffle")),
+        (&["--skip"], Some("--skip")),
+        (&["--list", "--format", "terse", "--ignored"], None),
+        (&["--exact", "a", "--nocapture", "--test-threads=1"], None),
+    ] {
+        assert_eq!(parse(args).unknown.as_deref(), unknown, "{args:?}");
+    }
+}
+
+#[test]
+fn the_name_that_selects_a_case_is_no_filter_of_its_sub_cases() {
+    let cases = ["preferences_new_pages", "preferences_narrow_form"];
+    assert!(
+        parse(&["--exact", "preferences_new_pages"])
+            .sub_filters(&cases)
+            .is_empty()
+    );
+    assert!(parse(&["preferences_new"]).sub_filters(&cases).is_empty());
+    assert_eq!(
+        parse(&["preferences_new_pages", "language_sends", "--exact"]).sub_filters(&cases),
+        ["language_sends"]
+    );
+    assert!(parse(&["--skip", "x"]).sub_filters(&cases).is_empty());
+}
+
+#[test]
+fn libtest_flags_with_values_do_not_become_filters() {
+    let selection = parse(&[
+        "--test-threads",
+        "1",
+        "--nocapture",
+        "--list",
+        "--format",
+        "terse",
+    ]);
+    assert!(selection.list);
+    assert!(selection.filters.is_empty());
+}
+
+#[test]
+fn single_cases_report_pass_failure_and_unrun() {
+    fn pass() {}
+    fn fail() {
+        panic!("boom");
+    }
+    fn skip() {
+        crate::live_session::mark_unrun("missing display");
+    }
+    let path = std::env::temp_dir().join(format!(
+        "tessera-runner-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .append(true)
+        .open(&path)
+        .unwrap();
+    let mut report = crate::report::Report::for_test(file, "pkg::bin");
+    let cases: &[super::Case] = &[("pass", pass), ("fail", fail), ("skip", skip)];
+    let refs: Vec<&super::Case> = cases.iter().collect();
+    assert_eq!(
+        super::run_in_child(&refs[0..1], Some(&mut report)),
+        std::process::ExitCode::SUCCESS
+    );
+    assert_eq!(
+        super::run_in_child(&refs[1..2], Some(&mut report)),
+        std::process::ExitCode::FAILURE
+    );
+    assert_eq!(
+        super::run_in_child(&refs[2..3], Some(&mut report)),
+        std::process::ExitCode::from(3)
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let records: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(records[0]["result"], "passed");
+    assert!(records[0].get("reason").is_none());
+    assert_eq!(records[1]["result"], "failed");
+    assert_eq!(records[2]["result"], "unrun");
+    assert_eq!(records[2]["reason"], "missing display");
+    drop(report);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+#[ignore = "child fixture for report_process_outcomes"]
+fn report_fixture() {
+    let mode = std::env::var("TESSERA_REPORT_FIXTURE").expect("fixture mode");
+    let mut report = crate::report::Report::from_env("fixture::cases", &["case"])
+        .unwrap()
+        .unwrap();
+    fn killed() {
+        use std::io::Write as _;
+        println!("REPORT_FIXTURE_READY");
+        std::io::stdout().flush().unwrap();
+        loop {
+            std::thread::park();
+        }
+    }
+    fn pass() {}
+    fn fail() {
+        if std::panic::catch_unwind(|| {
+            assert_eq!(std::env::var("TESSERA_REPORT_FIXTURE").unwrap(), "expected")
+        })
+        .is_err()
+        {
+            crate::live_session::mark_failure("assertion failure");
+        }
+    }
+    fn panic_case() {
+        panic!("synthetic panic");
+    }
+    fn skip() {
+        crate::live_session::mark_unrun("missing fixture prerequisite");
+    }
+    fn exit_skip() {
+        crate::live_session::exit_unrun("case", "fixture", "unavailable");
+    }
+    let case: super::Case = (
+        "case",
+        match mode.as_str() {
+            "pass" => pass,
+            "fail" => fail,
+            "panic" => panic_case,
+            "skip" => skip,
+            "exit_skip" => exit_skip,
+            "killed" => killed,
+            _ => panic!("unknown fixture mode"),
+        },
+    );
+    let outcome = super::run_in_child(&[&case], Some(&mut report));
+    let expected = match mode.as_str() {
+        "pass" => std::process::ExitCode::SUCCESS,
+        "skip" => std::process::ExitCode::from(3),
+        _ => std::process::ExitCode::FAILURE,
+    };
+    assert_eq!(outcome, expected);
+}
+
+#[test]
+fn report_process_outcomes_and_interrupted_plan() {
+    use std::io::{BufRead as _, BufReader};
+    use std::process::{Command, Stdio};
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "tessera-report-process-{}-{unique}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    for (mode, expected) in [
+        ("pass", "passed"),
+        ("fail", "failed"),
+        ("panic", "failed"),
+        ("skip", "unrun"),
+        ("exit_skip", "unrun"),
+        ("killed", ""),
+    ] {
+        let path = dir.join(format!("{mode}.jsonl"));
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "runner::tests::report_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TESSERA_REPORT_FIXTURE", mode)
+            .env("TESSERA_TEST_REPORT", &path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if mode == "killed" {
+            let mut stdout = BufReader::new(child.stdout.take().unwrap());
+            let mut line = String::new();
+            loop {
+                line.clear();
+                assert_ne!(
+                    stdout.read_line(&mut line).unwrap(),
+                    0,
+                    "fixture ended before it wrote its plan"
+                );
+                if line.contains("REPORT_FIXTURE_READY") {
+                    break;
+                }
+            }
+            child.kill().unwrap();
+            child.wait().unwrap();
+        } else {
+            let output = child.wait_with_output().unwrap();
+            if mode == "exit_skip" {
+                assert_eq!(output.status.code(), Some(3));
+            } else {
+                assert!(
+                    output.status.success(),
+                    "fixture {mode}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let records: Vec<serde_json::Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(records[0]["type"], "plan");
+        assert_eq!(records[0]["cases"], serde_json::json!(["case"]));
+        if mode == "killed" {
+            assert_eq!(records.len(), 1, "an interrupted case has no outcome");
+        } else {
+            assert_eq!(records.len(), 2);
+            assert_eq!(records[1]["result"], expected);
+            assert!(records[1]["ms"].is_u64());
+            if mode == "pass" {
+                assert!(records[1].get("reason").is_none());
+            } else {
+                assert!(
+                    records[1]["reason"]
+                        .as_str()
+                        .is_some_and(|reason| !reason.is_empty())
+                );
+                let reason = records[1]["reason"].as_str().unwrap();
+                match mode {
+                    "fail" => assert!(reason.contains("assertion failure")),
+                    "panic" => assert!(reason.contains("synthetic panic")),
+                    "skip" => assert!(reason.contains("missing fixture prerequisite")),
+                    "exit_skip" => assert!(reason.contains("unavailable (needs fixture)")),
+                    _ => unreachable!(),
+                }
+            }
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+    std::fs::remove_dir(dir).unwrap();
+}
+
+mod expected_panic;
+mod single_case;

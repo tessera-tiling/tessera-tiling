@@ -439,32 +439,22 @@ pub fn assert_provider_repeats_no_core_value(
     provided: &[ProvidedNode],
     without_peer: &dyn Fn(&TreeNode) -> bool,
 ) {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
-
     assert_provider_values_match(trees, localizer, provided, without_peer);
 
     let mut corrupted = provided.to_vec();
     corrupted[0].kind = "Corrupted".to_owned();
-    assert!(
-        catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(trees, localizer, &corrupted, without_peer);
-        }))
-        .is_err(),
-        "the provider comparison accepted a corrupted core value"
-    );
+    tessera_backend_test_support::expected_panic::expect_refusal("kind of", || {
+        assert_provider_values_match(trees, localizer, &corrupted, without_peer);
+    });
     let mut corrupted = provided.to_vec();
     let chosen = corrupted
         .iter_mut()
         .find(|node| node.selected.is_some())
         .expect("a choice row shows a chosen option");
     chosen.selected = chosen.selected.map(|at| at + 1);
-    assert!(
-        catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(trees, localizer, &corrupted, without_peer);
-        }))
-        .is_err(),
-        "the provider comparison accepted a corrupted chosen option"
-    );
+    tessera_backend_test_support::expected_panic::expect_refusal("chosen option of", || {
+        assert_provider_values_match(trees, localizer, &corrupted, without_peer);
+    });
 }
 
 pub(super) fn assert_provider_values_match(

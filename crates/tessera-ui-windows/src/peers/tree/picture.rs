@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(
             services.timers.load(Ordering::SeqCst),
             0,
-            "loading the still must not start the animation clock"
+            "reduced_motion={reduced}; last action=StillOpened"
         );
         let work = services
             .work
@@ -377,16 +377,24 @@ mod tests {
             .pop()
             .expect("frame preparation starts");
         work();
-        host.drain(64);
+        let prepared = host.drain(64);
         let _ = sender.send(PictureMessage::FrameOpened);
-        host.drain(64);
+        let opened = host.drain(64);
         if reduced {
-            assert_eq!(services.timers.load(Ordering::SeqCst), 0);
-            assert_eq!(*host.test_adapter_mut(), still);
+            assert_eq!(
+                services.timers.load(Ordering::SeqCst),
+                0,
+                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+            );
+            assert_eq!(
+                *host.test_adapter_mut(),
+                still,
+                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+            );
         } else {
             assert!(
                 services.timers.load(Ordering::SeqCst) > 0,
-                "the ready frame starts the full playback"
+                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
             );
         }
     }

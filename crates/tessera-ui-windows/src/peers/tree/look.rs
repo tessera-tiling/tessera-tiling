@@ -434,22 +434,31 @@ pub(super) fn picture(
     let animated = resolved.picture_artwork(context)?;
     let artwork = initial_artwork(&resolved, context)?;
     let initial = crate::preferences::svg::artwork_png(&artwork, width, height)?;
-    Some(View::component::<super::picture::Picture>(
-        super::picture::PictureInput {
-            node: node.clone(),
-            resolved: Rc::new(resolved),
-            context,
-            name: if !name.is_empty() && !expose_ids {
-                name.to_owned()
-            } else {
-                String::new()
-            },
-            initial,
-            duration_ms: animated.duration_ms,
-            frame_ms: animated.frame_ms,
-            reduced_motion: super::picture::reduced_motion,
+    let picture = View::component::<super::picture::Picture>(super::picture::PictureInput {
+        node: node.clone(),
+        resolved: Rc::new(resolved),
+        context,
+        name: if !name.is_empty() && !expose_ids {
+            name.to_owned()
+        } else {
+            String::new()
         },
-    ))
+        initial,
+        duration_ms: animated.duration_ms,
+        frame_ms: animated.frame_ms,
+        reduced_motion: super::picture::reduced_motion,
+    });
+    if node.miniature.is_some() {
+        Some(
+            windows_reactor::Viewbox::new()
+                .stretch(Stretch::Uniform)
+                .max_width(width)
+                .content(picture)
+                .into(),
+        )
+    } else {
+        Some(picture)
+    }
 }
 fn initial_artwork(
     resolved: &tessera_ui::toolkit::factory::ResolvedNode,

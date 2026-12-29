@@ -570,14 +570,11 @@ fn a_library_whose_update_writes_every_value_patches_as_it_builds() {
 
 #[test]
 fn a_library_whose_update_skips_the_state_is_caught_at_the_node() {
-    let caught = std::panic::catch_unwind(|| {
+    let message = tessera_ui_test_support::expect_refusal("a choice hides rows", || {
         assert_patched_equals_fresh(&transitions::<Kinds>(), |pages| {
             logged(&realized(pages), false)
         });
-    })
-    .expect_err("an update that skips the state differs from a fresh build");
-    let message = caught.downcast_ref::<String>().expect("the check says why");
-    assert!(message.contains("a choice hides rows"), "{message}");
+    });
     assert!(message.contains("patched state"), "{message}");
     assert!(message.contains("notification-style"), "{message}");
 }

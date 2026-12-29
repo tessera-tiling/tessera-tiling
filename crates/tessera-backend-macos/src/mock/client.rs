@@ -186,6 +186,9 @@ impl AxClient for MockAxClient {
 
     fn is_attribute_settable(&self, id: WindowId, attr: AxAttribute) -> Result<bool, AxError> {
         let guard = self.state();
+        if guard.main_query_fails && attr == AxAttribute::Main {
+            return Err(AxError::CannotComplete);
+        }
         let win = guard.windows.get(&id).ok_or(AxError::InvalidUiElement)?;
         Ok(win.settable_attributes.contains(&attr))
     }
@@ -254,7 +257,7 @@ impl AxClient for MockAxClient {
         Ok(())
     }
 
-    fn set_focused(&self, id: WindowId) -> Result<(), AxError> {
+    fn set_focused(&self, id: WindowId, _raise_first: bool) -> Result<(), AxError> {
         let mut guard = self.state();
         if !guard.trusted {
             return Err(AxError::ApiDisabled);
@@ -273,6 +276,9 @@ impl AxClient for MockAxClient {
         let pid = guard.windows[&id].pid;
         if !refused {
             guard.activated_pid = pid;
+            if let Some(pid) = pid {
+                guard.app_focused.insert(pid, id);
+            }
         }
         for (w_id, win) in &mut guard.windows {
             if !lags && !refused {
@@ -290,6 +296,14 @@ impl AxClient for MockAxClient {
         let guard = self.state();
         let pid = guard.windows.get(&id).ok_or(AxError::InvalidUiElement)?.pid;
         Ok(guard.activated_pid == pid || guard.windows.values().any(|w| w.focused && w.pid == pid))
+    }
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError> {
+        let guard = self.state();
+        if guard.focus_identity_fails {
+            return Err(AxError::CannotComplete);
+        }
+        let pid = guard.windows.get(&id).ok_or(AxError::InvalidUiElement)?.pid;
+        Ok(pid.is_some_and(|pid| guard.app_focused.get(&pid) == Some(&id)))
     }
 
     fn set_minimized(&self, id: WindowId, minimized: bool) -> Result<(), AxError> {

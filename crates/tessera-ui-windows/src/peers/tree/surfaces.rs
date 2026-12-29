@@ -89,15 +89,7 @@ impl Painter<'_, '_> {
             .child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY);
         let mut body = node.clone();
         body.children.retain(|child| child.id != close);
-        let mut header = vec![KeyedView::new(
-            "title",
-            self.heading_text(
-                node,
-                Win32Translation::FONT_PIXELS,
-                DrawnValues::for_design(Design::Windows).page_heading_weight,
-            )
-            .vertical_alignment(VerticalAlignment::Center),
-        )];
+        let mut header = Vec::new();
         if let Some(button) = node.children.iter().find(|child| child.id == close) {
             header.push(KeyedView::new(
                 "close",
@@ -110,12 +102,22 @@ impl Painter<'_, '_> {
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .keyed_children(header),
         );
+        let outer_room = self.room.get();
+        let width = tessera_ui::toolkit::layout::dialog_size(&node.layout, &self.table).width;
+        let padding = Win32Translation::CONTENT_DIALOG_INSET;
+        let width = if width == 0 {
+            outer_room
+        } else {
+            outer_room.min(width)
+        };
+        self.room.set(width.saturating_sub(2 * padding));
         let body = KeyedView::new(
             "body",
             ScrollViewer::new()
                 .grid_row(1)
                 .content(self.in_card_group(&body)),
         );
+        self.room.set(outer_room);
         let grid = Grid::new()
             .rows([GridLength::Auto, GridLength::Star(1.0)])
             .row_spacing(spacing(&self.table, self.container_hint(node).title_gap))
@@ -187,6 +189,14 @@ impl Painter<'_, '_> {
                 .automation_name(self.spoken(node))
                 .on_click(self.unit(&node.id, Edit::Press))
                 .content(card);
+            let button = if node.look == Look::CatalogCard {
+                button
+                    .vertical_alignment(VerticalAlignment::Stretch)
+                    .horizontal_content_alignment(HorizontalAlignment::Stretch)
+                    .vertical_content_alignment(VerticalAlignment::Stretch)
+            } else {
+                button
+            };
             return match &self.focus_button {
                 Some((target, reference)) if *target == node.id => {
                     button.element_ref(*reference).into()

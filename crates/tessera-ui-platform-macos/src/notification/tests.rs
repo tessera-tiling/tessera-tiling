@@ -123,6 +123,39 @@ fn native_attachment_accepts_png_and_rejects_invalid_image() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn native_notification_content_keeps_the_attachment_file() {
+    use objc2_foundation::NSArray;
+    use objc2_user_notifications::UNMutableNotificationContent;
+
+    let directory = tempfile::tempdir().unwrap();
+    let raster = tessera_ui::notification::PictureRaster {
+        pixels: tessera_ui::thumbnail::Thumbnail {
+            width: 2,
+            height: 2,
+            rgba: vec![
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+            ],
+        },
+        suggested_crop: [0.5, 0.0, 0.5, 1.0],
+        description: "layout".into(),
+    };
+    let png = raster.png().unwrap();
+    let path = directory.path().join("offer.png");
+    std::fs::write(&path, &png).unwrap();
+    let attachment = imp::attachment(&path, raster.suggested_crop).expect("native attachment");
+    let content = UNMutableNotificationContent::new();
+    content.setAttachments(&NSArray::from_slice(&[&*attachment]));
+    let attachments = content.attachments();
+    assert_eq!(attachments.len(), 1);
+    let retained = attachments.objectAtIndex(0);
+    let url = retained.URL();
+    assert!(url.isFileURL());
+    let native_path = url.path().expect("attachment file path").to_string();
+    assert_eq!(std::fs::read(native_path).unwrap(), png);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn picture_asset_cycle_replaces_expires_and_falls_back_without_duplicate() {
     use tessera_ui::notification::{PictureAssets, prepare_picture};
     let root = tempfile::tempdir().unwrap();

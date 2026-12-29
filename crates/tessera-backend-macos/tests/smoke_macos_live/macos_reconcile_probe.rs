@@ -647,6 +647,9 @@ mod native {
             println!(
                 "macos_reconcile_probe: UNRUN: no Accessibility permission; nothing was started"
             );
+            tessera_backend_test_support::live_session::mark_unrun(
+                "Accessibility permission unavailable",
+            );
             return;
         }
         assert!(client.is_process_trusted(), "needs Accessibility trust");
@@ -698,12 +701,16 @@ mod native {
     pub fn main() {
         if std::env::var_os("TESSERA_RECONCILE_PROBE").is_none() {
             println!("macos_reconcile_probe: ignored; set TESSERA_RECONCILE_PROBE=1");
+            tessera_backend_test_support::live_session::mark_unrun(
+                "TESSERA_RECONCILE_PROBE is not set",
+            );
             return;
         }
         if let Some(state) = std::env::var_os("TESSERA_PROBE_HOST") {
             host(&PathBuf::from(state));
             return;
         }
+        tessera_backend_test_support::live_session::mark_unrun("measurement, not a test assertion");
         drive();
     }
 

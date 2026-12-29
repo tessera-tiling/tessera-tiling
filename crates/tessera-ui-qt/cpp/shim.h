@@ -96,6 +96,9 @@ void tessera_qt_choose_folder(const char *title, const char *initial, int initia
 // Loads the QML file at `url` into the shared engine and returns its root object, or null
 // when it fails to load (Qt prints why).
 void *tessera_qt_load(const char *url);
+void *tessera_qt_guard_root(void *root);
+void *tessera_qt_guarded_root(void *guard);
+void tessera_qt_free_root_guard(void *guard);
 // As `tessera_qt_load`, with the int properties `names` of the root object set to `values`
 // before it is created: the object has them from its first layout.
 void *tessera_qt_load_with_int_properties(const char *url, int count, const char *const *names,

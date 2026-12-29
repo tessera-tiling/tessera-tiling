@@ -528,7 +528,7 @@ fn gallery_declares_a_wide_sheet_with_its_close_button_beside_the_title() {
     let gallery = add_to_cycle(&window_id(), &[LayoutId::Grid], &DrawnValues::DEFAULT);
     assert_eq!(
         gallery.layout.size,
-        tessera_ui::toolkit::layout::SizeRule::Metric(Measure::WideDialogWidth)
+        tessera_ui::toolkit::layout::SizeRule::Metric(Measure::GalleryDialogWidth)
     );
     assert!(gallery.layout.buttons_beside);
     assert_eq!(gallery.layout.min_height, None);

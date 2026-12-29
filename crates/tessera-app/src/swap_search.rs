@@ -54,6 +54,11 @@ impl ScriptRevision {
 }
 
 impl SwapSearchOutcome {
+    pub(crate) fn requires_custom_access(&self) -> bool {
+        !self.scripts.is_empty()
+            || matches!(&self.result, SwapSearchResult::Found(SwapChoice::Custom(_)))
+    }
+
     pub(crate) fn is_current(
         &self,
         state: &Session,

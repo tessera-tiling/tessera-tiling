@@ -80,6 +80,7 @@ crate::support::qt_tests! {
     fn gallery_artwork_updates_when_contrast_changes() {
         let panel = open_panel(GALLERY_URL, gallery_model());
         let image = "layout-detail-preview";
+        assert!(panel.root.set_text(image, "lessMotion", "true"));
         assert!(support::until(|| panel.text(image, "status") == IMAGE_READY));
         assert!(panel.root.set_text("", "moreContrast", "false"));
         let normal = panel.text(image, "source");

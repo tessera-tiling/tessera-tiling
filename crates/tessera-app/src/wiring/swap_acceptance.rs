@@ -64,8 +64,26 @@ impl App {
             .filter(|offer| offer.id == id)
             .cloned()
         else {
+            self.push_feedback(HudNotice::told(
+                Level::Warning,
+                self.localizer
+                    .text(tessera_i18n::ids::ERROR_LAYOUT_SUGGESTION_NONE),
+            ));
             return Ok(());
         };
+        if offer.requires_custom_access()
+            && self
+                .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                .is_err()
+        {
+            self.swap_search_outcome = None;
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+            self.push_feedback(HudNotice::told(
+                Level::Warning,
+                self.localizer.text(tessera_i18n::ids::UI_PRO_ENDED),
+            ));
+            return Ok(());
+        }
         if !offer.is_current(&self.state, self.layouts.as_ref(), &self.localizer) {
             self.refresh_stale_swap(&offer);
             return Ok(());

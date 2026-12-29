@@ -386,12 +386,13 @@ impl PreferencesWindow {
                 }
                 ContentDialog::new()
                     .title(dialog_title(&question_tree, &localizer))
-                    .content(render_focused(
+                    .content(render_with_focus(
                         question_tree.root(),
                         &localizer,
                         context,
-                        compact,
+                        (compact, self.width),
                         target.map(|target| (target, &focus)),
+                        None,
                         None,
                     ))
                     .is_open(true)

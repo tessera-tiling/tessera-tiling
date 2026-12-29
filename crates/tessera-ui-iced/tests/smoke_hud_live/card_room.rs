@@ -213,6 +213,7 @@ fn look(notice: &str, ground_name: &str, color: u32, checks: &mut Vec<(String, b
     let below = ground(&name, color);
     let mut child = Command::new(std::env::current_exe().expect("test executable"))
         .args([CHILD, notice])
+        .env_remove("TESSERA_TEST_REPORT")
         .stdout(Stdio::piped())
         .spawn()
         .expect("start iced");
@@ -317,6 +318,7 @@ fn panel_look(ground_name: &str, color: u32, checks: &mut Vec<(String, bool)>) {
     let below = ground(&name, color);
     let mut child = Command::new(std::env::current_exe().expect("test executable"))
         .args([CHILD, "panel"])
+        .env_remove("TESSERA_TEST_REPORT")
         .spawn()
         .expect("start iced");
     let title = HSTRING::from(shortcuts(&Localizer::with_locale("en")).title);

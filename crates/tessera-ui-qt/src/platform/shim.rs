@@ -88,6 +88,9 @@ unsafe extern "C" {
     fn tessera_qt_clipboard_set(text: *const c_char);
     fn tessera_qt_clipboard_owned() -> c_int;
     fn tessera_qt_load(url: *const c_char) -> *mut c_void;
+    fn tessera_qt_guard_root(root: *mut c_void) -> *mut c_void;
+    fn tessera_qt_guarded_root(guard: *mut c_void) -> *mut c_void;
+    fn tessera_qt_free_root_guard(guard: *mut c_void);
     fn tessera_qt_load_with_int_properties(
         url: *const c_char,
         count: c_int,
@@ -408,6 +411,31 @@ pub fn load_with(url: &str, properties: &[(&str, i32)]) -> Result<Root, ShimErro
 /// A QML root object the shared engine loaded.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Root(*mut c_void);
+
+pub(crate) struct GuardedRoot(*mut c_void);
+
+impl GuardedRoot {
+    pub(crate) fn new(root: Root) -> Self {
+        on_app_thread();
+        // SAFETY: root is live and Qt owns it when the guard is created.
+        Self(unsafe { tessera_qt_guard_root(root.0) })
+    }
+
+    pub(crate) fn get(&self) -> Option<Root> {
+        on_app_thread();
+        // SAFETY: the guard is owned by self and used on the Qt thread.
+        let root = unsafe { tessera_qt_guarded_root(self.0) };
+        (!root.is_null()).then_some(Root(root))
+    }
+}
+
+impl Drop for GuardedRoot {
+    fn drop(&mut self) {
+        on_app_thread();
+        // SAFETY: self uniquely owns the guard allocated by Qt.
+        unsafe { tessera_qt_free_root_guard(self.0) };
+    }
+}
 
 /// Loads the QML file at `url` (`qrc:/...`) into the shared engine; `None` when it fails.
 pub fn load(url: &str) -> Option<Root> {

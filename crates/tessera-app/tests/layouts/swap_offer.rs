@@ -460,7 +460,7 @@ fn swap_offer_trial_rejects_stale_destination_rank() {
     refusal.destinations[0].rank = Some(999);
     let mut port = FakeCustomLayouts::default();
     let localizer = Localizer::with_locale("en-US");
-    assert!(SwapSearch::begin(&mut port, &state, &refusal, &localizer, 15, false).is_err());
+    assert!(SwapSearch::begin(&mut port, &state, &refusal, &localizer, 15, true).is_err());
 }
 #[test]
 fn suspended_custom_layout_on_another_output_is_never_evaluated() {

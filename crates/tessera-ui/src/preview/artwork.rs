@@ -271,8 +271,38 @@ impl Frame {
     }
     /// Straight-alpha artwork, including text, in SVG document order.
     pub fn raster(&self, width: u32, height: u32) -> Option<Thumbnail> {
-        static FONTS: std::sync::LazyLock<usvg::FontdbResolver> =
-            std::sync::LazyLock::new(usvg::FontdbResolver::system);
+        static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
+            usvg::FontdbResolver::new(|| {
+                let mut db = usvg::fontdb::Database::new();
+                db.load_system_fonts();
+                let family = db
+                    .faces()
+                    .next()
+                    .and_then(|face| face.families.first())
+                    .map(|(name, _)| name.clone());
+                if let Some(family) = family {
+                    if db
+                        .query(&usvg::fontdb::Query {
+                            families: &[usvg::fontdb::Family::SansSerif],
+                            ..Default::default()
+                        })
+                        .is_none()
+                    {
+                        db.set_sans_serif_family(&family);
+                    }
+                    if db
+                        .query(&usvg::fontdb::Query {
+                            families: &[usvg::fontdb::Family::Serif],
+                            ..Default::default()
+                        })
+                        .is_none()
+                    {
+                        db.set_serif_family(&family);
+                    }
+                }
+                db
+            })
+        });
         let resolvers = usvg::Resolvers {
             font: &*FONTS,
             ..Default::default()

@@ -3,9 +3,7 @@
 
 use super::*;
 use crate::ChangeResponse;
-use crate::peers::tree::{
-    Typing, render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
-};
+use crate::peers::tree::{Typing, render, render_with_focus, take_toasts, title_bar_mark_icon};
 use crate::platform::theme;
 use crate::platform::window::{apply_preferences_size, preferences_window};
 use crate::preferences::pages;

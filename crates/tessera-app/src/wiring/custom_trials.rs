@@ -86,7 +86,11 @@ impl App {
     /// The most recent completed search for a refused exchange.
     pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
         self.swap_search_outcome.as_ref().filter(|outcome| {
-            outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
+            (!outcome.requires_custom_access()
+                || self
+                    .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                    .is_ok())
+                && outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         })
     }
     pub(super) fn dismiss_swap_offer(&mut self, token: &str) {
@@ -139,6 +143,10 @@ impl App {
     pub(super) fn poll_swap_search(&mut self) {
         if self.swap_search_outcome.as_ref().is_some_and(|outcome| {
             !outcome.is_current(&self.state, self.layouts.as_ref(), &self.localizer)
+                && (!outcome.requires_custom_access()
+                    || self
+                        .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
+                        .is_ok())
         }) {
             self.swap_search_outcome = None;
             self.record_preferences_change(tessera_ui::SessionChange::Values);
