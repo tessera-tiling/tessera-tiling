@@ -272,6 +272,72 @@ fn painted_label_pixels(label: RECT, dark: bool, spans: &[RECT], band: i32) -> (
     }
 }
 
+fn painted_card_right_edge(card: RECT, viewport: RECT, dpi: u32) -> bool {
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+    };
+    let inset = ((20 * dpi / 96) as i32).max(4);
+    let area = RECT {
+        left: (card.right - inset).max(viewport.left),
+        top: card.top + (card.bottom - card.top) / 4,
+        right: (card.right + 3).min(viewport.right),
+        bottom: card.bottom - (card.bottom - card.top) / 4,
+    };
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    if width < 5 || height < 4 {
+        return false;
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: the bitmap and DCs are owned here, and the DIB is read before it is deleted.
+    unsafe {
+        let screen = GetDC(None);
+        let copy = CreateCompatibleDC(Some(screen));
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+            .expect("create card edge bitmap");
+        let old = SelectObject(copy, bitmap.into());
+        let copied = BitBlt(
+            copy,
+            0,
+            0,
+            width,
+            height,
+            Some(screen),
+            area.left,
+            area.top,
+            SRCCOPY,
+        );
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize);
+        let edge = (2..width - 2).any(|x| {
+            let darker = (0..height)
+                .filter(|&y| {
+                    let at = |x| ((y * width + x) * 4) as usize;
+                    let center = pixels[at(x)] as i16;
+                    center + 7 <= pixels[at(x - 2)] as i16 && center + 3 <= pixels[at(x + 2)] as i16
+                })
+                .count();
+            darker * 2 >= height as usize
+        });
+        SelectObject(copy, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(copy);
+        ReleaseDC(None, screen);
+        copied.expect("capture card edge");
+        edge
+    }
+}
+
 fn close_gallery(window: HWND, card_name: &str, close_name: &str) -> bool {
     use windows::Win32::UI::Accessibility::{IUIAutomationInvokePattern, UIA_InvokePatternId};
     use windows::core::Interface;
@@ -371,6 +437,36 @@ fn names(window: HWND) -> Vec<String> {
         }
     })
     .unwrap_or_default()
+}
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_later_gallery_row_keeps_the_card_right_edge_at_430() {
+    let _live = common::uia::live_window();
+    let _area = common::work_area::narrow_work_area();
+    let localizer = Localizer::with_locale("en");
+    let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
+    let window = open_section(&adapter, SectionId::Layouts);
+    let add = localizer.text("ui-layouts-add-layout");
+    wait_until(TIMEOUT, || has_named_element(window, &add).then_some(())).expect("add row");
+    assert!(invoke_named(window, &add), "open gallery");
+    let card_name = localizer.text(tessera_ui::preferences::layout_message(
+        LayoutId::AdaptiveColumns,
+    ));
+    let (viewport, card) = wait_until(TIMEOUT, || {
+        seek(window, &card_name)?;
+        gallery_viewport_bounds(window, &card_name)
+    })
+    .expect("later-row card appears");
+    // SAFETY: the Preferences window is live.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert!(
+        card.left >= viewport.left && card.right <= viewport.right,
+        "later card {card:?} in {viewport:?}"
+    );
+    assert!(
+        painted_card_right_edge(card, viewport, dpi),
+        "later card has no painted right edge: {card:?} in {viewport:?}"
+    );
 }
 
 /// Scrolls every vertically scrollable element under the window to `percent` of its extent.
@@ -655,10 +751,15 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
                             && label.right > label.left
                             && label.bottom > label.top
                             && visible_label_text(window, name).as_deref() == Some(name.as_str()))
-                        .then_some(label)
+                        .then_some((card, viewport, label))
                     });
-                let label = label
-                    .unwrap_or_else(|| panic!("{what}: label for {name} is not fully visible"));
+                let (card, viewport, label) = label.unwrap_or_else(|| {
+                    panic!("{what}: card and label for {name} are not fully visible")
+                });
+                assert!(
+                    painted_card_right_edge(card, viewport, dpi),
+                    "{what}: card {name} has no painted right edge: {card:?} in {viewport:?}"
+                );
                 let spans = label_text_rectangles(window, name).expect("read label text bounds");
                 let (pixels, covered) = painted_label_pixels(
                     label,
