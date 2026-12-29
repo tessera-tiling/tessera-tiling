@@ -1230,6 +1230,9 @@ fn a_resize_release_falls_back_to_the_notification_when_the_read_fails() {
     let id = WindowId::new(u64::from(gone));
     let mut script = Script::default();
     script_desktops(&mut script, &[client]);
+    // Destroyed on the server: GetGeometry answers BadDrawable, so the release read
+    // cannot answer and the release reports the notification.
+    script.gone.insert(gone);
     let (session, clock, server, thread) = clocked_session(script);
     let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
     drain(&session, &server, refresh());
