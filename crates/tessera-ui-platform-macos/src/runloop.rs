@@ -46,7 +46,6 @@ mod imp {
     fn main_thread() -> MainThreadMarker {
         MainThreadMarker::new().expect("the AppKit runtime must be driven from the main thread")
     }
-
     /// `kCoreEventClass` and `kAEQuitApplication` ('aevt', 'quit'): the Apple event that
     /// logout, restart, shutdown, AppleScript `quit` and Activity Monitor's Quit send.
     /// `objc2-core-services` defines them but is not a dependency.
