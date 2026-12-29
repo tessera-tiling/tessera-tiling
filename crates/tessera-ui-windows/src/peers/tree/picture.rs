@@ -613,10 +613,16 @@ mod tests {
         );
         finish_worker();
         host.drain(64);
+        let before_still = services.timers.load(Ordering::SeqCst);
         let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
         let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
         let after_still = services.timers.load(Ordering::SeqCst);
+        assert_eq!(
+            after_still - before_still,
+            usize::from(!reduced),
+            "opening the still only schedules the next preparation wake"
+        );
         if reduced {
             finish_worker();
             host.drain(64);
@@ -629,6 +635,10 @@ mod tests {
             finish_worker();
             host.drain(64);
             let before_frame = services.timers.load(Ordering::SeqCst);
+            assert_eq!(
+                before_frame, after_still,
+                "preparation does not start playback"
+            );
             let _ = sender.send(PictureMessage::Opened(2));
             host.drain(64);
             assert!(

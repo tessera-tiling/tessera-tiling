@@ -4,6 +4,7 @@
 use super::*;
 use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::component::TagTone;
 use tessera_ui::toolkit::drawn::WinTagSkin;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui_tables::windows::ContrastTheme;
@@ -269,9 +270,20 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let (outline, ink, fill) = match plan.skin {
         WinTagSkin::Roles(outline, ink) => (role(outline), role(ink), None),
         WinTagSkin::Failure => {
-            let danger = role(Role::Danger);
-            let [r, g, b] = tessera_ui::accent::on_accent([danger.r, danger.g, danger.b]);
-            (danger, Color::rgb(r, g, b), Some(danger))
+            let palette = super::symbol::Palette(contrast);
+            let scheme = if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let ground = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
+            let text = TagTone::failure_ink(&palette, scheme);
+            let ground = Color::rgb(ground.red, ground.green, ground.blue);
+            (
+                ground,
+                Color::rgb(text.red, text.green, text.blue),
+                Some(ground),
+            )
         }
         WinTagSkin::AccentOutline => {
             let ink = native_color(accent_paint(dark, Role::Card).text());
