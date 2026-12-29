@@ -382,7 +382,9 @@ mod native {
             println!(
                 "macos_fullscreen_live: ignored (switches Spaces in the real session); set TESSERA_FULLSCREEN_LIVE=1"
             );
-            tessera_backend_test_support::live_session::mark_unrun("TESSERA_FULLSCREEN_LIVE is not set");
+            tessera_backend_test_support::live_session::mark_unrun(
+                "TESSERA_FULLSCREEN_LIVE is not set",
+            );
             return;
         }
         if let Some(state) = std::env::var_os("TESSERA_FULLSCREEN_HOST") {

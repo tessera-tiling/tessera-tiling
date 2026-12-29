@@ -13,10 +13,14 @@ pub(crate) fn exit_unrun(reason: &str) {
         if let Some((suite, name, start)) = active.take()
             && let Some(mut report) = Report::without_plan(&suite).expect("cannot open test report")
         {
-            let failure = crate::live_session::take_failure()
-                .map(|name| format!("inner case {name} failed"));
-            let outcome = failure.as_deref().map_or(Outcome::Unrun(reason), Outcome::Failed);
-            report.case(&name, outcome, start.elapsed()).expect("cannot write test report case");
+            let failure =
+                crate::live_session::take_failure().map(|name| format!("inner case {name} failed"));
+            let outcome = failure
+                .as_deref()
+                .map_or(Outcome::Unrun(reason), Outcome::Failed);
+            report
+                .case(&name, outcome, start.elapsed())
+                .expect("cannot write test report case");
         }
     });
 }
@@ -41,7 +45,10 @@ pub enum Outcome<'a> {
 impl Report {
     #[cfg(test)]
     pub(crate) fn for_test(file: File, suite: &str) -> Self {
-        Self { file, suite: suite.to_owned() }
+        Self {
+            file,
+            suite: suite.to_owned(),
+        }
     }
     pub(crate) fn begin_case(&self, name: &str) {
         ACTIVE.with_borrow_mut(|active| {
@@ -135,7 +142,13 @@ mod tests {
         report
             .case("a\"b", Outcome::Passed, Duration::from_millis(4))
             .unwrap();
-        report.case("bad", Outcome::Failed("failure\tmessage"), Duration::from_millis(6)).unwrap();
+        report
+            .case(
+                "bad",
+                Outcome::Failed("failure\tmessage"),
+                Duration::from_millis(6),
+            )
+            .unwrap();
         report
             .case(
                 "missing",

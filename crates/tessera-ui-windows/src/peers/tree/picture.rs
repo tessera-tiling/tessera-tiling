@@ -381,8 +381,16 @@ mod tests {
         let _ = sender.send(PictureMessage::FrameOpened);
         let opened = host.drain(64);
         if reduced {
-            assert_eq!(services.timers.load(Ordering::SeqCst), 0, "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}");
-            assert_eq!(*host.test_adapter_mut(), still, "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}");
+            assert_eq!(
+                services.timers.load(Ordering::SeqCst),
+                0,
+                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+            );
+            assert_eq!(
+                *host.test_adapter_mut(),
+                still,
+                "reduced_motion={reduced}; last action=FrameOpened; prepared={prepared:?}; opened={opened:?}"
+            );
         } else {
             assert!(
                 services.timers.load(Ordering::SeqCst) > 0,

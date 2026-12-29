@@ -84,7 +84,9 @@ fn foreground() -> ExitCode {
             return if status.success() {
                 ExitCode::SUCCESS
             } else {
-                super::finish_report(tessera_ui_test_support::report::Outcome::Failed(&format!("child exited with {status}, see its output")));
+                super::finish_report(tessera_ui_test_support::report::Outcome::Failed(&format!(
+                    "child exited with {status}, see its output"
+                )));
                 ExitCode::FAILURE
             };
         }

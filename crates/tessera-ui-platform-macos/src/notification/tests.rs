@@ -132,7 +132,9 @@ fn native_notification_content_keeps_the_attachment_file() {
         pixels: tessera_ui::thumbnail::Thumbnail {
             width: 2,
             height: 2,
-            rgba: vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255],
+            rgba: vec![
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+            ],
         },
         suggested_crop: [0.5, 0.0, 0.5, 1.0],
         description: "layout".into(),

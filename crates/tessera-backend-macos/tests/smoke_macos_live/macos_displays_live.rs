@@ -28,7 +28,9 @@ mod native {
             println!(
                 "macos_displays_live: ignored (talks to the real window server); pass --ignored"
             );
-            tessera_backend_test_support::live_session::mark_unrun("pass --ignored to access the window server");
+            tessera_backend_test_support::live_session::mark_unrun(
+                "pass --ignored to access the window server",
+            );
             return;
         }
         let mtm = MainThreadMarker::new().expect("runs on the main thread (harness = false)");

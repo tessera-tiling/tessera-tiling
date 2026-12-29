@@ -70,7 +70,11 @@ pub fn needing(module: &str, tests: &[(&'static str, fn())]) -> Vec<(&'static st
     }
     if std::env::var_os("TESSERA_TEST_REPORT").is_some() {
         MISSING_CASES.with_borrow_mut(|missing| {
-            missing.extend(tests.iter().map(|(name, _)| (*name, format!("the QML module {module} is not installed"))));
+            missing.extend(
+                tests
+                    .iter()
+                    .map(|(name, _)| (*name, format!("the QML module {module} is not installed"))),
+            );
         });
     }
     skip_test(module, &format!("the QML module {module} is not installed"));

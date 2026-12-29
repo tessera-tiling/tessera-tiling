@@ -41,7 +41,13 @@ fn main() {
     let mut report = report_start();
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
-        record(&mut report, tessera_ui_test_support::report::Outcome::Unrun("this process has no Accessibility trust"), started);
+        record(
+            &mut report,
+            tessera_ui_test_support::report::Outcome::Unrun(
+                "this process has no Accessibility trust",
+            ),
+            started,
+        );
         tessera_ui_test_support::test_support::test_env::unrun(
             "smoke_macos_live_main_pane",
             "Accessibility",
@@ -234,17 +240,29 @@ fn main() {
     drop(windows);
     match result.borrow_mut().take() {
         Some(Ok(())) => {
-            record(&mut report, tessera_ui_test_support::report::Outcome::Passed, started);
+            record(
+                &mut report,
+                tessera_ui_test_support::report::Outcome::Passed,
+                started,
+            );
             println!("test main_pane_change_retiles_once_and_survives_a_restart ... ok");
             println!("test result: ok. 1 passed; 0 failed");
         }
         Some(Err(message)) => {
-            record(&mut report, tessera_ui_test_support::report::Outcome::Failed(&message), started);
+            record(
+                &mut report,
+                tessera_ui_test_support::report::Outcome::Failed(&message),
+                started,
+            );
             panic!("{message}");
         }
         None => {
             let reason = "the AppKit loop ended before the check ran";
-            record(&mut report, tessera_ui_test_support::report::Outcome::Failed(reason), started);
+            record(
+                &mut report,
+                tessera_ui_test_support::report::Outcome::Failed(reason),
+                started,
+            );
             panic!("{reason}");
         }
     }
@@ -254,7 +272,11 @@ fn main() {
 fn main() {
     let started = std::time::Instant::now();
     let mut report = report_start();
-    record(&mut report, tessera_ui_test_support::report::Outcome::Unrun("needs macOS"), started);
+    record(
+        &mut report,
+        tessera_ui_test_support::report::Outcome::Unrun("needs macOS"),
+        started,
+    );
     tessera_ui_test_support::test_support::test_env::unrun(
         "smoke_macos_live_main_pane",
         "macOS",
