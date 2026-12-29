@@ -262,6 +262,17 @@ impl App {
                 continue;
             }
             let observed = seen.frame;
+            if self.is_provisional(window, observed) {
+                self.state.cancel_size_measurement(window, None);
+                continue;
+            }
+            if self
+                .state
+                .window(window)
+                .is_some_and(|w| self.layouts.job_in_flight(w.output()))
+            {
+                continue;
+            }
             if let Some(planned) = self.frames.conciliator.planned_frame(window) {
                 self.corroborate_size_limit(window, planned, observed)?;
             }

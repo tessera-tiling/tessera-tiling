@@ -103,6 +103,13 @@ impl Session {
             }
             window.model.learned_minimum = (!limit.is_unknown()).then_some(limit);
         }
+        if changed
+            && let super::limit_measurement::LimitMeasurement::Measured(original) =
+                window.model.limit_measurement
+        {
+            window.model.limit_measurement =
+                super::limit_measurement::LimitMeasurement::Healed(original);
+        }
         changed.then(|| window.output())
     }
 

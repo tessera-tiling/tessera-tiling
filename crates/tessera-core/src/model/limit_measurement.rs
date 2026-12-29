@@ -21,6 +21,7 @@ pub(crate) enum LimitMeasurement {
         ceiling: LearnedMaximum,
     },
     Measured(Rect),
+    Healed(Rect),
 }
 
 fn measurable_axis(status: SettleStatus, requested: u32, effective: u32) -> bool {
@@ -101,7 +102,8 @@ impl Session {
             } if original == outcome.requested || reply.requested == outcome.requested => {
                 return false;
             }
-            Measured(original) if original == outcome.requested => return false,
+            Measured(original) | Healed(original) if original == outcome.requested => return false,
+            Measured(_) | Healed(_) if !constrained(outcome) => return false,
             _ => {
                 *measurement = if constrained(outcome) {
                     Opening(outcome, sequence)
@@ -159,7 +161,9 @@ impl Session {
             | LimitMeasurement::Deferred(outcome, _)
             | LimitMeasurement::Confirming(outcome, _, _) => outcome.requested,
             LimitMeasurement::Corroborating { original, .. } => original,
-            LimitMeasurement::Idle | LimitMeasurement::Measured(_) => return,
+            LimitMeasurement::Idle
+            | LimitMeasurement::Measured(_)
+            | LimitMeasurement::Healed(_) => return,
         };
         if planned != Some(original) {
             *measurement = LimitMeasurement::Idle;
@@ -220,11 +224,30 @@ impl Session {
         let sequence = self.observed_seq;
         let window = self.window_mut(id)?;
         let measurement = &mut window.model.limit_measurement;
-        let (sample, since) = match *measurement {
-            Opening(sample, since) | Deferred(sample, since) => (sample, since),
+        let (sample, since, deferred) = match *measurement {
+            Opening(sample, since) => (sample, since, false),
+            Deferred(sample, since) => (sample, since, true),
             _ => return None,
         };
-        if sequence <= since || observed != sample.effective {
+        if sequence <= since {
+            return None;
+        }
+        if deferred {
+            let changed_width = measurable_axis(
+                sample.status,
+                sample.requested.width(),
+                sample.effective.width(),
+            ) && observed.width() != sample.effective.width();
+            let changed_height = measurable_axis(
+                sample.status,
+                sample.requested.height(),
+                sample.effective.height(),
+            ) && observed.height() != sample.effective.height();
+            if changed_width || changed_height {
+                *measurement = Idle;
+                return None;
+            }
+        } else if observed != sample.effective {
             return None;
         }
         let original = sample.requested;
@@ -235,8 +258,8 @@ impl Session {
                 asked.midpoint(reached)
             }
         };
-        let width = midpoint(original.width(), observed.width());
-        let height = midpoint(original.height(), observed.height());
+        let width = midpoint(original.width(), sample.effective.width());
+        let height = midpoint(original.height(), sample.effective.height());
         let target = Rect::new(original.x(), original.y(), width, height)?;
         if target == original {
             *measurement = Measured(original);

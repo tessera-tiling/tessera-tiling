@@ -338,6 +338,23 @@ mod session_model {
         }
 
         #[test]
+        fn a_deferred_sample_is_discarded_when_its_measured_axis_changes() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            state.size_measurement_request(id, first.effective).unwrap();
+            state.defer_size_measurement(id);
+            let changed = Rect::new(11, 50, 530, 900).unwrap();
+            inventory(&mut state, id, Some(changed));
+            assert_eq!(state.size_measurement_request(id, changed), None);
+            let next = measured(id, 900, 530);
+            state.measure_size_reply(next);
+            inventory(&mut state, id, Some(next.effective));
+            assert!(state.size_measurement_request(id, next.effective).is_some());
+        }
+
+        #[test]
         fn a_cancelled_measurement_can_learn_after_a_fresh_refusal() {
             let (mut state, id) = session();
             let first = measured(id, 900, 520);
