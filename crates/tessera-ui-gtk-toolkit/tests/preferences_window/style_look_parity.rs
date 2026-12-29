@@ -23,11 +23,6 @@ fn brand(dark: bool) -> PreviewColor {
     );
     PreviewColor(c.red, c.green, c.blue)
 }
-/// One channel of a ring ink: the light scheme darkens the accent 30 % toward black.
-fn ink(channel: f32, dark: bool) -> u8 {
-    let scale = if dark { 1.0 } else { 0.7 };
-    (channel * 255.0 * scale).round() as u8
-}
 
 /// Forces the GTK scheme, as the desktop portal does, so the pixel checks below do not depend on
 /// the scheme of the session they run in.
@@ -44,24 +39,10 @@ fn force_scheme(dark: bool) {
     }
 }
 
-/// The ring ink the GTK theme names for the scheme: the focus accent in light, the light ink of
-/// the accent (`accent_fg_color`) in dark, which keeps 3:1 on the dark selected row.
-#[allow(deprecated)]
+/// The focus role resolved by the core in the current scheme.
 fn focus(dark: bool) -> PreviewColor {
-    let window = gtk4::Window::new();
-    let color = window
-        .style_context()
-        .lookup_color(if dark {
-            "accent_fg_color"
-        } else {
-            "accent_color"
-        })
-        .expect("the GTK theme names its focus ink");
-    PreviewColor(
-        ink(color.red(), dark),
-        ink(color.green(), dark),
-        ink(color.blue(), dark),
-    )
+    let [r, g, b] = tessera_ui::toolkit::focus_ring::color(dark);
+    PreviewColor(r, g, b)
 }
 
 /// The soft tint the plain look paints behind a brand mark with.

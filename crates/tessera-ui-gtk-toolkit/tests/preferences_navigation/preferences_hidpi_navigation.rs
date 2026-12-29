@@ -167,9 +167,7 @@ fn is_ring(px: &[u8], color: [u8; 3]) -> bool {
     px[2].abs_diff(color[0]) < 8 && px[1].abs_diff(color[1]) < 8 && px[0].abs_diff(color[2]) < 8
 }
 
-/// The ring ink of the focus token: the accent the theme names darkened 30 % toward black in the
-/// light scheme (text-safe on the selected row), the accent lightened 55 % toward white in the
-/// dark one, whose selected row is dark and keeps 3:1 under it.
+/// The focus role resolved by the core in the current scheme.
 #[allow(deprecated)]
 fn focus_color(widget: &gtk4::Widget) -> [u8; 3] {
     let dark = widget.root().is_some_and(|root| {
@@ -187,14 +185,7 @@ fn focus_color(widget: &gtk4::Widget) -> [u8; 3] {
         [0.0; 3],
         "the session's settings portal provides an accent color"
     );
-    let ink = |channel: f32| {
-        if dark {
-            channel + (1.0 - channel) * 0.55
-        } else {
-            channel * 0.7
-        }
-    };
-    [color.red(), color.green(), color.blue()].map(|channel| (ink(channel) * 255.0).round() as u8)
+    tessera_ui::toolkit::focus_ring::color(dark)
 }
 
 /// The window opens with the ring off; once a key is used (`set_focus_visible`) the initial row
