@@ -12,7 +12,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSBundle, NSData, NSNotification, NSNotificationCenter, NSString};
-use tessera_ui::toolkit::component::{NodeKind, Symbol, SymbolInk};
+use tessera_ui::toolkit::component::{NodeKind, Symbol};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{SizeRule, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, Measure};
@@ -282,6 +282,7 @@ impl AppKitFactory {
         // The application's own mark (About card, tray) is the real Tessera icon, never a
         // drawn stand-in: the bundle icon when bundled, else the shipped SVG.
         if node.diagram.is_none()
+            && node.id.surface() == tessera_ui::toolkit::id::Surface::Hud
             && matches!(
                 node.symbol,
                 Some(Symbol::OwnApplication | Symbol::BrandMark)
@@ -320,15 +321,15 @@ impl AppKitFactory {
         // place of a rule beside its handle) follow the symbol, as a row's parts follow its
         // label.
         if node.diagram.is_none()
-            && let Some(name) = node.symbol.and_then(super::controls::sf_symbol)
+            && let Some(symbol_image) = super::symbol::image(node, &image).or_else(|| {
+                node.symbol
+                    .and_then(super::controls::sf_symbol)
+                    .and_then(super::controls::system_symbol)
+            })
         {
-            image.setImage(super::controls::system_symbol(name).as_deref());
+            image.setImage(Some(&symbol_image));
             let stack = stack::stack(self.mtm, stack::Axis::Vertical, 0.0);
-            if let Some(SymbolInk::Brand) = node.symbol_ink {
-                image.setContentTintColor(Some(&scheme_color(&node.drawn, |_| {
-                    ColorSpec::role(Color::Accent)
-                })));
-            }
+            image.setContentTintColor(None);
             let leading = node.look == tessera_ui::toolkit::component::Look::IconTile;
             if leading || matches!(node.symbol, Some(Symbol::Application(_))) {
                 // An application with no bundle keeps its glyph, in the brand tile the core
@@ -354,7 +355,7 @@ impl AppKitFactory {
                     && NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast())
                 .then_some((f64::from(values.edge), &*ink));
                 widgets::style_surface(&tile, Some(&fill), edge, Some(f64::from(radius)));
-                image.setContentTintColor(Some(&ink));
+                image.setContentTintColor(None);
                 tile.setContentView(Some(&image));
                 let side = f64::from(side);
                 tile.setTranslatesAutoresizingMaskIntoConstraints(false);

@@ -3,7 +3,7 @@
 
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSFont, NSImage, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
+    NSFont, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
     NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired, NSSlider,
     NSStackView, NSStackViewDistribution, NSTextField, NSUserInterfaceLayoutDirection,
     NSUserInterfaceLayoutOrientation, NSView,
@@ -14,12 +14,11 @@ use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{
     Align, Axis, GiveWay, Inset, ShellFrame, SizeRule, Span, TranslationTable,
 };
-use tessera_ui::toolkit::names::{Color, Measure, Text};
+use tessera_ui::toolkit::names::{Measure, Text};
 
 use super::board::{TurningStack, WrapBoard, hint_of, wraps};
-use super::controls::sf_symbol;
 use super::factory::AppKitFactory;
-use super::helpers::{give_way, priority, system_color};
+use super::helpers::{give_way, priority};
 use super::native::{Built, Native, Slot};
 use super::peer::AppKitPeer;
 use super::text::heading_level;
@@ -54,22 +53,9 @@ impl AppKitFactory {
 /// Draws the leading `glyph` of `node`: the system's symbol, tinted with the colour of its level.
 /// A symbol with no system symbol of its own shows the glyph of the node's level.
 pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode, symbol: Symbol) {
-    let (name, ink) = tessera_ui::toolkit::emphasis::status_glyph(node.level, symbol);
-    let name = sf_symbol(name).expect("a level symbol has an SF symbol");
-    let tint = if ink == Color::Accent {
-        // The band under the glyph follows the appearance of its view, not that of the app.
-        super::helpers::declared_color(super::controls::accent_rgb)
-    } else {
-        system_color(ink)
-    };
-    glyph.setImage(
-        NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            &NSString::from_str(name),
-            None,
-        )
-        .as_deref(),
-    );
-    glyph.setContentTintColor(Some(&tint));
+    let _ = symbol;
+    glyph.setContentTintColor(None);
+    glyph.setImage(super::symbol::image(node, glyph).as_deref());
 }
 
 impl AppKitFactory {

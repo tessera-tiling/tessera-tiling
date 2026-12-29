@@ -200,29 +200,15 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
             NSLayoutConstraintOrientation::Horizontal,
         );
     }
-    // The symbol of a section is the one its row of the sidebar draws.
-    let symbol = node
-        .symbol
-        .and_then(|symbol| sf_symbol(symbol).or_else(|| nav_symbol(symbol)));
-    match (symbol, &node.text) {
-        (Some(name), Some(_)) => widgets::symbol_before_title(button, name),
-        (Some(name), None) => {
-            let image = if node.symbol == Some(Symbol::Edit) {
-                let data =
-                    objc2_foundation::NSData::with_bytes(tessera_ui::EDIT_ICON_SVG.as_bytes());
-                let image =
-                    objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data);
-                if let Some(image) = &image {
-                    image.setTemplate(true);
-                }
-                image
-            } else {
-                system_symbol(name)
-            };
-            button.setImage(image.as_deref());
-            button.setImagePosition(NSCellImagePosition::ImageOnly);
-        }
-        (None, _) => {}
+    if let Some(image) = super::symbol::image(node, button) {
+        button.setImage(Some(&image));
+        button.setImagePosition(if node.opens.is_some() {
+            NSCellImagePosition::ImageTrailing
+        } else if node.text.is_some() {
+            NSCellImagePosition::ImageLeft
+        } else {
+            NSCellImagePosition::ImageOnly
+        });
     }
 }
 

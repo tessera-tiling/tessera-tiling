@@ -8,6 +8,12 @@ impl AppKitPeer {
     /// The control of the node: its state, picture, pop-up items, recorder, chip and row fill.
     pub(in crate::peers) fn apply_controls(&self, node: &ResolvedNode) {
         if let Native::View(view) = &self.native {
+            if let Some(button) = view.downcast_ref::<NSButton>()
+                && node.symbol.is_some()
+                && button.downcast_ref::<AddRowButton>().is_none()
+            {
+                button.setImage(super::super::symbol::image(node, button).as_deref());
+            }
             apply_state(view, node);
             if node.kind == NodeKind::Diagram
                 && node.diagram.is_some()
@@ -22,12 +28,10 @@ impl AppKitPeer {
                     .iter()
                     .find_map(|child| child.downcast::<NSImageView>().ok())
             {
-                let ink = node.symbol_ink.map(|ink| match ink {
-                    SymbolInk::Brand => super::super::chip::scheme_color(&node.drawn, |_| {
-                        ColorSpec::role(Color::Accent)
-                    }),
-                });
-                image.setContentTintColor(ink.as_deref());
+                if let Some(picture) = super::super::symbol::image(node, &image) {
+                    image.setContentTintColor(None);
+                    image.setImage(Some(&picture));
+                }
             }
             // The picture of a preview follows its frame: the spacing the session sets moves it.
             if node.kind == NodeKind::Preview
@@ -148,7 +152,7 @@ impl AppKitPeer {
                 .text
                 .as_deref()
                 .map_or_else(NSString::new, NSString::from_str);
-            row.style(&node.drawn.layouts, node.symbol, &add_text);
+            row.style(&node.drawn.layouts, node, &add_text);
         }
     }
 }
