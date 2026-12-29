@@ -330,8 +330,64 @@ fn switching_reduced_motion_stops_the_live_picture() {
 #[ignore = "requires an interactive Windows desktop"]
 fn replacement_discards_a_picture_waiting_in_the_worker() {
     let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(false);
     let picture = LivePicture::open(normal());
-    let before = picture.painted();
+    picture.painted();
+    let rect = bounds(picture.window).expect("picture bounds");
+    let reference = |layout| {
+        let node = tessera_ui::preferences::pages::previews::sample_preview(
+            &NodeId::root(Surface::Preferences),
+            "picture",
+            layout,
+            &DrawnValues::DEFAULT,
+            None,
+            5,
+            Some(LayoutOptions::default()),
+        );
+        let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+            &node,
+            None,
+            0,
+            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+                x: 0,
+                y: 0,
+                width: 160,
+                height: 100,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+        );
+        resolved
+            .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                dark: true,
+                high_contrast: false,
+                size: (160.0, 100.0),
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            })
+            .expect("replacement reference")
+            .raster(
+                (rect.right - rect.left) as u32,
+                (rect.bottom - rect.top) as u32,
+            )
+            .expect("replacement reference pixels")
+    };
+    let obsolete = reference(LayoutId::Tall);
+    let replacement = reference(LayoutId::Grid);
+    let matches = |actual: &[u8], expected: &tessera_ui::thumbnail::Thumbnail| {
+        let mut compared = 0usize;
+        let mut different = 0usize;
+        for (actual, expected) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
+            if expected[3] < 240 {
+                continue;
+            }
+            compared += 1;
+            if (0..3).any(|channel| actual[channel].abs_diff(expected[2 - channel]) > 20) {
+                different += 1;
+            }
+        }
+        assert!(compared > 0, "reference has no opaque pixels");
+        different * 10 < compared
+    };
     let (started, start) = mpsc::channel();
     let (release, released) = mpsc::channel();
     assert!(
@@ -361,60 +417,15 @@ fn replacement_discards_a_picture_waiting_in_the_worker() {
     });
     common::uia::pump_for(Duration::from_millis(100));
     release.send(()).expect("release worker");
-    common::uia::pump_for(Duration::from_secs(6));
-    let rect = bounds(picture.window).expect("picture bounds");
-    let node = tessera_ui::preferences::pages::previews::sample_preview(
-        &NodeId::root(Surface::Preferences),
-        "picture",
-        LayoutId::Grid,
-        &DrawnValues::DEFAULT,
-        None,
-        5,
-        Some(LayoutOptions::default()),
-    );
-    let resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
-        &node,
-        None,
-        0,
-        tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
-            x: 0,
-            y: 0,
-            width: 160,
-            height: 100,
-        }),
-        &tessera_i18n::Localizer::with_locale("en"),
-        std::rc::Rc::new(DrawnValues::DEFAULT),
-    );
-    let expected = resolved
-        .picture_artwork(tessera_ui::preview::artwork::PictureContext {
-            dark: true,
-            high_contrast: false,
-            size: (160.0, 100.0),
-            playback: tessera_ui::preview::artwork::Playback::Still,
-        })
-        .expect("replacement reference")
-        .raster(
-            (rect.right - rect.left) as u32,
-            (rect.bottom - rect.top) as u32,
-        )
-        .expect("replacement reference pixels");
-    let actual = picture.capture();
-    let mut compared = 0usize;
-    let mut different = 0usize;
-    for (actual, expected) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
-        if expected[3] < 240 {
-            continue;
-        }
-        compared += 1;
-        if (0..3).any(|channel| actual[channel].abs_diff(expected[2 - channel]) > 20) {
-            different += 1;
-        }
-    }
-    assert!(compared > 0, "replacement reference has no opaque pixels");
-    assert!(
-        different * 10 < compared,
-        "obsolete frame remained after replacement"
-    );
+    common::uia::wait_until(Duration::from_secs(30), || {
+        let actual = picture.capture();
+        assert!(
+            !matches(&actual, &obsolete),
+            "obsolete theme frame became visible"
+        );
+        matches(&actual, &replacement).then_some(())
+    })
+    .expect("replacement did not match its neutral raster");
 }
 
 struct TickCounter(Arc<AtomicUsize>);
