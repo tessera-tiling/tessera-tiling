@@ -240,6 +240,55 @@ impl Artwork {
     }
 }
 
+fn configure_font_fallbacks(db: &mut usvg::fontdb::Database) {
+    use usvg::fontdb::{Family, Query};
+    const PREFERRED: [&str; 4] = ["DejaVu Sans", "Noto Sans", "Liberation Sans", "Arial"];
+    let family = db
+        .faces()
+        .filter_map(|face| face.families.first().map(|(name, _)| name))
+        .min_by(|a, b| {
+            let rank = |name: &str| {
+                PREFERRED
+                    .iter()
+                    .position(|preferred| *preferred == name)
+                    .unwrap_or(usize::MAX)
+            };
+            rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
+        })
+        .cloned();
+    if let Some(family) = family {
+        if db
+            .query(&Query {
+                families: &[Family::SansSerif],
+                ..Default::default()
+            })
+            .is_none()
+        {
+            db.set_sans_serif_family(&family);
+        }
+        if db
+            .query(&Query {
+                families: &[Family::Serif],
+                ..Default::default()
+            })
+            .is_none()
+        {
+            db.set_serif_family(&family);
+        }
+    }
+}
+
+fn artwork_fonts() -> &'static usvg::FontdbResolver {
+    static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
+        usvg::FontdbResolver::new(|| {
+            let mut db = usvg::fontdb::Database::new();
+            db.load_system_fonts();
+            configure_font_fallbacks(&mut db);
+            db
+        })
+    });
+    &FONTS
+}
 /// A complete, script-free image for the current instant.
 #[derive(Debug, Clone)]
 pub struct Frame {
@@ -283,40 +332,8 @@ impl Frame {
 
     /// Rasterizes an already sampled artwork SVG with the same renderer as a frame.
     pub fn raster_svg(svg: &str, width: u32, height: u32) -> Option<Thumbnail> {
-        static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
-            usvg::FontdbResolver::new(|| {
-                let mut db = usvg::fontdb::Database::new();
-                db.load_system_fonts();
-                let family = db
-                    .faces()
-                    .next()
-                    .and_then(|face| face.families.first())
-                    .map(|(name, _)| name.clone());
-                if let Some(family) = family {
-                    if db
-                        .query(&usvg::fontdb::Query {
-                            families: &[usvg::fontdb::Family::SansSerif],
-                            ..Default::default()
-                        })
-                        .is_none()
-                    {
-                        db.set_sans_serif_family(&family);
-                    }
-                    if db
-                        .query(&usvg::fontdb::Query {
-                            families: &[usvg::fontdb::Family::Serif],
-                            ..Default::default()
-                        })
-                        .is_none()
-                    {
-                        db.set_serif_family(&family);
-                    }
-                }
-                db
-            })
-        });
         let resolvers = usvg::Resolvers {
-            font: &*FONTS,
+            font: artwork_fonts(),
             ..Default::default()
         };
         let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).ok()?;
