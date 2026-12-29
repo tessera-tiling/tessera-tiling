@@ -23,6 +23,36 @@ impl Xfce {
         let display = std::env::var("DISPLAY").unwrap();
         let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
         let root = conn.setup().roots[screen].root;
+        let (probe, _) = x11rb::connect(Some(&display)).expect("keyboard probe connection");
+        let status = probe
+            .grab_keyboard(
+                false,
+                root,
+                x11rb::CURRENT_TIME,
+                x11rb::protocol::xproto::GrabMode::ASYNC,
+                x11rb::protocol::xproto::GrabMode::ASYNC,
+            )
+            .expect("keyboard grab request")
+            .reply()
+            .expect("keyboard grab reply")
+            .status;
+        if status == x11rb::protocol::xproto::GrabStatus::ALREADY_GRABBED {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "xfce_swap_offer",
+                "keyboard",
+                "another client holds the keyboard grab",
+            );
+        }
+        assert_eq!(
+            status,
+            x11rb::protocol::xproto::GrabStatus::SUCCESS,
+            "keyboard probe failed"
+        );
+        probe
+            .ungrab_keyboard(x11rb::CURRENT_TIME)
+            .expect("release keyboard grab")
+            .check()
+            .expect("keyboard ungrab");
         Self {
             display,
             conn,
@@ -50,11 +80,13 @@ impl swap_offer::Desktop for Xfce {
             let window =
                 common::x11_session::map_window_with_minimum_size(&self.display, &title, minimum)
                     .expect("X11 fixture window");
-            assert!(Command::new("xdotool")
-                .args(["windowmove", &window.id().to_string(), "2500", "100"])
-                .status()
-                .unwrap()
-                .success());
+            assert!(
+                Command::new("xdotool")
+                    .args(["windowmove", &window.id().to_string(), "2500", "100"])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
             self.windows.push(window);
         }
         let cfg = self.dir.path().join("config/tessera");
@@ -148,11 +180,13 @@ impl swap_offer::Desktop for Xfce {
     }
     fn focus_window(&mut self, index: usize) {
         let target = self.windows[index].id();
-        assert!(Command::new("xdotool")
-            .args(["windowactivate", "--sync", &target.to_string()])
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("xdotool")
+                .args(["windowactivate", "--sync", &target.to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
     }
     fn focused_window(&mut self) -> Option<usize> {
         let active = self
@@ -180,11 +214,13 @@ impl swap_offer::Desktop for Xfce {
     }
     fn press_shortcut(&mut self, name: &str) {
         assert_eq!(name, "swap-main");
-        assert!(Command::new("xdotool")
-            .args(["key", "alt+shift+Return"])
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("xdotool")
+                .args(["key", "alt+shift+Return"])
+                .status()
+                .unwrap()
+                .success()
+        );
     }
     fn press_button(&mut self, label: &str) {
         let script = r#"import gi,sys,time
@@ -227,20 +263,24 @@ sys.exit('visible notification button not found: '+sys.argv[1])"#;
         let mut coordinates = coordinates.split_whitespace();
         let x = coordinates.next().expect("button x coordinate");
         let y = coordinates.next().expect("button y coordinate");
-        assert!(Command::new("xdotool")
-            .args(["mousemove", x, y, "click", "1"])
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("xdotool")
+                .args(["mousemove", x, y, "click", "1"])
+                .status()
+                .unwrap()
+                .success()
+        );
     }
     fn capture(&mut self, case: &str) {
         let _ = swap_offer::Desktop::notice_text(self);
         let path = format!("/tmp/tessera-xfce-swap-{case}.png");
-        assert!(Command::new("import")
-            .args(["-window", "root", &path])
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("import")
+                .args(["-window", "root", &path])
+                .status()
+                .unwrap()
+                .success()
+        );
         eprintln!("capture: {path}");
     }
     fn notice_text(&mut self) -> String {
@@ -440,11 +480,13 @@ impl NotifyTheme {
         Self(Self::current())
     }
     fn set(name: &str) {
-        assert!(Command::new("xfconf-query")
-            .args(["-c", "xfce4-notifyd", "-p", "/theme", "-s", name])
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("xfconf-query")
+                .args(["-c", "xfce4-notifyd", "-p", "/theme", "-s", name])
+                .status()
+                .unwrap()
+                .success()
+        );
         assert_eq!(Self::current(), name, "notification theme did not change");
     }
 }
