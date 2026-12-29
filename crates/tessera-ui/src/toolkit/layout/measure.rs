@@ -150,11 +150,9 @@ pub fn describes_row(row: &NodeId, id: &NodeId, kind: NodeKind) -> bool {
             .any(|name| *id == row.child(name))
 }
 
-/// The room before the words of a node of `kind` with `symbol` for the sign of its severity and the gap after it: a note
-/// with a level's symbol says why something was refused, and the sign stands before its first
-/// word. 0 for any other node. [`solve`] wraps the words in what is left.
+/// The room before the words of a note carrying a symbol.
 pub fn sign_room(kind: NodeKind, symbol: Option<Symbol>, table: &impl TranslationTable) -> u32 {
-    if kind == NodeKind::Note && matches!(symbol, Some(Symbol::Level(_))) {
+    if kind == NodeKind::Note && symbol.is_some() {
         table.metric(Measure::IconSide) + table.spacing(Spacing::Tight)
     } else {
         0
