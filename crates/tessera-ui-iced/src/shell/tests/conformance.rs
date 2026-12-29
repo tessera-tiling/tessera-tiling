@@ -234,6 +234,7 @@ fn pending_swap() -> (
         .source
         .clone()
         .unwrap();
+    state.slots.values().next().unwrap().regenerate();
     let receiver = source.pending.lock().unwrap().take().unwrap();
     let frames = receiver
         .recv_timeout(Duration::from_secs(5))
