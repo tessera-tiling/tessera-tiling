@@ -101,10 +101,12 @@ impl PreviewFrame {
         if width <= 0. || height <= 0. {
             return None;
         }
-        let palette =
-            &super::super::spacing_preview_palette(drawn, dark, self.spacing.is_some(), || {
-                high_contrast
-            });
+        let palette = &super::super::spacing_preview_palette(
+            drawn,
+            dark,
+            self.spacing.is_some() || self.layout_spacing.is_some(),
+            || high_contrast,
+        );
         if let Some(spacing) = self.spacing
             && spacing
                 == (crate::toolkit::component::PreviewSpacing {
