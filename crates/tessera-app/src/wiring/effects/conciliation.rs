@@ -258,12 +258,18 @@ impl App {
         for index in 0..self.frames.observed().len() {
             let seen = &self.frames.observed()[index];
             let window = seen.window;
-            if !seen.mapped || seen.fullscreen || held.contains(&window) {
+            if held.contains(&window) {
+                continue;
+            }
+            if !seen.mapped || seen.fullscreen {
+                self.state.defer_size_measurement(window);
+                self.frames.conciliator.cancel_limit_measurement(window);
                 continue;
             }
             let observed = seen.frame;
             if self.is_provisional(window, observed) {
                 self.state.cancel_size_measurement(window, None);
+                self.frames.conciliator.cancel_limit_measurement(window);
                 continue;
             }
             if self
@@ -271,6 +277,8 @@ impl App {
                 .window(window)
                 .is_some_and(|w| self.layouts.job_in_flight(w.output()))
             {
+                self.state.defer_size_measurement(window);
+                self.frames.conciliator.cancel_limit_measurement(window);
                 continue;
             }
             if let Some(planned) = self.frames.conciliator.planned_frame(window) {

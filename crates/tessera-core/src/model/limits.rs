@@ -104,11 +104,11 @@ impl Session {
             window.model.learned_minimum = (!limit.is_unknown()).then_some(limit);
         }
         if changed
-            && let super::limit_measurement::LimitMeasurement::Measured(original) =
+            && let super::limit_measurement::LimitMeasurement::Measured(original, effective) =
                 window.model.limit_measurement
         {
             window.model.limit_measurement =
-                super::limit_measurement::LimitMeasurement::Healed(original);
+                super::limit_measurement::LimitMeasurement::Healed(original, effective);
         }
         changed.then(|| window.output())
     }

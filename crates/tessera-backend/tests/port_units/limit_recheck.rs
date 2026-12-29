@@ -624,6 +624,27 @@ fn a_late_larger_frame_removes_a_learned_maximum_and_restores_the_plan() {
         );
     }
     assert_eq!(client.0.borrow().len(), 3);
+    let new_limit = SettleOutcome {
+        window: ID,
+        requested: frame(900),
+        effective: frame(740),
+        status: SettleStatus::Rejected,
+    };
+    session.measure_size_reply(new_limit);
+    inventory(&mut session, frame(740), 1800);
+    let (sample, recheck) = session
+        .size_measurement_request(ID, frame(740))
+        .expect("a different refusal is new evidence");
+    assert_eq!(sample, new_limit);
+    session.measure_size_reply(SettleOutcome {
+        window: ID,
+        requested: recheck,
+        effective: frame(740),
+        status: SettleStatus::Rejected,
+    });
+    inventory(&mut session, frame(740), 1800);
+    assert!(session.corroborate_size_reply(ID, frame(900), frame(740)));
+    assert_eq!(session.maximum_ceiling(ID).width, 740);
 }
 
 #[test]

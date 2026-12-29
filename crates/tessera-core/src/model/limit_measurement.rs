@@ -20,8 +20,8 @@ pub(crate) enum LimitMeasurement {
         floor: LearnedMinimum,
         ceiling: LearnedMaximum,
     },
-    Measured(Rect),
-    Healed(Rect),
+    Measured(Rect, Rect),
+    Healed(Rect, Rect),
 }
 
 fn measurable_axis(status: SettleStatus, requested: u32, effective: u32) -> bool {
@@ -89,7 +89,7 @@ impl Session {
         };
         let first = match *measurement {
             Confirming(first, target, _) if target == outcome.requested => {
-                *measurement = Measured(first.requested);
+                *measurement = Measured(first.requested, outcome.effective);
                 first
             }
             Deferred(_, _) => return false,
@@ -102,8 +102,15 @@ impl Session {
             } if original == outcome.requested || reply.requested == outcome.requested => {
                 return false;
             }
-            Measured(original) | Healed(original) if original == outcome.requested => return false,
-            Measured(_) | Healed(_) if !constrained(outcome) => return false,
+            Measured(original, _) if original == outcome.requested => return false,
+            Healed(original, previous)
+                if original == outcome.requested
+                    && (previous.width(), previous.height())
+                        == (outcome.effective.width(), outcome.effective.height()) =>
+            {
+                return false;
+            }
+            Measured(_, _) | Healed(_, _) if !constrained(outcome) => return false,
             _ => {
                 *measurement = if constrained(outcome) {
                     Opening(outcome, sequence)
@@ -162,8 +169,8 @@ impl Session {
             | LimitMeasurement::Confirming(outcome, _, _) => outcome.requested,
             LimitMeasurement::Corroborating { original, .. } => original,
             LimitMeasurement::Idle
-            | LimitMeasurement::Measured(_)
-            | LimitMeasurement::Healed(_) => return,
+            | LimitMeasurement::Measured(_, _)
+            | LimitMeasurement::Healed(_, _) => return,
         };
         if planned != Some(original) {
             *measurement = LimitMeasurement::Idle;
@@ -203,7 +210,7 @@ impl Session {
         if now <= sequence || reply.effective != observed {
             return false;
         }
-        window.model.limit_measurement = LimitMeasurement::Measured(original);
+        window.model.limit_measurement = LimitMeasurement::Measured(original, reply.effective);
         let before = (self.minimum_floor(id), self.maximum_ceiling(id));
         if !floor.is_unknown() {
             self.record_learned_minimum(id, floor);
@@ -262,7 +269,7 @@ impl Session {
         let height = midpoint(original.height(), sample.effective.height());
         let target = Rect::new(original.x(), original.y(), width, height)?;
         if target == original {
-            *measurement = Measured(original);
+            *measurement = Measured(original, sample.effective);
             return None;
         }
         *measurement = Confirming(sample, target, since);

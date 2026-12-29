@@ -258,6 +258,23 @@ impl LayoutConciliator {
         true
     }
 
+    /// Cancels a limit probe without changing the planned frame order.
+    pub fn cancel_limit_measurement(&mut self, window: WindowId) {
+        let Some(frame) = self.frame_ledger(window) else {
+            return;
+        };
+        let Some(FrameMeasurement {
+            purpose: super::frame_ledger::MeasurementPurpose::ConfirmLimit(first),
+            ..
+        }) = frame.measurement
+        else {
+            return;
+        };
+        frame.measurement = None;
+        frame.outcome = Some(first);
+        frame.core.wait = Wait::Over;
+    }
+
     /// The planned frame that owns a current geometry measurement.
     pub fn planned_frame(&self, window: WindowId) -> Option<Rect> {
         self.orders.get(&(window, Slot::Frame))?.frame_target()
