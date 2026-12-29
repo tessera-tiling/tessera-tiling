@@ -179,9 +179,14 @@ impl qobject::RowsModel {
             RowRole::BoxWidth => variant(&self.box_width(row).unwrap_or_default()),
             RowRole::DiagramShapes => variant(
                 &node
-                    .and_then(|node| node.diagram.as_ref())
-                    .map(|geometry| {
-                        crate::preferences::pictures::diagram::shapes_json(&drawn, geometry)
+                    .and_then(|row| row.children.iter().find(|child| child.diagram.is_some()))
+                    .map(|picture| {
+                        let key = self.picture_scope.key(&picture.id.to_string());
+                        crate::preferences::pictures::diagram::shapes_json(
+                            &drawn,
+                            picture.diagram.as_ref().expect("diagram child"),
+                            Some(serde_json::to_value(key).expect("picture key")),
+                        )
                     })
                     .unwrap_or_default(),
             ),
@@ -343,6 +348,25 @@ impl qobject::RowsModel {
     /// changed; another shape resets the model.
     fn refresh_all(mut self: Pin<&mut Self>) {
         let (tree, rows) = shown_rows();
+        let mut sources = std::collections::HashMap::new();
+        if let (Some(tree), Some(app)) = (&tree, app()) {
+            let localizer = app.localizer();
+            let drawn = Rc::new(app.drawn());
+            for row in &rows {
+                if let Some(node) = tree.get(&row.node) {
+                    for picture in std::iter::once(node).chain(&node.children) {
+                        if let Some(source) = crate::preferences::pictures::sources::source_for(
+                            picture,
+                            Rc::clone(&drawn),
+                            &localizer,
+                        ) {
+                            sources.insert(picture.id.to_string(), source);
+                        }
+                    }
+                }
+            }
+        }
+        self.as_mut().rust_mut().picture_scope.replace(sources);
         if rows.len() == self.rows.len()
             && rows
                 .iter()

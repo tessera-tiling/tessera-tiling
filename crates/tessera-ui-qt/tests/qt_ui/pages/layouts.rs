@@ -885,9 +885,8 @@ crate::support::qt_tests! {
 
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
-        assert_eq!(window.text("layout-detail-preview", "status"), "Loading", "the next picture is not there yet");
-        assert_eq!(painted(), Some(1), "the old picture is still drawn");
-        assert!(support::until(|| window.text("layout-detail-preview", "status") == "Ready"));
+        assert_eq!(painted(), Some(1), "the old picture is still drawn while the replacement prepares");
+        assert!(support::until(|| window.text("layout-detail-preview", "ready") == "true"));
         assert_eq!(painted(), Some(1), "the next picture is drawn");
     }
 }

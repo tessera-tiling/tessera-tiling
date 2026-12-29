@@ -5,6 +5,7 @@
 //! states (gallery, rules, diagnostics, About) of `tessera-ui` the bridge drives.
 
 pub mod diagram;
+pub(crate) mod sources;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use tessera_core::layout::LayoutId;
@@ -31,49 +32,6 @@ pub fn svg_data_url(svg: &str) -> String {
     )
 }
 
-/// Rasterize a sampled artwork URL at the requested physical size for Qt's image loader.
-pub fn raster_artwork_url(source: &str, width: u32, height: u32) -> Option<String> {
-    let encoded = source.strip_prefix("data:image/svg+xml;utf8,")?;
-    let svg = percent_encoding::percent_decode_str(encoded)
-        .decode_utf8()
-        .ok()?;
-    let _reservation =
-        tessera_ui::preview::artwork::PictureBudget::shared().reserve_raster(width, height, 1)?;
-    let pixels = tessera_ui::preview::artwork::Frame::raster_svg(&svg, width, height)?;
-    let mut png = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png, width, height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder
-            .write_header()
-            .ok()?
-            .write_image_data(&pixels.rgba)
-            .ok()?;
-    }
-    Some(format!(
-        "data:image/png,{}",
-        percent_encoding::percent_encode(&png, NON_ALPHANUMERIC)
-    ))
-}
-
-#[test]
-fn artwork_url_contains_the_neutral_pixels_at_requested_size() {
-    use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
-    let frame = Artwork::Diagram(Diagram::Swap)
-        .frame(false, None, None, Playback::Still)
-        .unwrap();
-    let expected = frame.raster(144, 96).unwrap();
-    let url = raster_artwork_url(&svg_data_url(frame.svg()), 144, 96).unwrap();
-    let bytes = percent_encoding::percent_decode_str(url.strip_prefix("data:image/png,").unwrap())
-        .collect::<Vec<_>>();
-    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
-        .read_info()
-        .unwrap();
-    let mut output = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut output).unwrap();
-    assert_eq!((info.width, info.height), (144, 96));
-    assert_eq!(&output[..info.buffer_size()], expected.rgba);
-}
 pub(crate) fn artwork_json(
     sample: impl Fn(
         bool,

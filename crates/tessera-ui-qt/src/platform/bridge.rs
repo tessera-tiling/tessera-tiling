@@ -294,14 +294,6 @@ pub mod qobject {
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
-        #[cxx_name = "rasterArtwork"]
-        fn raster_artwork(
-            self: &StyleCatalog,
-            source: &QString,
-            width: u32,
-            height: u32,
-        ) -> QString;
-        #[qinvokable]
         #[cxx_name = "bodyPoints"]
         fn body_points(self: &StyleCatalog) -> f64;
         #[qinvokable]
@@ -499,6 +491,7 @@ pub struct RowsModelRust {
     rows: Vec<crate::preferences::widgets::PageRow>,
     /// The tree those rows were read from.
     tree: Option<tessera_ui::toolkit::component::Tree>,
+    picture_scope: crate::preferences::pictures::sources::PictureScope,
 }
 
 #[derive(Default)]

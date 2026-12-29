@@ -4,6 +4,7 @@
 mod about;
 mod appearance;
 mod areas;
+mod artwork;
 pub mod bridge;
 pub mod instance;
 mod layouts;

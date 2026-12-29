@@ -408,10 +408,10 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder().drawn(drawn).open();
         open.show(SectionId::Spacing);
         let image = "appearance-spacing-artwork";
-        assert!(support::until(|| open.root.text_of(image, "settled").as_deref() == Some("true")));
-        assert!(support::until(|| open.root.text_of(image, "status").as_deref() == Some("Ready")));
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| open.root.text_of(image, "ready").as_deref() == Some("true") && open.root.text_of(image, "wakePending").as_deref() == Some("false")));
         let drawn = open.app().drawn();
-        let dark = open.text(image, "schemeDark") == "true";
+        let dark = open.text(image, "dark") == "true";
         let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing_of(&UiModel::for_locale("en").preferences), &drawn);
         let frame = node.preview.unwrap();
         let (cap, tall) = tessera_ui::preview::extent(&frame, &drawn);

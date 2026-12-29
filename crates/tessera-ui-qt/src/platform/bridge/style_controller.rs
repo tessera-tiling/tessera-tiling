@@ -2,9 +2,7 @@
 //! The looks the core dresses the HUD and the toast with: the measures of
 //! the HUD card and the scheme of a notice.
 
-use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QString, QStringList};
-use std::cell::RefCell;
 
 use std::rc::Rc;
 
@@ -43,7 +41,6 @@ const fn row_in(radius: f64, to_end: f64) -> InBox {
 #[derive(Default)]
 pub struct StyleCatalogRust {
     pub(super) high_contrast: bool,
-    picture: RefCell<Option<(QString, u32, u32, QString)>>,
 }
 
 /// The brand tag ink on the window, card, and sidebar of a live Qt palette.
@@ -95,25 +92,6 @@ impl qobject::StyleCatalog {
 
     pub fn reduced_motion_for_long_duration(&self, milliseconds: i32) -> bool {
         tessera_ui::toolkit::appearance::reduced_motion_for_long_duration(milliseconds)
-    }
-
-    pub fn raster_artwork(&self, source: &QString, width: u32, height: u32) -> QString {
-        if let Some((cached_source, cached_width, cached_height, image)) =
-            self.rust().picture.borrow().as_ref()
-            && cached_source == source
-            && *cached_width == width
-            && *cached_height == height
-        {
-            return image.clone();
-        }
-        let Some(url) =
-            crate::preferences::pictures::raster_artwork_url(&source.to_string(), width, height)
-        else {
-            return QString::default();
-        };
-        let image = QString::from(url.as_str());
-        *self.rust().picture.borrow_mut() = Some((source.clone(), width, height, image.clone()));
-        image
     }
 
     pub fn style_values(&self, units: &QString) -> QString {

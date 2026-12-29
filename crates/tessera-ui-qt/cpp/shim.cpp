@@ -1,4 +1,5 @@
 #include "shim.h"
+#include "artwork_item.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QCoreApplication>
@@ -892,6 +893,7 @@ int tessera_qt_watch_palette(tessera_qt_tick tick, tessera_qt_release release, v
 
 int tessera_qt_app_new(const char *const *args, int count, const char *desktop_file_name,
                        const char *fallback_icon_name) {
+    register_tessera_artwork_item();
     if (QCoreApplication::instance() != nullptr) {
         // A host that already has an application (a test) shares it.
         if (QGuiApplication::platformName().isEmpty()) {

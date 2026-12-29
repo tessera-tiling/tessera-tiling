@@ -150,7 +150,7 @@ fn qt_native(peers: &Peers, node: &TreeNode) -> String {
         // realization.
         NodeKind::Diagram => {
             let values = peers.factory.drawn().expect("the tree realized");
-            shapes_json(&values, &RowDiagram::PointerFollowsFocus.geometry())
+            shapes_json(&values, &RowDiagram::PointerFollowsFocus.geometry(), None)
         }
         NodeKind::Preview | NodeKind::AreaBoard => {
             format!(
