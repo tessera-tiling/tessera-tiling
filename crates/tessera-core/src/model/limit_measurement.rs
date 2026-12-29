@@ -21,7 +21,7 @@ pub(crate) enum LimitMeasurement {
         ceiling: LearnedMaximum,
     },
     Measured(Rect, Rect, Option<Rect>),
-    Healed(Rect, Rect, Option<Rect>),
+    Healed(Rect, Rect, Option<Rect>, Option<Rect>),
 }
 
 fn measurable_axis(status: SettleStatus, requested: u32, effective: u32) -> bool {
@@ -89,7 +89,12 @@ impl Session {
         };
         let first = match *measurement {
             Confirming(first, target, _) if target == outcome.requested => {
-                *measurement = Healed(first.requested, outcome.effective, Some(target));
+                *measurement = Healed(
+                    first.requested,
+                    first.effective,
+                    Some(target),
+                    Some(outcome.effective),
+                );
                 first
             }
             Deferred(_, _) => return false,
@@ -109,15 +114,16 @@ impl Session {
             {
                 return false;
             }
-            Healed(original, previous, probe)
+            Healed(original, previous, probe, second)
                 if original == outcome.requested
                     && ((previous.width(), previous.height())
                         == (outcome.effective.width(), outcome.effective.height())
-                        || probe == Some(outcome.effective)) =>
+                        || probe == Some(outcome.effective)
+                        || second == Some(outcome.effective)) =>
             {
                 return false;
             }
-            Measured(_, _, _) | Healed(_, _, _) if !constrained(outcome) => return false,
+            Measured(_, _, _) | Healed(_, _, _, _) if !constrained(outcome) => return false,
             _ => {
                 *measurement = if constrained(outcome) {
                     Opening(outcome, sequence)
@@ -175,7 +181,7 @@ impl Session {
             | LimitMeasurement::Deferred(outcome, _)
             | LimitMeasurement::Confirming(outcome, _, _) => outcome.requested,
             LimitMeasurement::Corroborating { original, .. }
-            | LimitMeasurement::Healed(original, _, _) => original,
+            | LimitMeasurement::Healed(original, _, _, _) => original,
             LimitMeasurement::Idle | LimitMeasurement::Measured(_, _, _) => return,
         };
         if planned != Some(original) {

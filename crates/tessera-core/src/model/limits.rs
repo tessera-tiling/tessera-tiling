@@ -116,8 +116,9 @@ impl Session {
             && let super::limit_measurement::LimitMeasurement::Measured(original, effective, probe) =
                 window.model.limit_measurement
         {
-            window.model.limit_measurement =
-                super::limit_measurement::LimitMeasurement::Healed(original, effective, probe);
+            window.model.limit_measurement = super::limit_measurement::LimitMeasurement::Healed(
+                original, effective, probe, None,
+            );
         }
         changed.then(|| window.output())
     }

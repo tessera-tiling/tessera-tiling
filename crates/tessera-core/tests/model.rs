@@ -420,6 +420,17 @@ mod session_model {
                 });
                 inventory(&mut state, id, Some(first.requested));
                 assert_eq!(state.maximum_ceiling(id).width, 0);
+                let delayed = SettleOutcome {
+                    status: SettleStatus::Rejected,
+                    ..first
+                };
+                state.measure_size_reply(delayed);
+                inventory(&mut state, id, Some(first.effective));
+                assert_eq!(
+                    state.size_measurement_request(id, first.effective),
+                    None,
+                    "the old refusal remains ambiguous"
+                );
                 let changed = SettleOutcome {
                     status: SettleStatus::Rejected,
                     ..measured(id, 900, width)
