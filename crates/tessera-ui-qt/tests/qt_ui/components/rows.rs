@@ -83,7 +83,7 @@ Window {
             let model: serde_json::Value = serde_json::from_str(&open.text(&diagram, "shapes"))
                 .expect("the picture is JSON");
             let image = format!("{diagram}-artwork");
-            assert_eq!(open.text(&image, "status"), "Ready", "{anchor}: Qt must render the neutral artwork");
+            assert!(support::until(|| open.root.text_of(&image, "status").as_deref() == Some("Ready")), "{anchor}: Qt must render the neutral artwork");
             assert!(open.number(&image, "paintedWidth") > 0.0, "{anchor}: image has visible extent");
             assert!(model["artwork"]["light"]["still"].as_str().is_some_and(|url| url.starts_with("data:image/svg+xml;utf8,")), "{anchor}: the diagram uses shared artwork");
         }
