@@ -65,26 +65,11 @@ pub struct PictureAction {
 enum Phase {
     Unavailable,
     Idle,
-    Preparing {
-        ticket: u64,
-        playback: Playback,
-    },
-    Pending {
-        ticket: u64,
-        playback: Playback,
-    },
-    BudgetWait {
-        ticket: u64,
-        playback: Playback,
-    },
-    Retry {
-        ticket: u64,
-        playback: Playback,
-        deadline: u128,
-    },
-    Waiting {
-        deadline: u128,
-    },
+    Preparing { ticket: u64, playback: Playback },
+    Pending { ticket: u64, playback: Playback },
+    BudgetWait { ticket: u64, playback: Playback },
+    Retry { playback: Playback, deadline: u128 },
+    Waiting { deadline: u128 },
 }
 
 #[derive(Debug)]
@@ -278,7 +263,6 @@ impl PicturePlayer {
                     && current == ticket
                 {
                     self.phase = Phase::Retry {
-                        ticket,
                         playback,
                         deadline: now_ms.saturating_add(20),
                     };
@@ -354,6 +338,7 @@ impl PicturePlayer {
                 if ticket != current {
                     return PictureAction::default();
                 }
+                // Showing a completed frame keeps slow animations moving; request the due frame next.
                 let due = self.started.map(|started| {
                     Playback::scheduled(
                         duration_ms,
@@ -411,17 +396,7 @@ impl PicturePlayer {
                     wake_ms: Some(10),
                     ..PictureAction::default()
                 },
-                Phase::Retry {
-                    ticket,
-                    playback,
-                    deadline,
-                } if now_ms >= deadline => {
-                    self.phase = Phase::Preparing { ticket, playback };
-                    PictureAction {
-                        prepare: Some((ticket, playback)),
-                        ..PictureAction::default()
-                    }
-                }
+                Phase::Retry { playback, deadline } if now_ms >= deadline => self.prepare(playback),
                 Phase::Waiting { deadline } if now_ms >= deadline => {
                     let (duration, loop_ms, frame_ms) = self.timing.expect("waiting has timing");
                     let elapsed = now_ms.saturating_sub(self.started.expect("waiting has a start"));

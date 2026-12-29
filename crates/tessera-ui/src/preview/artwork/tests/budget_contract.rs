@@ -115,9 +115,35 @@ fn two_waiting_pictures_resume_after_outstanding_work_releases_bytes() {
     drop(worker_a);
     assert_eq!(a.wake_rx.try_recv(), Ok(()));
     assert_eq!(b.wake_rx.try_recv(), Ok(()));
-    assert!(budget.reserve(128).is_none());
+    assert_eq!(
+        a.event(PictureEvent::BudgetAvailable { ticket: a_ticket })
+            .prepare
+            .unwrap()
+            .0,
+        a_ticket
+    );
+    assert!(!a.reserve(&budget, 128, a_ticket));
+    assert_eq!(
+        b.event(PictureEvent::BudgetAvailable { ticket: b_ticket })
+            .prepare
+            .unwrap()
+            .0,
+        b_ticket
+    );
+    assert!(!b.reserve(&budget, 128, b_ticket));
     drop(worker_b);
-    assert!(budget.reserve(128).is_some());
+    assert_eq!(a.wake_rx.try_recv(), Ok(()));
+    assert_eq!(b.wake_rx.try_recv(), Ok(()));
+    a.event(PictureEvent::BudgetAvailable { ticket: a_ticket });
+    assert!(a.reserve(&budget, 128, a_ticket));
+    b.event(PictureEvent::BudgetAvailable { ticket: b_ticket });
+    assert!(!b.reserve(&budget, 128, b_ticket));
+    a.show(a_ticket);
+    assert_eq!(b.wake_rx.try_recv(), Ok(()));
+    b.event(PictureEvent::BudgetAvailable { ticket: b_ticket });
+    assert!(b.reserve(&budget, 128, b_ticket));
+    b.show(b_ticket);
+    assert!(a.visible && b.visible);
 }
 
 #[test]

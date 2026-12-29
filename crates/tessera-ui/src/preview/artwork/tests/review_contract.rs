@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use std::{sync::mpsc, time::Duration};
-use tessera_ui_test_support::assert_eq;
+use tessera_ui_test_support::{assert_eq, assert_ne};
 
 fn preparing() -> (PicturePlayer, u64) {
     let mut player = PicturePlayer::default();
@@ -24,41 +24,99 @@ fn preparing() -> (PicturePlayer, u64) {
 fn worker_panic_delivers_a_terminal_result() {
     let queue = PictureQueue::new(1);
     let (tx, rx) = mpsc::channel();
-    assert!(queue.submit(
-        PictureCancellation::default(),
-        || -> () { panic!("worker panic") },
-        move |result| {
-            tx.send(result).unwrap();
-        }
-    ));
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                || -> () { panic!("worker panic") },
+                move |result| {
+                    tx.send(result).unwrap();
+                }
+            )
+            .is_ok()
+    );
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), None);
 }
 
 #[test]
-fn rejected_work_delivers_failure() {
+fn refused_work_does_not_deliver_failure() {
     let queue = PictureQueue::new(1);
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    assert!(queue.submit(
-        PictureCancellation::default(),
-        move || {
-            started_tx.send(()).unwrap();
-            release_rx.recv().unwrap();
-        },
-        |_| {}
-    ));
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                move || {
+                    started_tx.send(()).unwrap();
+                    release_rx.recv().unwrap();
+                },
+                |_| {}
+            )
+            .is_ok()
+    );
     started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-    assert!(queue.submit(PictureCancellation::default(), || (), |_| {}));
+    let (drained_tx, drained_rx) = mpsc::channel();
+    assert!(
+        queue
+            .submit(
+                PictureCancellation::default(),
+                || (),
+                move |_| {
+                    drained_tx.send(()).unwrap();
+                }
+            )
+            .is_ok()
+    );
     let (tx, rx) = mpsc::channel();
-    assert!(!queue.submit(
+    let keep_sender = tx.clone();
+    let callback = match queue.submit(
         PictureCancellation::default(),
         || (),
         move |result| {
             tx.send(result).unwrap();
-        }
-    ));
-    assert_eq!(rx.try_recv(), Ok(None));
+        },
+    ) {
+        Err(callback) => callback,
+        Ok(()) => panic!("queue should refuse"),
+    };
+    assert!(rx.try_recv().is_err());
     release_tx.send(()).unwrap();
+    drained_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(
+        queue
+            .submit(PictureCancellation::default(), || (), callback)
+            .is_ok()
+    );
+    assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), Some(()));
+    assert!(rx.try_recv().is_err());
+    drop(keep_sender);
+}
+
+#[test]
+fn busy_retry_uses_a_new_ticket_and_ignores_old_failure() {
+    let (mut player, old) = preparing();
+    assert_eq!(
+        player.event(0, PictureEvent::Busy { ticket: old }).wake_ms,
+        Some(20)
+    );
+    let next = player.event(20, PictureEvent::Wake).prepare.unwrap().0;
+    assert_ne!(old, next);
+    assert!(!player.event(21, PictureEvent::Failed { ticket: old }).clear);
+    assert!(
+        player
+            .event(
+                22,
+                PictureEvent::Prepared {
+                    ticket: next,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some()
+    );
 }
 
 #[test]
