@@ -454,6 +454,16 @@ impl AxClient for SystemAxClient {
         let app = unsafe { AXUIElement::new_application(pid as i32) };
         Ok(read_bool(&app, AxAttribute::Custom("AXFrontmost")))
     }
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError> {
+        let (window, pid, _) = self.element(id)?;
+        // SAFETY: a valid pid; the call has no other preconditions.
+        let app = unsafe { AXUIElement::new_application(pid as i32) };
+        let focused = copy(&app, AxAttribute::Custom("AXFocusedWindow"))?
+            .downcast::<AXUIElement>()
+            .map_err(|_| AxError::NoValue)?;
+        let (focused, window): (&CFType, &CFType) = (focused.as_ref(), window.as_ref());
+        Ok(focused == window)
+    }
 
     fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {
         let (element, _, _) = self.element(id)?;

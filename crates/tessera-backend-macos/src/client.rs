@@ -239,6 +239,8 @@ pub trait AxClient: Send + Sync {
     /// inventory's `focused`) it answers at once after a successful activation request, and
     /// stays false when the app refuses it. A focus request counts only when this is true.
     fn app_frontmost(&self, id: WindowId) -> Result<bool, AxError>;
+    /// Whether the application's `AXFocusedWindow` is this window.
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError>;
 
     /// Reads the window's own minimized flag for restore confirmation.
     fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {

@@ -33,6 +33,8 @@ pub(super) struct MockAxState {
     pub(super) activation_refused: bool,
     /// The pid an accepted activation made frontmost (`AXFrontmost`), ahead of `NSWorkspace`.
     pub(super) activated_pid: Option<u32>,
+    pub(super) app_focused: HashMap<u32, WindowId>,
+    pub(super) focus_identity_fails: bool,
     pub(super) windows: HashMap<WindowId, AxWindowSnapshot>,
     pub(super) min_size: HashMap<WindowId, (u32, u32)>,
     pub(super) max_size: HashMap<WindowId, (u32, u32)>,
@@ -121,6 +123,8 @@ impl Default for MockAxState {
             activation_lags: false,
             activation_refused: false,
             activated_pid: None,
+            app_focused: HashMap::new(),
+            focus_identity_fails: false,
             windows: HashMap::new(),
             min_size: HashMap::new(),
             max_size: HashMap::new(),

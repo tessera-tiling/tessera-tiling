@@ -273,6 +273,9 @@ impl AxClient for MockAxClient {
         let pid = guard.windows[&id].pid;
         if !refused {
             guard.activated_pid = pid;
+            if let Some(pid) = pid {
+                guard.app_focused.insert(pid, id);
+            }
         }
         for (w_id, win) in &mut guard.windows {
             if !lags && !refused {
@@ -290,6 +293,14 @@ impl AxClient for MockAxClient {
         let guard = self.state();
         let pid = guard.windows.get(&id).ok_or(AxError::InvalidUiElement)?.pid;
         Ok(guard.activated_pid == pid || guard.windows.values().any(|w| w.focused && w.pid == pid))
+    }
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError> {
+        let guard = self.state();
+        if guard.focus_identity_fails {
+            return Err(AxError::CannotComplete);
+        }
+        let pid = guard.windows.get(&id).ok_or(AxError::InvalidUiElement)?.pid;
+        Ok(pid.is_some_and(|pid| guard.app_focused.get(&pid) == Some(&id)))
     }
 
     fn set_minimized(&self, id: WindowId, minimized: bool) -> Result<(), AxError> {
