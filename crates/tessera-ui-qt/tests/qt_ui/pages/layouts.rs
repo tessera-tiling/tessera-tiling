@@ -453,13 +453,17 @@ crate::support::qt_tests! {
         assert_eq!(window.text(count, "value"), "3");
 
         let before = card.saved();
-        assert!(window.root.set_text("layout-detail-preview", "lessMotion", "true"));
-        let picture = window.text("layout-detail-preview", "source");
+        let image = "layout-detail-preview";
+        assert!(window.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| window.text(image, "ready") == "true"));
+        let width = window.number(image, "width").round() as u32;
+        let height = window.number(image, "height").round() as u32;
+        let picture = window.root.item_rgba(image, width, height).expect("the picture paints");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
         support::settle();
         assert_eq!(window.text("layout-sample-value", "value"), "2");
-        assert_ne!(window.text("layout-detail-preview", "source"), picture);
+        assert!(support::until(|| window.root.item_rgba(image, width, height).is_some_and(|pixels| pixels != picture)), "the picture reflects the sample count");
 
         assert_eq!(card.saved(), before);
         let step = "layout-knob-layouts.resize-interval";
