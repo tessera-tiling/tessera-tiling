@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tessera_ui::preview::artwork::{
-    PictureAction, PictureBudget, PictureBudgetRequest, PictureBudgetWait, PictureContext,
-    PictureEvent, PicturePlayer, PictureQueue, PictureReservation, PictureSource, PictureSpec,
-    Playback,
+    picture_preparation_bytes, PictureAction, PictureBudget, PictureBudgetRequest,
+    PictureBudgetWait, PictureContext, PictureEvent, PicturePlayer, PictureQueue,
+    PictureReservation, PictureSource, PictureSpec, Playback,
 };
 
 type Image = iced::widget::image::Handle;
@@ -88,9 +88,10 @@ impl State {
             let Some(spec) = self.player.spec().cloned() else {
                 break;
             };
-            let bytes = (spec.pixels.0 as usize)
-                .checked_mul(spec.pixels.1 as usize)
-                .and_then(|pixels| pixels.checked_mul(8));
+            let bytes = match playback {
+                Playback::Still => spec.still_bytes,
+                Playback::At(_) => spec.frame_bytes,
+            };
             let Some(bytes) = bytes else {
                 action = self.player.event(now, PictureEvent::Failed { ticket });
                 continue;
@@ -100,16 +101,16 @@ impl State {
                 let _ = sender.send(Delivery::BudgetAvailable(ticket));
             });
             match request {
-                PictureBudgetRequest::Oversized => {
+                None => {
                     action = self.player.event(now, PictureEvent::Failed { ticket });
                 }
-                PictureBudgetRequest::Waiting(wait) => {
+                Some(PictureBudgetRequest::Waiting(wait)) => {
                     self.wait = Some((ticket, wait));
                     action = self
                         .player
                         .event(now, PictureEvent::BudgetBlocked { ticket });
                 }
-                PictureBudgetRequest::Reserved(reservation) => {
+                Some(PictureBudgetRequest::Reserved(reservation)) => {
                     self.wait = None;
                     let sender = self.sender.clone();
                     let cancellation = self.player.cancellation();
@@ -117,7 +118,10 @@ impl State {
                         cancellation,
                         move || render(spec, playback, reservation),
                         move |image| {
-                            let _ = sender.send(Delivery::Ready { ticket, image });
+                            let _ = sender.send(Delivery::Ready {
+                                ticket,
+                                image: image.flatten(),
+                            });
                         },
                     );
                     if submitted {
@@ -141,13 +145,14 @@ impl State {
                         .is_some_and(|(waiting, _)| *waiting == ticket) =>
                 {
                     self.wait = None;
-                    self.event(now, PictureEvent::BudgetAvailable);
+                    self.event(now, PictureEvent::BudgetAvailable { ticket });
                 }
                 Delivery::BudgetAvailable(_) => {}
                 Delivery::Ready { ticket, image } => {
-                    if self.pending == Some(ticket) {
-                        self.pending = None;
+                    if self.pending != Some(ticket) {
+                        continue;
                     }
+                    self.pending = None;
                     let Some((image, duration_ms, loop_ms, frame_ms)) = image else {
                         self.event(now, PictureEvent::Failed { ticket });
                         continue;
@@ -265,6 +270,11 @@ impl Picture {
         if state.closed {
             return;
         }
+        let pixels = (
+            (width as f32 * scale).ceil() as u32,
+            (height as f32 * scale).ceil() as u32,
+        );
+        let bytes = picture_preparation_bytes(pixels.0, pixels.1, false);
         state.event(
             now,
             PictureEvent::Input(Box::new(PictureSpec {
@@ -275,11 +285,10 @@ impl Picture {
                     size: (f64::from(width), f64::from(height)),
                     playback: Playback::Still,
                 },
-                pixels: (
-                    (width as f32 * scale).ceil() as u32,
-                    (height as f32 * scale).ceil() as u32,
-                ),
+                pixels,
                 reduced_motion: self.reduced_motion,
+                still_bytes: bytes,
+                frame_bytes: bytes,
             })),
         );
         state.event(
@@ -362,23 +371,21 @@ mod tests {
         let mut state = State::default();
         let visible = Image::from_rgba(1, 1, vec![1, 2, 3, 255]);
         state.image = Some(visible.clone());
-        assert!(
-            state
-                .sender
-                .send(Delivery::Ready {
-                    ticket: 1,
-                    image: Some((
-                        PreparedImage {
-                            image: Image::from_rgba(1, 1, vec![4, 5, 6, 255]),
-                            reservation: budget.reserve(8).unwrap(),
-                        },
-                        0,
-                        0,
-                        0,
-                    )),
-                })
-                .is_ok()
-        );
+        assert!(state
+            .sender
+            .send(Delivery::Ready {
+                ticket: 1,
+                image: Some((
+                    PreparedImage {
+                        image: Image::from_rgba(1, 1, vec![4, 5, 6, 255]),
+                        reservation: budget.reserve(8).unwrap(),
+                    },
+                    0,
+                    0,
+                    0,
+                )),
+            })
+            .is_ok());
         state.apply(
             0,
             PictureAction {
