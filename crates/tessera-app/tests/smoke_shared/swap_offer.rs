@@ -346,9 +346,8 @@ pub enum Decision {
     Dismiss,
 }
 
-/// Ready fixture frames and measured frame minima used by the neutral solver.
+/// Measured frame minima used by the neutral solver.
 pub struct Setup {
-    pub frames: Vec<Rect>,
     pub frame_minima: Vec<(u32, u32)>,
 }
 
@@ -374,7 +373,6 @@ pub fn setup(
                 let third = desktop.frames();
                 if third == second {
                     return Setup {
-                        frames: third,
                         frame_minima: minima,
                     };
                 }

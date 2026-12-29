@@ -123,16 +123,19 @@ pub(super) fn run(card_only: bool, on_unavailable: impl FnOnce()) {
                 since = Instant::now();
                 waiting = true;
             }
-            if std::env::consts::OS == "macos" && card_only && waiting && !card_action_requested {
-                if let Some(pressed) = tessera_ui_test_support::press_notice_button("Open") {
-                    if !pressed {
-                        observed.set(Some(Err(FocusError::ActionRefused)));
-                        hud.destroy();
-                        running.lifecycle().quit();
-                        return false;
-                    }
-                    card_action_requested = true;
+            if std::env::consts::OS == "macos"
+                && card_only
+                && waiting
+                && !card_action_requested
+                && let Some(pressed) = tessera_ui_test_support::press_notice_button("Open")
+            {
+                if !pressed {
+                    observed.set(Some(Err(FocusError::ActionRefused)));
+                    hud.destroy();
+                    running.lifecycle().quit();
+                    return false;
                 }
+                card_action_requested = true;
             }
             if let Ok((card, action)) = rx.try_recv() {
                 events.borrow_mut().push((card, action));
