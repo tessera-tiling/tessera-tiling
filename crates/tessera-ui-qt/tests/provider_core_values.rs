@@ -181,12 +181,36 @@ mod values {
             );
             support::settle();
             let image = format!("{}-artwork", case.node.id);
-            assert!(support::until(|| self
-                .open
-                .root
-                .text_of(&image, "status")
-                .as_deref()
-                == Some("Ready")));
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+                .artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: case.dark,
+                    high_contrast: false,
+                    size: (f64::from(case.size.0), f64::from(case.size.1)),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .unwrap()
+                .raster(width, height)
+                .unwrap();
+            assert!(support::until(|| {
+                if self.open.root.text_of(&image, "ready").as_deref() != Some("true") {
+                    return false;
+                }
+                self.open
+                    .root
+                    .item_rgba(&case.node.id.to_string(), width, height)
+                    .is_some_and(|rgba| {
+                        let actual = tessera_ui::thumbnail::Thumbnail {
+                            width: width as usize,
+                            height: height as usize,
+                            rgba,
+                        };
+                        tessera_ui_test_support::conformance::compare_artwork_pixels(
+                            &actual, &expected,
+                        )
+                        .is_ok()
+                    })
+            }));
             self.case = Some(case.clone());
         }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Window
 import app.tesseratiling.tessera
 
 RasterArtwork {
@@ -13,7 +14,8 @@ RasterArtwork {
 
     function updatePlayer() {
         player.configure(pictureKey ? JSON.stringify(pictureKey) : "", width, height,
-                         pixelScale, dark, contrast, reducedMotion, visible)
+                         pixelScale, dark, contrast, reducedMotion,
+                         visible && Window.window !== null && Window.window.visible)
     }
     onPictureKeyChanged: updatePlayer()
     onWidthChanged: updatePlayer()
@@ -23,6 +25,12 @@ RasterArtwork {
     onPixelScaleChanged: updatePlayer()
     onReducedMotionChanged: updatePlayer()
     onVisibleChanged: updatePlayer()
+    onWindowChanged: updatePlayer()
     Component.onCompleted: updatePlayer()
+    onWake: player.wake()
     ArtworkPlayer { id: player }
+    Connections {
+        target: root.Window.window
+        function onVisibleChanged() { root.updatePlayer() }
+    }
 }

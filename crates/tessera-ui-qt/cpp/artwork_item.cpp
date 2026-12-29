@@ -15,7 +15,6 @@ void TesseraArtworkItem::setPlayer(QObject *player) {
     if (player_ == player) return;
     if (player_) {
         disconnect(player_, nullptr, this, nullptr);
-        disconnect(this, nullptr, player_, nullptr);
     }
     player_ = player;
     if (player_) {
@@ -23,7 +22,6 @@ void TesseraArtworkItem::setPlayer(QObject *player) {
         connect(player_, SIGNAL(clearFrame()), this, SLOT(clearFrame()));
         connect(player_, SIGNAL(scheduleWake(int)), this, SLOT(scheduleWake(int)));
         connect(player_, SIGNAL(cancelWake()), this, SLOT(cancelWake()));
-        connect(this, SIGNAL(wake()), player_, SLOT(wake()));
     }
 }
 

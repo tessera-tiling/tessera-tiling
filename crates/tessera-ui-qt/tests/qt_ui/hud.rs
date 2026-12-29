@@ -961,7 +961,8 @@ crate::support::qt_tests! {
         let root = load_hud();
         assert!(root.invoke_text("present", &content.json(), 5000));
         let image = "thumbnail-artwork";
-        assert!(support::until(|| root.text_of(image, "status").as_deref() == Some("Ready") && root.text_of(image, "settled").as_deref() == Some("true")));
+        assert!(root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| root.text_of(image, "ready").as_deref() == Some("true") && root.text_of(image, "wakePending").as_deref() == Some("false")));
         let width = DrawnValues::DEFAULT.hud.thumbnail_width;
         let height = DrawnValues::DEFAULT.hud.thumbnail_height();
         let node = tree.nodes().find(|node| node.miniature.is_some()).unwrap();
