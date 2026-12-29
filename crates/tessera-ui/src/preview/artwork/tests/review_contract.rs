@@ -44,6 +44,35 @@ fn repeated_empty_input_does_not_redraw_or_change_the_next_ticket() {
 }
 
 #[test]
+fn clearing_a_shown_frame_redraws_once() {
+    let (mut player, ticket) = preparing();
+    assert!(
+        player
+            .event(
+                0,
+                PictureEvent::Prepared {
+                    ticket,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some()
+    );
+    let empty = playback_spec(true);
+    assert!(
+        player
+            .event(1, PictureEvent::Input(Box::new(empty.clone())))
+            .clear
+    );
+    assert_eq!(
+        player.event(2, PictureEvent::Input(Box::new(empty))),
+        PictureAction::default()
+    );
+}
+
+#[test]
 fn repeated_input_is_inert_in_each_playback_state() {
     for state in 0..5 {
         let spec = playback_test_spec();
@@ -191,6 +220,42 @@ fn changing_picture_size_scale_theme_motion_or_visibility_still_invalidates() {
             )
             .drop
     );
+}
+
+#[test]
+fn changed_accent_invalidates_the_picture() {
+    use crate::toolkit::{
+        component::{NodeKind, TreeNode},
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("playback"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(RowDiagram::SwapOnDrag.geometry());
+    let mut drawn = DrawnValues::DEFAULT;
+    drawn.dark.preview.accent.fill = crate::preview::PreviewColor(1, 2, 3);
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 48,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(drawn),
+    );
+    let (mut player, ticket) = preparing();
+    let mut changed = playback_test_spec();
+    changed.source = PictureSource::of(&node);
+    let action = player.event(1, PictureEvent::Input(Box::new(changed)));
+    assert!(action.drop);
+    assert_ne!(action.prepare.unwrap().0, ticket);
 }
 
 #[test]
@@ -347,7 +412,7 @@ fn oversized_winui_still_is_unavailable_before_preparing() {
     spec.frame_bytes = spec.still_bytes;
     let mut player = PicturePlayer::default();
     let input = player.event(0, PictureEvent::Input(Box::new(spec)));
-    assert!(input.clear);
+    assert!(!input.clear);
     let visibility = player.event(
         1,
         PictureEvent::Visibility {
