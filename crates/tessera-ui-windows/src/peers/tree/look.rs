@@ -447,6 +447,7 @@ pub(super) fn picture(
             initial,
             duration_ms: animated.duration_ms,
             frame_ms: animated.frame_ms,
+            reduced_motion: super::picture::reduced_motion,
         },
     ))
 }
