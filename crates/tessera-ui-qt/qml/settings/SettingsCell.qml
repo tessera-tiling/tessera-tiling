@@ -375,7 +375,6 @@ Item {
         id: boxPart
 
         ColumnLayout {
-            art: cell.node.symbolArt ?? null
             objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
             spacing: Translation.values.spacingTight
 
@@ -427,6 +426,7 @@ Item {
 
             FormDelegateCollapsible {
                 id: header
+                art: cell.node?.symbolArt ?? null
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
                 width: parent.width
                 height: collapsed ? parent.height : implicitHeight

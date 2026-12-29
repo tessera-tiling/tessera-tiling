@@ -182,6 +182,13 @@ fn above(open: &OpenWindow, first: &str, second: &str) {
 }
 
 crate::support::qt_tests! {
+    fn preferences_window_loads_without_qml_errors() {
+        crate::qml_diagnostics::without_qml_diagnostics(&[("QQmlApplicationEngine", "failed"), ("qrc:/", "Error")], || {
+            let open = OpenWindow::builder().open();
+            assert_eq!(open.text("preferences", "visible"), "true");
+        });
+    }
+
     fn the_broken_file_follows_the_title_before_the_description() {
         let open = broken_file();
         above(&open, "page-header", "feedback");

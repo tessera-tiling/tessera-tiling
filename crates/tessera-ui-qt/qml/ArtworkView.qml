@@ -11,11 +11,12 @@ RasterArtwork {
     property bool contrast: false
     property bool reducedMotion: false
     readonly property real pixelScale: Screen.devicePixelRatio
+    readonly property var hostingWindow: Window.window
 
     function updatePlayer() {
         player.configure(pictureKey ? JSON.stringify(pictureKey) : "", width, height,
                          pixelScale, dark, contrast, reducedMotion,
-                         visible && Window.window !== null && Window.window.visible)
+                         visible && hostingWindow !== null && hostingWindow.visible)
     }
     onPictureKeyChanged: updatePlayer()
     onWidthChanged: updatePlayer()
@@ -25,7 +26,7 @@ RasterArtwork {
     onPixelScaleChanged: updatePlayer()
     onReducedMotionChanged: updatePlayer()
     onVisibleChanged: updatePlayer()
-    onWindowChanged: updatePlayer()
+    onHostingWindowChanged: updatePlayer()
     Component.onCompleted: updatePlayer()
     onWake: player.wake()
     ArtworkPlayer { id: player }
