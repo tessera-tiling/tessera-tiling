@@ -149,54 +149,59 @@ impl Picture {
         let source = self.source.clone();
         let cancellation = self.cancelled.clone();
         let delivery_cancellation = cancellation.clone();
-        PictureQueue::shared().submit(
-            cancellation,
-            move || {
-                let frame = source.artwork(PictureContext {
-                    dark,
-                    high_contrast: false,
-                    size: (f64::from(width), f64::from(height)),
-                    playback,
-                });
-                let timing = frame
-                    .as_ref()
-                    .map(|frame| (frame.duration_ms, frame.loop_ms, frame.frame_ms.max(1)));
-                let image = frame
-                    .and_then(|frame| frame.raster(pixel_width, pixel_height))
-                    .map(|pixels| {
-                        image_with_reservation(
-                            pixels.width as u32,
-                            pixels.height as u32,
-                            pixels.rgba,
-                            reservation,
-                        )
+        if PictureQueue::shared()
+            .submit(
+                cancellation,
+                move || {
+                    let frame = source.artwork(PictureContext {
+                        dark,
+                        high_contrast: false,
+                        size: (f64::from(width), f64::from(height)),
+                        playback,
                     });
-                (timing, image)
-            },
-            move |result| {
-                if !delivery_cancellation.is_cancelled()
-                    && let Some(cache) = weak.upgrade()
-                {
-                    let mut cache = cache.lock().unwrap();
-                    cache.pending = false;
-                    let Some((timing, image)) = result else {
-                        return;
-                    };
-                    cache.timing = timing.or(cache.timing);
-                    cache.image = image.map(|image| {
-                        (
-                            dark,
-                            width,
-                            height,
-                            pixel_width,
-                            pixel_height,
-                            playback,
-                            image,
-                        )
-                    });
-                }
-            },
-        );
+                    let timing = frame
+                        .as_ref()
+                        .map(|frame| (frame.duration_ms, frame.loop_ms, frame.frame_ms.max(1)));
+                    let image = frame
+                        .and_then(|frame| frame.raster(pixel_width, pixel_height))
+                        .map(|pixels| {
+                            image_with_reservation(
+                                pixels.width as u32,
+                                pixels.height as u32,
+                                pixels.rgba,
+                                reservation,
+                            )
+                        });
+                    (timing, image)
+                },
+                move |result| {
+                    if !delivery_cancellation.is_cancelled()
+                        && let Some(cache) = weak.upgrade()
+                    {
+                        let mut cache = cache.lock().unwrap();
+                        cache.pending = false;
+                        let Some((timing, image)) = result else {
+                            return;
+                        };
+                        cache.timing = timing.or(cache.timing);
+                        cache.image = image.map(|image| {
+                            (
+                                dark,
+                                width,
+                                height,
+                                pixel_width,
+                                pixel_height,
+                                playback,
+                                image,
+                            )
+                        });
+                    }
+                },
+            )
+            .is_err()
+        {
+            self.cache.lock().unwrap().pending = false;
+        }
     }
 
     #[cfg(test)]
