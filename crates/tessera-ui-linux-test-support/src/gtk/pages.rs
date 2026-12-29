@@ -112,6 +112,15 @@ pub fn rule_row_control(root: &gtk4::Widget, row: &gtk4::Widget, key: &str) -> g
 pub fn application(id: impl AsRef<str>) -> gtk4::Application {
     static OPENED: AtomicUsize = AtomicUsize::new(0);
     gtk4::init().expect("GTK display is available");
+    if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+        desktop
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("xfce"))
+    }) && gtk4::gdk::Display::default()
+        .is_some_and(|display| display.is::<gdk4_x11::X11Display>())
+    {
+        super::x11::require_free_keyboard(id.as_ref(), None);
+    }
     let app = gtk4::Application::builder()
         .application_id(format!(
             "{}.n{}",
