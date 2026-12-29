@@ -22,6 +22,13 @@ pub trait Desktop {
     fn stop(&mut self);
 }
 
+/// Scales the proven 1800×1129 Tall-to-Wide fixture to the real work area.
+pub fn wide_offer_minima(work: Rect) -> [(u32, u32); 4] {
+    let width = (u64::from(work.width()) * 800 / 1800) as u32;
+    let height = (u64::from(work.height()) * 600 / 1129) as u32;
+    [(width, height), (0, 0), (width, height), (0, 0)]
+}
+
 /// The user's response to the offer.
 #[derive(Clone, Copy)]
 pub enum Decision {
@@ -41,12 +48,47 @@ pub fn setup(
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let actual = desktop.frames();
-        if actual.len() == minimum_sizes.len() && actual.iter().all(|frame| frame.x() >= output_left) {
+        if actual.len() == minimum_sizes.len()
+            && actual.iter().all(|frame| frame.x() >= output_left)
+        {
             return actual;
         }
         assert!(
             Instant::now() < deadline,
             "fixture windows not ready on output: {actual:?}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Without minimum-size conflicts, the same shortcut must exchange windows one and four.
+pub fn shortcut_control(desktop: &mut impl Desktop, output_left: i32) {
+    let before = desktop.frames();
+    assert_eq!(
+        before.len(),
+        4,
+        "the control requires four compositor windows"
+    );
+    assert!(
+        before.iter().all(|frame| frame.x() >= output_left),
+        "control windows are on the wrong output: {before:?}"
+    );
+    desktop.press_shortcut("swap-main");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let after = desktop.frames();
+        if after.len() == 4
+            && after[0] == before[3]
+            && after[3] == before[0]
+            && after[1] == before[1]
+            && after[2] == before[2]
+        {
+            eprintln!("shortcut control: before {before:?}, after {after:?}");
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "shortcut did not exchange windows one and four: before {before:?}, after {after:?}"
         );
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -134,7 +176,13 @@ pub fn expiry(desktop: &mut impl Desktop, lifetime: Duration) {
 }
 
 /// Starts a fresh private application configuration, shows an offer and captures the selected theme.
-pub fn theme(desktop: &mut impl Desktop, case: &str, config: &str, minimum_sizes: &[(u32, u32)], output_left: i32) {
+pub fn theme(
+    desktop: &mut impl Desktop,
+    case: &str,
+    config: &str,
+    minimum_sizes: &[(u32, u32)],
+    output_left: i32,
+) {
     desktop.stop();
     setup(desktop, config, minimum_sizes, output_left);
     desktop.press_shortcut("swap-main");
