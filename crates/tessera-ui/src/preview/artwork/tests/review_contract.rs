@@ -21,6 +21,179 @@ fn preparing() -> (PicturePlayer, u64) {
 }
 
 #[test]
+fn repeated_empty_input_does_not_redraw_or_change_the_next_ticket() {
+    let mut player = PicturePlayer::default();
+    let empty = playback_spec(true);
+    player.event(0, PictureEvent::Input(Box::new(empty.clone())));
+    let cancellation = player.cancellation();
+    assert_eq!(
+        player.event(1, PictureEvent::Input(Box::new(empty))),
+        PictureAction::default()
+    );
+    assert!(cancellation.shares_with(&player.cancellation()));
+    assert!(!cancellation.is_cancelled());
+    player.event(2, PictureEvent::Input(Box::new(playback_test_spec())));
+    let first = player.event(
+        3,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    assert_eq!(first.prepare.unwrap().0, 1);
+}
+
+#[test]
+fn repeated_input_is_inert_in_each_playback_state() {
+    for state in 0..5 {
+        let spec = playback_test_spec();
+        let (mut player, ticket) = preparing();
+        match state {
+            0 => {}
+            1 => {
+                player.event(0, PictureEvent::Busy { ticket });
+            }
+            2 => {
+                player.event(
+                    0,
+                    PictureEvent::Prepared {
+                        ticket,
+                        duration_ms: 0,
+                        loop_ms: 0,
+                        frame_ms: 20,
+                    },
+                );
+            }
+            3 => {
+                player.event(
+                    0,
+                    PictureEvent::Prepared {
+                        ticket,
+                        duration_ms: 100,
+                        loop_ms: 100,
+                        frame_ms: 20,
+                    },
+                );
+            }
+            _ => {
+                player.event(0, PictureEvent::Failed { ticket });
+            }
+        }
+        let cancellation = player.cancellation();
+        assert_eq!(
+            player.event(1, PictureEvent::Input(Box::new(spec))),
+            PictureAction::default()
+        );
+        assert!(cancellation.shares_with(&player.cancellation()));
+        assert!(!cancellation.is_cancelled());
+        if state == 1 {
+            assert_ne!(
+                player.event(20, PictureEvent::Wake).prepare.unwrap().0,
+                ticket
+            );
+        }
+    }
+}
+
+#[test]
+fn empty_events_do_not_clear_a_picture_that_is_already_empty() {
+    let mut player = PicturePlayer::default();
+    assert_eq!(
+        player.event(0, PictureEvent::Empty),
+        PictureAction::default()
+    );
+    let cancellation = player.cancellation();
+    assert_eq!(
+        player.event(1, PictureEvent::Empty),
+        PictureAction::default()
+    );
+    assert!(cancellation.shares_with(&player.cancellation()));
+}
+
+#[test]
+fn empty_visibility_and_invalidation_do_not_reset_the_player() {
+    let mut player = PicturePlayer::default();
+    let token = player.cancellation();
+    assert_eq!(
+        player.event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true
+            }
+        ),
+        PictureAction::default()
+    );
+    for event in [
+        PictureEvent::SourceChanged,
+        PictureEvent::ScaleChanged,
+        PictureEvent::ThemeChanged,
+    ] {
+        assert_eq!(player.event(1, event), PictureAction::default());
+    }
+    assert!(token.shares_with(&player.cancellation()));
+    assert!(!token.is_cancelled());
+}
+
+#[test]
+fn failure_and_oversize_do_not_clear_a_frame_that_was_never_shown() {
+    let (mut player, ticket) = preparing();
+    assert!(!player.event(1, PictureEvent::Failed { ticket }).clear);
+    let mut player = PicturePlayer::default();
+    let mut input = playback_test_spec();
+    input.still_bytes = None;
+    assert!(!player.event(0, PictureEvent::Input(Box::new(input))).clear);
+}
+
+#[test]
+fn changing_picture_size_scale_theme_motion_or_visibility_still_invalidates() {
+    for field in 0..6 {
+        let spec = playback_test_spec();
+        let (mut player, ticket) = preparing();
+        let mut changed = spec;
+        match field {
+            0 => {
+                changed.source = playback_spec(true).source;
+            }
+            1 => {
+                changed.context.size.0 += 1.0;
+            }
+            2 => {
+                changed.pixels.0 += 1;
+            }
+            3 => {
+                changed.context.dark = true;
+            }
+            4 => {
+                changed.context.high_contrast = true;
+            }
+            _ => {
+                changed.reduced_motion = true;
+            }
+        }
+        let cancellation = player.cancellation();
+        let action = player.event(1, PictureEvent::Input(Box::new(changed)));
+        assert!(action.drop);
+        assert!(cancellation.is_cancelled());
+        if field != 0 {
+            assert_ne!(action.prepare.unwrap().0, ticket);
+        }
+    }
+    let (mut player, _) = preparing();
+    assert!(
+        player
+            .event(
+                1,
+                PictureEvent::Visibility {
+                    visible: false,
+                    attached: true
+                }
+            )
+            .drop
+    );
+}
+
+#[test]
 fn worker_panic_delivers_a_terminal_result() {
     let queue = PictureQueue::new(1);
     let (tx, rx) = mpsc::channel();
