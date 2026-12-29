@@ -182,6 +182,7 @@ impl GtkFactory {
             root.add_overlay(&tile);
         } else if let Some((glyph, _)) = &symbol {
             root.add_overlay(glyph);
+            root.set_measure_overlay(glyph, true);
         }
         let mut built = Built::new(&area, TextSink::Kept);
         built.root = root.upcast();

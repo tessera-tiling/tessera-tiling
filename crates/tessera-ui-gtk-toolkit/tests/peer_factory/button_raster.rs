@@ -59,7 +59,7 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 &words,
                 Rc::new(DrawnValues::for_design(tessera_ui::Design::Gnome)),
             );
-            node.layout.size = SizeRule::Metric(Measure::StatusItemSide);
+            node.layout.size = SizeRule::Metric(Measure::BrandMarkSize);
             if kind == NodeKind::Card {
                 node.look = Look::StatusBanner;
             }
