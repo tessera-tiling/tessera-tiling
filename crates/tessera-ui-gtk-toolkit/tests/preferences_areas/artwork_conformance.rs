@@ -748,8 +748,11 @@ fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
         case.size = (1024, 1024);
         surface.window.set_default_size(1024, 1024);
         surface.show(&case);
-        assert_eq!(surface.area.as_ref().unwrap().width(), 1024);
-        assert_eq!(surface.area.as_ref().unwrap().height(), 1024);
+        crate::support::settle_until("large picture allocation", || {
+            let area = surface.area.as_ref().unwrap();
+            area.width() == 1024 && area.height() == 1024
+        });
+        surface.show(&case);
         surface.assert_still(&case);
         surface.close();
         settings.set_gtk_enable_animations(old_motion);
