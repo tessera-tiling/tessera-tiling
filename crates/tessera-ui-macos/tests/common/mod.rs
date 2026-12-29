@@ -222,6 +222,7 @@ pub fn run_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
     if passed {
         println!("test {name} ... ok");
     } else {
+        tessera_backend_test_support::live_session::mark_failure(name);
         println!("test {name} ... FAILED");
         for window in NSApplication::sharedApplication(mtm).windows() {
             window.close();
@@ -874,7 +875,7 @@ pub fn run_cases(
     cases: &[tessera_backend_test_support::runner::Case],
 ) -> std::process::ExitCode {
     keep_the_focus();
-    let code = tessera_backend_test_support::runner::run_cases(binary, cases);
+    let code = tessera_backend_test_support::runner::run_cases("tessera-ui-macos", binary, cases);
     if the_person_kept_the_mac() {
         code
     } else {

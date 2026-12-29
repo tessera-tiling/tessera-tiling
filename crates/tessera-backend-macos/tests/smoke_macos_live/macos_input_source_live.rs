@@ -142,6 +142,9 @@ pub fn run() {
         println!(
             "macos_input_source_live: ignored (switches the input source); set TESSERA_INPUT_SOURCE_LIVE=1"
         );
+        tessera_backend_test_support::live_session::mark_unrun(
+            "TESSERA_INPUT_SOURCE_LIVE is not set",
+        );
         return;
     }
     a_text_chord_follows_the_input_source_in_force();

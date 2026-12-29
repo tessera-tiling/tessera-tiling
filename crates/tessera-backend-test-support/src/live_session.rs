@@ -12,6 +12,28 @@ use std::io::Write;
 
 /// The exit code of a run that could not start for a missing precondition.
 pub const EXIT_UNRUN: i32 = 3;
+thread_local! {
+    static SKIP_REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Records that the current native case did not run, without changing its console output.
+pub fn mark_unrun(reason: &str) {
+    SKIP_REASON.with_borrow_mut(|value| *value = Some(reason.to_owned()));
+}
+
+pub(crate) fn take_unrun() -> Option<String> {
+    SKIP_REASON.with_borrow_mut(Option::take)
+}
+
+/// Records the name of a failed inner case for its enclosing native case.
+pub fn mark_failure(name: &str) {
+    FAILURE.with_borrow_mut(|value| *value = Some(name.to_owned()));
+}
+
+pub(crate) fn take_failure() -> Option<String> {
+    FAILURE.with_borrow_mut(Option::take)
+}
 
 /// The line to print when a live test must not run, or `None` when `env` (the value of
 /// `TESSERA_TEST_ENV`, `<profile>:<pid>`) names one of the `profiles` the test accepts.
@@ -40,6 +62,7 @@ pub fn skip_line(test: &str, reason: &str) -> String {
 /// Prints `UNRUN <test>: <reason>` through `io::stderr()`: libtest captures only the print macros,
 /// so this line stays visible for a passing test without `--nocapture`.
 pub fn skip(test: &str, reason: &str) {
+    mark_unrun(reason);
     let _ = writeln!(std::io::stderr(), "{}", skip_line(test, reason));
 }
 
@@ -72,8 +95,10 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
     match unrun_line(test, profiles, env.as_deref()) {
         None => true,
         Some(line) => {
+            mark_unrun(&line);
             let _ = writeln!(std::io::stderr(), "{line}");
             if env.is_none() {
+                crate::report::exit_unrun(&line);
                 std::process::exit(EXIT_UNRUN);
             }
             false
@@ -101,6 +126,7 @@ pub fn needs_disposable_desktop(test: &str) {
 /// Like [`unrun`], usable in a match arm that must not return.
 pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
     skip(test, &format!("{reason} (needs {tool})"));
+    crate::report::exit_unrun(&format!("{reason} (needs {tool})"));
     std::process::exit(EXIT_UNRUN);
 }
 

@@ -4,6 +4,31 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::time::Duration;
+thread_local! {
+    static ACTIVE: std::cell::RefCell<Option<(String, String, std::time::Instant)>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn exit_unrun(reason: &str) {
+    ACTIVE.with_borrow_mut(|active| {
+        if let Some((suite, name, start)) = active.take() {
+            if let Some(mut report) = Report::without_plan(&suite).expect("cannot open test report")
+            {
+                let failure = crate::live_session::take_failure()
+                    .map(|name| format!("inner case {name} failed"));
+                let outcome = failure
+                    .as_deref()
+                    .map_or(Outcome::Unrun(reason), Outcome::Failed);
+                report
+                    .case(&name, outcome, start.elapsed())
+                    .expect("cannot write test report case");
+            }
+        }
+    });
+}
+
+pub(crate) fn clear_case() {
+    ACTIVE.with_borrow_mut(|active| *active = None);
+}
 
 /// An append-only report for one suite.
 pub struct Report {
@@ -19,19 +44,44 @@ pub enum Outcome<'a> {
 }
 
 impl Report {
+    pub(crate) fn begin_case(&self, name: &str) {
+        ACTIVE.with_borrow_mut(|active| {
+            *active = Some((
+                self.suite.clone(),
+                name.to_owned(),
+                std::time::Instant::now(),
+            ))
+        });
+    }
     /// Opens the requested report and writes the selected-case plan.
     pub fn from_env(suite: &str, cases: &[&str]) -> io::Result<Option<Self>> {
-        let Some(path) = std::env::var_os("TESSERA_TEST_REPORT") else {
+        let Some(mut report) = Self::without_plan(suite)? else {
             return Ok(None);
-        };
-        let file = OpenOptions::new().create(true).append(true).open(path)?;
-        let mut report = Self {
-            file,
-            suite: suite.to_owned(),
         };
         report
             .write(&serde_json::json!({"v": 1, "type": "plan", "suite": suite, "cases": cases}))?;
         Ok(Some(report))
+    }
+
+    pub(crate) fn without_plan(suite: &str) -> io::Result<Option<Self>> {
+        let Some(path) = std::env::var_os("TESSERA_TEST_REPORT") else {
+            return Ok(None);
+        };
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        Ok(Some(Self {
+            file,
+            suite: suite.to_owned(),
+        }))
+    }
+
+    pub(crate) fn append_case_file(&mut self, path: &std::path::Path) -> io::Result<bool> {
+        let bytes = std::fs::read(path)?;
+        if bytes.is_empty() {
+            return Ok(false);
+        }
+        self.file.write_all(&bytes)?;
+        self.file.flush()?;
+        Ok(true)
     }
 
     /// Appends and flushes one completed case.

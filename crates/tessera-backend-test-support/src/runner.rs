@@ -115,7 +115,7 @@ const CASE_TIMEOUT_SECONDS: u64 = 180;
 /// cases of one binary must not share it, yet every case still gets a main thread of its own and the
 /// crate links once. A case that outlives its timeout is killed and counts as failed. A run that
 /// selects one case runs it in this process.
-pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
+pub fn run_cases(package: &str, binary: &str, cases: &[Case]) -> ExitCode {
     let _ = CASES.set(cases.iter().map(|(name, _)| *name).collect());
     let selection = Selection::parse(std::env::args().skip(1));
     if let Some(option) = &selection.unknown {
@@ -132,10 +132,20 @@ pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    let suite = format!("{package}::{binary}");
+    let mut report = if std::env::var_os(CHILD).is_some() {
+        crate::report::Report::without_plan(&suite)
+    } else {
+        crate::report::Report::from_env(
+            &suite,
+            &selected.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        )
+    }
+    .expect("cannot write test report plan");
     // A single selected case needs no isolation: it runs in this process, which is what a host
     // started through LaunchServices (`open --args <case> --exact`) must do to stay the one it started.
     if std::env::var_os(CHILD).is_some() || selected.len() == 1 {
-        return run_in_child(&selected);
+        return run_in_child(&selected, report.as_mut());
     }
     let forwarded: Vec<String> = std::env::args()
         .skip(1)
@@ -148,7 +158,8 @@ pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
     println!("running {} cases of {binary}", selected.len());
     let (mut failed, mut unrun) = (Vec::new(), Vec::new());
     for (name, _) in &selected {
-        match run_child(name, &forwarded, timeout) {
+        let outcome = run_child(name, &forwarded, timeout, report.as_mut());
+        match outcome {
             Outcome::Passed => println!("case {name} ... ok"),
             Outcome::Unrun => {
                 println!("case {name} ... UNRUN");
@@ -183,45 +194,118 @@ enum Outcome {
     Failed(String),
 }
 
-fn run_in_child(selected: &[&Case]) -> ExitCode {
-    for (_, case) in selected {
-        if catch_unwind(AssertUnwindSafe(case)).is_err() {
+fn run_in_child(selected: &[&Case], mut report: Option<&mut crate::report::Report>) -> ExitCode {
+    for (name, case) in selected {
+        let started = std::time::Instant::now();
+        let _ = crate::live_session::take_unrun();
+        let _ = crate::live_session::take_failure();
+        if let Some(report) = &report {
+            report.begin_case(name);
+        }
+        let result = catch_unwind(AssertUnwindSafe(case));
+        crate::report::clear_case();
+        let skipped = crate::live_session::take_unrun();
+        let inner_failure = crate::live_session::take_failure();
+        let failed = result.is_err() || (report.is_some() && inner_failure.is_some());
+        if let Some(report) = &mut report {
+            let failure = inner_failure.map_or_else(
+                || "case panicked".to_owned(),
+                |inner| format!("inner case {inner} failed"),
+            );
+            let outcome = if failed {
+                crate::report::Outcome::Failed(&failure)
+            } else if let Some(reason) = &skipped {
+                crate::report::Outcome::Unrun(reason)
+            } else {
+                crate::report::Outcome::Passed
+            };
+            report
+                .case(name, outcome, started.elapsed())
+                .expect("cannot write test report case");
+        }
+        if failed {
             return ExitCode::FAILURE;
+        }
+        if skipped.is_some() && report.is_some() {
+            return ExitCode::from(3);
         }
     }
     ExitCode::SUCCESS
 }
 
-fn run_child(name: &str, forwarded: &[String], timeout: u64) -> Outcome {
-    let mut child =
-        match std::process::Command::new(std::env::current_exe().expect("the test binary"))
-            .args(["--exact", name])
-            .args(forwarded)
-            .env(CHILD, "1")
-            .spawn()
-        {
-            Ok(child) => child,
-            Err(error) => return Outcome::Failed(format!("cannot start: {error}")),
-        };
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                return match status.code() {
-                    Some(0) => Outcome::Passed,
-                    Some(code) if code == EXIT_UNRUN => Outcome::Unrun,
-                    other => Outcome::Failed(format!("exit {other:?}")),
-                };
+fn run_child(
+    name: &str,
+    forwarded: &[String],
+    timeout: u64,
+    mut report: Option<&mut crate::report::Report>,
+) -> Outcome {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let started = std::time::Instant::now();
+    let child_report = report.as_ref().map(|_| {
+        let mut path = std::env::var_os("TESSERA_TEST_REPORT").expect("report path");
+        path.push(format!(
+            ".case-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let path = std::path::PathBuf::from(path);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .expect("cannot create child report");
+        path
+    });
+    let mut command = std::process::Command::new(std::env::current_exe().expect("the test binary"));
+    command
+        .args(["--exact", name])
+        .args(forwarded)
+        .env(CHILD, "1");
+    if let Some(path) = &child_report {
+        command.env("TESSERA_TEST_REPORT", path);
+    }
+    let outcome = match command.spawn() {
+        Err(error) => Outcome::Failed(format!("cannot start: {error}")),
+        Ok(mut child) => {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        break match status.code() {
+                            Some(0) => Outcome::Passed,
+                            Some(code) if code == EXIT_UNRUN => Outcome::Unrun,
+                            other => Outcome::Failed(format!("exit {other:?}")),
+                        };
+                    }
+                    Ok(None) if std::time::Instant::now() >= deadline => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break Outcome::Failed(format!("killed after {timeout} s"));
+                    }
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                    Err(error) => break Outcome::Failed(format!("wait: {error}")),
+                }
             }
-            Ok(None) if std::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Outcome::Failed(format!("timed out after {timeout}s"));
-            }
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-            Err(error) => return Outcome::Failed(format!("wait: {error}")),
+        }
+    };
+    if let (Some(report), Some(path)) = (&mut report, child_report) {
+        let written = report
+            .append_case_file(&path)
+            .expect("cannot append child report");
+        std::fs::remove_file(path).expect("cannot remove child report");
+        if !written {
+            let result = match &outcome {
+                Outcome::Passed => crate::report::Outcome::Unrun("case ended without a result"),
+                Outcome::Unrun => crate::report::Outcome::Unrun("case prerequisite unavailable"),
+                Outcome::Failed(why) => crate::report::Outcome::Failed(why),
+            };
+            report
+                .case(name, result, started.elapsed())
+                .expect("cannot write test report case");
         }
     }
+    outcome
 }
 
 #[cfg(test)]

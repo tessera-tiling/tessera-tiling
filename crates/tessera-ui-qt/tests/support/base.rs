@@ -174,7 +174,29 @@ fn selected_tests<'a>(all: &[(&'a str, fn())]) -> (Vec<(&'a str, fn())>, bool) {
     (tests, has("--list"))
 }
 
-pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
+fn selected_skips<'a>(skips: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+    let names: Vec<(&str, fn())> = skips
+        .iter()
+        .map(|(name, _)| (*name, (|| {}) as fn()))
+        .collect();
+    let (selected, _) = selected_tests(&names);
+    selected
+        .into_iter()
+        .filter_map(|(name, _)| {
+            skips
+                .iter()
+                .find(|(candidate, _)| *candidate == name)
+                .map(|(_, reason)| (name, reason.as_str()))
+        })
+        .collect()
+}
+
+pub fn report_unrun_with_skips(
+    binary: &str,
+    all: &[(&str, fn())],
+    skips: &[(&str, String)],
+    reason: &str,
+) {
     if std::env::var_os("TESSERA_TEST_REPORT").is_none() {
         return;
     }
@@ -182,13 +204,64 @@ pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
     if list {
         return;
     }
+    let skipped = selected_skips(skips);
+    let names: Vec<_> = tests
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(skipped.iter().map(|(name, _)| *name))
+        .collect();
+    if let Some(mut report) = tessera_ui_test_support::report::Report::from_env(
+        &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
+        &names,
+    )
+    .expect("cannot write test report plan")
+    {
+        for (name, why) in tests.iter().map(|(name, _)| (*name, reason)).chain(skipped) {
+            report
+                .case(
+                    name,
+                    tessera_ui_test_support::report::Outcome::Unrun(why),
+                    Duration::ZERO,
+                )
+                .expect("cannot write test report case");
+        }
+    }
+}
+pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
+    report_unrun_with_skips(binary, all, &[], reason);
+}
+
+pub fn run(binary: &str, all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
+    run_with_skips(binary, all, &[], after_each)
+}
+
+pub fn run_with_skips(
+    binary: &str,
+    all: &[(&str, fn())],
+    skips: &[(&str, String)],
+    after_each: Option<fn()>,
+) -> ExitCode {
+    let (tests, list) = selected_tests(all);
+    if list {
+        for (name, _) in &tests {
+            println!("{name}: test");
+        }
+        return ExitCode::SUCCESS;
+    }
+    let tests = &tests[..];
+    let skipped = selected_skips(skips);
+    let names: Vec<_> = tests
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(skipped.iter().map(|(name, _)| *name))
+        .collect();
     let mut report = tessera_ui_test_support::report::Report::from_env(
         &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
-        &tests.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        &names,
     )
     .expect("cannot write test report plan");
     if let Some(report) = &mut report {
-        for (name, _) in tests {
+        for (name, reason) in skipped {
             report
                 .case(
                     name,
@@ -198,22 +271,6 @@ pub fn report_unrun(binary: &str, all: &[(&str, fn())], reason: &str) {
                 .expect("cannot write test report case");
         }
     }
-}
-
-pub fn run(binary: &str, all: &[(&str, fn())], after_each: Option<fn()>) -> ExitCode {
-    let (tests, list) = selected_tests(all);
-    if list {
-        for (name, _) in &tests {
-            println!("{name}: test");
-        }
-        return ExitCode::SUCCESS;
-    }
-    let tests = &tests[..];
-    let mut report = tessera_ui_test_support::report::Report::from_env(
-        &format!("{}::{binary}", env!("CARGO_PKG_NAME")),
-        &tests.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-    )
-    .expect("cannot write test report plan");
     let mut failed = Vec::new();
     let mut unrun = 0;
     println!("running {} tests", tests.len());
