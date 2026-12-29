@@ -90,7 +90,7 @@ pub mod test_env {
                 );
                 assert!(matches!(
                     (fields[2], fields[3]),
-                    ("xfce", "xfce") | ("gnome", "gnome") | ("x11", "x11")
+                    ("xfce", "xfce") | ("gnome", "gnome") | ("linux", "all")
                 ));
             }
             let expected = [
