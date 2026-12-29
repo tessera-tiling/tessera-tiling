@@ -9,6 +9,7 @@ use std::time::Duration;
 use tessera_ui::color_scheme::SchemeChoice;
 
 mod announcements;
+mod artwork;
 pub use announcements::{Politeness, record_announcements, take_announcements};
 
 use super::scheme::Appearance;
@@ -66,15 +67,6 @@ unsafe extern "C" {
         y: f64,
         out: *mut c_int,
     ) -> c_int;
-    fn tessera_qt_item_rgba(
-        root: *mut c_void,
-        name: *const c_char,
-        width: c_int,
-        height: c_int,
-        out: *mut u8,
-    ) -> c_int;
-    fn tessera_qt_item_scale(root: *mut c_void, name: *const c_char) -> f64;
-    fn tessera_qt_item_accessible_exposed(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_top_window(name: *const c_char) -> *mut c_void;
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
@@ -552,45 +544,6 @@ impl Root {
         // string lives through the call.
         let drawn = unsafe { tessera_qt_item_pixel(self.0, name.as_ptr(), x, y, out.as_mut_ptr()) };
         (drawn != 0).then(|| out.map(|channel| u8::try_from(channel).unwrap_or(u8::MAX)))
-    }
-    pub fn item_accessible_exposed(self, object_name: &str) -> Option<bool> {
-        on_app_thread();
-        let name = c_string(object_name);
-        // SAFETY: the root is live on the GUI thread and the name lives through the call.
-        match unsafe { tessera_qt_item_accessible_exposed(self.0, name.as_ptr()) } {
-            0 => Some(false),
-            1 => Some(true),
-            _ => None,
-        }
-    }
-
-    pub fn item_scale(self, object_name: &str) -> f64 {
-        on_app_thread();
-        let name = c_string(object_name);
-        // SAFETY: the root is live on the GUI thread and the name lives through the call.
-        unsafe { tessera_qt_item_scale(self.0, name.as_ptr()) }
-    }
-
-    pub fn item_rgba(self, object_name: &str, width: u32, height: u32) -> Option<Vec<u8>> {
-        on_app_thread();
-        let name = c_string(object_name);
-        let mut out = vec![
-            0;
-            (width as usize)
-                .checked_mul(height as usize)?
-                .checked_mul(4)?
-        ];
-        // SAFETY: the root is live on the GUI thread and the output has width * height RGBA bytes.
-        let drawn = unsafe {
-            tessera_qt_item_rgba(
-                self.0,
-                name.as_ptr(),
-                width.try_into().ok()?,
-                height.try_into().ok()?,
-                out.as_mut_ptr(),
-            )
-        };
-        (drawn != 0).then_some(out)
     }
 }
 

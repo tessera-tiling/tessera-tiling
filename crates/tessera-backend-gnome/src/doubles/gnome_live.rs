@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use tessera_backend::facets::WindowInfo;
 use tessera_backend::operation::OperationResult;
 
+mod sized;
 pub use super::gnome_pointer::ShellState;
 use super::shell_process::session_xwayland;
 
@@ -107,25 +108,6 @@ impl Client {
             &window_script(),
             "wayland",
             &[title],
-        )
-    }
-
-    /// A GTK4 Wayland window with the requested minimum client size.
-    pub fn spawn_sized(
-        session: &[(&str, String)],
-        dir: &Path,
-        title: &str,
-        minimum: (u32, u32),
-    ) -> Self {
-        let width = minimum.0.to_string();
-        let height = minimum.1.to_string();
-        Self::run(
-            session,
-            dir,
-            "window.py",
-            &window_script(),
-            "wayland",
-            &[title, &width, &height],
         )
     }
 
