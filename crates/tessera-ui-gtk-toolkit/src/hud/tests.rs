@@ -1145,10 +1145,10 @@ fn a_failure_shows_a_sign_before_its_first_word() {
         let failure_color = sign_color(Level::Failure);
         let warning_color = sign_color(Level::Warning);
         let painted = |want: [u8; 3]| {
-            let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
-            let (width, height) = (hud.window.card.width(), hud.window.card.height());
+            let paintable = gtk4::WidgetPaintable::new(Some(&sign));
+            let (width, height) = (sign.width(), sign.height());
             let mut node = None;
-            pump_until("the card to draw", || {
+            pump_until("the sign area to draw", || {
                 let snapshot = gtk4::Snapshot::new();
                 paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
                 node = snapshot.to_node();
@@ -1218,7 +1218,8 @@ fn a_failure_shows_a_sign_before_its_first_word() {
                 card.sign,
             )
         };
-        // The entrance fades in: the colour is the card's own once it is over.
+        // Counted on the sign area itself: the translucent card composite dilutes the exact
+        // raster colour below the threshold even when the sign paints it in full.
         let mut shown = painted(failure_color);
         let start = std::time::Instant::now();
         while shown <= 60 && start.elapsed() < std::time::Duration::from_secs(5) {
