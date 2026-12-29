@@ -69,6 +69,7 @@ pub fn publish(node: &ResolvedNode) -> Option<SymbolArt> {
     node.symbol_picture(context)?;
     let source = SymbolPictureSource::of(node);
     let identity = format!("{source:?}");
+    #[allow(deprecated)]
     let key = NEXT_KEY
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |key| {
             key.checked_add(1)
