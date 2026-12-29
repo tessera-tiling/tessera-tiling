@@ -332,7 +332,20 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                     "narrow: the preview is not the column wide ({chain:?})"
                 );
             }
-            let (bytes, w, h) = paint(&open.window, &picture);
+            let mut painted = None;
+            settle_until("the spacing picture is painted", || {
+                let frame = paint(&open.window, &picture);
+                let mut pixels = frame.0.chunks_exact(4);
+                let Some(first) = pixels.next() else {
+                    return false;
+                };
+                if !pixels.any(|pixel| pixel != first) {
+                    return false;
+                }
+                painted = Some(frame);
+                true
+            });
+            let (bytes, w, h) = painted.expect("the spacing picture painted");
             let (mid_y, inner) = (h / 2, rgb(&bytes, w, 6, h / 2));
             let edge = rgb(&bytes, w, 0, mid_y);
             let second = rgb(&bytes, w, 1, mid_y);

@@ -90,7 +90,7 @@ pub mod test_env {
                 );
                 assert!(matches!(
                     (fields[2], fields[3]),
-                    ("xfce", "xfce") | ("gnome", "gnome")
+                    ("xfce", "xfce") | ("gnome", "gnome") | ("x11", "x11")
                 ));
             }
             let expected = [
@@ -111,6 +111,10 @@ pub mod test_env {
                 (
                     "tessera-ui-adwaita::preferences",
                     "areas::selected_area_and_focus_follow_the_accent",
+                ),
+                (
+                    "tessera-ui-adwaita::chrome",
+                    "baseline_warnings::the_libadwaita_preferences_window_logs_only_the_expected_warnings",
                 ),
                 (
                     "tessera-ui-gtk-toolkit",

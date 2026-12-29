@@ -1119,8 +1119,32 @@ fn a_failure_shows_a_sign_before_its_first_word() {
         let second = layout.line_readonly(1).expect("a second line");
         assert_eq!(layout.index_to_pos(second.start_index()).x(), 0);
 
-        let painted = |level| {
-            let want = card.sign_color(level, &hud_color).expect("a sign");
+        let sign_color = |level| {
+            let artwork = match level {
+                Level::Failure => "hud-error",
+                Level::Warning => "hud-warning",
+                _ => unreachable!(),
+            };
+            let raster = tessera_ui::preview::artwork::Artwork::Status(artwork)
+                .frame(
+                    crate::preferences::style::is_dark(&sign),
+                    None,
+                    None,
+                    tessera_ui::preview::artwork::Playback::Still,
+                )
+                .and_then(|frame| frame.raster(card.sign, card.sign))
+                .expect("approved HUD sign raster");
+            let pixel = raster
+                .rgba
+                .chunks_exact(4)
+                .filter(|pixel| pixel[3] == 255)
+                .max_by_key(|pixel| u16::from(pixel[0]) + u16::from(pixel[1]) + u16::from(pixel[2]))
+                .expect("opaque HUD sign pixels");
+            [pixel[0], pixel[1], pixel[2]]
+        };
+        let failure_color = sign_color(Level::Failure);
+        let warning_color = sign_color(Level::Warning);
+        let painted = |want: [u8; 3]| {
             let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
             let (width, height) = (hud.window.card.width(), hud.window.card.height());
             let mut node = None;
@@ -1140,17 +1164,17 @@ fn a_failure_shows_a_sign_before_its_first_word() {
                 .0
                 .iter()
                 .filter(|p| {
-                    p[2].abs_diff(want.red) <= 3
-                        && p[1].abs_diff(want.green) <= 3
-                        && p[0].abs_diff(want.blue) <= 3
+                    p[2].abs_diff(want[0]) <= 3
+                        && p[1].abs_diff(want[1]) <= 3
+                        && p[0].abs_diff(want[2]) <= 3
                 })
                 .count()
         };
         // The entrance fades in: the colour is the card's own once it is over.
         pump_until("the sign to show its colour", || {
-            painted(Level::Failure) > 60
+            painted(failure_color) > 60
         });
-        assert_eq!(painted(Level::Warning), 0);
+        assert_eq!(painted(warning_color), 0);
 
         let title = show(Level::Info);
         assert!(!title.next_sibling().expect("the area").is_visible());

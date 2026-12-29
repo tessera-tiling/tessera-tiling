@@ -5,6 +5,7 @@ tessera-ui-gtk::provider_core_values	the_previews_repaint_when_the_system_accent
 tessera-ui-adwaita::provider_core_values	the_previews_repaint_when_the_system_accent_changes	gnome	gnome
 tessera-ui-adwaita::parity	widget_looks::the_preview_keeps_its_palette_in_both_looks	gnome	gnome
 tessera-ui-adwaita::preferences	areas::selected_area_and_focus_follow_the_accent	gnome	gnome
+tessera-ui-adwaita::chrome	baseline_warnings::the_libadwaita_preferences_window_logs_only_the_expected_warnings	x11	x11
 tessera-ui-gtk-toolkit	hud::tests::hud_thumbnail_follows_the_theme_accent	xfce	xfce
 tessera-ui-gtk-toolkit	hud::tests::a_failure_shows_a_sign_before_its_first_word	xfce	xfce
 tessera-ui-gtk-toolkit	preferences::pictures::layout_preview::tests::high_contrast_spacing_outlines_use_ink	xfce	xfce

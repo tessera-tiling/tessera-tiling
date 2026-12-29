@@ -46,6 +46,71 @@ impl Pixels {
     }
 }
 
+fn painted_picture(
+    area: &gtk4::Widget,
+    width: i32,
+    height: i32,
+    timeout: std::time::Duration,
+) -> (Vec<u8>, usize) {
+    let mut pixels = None;
+    support::settle_until_within("the picture frame is painted", timeout, || {
+        let snapshot = gtk4::Snapshot::new();
+        gtk4::WidgetPaintable::new(Some(area)).snapshot(
+            &snapshot,
+            f64::from(width),
+            f64::from(height),
+        );
+        let Some(render) = snapshot.to_node() else {
+            return false;
+        };
+        let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, width, height)
+            .expect("a surface");
+        let cr = gtk4::cairo::Context::new(&surface).expect("a context");
+        render.draw(&cr);
+        drop(cr);
+        let stride = usize::try_from(surface.stride()).expect("a stride");
+        let data = surface.take_data().expect("the pixels").to_vec();
+        if !data.chunks_exact(4).any(|pixel| pixel[3] != 0) {
+            return false;
+        }
+        pixels = Some((data, stride));
+        true
+    });
+    pixels.expect("the picture painted")
+}
+
+#[test]
+#[ignore = "live session: requires a private GTK display"]
+fn an_empty_picture_never_passes_frame_readiness() {
+    if !tessera_ui_test_support::test_support::test_env::require_profile(
+        "an_empty_picture_never_passes_frame_readiness",
+        tessera_ui_test_support::test_support::test_env::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let area = gtk4::DrawingArea::new();
+        let window = gtk4::Window::builder()
+            .default_width(40)
+            .default_height(40)
+            .child(&area)
+            .build();
+        window.present();
+        support::settle_until("the empty picture is mapped", || area.is_mapped());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            painted_picture(
+                area.upcast_ref(),
+                40,
+                40,
+                std::time::Duration::from_millis(100),
+            );
+        }));
+        window.destroy();
+        assert!(result.is_err(), "an empty picture must time out");
+    });
+}
+
 fn root() -> NodeId {
     NodeId::root(Surface::Preferences).child("page")
 }
@@ -111,28 +176,12 @@ fn paint(node: TreeNode, drawn: &DrawnValues, width: i32, height: i32, detach: b
         area.is_mapped() && area.width() == width && area.height() == height
     });
     let dark = tessera_ui_gtk_toolkit::preferences::style::scheme::is_dark(&area);
-    let snapshot = gtk4::Snapshot::new();
-    gtk4::WidgetPaintable::new(Some(&area)).snapshot(
-        &snapshot,
-        f64::from(width),
-        f64::from(height),
-    );
-    let render = snapshot.to_node().expect("the picture drew a render node");
-    let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, width, height)
-        .expect("a surface");
-    let cr = gtk4::cairo::Context::new(&surface).expect("a context");
-    render.draw(&cr);
-    drop(cr);
+    let (data, stride) = painted_picture(&area, width, height, std::time::Duration::from_secs(5));
     window.close();
     if let (Some(prev), Some(settings)) = (prev_animations, gtk4::Settings::default()) {
         settings.set_gtk_enable_animations(prev);
     }
-    let stride = usize::try_from(surface.stride()).expect("a stride");
-    Pixels {
-        data: surface.take_data().expect("the pixels").to_vec(),
-        stride,
-        dark,
-    }
+    Pixels { data, stride, dark }
 }
 
 fn near(actual: [u8; 4], expected: [u8; 4]) -> bool {
