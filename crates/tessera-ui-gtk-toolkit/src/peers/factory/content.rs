@@ -319,7 +319,11 @@ impl GtkFactory {
     }
 
     pub(super) fn realize_banner(&mut self, node: &ResolvedNode) -> GtkControl {
-        self.control(node, banner_strip(node))
+        let symbol = self.symbol_widget(node);
+        let glyph = symbol.as_ref().map(|(area, _)| area.clone().upcast());
+        let mut built = banner_strip(node, glyph);
+        built.symbol = symbol;
+        self.control(node, built)
     }
 
     pub(super) fn realize_table(&mut self, node: &ResolvedNode) -> GtkControl {

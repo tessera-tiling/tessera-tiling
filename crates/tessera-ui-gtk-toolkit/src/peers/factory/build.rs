@@ -69,10 +69,10 @@ pub(super) fn feedback_line() -> Built {
 
 /// A band that says what happened: its own text on top, and under it the lines and the action
 /// the tree gives it, in the order it lists them.
-pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
+pub(super) fn banner_strip(node: &ResolvedNode, glyph: Option<gtk4::Widget>) -> Built {
     let root = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     root.add_css_class("tessera-banner");
-    if let Some(glyph) = banner_glyph(node.symbol) {
+    if let Some(glyph) = glyph.or_else(|| banner_glyph(node.symbol)) {
         glyph.set_valign(if container(node).axis == Axis::Horizontal {
             gtk4::Align::Center
         } else {
@@ -119,12 +119,6 @@ pub(in crate::peers) fn update_banner(root: &gtk4::Widget, node: &ResolvedNode) 
         } else {
             root.remove_css_class(class);
         }
-    }
-    if let Some(name) = banner_icon_name(node.symbol)
-        && let Some(image) = root.first_child().and_downcast::<gtk4::Image>()
-        && image.icon_name().as_deref() != Some(name)
-    {
-        image.set_icon_name(Some(name));
     }
 }
 

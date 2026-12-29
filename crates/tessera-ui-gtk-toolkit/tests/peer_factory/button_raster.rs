@@ -5,19 +5,20 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::EnvironmentAppearance;
 use tessera_ui::preview::artwork::SymbolPictureContext;
-use tessera_ui::toolkit::component::{NodeKind, Symbol, SymbolInk, TreeNode};
+use tessera_ui::toolkit::component::{Level, NodeKind, Symbol, SymbolInk, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Rect, SizeRule};
 use tessera_ui::toolkit::names::{ColorScheme, Measure};
+use tessera_ui::toolkit::peers::Peer;
 use tessera_ui_gtk_toolkit::peers::GtkFactory;
 use tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
 use tessera_ui_tables::gtk::GnomeHig;
 
 #[test]
 #[ignore = "live session: requires a private GTK display"]
-fn buttons_draw_neutral_symbol_colour_and_size() {
+fn symbol_nodes_draw_neutral_colour_and_size() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display");
         let words = Rc::new(Localizer::with_locale("en"));
@@ -25,8 +26,12 @@ fn buttons_draw_neutral_symbol_colour_and_size() {
             .application_id("app.tesseratiling.Tessera.ButtonRaster")
             .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
             .build();
-        for symbol in [Symbol::Edit, Symbol::Plus] {
-            let tree = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Button)
+        for (kind, symbol) in [
+            (NodeKind::Button, Symbol::Edit),
+            (NodeKind::Button, Symbol::Plus),
+            (NodeKind::Banner, Symbol::Level(Level::Failure)),
+        ] {
+            let tree = TreeNode::new(NodeId::root(Surface::Preferences), kind)
                 .with_symbol(symbol)
                 .with_symbol_ink(SymbolInk::Brand);
             let mut node = ResolvedNode::of(
@@ -44,7 +49,11 @@ fn buttons_draw_neutral_symbol_colour_and_size() {
             );
             node.layout.size = SizeRule::Metric(Measure::StatusItemSide);
             let mut factory = GtkFactory::new(&app, Rc::clone(&words), Rc::new(|_| {}));
-            let _peer = factory.button(&node);
+            let _peer: Box<dyn Peer> = match kind {
+                NodeKind::Button => Box::new(factory.button(&node)),
+                NodeKind::Banner => Box::new(factory.banner(&node)),
+                _ => unreachable!(),
+            };
             let root = factory.native(&node.id).expect("button");
             let icon = root.first_child().expect("button symbol");
             let window = gtk4::Window::builder().child(&root).build();
