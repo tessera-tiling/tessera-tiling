@@ -191,11 +191,14 @@ fn payload(
         false,
     )
     .ok()?;
-    let art = |node: &TreeNode| {
-        resolved
+    let mut symbols = Vec::new();
+    let mut art = |node: &TreeNode| {
+        let art = resolved
             .iter()
             .find(|found| found.id == node.id)
-            .and_then(crate::symbols::publish)
+            .and_then(crate::symbols::publish);
+        symbols.extend(art.iter().cloned());
+        art
     };
     let [mark, texts] = part("head")?.children.as_slice() else {
         return None;
@@ -222,6 +225,7 @@ fn payload(
                 "detail": lines.next().unwrap_or_default(),
             })
         });
+    scope.replace_symbols(symbols);
     let [login, footer] = answers.children.as_slice() else {
         return None;
     };

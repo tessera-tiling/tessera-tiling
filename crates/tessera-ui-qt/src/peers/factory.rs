@@ -39,6 +39,7 @@ pub struct QtFactory {
     /// what a control signals for that is not the reader's.
     applying: Rc<Cell<bool>>,
     pub(crate) picture_scope: Rc<RefCell<crate::preferences::pictures::sources::PictureScope>>,
+    pub(crate) symbol_scope: Rc<RefCell<Option<crate::symbols::SymbolArt>>>,
 }
 
 impl QtFactory {
@@ -49,6 +50,7 @@ impl QtFactory {
             events,
             applying: Rc::default(),
             picture_scope: Rc::default(),
+            symbol_scope: Rc::default(),
         }
     }
     /// Rasterizes the symbol the neutral node selects for the supplied Qt appearance.

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The neutral symbol pictures published to QML, and the pixels of its `tessera-symbol`
 //! image provider (`cpp/shim.cpp`).
-use std::sync::{Mutex, PoisonError};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use tessera_ui::Design;
 use tessera_ui::hud::HudColor;
@@ -13,14 +15,41 @@ use tessera_ui::toolkit::names::{
 };
 use tessera_ui_tables::qt::QtTable;
 
-static SOURCES: Mutex<Vec<(String, SymbolPictureSource)>> = Mutex::new(Vec::new());
+static NEXT_KEY: AtomicUsize = AtomicUsize::new(0);
+static SOURCES: Mutex<BTreeMap<usize, Weak<Registered>>> = Mutex::new(BTreeMap::new());
+
+#[derive(Debug)]
+struct Registered {
+    key: usize,
+    identity: String,
+    source: SymbolPictureSource,
+}
+
+impl Drop for Registered {
+    fn drop(&mut self) {
+        SOURCES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.key);
+    }
+}
 
 /// A published symbol: the key of its picture and its logical size.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct SymbolArt {
     pub key: usize,
     pub width: f64,
     pub height: f64,
+    #[serde(skip)]
+    lease: Arc<Registered>,
+}
+
+impl PartialEq for SymbolArt {
+    fn eq(&self, other: &Self) -> bool {
+        self.lease.identity == other.lease.identity
+            && self.width == other.width
+            && self.height == other.height
+    }
 }
 
 /// Publishes the symbol of `node`; `None` without one, or for one the core draws no artwork
@@ -43,15 +72,26 @@ pub fn publish(node: &ResolvedNode) -> Option<SymbolArt> {
     let (width, height) = context.artwork.size;
     let source = SymbolPictureSource::of(node);
     let identity = format!("{source:?}");
-    let mut sources = SOURCES.lock().unwrap_or_else(PoisonError::into_inner);
-    let key = sources
-        .iter()
-        .position(|(known, _)| *known == identity)
-        .unwrap_or_else(|| {
-            sources.push((identity, source));
-            sources.len() - 1
-        });
-    Some(SymbolArt { key, width, height })
+    let key = NEXT_KEY
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |key| {
+            key.checked_add(1)
+        })
+        .expect("symbol identifiers exhausted");
+    let lease = Arc::new(Registered {
+        key,
+        identity,
+        source,
+    });
+    SOURCES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(key, Arc::downgrade(&lease));
+    Some(SymbolArt {
+        key,
+        width,
+        height,
+        lease,
+    })
 }
 
 /// The colours of the Qt theme, as QML lists them (`Role=rrggbb` or `Role=aarrggbb`, comma
@@ -106,15 +146,15 @@ pub fn raster(id: &str) -> Option<Thumbnail> {
     let source = SOURCES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .get(key)?
-        .1
-        .clone();
+        .get(&key)?
+        .upgrade()?;
     let scheme = if dark {
         ColorScheme::Dark
     } else {
         ColorScheme::Light
     };
     source
+        .source
         .picture(
             &palette,
             scheme,
@@ -125,4 +165,41 @@ pub fn raster(id: &str) -> Option<Thumbnail> {
             &QtTable::REFERENCE,
         )?
         .raster()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::rc::Rc;
+    use tessera_ui::toolkit::component::{NodeKind, Symbol, TreeNode};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::factory::Position;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::Rect;
+
+    #[test]
+    fn symbol_is_available_until_its_last_lease_is_dropped() {
+        let tree = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Button)
+            .with_symbol(Symbol::Copy);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 16,
+                height: 16,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let art = publish(&node).expect("symbol is published");
+        let url = format!("{}/0/0/0/1/", art.key);
+        let retained = art.clone();
+        drop(art);
+        assert!(raster(&url).is_some(), "a live symbol must remain drawable");
+        drop(retained);
+        assert!(raster(&url).is_none(), "a released symbol must be evicted");
+    }
 }

@@ -49,6 +49,8 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
     let factory = app.factory();
     let localizer = app.localizer();
     let mcp = McpSectionState::of(&app.model().general);
+    let mcp_art = mcp_art(mcp.symbol, factory.picture_values(), &localizer);
+    *factory.symbol_scope.borrow_mut() = mcp_art.clone();
     use tessera_ui::toolkit::component::settings::{first_settings_button, settings_group_is_line};
     let grouping: Map<String, Value> = tree
         .nodes()
@@ -79,7 +81,7 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
         "drawn": drawn_json(&factory.picture_values()),
         "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
-        "mcpArt": mcp_art(mcp.symbol, factory.picture_values(), &localizer),
+        "mcpArt": mcp_art,
         "result": app.integration_result().map(|(text, failed)| json!({ "text": text, "failed": failed })),
         "busy": app.integration_busy(),
         "follows": page.follows() != Follow::Nothing,

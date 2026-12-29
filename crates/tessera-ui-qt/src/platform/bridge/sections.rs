@@ -30,13 +30,11 @@ fn shell_marks(drawn: &DrawnValues, localizer: &tessera_i18n::Localizer) -> Vec<
 }
 
 /// The published raster of the node of `marks` that carries `symbol`, as JSON; empty for none.
-fn art_of(marks: &[ResolvedNode], symbol: Symbol) -> String {
+fn art_of(marks: &[ResolvedNode], symbol: Symbol) -> Option<crate::symbols::SymbolArt> {
     marks
         .iter()
         .find(|node| node.symbol == Some(symbol))
         .and_then(crate::symbols::publish)
-        .map(|art| serde_json::json!(art).to_string())
-        .unwrap_or_default()
 }
 
 impl qobject::SectionsModel {
@@ -62,7 +60,13 @@ impl qobject::SectionsModel {
             SectionRole::Description => variant(&entry.description),
             SectionRole::Badge => variant(&entry.badge),
             SectionRole::BadgeLook => variant(&entry.badge_look),
-            SectionRole::SymbolArt => variant(&entry.symbol_art),
+            SectionRole::SymbolArt => variant(
+                &entry
+                    .symbol_art
+                    .as_ref()
+                    .map(|art| serde_json::json!(art).to_string())
+                    .unwrap_or_default(),
+            ),
         }
     }
 
@@ -138,10 +142,16 @@ impl qobject::SectionsModel {
     }
 
     pub fn search_art(&self) -> QString {
-        app().map_or_else(QString::default, |app| {
+        let art = app().and_then(|app| {
             let marks = shell_marks(&app.drawn(), &app.localizer());
-            QString::from(&art_of(&marks, Symbol::Search))
-        })
+            art_of(&marks, Symbol::Search)
+        });
+        let json = art
+            .as_ref()
+            .map(|art| serde_json::json!(art).to_string())
+            .unwrap_or_default();
+        *self.search_art.borrow_mut() = art;
+        QString::from(&json)
     }
 
     pub fn search_label(&self) -> QString {
@@ -188,7 +198,7 @@ impl qobject::SectionsModel {
                                 title: hit.label.clone(),
                                 choice: hit.label,
                                 icon: String::new(),
-                                symbol_art: String::new(),
+                                symbol_art: None,
                                 section: i32::try_from(hit.page).unwrap_or(0),
                                 anchor: hit.anchor,
                                 panel: sections

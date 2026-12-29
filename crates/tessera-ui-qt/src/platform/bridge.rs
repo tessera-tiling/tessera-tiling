@@ -458,7 +458,7 @@ struct Entry {
     /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
     badge_look: String,
     /// The neutral raster of the section mark as JSON (`symbols.rs`); empty for none.
-    symbol_art: String,
+    symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 pub struct SectionsModelRust {
@@ -467,6 +467,7 @@ pub struct SectionsModelRust {
     search_hint_visible: bool,
     search_has_query: bool,
     entries: Vec<Entry>,
+    search_art: RefCell<Option<crate::symbols::SymbolArt>>,
 }
 
 impl Default for SectionsModelRust {
@@ -480,6 +481,7 @@ impl Default for SectionsModelRust {
             search_hint_visible,
             search_has_query,
             entries: Vec::new(),
+            search_art: RefCell::new(None),
         }
     }
 }
