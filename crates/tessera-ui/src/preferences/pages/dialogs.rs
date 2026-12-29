@@ -543,7 +543,7 @@ fn gallery(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues, custom: b
         TextRef::new(tessera_i18n::ids::UI_LAYOUTS_ADD_TITLE),
         catalog.into_iter().chain(none).chain(count),
     );
-    gallery.layout.size = SizeRule::Metric(Measure::WideDialogWidth);
+    gallery.layout.size = SizeRule::Metric(Measure::GalleryDialogWidth);
     gallery.layout.buttons_beside = true;
     gallery.layout.scrolls = true;
     gallery

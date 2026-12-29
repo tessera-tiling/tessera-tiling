@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use crate::expected_panic::expect_refusal;
 use std::process::{Command, Output};
-use tessera_backend_test_support::expected_panic::expect_refusal;
 
 fn child(mode: &str) -> Output {
-    Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "child_probe", "--nocapture"])
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "runner::tests::expected_panic::child_probe",
+            "--nocapture",
+        ])
         .env("TESSERA_EXPECTED_PANIC_PROBE", mode)
         .output()
-        .unwrap()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&output.stdout).contains("EXPECTED_PANIC_PROBE"));
+    output
 }
 
 #[test]
@@ -15,6 +21,8 @@ fn child_probe() {
     let Ok(mode) = std::env::var("TESSERA_EXPECTED_PANIC_PROBE") else {
         return;
     };
+    println!("EXPECTED_PANIC_PROBE");
+    std::io::Write::flush(&mut std::io::stdout()).unwrap();
     match mode.as_str() {
         "expected" => {
             expect_refusal("expected refusal", || panic!("expected refusal"));

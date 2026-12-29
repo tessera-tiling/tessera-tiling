@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::{live_session, runner};
 use std::process::{Command, ExitCode};
-use tessera_backend_test_support::{live_session, runner};
 
 #[test]
 fn runner_fixture() {
     if std::env::var_os("TESSERA_RUNNER_FIXTURE").is_none() {
         return;
     }
+    println!("RUNNER_FIXTURE_STARTED");
+    std::io::Write::flush(&mut std::io::stdout()).unwrap();
     fn body() {
         match std::env::var("TESSERA_RUNNER_FIXTURE").unwrap().as_str() {
             "pass" => {}
@@ -20,7 +22,11 @@ fn runner_fixture() {
             _ => unreachable!(),
         }
     }
-    let code = runner::run_cases("fixture", "fixture", &[("runner_fixture", body)]);
+    let code = runner::run_cases(
+        "fixture",
+        "fixture",
+        &[("runner::tests::single_case::runner_fixture", body)],
+    );
     std::process::exit(if code == ExitCode::SUCCESS {
         0
     } else if code == ExitCode::from(3) {
@@ -62,7 +68,11 @@ fn single_case_results_are_reported_but_child_does_not_report() {
     ] {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
-            .args(["--exact", "runner_fixture", "--nocapture"])
+            .args([
+                "--exact",
+                "runner::tests::single_case::runner_fixture",
+                "--nocapture",
+            ])
             .env("TESSERA_RUNNER_FIXTURE", mode)
             .env_remove("TESSERA_RUNNER_CHILD")
             .env_remove("TESSERA_TEST_ENV");
@@ -71,10 +81,17 @@ fn single_case_results_are_reported_but_child_does_not_report() {
         }
         let output = command.output().unwrap();
         let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            stdout.contains("RUNNER_FIXTURE_STARTED"),
+            "{mode}: {stdout}"
+        );
         assert_eq!(output.status.code(), Some(expected), "{mode}: {stdout}");
         if child {
             assert!(!stdout.contains("case result:"), "{stdout}");
-            assert!(!stdout.contains("case runner_fixture ..."), "{stdout}");
+            assert!(
+                !stdout.contains("case runner::tests::single_case::runner_fixture ..."),
+                "{stdout}"
+            );
         } else {
             assert!(stdout.contains(summary), "{mode}: {stdout}");
             let result = match mode {
@@ -83,7 +100,9 @@ fn single_case_results_are_reported_but_child_does_not_report() {
                 _ => "UNRUN",
             };
             assert!(
-                stdout.contains(&format!("case runner_fixture ... {result}")),
+                stdout.contains(&format!(
+                    "case runner::tests::single_case::runner_fixture ... {result}"
+                )),
                 "{stdout}"
             );
         }
@@ -107,13 +126,18 @@ fn single_case_writes_plan_and_outcome_alongside_summary() {
             std::process::id()
         ));
         let output = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "runner_fixture", "--nocapture"])
+            .args([
+                "--exact",
+                "runner::tests::single_case::runner_fixture",
+                "--nocapture",
+            ])
             .env("TESSERA_RUNNER_FIXTURE", mode)
             .env("TESSERA_TEST_REPORT", &path)
             .env_remove("TESSERA_RUNNER_CHILD")
             .env_remove("TESSERA_TEST_ENV")
             .output()
             .unwrap();
+        assert!(String::from_utf8_lossy(&output.stdout).contains("RUNNER_FIXTURE_STARTED"));
         assert_eq!(output.status.code(), Some(expected_status), "{mode}");
         assert!(String::from_utf8_lossy(&output.stdout).contains(summary));
         let records: Vec<serde_json::Value> = std::fs::read_to_string(&path)
@@ -123,9 +147,15 @@ fn single_case_writes_plan_and_outcome_alongside_summary() {
             .collect();
         assert_eq!(records.len(), 2, "{mode}: {records:?}");
         assert_eq!(records[0]["type"], "plan");
-        assert_eq!(records[0]["cases"], serde_json::json!(["runner_fixture"]));
+        assert_eq!(
+            records[0]["cases"],
+            serde_json::json!(["runner::tests::single_case::runner_fixture"])
+        );
         assert_eq!(records[1]["type"], "case");
-        assert_eq!(records[1]["name"], "runner_fixture");
+        assert_eq!(
+            records[1]["name"],
+            "runner::tests::single_case::runner_fixture"
+        );
         assert_eq!(records[1]["result"], expected_result);
         std::fs::remove_file(path).unwrap();
     }

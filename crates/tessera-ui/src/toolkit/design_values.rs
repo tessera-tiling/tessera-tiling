@@ -323,7 +323,7 @@ impl DesignValues {
             Measure::StateTextChars => 24,
             Measure::FormDialogWidth => 520,
             Measure::FormDialogMinHeight => 648,
-            Measure::WideDialogWidth => 640,
+            Measure::WideDialogWidth | Measure::GalleryDialogWidth => 640,
             Measure::BrandMarkSize => 56,
             Measure::IdentityCardMinHeight => 130,
             Measure::LicenseSummaryMinHeight => 113,

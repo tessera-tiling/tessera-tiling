@@ -342,7 +342,7 @@ impl TranslationTable for Win32Translation {
             Measure::EntryMinWidth => 160,
             Measure::SliderNarrowWidth => 150,
             Measure::PopupMaxWidth => 320,
-            Measure::WideDialogWidth => 548,
+            Measure::GalleryDialogWidth => 548,
             Measure::CardRadius => 4,
             Measure::GroupTitleBand => self.text(Text::Heading),
             Measure::NavRowHeight => 38,
@@ -379,6 +379,18 @@ mod spacing_tests {
     fn sheet_spacing_is_independent_of_the_native_dialog_inset() {
         assert_eq!(Win32Translation.spacing(Spacing::Sheet), 8);
         assert_eq!(Win32Translation::CONTENT_DIALOG_INSET, 24);
+    }
+
+    #[test]
+    fn gallery_fits_native_dialog_without_changing_other_wide_sheets() {
+        use tessera_ui::preferences::pages::dialogs::{add_to_cycle, window_id};
+        use tessera_ui::toolkit::drawn::DrawnValues;
+        use tessera_ui::toolkit::layout::dialog_size;
+        use tessera_ui::toolkit::names::Measure;
+
+        let gallery = add_to_cycle(&window_id(), &[], &DrawnValues::DEFAULT);
+        assert_eq!(dialog_size(&gallery.layout, &Win32Translation).width, 548);
+        assert_eq!(Win32Translation.metric(Measure::WideDialogWidth), 640);
     }
 }
 
