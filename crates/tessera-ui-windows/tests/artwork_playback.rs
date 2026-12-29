@@ -307,6 +307,11 @@ fn oversized_different_subject_clears_the_old_picture() {
 #[test]
 #[ignore = "requires an interactive Windows desktop"]
 fn switching_reduced_motion_stops_the_live_picture() {
+    use tracing_subscriber::prelude::*;
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_test_writer()),
+    )
+    .expect("install logging");
     let _live = common::uia::live_window();
     let _motion = MotionSetting::set(true);
     let picture = LivePicture::open(normal());

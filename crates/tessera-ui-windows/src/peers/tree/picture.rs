@@ -87,7 +87,9 @@ impl WindowEvents {
         secondary: bool,
         context: &ComponentContext<Picture>,
     ) -> Option<Self> {
-        if !crate::platform::window::observe_picture_window(hwnd, secondary) {
+        let installed = crate::platform::window::observe_picture_window(hwnd, secondary);
+        tracing::trace!(target: "tessera_ui::winui_picture", window = hwnd.0 as usize, installed, "observe picture");
+        if !installed {
             return None;
         }
         let sender = Box::new(context.completion());
@@ -137,6 +139,9 @@ pub(crate) fn picture_window_message(
             .map(|(_, _, sender)| sender.clone())
             .collect()
     });
+    if message == WM_SETTINGCHANGE {
+        tracing::trace!(target: "tessera_ui::winui_picture", window = hwnd.0 as usize, listeners = senders.len(), reduced = reduced_motion(), "setting change");
+    }
     for sender in senders {
         let message = match signal {
             WindowSignal::Motion(value) => PictureMessage::Motion(value),
@@ -150,7 +155,12 @@ pub(crate) fn picture_window_message(
 
 impl Picture {
     fn event(&mut self, event: PictureEvent, context: &ComponentContext<Self>) {
+        let reduced = match &event {
+            PictureEvent::Input(spec) => Some(spec.reduced_motion),
+            _ => None,
+        };
         let action = self.player.event(self.clock.elapsed().as_millis(), event);
+        tracing::trace!(target: "tessera_ui::winui_picture", ?reduced, ?action, "picture action");
         self.apply(action, context);
     }
 
