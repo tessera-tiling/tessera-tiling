@@ -439,9 +439,17 @@ fn compute_layout_from(
     if frames.len() != windows.len() {
         return Err(LayoutError::DegenerateGeometry);
     }
-    let overlapping = layout == LayoutId::Maximized;
-    let frames = clamp_to_ceilings(frames, &plan);
-    let frames = centre_capped(frames, &plan, overlapping);
+    let frames = if plan
+        .ceiling_columns
+        .iter()
+        .chain(&plan.ceiling_rows)
+        .any(|&ceiling| ceiling > 0)
+    {
+        let overlapping = layout == LayoutId::Maximized;
+        centre_capped(clamp_to_ceilings(frames, &plan), &plan, overlapping)
+    } else {
+        frames
+    };
 
     finish_placements(&request, floors, &plan, &frames)
 }
@@ -469,7 +477,9 @@ fn clamp_to_ceilings(mut frames: Vec<Rect>, plan: &super::margins::MarginPlan) -
             }
             frame_height = height;
         }
-        if let Some(capped) = Rect::new(x, y, frame_width, frame_height) {
+        if (frame_width != frame.width() || frame_height != frame.height())
+            && let Some(capped) = Rect::new(x, y, frame_width, frame_height)
+        {
             *frame = capped;
         }
     }

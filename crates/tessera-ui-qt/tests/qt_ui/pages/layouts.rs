@@ -453,6 +453,7 @@ crate::support::qt_tests! {
         assert_eq!(window.text(count, "value"), "3");
 
         let before = card.saved();
+        assert!(window.root.set_text("layout-detail-preview", "lessMotion", "true"));
         let picture = window.text("layout-detail-preview", "source");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
