@@ -8,16 +8,6 @@ use tessera_ui::toolkit::drawn::WinTagSkin;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui_tables::windows::ContrastTheme;
 
-/// The chevron of a fold header: down while its body stays shut, up once open.
-pub(super) const fn fold_chevron(open: bool) -> &'static str {
-    if open { "\u{E70E}" } else { "\u{E70D}" }
-}
-
-/// The size of that chevron: the expander glyph of the WinUI table, thinner than the title.
-pub(super) fn fold_chevron_size() -> f64 {
-    f64::from(Win32Translation::CHEVRON_GLYPH)
-}
-
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
 pub(super) fn is_dark() -> bool {

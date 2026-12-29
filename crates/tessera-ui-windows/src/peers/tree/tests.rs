@@ -468,33 +468,6 @@ fn verdict_fill_uses_the_core_accent_soft_fill_in_both_themes() {
     }
 }
 #[test]
-fn the_fold_chevron_points_down_closed_and_up_open() {
-    assert_eq!(
-        fold_chevron(false),
-        "\u{E70D}",
-        "a shut base group points down"
-    );
-    assert_eq!(
-        fold_chevron(true),
-        "\u{E70E}",
-        "an open base group points up"
-    );
-}
-
-#[test]
-fn the_fold_chevron_is_the_thin_expander_glyph_of_the_table() {
-    assert_eq!(
-        fold_chevron_size(),
-        12.0,
-        "the WinUI expander chevron is 12 px"
-    );
-    assert!(
-        fold_chevron_size() < f64::from(Win32Translation::FONT_PIXELS),
-        "the chevron stands thinner than the 14 px title beside it"
-    );
-}
-
-#[test]
 fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
     let mut keycap = DrawnValues::DEFAULT.keycap;
     keycap.shape.radius = 9;

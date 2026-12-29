@@ -307,7 +307,7 @@ impl PreferencesWindow {
                     focus_return,
                 });
             }
-            Message::Remote(RemoteEvent::Accent) => {
+            Message::Remote(RemoteEvent::Accent | RemoteEvent::Scale) => {
                 self.app.post(WindowInput::ModelChanged);
             }
             Message::Remote(RemoteEvent::Open {

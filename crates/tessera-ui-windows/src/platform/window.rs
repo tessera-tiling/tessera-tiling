@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, w};
 
-use crate::preferences::window::{RemoteEvent, send_remote};
+use crate::preferences::window::{RemoteEvent, send_remote, send_to};
 
 /// The titles of the windows the reactor makes for itself (notification icon, flyout host):
 /// none of them is the preferences window.
@@ -385,9 +385,13 @@ unsafe extern "system" fn preferences_window_proc(
         // SAFETY: the observation-only subclass does not change the window's behavior.
         return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
     }
+    if msg == WM_DPICHANGED {
+        // The symbol images are part of the tree, so the window builds it again.
+        send_to(data != 0, RemoteEvent::Scale);
+    }
     if data != 0 && msg != WM_NCDESTROY {
         if msg == WM_CLOSE {
-            crate::preferences::window::send_to(true, RemoteEvent::Closed);
+            send_to(true, RemoteEvent::Closed);
             return LRESULT(0);
         }
         // SAFETY: the secondary surface uses its own client size and native resizing.
