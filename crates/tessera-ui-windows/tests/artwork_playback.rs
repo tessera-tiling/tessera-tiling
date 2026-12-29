@@ -233,50 +233,34 @@ fn normal() -> PictureCase {
     }
 }
 
-struct MotionSetting(bool);
+struct MotionSetting {
+    old: bool,
+    flags: windows::Win32::UI::WindowsAndMessaging::SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+}
 impl MotionSetting {
     fn set(enabled: bool) -> Self {
-        use windows::Win32::UI::WindowsAndMessaging::{
-            SPI_GETCLIENTAREAANIMATION, SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE,
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-        };
+        Self::set_with(enabled, windows::Win32::UI::WindowsAndMessaging::SPIF_SENDCHANGE)
+    }
+    fn persisted(enabled: bool) -> Self {
+        use windows::Win32::UI::WindowsAndMessaging::{SPIF_SENDCHANGE, SPIF_UPDATEINIFILE};
+        Self::set_with(enabled, SPIF_SENDCHANGE | SPIF_UPDATEINIFILE)
+    }
+    fn set_with(enabled: bool, flags: windows::Win32::UI::WindowsAndMessaging::SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS) -> Self {
+        use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SPI_SETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
         let mut old = windows::core::BOOL(0);
         // SAFETY: the first call writes a BOOL; the second passes a BOOL value as a pointer.
         unsafe {
-            SystemParametersInfoW(
-                SPI_GETCLIENTAREAANIMATION,
-                0,
-                Some((&raw mut old).cast()),
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-            )
-            .expect("read animation setting");
-
-            SystemParametersInfoW(
-                SPI_SETCLIENTAREAANIMATION,
-                0,
-                Some(std::ptr::without_provenance_mut(usize::from(enabled))),
-                SPIF_SENDCHANGE,
-            )
-            .expect("change animation setting");
+            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut old).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).expect("read animation setting");
+            SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(std::ptr::without_provenance_mut(usize::from(enabled))), flags).expect("change animation setting");
         }
-        Self(old.as_bool())
+        Self { old: old.as_bool(), flags }
     }
 }
 impl Drop for MotionSetting {
     fn drop(&mut self) {
-        use windows::Win32::UI::WindowsAndMessaging::{
-            SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE, SystemParametersInfoW,
-        };
+        use windows::Win32::UI::WindowsAndMessaging::{SPI_SETCLIENTAREAANIMATION, SystemParametersInfoW};
         // SAFETY: this parameter is a BOOL value encoded as a pointer, not dereferenced.
-        unsafe {
-            SystemParametersInfoW(
-                SPI_SETCLIENTAREAANIMATION,
-                0,
-                Some(std::ptr::without_provenance_mut(usize::from(self.0))),
-                SPIF_SENDCHANGE,
-            )
-        }
-        .expect("restore animation setting");
+        unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(std::ptr::without_provenance_mut(usize::from(self.old))), self.flags) }.expect("restore animation setting");
     }
 }
 
@@ -324,13 +308,23 @@ fn oversized_different_subject_clears_the_old_picture() {
 #[test]
 #[ignore = "requires an interactive Windows desktop"]
 fn switching_reduced_motion_stops_the_live_picture() {
+    exercise_motion_switch(MotionSetting::set);
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn switching_persisted_reduced_motion_stops_the_live_picture() {
+    exercise_motion_switch(MotionSetting::persisted);
+}
+
+fn exercise_motion_switch(setting: fn(bool) -> MotionSetting) {
     use tracing_subscriber::prelude::*;
     tracing::subscriber::set_global_default(
         tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_test_writer()),
     )
     .expect("install logging");
     let _live = common::uia::live_window();
-    let _motion = MotionSetting::set(true);
+    let _motion = setting(true);
     let picture = LivePicture::open(normal());
     let first = picture.painted();
     common::uia::wait_until(Duration::from_secs(10), || {
@@ -338,7 +332,7 @@ fn switching_reduced_motion_stops_the_live_picture() {
     })
     .expect("picture never started moving");
     tracing::info!(target: "tessera_ui::winui_picture", "switch after picture started");
-    let _reduced = MotionSetting::set(false);
+    let _reduced = setting(false);
     let enabled = windows::UI::ViewManagement::UISettings::new()
         .and_then(|settings| settings.AnimationsEnabled())
         .expect("read animation setting after switch");
