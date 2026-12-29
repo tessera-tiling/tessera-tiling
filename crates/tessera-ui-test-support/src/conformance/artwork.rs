@@ -248,14 +248,27 @@ pub fn assert_artwork_conforms(surface: &mut impl RealizedArtwork) {
     check_artwork_conforms(surface).unwrap_or_else(|message| panic!("{message}"));
 }
 
+/// Exercise the full artwork contract at one native display scale.
+pub fn assert_artwork_conforms_at_scale(surface: &mut impl RealizedArtwork, scale: u32) {
+    check_artwork_conforms_with_scales(surface, &[scale])
+        .unwrap_or_else(|message| panic!("{message}"));
+}
+
 fn check_artwork_conforms(surface: &mut impl RealizedArtwork) -> Result<(), String> {
+    check_artwork_conforms_with_scales(surface, &[1, 2])
+}
+
+fn check_artwork_conforms_with_scales(
+    surface: &mut impl RealizedArtwork,
+    scales: &[u32],
+) -> Result<(), String> {
     for (dark, accent, fallback) in [
         (false, PreviewColor(30, 170, 70), false),
         (false, PreviewColor(122, 53, 190), false),
         (true, PreviewColor(30, 170, 70), false),
         (true, PreviewColor(122, 53, 190), true),
     ] {
-        for scale in [1, 2] {
+        for &scale in scales {
             let mut case = picture_case(dark, accent, scale, fallback);
             surface.show(&case);
             if surface.decoration_exposed() {
@@ -291,31 +304,33 @@ fn check_artwork_conforms(surface: &mut impl RealizedArtwork) -> Result<(), Stri
             }
         }
     }
-    let mut case = picture_case(false, PreviewColor(30, 170, 70), 1, false);
-    let miniature = tessera_ui::preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
-    let node = TreeNode::new(
-        NodeId::root(Surface::Tray).child("preview"),
-        NodeKind::Preview,
-    )
-    .with_miniature(miniature);
-    case.size = (30, 19);
-    case.motion = ArtworkMotion::Reduced;
-    case.node = ResolvedNode::of(
-        &node,
-        None,
-        0,
-        Position::Frame(Rect {
-            x: 0,
-            y: 0,
-            width: 30,
-            height: 19,
-        }),
-        &Localizer::with_locale("en"),
-        Rc::new(DrawnValues::DEFAULT),
-    );
-    surface.show(&case);
-    surface.advance(0);
-    compare_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still))?;
+    for &scale in scales {
+        let mut case = picture_case(false, PreviewColor(30, 170, 70), scale, false);
+        let miniature = tessera_ui::preview::tiles::thumbnail_miniature(LayoutId::Tall, 4);
+        let node = TreeNode::new(
+            NodeId::root(Surface::Tray).child("preview"),
+            NodeKind::Preview,
+        )
+        .with_miniature(miniature);
+        case.size = (30, 19);
+        case.motion = ArtworkMotion::Reduced;
+        case.node = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 30,
+                height: 19,
+            }),
+            &Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        surface.show(&case);
+        surface.advance(0);
+        compare_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still))?;
+    }
     surface.close();
     Ok(())
 }

@@ -112,7 +112,7 @@ fn until(app: &mut App, what: &str, ready: impl Fn(&App) -> bool) {
 #[cfg(not(target_os = "macos"))]
 #[test]
 #[ignore = "requires a disposable desktop session"]
-fn working_set_live() {
+fn working_set_live() -> Result<(), String> {
     run()
 }
 

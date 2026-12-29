@@ -13,14 +13,21 @@ fn runner_fixture() {
             "pass" => {}
             "fail" => panic!("fixture failure"),
             "unrun" => live_session::exit_unrun("fixture", "tool", "missing"),
+            "marked-unrun" => live_session::mark_unrun("missing fixture"),
             "profile" => {
                 live_session::require_profile("fixture", &["fixture"]);
             }
             _ => unreachable!(),
         }
     }
-    let code = runner::run_cases("fixture", &[("runner_fixture", body)]);
-    std::process::exit(if code == ExitCode::SUCCESS { 0 } else { 1 });
+    let code = runner::run_cases("fixture", "fixture", &[("runner_fixture", body)]);
+    std::process::exit(if code == ExitCode::SUCCESS {
+        0
+    } else if code == ExitCode::from(3) {
+        3
+    } else {
+        1
+    });
 }
 
 #[test]
@@ -80,5 +87,46 @@ fn single_case_results_are_reported_but_child_does_not_report() {
                 "{stdout}"
             );
         }
+    }
+}
+
+#[test]
+fn single_case_writes_plan_and_outcome_alongside_summary() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    for (mode, expected_status, expected_result, summary) in [
+        ("pass", 0, "passed", "1 passed; 0 failed; 0 unrun"),
+        ("fail", 1, "failed", "0 passed; 1 failed; 0 unrun"),
+        ("unrun", 3, "unrun", "0 passed; 0 failed; 1 unrun"),
+        ("marked-unrun", 3, "unrun", "0 passed; 0 failed; 1 unrun"),
+    ] {
+        let path = std::env::temp_dir().join(format!(
+            "tessera-single-report-{}-{unique}-{mode}.jsonl",
+            std::process::id()
+        ));
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "runner_fixture", "--nocapture"])
+            .env("TESSERA_RUNNER_FIXTURE", mode)
+            .env("TESSERA_TEST_REPORT", &path)
+            .env_remove("TESSERA_RUNNER_CHILD")
+            .env_remove("TESSERA_TEST_ENV")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected_status), "{mode}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains(summary));
+        let records: Vec<serde_json::Value> = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(records.len(), 2, "{mode}: {records:?}");
+        assert_eq!(records[0]["type"], "plan");
+        assert_eq!(records[0]["cases"], serde_json::json!(["runner_fixture"]));
+        assert_eq!(records[1]["type"], "case");
+        assert_eq!(records[1]["name"], "runner_fixture");
+        assert_eq!(records[1]["result"], expected_result);
+        std::fs::remove_file(path).unwrap();
     }
 }

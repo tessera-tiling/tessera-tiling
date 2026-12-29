@@ -61,6 +61,8 @@ struct Prepared {
 pub(super) struct Driver {
     player: PicturePlayer,
     started: Instant,
+    #[cfg(feature = "test-support")]
+    test_now: Option<u128>,
     timer: Option<glib::SourceId>,
     receiver: Option<(u64, mpsc::Receiver<Prepared>)>,
     wait: Option<(u64, PictureBudgetWait)>,
@@ -75,6 +77,8 @@ impl Default for Driver {
         Self {
             player: PicturePlayer::default(),
             started: Instant::now(),
+            #[cfg(feature = "test-support")]
+            test_now: None,
             timer: None,
             receiver: None,
             wait: None,
@@ -86,6 +90,14 @@ impl Default for Driver {
 }
 
 impl Driver {
+    fn now(&self) -> u128 {
+        #[cfg(feature = "test-support")]
+        if let Some(now) = self.test_now {
+            return now;
+        }
+        self.started.elapsed().as_millis()
+    }
+
     pub fn surface(&self) -> Option<&cairo::ImageSurface> {
         self.surface.as_ref()
     }
@@ -94,10 +106,16 @@ impl Driver {
 pub(super) fn event(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, event: PictureEvent) {
     let action = {
         let mut driver = driver.borrow_mut();
-        let now = driver.started.elapsed().as_millis();
+        let now = driver.now();
         driver.player.event(now, event)
     };
     apply(driver, area, action);
+}
+
+#[cfg(feature = "test-support")]
+pub(super) fn set_test_time(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, now: u64) {
+    driver.borrow_mut().test_now = Some(u128::from(now));
+    event(driver, area, PictureEvent::Wake);
 }
 
 pub(super) fn input(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, spec: PictureSpec) {
@@ -278,7 +296,7 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
                 };
                 let action = {
                     let mut state = driver.borrow_mut();
-                    let now = state.started.elapsed().as_millis();
+                    let now = state.now();
                     state.player.event(now, next)
                 };
                 if let Some((surface, reservation, _, _, _)) = rendered
