@@ -65,7 +65,7 @@ mod validate;
 pub use validate::{ValidatedPlugin, check_header};
 
 /// The version of the header layout and of the contract behind it.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 /// The one function a plugin exports (NUL-terminated, as `libloading` wants it).
 pub const ENTRY_SYMBOL: &[u8] = crate::__plugin_entry_name!(__plugin_entry_symbol,);

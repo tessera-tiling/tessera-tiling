@@ -13,11 +13,7 @@ impl AppKitPeer {
                 && node.diagram.is_some()
                 && let Some(image) = view.downcast_ref::<NSImageView>()
             {
-                super::super::picture::update_diagram(
-                    image,
-                    node,
-                    objc2::MainThreadMarker::new().expect("AppKit main thread"),
-                );
+                crate::preferences::pictures::show_picture(image, node);
             }
             if node.kind == NodeKind::Diagram
                 && let Some(stack) = view.downcast_ref::<NSStackView>()

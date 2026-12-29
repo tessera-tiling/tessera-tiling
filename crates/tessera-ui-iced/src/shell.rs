@@ -29,6 +29,9 @@ use tessera_ui::application::ICED_PANE_TITLE as PANE_TITLE;
 
 pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
+mod comparison;
+pub(crate) use comparison::{HudComparison, SwapSource};
+
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
@@ -45,6 +48,7 @@ pub(crate) struct HudView {
     pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
+    pub(crate) comparison: Option<HudComparison>,
     pub(crate) card: HudCard,
 }
 
@@ -181,7 +185,7 @@ struct State {
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
 #[derive(Default)]
-struct Panes {
+pub(crate) struct Panes {
     scenes: HashMap<u64, Scene>,
     windows: HashMap<window::Id, u64>,
 }
@@ -206,6 +210,31 @@ struct Scene {
 }
 
 impl Panes {
+    #[cfg(test)]
+    pub(crate) fn test_show(&mut self, size: iced::Size, dark: bool, items: Vec<Item>) {
+        self.show(0, None, size, dark, items);
+        if self.scenes[&0].window.is_none() {
+            self.opened(0, window::Id::unique());
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_items(&self) -> &[Item] {
+        &self.scenes[&0].items
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_shift(&mut self, pixels: u32) {
+        for item in &mut self.scenes.get_mut(&0).unwrap().items {
+            item.frame.0 += pixels;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_close(&mut self) {
+        self.close(0);
+    }
+
     /// Stores the scene; the key's open window, if it has one (a repaint reuses it, with the
     /// frame it reported).
     fn show(
@@ -217,7 +246,7 @@ impl Panes {
         mut items: Vec<Item>,
     ) -> Option<window::Id> {
         let open = self.scenes.get(&key).filter(|scene| scene.window.is_some());
-        if let Some(previous) = open.filter(|scene| scene.dark == dark) {
+        if let Some(previous) = open {
             let pictures: HashMap<_, _> = previous
                 .items
                 .iter()
@@ -229,9 +258,8 @@ impl Panes {
             for item in &mut items {
                 if let surface_draw::Widget::Picture(picture) = &mut item.widget
                     && let Some(previous) = pictures.get(&item.id)
-                    && *previous == picture
                 {
-                    *picture = (*previous).clone();
+                    picture.reuse(previous);
                 }
             }
         }
@@ -275,18 +303,6 @@ impl Panes {
         self.scenes.get_mut(key)
     }
 
-    fn moved(&mut self, window: window::Id, origin: iced::Point) {
-        if let Some(scene) = self.scene_of(window) {
-            scene.origin = Some(origin);
-        }
-    }
-
-    fn resized(&mut self, window: window::Id, size: iced::Size) {
-        if let Some(scene) = self.scene_of(window) {
-            scene.size = size;
-        }
-    }
-
     fn opened(&mut self, key: u64, window: window::Id) {
         if let Some(scene) = self.scenes.get_mut(&key) {
             scene.window = Some(window);
@@ -305,19 +321,6 @@ impl Panes {
         let window = scene.window?;
         self.windows.remove(&window);
         Some(window)
-    }
-
-    /// Drops every scene; the windows to close.
-    fn close_all(&mut self) -> Vec<window::Id> {
-        for scene in self.scenes.values() {
-            for item in &scene.items {
-                if let surface_draw::Widget::Picture(picture) = &item.widget {
-                    picture.cancel();
-                }
-            }
-        }
-        self.scenes.clear();
-        self.windows.drain().map(|(window, _)| window).collect()
     }
 }
 
@@ -362,6 +365,15 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if let Message::Rescaled(id, scale) = message {
         a11y::adapter::rescale(id, scale);
+        if let Some(slot) = state
+            .windows
+            .get(&id)
+            .and_then(|key| state.slots.get_mut(key))
+            && slot.scale != scale
+        {
+            slot.scale = scale;
+            slot.regenerate();
+        }
         if let Some(scene) = state.panes.scene_of(id) {
             scene.scale = Some(scale);
         }
@@ -514,7 +526,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         Message::Escape => Some(PaneEvent::Escape),
         Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
-        Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
+        Message::Dark(dark) => {
+            for slot in state.slots.values_mut() {
+                if slot.dark != *dark {
+                    slot.dark = *dark;
+                    slot.regenerate();
+                }
+            }
+            Some(PaneEvent::Dark(*dark))
+        }
         _ => None,
     };
     if let Some(event) = reported {
@@ -614,6 +634,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     tasks.push(task);
                 }
             }
+        }
+    }
+    for slot in state.slots.values_mut() {
+        if let Some(comparison) = &mut slot.view.comparison {
+            comparison.poll();
         }
     }
     let now = Instant::now();

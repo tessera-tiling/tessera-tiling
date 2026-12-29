@@ -2,4 +2,5 @@
 //! Behaviour of the crate's modules through its public API, split out of `src/`.
 
 mod hotkey;
+mod input_source_restore;
 mod system_client;

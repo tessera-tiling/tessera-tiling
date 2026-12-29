@@ -231,7 +231,7 @@ crate::support::qt_tests! {
             std::iter::successors(under(desktop), |window| under(*window)).any(|window| window == id)
         };
         for direction in [TextDirection::Ltr, TextDirection::Rtl] {
-            show_card(root, &content, &drawn, direction, Some(area), 60_000);
+            show_card(&Default::default(), root, &content, &drawn, direction, Some(area), 60_000);
             support::settle();
             let shown = badge::drawn(root);
             let (card, mark) = (shown.card, shown.badge);

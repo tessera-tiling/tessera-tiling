@@ -112,11 +112,13 @@ mod native {
             (scale, left, top)
         }
 
-        fn drawn(&self, x: usize, y: usize) -> bool {
-            let pixel = self.pixels[y * self.width + x];
-            self.fills
+        fn drawn(&self, x: usize, y: usize, background: [u8; 3]) -> bool {
+            self.pixels[y * self.width + x]
                 .iter()
-                .any(|fill| pixel.iter().zip(fill).all(|(a, b)| a.abs_diff(*b) <= 6))
+                .zip(background)
+                .map(|(a, b)| u32::from(a.abs_diff(b)))
+                .sum::<u32>()
+                > 36
         }
 
         /// The runs of drawn pixels along the row `y` (logical), as `[start, end)` in logical
@@ -125,10 +127,18 @@ mod native {
             let (scale, left, top) = self.frame();
             let row = (top + y * scale) as usize;
             windows(
-                runs((0..self.width).map(|x| self.drawn(x, row)))
-                    .into_iter()
-                    .map(|(a, b)| ((a as f64 - left) / scale, (b as f64 - left) / scale))
-                    .collect(),
+                runs((0..self.width).map(|x| {
+                    x as f64 >= left
+                        && (x as f64) < left + WIDTH * scale
+                        && self.drawn(
+                            x,
+                            row,
+                            self.pixels[row * self.width + (left + WIDTH * scale / 2.0) as usize],
+                        )
+                }))
+                .into_iter()
+                .map(|(a, b)| ((a as f64 - left) / scale, (b as f64 - left) / scale))
+                .collect(),
             )
         }
 
@@ -137,10 +147,14 @@ mod native {
             let (scale, left, top) = self.frame();
             let column = (left + x * scale) as usize;
             windows(
-                runs((0..self.height).map(|y| self.drawn(column, y)))
-                    .into_iter()
-                    .map(|(a, b)| ((a as f64 - top) / scale, (b as f64 - top) / scale))
-                    .collect(),
+                runs((0..self.height).map(|y| {
+                    y as f64 >= top
+                        && (y as f64) < top + HEIGHT * scale
+                        && self.drawn(column, y, self.pixels[(top as usize) * self.width + column])
+                }))
+                .into_iter()
+                .map(|(a, b)| ((a as f64 - top) / scale, (b as f64 - top) / scale))
+                .collect(),
             )
         }
     }

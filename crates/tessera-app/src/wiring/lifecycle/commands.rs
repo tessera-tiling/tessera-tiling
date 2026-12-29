@@ -10,7 +10,7 @@ use tessera_ui::toolkit::component::Level;
 impl App {
     /// Applies one core command, keeping its effects for the reconciler.
     pub(crate) fn apply(&mut self, command: Command) -> Result<(), AppError> {
-        self.apply_classified(command, true)
+        self.apply_classified(command, true, true)
             .map(|_| ())
             .map_err(EffectFailure::into_app_error)
     }
@@ -55,7 +55,7 @@ impl App {
         let result = commands
             .into_iter()
             .try_for_each(|command| {
-                self.apply_classified(command, false)
+                self.apply_classified(command, false, false)
                     .map(|_| ())
                     .map_err(|_| RejectCode::BackendFailed)
             })
@@ -93,6 +93,7 @@ impl App {
         &mut self,
         command: Command,
         remember_scope: bool,
+        interactive: bool,
     ) -> Result<bool, EffectFailure> {
         if self.stopped() {
             if matches!(command, Command::Relaunch) {
@@ -158,6 +159,7 @@ impl App {
         };
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
+        let is_swap = super::super::custom_trials::is_swap(&command);
         let exchange_pair = match &command {
             Command::SwapWindows { left, right } => Some([*left, *right]),
             _ => None,
@@ -168,6 +170,12 @@ impl App {
         let state = candidate.as_mut().unwrap_or(&mut self.state);
         let ran = self.extensions.run_command(state, command);
         if let Err(error @ CoreError::ExchangeRefused(facts)) = &ran {
+            if is_swap {
+                if interactive {
+                    self.start_swap_search(facts);
+                }
+                return Err(EffectFailure::Transient(self.swap_error(facts)));
+            }
             return Err(EffectFailure::Transient(
                 self.room_error(facts.output, error),
             ));
@@ -225,7 +233,14 @@ impl App {
         if let Some(candidate) = candidate {
             let scripted = self.changed_script_outputs(&candidate);
             if !scripted.is_empty() {
-                self.stage_script_exchange(candidate, effects.effects, scripted, exchange_pair)?;
+                self.stage_script_exchange(
+                    candidate,
+                    effects.effects,
+                    scripted,
+                    exchange_pair,
+                    is_swap,
+                    interactive,
+                )?;
                 return Ok(false);
             }
             self.state = candidate;
@@ -374,6 +389,29 @@ impl App {
         let command = self.action_command(id)?;
         self.execute(command)
     }
+    pub(crate) fn execute_control_action(
+        &mut self,
+        id: &str,
+    ) -> Result<Option<super::super::ControlSwapResult>, AppError> {
+        if let Some(key) = id.strip_prefix(CUSTOM_LAYOUT_ACTION_PREFIX) {
+            self.select_custom_layout(key)?;
+            return Ok(None);
+        }
+        let command = self.action_command(id)?;
+        if !super::super::custom_trials::is_swap(&command) {
+            self.execute(command)?;
+            return Ok(None);
+        }
+        let previous = self.pending_control_swap();
+        self.apply_classified(command, true, false)
+            .map_err(EffectFailure::into_app_error)?;
+        self.flush_effects()?;
+        Ok(self.pending_control_swap().filter(|current| {
+            previous
+                .as_ref()
+                .is_none_or(|old| !std::rc::Rc::ptr_eq(old, current))
+        }))
+    }
 
     pub(in crate::wiring) fn execute_event_action(
         &mut self,
@@ -383,30 +421,32 @@ impl App {
         let switched = command.clone();
         let queued = self.effects.len();
         let previous_focus = self.state.active_window();
-        let rearranged = self.apply_classified(command, true).inspect_err(|error| {
-            if let EffectFailure::Transient(reason) = error {
-                self.notify_room_error(reason);
-                let notice = match reason.message_id() {
-                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
-                        if matches!(switched, Command::SwapCardinal(_))
-                            && !self.state.policy.tiling_enabled =>
-                    {
-                        HudNotice::new(HudMessage::TilingSwitched(false), &self.localizer)
-                    }
-                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
-                        if switched == Command::ToggleScratchpad =>
-                    {
-                        HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
-                    }
-                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
-                    | tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES => {
-                        HudNotice::told(Level::Info, reason.render(&self.localizer))
-                    }
-                    _ => return,
-                };
-                self.push_feedback(notice);
-            }
-        })?;
+        let rearranged = self
+            .apply_classified(command, true, true)
+            .inspect_err(|error| {
+                if let EffectFailure::Transient(reason) = error {
+                    self.notify_room_error(reason);
+                    let notice = match reason.message_id() {
+                        tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
+                            if matches!(switched, Command::SwapCardinal(_))
+                                && !self.state.policy.tiling_enabled =>
+                        {
+                            HudNotice::new(HudMessage::TilingSwitched(false), &self.localizer)
+                        }
+                        tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                            if switched == Command::ToggleScratchpad =>
+                        {
+                            HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
+                        }
+                        tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                        | tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES => {
+                            HudNotice::told(Level::Info, reason.render(&self.localizer))
+                        }
+                        _ => return,
+                    };
+                    self.push_feedback(notice);
+                }
+            })?;
         let effects = &self.effects[queued..];
         let deferred = rearranged
             && self.state.active_window() == previous_focus

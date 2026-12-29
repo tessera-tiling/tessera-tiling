@@ -6452,6 +6452,7 @@ dependencies = [
  "insta",
  "miniz_oxide 0.9.1",
  "percent-encoding",
+ "png",
  "resvg",
  "roxmltree",
  "rstest",
@@ -6601,6 +6602,8 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.24",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -6633,14 +6636,17 @@ version = "1.0.0-beta.6"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
+ "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-application-services",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-service-management",
  "objc2-user-notifications 0.3.2",
  "plist",
+ "png",
  "serde",
  "tempfile",
  "tessera-i18n",
@@ -6649,6 +6655,7 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.24",
+ "tracing",
 ]
 
 [[package]]
@@ -6656,6 +6663,7 @@ name = "tessera-ui-platform-windows"
 version = "1.0.0-beta.6"
 dependencies = [
  "png",
+ "tempfile",
  "tessera-core",
  "tessera-i18n",
  "tessera-ui",

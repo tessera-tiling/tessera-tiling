@@ -5,6 +5,7 @@ pub use pretty_assertions::{assert_eq, assert_ne};
 
 pub mod clock;
 pub mod contract;
+pub mod expected_panic;
 pub mod fake_backend;
 pub mod inspection;
 #[cfg(target_os = "linux")]
@@ -14,6 +15,7 @@ pub mod own_windows;
 pub mod pick;
 pub mod pointer;
 pub mod query_hook;
+pub mod report;
 
 pub mod runner;
 #[cfg(windows)]

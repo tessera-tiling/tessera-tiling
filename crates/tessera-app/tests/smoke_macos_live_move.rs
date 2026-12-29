@@ -12,9 +12,101 @@ use tessera_app::{StartupMode, platform};
 mod notice_live;
 
 fn main() {
+    use tessera_ui_test_support::report::{Outcome, Report};
+    const CASE: &str = "smoke_macos_live_move";
+    let started = std::time::Instant::now();
+    let Some(mut report) =
+        Report::from_env("tessera-app::smoke_macos_live_move", &[CASE]).expect("open test report")
+    else {
+        return run(None, started);
+    };
+    let selected = std::env::args().nth(1);
+    let original = !matches!(
+        selected.as_deref(),
+        Some("notice_card_focus_live" | "notice_buttons_live")
+    );
+    #[cfg(not(target_os = "macos"))]
+    if !original && std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        report
+            .case(
+                CASE,
+                Outcome::Unrun("needs TESSERA_DISPOSABLE_DESKTOP=1"),
+                started.elapsed(),
+            )
+            .expect("write test report");
+        return run(None, started);
+    }
+    #[cfg(not(target_os = "macos"))]
+    if original {
+        report
+            .case(CASE, Outcome::Unrun("needs macOS"), started.elapsed())
+            .expect("write test report");
+        return run(None, started);
+    }
+    #[cfg(target_os = "macos")]
+    if original {
+        use tessera_backend_macos::client::AxClient;
+        let reason = if std::env::var_os("TESSERA_VDISPLAY_BIN").is_none() {
+            Some("needs TESSERA_VDISPLAY_BIN")
+        } else if !tessera_backend_macos::client::SystemAxClient::new().is_process_trusted() {
+            Some("this process has no Accessibility trust")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            report
+                .case(CASE, Outcome::Unrun(reason), started.elapsed())
+                .expect("write test report");
+            return run(None, started);
+        }
+    }
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run(Some(&mut report), started)
+    })) {
+        Ok(()) => {
+            let outcome = if original && selected.as_deref() != Some("windows_return") {
+                Outcome::Unrun("move result is not asserted")
+            } else {
+                Outcome::Passed
+            };
+            report
+                .case(CASE, outcome, started.elapsed())
+                .expect("write test report");
+        }
+        Err(panic) => {
+            let reason = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("test panicked");
+            report
+                .case(CASE, Outcome::Failed(reason), started.elapsed())
+                .expect("write test report");
+            std::panic::resume_unwind(panic);
+        }
+    }
+}
+
+fn run(
+    mut report: Option<&mut tessera_ui_test_support::report::Report>,
+    started: std::time::Instant,
+) {
+    let on_unavailable = || {
+        if let Some(report) = &mut report {
+            report
+                .case(
+                    "smoke_macos_live_move",
+                    tessera_ui_test_support::report::Outcome::Unrun(
+                        "cannot observe the active witness window",
+                    ),
+                    started.elapsed(),
+                )
+                .expect("write test report");
+        }
+    };
     match std::env::args().nth(1).as_deref() {
-        Some("notice_card_focus_live") => notice_live::run(true),
-        Some("notice_buttons_live") => notice_live::run(false),
+        Some("notice_card_focus_live") => notice_live::run(true, on_unavailable),
+        Some("notice_buttons_live") => notice_live::run(false, on_unavailable),
         _ => original_scenario(),
     }
 }
@@ -64,13 +156,24 @@ fn original_scenario() {
         .into_iter()
         .map(|d| d.output_id)
         .collect();
-    let mut display = std::process::Command::new(helper)
-        .args(["1920", "1080", "40"])
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .expect("the display helper starts");
+    let mut display = tessera_backend_test_support::own_windows::OwnWindows::default();
+    display.start(
+        std::process::Command::new(helper)
+            .args(["1920", "1080", "40"])
+            .stdout(std::process::Stdio::null()),
+    );
+    let title = format!(
+        "tessera-test-{}-{}-move",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    );
     let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
-    let own = windows.open(&["tessera-live-move"]);
+    let own = windows.open(&[&title]);
+    let mut foreign_windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let foreign_pid = foreign_windows.open(&["tessera-foreign-osascript"]);
     // AppKit refreshes its screen list only on a running loop: the checks run inside it, a few
     // seconds after the display and the window appear.
     let adapter = std::rc::Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
@@ -82,21 +185,50 @@ fn original_scenario() {
         Duration::from_secs(8),
         Box::new(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let window = client
-                    .windows()
-                    .expect("windows")
-                    .into_iter()
+                let all = client.windows().expect("windows");
+                let window = all
+                    .iter()
                     .find(|w| w.pid == Some(own))
-                    .expect("the window of this test is open");
+                    .expect("fixture window is open");
+                assert_eq!(window.title, title, "fixture window title");
+                let foreign = all
+                    .iter()
+                    .find(|w| w.pid == Some(foreign_pid))
+                    .expect("foreign osascript window is open");
+                assert_eq!(
+                    foreign.app_id, window.app_id,
+                    "foreign witness must share the osascript identity"
+                );
+
+                let foreign_frame = foreign.frame;
+                let check_foreign = || {
+                    assert_eq!(
+                        client
+                            .windows()
+                            .expect("windows")
+                            .into_iter()
+                            .find(|window| window.pid == Some(foreign_pid)
+                                && window.title == "tessera-foreign-osascript")
+                            .expect("foreign window")
+                            .frame,
+                        foreign_frame,
+                        "foreign osascript window moved"
+                    )
+                };
                 std::fs::write(
                     &path,
-                    tessera_backend_test_support::own_windows::tiles_only(&window.app_id),
+                    tessera_backend_test_support::own_windows::tiles_only_titles(
+                        &window.app_id,
+                        &[&title],
+                    ),
                 )
                 .expect("config");
                 let (mut session, _) =
                     App::load_with_registry(path, "en", &registry).expect("session");
+                check_foreign();
                 for _ in 0..30 {
                     assert!(session.handle(Input::Tick).result.is_ok());
+                    check_foreign();
                     std::thread::sleep(Duration::from_millis(150));
                 }
                 let area = client
@@ -119,6 +251,7 @@ fn original_scenario() {
                 );
                 for _ in 0..10 {
                     assert!(session.handle(Input::Tick).result.is_ok());
+                    check_foreign();
                 }
                 // The destination is the one monitor the session offers that is not the built-in display.
                 let model = preferences_model(&session);
@@ -150,6 +283,7 @@ fn original_scenario() {
                         output,
                     }));
                 std::thread::sleep(Duration::from_secs(2));
+                check_foreign();
                 let after = client.window(window.window_id).expect("window after");
                 println!(
                     "live: move ok={} window {:?} -> {:?}, display {:?}",
@@ -172,9 +306,9 @@ fn original_scenario() {
     );
     use tessera_ui::AppLifecycle;
     adapter.run(&[]);
+    drop(foreign_windows);
     drop(windows);
-    display.kill().ok();
-    display.wait().ok();
+    drop(display);
     match result.borrow_mut().take() {
         Some(Ok(())) => {
             println!("test live_move_window_to_monitor_through_the_areas_action ... ok")

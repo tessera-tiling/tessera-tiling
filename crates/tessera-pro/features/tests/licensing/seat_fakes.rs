@@ -54,6 +54,10 @@ pub(crate) struct FakeStore {
 }
 
 impl SeatStore for FakeStore {
+    fn read_ready(&self) -> bool {
+        self.failure.lock().unwrap().is_none()
+    }
+
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         match *self.failure.lock().unwrap() {

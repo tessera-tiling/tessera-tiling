@@ -2132,3 +2132,28 @@ ui-welcome-unavailable = Le démarrage automatique est indisponible.
 ui-welcome-installed = Intégration installée
 ui-welcome-relogin = Déconnectez-vous puis reconnectez-vous pour activer l’intégration. Ouvrez ensuite Tessera pour organiser vos fenêtres.
 ui-welcome-open = Ouvrir l’accueil
+ui-swap-offer-title = Cet échange ne tient pas ici
+ui-swap-conflict-column = { $first } et { $second } ne tiennent pas dans la même colonne.
+ui-swap-conflict-row = { $first } et { $second } ne tiennent pas dans la même ligne.
+ui-swap-conflict-one-column = Les fenêtres de { $app } ne tiennent pas dans la même colonne.
+ui-swap-conflict-one-row = Les fenêtres de { $app } ne tiennent pas dans la même ligne.
+ui-swap-conflict-anonymous = Une application
+ui-swap-conflict-single = { $app } ne tient pas dans l’espace attribué.
+ui-swap-conflict-unknown = Ces fenêtres ne tiennent pas ensemble ici.
+ui-swap-offer-fits = Elles tiennent dans cette autre disposition.
+ui-swap-offer-outside = Cette disposition ne fait pas partie de votre cycle.
+ui-swap-offer-incomplete = Tessera n’a pas pu terminer la vérification des autres dispositions.
+ui-swap-offer-no-fit = { $count ->
+    [one] Aucune autre disposition ne peut accueillir la fenêtre.
+   *[other] Aucune autre disposition ne peut accueillir les { $count } fenêtres.
+    }
+ui-swap-offer-apply = Utiliser cette disposition et échanger
+ui-swap-offer-dismiss = Ignorer
+ui-swap-offer-undo = Annuler
+ui-swap-offer-receipt = { $first } et { $second } ont échangé leur place.
+ui-swap-offer-receipt-one = Les fenêtres de { $app } ont échangé leur place.
+ui-swap-offer-now = Actuelle
+ui-swap-offer-suggested = Suggérée
+ui-swap-offer-description-now = Disposition actuelle : { $layout }.
+ui-swap-offer-description-suggested = Disposition suggérée : { $layout }.
+ui-swap-offer-open-layouts = Ouvrez Dispositions pour répondre.

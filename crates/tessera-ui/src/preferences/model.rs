@@ -7,7 +7,10 @@ mod rows;
 
 pub use choices::{ArrangementChoice, ScopeChoice};
 pub use fault::ConfigurationFault;
-pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
+pub use rows::{
+    LayoutSuggestionRow, ProgramLicense, SwapOfferRow, SwapUndoRow, WorkspaceAssignmentRow,
+    WorkspaceLayoutRow,
+};
 
 use crate::preferences::{
     AboutPaneModel, ApplicationPaneModel, DebugPaneModel, DebugRuntimeFacts, DecorationsSupport,
@@ -55,25 +58,6 @@ pub struct RuleFields {
 /// The model's tab and the navigation's section are one enum, declared once
 /// with its table in [`navigation::SECTIONS`]; this name stays for the model.
 pub type PreferenceTab = navigation::SectionId;
-
-/// The license of the running program, independent of its enabled features.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ProgramLicense {
-    /// Short name for the version line and license fold.
-    #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
-    pub name: crate::preferences::wire::Static,
-    /// Catalog message for the open fold.
-    pub summary: tessera_i18n::Message,
-}
-
-impl Default for ProgramLicense {
-    fn default() -> Self {
-        Self {
-            name: crate::preferences::license_name(),
-            summary: tessera_i18n::ids::UI_ABOUT_LICENSE_SUMMARY,
-        }
-    }
-}
 
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -171,6 +155,12 @@ pub struct PreferencesModel {
     /// One row per connected output: its shape, its width and the layout suggested for it.
     #[serde(default)]
     pub layout_suggestions: Vec<LayoutSuggestionRow>,
+    /// A refused exchange awaiting an explicit decision.
+    #[serde(default)]
+    pub swap_offer: Option<SwapOfferRow>,
+    /// The most recent confirmed exchange whose inverse is still valid.
+    #[serde(default)]
+    pub swap_undo: Option<SwapUndoRow>,
     /// The drawn values the window realizes its previews, diagram and card with. The
     /// composition root sets the active ones; a model built from a configuration alone starts
     /// with the approved values.
@@ -586,6 +576,8 @@ impl PreferencesModel {
             rule_monitor_choices: Vec::new(),
             rule_monitor_aliases: Default::default(),
             layout_suggestions: Vec::new(),
+            swap_offer: None,
+            swap_undo: None,
             drawn: DrawnValues::DEFAULT,
             welcome: None,
         }

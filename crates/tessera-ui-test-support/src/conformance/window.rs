@@ -165,8 +165,11 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
         host,
         WindowInput::Open { page: None },
         |h| {
-            h.sidebar_order() == offered_sections()
-                && h.visible()
+            assert!(
+                h.sidebar_order() == offered_sections(),
+                "window contract: step `open` failed: sidebar order"
+            );
+            h.visible()
                 && h.section() == Some(OPENING_PAGE)
                 && h.focused() == Some(nav_item_id(OPENING_PAGE))
         },
@@ -194,10 +197,23 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
         host,
         WindowInput::ChangeAnswered(PreferencesChange::SetTilingEnabled(true), Ok(())),
         |h| {
-            h.toast_shown()
-                && !h.armed().is_empty()
-                && h.toast_lifetime() == Some(crate::preferences::pages::notices::TOAST_LIFETIME)
-                && h.sidebar_order() == offered_sections()
+            assert!(
+                h.toast_shown(),
+                "window contract: step `saved toast` failed: toast visibility"
+            );
+            assert!(
+                !h.armed().is_empty(),
+                "window contract: step `saved toast` failed: toast timer"
+            );
+            assert!(
+                h.toast_lifetime() == Some(crate::preferences::pages::notices::TOAST_LIFETIME),
+                "window contract: step `saved toast` failed: toast lifetime"
+            );
+            assert!(
+                h.sidebar_order() == offered_sections(),
+                "window contract: step `saved toast` failed: sidebar order"
+            );
+            true
         },
     );
     let timer = *host.armed().last().expect("a toast timer");

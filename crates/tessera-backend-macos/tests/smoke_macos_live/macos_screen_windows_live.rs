@@ -54,6 +54,9 @@ mod native {
             println!(
                 "macos_screen_windows_live: ignored (opens windows in the real session); pass --ignored"
             );
+            tessera_backend_test_support::live_session::mark_unrun(
+                "pass --ignored to open windows",
+            );
             return;
         }
         let mtm = MainThreadMarker::new().expect("runs on the main thread (harness = false)");

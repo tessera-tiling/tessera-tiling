@@ -96,7 +96,51 @@ mod native {
 
     fn preview_view() -> Retained<NSImageView> {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-        tessera_ui_macos::preferences::pictures::picture_view_for_native_test(mtm)
+        let view = tessera_ui_macos::preferences::pictures::picture_view_for_native_test(mtm);
+        #[cfg(debug_assertions)]
+        tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
+            &view, true, true,
+        );
+        view
+    }
+
+    fn a_never_attached_view_does_not_prepare() {
+        use tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test;
+        let view = tessera_ui_macos::preferences::pictures::picture_view_for_native_test(
+            MainThreadMarker::new().unwrap(),
+        );
+        show_raw(&view, FRAME);
+        common::spin_for(0.1);
+        assert!(view.image().is_none());
+        assert!(!picture_timer_is_scheduled_for_native_test(&view));
+    }
+
+    fn removing_a_hidden_picture_clears_its_image() {
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::container_hints;
+        objc2::rc::autoreleasepool(|_| {
+            let view = preview_view();
+            set_reduce_motion_for_test(Some(true));
+            show(&view, FRAME);
+            view.setHidden(true);
+            let tree = TreeNode::new(
+                NodeId::root(Surface::Preferences).child("preview"),
+                NodeKind::Preview,
+            );
+            let node = ResolvedNode::of(
+                &tree,
+                None,
+                0,
+                Position::Container(container_hints(&tree, false, &DRAWN)),
+                &tessera_i18n::Localizer::with_locale("en"),
+                std::rc::Rc::new(DRAWN),
+            );
+            show_picture(&view, &node);
+            assert!(view.image().is_none());
+            set_reduce_motion_for_test(None);
+        });
     }
 
     fn an_oversized_preview_does_not_allocate_a_frame() {
@@ -145,6 +189,37 @@ mod native {
         );
     }
 
+    fn ordering_window_out_stops_timer_and_showing_it_restarts() {
+        use tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test;
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        // SAFETY: the titled window is created on the main thread.
+        let window = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(200.0, 200.0)),
+                NSWindowStyleMask::Titled,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        let holder = NSView::new(mtm);
+        window.setContentView(Some(&holder));
+        let view = preview_view();
+        holder.addSubview(&view);
+        set_reduce_motion_for_test(Some(false));
+        window.orderFront(None);
+        show(&view, FRAME);
+        assert!(picture_timer_is_scheduled_for_native_test(&view));
+        window.orderOut(None);
+        common::spin_for(0.1);
+        assert!(!picture_timer_is_scheduled_for_native_test(&view));
+        window.orderFront(None);
+        common::spin_for(0.1);
+        assert!(picture_timer_is_scheduled_for_native_test(&view));
+        window.orderOut(None);
+        set_reduce_motion_for_test(None);
+    }
+
     fn prepared_preview_matches_the_neutral_frame() {
         use objc2_app_kit::{NSAppearanceCustomization, NSWorkspace};
         use tessera_ui::preview::artwork::Playback;
@@ -163,7 +238,7 @@ mod native {
         let actual = pixels(&image);
         let matches = actual
             .iter()
-            .zip(expected.rgba.chunks_exact(4))
+            .zip(expected.rgba.as_chunks::<4>().0.iter())
             .filter(|(a, e)| {
                 let alpha = u16::from(e[3]);
                 let expected = [
@@ -226,6 +301,41 @@ mod native {
         );
     }
 
+    fn a_motion_notification_selects_the_final_still() {
+        use objc2_app_kit::{
+            NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+        };
+        use tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test;
+        objc2::rc::autoreleasepool(|_| {
+            let reference = preview_view();
+            set_reduce_motion_for_test(Some(true));
+            show(&reference, FRAME);
+            let settled = pixels(&reference.image().unwrap());
+            set_reduce_motion_for_test(Some(false));
+            let view = preview_view();
+            show(&view, FRAME);
+            set_reduce_motion_for_test(Some(true));
+            // SAFETY: the workspace notification accepts a nil object.
+            unsafe {
+                NSWorkspace::sharedWorkspace()
+                    .notificationCenter()
+                    .postNotificationName_object(
+                        NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
+                        None,
+                    );
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            while picture_timer_is_scheduled_for_native_test(&view)
+                && std::time::Instant::now() < deadline
+            {
+                common::spin_for(0.01);
+            }
+            assert!(!picture_timer_is_scheduled_for_native_test(&view));
+            assert_eq!(pixels(&view.image().unwrap()), settled);
+            set_reduce_motion_for_test(None);
+        });
+    }
+
     /// The picture stops being redrawn once its view leaves the window.
     fn the_preview_view_stops_when_it_leaves_its_window() {
         stops_when_it_leaves_its_window(false);
@@ -240,7 +350,7 @@ mod native {
     fn stops_when_it_leaves_its_window(before_a_tick: bool) {
         set_reduce_motion_for_test(Some(false));
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-        // SAFETY: a plain titled window on the main thread, never shown.
+        // SAFETY: the window is created and used on the main thread.
         let window = unsafe {
             NSWindow::initWithContentRect_styleMask_backing_defer(
                 NSWindow::alloc(mtm),
@@ -254,11 +364,13 @@ mod native {
         window.setContentView(Some(&holder));
         let view = preview_view();
         holder.addSubview(&view);
+        window.orderFront(None);
         if before_a_tick {
             show_raw(&view, FRAME);
             view.removeFromSuperview();
             common::spin_for(0.3);
             set_reduce_motion_for_test(None);
+            window.orderOut(None);
             assert!(view.image().is_none(), "a hidden view received a frame");
             return;
         }
@@ -274,6 +386,7 @@ mod native {
             left,
             "the picture moved after its view left the window"
         );
+        window.orderOut(None);
     }
 
     fn replacing_an_animation_with_a_still_picture_stops_the_old_timer() {
@@ -374,8 +487,236 @@ mod native {
         );
     }
 
+    #[cfg(debug_assertions)]
+    fn occlusion_transition_stops_and_restarts_picture_timer() {
+        use tessera_ui_macos::preferences::pictures::{
+            picture_timer_is_scheduled_for_native_test, set_picture_occlusion_for_native_test,
+        };
+        set_reduce_motion_for_test(Some(false));
+        let view = preview_view();
+        show(&view, FRAME);
+        assert!(picture_timer_is_scheduled_for_native_test(&view));
+        set_picture_occlusion_for_native_test(&view, true);
+        set_picture_occlusion_for_native_test(&view, false);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while picture_timer_is_scheduled_for_native_test(&view)
+            && std::time::Instant::now() < deadline
+        {
+            common::spin_for(0.01);
+        }
+        assert!(!picture_timer_is_scheduled_for_native_test(&view));
+        set_picture_occlusion_for_native_test(&view, true);
+        assert!(picture_timer_is_scheduled_for_native_test(&view));
+        view.setHidden(true);
+        set_reduce_motion_for_test(None);
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn visible_frame_does_not_block_a_full_budget_replacement() {
+        use tessera_ui_macos::preferences::pictures::set_picture_scale_for_native_test;
+        set_reduce_motion_for_test(Some(true));
+        let view = preview_view();
+        view.setFrameSize(NSSize::new(4096.0, 2048.0));
+        set_picture_scale_for_native_test(&view, 1.0);
+        let half = PreviewFrame {
+            aspect: 0.5,
+            ..FRAME
+        };
+        show_raw(&view, half);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while view.image().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "first frame did not arrive"
+            );
+            common::spin_for(0.01);
+        }
+        let first = view.image().unwrap();
+        show_raw(
+            &view,
+            PreviewFrame {
+                aspect: 1.0,
+                ..FRAME
+            },
+        );
+        loop {
+            let image = view
+                .image()
+                .expect("replacement must never blank the visible frame");
+            if !std::ptr::eq(&*image, &*first) {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "replacement did not arrive"
+            );
+            common::spin_for(0.01);
+        }
+        set_reduce_motion_for_test(None);
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn closing_during_preparation_returns_the_reservation() {
+        use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
+        use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
+        set_reduce_motion_for_test(Some(true));
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release, release_recv) = std::sync::mpsc::channel();
+        let view = preview_view();
+        gate_next_picture_for_native_test(started_send, release_recv);
+        show_raw(&view, FRAME);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while started.try_recv().is_err() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "preparation did not start"
+            );
+            common::spin_for(0.01);
+        }
+        assert!(
+            PictureBudget::shared()
+                .reserve(PREPARED_BYTES_LIMIT)
+                .is_none()
+        );
+        drop(view);
+        release.send(()).unwrap();
+        loop {
+            if let Some(reservation) = PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT) {
+                drop(reservation);
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "closed picture retained its reservation"
+            );
+            common::spin_for(0.01);
+        }
+        set_reduce_motion_for_test(None);
+    }
+
+    pub fn empty_picture_does_not_request_repeated_redraws() {
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::container_hints;
+
+        let view = preview_view();
+        let tree = TreeNode::new(
+            NodeId::root(Surface::Preferences).child("empty-preview"),
+            NodeKind::Preview,
+        );
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Container(container_hints(&tree, false, &DRAWN)),
+            &tessera_i18n::Localizer::with_locale("en"),
+            std::rc::Rc::new(DRAWN),
+        );
+        show_picture(&view, &node);
+        assert!(view.image().is_none());
+        NSView::setNeedsDisplay(&view, false);
+        show_picture(&view, &node);
+        assert!(
+            !view.needsDisplay(),
+            "an unchanged empty picture requested another redraw"
+        );
+        assert!(
+            !tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test(
+                &view
+            )
+        );
+    }
+
+    pub fn playback_ticks_stop_for_still_and_reduced_motion() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tracing::{
+            Event, Subscriber,
+            field::{Field, Visit},
+        };
+        use tracing_subscriber::{
+            Layer,
+            layer::{Context, SubscriberExt},
+        };
+
+        struct Counter(Arc<AtomicUsize>);
+        struct Message(bool);
+        impl Visit for Message {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                if field.name() == "message" && format!("{value:?}") == "picture playback tick" {
+                    self.0 = true;
+                }
+            }
+        }
+        impl<S: Subscriber> Layer<S> for Counter {
+            fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
+                if event.metadata().target() == "tessera_ui::artwork_playback" {
+                    let mut message = Message(false);
+                    event.record(&mut message);
+                    if message.0 {
+                        self.0.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+        let count = Arc::new(AtomicUsize::new(0));
+        let subscriber = tracing_subscriber::registry().with(Counter(count.clone()));
+        let _subscriber = tracing::subscriber::set_default(subscriber);
+        set_reduce_motion_for_test(Some(false));
+        let view = preview_view();
+        show(&view, FRAME);
+        let before = count.load(Ordering::Relaxed);
+        common::spin_for(0.3);
+        assert!(
+            count.load(Ordering::Relaxed) > before,
+            "playing picture emitted no ticks"
+        );
+        show(&view, THUMBNAIL);
+        let settled = count.load(Ordering::Relaxed);
+        common::spin_for(0.3);
+        assert_eq!(
+            count.load(Ordering::Relaxed),
+            settled,
+            "settled picture kept ticking"
+        );
+        set_reduce_motion_for_test(Some(true));
+        show(&view, FRAME);
+        let reduced = count.load(Ordering::Relaxed);
+        common::spin_for(0.3);
+        assert_eq!(
+            count.load(Ordering::Relaxed),
+            reduced,
+            "reduced-motion picture kept ticking"
+        );
+        set_reduce_motion_for_test(None);
+    }
+
     pub fn main() {
-        let cases: [(&str, fn()); 12 + cfg!(debug_assertions) as usize] = [
+        let cases: [(&str, fn()); 16 + 2 * cfg!(debug_assertions) as usize] = [
+            (
+                "removing_a_hidden_picture_clears_its_image",
+                removing_a_hidden_picture_clears_its_image,
+            ),
+            (
+                "a_motion_notification_selects_the_final_still",
+                a_motion_notification_selects_the_final_still,
+            ),
+            (
+                "a_never_attached_view_does_not_prepare",
+                a_never_attached_view_does_not_prepare,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "occlusion_transition_stops_and_restarts_picture_timer",
+                occlusion_transition_stops_and_restarts_picture_timer,
+            ),
+            (
+                "ordering_window_out_stops_timer_and_showing_it_restarts",
+                ordering_window_out_stops_timer_and_showing_it_restarts,
+            ),
             #[cfg(debug_assertions)]
             (
                 "replacing_a_running_picture_discards_its_result",
@@ -440,6 +781,16 @@ mod native {
         assert!(failed.is_empty(), "failed tests: {failed:?}");
     }
 }
+
+#[cfg(target_os = "macos")]
+pub use native::empty_picture_does_not_request_repeated_redraws;
+#[cfg(target_os = "macos")]
+pub use native::playback_ticks_stop_for_still_and_reduced_motion;
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use native::{
+    closing_during_preparation_returns_the_reservation,
+    visible_frame_does_not_block_a_full_budget_replacement,
+};
 
 #[cfg(target_os = "macos")]
 pub fn run() {

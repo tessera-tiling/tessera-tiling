@@ -119,42 +119,70 @@ pub trait RealizedStillArtwork {
 
 /// Repaint one open control for each theme, accent, and physical scale.
 pub fn assert_still_artwork_conforms(surface: &mut impl RealizedStillArtwork) {
-    assert_still_artwork_at_scales(surface, &[2, 1]);
+    check_still_artwork_at_scales(surface, &[2, 1]).unwrap_or_else(|message| panic!("{message}"));
 }
 
 /// Run the matrix at a scale provided by the native display.
 pub fn assert_still_artwork_at_scale(surface: &mut impl RealizedStillArtwork, scale: u32) {
-    assert_still_artwork_at_scales(surface, &[scale]);
+    check_still_artwork_at_scale(surface, scale).unwrap_or_else(|message| panic!("{message}"));
 }
 
-fn assert_still_artwork_at_scales(surface: &mut impl RealizedStillArtwork, scales: &[u32]) {
+/// Check the still-picture matrix without panicking on a mismatch.
+pub fn check_still_artwork_at_scale(
+    surface: &mut impl RealizedStillArtwork,
+    scale: u32,
+) -> Result<(), String> {
+    check_still_artwork_at_scales(surface, &[scale])
+}
+
+fn check_still_artwork_at_scales(
+    surface: &mut impl RealizedStillArtwork,
+    scales: &[u32],
+) -> Result<(), String> {
     for dark in [false, true] {
         for accent in [PreviewColor(30, 170, 70), PreviewColor(122, 53, 190)] {
             for &scale in scales {
                 let mut case = picture_case(dark, accent, scale, false);
                 case.motion = ArtworkMotion::Reduced;
                 surface.show(&case);
-                assert!(
-                    !surface.decoration_exposed(),
-                    "decorative artwork must not be exposed or focusable"
-                );
-                assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+                if surface.decoration_exposed() {
+                    return Err("decorative artwork must not be exposed or focusable".into());
+                }
+                compare_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still))?;
             }
         }
     }
     surface.close();
+    Ok(())
 }
 
 /// Compare each displayed pixel over contrasting backgrounds, including alpha and edges.
 pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
-    assert_eq!(
-        (actual.width, actual.height),
-        (expected.width, expected.height),
-        "artwork dimensions"
-    );
+    compare_artwork_pixels(actual, expected).unwrap_or_else(|message| panic!("{message}"));
+}
+
+/// Compare displayed pixels without panicking on a mismatch.
+pub fn compare_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) -> Result<(), String> {
+    if (actual.width, actual.height) != (expected.width, expected.height) {
+        return Err(format!(
+            "assertion `left == right` failed: artwork dimensions\n  left: {:?}\n right: {:?}",
+            (actual.width, actual.height),
+            (expected.width, expected.height)
+        ));
+    }
     let bytes = expected.width * expected.height * 4;
-    assert_eq!(expected.rgba.len(), bytes, "reference pixel buffer");
-    assert_eq!(actual.rgba.len(), bytes, "native pixel buffer");
+    if expected.rgba.len() != bytes {
+        return Err(format!(
+            "assertion `left == right` failed: reference pixel buffer\n  left: {}\n right: {bytes}",
+            expected.rgba.len()
+        ));
+    }
+    if actual.rgba.len() != bytes {
+        return Err(format!(
+            "assertion `left == right` failed: native pixel buffer\n  left: {}\n right: {bytes}",
+            actual.rgba.len()
+        ));
+    }
     let mut edge_pixels = 0usize;
     let tolerance = u16::from(ARTWORK_CHANNEL_TOLERANCE);
     for (index, (a, e)) in actual
@@ -191,64 +219,75 @@ pub fn assert_artwork_pixels(actual: &Thumbnail, expected: &Thumbnail) {
                     }
                 }
                 nonuniform |= low != high;
-                assert!(
-                    value.saturating_add(tolerance) >= low && value <= high + tolerance,
-                    "artwork pixel ({x}, {y}) channel {channel} on {background}: {a:?} outside {low}..={high}"
-                );
+                if value.saturating_add(tolerance) < low || value > high + tolerance {
+                    return Err(format!(
+                        "artwork pixel ({x}, {y}) channel {channel} on {background}: {a:?} outside {low}..={high}"
+                    ));
+                }
             }
         }
         if different {
-            assert!(
-                nonuniform,
-                "artwork pixel ({x}, {y}) differs on a uniform region"
-            );
+            if !nonuniform {
+                return Err(format!(
+                    "artwork pixel ({x}, {y}) differs on a uniform region"
+                ));
+            }
             edge_pixels += 1;
         }
     }
-    assert!(
-        edge_pixels * 100 <= expected.width * expected.height * ARTWORK_EDGE_PERCENT,
-        "artwork has {edge_pixels} edge differences, above {ARTWORK_EDGE_PERCENT}%"
-    );
+    if edge_pixels * 100 > expected.width * expected.height * ARTWORK_EDGE_PERCENT {
+        return Err(format!(
+            "artwork has {edge_pixels} edge differences, above {ARTWORK_EDGE_PERCENT}%"
+        ));
+    }
+    Ok(())
 }
 
 /// Exercise one open native control through animation, fallback, appearance and scale changes.
 pub fn assert_artwork_conforms(surface: &mut impl RealizedArtwork) {
-    for (dark, accent, scale, fallback) in [
-        (false, PreviewColor(30, 170, 70), 1, false),
-        (false, PreviewColor(122, 53, 190), 1, false),
-        (true, PreviewColor(30, 170, 70), 2, false),
-        (true, PreviewColor(122, 53, 190), 1, true),
+    check_artwork_conforms(surface).unwrap_or_else(|message| panic!("{message}"));
+}
+
+fn check_artwork_conforms(surface: &mut impl RealizedArtwork) -> Result<(), String> {
+    for (dark, accent, fallback) in [
+        (false, PreviewColor(30, 170, 70), false),
+        (false, PreviewColor(122, 53, 190), false),
+        (true, PreviewColor(30, 170, 70), false),
+        (true, PreviewColor(122, 53, 190), true),
     ] {
-        let mut case = picture_case(dark, accent, scale, fallback);
-        surface.show(&case);
-        assert!(
-            !surface.decoration_exposed(),
-            "decorative artwork must not be exposed or focusable"
-        );
-        let first = case.frame(Playback::At(0));
-        let duration = first.duration_ms;
-        let frame_ms = first.frame_ms.max(1);
-        assert!(duration > 0, "the animation case must animate");
-        for elapsed in [
-            0,
-            duration / 4 / frame_ms * frame_ms,
-            duration / 2 / frame_ms * frame_ms,
-            duration,
-        ] {
-            surface.advance(elapsed);
-            let playback = if elapsed >= duration {
-                Playback::Still
-            } else {
-                Playback::At(elapsed)
-            };
-            assert_artwork_pixels(&surface.capture(), &case.pixels(playback));
-        }
-        for motion in [ArtworkMotion::Reduced, ArtworkMotion::Instant] {
-            case.motion = motion;
+        for scale in [1, 2] {
+            let mut case = picture_case(dark, accent, scale, fallback);
             surface.show(&case);
-            for elapsed in [0, duration / 2, duration] {
+            if surface.decoration_exposed() {
+                return Err("decorative artwork must not be exposed or focusable".into());
+            }
+            let first = case.frame(Playback::At(0));
+            let duration = first.duration_ms;
+            let frame_ms = first.frame_ms.max(1);
+            if duration == 0 {
+                return Err("the animation case must animate".into());
+            }
+            for elapsed in [
+                0,
+                duration / 4 / frame_ms * frame_ms,
+                duration / 2 / frame_ms * frame_ms,
+                duration,
+            ] {
                 surface.advance(elapsed);
-                assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+                let playback = if elapsed >= duration {
+                    Playback::Still
+                } else {
+                    Playback::At(elapsed)
+                };
+                compare_artwork_pixels(&surface.capture(), &case.pixels(playback))?;
+            }
+            for motion in [ArtworkMotion::Reduced, ArtworkMotion::Instant] {
+                case.motion = motion;
+                surface.show(&case);
+                for elapsed in [0, duration / 2, duration] {
+                    surface.advance(elapsed);
+                    compare_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still))?;
+                }
             }
         }
     }
@@ -276,18 +315,71 @@ pub fn assert_artwork_conforms(surface: &mut impl RealizedArtwork) {
     );
     surface.show(&case);
     surface.advance(0);
-    assert!(
-        !surface.decoration_exposed(),
-        "decorative artwork must not be exposed or focusable"
-    );
-    assert_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still));
+    compare_artwork_pixels(&surface.capture(), &case.pixels(Playback::Still))?;
     surface.close();
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    fn stroke_fixture() -> Thumbnail {
+        let mut image = Thumbnail {
+            width: 16,
+            height: 16,
+            rgba: vec![0; 16 * 16 * 4],
+        };
+        for pixel in image.rgba.as_chunks_mut::<4>().0 {
+            pixel[3] = 255;
+        }
+        for y in 4..12 {
+            for x in 4..12 {
+                if x == 4 || x == 11 || y == 4 || y == 11 {
+                    image.rgba[(y * 16 + x) * 4..(y * 16 + x) * 4 + 3].fill(255);
+                }
+            }
+        }
+        image
+    }
+
+    #[test]
+    fn comparison_accepts_equal_images() {
+        let image = stroke_fixture();
+        assert!(compare_artwork_pixels(&image, &image).is_ok());
+    }
+
+    #[test]
+    fn comparison_rejects_shifted_images() {
+        let expected = stroke_fixture();
+        let mut actual = expected.clone();
+        for row in actual.rgba.as_chunks_mut::<64>().0 {
+            row.copy_within(..14 * 4, 2 * 4);
+        }
+        assert!(compare_artwork_pixels(&actual, &expected).is_err());
+    }
+
+    #[test]
+    fn comparison_rejects_missing_stroke() {
+        let expected = stroke_fixture();
+        let mut actual = expected.clone();
+        for pixel in actual.rgba.as_chunks_mut::<4>().0 {
+            pixel[..3].fill(0);
+        }
+        assert!(compare_artwork_pixels(&actual, &expected).is_err());
+    }
+
+    #[test]
+    fn comparison_rejects_wrong_dimensions() {
+        let expected = stroke_fixture();
+        let mut actual = expected.clone();
+        actual.width -= 1;
+        assert!(
+            compare_artwork_pixels(&actual, &expected)
+                .unwrap_err()
+                .contains("artwork dimensions")
+        );
+    }
 
     struct Picture {
         case: Option<ArtworkCase>,
@@ -333,7 +425,7 @@ mod tests {
                 stale,
                 exposed,
             };
-            let result = catch_unwind(AssertUnwindSafe(|| assert_artwork_conforms(&mut picture)));
+            let result = check_artwork_conforms(&mut picture);
             assert_eq!(result.is_err(), should_fail);
         }
     }
@@ -352,7 +444,7 @@ mod tests {
                 height: 1,
                 rgba,
             };
-            assert!(catch_unwind(|| assert_artwork_pixels(&actual, &expected)).is_err());
+            assert!(compare_artwork_pixels(&actual, &expected).is_err());
         }
     }
 }

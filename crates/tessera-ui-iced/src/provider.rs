@@ -45,19 +45,25 @@ impl IcedProvider {
     /// The wgpu (GPU) renderer start: boots the daemon with the session's
     /// placement. The real iced window init fills this in (deferred); until
     /// then the boot always succeeds, so the fallback below stays a seam.
-    fn start_wgpu(placement: HudPlacement) -> Result<ApplicationHandle, String> {
-        Ok(ApplicationHandle::from_runtime(IcedRuntime::new(
-            IcedRenderer::Wgpu,
-            placement,
-        )))
+    fn start_wgpu(
+        placement: HudPlacement,
+        directory: Option<&std::path::Path>,
+    ) -> Result<ApplicationHandle, String> {
+        Ok(ApplicationHandle::from_runtime(
+            IcedRuntime::new(IcedRenderer::Wgpu, placement)
+                .with_picture_directory(directory.map(std::path::Path::to_owned)),
+        ))
     }
 
     /// The software (tiny-skia) renderer start: same daemon boot as wgpu.
-    fn start_software(placement: HudPlacement) -> Result<ApplicationHandle, String> {
-        Ok(ApplicationHandle::from_runtime(IcedRuntime::new(
-            IcedRenderer::Software,
-            placement,
-        )))
+    fn start_software(
+        placement: HudPlacement,
+        directory: Option<&std::path::Path>,
+    ) -> Result<ApplicationHandle, String> {
+        Ok(ApplicationHandle::from_runtime(
+            IcedRuntime::new(IcedRenderer::Software, placement)
+                .with_picture_directory(directory.map(std::path::Path::to_owned)),
+        ))
     }
 }
 
@@ -89,7 +95,10 @@ impl UiProviderFactory for IcedProvider {
             return Err(UiUnavailableReason::NoDisplay);
         }
         let placement = session_placement(facts);
-        Self::renderer_or_refusal(Self::start_wgpu(placement), Self::start_software(placement))
+        Self::renderer_or_refusal(
+            Self::start_wgpu(placement, facts.picture_directory),
+            Self::start_software(placement, facts.picture_directory),
+        )
     }
 }
 

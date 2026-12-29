@@ -16,9 +16,9 @@ use tessera_ui::toolkit::paint::paint_mouse_diagram;
 
 mod cache;
 mod layout_preview;
-pub(crate) use layout_preview::draw_artwork;
 #[cfg(test)]
 pub(crate) use layout_preview::draw_rounded_rect;
+pub(crate) use layout_preview::{artwork_surface, draw_artwork, draw_artwork_surface};
 #[doc(hidden)]
 pub mod picture;
 

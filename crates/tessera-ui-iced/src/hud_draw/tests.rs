@@ -76,6 +76,7 @@ pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         direction: tessera_i18n::TextDirection::Ltr,
         detail: detail.map(str::to_string),
         thumbnail: None,
+        comparison: None,
         card: HUD_CARD,
     }
 }
@@ -183,6 +184,144 @@ fn card_geometry_grows_for_the_detail_line() {
         with_detail.height() > title_only.height(),
         "the detail line stacks below the title"
     );
+}
+#[test]
+fn swap_card_uses_both_prepared_pictures_and_accessible_descriptions() {
+    use tessera_core::layout::LayoutId;
+    use tessera_i18n::Localizer;
+    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+    use tessera_ui::preview::artwork::PreparedSwap;
+    use tessera_ui::toolkit::hud::HudParts;
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    let tree = Hud::tree(&notice);
+    let parts = HudParts::of(&tree).unwrap().comparison.unwrap();
+    let en = Localizer::with_locale("en");
+    let frames = PreparedSwap::for_hud(
+        parts.now.miniature.as_ref().unwrap(),
+        parts.suggested.miniature.as_ref().unwrap(),
+        &DrawnValues::DEFAULT,
+        (120, 75),
+        true,
+        false,
+    )
+    .unwrap();
+    assert_ne!(
+        frames.at(4900)[0].pixels.rgba,
+        frames.at(4900)[1].pixels.rgba
+    );
+    assert_ne!(
+        frames.at(600)[0].pixels.rgba,
+        frames.at(4900)[0].pixels.rgba
+    );
+    assert_ne!(
+        frames.at(1600)[1].pixels.rgba,
+        frames.at(4900)[1].pixels.rgba
+    );
+    let frames = frames
+        .map(|frame| {
+            let image = frame.pixels;
+            Some(image::Handle::from_rgba(
+                image.width.try_into().ok()?,
+                image.height.try_into().ok()?,
+                image.rgba,
+            ))
+        })
+        .unwrap();
+    let mut card = view("Swap offer", None);
+    card.comparison = Some(crate::shell::HudComparison {
+        frames: Some(std::sync::Arc::new(frames)),
+        captions: ["Now".into(), "Suggested".into()],
+        names: ["Current".into(), "Alternative".into()],
+        descriptions: [parts.now, parts.suggested]
+            .map(|part| part.accessible_name.as_ref().unwrap().resolve(&en)),
+        source: None,
+    });
+    let work = Rect::new(0, 0, 430, 900).unwrap();
+    let rect = card_geometry(&card, work).unwrap();
+    assert_eq!(rect.width(), 406);
+    let tree = card.accessibility(Some(rect));
+    let images: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == accesskit::Role::Image)
+        .collect();
+    assert_eq!(images.len(), 2);
+    assert_ne!(images[0].1.label(), images[1].1.label());
+    assert_ne!(images[0].1.bounds(), images[1].1.bounds());
+    use iced::advanced::renderer::{Headless as _, Style};
+    use iced::advanced::widget::Tree;
+    use iced::advanced::{Layout, layout, mouse};
+    let size = Size::new(rect.width() as f32, rect.height() as f32);
+    let render = |age| {
+        let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
+            crate::surface_draw::FONT,
+            iced::Pixels(16.0),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+        let mut element: iced::Element<'_, ()> = card_element(&card, age, |_| ());
+        let mut state = Tree::new(&element);
+        let node = element.as_widget_mut().layout(
+            &mut state,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        let theme = iced::Theme::Dark;
+        element.as_widget().draw(
+            &state,
+            &mut renderer,
+            &theme,
+            &Style {
+                text_color: theme.palette().text,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &iced::Rectangle::with_size(size),
+        );
+        renderer.screenshot(
+            iced::Size::new(rect.width(), rect.height()),
+            1.0,
+            iced::Color::TRANSPARENT,
+        )
+    };
+    let at = |pixels: &[u8], side: usize| {
+        let x0 = if side == 0 {
+            32
+        } else {
+            rect.width() - 32 - 100
+        };
+        let y0 = tessera_ui::hud::SWAP_CARD_PADDING_TOP
+            + measure(
+                &card.title,
+                card.card.title_font_size,
+                card.card.title_font_weight,
+                rect.width() - 64,
+            )
+            .height
+            + card.card.spacing;
+        (0..50)
+            .flat_map(|y| (0..100).map(move |x| ((y0 + y) * rect.width() + x0 + x) as usize * 4))
+            .map(|offset| pixels[offset..offset + 4].to_vec())
+            .collect::<Vec<_>>()
+    };
+    let current = render(Duration::from_millis(600));
+    let moving = render(Duration::from_millis(1600));
+    let settled = render(Duration::from_millis(4900));
+    assert_ne!(at(&current, 0), at(&settled, 0));
+    assert_ne!(at(&moving, 1), at(&settled, 1));
+    assert_ne!(at(&settled, 0), at(&settled, 1));
+    let mut long_names = card.clone();
+    long_names.comparison.as_mut().unwrap().names = [
+        "A very long current layout name that wraps onto multiple lines".into(),
+        "A very long suggested layout name that wraps onto multiple lines".into(),
+    ];
+    let long_rect = card_geometry(&long_names, work).unwrap();
+    assert!(long_rect.height() > rect.height());
+    assert!(long_rect.height() <= work.height());
 }
 
 /// What a window lays out: its texts, its named parts and where its content scrolls.

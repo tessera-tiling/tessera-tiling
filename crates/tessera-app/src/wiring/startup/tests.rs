@@ -535,13 +535,13 @@ use crate::{StartupMode, platform};
 #[test]
 #[ignore = "interactive desktop with notification access; AppKit needs the signed main-thread harness"]
 fn notice_buttons_live() {
-    notice_live::run(false);
+    notice_live::run(false, || {});
 }
 
 #[test]
 #[ignore = "interactive desktop with a focus witness; AppKit needs the signed main-thread harness"]
 fn notice_card_focus_live() {
-    notice_live::run(true);
+    notice_live::run(true, || {});
 }
 
 mod stopped;

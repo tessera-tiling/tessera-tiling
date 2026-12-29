@@ -157,14 +157,11 @@ fn resize_rejects_a_foreign_window_even_with_a_fixture_title() {
     test_env::assert_not_user_display(&display);
     let _serial = x11_session::display_turn();
     let foreign = map_titled_window(&display, "resize-live-0").expect("foreign client");
-    let error = std::panic::catch_unwind(|| {
+    let expected = format!("HARNESS: foreign X11 window {}", foreign.id());
+    let message = tessera_backend_test_support::expected_panic::expect_refusal(&expected, || {
         let _windows = resize_windows(&display, 3);
-    })
-    .expect_err("resize accepted a foreign client");
-    assert_eq!(
-        error.downcast_ref::<String>(),
-        Some(&format!("HARNESS: foreign X11 window {}", foreign.id()))
-    );
+    });
+    assert_eq!(message, expected);
 }
 
 fn run(layout: &str, count: usize) -> Option<Outcome> {
@@ -425,16 +422,17 @@ fn panic_after_mousedown_releases_button_1() {
         "HARNESS: button 1 was already held at the start"
     );
 
-    let scenario = std::panic::catch_unwind(|| {
-        let _button = x11_session::PointerButton::press(&display);
-        assert!(
-            button_1_down(&Display::open(&display)),
-            "mousedown not seen"
-        );
-        panic!("scenario failed while the button is held");
-    });
-
-    assert!(scenario.is_err(), "the scenario was meant to panic");
+    tessera_backend_test_support::expected_panic::expect_refusal(
+        "scenario failed while the button is held",
+        || {
+            let _button = x11_session::PointerButton::press(&display);
+            assert!(
+                button_1_down(&Display::open(&display)),
+                "mousedown not seen"
+            );
+            panic!("scenario failed while the button is held");
+        },
+    );
     assert!(!button_1_down(&x), "button 1 is still held after the panic");
     let mut again = x11_session::PointerButton::press(&display);
     again.release();

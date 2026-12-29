@@ -26,6 +26,7 @@ pub(super) struct PictureInput {
     pub initial: Frame,
     pub duration_ms: u32,
     pub frame_ms: u32,
+    pub reduced_motion: fn() -> bool,
 }
 
 impl PartialEq for PictureInput {
@@ -184,6 +185,10 @@ impl Component for Picture {
             PictureMessage::Ready(generation, render, Some(image))
                 if generation == self.generation && !self.cancel.is_cancelled() =>
             {
+                if matches!(render, Render::Frame(_)) && (input.reduced_motion)() {
+                    self.prepare(Render::Final, input, context);
+                    return;
+                }
                 let slot = if self.sources[self.shown].is_none() {
                     self.shown
                 } else {
@@ -206,7 +211,7 @@ impl Component for Picture {
                 self.shown = slot;
                 self.sources[1 - slot] = None;
                 match render {
-                    Render::Initial if input.duration_ms > 0 && !reduced_motion() => {
+                    Render::Initial if input.duration_ms > 0 && !(input.reduced_motion)() => {
                         self.started = Some(Instant::now());
                         self.prepare(Render::Frame(0), input, context);
                     }
@@ -244,12 +249,14 @@ impl Component for Picture {
                     }
                 });
                 let elapsed = self.started.unwrap().elapsed().as_millis();
-                let render =
-                    if hidden || reduced_motion() || elapsed >= u128::from(input.duration_ms) {
-                        Render::Final
-                    } else {
-                        Render::Frame(elapsed as u32)
-                    };
+                let render = if hidden
+                    || (input.reduced_motion)()
+                    || elapsed >= u128::from(input.duration_ms)
+                {
+                    Render::Final
+                } else {
+                    Render::Frame(elapsed as u32)
+                };
                 self.prepare(render, input, context);
             }
             _ => {}
@@ -322,6 +329,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn playback_waits_for_slow_preparation() {
+        check_playback(false);
+    }
+
+    #[test]
+    fn reduced_motion_keeps_the_still_without_a_timer() {
+        check_playback(true);
+    }
+
     fn input(duration_ms: u32) -> PictureInput {
         use tessera_ui::toolkit::factory::{Position, ResolvedNode};
         use tessera_ui::toolkit::id::{NodeId, Surface};
@@ -369,6 +386,52 @@ mod tests {
             initial,
             duration_ms,
             frame_ms: 40,
+            reduced_motion: || false,
+        }
+    }
+
+    fn check_playback(reduced: bool) {
+        let mut sample = input(4900);
+        sample.reduced_motion = if reduced { || true } else { || false };
+        let services = Arc::new(Services::default());
+        let mut host = ComponentHost::mount_with_services(
+            RecordingAdapter::default(),
+            services.clone(),
+            [component::<Picture>("picture", sample)],
+        );
+        finish_worker();
+        host.drain(64);
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        let still = host.test_adapter_mut().clone();
+        assert_eq!(
+            services.timers.load(Ordering::SeqCst),
+            0,
+            "the still starts no timer"
+        );
+        if reduced {
+            finish_worker();
+            host.drain(64);
+            assert_eq!(
+                services.timers.load(Ordering::SeqCst),
+                0,
+                "reduced motion starts no timer"
+            );
+            assert_eq!(
+                *host.test_adapter_mut(),
+                still,
+                "reduced motion keeps the still"
+            );
+        } else {
+            finish_worker();
+            host.drain(64);
+            let _ = sender.send(PictureMessage::Opened(1));
+            host.drain(64);
+            assert!(
+                services.timers.load(Ordering::SeqCst) > 0,
+                "opened animation starts its timer"
+            );
         }
     }
 
@@ -463,6 +526,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(100));
         let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
+        let still = host.test_adapter_mut().clone();
         assert_eq!(
             services.delays.lock().unwrap().last(),
             Some(&Duration::ZERO)

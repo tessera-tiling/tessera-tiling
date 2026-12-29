@@ -56,17 +56,44 @@ fn key(window: &NSWindow, view: &NSView, layout: bool) {
         let _: () = unsafe { msg_send![view, keyDown: &*down] };
     } else {
         assert!(window.makeFirstResponder(Some(view)));
-        // SAFETY: the button belongs to the main-thread test window.
-        let _: bool = unsafe { msg_send![view, accessibilityPerformPress] };
+        let characters = NSString::from_str(" ");
+        for (kind, modifiers, repeat) in [
+            (NSEventType::KeyDown, NSEventModifierFlags::empty(), false),
+            (NSEventType::KeyDown, NSEventModifierFlags::empty(), true),
+            (NSEventType::KeyUp, NSEventModifierFlags::empty(), false),
+            (NSEventType::KeyDown, NSEventModifierFlags::Shift, false),
+            (NSEventType::KeyUp, NSEventModifierFlags::Shift, false),
+            (NSEventType::KeyDown, NSEventModifierFlags::Control, false),
+            (NSEventType::KeyUp, NSEventModifierFlags::Control, false),
+            (NSEventType::KeyDown, NSEventModifierFlags::Option, false),
+            (NSEventType::KeyUp, NSEventModifierFlags::Option, false),
+            (NSEventType::KeyDown, NSEventModifierFlags::Command, false),
+            (NSEventType::KeyUp, NSEventModifierFlags::Command, false),
+        ] {
+            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                kind, Default::default(), modifiers,
+                0.0, window.windowNumber(), None, &characters, &characters, repeat, 49,
+            ).unwrap();
+            if modifiers.is_empty() {
+                window.sendEvent(&event);
+            } else if kind == NSEventType::KeyDown {
+                // SAFETY: the target is the focused view on the main thread.
+                let _: () = unsafe { msg_send![view, keyDown: &*event] };
+            }
+        }
     }
 }
 
 pub fn run() {
-    check(&[
-        (SectionId::Rules, MoveInput::Button),
-        (SectionId::Layouts, MoveInput::Key),
-        (SectionId::Layouts, MoveInput::Button),
-    ]);
+    check(
+        &[
+            (SectionId::Rules, MoveInput::Button),
+            (SectionId::Layouts, MoveInput::Key),
+            (SectionId::Layouts, MoveInput::Button),
+        ],
+        false,
+    );
+    check(&[(SectionId::Rules, MoveInput::Button)], true);
 }
 
 pub fn rule_move_space_with_desktop_focus() {
@@ -82,10 +109,10 @@ pub fn rule_move_space_with_desktop_focus() {
         "AppKit refused {requested:?}"
     );
     tessera_ui_macos::set_shown_window_policy(requested);
-    check(&[(SectionId::Rules, MoveInput::Key)]);
+    check(&[(SectionId::Rules, MoveInput::Key)], false);
 }
 
-fn check(cases: &[(SectionId, MoveInput)]) {
+fn check(cases: &[(SectionId, MoveInput)], accessibility: bool) {
     let mtm = MainThreadMarker::new().unwrap();
     let localizer = Localizer::with_locale("en");
     let labels = LAYOUTS.map(|id| layout_label(id, &localizer));
@@ -155,6 +182,12 @@ fn check(cases: &[(SectionId, MoveInput)]) {
         hold.press_twice(move || match (section, input) {
             (_, MoveInput::Key) => key(&owner, &control, section == SectionId::Layouts),
             (SectionId::Rules, MoveInput::Button) => {
+                if accessibility {
+                    assert!(owner.makeFirstResponder(Some(&control)));
+                    // SAFETY: the button belongs to the main-thread test window.
+                    let _: bool = unsafe { msg_send![&*control, accessibilityPerformPress] };
+                    return;
+                }
                 // SAFETY: the button belongs to the main-thread test window.
                 unsafe {
                     control

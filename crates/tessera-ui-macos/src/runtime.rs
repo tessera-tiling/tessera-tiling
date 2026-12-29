@@ -115,6 +115,7 @@ pub struct AppKitRuntimeAdapter {
     provider: Rc<RefCell<AppKitUiProvider>>,
     failures: Rc<RefCell<Vec<tessera_ui::UiRuntimeFailure>>>,
     pasteboard: PasteboardTarget,
+    picture_directory: Option<std::path::PathBuf>,
     /// The native calls that fail on purpose, injected by a harness; `None` is a healthy Mac.
     faults: Option<Rc<dyn FaultSource>>,
     /// The work-area width the preferences window caps to, when not the main screen's: a
@@ -134,6 +135,11 @@ pub struct AppKitRuntimeAdapter {
 impl AppKitRuntimeAdapter {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        self.picture_directory = directory;
+        self
     }
 
     /// Creates an adapter that writes to the given pasteboard.
@@ -480,7 +486,8 @@ impl TrayHost for AppKitRuntimeAdapter {
             tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
                 UserNotificationCenterBackend::new(std::sync::Arc::new(
                     tessera_ui::UnsupportedOpener,
-                )),
+                ))
+                .with_picture_directory(self.picture_directory.clone()),
             ))
             .with_callback(callback),
         )

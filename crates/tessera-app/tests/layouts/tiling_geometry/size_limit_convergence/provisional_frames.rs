@@ -53,6 +53,7 @@ fn answer(fx: &Fixture, answers: &LayoutAnswers, result: LayoutResult) {
 
 fn frames_of(windows: &[(u64, Rect)]) -> LayoutResult {
     LayoutResult::Done(EvaluationOutcome {
+        main_window: None,
         placements: windows
             .iter()
             .map(|&(id, frame)| Placement {

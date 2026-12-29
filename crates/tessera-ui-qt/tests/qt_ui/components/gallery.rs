@@ -514,7 +514,7 @@ crate::support::qt_tests! {
         let panel = open_panel(GALLERY_URL, model);
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let gallery = panel.state.layouts();
-        let dark = panel.text("", "dark") == "true";
+
         // The detail card shows the selected layout (the second).
         let shown = all[1];
         assert_eq!(
@@ -522,19 +522,15 @@ crate::support::qt_tests! {
             gallery.entries().iter().find(|e| e.id == shown).unwrap().name,
             "the card names the layout it shows"
         );
-        assert_eq!(
-            svg_of(&panel.text("layout-detail-preview", "source")),
-            gallery.render_spaced_preview_for(
-                shown,
-                tessera_ui::preview::SAMPLE_WINDOWS,
-                if dark {
-                    PreviewColorScheme::Dark
-                } else {
-                    PreviewColorScheme::Light
-                },
-            ),
-            "the picture is the shown layout's preview with the gap and the edges the user set"
-        );
+        assert!(panel.root.set_text("layout-detail-preview", "frameIndex", "100000"));
+        assert!(support::until(|| panel.text("layout-detail-preview", "status") == IMAGE_READY));
+        let shown_svg = svg_of(&panel.text("layout-detail-preview", "source"));
+        let mut current = panel.snapshot.borrow().clone();
+        current.drawn = tessera_ui_qt::platform::bridge::app().expect("the gallery app").drawn();
+        let expected = tessera_ui_qt::preferences::pictures::LayoutsGallery::new(&current, &localizer);
+        let scheme = if panel.text("", "dark") == "true" { PreviewColorScheme::Dark } else { PreviewColorScheme::Light };
+        assert_eq!(shown_svg, expected.render_spaced_preview_for(shown, tessera_ui::preview::SAMPLE_WINDOWS, scheme),
+            "the picture is the selected layout in the active scheme, with the configured gap and edges");
         assert_eq!(
             panel.text("layout-sample-value", "value"),
             "4",

@@ -13,7 +13,7 @@
 //!
 //! [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
 
-use crate::hud::{HudMessage, HudNotice};
+use crate::hud::{HudMessage, HudNotice, HudPictureSource};
 use crate::preferences::{layout_entry, layout_message};
 use crate::preview::tiles::{HUD_SAMPLE_WINDOWS, thumbnail_miniature};
 use crate::toolkit::component::{
@@ -72,6 +72,121 @@ fn spoken(notice: &HudNotice) -> TextRef {
         .arg("text", TextArg::Text(notice.refs.summary.clone()))
 }
 
+fn swap_comparison(
+    root: &NodeId,
+    current: &HudPictureSource,
+    suggested: &HudPictureSource,
+) -> TreeNode {
+    let id = root.child("comparison");
+    let picture =
+        |key: &str, source: &HudPictureSource, caption: &'static str, description: &'static str| {
+            let group = id.keyed("sample", key);
+            let (mut sample, name) = match source {
+                HudPictureSource::BuiltIn(layout) => (
+                    thumbnail_miniature(*layout, HUD_SAMPLE_WINDOWS),
+                    TextRef::new(layout_message(*layout)),
+                ),
+                HudPictureSource::Evaluated {
+                    name,
+                    area,
+                    placements,
+                } => {
+                    let mut placements = placements.clone();
+                    placements.sort_by_key(|placement| placement.window);
+                    let bounds = crate::toolkit::drawn::PREVIEW_AREA;
+                    let tiled = placements
+                        .into_iter()
+                        .map(|placement| {
+                            let frame = placement.frame;
+                            crate::toolkit::component::MiniaturePiece {
+                                window: Some(placement.window),
+                                rect: crate::preview::PreviewRect {
+                                    x: (f64::from(frame.x()) - f64::from(area.x()))
+                                        * f64::from(bounds.width())
+                                        / f64::from(area.width()),
+                                    y: (f64::from(frame.y()) - f64::from(area.y()))
+                                        * f64::from(bounds.height())
+                                        / f64::from(area.height()),
+                                    width: f64::from(frame.width()) * f64::from(bounds.width())
+                                        / f64::from(area.width()),
+                                    height: f64::from(frame.height()) * f64::from(bounds.height())
+                                        / f64::from(area.height()),
+                                },
+                                letter: String::new(),
+                                main: false,
+                            }
+                        })
+                        .collect();
+                    (
+                        Miniature {
+                            layout: LayoutId::DEFAULT,
+                            tiled,
+                            floating: Vec::new(),
+                            hidden: 0,
+                            picture_aspect: None,
+                        },
+                        TextRef::verbatim(name.clone()),
+                    )
+                }
+            };
+            if matches!(source, HudPictureSource::BuiltIn(_)) {
+                // The illustration tracks four identities even when a layout stacks them.
+                let pieces = if sample.tiled.is_empty() {
+                    &mut sample.floating
+                } else {
+                    &mut sample.tiled
+                };
+                if let Some(last) = pieces.last().cloned() {
+                    pieces.resize(HUD_SAMPLE_WINDOWS as usize, last);
+                }
+                for (index, piece) in sample
+                    .tiled
+                    .iter_mut()
+                    .chain(&mut sample.floating)
+                    .enumerate()
+                {
+                    piece.window = Some(tessera_core::layout::WindowId::new(index as u64 + 1));
+                }
+            }
+            let description = TextRef::new(tessera_i18n::Message::from_bundle(description))
+                .arg("layout", TextArg::Text(name.clone()));
+            TreeNode::new(group.clone(), NodeKind::Group)
+                .with_child(
+                    TreeNode::new(group.child("picture"), NodeKind::Preview)
+                        .with_miniature(sample)
+                        .with_accessible_name(description),
+                )
+                .with_child(
+                    TreeNode::new(group.child("caption"), NodeKind::Info)
+                        .with_text(TextRef::new(tessera_i18n::Message::from_bundle(caption))),
+                )
+                .with_child(TreeNode::new(group.child("name"), NodeKind::Info).with_text(name))
+        };
+    TreeNode::new(id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::Related),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(picture(
+            "now",
+            current,
+            "ui-swap-offer-now",
+            "ui-swap-offer-description-now",
+        ))
+        .with_child(
+            TreeNode::new(id.child("arrow"), NodeKind::Info)
+                .with_text(TextRef::verbatim("→"))
+                .with_decorative(true),
+        )
+        .with_child(picture(
+            "suggested",
+            suggested,
+            "ui-swap-offer-suggested",
+            "ui-swap-offer-description-suggested",
+        ))
+}
 pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
@@ -135,6 +250,12 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
         })
         .with_child(title)
         .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)))
+        .with_children(
+            notice
+                .comparison
+                .as_ref()
+                .map(|(current, suggested)| swap_comparison(&lines_id, current, suggested)),
+        )
         .with_children(buttons);
 
     let card = TreeNode::new(root, NodeKind::Hud)
@@ -151,32 +272,36 @@ pub(crate) fn build(notice: &HudNotice, speak: bool, progress: Option<Miniature>
             ..LayoutSpec::of(NodeKind::Hud)
         })
         .with_child(mark)
-        .with_children(thumbnail)
+        .with_children(if notice.comparison.is_none() {
+            thumbnail
+        } else {
+            None
+        })
         .with_child(lines);
     let mut card = card;
     card.live = speak.then_some(super::component::Live::Polite);
     Tree::of(card)
 }
 
-/// The nodes of a HUD tree a surface paints: the title, the detail line when the card has one,
-/// the thumbnail at its left when the notice names a layout, and the mark of Tessera, which
-/// stands on the card's top edge ([`HudCard::badge`]). A title with a symbol shows it before
-/// its first word.
-///
-/// [`HudCard::badge`]: crate::hud::HudCard::badge
-/// A surface that draws the card
-/// itself in pixels (a layered window) paints exactly these, in this order, from the
-/// geometry [`DrawnValues::hud`] gives; the title and the detail name their type in
-/// [`TreeNode::drawn_text`], and the thumbnail carries its [`Miniature`] in
-/// [`TreeNode::miniature`]. A surface that realizes every node through the factory reaches
-/// the same nodes.
-///
-/// [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
+/// The fixed sample pictures and labels of a swap offer.
+#[derive(Clone, Copy, Debug)]
+pub struct HudComparisonParts<'a> {
+    pub now: &'a TreeNode,
+    pub suggested: &'a TreeNode,
+    pub now_caption: &'a TreeNode,
+    pub suggested_caption: &'a TreeNode,
+    pub now_name: &'a TreeNode,
+    pub suggested_name: &'a TreeNode,
+    pub arrow: &'a TreeNode,
+}
+
+/// The parts of a HUD card that a surface paints, including optional comparison samples.
 #[derive(Clone, Copy, Debug)]
 pub struct HudParts<'a> {
     pub title: &'a TreeNode,
     pub detail: Option<&'a TreeNode>,
     pub thumbnail: Option<&'a TreeNode>,
+    pub comparison: Option<HudComparisonParts<'a>>,
     pub mark: Option<&'a TreeNode>,
     /// The space between two lines of the card, its buttons included.
     pub gap: Option<Spacing>,
@@ -196,10 +321,24 @@ impl<'a> HudParts<'a> {
     /// The parts of `tree`, or `None` when it is no HUD tree ([`hud`] builds the ones that are).
     pub fn of(tree: &'a Tree) -> Option<Self> {
         let lines = NodeId::root(Surface::Hud).child("hud").child(LINES);
+        let comparison_id = lines.child("comparison");
+        let sample = |name| comparison_id.keyed("sample", name);
+        let comparison = (|| {
+            Some(HudComparisonParts {
+                now: tree.get(&sample("now").child("picture"))?,
+                suggested: tree.get(&sample("suggested").child("picture"))?,
+                now_caption: tree.get(&sample("now").child("caption"))?,
+                suggested_caption: tree.get(&sample("suggested").child("caption"))?,
+                now_name: tree.get(&sample("now").child("name"))?,
+                suggested_name: tree.get(&sample("suggested").child("name"))?,
+                arrow: tree.get(&comparison_id.child("arrow"))?,
+            })
+        })();
         Some(Self {
             gap: tree.get(&lines)?.layout.gap,
             mark: tree.get(&NodeId::root(Surface::Hud).child("hud").child(MARK)),
             title: tree.get(&lines.child(TITLE))?,
+            comparison,
             detail: tree.get(&lines.child(DETAIL)),
             thumbnail: tree
                 .nodes()

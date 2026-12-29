@@ -433,21 +433,31 @@ pub(super) fn picture(
     };
     let animated = resolved.picture_artwork(context)?;
     let initial = initial_artwork(&resolved, context)?;
-    Some(View::component::<super::picture::Picture>(
-        super::picture::PictureInput {
-            node: node.clone(),
-            resolved: Rc::new(resolved),
-            context,
-            name: if !name.is_empty() && !expose_ids {
-                name.to_owned()
-            } else {
-                String::new()
-            },
-            initial,
-            duration_ms: animated.duration_ms,
-            frame_ms: animated.frame_ms,
+    let picture = View::component::<super::picture::Picture>(super::picture::PictureInput {
+        node: node.clone(),
+        resolved: Rc::new(resolved),
+        context,
+        name: if !name.is_empty() && !expose_ids {
+            name.to_owned()
+        } else {
+            String::new()
         },
-    ))
+        initial,
+        duration_ms: animated.duration_ms,
+        frame_ms: animated.frame_ms,
+        reduced_motion: super::picture::reduced_motion,
+    });
+    if node.miniature.is_some() {
+        Some(
+            windows_reactor::Viewbox::new()
+                .stretch(Stretch::Uniform)
+                .max_width(width)
+                .content(picture)
+                .into(),
+        )
+    } else {
+        Some(picture)
+    }
 }
 fn initial_artwork(
     resolved: &tessera_ui::toolkit::factory::ResolvedNode,
@@ -457,6 +467,41 @@ fn initial_artwork(
         playback: tessera_ui::preview::artwork::Playback::Still,
         ..context
     })
+}
+
+/// `image` with the label of its badge over it: `SvgImageSource` draws no text.
+pub(crate) fn badged(image: Image, badge: Option<BadgeLabel>) -> View {
+    let Some(label) = badge else {
+        return image.into();
+    };
+    let ink = label.ink;
+    Grid::new()
+        .keyed_children([
+            KeyedView::new("picture", image),
+            KeyedView::new(
+                "badge",
+                Border::new()
+                    .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
+                    .width(label.width)
+                    .height(label.height)
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .vertical_alignment(VerticalAlignment::Top)
+                    .content(
+                        TextBlock::new()
+                            .text(label.text)
+                            .font_size(label.size)
+                            .font_weight(if label.bold {
+                                FontWeight::BOLD
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .foreground(Color::rgb(ink.red, ink.green, ink.blue))
+                            .text_alignment(TextAlignment::Center)
+                            .vertical_alignment(VerticalAlignment::Center),
+                    ),
+            ),
+        ])
+        .into()
 }
 
 #[cfg(test)]
@@ -510,39 +555,4 @@ mod initial_picture_tests {
             "the first published source must show the still picture"
         );
     }
-}
-
-/// `image` with the label of its badge over it: `SvgImageSource` draws no text.
-pub(crate) fn badged(image: Image, badge: Option<BadgeLabel>) -> View {
-    let Some(label) = badge else {
-        return image.into();
-    };
-    let ink = label.ink;
-    Grid::new()
-        .keyed_children([
-            KeyedView::new("picture", image),
-            KeyedView::new(
-                "badge",
-                Border::new()
-                    .margin(Thickness::new(label.x, label.y, 0.0, 0.0))
-                    .width(label.width)
-                    .height(label.height)
-                    .horizontal_alignment(HorizontalAlignment::Left)
-                    .vertical_alignment(VerticalAlignment::Top)
-                    .content(
-                        TextBlock::new()
-                            .text(label.text)
-                            .font_size(label.size)
-                            .font_weight(if label.bold {
-                                FontWeight::BOLD
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .foreground(Color::rgb(ink.red, ink.green, ink.blue))
-                            .text_alignment(TextAlignment::Center)
-                            .vertical_alignment(VerticalAlignment::Center),
-                    ),
-            ),
-        ])
-        .into()
 }

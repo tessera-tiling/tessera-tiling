@@ -213,12 +213,8 @@ Window {
                 said,
                 "{anchor}: the picture is not named by the catalog sentence"
             );
-            let model: serde_json::Value = serde_json::from_str(&open.text(&picture, "shapes"))
-                .expect("the picture is JSON");
-            assert!(
-                model["light"].as_array().is_some_and(|ops| ops.len() >= diagram.shapes.len()),
-                "{anchor}: not every shape of the diagram was provided"
-            );
+            assert!(support::until(|| support::diagram::matches_shapes(open.root, &picture, diagram, &open.app().drawn())),
+                "{anchor}: the diagram's windows and gap must match the neutral artwork");
             assert_eq!(
                 open.root.accessible_name(&picture).as_deref(),
                 Some(said.as_str()),

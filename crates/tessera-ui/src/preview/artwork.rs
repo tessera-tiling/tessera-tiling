@@ -28,7 +28,7 @@ pub use work::{
     PictureReservation, picture_preparation_bytes, png_rgba_bound,
 };
 mod plates;
-pub use motion::{PASS_MS, Playback, swap_frames};
+pub use motion::{PASS_MS, Playback, comparison_miniatures, swap_frames};
 pub use node::{ArtworkContext, PictureContext, PictureSource};
 #[cfg(test)]
 mod tests;
@@ -250,7 +250,7 @@ pub struct Frame {
     pub frame_ms: u32,
 }
 impl Frame {
-    fn still(svg: Cow<'static, str>) -> Self {
+    pub(crate) fn still(svg: Cow<'static, str>) -> Self {
         let mut values = svg
             .split_once("viewBox=\"")
             .expect("approved viewBox")

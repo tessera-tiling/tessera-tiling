@@ -232,13 +232,15 @@ pub trait AxClient: Send + Sync {
     /// Mutates the window size (`AXUIElementSetAttributeValue(..., kAXSizeAttribute, ...)`).
     fn set_size(&self, id: WindowId, width: u32, height: u32) -> Result<(), AxError>;
 
-    /// Requests window activation / focus.
-    fn set_focused(&self, id: WindowId) -> Result<(), AxError>;
+    /// Requests focus, raising the window first when `AXMain` cannot be set.
+    fn set_focused(&self, id: WindowId, raise_first: bool) -> Result<(), AxError>;
 
     /// Whether the window's owner app reports `AXFrontmost`. Unlike `NSWorkspace` (the
     /// inventory's `focused`) it answers at once after a successful activation request, and
     /// stays false when the app refuses it. A focus request counts only when this is true.
     fn app_frontmost(&self, id: WindowId) -> Result<bool, AxError>;
+    /// Whether the application's `AXFocusedWindow` is this window.
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError>;
 
     /// Reads the window's own minimized flag for restore confirmation.
     fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {

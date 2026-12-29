@@ -171,7 +171,7 @@ impl AppKitFactory {
         scene.shared = shared;
     }
 
-    /// Every peer made so far, in creation order.
+    /// Every live peer, in creation order.
     pub fn peers(&self) -> Vec<PeerRecord> {
         self.scene.borrow().made.clone()
     }

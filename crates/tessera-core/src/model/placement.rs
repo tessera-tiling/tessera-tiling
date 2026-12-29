@@ -25,7 +25,7 @@ impl Session {
     /// `ceiling_widths` and `ceiling_heights` are the per-window maximums the
     /// caller collected; they ride on the request so every layout path sees
     /// them without a second argument list.
-    pub(super) fn layout_request<'a>(
+    pub(crate) fn layout_request<'a>(
         &self,
         output: OutputId,
         layout: LayoutId,

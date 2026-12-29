@@ -32,10 +32,7 @@ pub(super) struct TopologyView {
 
 impl TopologyView {
     pub(super) fn update(&self, node: &ResolvedNode, aspect: f64) {
-        self.image
-            .setImage(Some(&crate::preferences::pictures::topology_image(
-                node, aspect,
-            )));
+        crate::preferences::pictures::show_picture(&self.image, node);
 
         self.aspect.borrow().setActive(false);
         let constraint = self
@@ -79,7 +76,7 @@ impl AppKitFactory {
             .preview
             .as_ref()
             .map_or_else(|| topology.aspect(), |frame| frame.aspect);
-        let image = objc2_app_kit::NSImageView::new(self.mtm);
+        let image = Retained::into_super(super::picture::PictureView::new(self.mtm));
         image.setImageScaling(objc2_app_kit::NSImageScaling::ScaleProportionallyUpOrDown);
         image.setAccessibilityElement(false);
 

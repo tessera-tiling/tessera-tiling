@@ -12,6 +12,11 @@ use x11rb::rust_connection::RustConnection;
 
 pub(super) fn requested() -> Option<ExitCode> {
     let mode = std::env::var("TESSERA_ICED_BADGE_CAPTURE").ok()?;
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        super::finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "needs TESSERA_DISPOSABLE_DESKTOP=1",
+        ));
+    }
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("iced card badge");
     let runtime = IcedRuntime::new(
         IcedRenderer::Software,
@@ -70,6 +75,7 @@ pub(super) fn requested() -> Option<ExitCode> {
             }
             let _surface = &hud_surface;
             observed(&mode, &name, area);
+            super::finish_report(tessera_ui_test_support::report::Outcome::Passed);
             std::process::exit(0);
         }),
     );
