@@ -243,6 +243,12 @@ mod tests {
     }
 
     #[test]
+    fn motion_portal_query_and_poll_use_the_shared_deadlines() {
+        assert_eq!(SETTINGS_PORTAL_READ_TIMEOUT, Duration::from_secs(25));
+        assert_eq!(SETTINGS_PORTAL_POLL_INTERVAL, Duration::from_secs(1));
+    }
+
+    #[test]
     fn motion_defaults_to_false_and_any_numeric_portal_answer_overrides_gnome() {
         assert!(!reduced_motion_from_sources(None, None));
         assert!(reduced_motion_from_sources(None, Some(false)));
