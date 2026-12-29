@@ -338,10 +338,8 @@ impl Desktop for Plasma {
     }
     fn focus_window(&mut self, index: usize) {
         let frame = self.frames()[index];
-        self.pointer.click_at(
-            frame.x() + (frame.width() / 2) as i32,
-            frame.y() + (frame.height() / 2) as i32,
-        );
+        self.pointer
+            .click_at(frame.x() + (frame.width() / 2) as i32, frame.y() + 10);
     }
     fn focused_window(&mut self) -> Option<usize> {
         let focus = self.conn.get_input_focus().ok()?.reply().ok()?.focus;
@@ -496,35 +494,22 @@ fn decorated_minimum_frames_remain_disjoint_after_five_seconds() {
 struct ColorScheme(String);
 
 impl ColorScheme {
+    fn current() -> String {
+        run("plasma-apply-colorscheme", &["--list-schemes"])
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .strip_prefix("* ")?
+                    .strip_suffix(" (current color scheme)")
+            })
+            .expect("Plasma did not report its current color scheme")
+            .to_owned()
+    }
+
     fn set(name: &str) -> Self {
-        let original = run(
-            "kreadconfig6",
-            &[
-                "--file",
-                "kdeglobals",
-                "--group",
-                "General",
-                "--key",
-                "ColorScheme",
-            ],
-        );
-        let guard = Self(original.trim().to_owned());
+        let guard = Self(Self::current());
         run("plasma-apply-colorscheme", &[name]);
-        assert_eq!(
-            run(
-                "kreadconfig6",
-                &[
-                    "--file",
-                    "kdeglobals",
-                    "--group",
-                    "General",
-                    "--key",
-                    "ColorScheme"
-                ]
-            )
-            .trim(),
-            name
-        );
+        assert_eq!(Self::current(), name);
         guard
     }
 }
