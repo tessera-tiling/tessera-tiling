@@ -99,6 +99,8 @@ pub(super) fn run(card_only: bool) {
     let shown = placement.clone();
     let mut since = Instant::now();
     let mut waiting = false;
+    #[cfg(target_os = "macos")]
+    let mut card_action_requested = false;
     app.timers().every(
         Duration::from_millis(25),
         Box::new(move || {
@@ -122,6 +124,18 @@ pub(super) fn run(card_only: bool) {
                 since = Instant::now();
                 waiting = true;
             }
+            #[cfg(target_os = "macos")]
+            if card_only && waiting && !card_action_requested {
+                if let Some(pressed) = tessera_ui_test_support::macos::press_own_button("Open") {
+                    if !pressed {
+                        observed.set(Some(Err(FocusError::ActionUnavailable)));
+                        hud.destroy();
+                        running.lifecycle().quit();
+                        return false;
+                    }
+                    card_action_requested = true;
+                }
+            }
             if let Ok((card, action)) = rx.try_recv() {
                 events.borrow_mut().push((card, action));
                 if system_left == 0 {
@@ -139,6 +153,10 @@ pub(super) fn run(card_only: bool) {
                 return false;
             }
             if since.elapsed() > Duration::from_secs(30) {
+                #[cfg(target_os = "macos")]
+                if card_only && !card_action_requested {
+                    observed.set(Some(Err(FocusError::ActionUnavailable)));
+                }
                 hud.destroy();
                 running.lifecycle().quit();
                 return false;
@@ -153,6 +171,7 @@ pub(super) fn run(card_only: bool) {
     match outcome.get() {
         Some(Ok(())) => {}
         Some(Err(FocusError::Unavailable)) => unavailable(name),
+        Some(Err(FocusError::ActionUnavailable)) => live_session::exit_unrun(name, "Accessibility", "the test notice action is not exposed"),
         Some(Err(FocusError::Lost(id))) => panic!("focus moved to {id:?}"),
         None => panic!("{name} ended before the final observation"),
     }
@@ -187,6 +206,7 @@ fn unavailable(name: &str) -> ! {
 pub(super) enum FocusError {
     Lost(WindowId),
     Unavailable,
+    ActionUnavailable,
 }
 
 pub(super) fn check_focus(
