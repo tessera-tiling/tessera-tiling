@@ -22,7 +22,7 @@ use live_harness::{Controller, tessera};
 
 fn status_text(config: &Path) -> String {
     let output = tessera(
-        env!("CARGO_BIN_EXE_tessera"),
+        tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
         env!("CARGO_TARGET_TMPDIR"),
         config,
     )
@@ -54,7 +54,7 @@ fn preferences_open_without_the_extension_and_the_daemon_waits() {
     // Start from what the container prepared (the shipped extension, enabled), and remove it
     // the way the user would.
     let removed = tessera(
-        env!("CARGO_BIN_EXE_tessera"),
+        tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
         env!("CARGO_TARGET_TMPDIR"),
         &config,
     )
@@ -78,7 +78,7 @@ fn preferences_open_without_the_extension_and_the_daemon_waits() {
 
     let mut daemon = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -94,7 +94,7 @@ fn preferences_open_without_the_extension_and_the_daemon_waits() {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let window = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -121,10 +121,8 @@ fn preferences_open_without_the_extension_and_the_daemon_waits() {
     }
 
     if let Some(shot) = std::env::var_os("TESSERA_LIVE_SHOT") {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.github/workflows/containers/gnome-session/screencast.py");
         let taken = Command::new("python3")
-            .arg(script)
+            .args(["-c", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.github/workflows/containers/gnome-session/screencast.py"))])
             .arg(&shot)
             .status()
             .unwrap();

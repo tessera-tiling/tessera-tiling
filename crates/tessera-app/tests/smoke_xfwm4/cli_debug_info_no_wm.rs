@@ -19,7 +19,7 @@ fn debug_info_without_window_manager_speaks_pt_br() {
     test_env::assert_not_user_display(&display);
 
     let home = tempfile::tempdir().expect("temporary home");
-    let output = Command::new(env!("CARGO_BIN_EXE_tessera"))
+    let output = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
         .arg("--debug-info")
         .env("DISPLAY", &display)
         .env("WAYLAND_DISPLAY", "")

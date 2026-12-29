@@ -93,7 +93,7 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     let log = std::fs::File::create(&log_path).expect("the log file");
     let mut daemon = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )

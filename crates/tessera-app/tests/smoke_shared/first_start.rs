@@ -113,7 +113,7 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
         let marker = home.join("tessera/welcome-pending");
         let config = marker.with_file_name("tessera.yml");
         let app = || {
-            let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
+            let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"));
             cmd.env("XDG_CONFIG_HOME", &home)
                 .env("XDG_STATE_HOME", folder.join("state"))
                 .env("XDG_CURRENT_DESKTOP", desktop())

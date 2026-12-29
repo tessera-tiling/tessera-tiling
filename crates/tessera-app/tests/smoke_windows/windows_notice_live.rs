@@ -16,7 +16,7 @@ fn windows_keeps_a_notice_of_tessera() {
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
-        .arg(env!("CARGO_BIN_EXE_tessera"))
+        .arg(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
         .arg(dir.path())
         .output()
         .expect("PowerShell");

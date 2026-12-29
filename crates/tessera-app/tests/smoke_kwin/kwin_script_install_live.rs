@@ -239,7 +239,7 @@ floating:
     .unwrap();
     let mut daemon = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )
@@ -362,7 +362,7 @@ floating:
     let start = Instant::now();
     let menu = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )

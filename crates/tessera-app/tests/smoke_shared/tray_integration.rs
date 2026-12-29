@@ -183,7 +183,7 @@ impl Drop for IntegrationGuard {
         } else {
             ["kwin-script", "remove", "--yes"]
         };
-        let _ = Command::new(env!("CARGO_BIN_EXE_tessera"))
+        let _ = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
             .args(action)
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
@@ -273,7 +273,7 @@ pub fn run(profile: &str, desktop: &str) {
         crate::common::test_env::unrun(test, variable, "the prebuilt UI provider is missing");
         return;
     }
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"));
     cmd.arg("--autostart")
         .env("HOME", home.path())
         .env("XDG_CONFIG_HOME", &config)

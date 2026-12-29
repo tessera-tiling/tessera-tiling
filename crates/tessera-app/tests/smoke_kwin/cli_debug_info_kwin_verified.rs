@@ -19,7 +19,7 @@ fn debug_info_under_kwin_wayland_reports_the_kwin_backend_as_verified() {
         std::env::var("WAYLAND_DISPLAY").expect("WAYLAND_DISPLAY is set by the entrypoint");
 
     let home = tempfile::tempdir().expect("temporary home");
-    let output = Command::new(env!("CARGO_BIN_EXE_tessera"))
+    let output = Command::new(tessera_app_test_support::harness::cli::cli_test_binary().to_str().expect("UTF-8 executable path"))
         .arg("--debug-info")
         .env("HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path().join("config"))
