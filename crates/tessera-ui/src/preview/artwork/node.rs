@@ -49,11 +49,12 @@ pub struct SymbolPicture {
     pub key: SymbolPictureKey,
     artwork: Artwork,
     context: SymbolPictureContext,
-    pixels: (u32, u32),
+    pixels: Option<(u32, u32)>,
 }
 
 impl SymbolPicture {
     pub fn raster(&self) -> Option<crate::thumbnail::Thumbnail> {
+        let (width, height) = self.pixels?;
         let mut frame = symbol_frame(self.artwork, self.context.artwork)?;
         if self.context.artwork.high_contrast
             && matches!(
@@ -88,7 +89,7 @@ impl SymbolPicture {
                 );
             frame = Frame::still(svg.into());
         }
-        frame.raster(self.pixels.0, self.pixels.1)
+        frame.raster(width, height)
     }
 }
 
@@ -273,25 +274,23 @@ impl ResolvedNode {
             scale,
         } = context;
         let (width, height) = artwork.size;
-        if !width.is_finite()
-            || !height.is_finite()
-            || !scale.is_finite()
-            || width <= 0.0
-            || height <= 0.0
-            || scale <= 0.0
-            || width * scale > f64::from(u32::MAX)
-            || height * scale > f64::from(u32::MAX)
-        {
-            return None;
-        }
-        let pixels = (
-            (width * scale).round().max(1.0) as u32,
-            (height * scale).round().max(1.0) as u32,
-        );
+        let valid = width.is_finite()
+            && height.is_finite()
+            && scale.is_finite()
+            && width > 0.0
+            && height > 0.0
+            && scale > 0.0
+            && width * scale <= f64::from(u32::MAX)
+            && height * scale <= f64::from(u32::MAX);
+        let pixels = valid.then(|| {
+            (
+                (width * scale).round().max(1.0) as u32,
+                (height * scale).round().max(1.0) as u32,
+            )
+        });
         artwork.playback = Playback::Still;
         let symbol = self.symbol?;
         let selected = self.symbol_selection(artwork)?;
-        selected.source(artwork.dark)?;
         Some(SymbolPicture {
             key: SymbolPictureKey {
                 symbol,
@@ -323,6 +322,9 @@ impl ResolvedNode {
         let ArtworkContext { design, size, .. } = context;
         let surface = self.id.surface();
         let symbol = self.symbol?;
+        if matches!(symbol, Symbol::Section(crate::SectionId::Contributed(_))) {
+            return None;
+        }
         Some(match (surface, design, symbol) {
             (Surface::Hud, _, Symbol::Level(Level::Warning) | Symbol::Warning) => {
                 Artwork::Status("hud-warning")

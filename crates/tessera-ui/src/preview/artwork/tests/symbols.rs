@@ -515,3 +515,24 @@ fn unapproved_symbols_stay_native() {
         );
     }
 }
+
+#[test]
+fn an_empty_allocation_does_not_request_a_native_fallback() {
+    let mut c = context(false, false, 16., 1.);
+    c.artwork.size = (0., 16.);
+    let picture = node(Symbol::Copy, Surface::Preferences)
+        .symbol_picture(c)
+        .expect("approved symbol stays a picture");
+    assert!(picture.raster().is_none());
+}
+
+#[test]
+fn extension_symbol_does_not_claim_a_builtin_asset_with_the_same_slug() {
+    use crate::preferences::navigation::{ContributedSection, SECTIONS, SectionId};
+    let extension = Symbol::Section(SectionId::Contributed(ContributedSection::of(&SECTIONS[0])));
+    assert!(
+        node(extension, Surface::Preferences)
+            .symbol_picture(context(false, false, 16., 1.))
+            .is_none()
+    );
+}
