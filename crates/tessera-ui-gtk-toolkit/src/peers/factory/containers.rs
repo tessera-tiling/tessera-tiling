@@ -411,7 +411,7 @@ impl GtkFactory {
                 let glyph = symbol
                     .as_ref()
                     .map(|(area, _)| area.clone().upcast())
-                    .or_else(|| banner_glyph(node.symbol));
+                    .or_else(|| icon_glyph(node.symbol));
                 built.symbol = symbol;
                 if let (Some(glyph), Some(root)) = (glyph, built.root.downcast_ref::<gtk4::Box>()) {
                     glyph.set_valign(gtk4::Align::Center);

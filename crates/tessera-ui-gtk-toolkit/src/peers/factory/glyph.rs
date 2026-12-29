@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The glyphs of the GTK peers: themed and drawn icons, button glyphs, targets, sliders and banner glyphs.
+//! Symbol pictures and the remaining native extension and link glyphs.
 
 use super::*;
 use tessera_ui::toolkit::design_values::DesignValues;
@@ -73,27 +73,12 @@ impl GtkFactory {
     }
 }
 
-/// The glyph a button or diagram draws for its symbol. A symbol with no glyph of its own draws none.
+/// Extension sections retain their registered theme icon.
 pub(super) fn icon_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
     match symbol {
-        Some(Symbol::Section(tessera_ui::preferences::navigation::SectionId::Rules)) => {
-            Some(sliders_glyph().upcast())
-        }
-        // Any other section draws the icon its row of the sidebar draws.
-        Some(Symbol::Section(section)) => Some(symbolic_icon(section.icon_name())),
-        Some(Symbol::Plus) => Some(symbolic_icon("list-add-symbolic")),
-        Some(Symbol::Copy) => Some(symbolic_icon("edit-copy-symbolic")),
-        Some(Symbol::MoveEarlier) => {
-            Some(stroked_glyph(&[&DesignValues::GTK_ICON_MOVE_EARLIER]).upcast())
-        }
-        Some(Symbol::MoveLater) => {
-            Some(stroked_glyph(&[&DesignValues::GTK_ICON_MOVE_LATER]).upcast())
-        }
-        Some(Symbol::Clear) => Some(symbolic_icon("window-close-symbolic")),
-        Some(Symbol::Edit) => Some(symbolic_icon("document-edit-symbolic")),
-        Some(Symbol::Remove) => Some(symbolic_icon("user-trash-symbolic")),
-        Some(Symbol::Target) => Some(target_glyph().upcast()),
-        Some(Symbol::Level(level)) => Some(symbolic_icon(level_icon_name(level))),
+        Some(Symbol::Section(
+            section @ tessera_ui::preferences::navigation::SectionId::Contributed(_),
+        )) => Some(symbolic_icon(section.icon_name())),
         _ => None,
     }
 }
@@ -149,15 +134,6 @@ pub(super) fn symbolic_icon(name: &str) -> gtk4::Widget {
         .upcast()
 }
 
-pub(super) fn level_icon_name(level: Level) -> &'static str {
-    match level {
-        Level::Info => "dialog-information-symbolic",
-        Level::Success => "emblem-ok-symbolic",
-        Level::Warning => "dialog-warning-symbolic",
-        Level::Failure => "dialog-error-symbolic",
-    }
-}
-
 pub(super) fn attach_button_glyph(button: &gtk4::Button, glyph: &gtk4::Widget, start: bool) {
     let content = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     content.set_halign(if start {
@@ -182,102 +158,4 @@ pub(super) fn attach_button_glyph(button: &gtk4::Button, glyph: &gtk4::Widget, s
             guard.set(false);
         }
     });
-}
-
-pub(super) fn target_glyph() -> gtk4::DrawingArea {
-    let area = gtk4::DrawingArea::builder()
-        .content_width(px(DesignValues::GLYPH_SIDE))
-        .content_height(px(DesignValues::GLYPH_SIDE))
-        .accessible_role(gtk4::AccessibleRole::Presentation)
-        .build();
-    area.set_draw_func(|area, cr, width, height| {
-        let (w, h) = (f64::from(width), f64::from(height));
-        if w <= 0.0 || h <= 0.0 {
-            return;
-        }
-        let ink = area.color();
-        cr.set_source_rgba(
-            f64::from(ink.red()),
-            f64::from(ink.green()),
-            f64::from(ink.blue()),
-            f64::from(ink.alpha()),
-        );
-        let side = w.min(h);
-        let (cx, cy) = (w * 0.5, h * 0.5);
-        cr.set_line_width(DesignValues::glyph_stroke_for_extent(side));
-        cr.set_line_cap(gtk4::cairo::LineCap::Round);
-        cr.arc(
-            cx,
-            cy,
-            side * DesignValues::TARGET_CIRCLE_RADIUS_RATIO,
-            0.0,
-            std::f64::consts::TAU,
-        );
-        let _ = cr.stroke();
-        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-            let (inside, outside) = DesignValues::TARGET_TICK_RATIOS;
-            cr.move_to(cx + dx * side * inside, cy + dy * side * inside);
-            cr.line_to(cx + dx * side * outside, cy + dy * side * outside);
-            let _ = cr.stroke();
-        }
-    });
-    area
-}
-
-/// Three sliders, each with its knob: the mark of a rule.
-pub(super) fn sliders_glyph() -> gtk4::DrawingArea {
-    let area = gtk4::DrawingArea::builder()
-        .content_width(px(DesignValues::GLYPH_SIDE))
-        .content_height(px(DesignValues::GLYPH_SIDE))
-        .accessible_role(gtk4::AccessibleRole::Presentation)
-        .build();
-    area.set_draw_func(|area, cr, width, height| {
-        let (w, h) = (f64::from(width), f64::from(height));
-        if w <= 0.0 || h <= 0.0 {
-            return;
-        }
-        let ink = area.color();
-        cr.set_source_rgba(
-            f64::from(ink.red()),
-            f64::from(ink.green()),
-            f64::from(ink.blue()),
-            f64::from(ink.alpha()),
-        );
-        cr.set_line_width(DesignValues::glyph_stroke_for_extent(h));
-        cr.set_line_cap(gtk4::cairo::LineCap::Round);
-        let (start, end) = DesignValues::RULES_TRACK_RATIOS;
-        let (x0, x1) = (w * start, w * end);
-        for (y, knob) in DesignValues::RULES_SLIDERS {
-            let y = h * y;
-            cr.move_to(x0, y);
-            cr.line_to(x1, y);
-            let _ = cr.stroke();
-            cr.arc(
-                x0 + (x1 - x0) * knob,
-                y,
-                h * DesignValues::RULES_KNOB_RADIUS_RATIO,
-                0.0,
-                std::f64::consts::TAU,
-            );
-            let _ = cr.fill();
-        }
-    });
-    area
-}
-
-/// The glyph that leads a banner: the state of a listener or a permission is drawn as `⊘` or
-/// `✓` (`.banner .ic`), any other symbol as a button draws it.
-pub(super) fn banner_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
-    banner_icon_name(symbol)
-        .map(symbolic_icon)
-        .or_else(|| icon_glyph(symbol))
-}
-
-pub(super) fn banner_icon_name(symbol: Option<Symbol>) -> Option<&'static str> {
-    match tessera_ui::toolkit::emphasis::banner_mark(symbol) {
-        Some(Symbol::StatusDenied) => Some("action-unavailable-symbolic"),
-        Some(Symbol::StatusGranted) => Some("emblem-ok-symbolic"),
-        Some(Symbol::Level(level)) => Some(level_icon_name(level)),
-        _ => None,
-    }
 }

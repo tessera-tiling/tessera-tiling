@@ -30,6 +30,9 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
         for (kind, symbol) in [
             (NodeKind::Button, Symbol::Edit),
             (NodeKind::Button, Symbol::Plus),
+            (NodeKind::Link, Symbol::Disclosure),
+            (NodeKind::Note, Symbol::Level(Level::Failure)),
+            (NodeKind::Diagram, Symbol::Edit),
             (NodeKind::Banner, Symbol::Level(Level::Failure)),
             (NodeKind::Card, Symbol::StatusGranted),
             (NodeKind::Diagram, Symbol::Application(AppGlyph::Browser)),
@@ -66,13 +69,20 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 NodeKind::Banner => Box::new(factory.banner(&node)),
                 NodeKind::Card => Box::new(factory.card(&node)),
                 NodeKind::Diagram => Box::new(factory.diagram(&node)),
+                NodeKind::Link => Box::new(factory.link(&node)),
+                NodeKind::Note => Box::new(factory.note(&node)),
                 _ => unreachable!(),
             };
-            let root = factory.native(&node.id).expect("symbol node");
-            let icon = if kind == NodeKind::Diagram {
-                root.last_child()
+            let native = factory.native(&node.id).expect("symbol node");
+            let root = if kind == NodeKind::Note {
+                native.parent().expect("note row")
             } else {
-                root.first_child()
+                native
+            };
+            let icon = match kind {
+                NodeKind::Diagram => root.last_child(),
+                NodeKind::Link => root.first_child().and_then(|content| content.last_child()),
+                _ => root.first_child(),
             }
             .expect("symbol widget");
             let window = gtk4::Window::builder().child(&root).build();

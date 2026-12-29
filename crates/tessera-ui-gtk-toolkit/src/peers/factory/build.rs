@@ -72,7 +72,7 @@ pub(super) fn feedback_line() -> Built {
 pub(super) fn banner_strip(node: &ResolvedNode, glyph: Option<gtk4::Widget>) -> Built {
     let root = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     root.add_css_class("tessera-banner");
-    if let Some(glyph) = glyph.or_else(|| banner_glyph(node.symbol)) {
+    if let Some(glyph) = glyph.or_else(|| icon_glyph(node.symbol)) {
         glyph.set_valign(if container(node).axis == Axis::Horizontal {
             gtk4::Align::Center
         } else {
