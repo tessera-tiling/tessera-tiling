@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use std::{sync::mpsc, time::Duration};
-use tessera_ui_test_support::assert_eq;
+use tessera_ui_test_support::{assert_eq, assert_ne};
 
 fn preparing() -> (PicturePlayer, u64) {
     let mut player = PicturePlayer::default();
@@ -35,7 +35,7 @@ fn worker_panic_delivers_a_terminal_result() {
 }
 
 #[test]
-fn rejected_work_delivers_failure() {
+fn refused_work_does_not_deliver_failure() {
     let queue = PictureQueue::new(1);
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -50,6 +50,7 @@ fn rejected_work_delivers_failure() {
     started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     assert!(queue.submit(PictureCancellation::default(), || (), |_| {}));
     let (tx, rx) = mpsc::channel();
+    let keep_sender = tx.clone();
     assert!(!queue.submit(
         PictureCancellation::default(),
         || (),
@@ -57,8 +58,35 @@ fn rejected_work_delivers_failure() {
             tx.send(result).unwrap();
         }
     ));
-    assert_eq!(rx.try_recv(), Ok(None));
+    assert!(rx.try_recv().is_err());
+    drop(keep_sender);
     release_tx.send(()).unwrap();
+}
+
+#[test]
+fn busy_retry_uses_a_new_ticket_and_ignores_old_failure() {
+    let (mut player, old) = preparing();
+    assert_eq!(
+        player.event(0, PictureEvent::Busy { ticket: old }).wake_ms,
+        Some(20)
+    );
+    let next = player.event(20, PictureEvent::Wake).prepare.unwrap().0;
+    assert_ne!(old, next);
+    assert!(!player.event(21, PictureEvent::Failed { ticket: old }).clear);
+    assert!(
+        player
+            .event(
+                22,
+                PictureEvent::Prepared {
+                    ticket: next,
+                    duration_ms: 0,
+                    loop_ms: 0,
+                    frame_ms: 1
+                }
+            )
+            .show
+            .is_some()
+    );
 }
 
 #[test]
