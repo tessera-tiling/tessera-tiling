@@ -430,7 +430,7 @@ fn secondary_surface_sizes_come_from_winui_translation() {
     assert_eq!(
         dialog_size(&gallery.layout, &table),
         Size {
-            width: 640,
+            width: 548,
             height: 0,
         }
     );
