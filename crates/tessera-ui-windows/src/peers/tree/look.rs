@@ -4,9 +4,11 @@
 use super::*;
 use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::toolkit::drawn::WinTagSkin;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui_tables::windows::ContrastTheme;
+use windows_reactor::CaptionButtonColors;
 
 /// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
 pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
@@ -163,6 +165,16 @@ fn fill_bgr(spec: ColorSpec, dark: bool) -> u32 {
         || Win32Translation::color(spec, dark),
         |contrast| contrast.fill(spec),
     )
+}
+
+/// The caption buttons in the scheme of the window ([`PreferencesWindowPolicy::CAPTION_BUTTONS`]).
+pub(crate) fn caption_buttons() -> CaptionButtonColors {
+    let roles = PreferencesWindowPolicy::CAPTION_BUTTONS;
+    CaptionButtonColors {
+        ink: role(roles.ink),
+        inactive_ink: role(roles.inactive_ink),
+        active_fill: fill(ColorSpec::role(roles.active_fill), is_dark()),
+    }
 }
 
 /// The accent the window paints with: the highlight of a contrast theme, which also stands in for
