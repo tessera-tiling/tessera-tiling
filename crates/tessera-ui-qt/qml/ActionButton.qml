@@ -9,7 +9,10 @@ QQC2.Button {
     id: button
 
     property bool primary: false
-    readonly property bool labelled: enabled && Ui.freeAccent !== "" && (primary || (checkable && checked))
+    // The core declares this button prominent where the accent fills it even while it is the
+    // system's own, which the style only outlines.
+    property bool filled: false
+    readonly property bool labelled: enabled && (filled || Ui.freeAccent !== "" && (primary || (checkable && checked)))
 
     // The KDE Quick style maps this to QStyle's DefaultButton. `highlighted` instead
     // forces HasFocus and gives an unfocused button the focus paint.
@@ -18,6 +21,7 @@ QQC2.Button {
     // Keep the native button and its size, input and keyboard handling. Only its paint
     // changes when the reader supplies a free colour.
     Rectangle {
+        objectName: button.objectName + "-fill"
         parent: button
         anchors.fill: parent
         visible: button.labelled

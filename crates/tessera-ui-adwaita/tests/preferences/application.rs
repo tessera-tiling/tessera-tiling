@@ -540,6 +540,59 @@ fn the_about_hint_sets_its_command_in_monospace() {
 /// area around the text.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome};
+
+    crate::support::synced(|| {
+        let app = crate::application("FirstWindowHint");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let session = model.clone();
+        tessera_ui_gtk_toolkit::configure_application_with_look(
+            &app,
+            crate::support::adwaita_look(),
+            model,
+            tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
+                Rc::new(move || session.clone()),
+                Rc::new(|_| Ok(())),
+            ),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        let window = app.windows().pop().expect("the first window");
+        window.present();
+        let all = localizer.text(tessera_i18n::ids::UI_WELCOME_ALL);
+        let root = window.clone().upcast::<gtk4::Widget>();
+        let hint = find_widget(&root, &|widget| {
+            widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.text().starts_with(all.as_str()))
+        })
+        .expect("the line of all shortcuts");
+        assert!(wait_until(|| hint.height() > 0), "the window is laid out");
+        settle();
+        let scrolled = hint
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .expect("the content scrolls");
+        let line = hint.compute_bounds(&scrolled).expect("the hint in view");
+        let end = line.y() + line.height();
+        assert!(
+            end <= scrolled.height() as f32,
+            "the hint ends at {end}, the scrolled part at {}; window {}",
+            scrolled.height(),
+            window.height()
+        );
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn tab_stops_only_on_the_controls_of_the_open_first_window() {
     use tessera_ui::preferences::{PreferencesModel, Welcome};
     use tessera_ui_linux_test_support::gtk::audit::stop_labels;

@@ -303,6 +303,58 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
 }
 
 #[test]
+fn welcome_hint_is_painted_in_view_in_light_and_dark() {
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::notify_scheme;
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    // The line is one group for a reader; its label and caps are silent.
+    let hint = wait_until(APPEAR, || rect_of(window, "All shortcuts   Alt+Shift+/"))
+        .expect("the line of all shortcuts");
+    let login = rect_of(window, &localizer.text("ui-welcome-login")).expect("login choice");
+    assert!(
+        hint.bottom <= login.top,
+        "the hint {hint:?} stands whole over the login choice {login:?}"
+    );
+    for (choice, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+        notify_scheme(choice);
+        // Ink on a ground of the scheme: most of the line is ground, some of it far from that.
+        let seen = wait_until(APPEAR, || {
+            greens(hint).filter(|(ground, spread)| (*ground < 128) == dark && *spread > 60)
+        });
+        assert!(
+            seen.is_some(),
+            "{choice:?}: the hint is not painted at {hint:?}: {:?}",
+            greens(hint)
+        );
+    }
+    notify_scheme(SchemeChoice::System);
+}
+
+/// The median and the spread of the green channel on the screen inside `area`.
+fn greens(area: RECT) -> Option<(u32, u32)> {
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+    // SAFETY: the screen DC is released below; the points are only read.
+    let mut greens = unsafe {
+        let screen = GetDC(None);
+        let greens: Vec<u32> = (area.top..area.bottom)
+            .flat_map(|y| (area.left..area.right).map(move |x| (x, y)))
+            .map(|(x, y)| (GetPixel(screen, x, y).0 >> 8) & 0xff)
+            .collect();
+        ReleaseDC(None, screen);
+        greens
+    };
+    greens.sort_unstable();
+    Some((
+        *greens.get(greens.len() / 2)?,
+        greens.last()? - greens.first()?,
+    ))
+}
+
+#[test]
 fn title_bar_leaves_the_related_gap_before_the_switch() {
     use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
     use tessera_ui_tables::windows::Win32Translation;

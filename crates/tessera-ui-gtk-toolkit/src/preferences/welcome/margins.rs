@@ -104,6 +104,19 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
             choice.y() >= 0.0 && choice.y() + choice.height() <= height,
             "{choice:?}"
         );
+        // The line of all shortcuts is whole over the fixed part when the window opens.
+        let all = words.text(tessera_i18n::ids::UI_WELCOME_ALL);
+        let hint = find_where(&content, &|w| {
+            w.downcast_ref::<gtk4::Label>()
+                .is_some_and(|l| l.text().starts_with(all.as_str()))
+        })
+        .expect("the line of all shortcuts");
+        let (hint, view) = (bounds(&hint), bounds(scrolled.upcast_ref()));
+        let (end, edge) = (hint.y() + hint.height(), view.y() + view.height());
+        assert!(
+            end <= edge,
+            "the hint ends at {end}, the scrolled part at {edge}"
+        );
         window.destroy();
     });
 }
@@ -144,6 +157,42 @@ fn welcome_uses_the_preferences_text_and_keycap_styles() {
         pump_until("Welcome laid out", || keycap.height() > 0);
         // The cap of the prototype is 21 pixels high; without the Preferences style it was 30.
         assert!(keycap.height() <= 22, "{}", keycap.height());
+        // The sizes of Preferences: the title is 1.75 times the body text.
+        let px = |widget: &gtk4::Widget| {
+            let font = widget.pango_context().font_description().expect("a font");
+            assert!(font.is_size_absolute(), "the style sheet sizes in pixels");
+            f64::from(font.size()) / f64::from(gtk4::pango::SCALE)
+        };
+        let (large, body) = (px(&title), px(&content));
+        assert!(
+            (large / body - 1.75).abs() < 0.05,
+            "title {large} over text {body}"
+        );
+        // A painted key cap face: the pixel inside its border differs from the card around it.
+        let picture = gtk4::WidgetPaintable::new(Some(&window));
+        let (w, h) = (window.width(), window.height());
+        let snapshot = gtk4::Snapshot::new();
+        picture.snapshot(&snapshot, f64::from(w), f64::from(h));
+        let texture = window
+            .renderer()
+            .expect("a renderer")
+            .render_texture(snapshot.to_node().expect("a painted window"), None);
+        let stride = texture.width() as usize * 4;
+        let mut pixels = vec![0_u8; stride * texture.height() as usize];
+        texture.download(&mut pixels, stride);
+        let cap = keycap
+            .compute_bounds(&window)
+            .expect("key cap in the window");
+        let at = |x: f32, y: f32| {
+            let start = y as usize * stride + x as usize * 4;
+            pixels[start..start + 4].to_vec()
+        };
+        let middle = cap.y() + cap.height() / 2.0;
+        assert_ne!(
+            at(cap.x() + 3.0, middle),
+            at(cap.x() - 3.0, middle),
+            "the key cap has a face of its own"
+        );
         assert!(title.is_visible());
         window.destroy();
     });
