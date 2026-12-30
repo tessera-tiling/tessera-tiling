@@ -237,10 +237,50 @@ pub fn disposable_desktop() -> bool {
     std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1")
 }
 
+/// The cases, and sub-cases, audited to order only a window of their own that is transparent and
+/// takes no click: no key window, no setting, no permission and nothing of another program.
+const ASSISTED: &[&str] = &[
+    "chip_fill_appearance",
+    "layouts_detail_press",
+    "areas_card_alignment",
+    "areas_floating_tag",
+    "areas_portrait_picture",
+    "areas_resolution_refresh",
+    "areas_live_refresh",
+    "chip_radius_and_tag_ink",
+    "chips_wrap",
+    "header_unreadable_refresh",
+    "mouse_diagram_color",
+    "preferences_about_parity",
+    "preferences_mouse_parity",
+    "preferences_pages_application",
+    "preferences_pages_areas",
+    "preferences_pages_mouse",
+    "preferences_pages_spacing",
+    "preferences_radio_slider_parity",
+    "preferences_rules_parity",
+    "preferences_shell_parity",
+    "preferences_shortcuts_parity",
+    "prefs_idle_layout",
+    "preview_accent",
+    "row_update",
+    "sidebar_language_switch",
+    "sidebar_separator_width",
+    "spacing_units_fit",
+    "ordering_window_out_stops_timer_and_showing_it_restarts",
+    "the_preview_view_stops_when_it_leaves_its_window",
+    "the_preview_view_stops_when_it_leaves_its_window_before_a_tick",
+];
+
+/// Whether the person at this desktop asked for the audited [`ASSISTED`] cases, and `name` is one.
+fn assisted(name: &str) -> bool {
+    std::env::var("TESSERA_ASSISTED_UI").as_deref() == Ok("1") && ASSISTED.contains(&name)
+}
+
 /// [`run_case`] for a sub-case that shows something: on the Mac of a person it is `UNRUN` and the
 /// rest of its case still runs.
 pub fn run_shown_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
-    if disposable_desktop() {
+    if disposable_desktop() || assisted(name) {
         return run_case(mtm, name, run);
     }
     tessera_backend_test_support::live_session::skip(
@@ -964,6 +1004,7 @@ fn needs_a_free_desktop() {
 ///
 /// On a desktop that is not disposable only the `windowless` cases run, those that put nothing on
 /// the screen, not even a transparent window. Every other case is `UNRUN` before it starts.
+/// `TESSERA_ASSISTED_UI=1` adds the audited [`ASSISTED`] cases and no other.
 pub fn run_cases(
     binary: &str,
     windowless: &[&str],
@@ -975,7 +1016,8 @@ pub fn run_cases(
             "{name} is no case of {binary}"
         );
     }
-    let shows = |name: &str| !disposable_desktop() && !windowless.contains(&name);
+    let shows =
+        |name: &str| !disposable_desktop() && !windowless.contains(&name) && !assisted(name);
     let _ = SHOWN.set(
         cases
             .iter()

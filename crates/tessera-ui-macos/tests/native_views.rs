@@ -39,6 +39,9 @@ mod areas_floating_tag;
 #[path = "areas/areas_live_refresh.rs"]
 mod areas_live_refresh;
 #[cfg(target_os = "macos")]
+#[path = "areas/areas_picture_size.rs"]
+mod areas_picture_size;
+#[cfg(target_os = "macos")]
 #[path = "areas/areas_portrait_picture.rs"]
 mod areas_portrait_picture;
 #[cfg(target_os = "macos")]
@@ -516,6 +519,7 @@ fn main() -> std::process::ExitCode {
         "native_views",
         &[
             "swap_playback",
+            "areas_picture_size",
             "artwork_pixels",
             #[cfg(debug_assertions)]
             "appkit_artwork_full_conformance",
@@ -578,6 +582,7 @@ fn main() -> std::process::ExitCode {
             ),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
+            ("areas_picture_size", areas_picture_size::run),
             ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),

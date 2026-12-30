@@ -332,6 +332,108 @@ pub fn painted_picture(
     painted.then_some(pixels).flatten()
 }
 
+/// The neutral picture `preview` declares, drawn at `width` x `height`: straight
+/// `[r, g, b, a]` bytes, what a provider paints.
+pub fn picture_raster(
+    preview: &tessera_ui::toolkit::component::PreviewFrame,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> Vec<u8> {
+    use tessera_ui::preview::artwork::Playback;
+    let (wide, tall) = (f64::from(width), f64::from(height));
+    preview
+        .artwork(drawn, dark, false, wide, tall, Playback::Still)
+        .and_then(|frame| frame.raster(width, height))
+        .expect("the neutral picture")
+        .rgba
+}
+
+/// What the small picture of `layout` declares, `width` wide.
+pub fn layout_thumbnail(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    width: u32,
+) -> tessera_ui::toolkit::component::PreviewFrame {
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    tessera_ui::preferences::pages::previews::thumbnail_preview(
+        &NodeId::root(Surface::Preferences),
+        "picture",
+        layout,
+        drawn,
+        f64::from(width),
+    )
+    .preview
+    .expect("a thumbnail declares a preview")
+}
+
+/// Whether `painted`, the premultiplied `[b, g, r, a]` bytes of a widget, is the picture
+/// `expected` (straight `[r, g, b, a]`) at every position: the same colours elsewhere are
+/// another picture.
+pub fn shows_picture(painted: &[u8], expected: &[u8]) -> bool {
+    painted.len() == expected.len()
+        && painted
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(expected.as_chunks::<4>().0)
+            .all(|(shown, &[red, green, blue, alpha])| {
+                let wanted = [blue, green, red]
+                    .map(|channel| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8);
+                shown[3].abs_diff(alpha) <= 3
+                    && shown
+                        .iter()
+                        .zip(wanted)
+                        .all(|(&shown, wanted)| shown.abs_diff(wanted) <= 3)
+            })
+}
+
+/// The opaque colours of the neutral picture of `layout`'s thumbnail, gradients included.
+pub fn neutral_preview_colours(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    let thumbnail = layout_thumbnail(layout, drawn, width);
+    picture_raster(&thumbnail, drawn, dark, width, height)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] == 255)
+        .map(|&[red, green, blue, _]| [red, green, blue])
+        .collect()
+}
+
+/// The colours of that picture that only `accent` gives it: none of them shows under the
+/// opposite accent.
+pub fn neutral_accent_colours(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    accent: [u8; 3],
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    use tessera_ui::preview::PreviewColor;
+    let [red, green, blue] = accent;
+    let colours =
+        |accent| neutral_preview_colours(layout, &drawn.with_accent(accent), dark, width, height);
+    let other = colours(PreviewColor(255 - red, 255 - green, 255 - blue));
+    let mut own = colours(PreviewColor(red, green, blue));
+    own.retain(|&colour| !near_any(&other, colour));
+    own
+}
+
+/// Whether `colour` is one of `colours`, within the rounding of a native raster.
+pub fn near_any(colours: &std::collections::BTreeSet<[u8; 3]>, colour: [u8; 3]) -> bool {
+    colours
+        .iter()
+        .any(|wanted| wanted.iter().zip(colour).all(|(a, b)| a.abs_diff(b) <= 2))
+}
+
 /// Blocks in the main loop until `condition` holds, failing after five seconds.
 pub fn settle_until(what: &str, condition: impl FnMut() -> bool) {
     settle_until_within(what, Duration::from_secs(5), condition);
