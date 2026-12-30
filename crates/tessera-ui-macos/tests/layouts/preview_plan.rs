@@ -207,6 +207,7 @@ mod native {
         let view = preview_view();
         holder.addSubview(&view);
         set_reduce_motion_for_test(Some(false));
+        crate::common::make_invisible(&window);
         window.orderFront(None);
         show(&view, FRAME);
         assert!(picture_timer_is_scheduled_for_native_test(&view));
@@ -364,6 +365,7 @@ mod native {
         window.setContentView(Some(&holder));
         let view = preview_view();
         holder.addSubview(&view);
+        crate::common::make_invisible(&window);
         window.orderFront(None);
         if before_a_tick {
             show_raw(&view, FRAME);
