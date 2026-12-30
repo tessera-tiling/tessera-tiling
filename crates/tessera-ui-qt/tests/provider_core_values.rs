@@ -350,6 +350,14 @@ mod values {
 
         fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
             let case = self.case.as_ref().unwrap();
+            eprintln!(
+                "Qt artwork capture: dark={} scale={} motion={:?} fallback={} elapsed={}ms",
+                case.dark,
+                case.scale,
+                case.motion,
+                case.fallback,
+                self.started.elapsed().as_millis()
+            );
             let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
             let rgba = self
                 .open
@@ -497,6 +505,8 @@ QQC2.ApplicationWindow {
     readonly property color nativeLink: Kirigami.Theme.linkColor
     readonly property color nativeHighlight: Kirigami.Theme.highlightColor
     color: Ui.surfaceBackground
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
     Component.onCompleted: { Ui.host = frame; Bus.attach(); }
     Rectangle {
         width: parent.width; height: 100; color: frame.tint
@@ -508,20 +518,53 @@ QQC2.ApplicationWindow {
     }
     StatusBand {
         y: 120; width: parent.width
-        objectName: "status-info"; text: "Information"; symbol: "level(info)"
+        objectName: "status-info"; text: "Information"
+        symbol: frame.node?.symbol ?? ""
+        art: frame.node?.symbolArt ?? null
     }
 }"#);
+        let localizer = Localizer::with_locale("en");
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Kde);
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        let notice = tessera_ui::preferences::pages::notices::banner(
+            &NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+            "information", Level::Info,
+            [tessera_ui::toolkit::component::TextRef::verbatim("Information")], None,
+        );
+        let tree = Tree::new(notice).expect("notice tree");
+        realizer.realize(&tree, &drawn, &localizer, Placement::Containers).expect("notice");
+        let node = node_json(realizer.factory(), tree.root()).expect("notice JSON");
         for (dark, accent) in [(false, (0x3d, 0xae, 0xe9)), (true, (0x23, 0x47, 0x65))] {
             let _scheme = PinnedScheme::new(dark);
             let _accent = PinnedAccent::new(accent);
             let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            assert!(open.root.set_text("paint", "dataJson", &node.to_string()));
             support::settle();
             let ink = |item, role| parse_hex_rgb(&open.text(item, role)).expect("opaque paint role");
             let tag = || ink("tinted-row", "tagInk");
-            let mark = || ink("status-info-icon", "color");
+            // The approved KDE information emblem is a raster, not a themed mask
+            // (specs/assets/prototype/assets/symbols.js:65-73).
+            let mark = || {
+                use tessera_ui::preview::artwork::{Artwork, Playback};
+                assert_eq!(open.painted_symbol("status-info-icon"), node["symbolArt"]["key"].as_u64().expect("symbol key"));
+                let actual = open.symbol("status-info-icon", "source").1;
+                let expected = Artwork::Status("emblem-information")
+                    .frame(dark, None, None, Playback::Still).unwrap()
+                    .raster(actual.width as u32, actual.height as u32).unwrap();
+                assert_eq!(actual.rgba, expected.rgba, "the information emblem follows the approved artwork");
+                let fill = actual.rgba.as_chunks::<4>().0.iter()
+                    .filter(|pixel| pixel[3] == 255)
+                    .max_by_key(|pixel| pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap())
+                    .expect("the emblem has opaque fill");
+                let fill = [fill[0], fill[1], fill[2]];
+                let ground = ink("paint", "color");
+                assert!(contrast_ratio(fill.map(f64::from), ground.map(f64::from)) >= 3.0,
+                    "{dark}: the information emblem does not contrast with its ground");
+                assert!(open.root.items_painting("status-info-icon", fill).is_some_and(|n| n > 0),
+                    "{dark}: the information emblem is not painted");
+            };
             assert_eq!(tag(), ink("paint", "nativeLink"), "{dark}: the tag keeps native Link");
-            assert_eq!(mark(), ink("paint", "nativeHighlight"), "{dark}: the sign keeps native Highlight");
-            assert!(open.root.notice_contrast("status-info") > 1.0, "{dark}: the native sign is not drawn");
+            mark();
 
             announce(Announcement::FreeAccent(Some([0x35, 0x84, 0xe4])));
             support::settle();
@@ -535,16 +578,12 @@ QQC2.ApplicationWindow {
             assert!(tint.into_iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1), "{dark}: drew {tint:?} instead of the 16% tint {expected:?}");
             assert!(contrast_ratio(free_tag.map(f64::from), tint.map(f64::from)) >= 4.5, "{dark}: the free tag {free_tag:?} fades into its tint {tint:?}");
             assert_eq!(open.root.items_painting("tinted-row-tag", free_tag), Some(1), "{dark}: the free tag ink is not painted");
-            // Kirigami's software renderer does not apply the icon mask tint.
-            // The Breeze Wayland capture verifies the composited pixels separately.
-            let ground = ink("paint", "color");
-            assert!(contrast_ratio(mark().map(f64::from), ground.map(f64::from)) >= 3.0,
-                "{dark}: the free information mark does not contrast with its card");
+            mark();
 
             announce(Announcement::FreeAccent(None));
             support::settle();
             assert_eq!(tag(), ink("paint", "nativeLink"));
-            assert_eq!(mark(), ink("paint", "nativeHighlight"));
+            mark();
         }
     }
 
@@ -572,6 +611,7 @@ Window {
         width: parent.width
         text: probe.node ? Ui.text(Ui.parts(Ui.part(probe.node, "text"), "line")[0]) : ""
         symbol: probe.node?.symbol ?? ""
+        art: probe.node?.symbolArt ?? null
         Component.onCompleted: probe.created++
     }
 }"#);
@@ -584,14 +624,20 @@ Window {
             let node = node_json(realizer.factory(),tree.root()).expect("notice JSON");
             assert!(open.root.set_text("probe","dataJson",&node.to_string()));
             support::settle();
-            let (icon,role) = match level {
-                Level::Info => ("dialog-information-symbolic","highlight"),
-                Level::Warning => ("dialog-warning-symbolic","warning"),
-                Level::Failure => ("dialog-error-symbolic","danger"),
-                Level::Success => ("emblem-ok-symbolic","success"),
+            // The prototype selects KDE emblems by severity (assets/symbols.js:65-73).
+            use tessera_ui::preview::artwork::{Artwork, Playback};
+            let artwork = match level {
+                Level::Info => Artwork::Status("emblem-information"),
+                Level::Warning => Artwork::Status("emblem-warning"),
+                Level::Failure => Artwork::Status("emblem-error"),
+                Level::Success => Artwork::Icon("ok"),
             };
-            assert_eq!(open.text("notice-icon","source"),icon);
-            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            assert_eq!(open.painted_symbol("notice-icon"), node["symbolArt"]["key"].as_u64().expect("symbol key"));
+            let actual = open.symbol("notice-icon", "source").1;
+            let dark = open.text("notice-icon", "dark") == "true";
+            let expected = artwork.frame(dark, None, None, Playback::Still).unwrap()
+                .raster(actual.width as u32, actual.height as u32).unwrap();
+            assert_eq!(actual.rgba, expected.rgba, "the notice shows the approved {level:?} artwork");
             let created = open.text("probe","created");
             assert_eq!(created,"1");
             (created,open.text("probe","spoken"))
@@ -1302,12 +1348,21 @@ Window {
                 let side = window.number("badge", "implicitWidth") as u32;
                 (Symbol::BrandMark, side)
             });
-            // Of the two signs only the triangle of a warning is a polygon.
+            // The prototype uses distinct HUD warning and error artwork (assets/symbols.js:69-72).
             let sign = shown("sign").then(|| {
-                let ops = window.text_of("sign", "ops").unwrap_or_default();
-                let level = if ops.contains("poly") {
+                use tessera_ui::preview::artwork::{Artwork, Playback};
+                let actual = window.symbol("sign", "source").1;
+                let expected = |name| {
+                    Artwork::Status(name)
+                        .frame(true, None, None, Playback::Still)
+                        .expect("the approved HUD sign exists")
+                        .raster(actual.width as u32, actual.height as u32)
+                        .expect("the approved HUD sign paints")
+                };
+                let level = if actual.rgba == expected("hud-warning").rgba {
                     Level::Warning
                 } else {
+                    assert_eq!(actual.rgba, expected("hud-error").rgba, "unknown HUD sign");
                     Level::Failure
                 };
                 (Symbol::Level(level), window.number("sign", "width") as u32)
