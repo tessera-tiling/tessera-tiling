@@ -902,3 +902,41 @@ fn gtk_large_artwork_plays_when_one_frame_fits_the_limit() {
         settings.set_gtk_enable_animations(old_motion);
     });
 }
+
+/// The test above pins one frame on a frozen clock. This one leaves the clock alone and proves
+/// that the wake-ups still deliver frames after the first loop of the large picture.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_large_artwork_keeps_moving_past_its_loop() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        case.size = (1280, 960);
+        case.motion = tessera_ui_test_support::conformance::ArtworkMotion::Normal;
+        surface.peer = Some(surface.factory.diagram(&case.node));
+        surface.area = surface.factory.native(&case.node.id);
+        let area = surface.area.as_ref().expect("diagram widget");
+        area.set_size_request(1280, 960);
+        surface.window.set_child(Some(area));
+        surface.window.present();
+        surface.peer.as_mut().unwrap().update(&case.node);
+        surface.case = Some(case);
+        // The sample loop is 6150 ms.
+        crate::support::spin(std::time::Duration::from_secs(7));
+        let later = surface.capture();
+        crate::support::settle_until("large GTK picture moves", || {
+            surface.pixels(scale).is_some_and(|now| {
+                tessera_ui_test_support::conformance::compare_artwork_pixels(&now, &later).is_err()
+            })
+        });
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
