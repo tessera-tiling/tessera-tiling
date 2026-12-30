@@ -93,7 +93,8 @@ mod tests {
                 h == "get / http/1.1"
                     || h == format!("host: {addr}")
                     || h == "accept: application/vnd.github+json"
-                    || h == "user-agent: ureq/3.6.0"
+                    || h.strip_prefix("user-agent: ureq/")
+                        .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
                     || h == "accept-encoding: identity",
                 "{h}"
             );

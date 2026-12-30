@@ -30,11 +30,11 @@ thiserror.workspace = true
 tracing.workspace = true
 tempfile.workspace = true
 # The MCP listener runs its server on a Tokio runtime of its own thread.
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "net", "macros"] }
+tokio = { version = "1.55.1", features = ["sync", "time", "rt", "net", "macros"] }
 # The seat: the issuer over HTTPS and the platform credential stores.
-ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
-keyring-core = "1.1.0"
+keyring-core = "1.1.1"
 getrandom = "0.4.4"
 # Local weekday and wall time for `time` profile conditions (`profiles::context`).
 jiff = "1.1.1"
@@ -43,10 +43,10 @@ jiff = "1.1.1"
 fluent-syntax = "0.12.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
+zbus-secret-service-keyring-store = { version = "2.1.0", features = ["crypto-rust"] }
 # NetworkManager on the system bus and its signal streams for `network` profile conditions.
-zbus = "6.1.0"
-futures-lite = "2.6.1"
+zbus = "6.11.0"
+futures-lite = "2.7.0"
 # Resolves saved window sessions to installed desktop entries (`launcher`).
 freedesktop-desktop-entry = { version = "0.8.4", default-features = false }
 
