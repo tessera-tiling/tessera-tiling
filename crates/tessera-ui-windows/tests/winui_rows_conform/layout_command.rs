@@ -273,8 +273,11 @@ fn capture(window: HWND, own: bool) -> Image {
     }
 }
 
-/// Read the card fill just above the title, then follow it to the four painted edges.
-fn painted_card(image: &Image, frame: RECT, title: RECT) -> Result<RECT, String> {
+/// Read the card fill just above the title, then follow it to the four painted edges. The fill
+/// goes on while most of the lines `probes` pixels above and left of the sample still show it: a
+/// card's edge ends it on all of them, a mark on one line does not. A line outside the card or the
+/// image shows no fill, so the others must then agree.
+fn painted_card(image: &Image, frame: RECT, title: RECT, probes: &[i32]) -> Result<RECT, String> {
     let (x, y) = (title.left - 1, title.top - 1);
     let fill = image
         .at(x, y)
@@ -286,10 +289,13 @@ fn painted_card(image: &Image, frame: RECT, title: RECT) -> Result<RECT, String>
                 .all(|shift| ((pixel >> shift) as u8).abs_diff((fill >> shift) as u8) <= 4)
         })
     };
-    let left = (frame.left..x).rev().find(|&px| !inside(px, y));
-    let right = (x + 1..frame.right).find(|&px| !inside(px, y));
-    let top = (frame.top..y).rev().find(|&py| !inside(x, py));
-    let bottom = (y + 1..frame.bottom).find(|&py| !inside(x, py));
+    let most = |shown: usize| shown * 2 > probes.len();
+    let in_row = |px| most(probes.iter().filter(|up| inside(px, y - **up)).count());
+    let in_column = |py| most(probes.iter().filter(|back| inside(x - **back, py)).count());
+    let left = (frame.left..x).rev().find(|&px| !in_row(px));
+    let right = (x + 1..frame.right).find(|&px| !in_row(px));
+    let top = (frame.top..y).rev().find(|&py| !in_column(py));
+    let bottom = (y + 1..frame.bottom).find(|&py| !in_column(py));
     let missing = format!(
         "frame={frame:?} title={title:?} sample=({x},{y}) fill={fill:#x} edges left={left:?} \
          right={right:?} top={top:?} bottom={bottom:?}"
@@ -302,6 +308,11 @@ fn painted_card(image: &Image, frame: RECT, title: RECT) -> Result<RECT, String>
     })
 }
 
+/// The sample's own row and column: any change on them shows.
+const ONE_LINE: &[i32] = &[0];
+/// Three lines inside the card's padding, to tell an edge from a mark.
+const EDGE_LINES: &[i32] = &[0, 3, 6];
+
 /// Judges `controls` against the card the window draws. A screen that shows another card is a
 /// contaminated capture: it fails as such and says nothing about the layout.
 fn check_card(
@@ -312,8 +323,9 @@ fn check_card(
     controls: [RECT; 2],
 ) -> Result<RECT, String> {
     let row = title.top - 1;
-    let card = painted_card(own, frame, title);
-    let shown = painted_card(screen, frame, title);
+    // One line is the most sensitive reading of a difference between screen and window.
+    let drawn = painted_card(own, frame, title, ONE_LINE);
+    let shown = painted_card(screen, frame, title, ONE_LINE);
     let rows = || {
         format!(
             "row {row}: own {:?}; screen {:?}",
@@ -321,13 +333,13 @@ fn check_card(
             screen.runs(row, title.left - 17, title.right)
         )
     };
-    if card != shown {
+    if drawn != shown {
         return Err(format!(
-            "contaminated capture: screen {shown:?}, own window {card:?}; {}",
+            "contaminated capture: screen {shown:?}, own window {drawn:?}; {}",
             rows()
         ));
     }
-    let card = card.map_err(|reason| {
+    let card = painted_card(own, frame, title, EDGE_LINES).map_err(|reason| {
         format!(
             "read the painted JS Studio card edges: {reason}; {}",
             rows()
@@ -350,48 +362,79 @@ fn check_card(
     Ok(card)
 }
 
-/// A card that the window itself draws too narrow is a layout failure, not a capture one.
-#[test]
-fn a_narrow_drawn_card_fails_the_layout_check() {
+/// A drawn card from x = 16 to `right`, with marked pixels at x = 41 on `marked` rows.
+fn drawn_card(right: i32, marked: &[i32]) -> Image {
     let area = RECT {
         left: 0,
         top: 0,
-        right: 200,
+        right: 460,
         bottom: 100,
-    };
-    let card = RECT {
-        left: 10,
-        top: 10,
-        right: 60,
-        bottom: 90,
     };
     let pixels = (0..area.bottom)
         .flat_map(|y| {
             (0..area.right).map(move |x| {
-                let filled =
-                    (card.left..card.right).contains(&x) && (card.top..card.bottom).contains(&y);
-                if filled { 0x2b2b2b } else { 0x202020 }
+                if x == 41 && marked.contains(&y) {
+                    0x696969
+                } else if (16..right).contains(&x) && (10..90).contains(&y) {
+                    0x2b2b2b
+                } else {
+                    0x202020
+                }
             })
         })
         .collect();
-    let image = Image { area, pixels };
+    Image { area, pixels }
+}
+
+fn check_drawn(own: &Image, screen: &Image) -> Result<RECT, String> {
     let title = RECT {
-        left: 20,
+        left: 28,
         top: 20,
-        right: 80,
+        right: 90,
         bottom: 30,
     };
     let control = RECT {
-        left: 20,
+        left: 28,
         top: 40,
-        right: 100,
+        right: 200,
         bottom: 50,
     };
-    let reason = check_card(&image, &image, area, title, [control; 2]).unwrap_err();
+    check_card(own, screen, own.area, title, [control; 2])
+}
+
+/// A card that the window itself draws too narrow is a layout failure, not a capture one.
+#[test]
+fn a_narrow_drawn_card_fails_the_layout_check() {
+    let image = drawn_card(41, &[]);
+    let reason = check_drawn(&image, &image).unwrap_err();
     assert!(
         reason.contains("is not inside the JS Studio card"),
         "{reason}"
     );
+}
+
+#[test]
+fn a_mark_on_the_sample_row_is_not_a_card_edge() {
+    let image = drawn_card(414, &[19]);
+    let card = check_drawn(&image, &image).unwrap();
+    assert_eq!((card.left, card.right), (16, 414));
+}
+
+/// Title top 20: the lines read are rows 19, 16 and 13.
+#[test]
+fn a_drawn_break_on_two_of_the_lines_is_a_card_edge() {
+    let image = drawn_card(414, &[19, 16]);
+    let reason = check_drawn(&image, &image).unwrap_err();
+    assert!(
+        reason.contains("is not inside the JS Studio card"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_mark_only_on_the_screen_is_a_contaminated_capture() {
+    let reason = check_drawn(&drawn_card(414, &[]), &drawn_card(414, &[19])).unwrap_err();
+    assert!(reason.contains("contaminated capture"), "{reason}");
 }
 
 /// A black window of this test over part of the card's row, until dropped.
