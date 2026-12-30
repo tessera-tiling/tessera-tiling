@@ -31,7 +31,57 @@ fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     }
 }
 
-/// Ends a `--scale-geometry` run: exit 0 PASS, 1 FAIL, 3 UNRUN.
+/// The two geometry proofs, kept apart: the place at 200 % (`--scale-geometry`) and a real
+/// change of scale under an open window (`--scale-change`). Neither grants the other.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Geometry {
+    At200,
+    Change,
+}
+
+/// The output to move to (`None`: measure where the window is), or why nothing is proven.
+/// A DPI of 192 is 200 %, a backing scale of 2.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn geometry_plan(mode: Geometry, dpi: u32, outputs: &[u32]) -> Result<Option<usize>, String> {
+    match mode {
+        Geometry::At200 if dpi == 192 => Ok(None),
+        Geometry::At200 => Err(format!("the window is at DPI {dpi}, not 192")),
+        Geometry::Change => outputs
+            .iter()
+            .position(|other| *other != dpi)
+            .map(Some)
+            .ok_or_else(|| format!("every output reports DPI {dpi}")),
+    }
+}
+
+/// Whether a size in device pixels changed in the ratio of the two DPIs: paint and tree
+/// that both stayed at the old scale agree with each other and fail here.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn follows_scale(before: [i32; 2], from: u32, after: [i32; 2], to: u32) -> bool {
+    before
+        .iter()
+        .zip(after)
+        .all(|(a, b)| (f64::from(b) - f64::from(*a) * f64::from(to) / f64::from(from)).abs() <= 3.)
+}
+
+/// Deterministic checks of the judgements above: no window, and no native proof.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn check_geometry() {
+    use Geometry::{At200, Change};
+    assert_eq!(geometry_plan(At200, 192, &[192, 192]), Ok(None));
+    assert!(geometry_plan(At200, 96, &[96, 192]).is_err());
+    assert!(geometry_plan(At200, 144, &[144]).is_err());
+    assert_eq!(geometry_plan(Change, 96, &[96, 144]), Ok(Some(1)));
+    assert_eq!(geometry_plan(Change, 96, &[96, 192]), Ok(Some(1)));
+    assert!(geometry_plan(Change, 96, &[96, 96]).is_err());
+    assert!(follows_scale([153, 36], 96, [230, 54], 144));
+    assert!(follows_scale([153, 36], 96, [306, 72], 192));
+    assert!(!follows_scale([153, 36], 96, [153, 36], 144));
+    assert!(!follows_scale([153, 36], 96, [153, 36], 192));
+}
+
+/// Ends a geometry run: exit 0 PASS, 1 FAIL, 3 UNRUN.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn end_geometry(code: i32, message: &str) -> ! {
     use tessera_ui_test_support::report::Outcome;
@@ -194,6 +244,14 @@ fn fail<C: Client>(client: &C, step: &Step) -> i32 {
 }
 
 fn main() -> ExitCode {
+    // Headless and deterministic: opens no window and is not a native proof.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    if std::env::args().any(|arg| arg == "--self-check") {
+        check_geometry();
+        platform::self_check();
+        println!("PASS a11y_live: geometry self-check (deterministic, not a native proof)");
+        return ExitCode::SUCCESS;
+    }
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::a11y_live",
         &["a11y_live"],
@@ -235,7 +293,11 @@ fn main() -> ExitCode {
         return platform::geometry_run(client);
     }
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    if std::env::args().any(|arg| arg == "--scale-geometry") {
+    if let Some(mode) = std::env::args().find_map(|arg| match arg.as_str() {
+        "--scale-geometry" => Some(Geometry::At200),
+        "--scale-change" => Some(Geometry::Change),
+        _ => None,
+    }) {
         use tessera_ui::HudHost;
         let localizer = Localizer::with_locale("en");
         let model = PreferencesModel::new(&localizer);
@@ -257,7 +319,7 @@ fn main() -> ExitCode {
         ));
         let mut surface = runtime.create_panel().expect("guide surface");
         surface.show(&panel);
-        platform::start_geometry(&runtime, client, button);
+        platform::start_geometry(&runtime, client, button, mode);
         let code = runtime.run(&[]);
         end_geometry(1, &format!("FAIL scale_geometry: daemon exited ({code})"));
     }
@@ -904,12 +966,14 @@ mod platform {
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowRect, PostMessageW, SendMessageW, SetForegroundWindow, WM_DPICHANGED, WM_KEYDOWN,
-        WM_KEYUP,
+        GetWindowRect, PostMessageW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
+        SetWindowPos, WM_KEYDOWN, WM_KEYUP,
     };
     use windows::core::BOOL;
 
-    use super::{Client, Found, Role, Step, drive};
+    use super::{
+        Client, Found, Geometry, Role, Step, check_geometry, drive, follows_scale, geometry_plan,
+    };
 
     pub struct Uia(IUIAutomation);
 
@@ -1257,9 +1321,8 @@ mod platform {
         client: &Uia,
         hwnd: HWND,
         button: &IUIAutomationElement,
-        window: &IUIAutomationElement,
         dispatch: &super::Dispatch,
-    ) -> Result<String, String> {
+    ) -> Result<(String, [i32; 2]), String> {
         let deadline = super::Instant::now() + super::STEP;
         // SAFETY: a live window of this process; a refusal shows as a missing focus below.
         let _ = unsafe { SetForegroundWindow(hwnd) };
@@ -1289,19 +1352,19 @@ mod platform {
                 Err(error) => seen = error,
             }
         };
-        // SAFETY: property reads of elements owned by this thread.
-        let rects = unsafe {
-            (
-                button.CurrentBoundingRectangle(),
-                window.CurrentBoundingRectangle(),
-            )
-        };
-        let (Ok(rect), Ok(outer)) = rects else {
-            return Err("the elements were lost".to_owned());
-        };
+        // SAFETY: a property read of an element owned by this thread.
+        let rect =
+            unsafe { button.CurrentBoundingRectangle() }.map_err(|error| error.to_string())?;
+        // Both in screen pixels: the capture starts at the window rectangle it was taken from.
+        let painted = [
+            painted[0] + before.0.left,
+            painted[1] + before.0.top,
+            painted[2],
+            painted[3],
+        ];
         let reported = [
-            rect.left - outer.left,
-            rect.top - outer.top,
+            rect.left,
+            rect.top,
             rect.right - rect.left,
             rect.bottom - rect.top,
         ];
@@ -1315,95 +1378,125 @@ mod platform {
                 return Err("the outline stayed after the focus left".to_owned());
             }
         }
-        Ok(measured)
+        Ok((measured, [painted[2], painted[3]]))
     }
 
-    /// Sends the open window the notification Windows sends when its monitor goes to 100 %.
-    /// The system DPI does not change: this is not a real transition.
-    fn notify_96(hwnd: HWND) -> Result<(), String> {
-        let mut suggested = RECT::default();
-        // SAFETY: a live window of this process; `suggested` outlives the synchronous send.
-        unsafe {
-            GetWindowRect(hwnd, &mut suggested).map_err(|error| error.to_string())?;
-            suggested.right = suggested.left + (suggested.right - suggested.left) / 2;
-            suggested.bottom = suggested.top + (suggested.bottom - suggested.top) / 2;
-            SendMessageW(
-                hwnd,
-                WM_DPICHANGED,
-                Some(WPARAM(96 | (96 << 16))),
-                Some(LPARAM(&raw const suggested as isize)),
-            );
-        }
-        Ok(())
-    }
-
-    /// Prints the effective DPI of every output as this per-monitor aware process sees it.
-    fn report_outputs() {
+    /// Every output with its effective DPI, as this per-monitor aware process sees it.
+    fn outputs() -> Vec<(RECT, u32)> {
         unsafe extern "system" fn output(
             monitor: HMONITOR,
             _: HDC,
             area: *mut RECT,
-            _: LPARAM,
+            found: LPARAM,
         ) -> BOOL {
             let (mut x, mut y) = (0, 0);
-            // SAFETY: the handle and rectangle are the ones the enumeration just gave.
+            // SAFETY: the handle and rectangle are the ones the enumeration just gave, and
+            // `found` is the vector `outputs` lends for the length of the call.
             unsafe {
-                let dpi = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
-                println!(
-                    "scale_geometry: output {:?} effective DPI {x}x{y} {dpi:?}",
-                    *area
-                );
+                if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y).is_ok() {
+                    (*(found.0 as *mut Vec<(RECT, u32)>)).push((*area, x));
+                }
             }
             true.into()
         }
-        // SAFETY: a synchronous enumeration with a callback that keeps nothing.
-        let _ = unsafe { EnumDisplayMonitors(None, None, Some(output), LPARAM(0)) };
+        let mut found = Vec::<(RECT, u32)>::new();
+        let lend = LPARAM(&raw mut found as isize);
+        // SAFETY: a synchronous enumeration; the callback keeps nothing.
+        let _ = unsafe { EnumDisplayMonitors(None, None, Some(output), lend) };
+        for (area, dpi) in &found {
+            println!("scale_geometry: output {area:?} effective DPI {dpi}");
+        }
+        found
     }
 
-    /// Measures the control at 200 % and again, on the same elements, after [`notify_96`].
+    /// Moves the open window to `area`; Windows itself tells it the new DPI.
+    fn move_to(hwnd: HWND, area: RECT, dpi: u32, dispatch: &super::Dispatch) -> Result<(), String> {
+        // SAFETY: a live window of this process; no pointer is passed.
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                None,
+                area.left + 32,
+                area.top + 32,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        }
+        .map_err(|error| error.to_string())?;
+        let deadline = super::Instant::now() + super::STEP;
+        // SAFETY: a DPI read of a live window of this process.
+        while unsafe { GetDpiForWindow(hwnd) } != dpi {
+            if !dispatch.wait(deadline) {
+                return Err(format!("the window did not reach DPI {dpi}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Measures the control; a change run then moves the same window to an output of another
+    /// DPI and measures the same element again, with nothing reopened.
     fn measure(
         client: &Uia,
         element: &IUIAutomationElement,
         dispatch: &super::Dispatch,
+        mode: Geometry,
     ) -> Option<(i32, String)> {
         // SAFETY: all UIA and DPI calls run on this COM thread against owned interfaces.
-        let (hwnd, window, dpi) = unsafe {
+        let (hwnd, dpi) = unsafe {
             let walker = client.0.RawViewWalker().ok()?;
             let mut window = element.clone();
             loop {
                 if let Ok(hwnd) = window.CurrentNativeWindowHandle()
                     && !hwnd.0.is_null()
                 {
-                    break (hwnd, window, GetDpiForWindow(hwnd));
+                    break (hwnd, GetDpiForWindow(hwnd));
                 }
                 window = walker.GetParentElement(&window).ok()?;
             }
         };
-        if dpi != 192 {
-            let message = format!("UNRUN scale_geometry: panel DPI is {dpi}, expected 192");
-            return Some((3, message));
-        }
-        report_outputs();
-        let run = || -> Result<(), String> {
-            let at_200 = painted_matches(client, hwnd, element, &window, dispatch)?;
-            println!("PASS scale_geometry: Windows DPI 192, {at_200}");
-            notify_96(hwnd)?;
-            let at_96 = painted_matches(client, hwnd, element, &window, dispatch)?;
-            println!("PASS scale_geometry: synthetic WM_DPICHANGED 96, same elements, {at_96}");
-            Ok(())
+        let outputs = outputs();
+        let dpis: Vec<_> = outputs.iter().map(|(_, dpi)| *dpi).collect();
+        let target = match geometry_plan(mode, dpi, &dpis) {
+            Ok(target) => target.map(|at| outputs[at]),
+            Err(why) => return Some((3, format!("UNRUN {mode:?}: {why}"))),
+        };
+        let run = || -> Result<String, String> {
+            let (first, size) = painted_matches(client, hwnd, element, dispatch)?;
+            println!("PASS {mode:?}: Windows DPI {dpi}, {first}");
+            let Some((area, next)) = target else {
+                return Ok(format!("PASS {mode:?}: Windows place at 200 %"));
+            };
+            move_to(hwnd, area, next, dispatch)?;
+            let (second, moved) = painted_matches(client, hwnd, element, dispatch)?;
+            if !follows_scale(size, dpi, moved, next) {
+                return Err(format!(
+                    "size {moved:?} at DPI {next} does not follow {size:?} at DPI {dpi}"
+                ));
+            }
+            println!("PASS {mode:?}: Windows DPI {next}, same window and element, {second}");
+            Ok(format!(
+                "PASS {mode:?}: real change from DPI {dpi} to {next}"
+            ))
         };
         Some(match run() {
-            Ok(()) => (0, "PASS scale_geometry: Windows".to_owned()),
-            Err(error) => (1, format!("FAIL scale_geometry: {error}")),
+            Ok(passed) => (0, passed),
+            Err(error) => (1, format!("FAIL {mode:?}: {error}")),
         })
+    }
+
+    pub fn self_check() {
+        check_measure();
     }
 
     pub fn start_geometry(
         runtime: &Rc<IcedRuntime>,
         _: Pending,
         expected: tessera_ui::panel::Cell,
+        mode: Geometry,
     ) {
-        check_measure();
+        self_check();
+        check_geometry();
         let dispatch = super::Dispatch::new(runtime);
         std::thread::spawn(move || {
             let client = match uia() {
@@ -1417,7 +1510,7 @@ mod platform {
                     .into_iter()
                     .find(|node| node.name == expected.name);
                 if let Some((code, message)) =
-                    button.and_then(|found| measure(&client, &found.handle, &dispatch))
+                    button.and_then(|found| measure(&client, &found.handle, &dispatch, mode))
                 {
                     super::end_geometry(code, &message);
                 }
@@ -1454,13 +1547,15 @@ mod platform {
 
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::{MainThreadMarker, msg_send, sel};
+    use objc2::{MainThreadMarker, class, msg_send, sel};
     use objc2_app_kit::NSApplication;
     use objc2_foundation::{NSArray, NSString};
     use tessera_ui::Timers;
     use tessera_ui_iced::IcedRuntime;
 
-    use super::{Client, Found, POLL, Role, STEP, Step, fail, pass};
+    use super::{
+        Client, Found, Geometry, POLL, Role, STEP, Step, check_geometry, fail, geometry_plan, pass,
+    };
 
     pub struct AppKit {
         main: MainThreadMarker,
@@ -1609,12 +1704,94 @@ mod platform {
         );
     }
 
+    /// Every screen's visible frame and its backing scale as a DPI.
+    fn screens() -> Vec<(objc2_foundation::NSRect, u32)> {
+        // SAFETY: `NSScreen.screens` takes no argument and returns an array of screens.
+        let screens: Retained<NSArray<AnyObject>> = unsafe { msg_send![class!(NSScreen), screens] };
+        screens
+            .to_vec()
+            .into_iter()
+            .map(|screen| {
+                // SAFETY: both are argument-free reads of an `NSScreen`.
+                let (scale, area): (f64, objc2_foundation::NSRect) = unsafe {
+                    (
+                        msg_send![&screen, backingScaleFactor],
+                        msg_send![&screen, visibleFrame],
+                    )
+                };
+                println!("geometry: screen {area:?} scale {scale}");
+                (area, dpi(scale))
+            })
+            .collect()
+    }
+
+    fn dpi(scale: f64) -> u32 {
+        (scale * 96.).round() as u32
+    }
+
+    /// The first reading of a change run. It keeps the element and its window alive, so
+    /// that a replacement cannot take their address.
+    #[derive(Clone)]
+    struct First {
+        element: Retained<AnyObject>,
+        window: Retained<AnyObject>,
+        scale: f64,
+        next: u32,
+    }
+
+    fn agrees(want: [f64; 4], values: [f64; 4]) -> bool {
+        values.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2.0)
+    }
+
+    /// Judges a reading at the new scale. AppKit points stay put when the tree follows: a
+    /// tree not published again keeps the old device pixels and so reports other points.
+    /// Nothing here looks at the paint.
+    fn followed(
+        first: &First,
+        element: &AnyObject,
+        window: &AnyObject,
+        want: [f64; 4],
+        values: [f64; 4],
+    ) -> Result<(), &'static str> {
+        if !std::ptr::eq(&*first.element, element) {
+            return Err("another element answers to the name");
+        }
+        if !std::ptr::eq(&*first.window, window) {
+            return Err("the element is in another window");
+        }
+        if !agrees(want, values) {
+            return Err("the tree did not follow the new scale");
+        }
+        Ok(())
+    }
+
+    /// Deterministic negatives of [`followed`]: substitutes and a tree left stale.
+    fn check_followed() {
+        let object = || -> Retained<AnyObject> { objc2::runtime::NSObject::new().into() };
+        let first = First {
+            element: object(),
+            window: object(),
+            scale: 1.,
+            next: 192,
+        };
+        let (element, window, other) = (&*first.element, &*first.window, object());
+        let want = [10., 20., 100., 36.];
+        assert_eq!(followed(&first, element, window, want, want), Ok(()));
+        assert!(followed(&first, &other, window, want, want).is_err());
+        assert!(followed(&first, element, &other, want, want).is_err());
+        // From scale 1 to 2 with no new tree: the old pixels read as half the points.
+        let stale = want.map(|value| value / 2.);
+        assert!(followed(&first, element, window, want, stale).is_err());
+    }
+
     fn poll_geometry(
         runtime: Rc<IcedRuntime>,
         client: Rc<AppKit>,
         expected: Rc<tessera_ui::panel::Cell>,
         since: Instant,
         mut last: Option<String>,
+        mode: Geometry,
+        first: Option<First>,
     ) {
         for found in client
             .nodes()
@@ -1631,12 +1808,6 @@ mod platform {
                 "accessibilityWindow",
                 backingScaleFactor
             );
-            if (scale - 2.0).abs() > 0.01 {
-                super::end_geometry(
-                    3,
-                    &format!("UNRUN scale_geometry: panel screen scale is {scale}, expected 2"),
-                );
-            }
             let actual: objc2_foundation::NSRect =
                 guarded!(client.missing, &object, parent, accessibilityFrame);
             let outer: objc2_foundation::NSRect = guarded!(
@@ -1657,11 +1828,66 @@ mod platform {
                 f64::from(expected.width),
                 f64::from(expected.height),
             ];
-            if values.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2.0) {
-                super::end_geometry(
-                    0,
-                    "PASS scale_geometry: macOS 200% accessibility bounds match the painted control",
-                );
+            match &first {
+                Some(first) if dpi(scale) == first.next => {
+                    match followed(first, &object, &window, want, values) {
+                        Ok(()) => super::end_geometry(
+                            0,
+                            &format!(
+                                "PASS {mode:?}: macOS same window and element, scale {} to \
+                                 {scale}, frame {values:?} matches the scene in the tree only; \
+                                 paint not measured, not 3.3",
+                                first.scale
+                            ),
+                        ),
+                        Err(why) => println!("{mode:?}: not yet: {why}"),
+                    }
+                }
+                // The window has not reached the other screen.
+                Some(_) => {}
+                None => {
+                    let screens = screens();
+                    let dpis: Vec<_> = screens.iter().map(|(_, dpi)| *dpi).collect();
+                    let target = match geometry_plan(mode, dpi(scale), &dpis) {
+                        Ok(target) => target.map(|at| screens[at]),
+                        Err(why) => super::end_geometry(3, &format!("UNRUN {mode:?}: {why}")),
+                    };
+                    if agrees(want, values) {
+                        let measured = format!(
+                            "macOS tree at scale {scale}, frame {values:?} matches the scene; \
+                             paint not measured, not 3.3"
+                        );
+                        let Some((area, next)) = target else {
+                            super::end_geometry(0, &format!("PASS {mode:?}: {measured}"));
+                        };
+                        println!("{mode:?}: {measured}");
+                        // SAFETY: `window` is the live `NSWindow` of the panel, on the main
+                        // thread.
+                        let () = unsafe { msg_send![&window, setFrameOrigin: area.origin] };
+                        let first = First {
+                            element: object,
+                            window,
+                            scale,
+                            next,
+                        };
+                        let again = Rc::clone(&runtime);
+                        runtime.once_after(
+                            POLL,
+                            Box::new(move || {
+                                poll_geometry(
+                                    again,
+                                    client,
+                                    expected,
+                                    Instant::now(),
+                                    None,
+                                    mode,
+                                    Some(first),
+                                )
+                            }),
+                        );
+                        return;
+                    }
+                }
             }
             last = Some(format!("macOS actual {values:?}, painted {want:?}"));
         }
@@ -1674,15 +1900,24 @@ mod platform {
         let again = Rc::clone(&runtime);
         runtime.once_after(
             POLL,
-            Box::new(move || poll_geometry(again, client, expected, since, last)),
+            Box::new(move || poll_geometry(again, client, expected, since, last, mode, first)),
         );
+    }
+
+    /// macOS compares with the scene, not with pixels.
+    pub fn self_check() {
+        check_selector_guard();
+        check_followed();
     }
 
     pub fn start_geometry(
         runtime: &Rc<IcedRuntime>,
         client: AppKit,
         expected: tessera_ui::panel::Cell,
+        mode: Geometry,
     ) {
+        check_geometry();
+        check_followed();
         let again = Rc::clone(runtime);
         runtime.once_after(
             POLL,
@@ -1692,6 +1927,8 @@ mod platform {
                     Rc::new(client),
                     Rc::new(expected),
                     Instant::now(),
+                    None,
+                    mode,
                     None,
                 )
             }),
