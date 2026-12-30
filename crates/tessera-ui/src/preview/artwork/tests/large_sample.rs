@@ -218,3 +218,28 @@ fn the_kept_canvas_changes_no_pixel() {
         }
     }
 }
+
+/// Only the last canvases are held, and one that was dropped is drawn again with the same pixels.
+#[test]
+fn a_dropped_canvas_comes_back_with_the_same_pixels() {
+    let draw_at = |width: u32| {
+        let spec = sample(width);
+        let frame = spec
+            .source
+            .artwork(PictureContext {
+                playback: Playback::At(0),
+                ..spec.context
+            })
+            .expect("the sample has this frame");
+        frame.raster(width, spec.pixels.1).expect("a picture").rgba
+    };
+    let first = draw_at(200);
+    for width in 201..=200 + KEPT_CANVASES as u32 {
+        draw_at(width);
+    }
+    assert!(CANVASES.lock().expect("the canvases").len() <= KEPT_CANVASES);
+    assert!(
+        draw_at(200) == first,
+        "pixels differ after the canvas was dropped"
+    );
+}

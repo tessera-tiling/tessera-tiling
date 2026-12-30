@@ -318,12 +318,13 @@ fn split_canvas(svg: &str) -> Option<(String, String)> {
     ))
 }
 
+const KEPT_CANVASES: usize = 4;
+static CANVASES: std::sync::Mutex<Vec<(String, tiny_skia::Pixmap)>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// The canvas is the same in every frame of a picture and costs an opacity layer of its whole
 /// size, so the few last drawn are kept.
 fn canvas_pixels(svg: String, width: u32, height: u32) -> Option<tiny_skia::Pixmap> {
-    const KEPT: usize = 4;
-    static CANVASES: std::sync::Mutex<Vec<(String, tiny_skia::Pixmap)>> =
-        std::sync::Mutex::new(Vec::new());
     let kept = |(key, pixels): &&(String, tiny_skia::Pixmap)| {
         *key == svg && pixels.width() == width && pixels.height() == height
     };
@@ -338,7 +339,7 @@ fn canvas_pixels(svg: String, width: u32, height: u32) -> Option<tiny_skia::Pixm
     let mut pixels = tiny_skia::Pixmap::new(width, height)?;
     draw(&svg, &mut pixels)?;
     let mut canvases = lock();
-    if canvases.len() == KEPT {
+    if canvases.len() == KEPT_CANVASES {
         canvases.remove(0);
     }
     canvases.push((svg, pixels.clone()));
