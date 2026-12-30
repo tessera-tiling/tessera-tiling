@@ -4,7 +4,7 @@
 //! it shows comes from UI Automation.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -190,7 +190,40 @@ impl NoticeWatch for ToastWatch {
 struct WindowsDesktop {
     driver: Rc<RefCell<Driver>>,
     captures: PathBuf,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
+}
+
+impl Drop for WindowsDesktop {
+    fn drop(&mut self) {
+        // The folder goes with the run, so a failed case says how far Tessera got. It prints only
+        // levels, modules, codes and panic places: a message can name a window, a path or a user.
+        if !std::thread::panicking() {
+            return;
+        }
+        let Ok(log) = std::fs::read(self.dir.path().join("app.err")) else {
+            return;
+        };
+        let mut seen = BTreeMap::<String, usize>::new();
+        for line in String::from_utf8_lossy(&log).lines() {
+            let mut words = line.split_whitespace().skip(1);
+            let field = if let Some((_, place)) = line.split_once("panicked at ") {
+                format!("panic {place}")
+            } else if let (Some(level), Some(target)) = (words.next(), words.next())
+                && target.starts_with("tessera")
+            {
+                let code = words
+                    .find(|word| word.starts_with("code="))
+                    .unwrap_or_default();
+                format!("{level} {target} {code}")
+            } else {
+                continue;
+            };
+            *seen.entry(field).or_default() += 1;
+        }
+        for (field, count) in seen {
+            eprintln!("app.err {count}x {field}");
+        }
+    }
 }
 
 impl WindowsDesktop {
@@ -220,7 +253,7 @@ impl WindowsDesktop {
                 child,
             })),
             captures,
-            _dir: dir,
+            dir,
         }
     }
 
