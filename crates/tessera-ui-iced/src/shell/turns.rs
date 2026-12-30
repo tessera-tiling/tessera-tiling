@@ -71,7 +71,6 @@ pub(crate) fn turns(waker: &LoopWaker, armed: Option<ArmedTimer>) -> Subscriptio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::Executor as _;
     use iced::futures::{FutureExt, StreamExt};
     use std::time::Duration;
 
