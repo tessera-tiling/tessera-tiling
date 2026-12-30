@@ -152,22 +152,10 @@ fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
     }
     widget.map(|widget| {
         rules(
-            theme_accent(widget)
+            crate::platform::theme_accent_of(widget)
                 .unwrap_or_else(|| theme(Color::Accent, super::scheme::is_dark(widget))),
         )
     })
-}
-
-/// The accent the widget resolves from Adwaita or a plain GTK theme.
-fn theme_accent(widget: &gtk4::Widget) -> Option<[u8; 3]> {
-    #[allow(deprecated)]
-    let context = widget.style_context();
-    #[allow(deprecated)]
-    let rgba = context
-        .lookup_color("accent_bg_color")
-        .or_else(|| context.lookup_color("theme_selected_bg_color"))
-        .or_else(|| context.lookup_color("accent_color"))?;
-    Some(crate::platform::rgba_bytes(&rgba))
 }
 
 /// Loads the rules of the accent in force into the display's provider, made on first use.

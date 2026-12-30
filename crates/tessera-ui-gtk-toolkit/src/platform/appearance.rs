@@ -10,6 +10,8 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use tessera_ui::system_appearance::{AppearanceWatch, SystemAppearanceSource};
 
+use crate::preferences::style::scheme::fallback_accent;
+
 /// The named colours a GTK theme gives its accent, the first one it defines wins: libadwaita and
 /// GTK's own Adwaita name `accent_bg_color`, older and third-party themes only the selection.
 const ACCENT_NAMES: [&str; 3] = ["accent_bg_color", "theme_selected_bg_color", "accent_color"];
@@ -29,14 +31,21 @@ pub fn theme_accent() -> Option<[u8; 3]> {
     gtk4::gdk::Display::default()?;
     let probe =
         PROBE.with_borrow_mut(|probe| probe.get_or_insert_with(gtk4::Label::default).clone());
+    theme_accent_of(probe.upcast_ref())
+}
+
+/// The accent the theme names for `widget`, skipping the values only Tessera's fallback defines.
+// shortcut: a theme naming exactly the fallback colour is read as not naming it; ask GTK for the
+// defining provider if it ever offers that lookup.
+pub(crate) fn theme_accent_of(widget: &gtk4::Widget) -> Option<[u8; 3]> {
     // GTK kept no other lookup of a named colour of the theme; the read is the cascade's own.
     #[allow(deprecated)]
-    let context = probe.style_context();
-    #[allow(deprecated)]
-    let rgba = ACCENT_NAMES
-        .iter()
-        .find_map(|name| context.lookup_color(name))?;
-    Some(rgba_bytes(&rgba))
+    let context = widget.style_context();
+    ACCENT_NAMES.iter().find_map(|&name| {
+        #[allow(deprecated)]
+        let rgba = context.lookup_color(name)?;
+        Some(rgba_bytes(&rgba)).filter(|&accent| fallback_accent(name) != Some(accent))
+    })
 }
 
 /// `rgba` as sRGB bytes; the alpha is dropped.
@@ -80,5 +89,38 @@ impl SystemAppearanceSource for GtkSystemAppearance {
         });
         settings.connect_gtk_application_prefer_dark_theme_notify(move |_| notify());
         AppearanceWatch::Watching
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::preferences::display_available;
+
+    #[test]
+    fn theme_accent_skips_the_fallback_for_the_theme_selection() {
+        if !display_available("theme_accent_skips_the_fallback_for_the_theme_selection") {
+            return;
+        }
+        gtk4::test_synced(|| {
+            let display = gtk4::gdk::Display::default().expect("a display");
+            crate::preferences::style::scheme::install_fallback(&display);
+            let theme = gtk4::CssProvider::new();
+            theme.load_from_string("@define-color theme_selected_bg_color #398ee7;");
+            let priority = gtk4::STYLE_PROVIDER_PRIORITY_USER + 2;
+            gtk4::style_context_add_provider_for_display(&display, &theme, priority);
+            let accent = theme_accent();
+            // The premise: the fallback still answers the first name, which shadowed the theme.
+            #[allow(deprecated)]
+            let shadow = gtk4::Label::default()
+                .style_context()
+                .lookup_color(ACCENT_NAMES[0]);
+            gtk4::style_context_remove_provider_for_display(&display, &theme);
+            assert_eq!(
+                shadow.map(|rgba| rgba_bytes(&rgba)),
+                fallback_accent(ACCENT_NAMES[0])
+            );
+            assert_eq!(accent, Some([0x39, 0x8e, 0xe7]));
+        });
     }
 }
