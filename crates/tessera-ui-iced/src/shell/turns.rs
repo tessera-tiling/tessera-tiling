@@ -43,7 +43,7 @@ impl LoopWaker {
     }
 
     /// One item for each turn the posts ask for; a post made before the loop listens counts.
-    fn posts(self) -> impl Stream<Item = ()> + Send + 'static {
+    pub(super) fn posts(self) -> impl Stream<Item = ()> + Send + 'static {
         stream::poll_fn(move |context| {
             // Registered first: a post between the two lines wakes the task again.
             self.0.listener.register(context.waker());
@@ -57,7 +57,7 @@ impl LoopWaker {
 }
 
 /// One item at `at`, and the end.
-fn once_at(at: Instant) -> impl Stream<Item = ()> + Send + 'static {
+pub(super) fn once_at(at: Instant) -> impl Stream<Item = ()> + Send + 'static {
     stream::once(async move { tokio::time::sleep_until(at.into()).await })
 }
 
@@ -72,7 +72,18 @@ pub(crate) fn turns(waker: &LoopWaker, armed: Option<ArmedTimer>) -> Subscriptio
 mod tests {
     use super::*;
     use iced::futures::{FutureExt, StreamExt};
+    use std::sync::mpsc::{Sender, channel};
+    use std::task::{Context, Wake, Waker};
     use std::time::Duration;
+
+    /// A sleeping task that says when it is woken.
+    struct Sleeper(Sender<()>);
+
+    impl Wake for Sleeper {
+        fn wake(self: Arc<Self>) {
+            let _ = self.0.send(());
+        }
+    }
 
     #[test]
     fn posts_share_one_turn_and_none_is_lost() {
@@ -81,17 +92,24 @@ mod tests {
         waker.wake();
         let mut posts = Box::pin(waker.clone().posts());
         assert_eq!(posts.next().now_or_never(), Some(Some(())));
-        assert_eq!(posts.next().now_or_never(), None, "the loop sleeps");
-        let elsewhere = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(20));
-            waker.wake();
-        });
-        assert_eq!(
-            iced::futures::executor::block_on(posts.next()),
-            Some(()),
+
+        let (woken, wakes) = channel();
+        let task = Waker::from(Arc::new(Sleeper(woken)));
+        let mut context = Context::from_waker(&task);
+        assert!(
+            posts.as_mut().poll_next(&mut context).is_pending(),
+            "the loop sleeps"
+        );
+        assert!(wakes.try_recv().is_err(), "nothing was posted yet");
+        std::thread::spawn(move || waker.wake()).join().unwrap();
+        assert!(
+            wakes.try_recv().is_ok(),
             "a post reaches a loop that already sleeps"
         );
-        elsewhere.join().unwrap();
+        assert_eq!(
+            posts.as_mut().poll_next(&mut context),
+            Poll::Ready(Some(()))
+        );
     }
 
     #[test]

@@ -5,22 +5,24 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use iced::futures::{StreamExt, stream};
 use tessera_ui::application::ICED_FRAME;
 use tessera_ui::hud::{Hud, HudNotice};
 
 use super::*;
 
-/// Runs the turns that a post or the armed timer starts, and no other, until `done`.
+/// Sleeps as the loop does and runs the turns that a post or the armed timer starts, and no other,
+/// until `done`.
 fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) -> bool) {
+    let executor = iced::executor::Default::new().expect("an executor");
     let limit = Instant::now() + Duration::from_secs(5);
     while !done(state) {
+        let at = due(state, shared).map_or(limit, |at| at.min(limit));
+        let posts = shared.waker.clone().posts();
+        let mut turn = stream::select(posts, crate::shell::turns::once_at(at)).boxed();
+        executor.block_on(turn.next());
         assert!(Instant::now() < limit, "the loop sleeps over waiting work");
-        let due = events::due(state, shared).is_some_and(|timer| timer.at <= Instant::now());
-        if shared.waker.take() || due {
-            let _ = update(state, Message::Tick, shared);
-        } else {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        let _ = update(state, Message::Tick, shared);
     }
 }
 

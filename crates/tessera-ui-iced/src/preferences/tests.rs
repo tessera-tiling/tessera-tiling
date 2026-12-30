@@ -1326,7 +1326,7 @@ fn a_running_integration_change_is_looked_at_until_it_ends() {
             "nothing looks at the running change"
         );
         runs.into_iter().for_each(|run| run());
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        std::thread::yield_now();
     }
     host.tick();
     assert!(timers.borrow().is_empty(), "the change ended");
