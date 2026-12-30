@@ -344,3 +344,23 @@ mod metadata_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod serve_tests {
+    use super::*;
+    use tessera_backend::{BackendFactory, SessionFacts};
+
+    #[test]
+    fn the_factory_serves_an_x11_session_with_an_absent_empty_or_xfce_desktop() {
+        let factory = Xfwm4BackendFactory;
+        let x11 = SessionFacts::default().with_display(Some(":0"));
+        assert!(factory.serves(&x11));
+        assert!(factory.serves(&x11.with_desktop(Some(""))));
+        assert!(factory.serves(&x11.with_desktop(Some("XFCE"))));
+        assert!(!factory.serves(&x11.with_desktop(Some("KDE"))));
+        assert!(
+            !factory.serves(&SessionFacts::default().with_desktop(Some("XFCE"))),
+            "an Xfwm4 needs an X11 session, not just the desktop name"
+        );
+    }
+}

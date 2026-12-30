@@ -172,7 +172,14 @@ pub(super) fn with_room_for_a_sign(title: &gtk4::Label) -> gtk4::Overlay {
 /// Shows `text` in the title of a card and, before its first word, the sign of `level` when it has
 /// one. A GTK label cannot indent its first line alone, so a word joiner, which nothing shows and
 /// no reader speaks, holds the room of the sign there; the next lines start at the edge.
-pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, card: HudCard) {
+pub(crate) fn show_sign(
+    title: &gtk4::Label,
+    text: &str,
+    level: Option<Level>,
+    card: HudCard,
+    node: ResolvedNode,
+    design: tessera_ui::Design,
+) {
     const HOLDER: &str = "\u{2060}";
     let Some(area) = title.next_sibling().and_downcast::<gtk4::DrawingArea>() else {
         return;
@@ -217,21 +224,38 @@ pub(crate) fn show_sign(title: &gtk4::Label, text: &str, level: Option<Level>, c
         let side = f64::from(area.content_width());
         // In a right-to-left text the room runs to the left of its position.
         let start = if held.width() < 0 { -side } else { 0.0 };
-        paint_sign(
-            cr,
-            &card,
-            level,
-            RectF {
-                x: f64::from(origin.x()) + logical(held.x()) + start,
-                y: f64::from(origin.y())
-                    + logical(line.y())
-                    + card.sign_top(logical(line.height())),
-                width: side,
-                height: side,
-            },
-            crate::preferences::style::is_dark(area),
-            area.scale_factor(),
+        use tessera_ui::EnvironmentAppearance;
+        use tessera_ui::preview::artwork::SymbolPictureContext;
+        use tessera_ui::toolkit::names::ColorScheme;
+        let scheme = if crate::preferences::style::is_dark(area) {
+            ColorScheme::Dark
+        } else {
+            ColorScheme::Light
+        };
+        let context = SymbolPictureContext::of(
+            &node,
+            &crate::preferences::style::GtkThemePalette,
+            scheme,
+            crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+            design,
+            area.direction() == gtk4::TextDirection::Rtl,
+            f64::from(area.scale_factor()),
+            &tessera_ui_tables::gtk::GnomeHig,
         );
+        if let Some(picture) = node.symbol_picture(context) {
+            paint_sign(
+                cr,
+                &picture,
+                RectF {
+                    x: f64::from(origin.x()) + logical(held.x()) + start,
+                    y: f64::from(origin.y())
+                        + logical(line.y())
+                        + card.sign_top(logical(line.height())),
+                    width: side,
+                    height: side,
+                },
+            );
+        }
     });
 }
 

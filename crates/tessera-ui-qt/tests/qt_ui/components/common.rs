@@ -396,6 +396,30 @@ impl Rules {
         walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
     }
 
+    /// The verdict's glyph is the picture of its node, in the brand ink the core declares for
+    /// it, and not the colour of the box.
+    pub(super) fn assert_verdict_glyph(&self) {
+        let key = self.painted_symbol("rules-verdict-glyph");
+        let node = self
+            .node("/test/verdict/glyph")
+            .expect("the verdict glyph node");
+        assert_eq!(node["symbolArt"]["key"].as_u64(), Some(key));
+        let dark = self.text("rules-verdict-glyph", "dark") == "true";
+        let brand = tessera_ui::brand::brand(dark).brand;
+        let art = self.symbol("rules-verdict-glyph", "source").1;
+        assert!(
+            art.rgba
+                .as_chunks::<4>()
+                .0
+                .contains(&[brand.0, brand.1, brand.2, 255]),
+            "the glyph is not painted in the brand ink"
+        );
+        assert_ne!(
+            self.text("rules-verdict-fill", "color").to_lowercase(),
+            brand.hex().to_lowercase()
+        );
+    }
+
     /// The text of the node ending `suffix`, as the peer realized it.
     pub(super) fn node_text(&self, suffix: &str) -> String {
         let node = self

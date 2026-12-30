@@ -123,17 +123,16 @@ Rectangle {
                     // The key cap sits inside the field: the text stops before it.
                     rightPadding: hint.width + 2 * Translation.spacingComfortable
                     // The theme's own magnifier goes with the background this field replaces, so the field draws its own.
-                    Kirigami.Icon {
+                    SymbolIcon {
                         objectName: "search-icon"
                         anchors.left: parent.left
                         anchors.leftMargin: Translation.spacingComfortable
                         anchors.verticalCenter: parent.verticalCenter
-                        source: Ui.symbol("search")
-                        color: Ui.textColor
+                        art: {
+                            const json = sections.searchArt();
+                            return json !== "" ? JSON.parse(json) : null;
+                        }
                         opacity: Ui.mutedText.a
-                        isMask: true
-                        implicitWidth: Translation.values.measureNavIconSize
-                        implicitHeight: Translation.values.measureNavIconSize
                     }
                 // The popup leaves focus here. Orca needs an explicit announcement.
                 property string lastStatus: ""
@@ -415,7 +414,6 @@ Rectangle {
             // of the background, so it does not keep a `y` that the background sets.
             topInset: item.captionHeight
             highlighted: item.model.section === root.current
-            icon.name: item.model.icon
             onPressed: list.byMouse = true
 
             text: item.model.title
@@ -494,17 +492,14 @@ Rectangle {
                 objectName: "section-" + item.index + "-content"
                 spacing: Translation.values.spacingTight
 
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "section-" + item.index + "-icon"
-                    visible: item.model.icon !== ""
-                    source: item.model.icon
-                    // The theme's ink goes dark on the sidebar in the dark scheme: the icon is a
-                    // mask painted by the window's own text colour, as the title beside it is.
-                    color: Ui.textColor
-                    opacity: Ui.mutedText.a
-                    isMask: true
-                    implicitWidth: Translation.values.measureNavIconSize
-                    implicitHeight: Translation.values.measureNavIconSize
+                    visible: source !== ""
+                    art: item.model.symbolArt !== "" ? JSON.parse(item.model.symbolArt) : null
+                    symbol: item.model.icon !== "" ? "icon:" + item.model.icon : ""
+                    // The core inks its own artwork; an extension's icon has none and is muted here.
+                    opacity: art ? 1 : Ui.mutedText.a
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 ColumnLayout {

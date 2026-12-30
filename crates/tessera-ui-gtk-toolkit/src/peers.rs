@@ -82,8 +82,6 @@ pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
 /// Zero spacing on a `GtkBox` whose per-child margins carry the declared gaps.
 const NO_GAP: i32 = 0;
 
-/// The icon of a launcher whose own icon the theme does not have.
-const GENERIC_LAUNCHER_ICON: &str = "application-x-executable-symbolic";
 /// Speaks `text` from the window holding `widget` (falling back to `widget` when detached):
 /// newly inserted live widgets have an unrealized AT context that GTK would drop.
 pub(crate) fn announce(
@@ -177,6 +175,7 @@ pub struct GtkDiagram {
     size: fn(&DrawnValues) -> (i32, i32),
     /// What the area paints from its node; the HUD thumbnail paints its own.
     picture: Option<Picture>,
+    symbol_node: Option<Rc<RefCell<ResolvedNode>>>,
 }
 
 #[doc(hidden)]
@@ -284,6 +283,9 @@ impl Peer for GtkToast {
 impl Peer for GtkDiagram {
     fn update(&mut self, node: &ResolvedNode) {
         self.core.update(node);
+        if let Some(current) = &self.symbol_node {
+            current.replace(node.clone());
+        }
         let (width, height) = (self.size)(&node.drawn);
         // A miniature fills the width of its card, so two cards share a line of a narrow window;
         // the drawn width is only the width a diagram asks for.

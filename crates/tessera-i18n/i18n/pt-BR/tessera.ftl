@@ -113,6 +113,7 @@ error-app-config-save = não foi possível salvar o arquivo de configuração
 error-app-config-save-open = Não foi possível salvar. A alteração vale agora, e o Tessera tenta de novo. Recarregar a configuração antes disso descarta a alteração.
 log-info-app-config-defaults = nenhum arquivo de configuração foi encontrado. Usando os padrões internos
 log-info-app-config-migrated = configuração movida de { $from } para { $to }
+log-info-app-config-linked = configuração vinculada de { $from } para { $to }
 log-warning-app-config-duplicate = configuração encontrada em { $former } e em { $current }: mantida a de { $current }
 log-warning-app-language-override = o idioma solicitado não é suportado. Usando inglês
 error-app-backend = não foi possível inicializar o backend de gerenciamento de janelas

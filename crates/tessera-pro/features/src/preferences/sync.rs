@@ -81,7 +81,7 @@ fn folder_row(page: &NodeId) -> NodeId {
 
 /// The line of the two buttons, a level under the row: GTK flows a line the row itself holds,
 /// so it would not stack in the compact form.
-fn folder_buttons(page: &NodeId) -> NodeId {
+pub fn folder_buttons(page: &NodeId) -> NodeId {
     folder_row(page).child("controls").child("line")
 }
 
@@ -200,7 +200,7 @@ fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
             axis: Axis::Horizontal,
             align: Align::Start,
             gap: Some(Spacing::Tight),
-            compact: Compact::Stack,
+            compact: Compact::Wrap,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(std::iter::once(choose).chain(disable));

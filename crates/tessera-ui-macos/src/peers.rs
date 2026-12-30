@@ -43,6 +43,7 @@ mod segmented;
 pub use segmented::segment_colors;
 mod sidebar;
 mod switch;
+pub(crate) mod symbol;
 mod target;
 mod text;
 mod tray;

@@ -3,32 +3,43 @@
 
 use super::*;
 
-pub(super) fn icon_tile(symbol: Option<Symbol>) -> View {
-    let values = DrawnValues::for_design(Design::Windows).icon_tile();
-    let dark = is_dark();
-    let side = f64::from(values.side);
-    let foreground = ink(values.ink, dark);
-    let mut tile = Border::new()
-        .width(side)
-        .height(side)
-        .corner_radius(f64::from(values.radius))
-        .background(fill(values.fill, dark));
-    if crate::platform::theme::contrast().is_some() {
-        tile = tile
-            .border_brush(foreground)
-            .border_thickness(Thickness::uniform(f64::from(values.edge)));
-    }
-    tile.content(
-        FontIcon::new()
-            .glyph(glyph(symbol).unwrap_or_default())
-            .foreground(foreground)
-            .horizontal_alignment(HorizontalAlignment::Center)
-            .vertical_alignment(VerticalAlignment::Center),
-    )
-    .into()
-}
-
 impl Painter<'_, '_> {
+    pub(super) fn icon_tile(&self, node: &TreeNode) -> View {
+        let values = DrawnValues::for_design(Design::Windows).icon_tile();
+        let dark = is_dark();
+        let side = f64::from(values.side);
+        let foreground = ink(values.ink, dark);
+        let mut tile = Border::new()
+            .width(side)
+            .height(side)
+            .corner_radius(f64::from(values.radius))
+            .background(fill(values.fill, dark));
+        if crate::platform::theme::contrast().is_some() {
+            tile = tile
+                .border_brush(foreground)
+                .border_thickness(Thickness::uniform(f64::from(values.edge)));
+        }
+        match self.symbol(node) {
+            Some(image) => tile
+                .content(
+                    image
+                        .horizontal_alignment(HorizontalAlignment::Center)
+                        .vertical_alignment(VerticalAlignment::Center),
+                )
+                .into(),
+            None => match node.symbol {
+                Some(Symbol::Section(section)) => {
+                    match crate::preferences::pages::contributed_glyph(section) {
+                        Some(glyph) => tile
+                            .content(FontIcon::new().glyph(glyph).foreground(foreground))
+                            .into(),
+                        None => tile.into(),
+                    }
+                }
+                _ => tile.into(),
+            },
+        }
+    }
     /// The map of monitors: one node per monitor at its drawn size, in centred lines that wrap
     /// at the page column (`.mon-topology`). No tab row.
     pub(super) fn monitor_selector(&self, node: &TreeNode, selector: &MonitorPaint) -> View {
@@ -143,37 +154,24 @@ impl Painter<'_, '_> {
     pub(super) fn application_tile(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
         let side = f64::from(self.table.metric(Measure::AppTileSize));
-        Border::new()
+        let tile = Border::new()
             .width(side)
             .height(side)
             .corner_radius(f64::from(drawn.areas.tile_radius))
             .border_thickness(Thickness::uniform(
-                tessera_ui::toolkit::design_values::DesignValues::WINDOWS_APPLICATION_TILE_OUTLINE,
+                DesignValues::WINDOWS_APPLICATION_TILE_OUTLINE,
             ))
             .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
-            .content(
-                FontIcon::new()
-                    .glyph(glyph(node.symbol).unwrap_or_default())
-                    .horizontal_alignment(HorizontalAlignment::Center)
-                    .vertical_alignment(VerticalAlignment::Center),
-            )
-            .into()
-    }
-
-    /// The About mark: the real icon frame nearest the core's mark size, never a drawn stand-in.
-    pub(super) fn brand_mark(&self, node: &TreeNode) -> View {
-        let side = f64::from(self.table.metric(Measure::BrandMarkSize));
-        let image = Image::new()
-            .width(side)
-            .height(side)
-            .stretch(Stretch::Uniform);
-        match tessera_ui_platform_windows::app_icon::frame_for(side as u32) {
-            Some(frame) => image
-                .source_data(EncodedImage::from_static(frame))
-                .automation_name(self.spoken(node))
+            .background(ThemeBrush::CardBackground);
+        match self.symbol(node) {
+            Some(image) => tile
+                .content(
+                    image
+                        .horizontal_alignment(HorizontalAlignment::Center)
+                        .vertical_alignment(VerticalAlignment::Center),
+                )
                 .into(),
-            None => image.into(),
+            None => tile.into(),
         }
     }
 }

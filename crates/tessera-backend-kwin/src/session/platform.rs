@@ -5,6 +5,7 @@ use super::*;
 use crate::client::bridge::KwinBridgeClient;
 use crate::error::{hotkey_error, protocol_error};
 use tessera_backend::facets::HotkeyReleaseEvidence;
+use tessera_backend::link::tick_across_loss;
 
 impl CompositorPlatform for KwinPlatform {
     type Client = KwinBridgeClient;
@@ -61,23 +62,31 @@ impl CompositorPlatform for KwinPlatform {
         if self.client.is_inspecting() {
             return core.tick();
         }
-        if self.client.is_connected() {
-            let tick = core.tick()?;
-            // The script can go silent between the connection check and the snapshot read: that
-            // is the same loss, handled below, not an inventory failure the app would count.
-            if tick.snapshot.is_some() || self.client.is_connected() {
-                if self.suspended.swap(false, Ordering::AcqRel) {
-                    tessera_backend::trace::log_integration_restored(
-                        crate::adapter::KWIN_WAYLAND_SLUG,
-                        &format_args!("the KWin script is back; its snapshot was read again"),
-                    );
+        let mut down = false;
+        let tick = tick_across_loss(
+            core.snapshot_cache(),
+            core.drain_events()?,
+            |events| {
+                down = !self.client.is_connected();
+                if down {
+                    Err(self.suspend(core, events))
+                } else {
+                    Ok(())
                 }
-                return Ok(tick);
-            }
-            return Ok(self.suspend_tick(core, tick.events));
+            },
+            || core.read_snapshot(),
+            || self.client.is_connected(),
+        )?;
+        if !down
+            && (tick.snapshot.is_some() || self.client.is_connected())
+            && self.suspended.swap(false, Ordering::AcqRel)
+        {
+            tessera_backend::trace::log_integration_restored(
+                crate::adapter::KWIN_WAYLAND_SLUG,
+                &format_args!("the KWin script is back; its snapshot was read again"),
+            );
         }
-        let events = core.drain_events()?;
-        Ok(self.suspend_tick(core, events))
+        Ok(tick)
     }
 
     fn window_metadata(&self, window: WindowId) -> Option<WindowMetadata> {

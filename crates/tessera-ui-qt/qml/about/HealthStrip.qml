@@ -74,15 +74,12 @@ GridLayout {
                 anchors.bottomMargin: Translation.spacingHealthCardV
                 spacing: Translation.values.spacingRelated
 
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "diag-health-" + (card.modelData.key ?? "") + "-icon"
-                    source: Ui.symbol(card.modelData.symbol ?? "")
-                    isMask: true
-                    color: card.levelColor
-                    implicitWidth: Translation.iconRegular
-                    implicitHeight: Translation.iconRegular
                     Layout.alignment: Qt.AlignVCenter
                     Accessible.ignored: true
+                    art: card.modelData?.symbolArt ?? null
+                    symbol: card.modelData?.symbol ?? ""
                 }
 
                 ColumnLayout {

@@ -36,14 +36,14 @@ impl AppKitPeer {
         // The glyph that leads a notice or a status card follows the level the node has now.
         if (node.kind == NodeKind::Banner
             || (node.kind == NodeKind::Card && node.look == Look::StatusBanner))
-            && let Some(symbol) = node.symbol
+            && node.symbol.is_some()
             && let Some(Slot::Stack(stack) | Slot::Titled(stack)) = self.slot()
             && let Some(glyph) = stack
                 .subviews()
                 .iter()
                 .find_map(|view| view.downcast::<NSImageView>().ok())
         {
-            crate::peers::containers::paint_glyph(&glyph, node, symbol);
+            crate::peers::containers::paint_glyph(&glyph, node);
         }
         // The action of a toast is drawn as the toast's own.
         if node.kind == NodeKind::Button

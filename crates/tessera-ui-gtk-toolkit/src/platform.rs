@@ -40,6 +40,20 @@ pub(crate) fn new_gtk_application() -> gtk4::Application {
     app
 }
 
+/// Creates the isolated application of a test fixture: its own name and no unique-name claim,
+/// so a Tessera daemon on the same session bus cannot make the fixture remote and skip its
+/// startup.
+pub(crate) fn new_isolated_gtk_application() -> gtk4::Application {
+    let app = gtk4::Application::builder()
+        .application_id("app.tesseratiling.test.isolated")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+
+    app.connect_startup(|_| ensure_icon_resources());
+
+    app
+}
+
 /// Registers the compiled icon resource and adds its path, and the directory of the icons the
 /// extensions registered, to the default display's icon theme.
 #[doc(hidden)]

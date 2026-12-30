@@ -176,38 +176,6 @@ fn a_contributed_section_shows_its_registered_symbol() {
     assert!(image.size().width > 0.0);
 }
 
-/// The sidebar icons of three pages that the first build drew otherwise,
-/// and every icon is a symbol the system has.
-#[cfg(target_os = "macos")]
-#[test]
-fn every_sidebar_icon_is_a_system_symbol() {
-    assert_eq!(
-        nav_symbol(Symbol::Section(SectionId::Session)),
-        Some("square.grid.2x2")
-    );
-    assert_eq!(
-        nav_symbol(Symbol::Section(SectionId::Spacing)),
-        Some("viewfinder")
-    );
-    assert_eq!(nav_symbol(Symbol::Disclosure), None);
-    // A contributed section, which another test can register in this process, brings its own icon.
-    let glyphs = SECTIONS
-        .iter()
-        .map(|section| Symbol::Section(section.id))
-        .chain([Symbol::Permission]);
-    for glyph in glyphs {
-        let name = nav_symbol(glyph).expect("the table names every nav glyph");
-        assert!(
-            objc2_app_kit::NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &objc2_foundation::NSString::from_str(name),
-                None
-            )
-            .is_some(),
-            "{name} is no system symbol"
-        );
-    }
-}
-
 #[cfg(target_os = "macos")]
 #[test]
 fn the_sidebar_follows_the_shared_section_order() {
@@ -336,7 +304,10 @@ fn the_permissions_page_is_listed_only_while_the_shell_lists_it() {
         };
         assert_eq!(*caption, localizer.text("ui-nav-label-general"));
         assert_eq!(*title, localizer.text("ui-permissions-title"));
-        assert_eq!((*symbol, *page), ("accessibility", listed.sections.len()));
+        assert_eq!(
+            (symbol.0.symbol, *page),
+            (Some(Symbol::Permission), listed.sections.len())
+        );
     }
 }
 

@@ -28,23 +28,6 @@ use super::{
     settle_page_layout, walk,
 };
 
-/// The boxes of the modifiers of the Shortcuts page, as the tree names them
-/// (`shortcuts.modifier-group.<group>.<key>`): the page declares the groups and the keys it
-/// shows, the test reads them.
-fn modifier_boxes(root: &gtk4::Widget) -> Vec<String> {
-    let prefix = "shortcuts.modifier-group.";
-    let mut boxes: Vec<String> = widgets_under(root)
-        .into_iter()
-        .map(|widget| widget.widget_name().to_string())
-        .filter(|name| {
-            name.strip_prefix(prefix)
-                .is_some_and(|rest| rest.split('.').count() == 2)
-        })
-        .collect();
-    boxes.sort();
-    boxes
-}
-
 /// Every widget under `root`, depth first, including `root` itself.
 pub fn widgets_under(root: &gtk4::Widget) -> Vec<gtk4::Widget> {
     let mut found = Vec::new();
@@ -112,6 +95,15 @@ pub fn rule_row_control(root: &gtk4::Widget, row: &gtk4::Widget, key: &str) -> g
 pub fn application(id: impl AsRef<str>) -> gtk4::Application {
     static OPENED: AtomicUsize = AtomicUsize::new(0);
     gtk4::init().expect("GTK display is available");
+    if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+        desktop
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("xfce"))
+    }) && gtk4::gdk::Display::default()
+        .is_some_and(|display| display.is::<gdk4_x11::X11Display>())
+    {
+        super::x11::require_free_keyboard(id.as_ref(), None);
+    }
     let app = gtk4::Application::builder()
         .application_id(format!(
             "{}.n{}",

@@ -2,8 +2,11 @@
 mod approved_pixels;
 mod budget_contract;
 mod first_frame;
+mod hud_sign;
 mod live_paint;
 mod review_contract;
+mod symbol_context;
+mod symbols;
 
 use super::*;
 use crate::toolkit::drawn::DrawnValues;

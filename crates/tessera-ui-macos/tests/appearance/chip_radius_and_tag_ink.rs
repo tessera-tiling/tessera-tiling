@@ -189,6 +189,30 @@ mod native {
         }
     }
 
+    fn failure_tag_reads_on_solid_danger_fill_in_both_appearances() {
+        let (_realizer, view) = realize(vec![part(
+            "Failed",
+            NodeKind::Info,
+            Look::Tag(TagTone::Failure),
+        )]);
+        let pill = find_view(&view, &|view| view.downcast_ref::<NSBox>().is_some())
+            .expect("the failure tag has its pill box");
+        let fill = drawn(&pill.downcast_ref::<NSBox>().expect("a box").fillColor());
+        let ink = drawn(&ink_of(&view, "Failed"));
+        for ([r, g, b, ink_alpha], [bg_r, bg_g, bg_b, fill_alpha]) in ink.into_iter().zip(fill) {
+            assert_eq!(fill_alpha, 100, "failure tag fill must be opaque");
+            assert_eq!(ink_alpha, 100, "failure tag ink must be opaque");
+            let contrast = tessera_ui::wcag::contrast_ratio(
+                [r, g, b].map(f64::from),
+                [bg_r, bg_g, bg_b].map(f64::from),
+            );
+            assert!(
+                contrast >= 4.5,
+                "failure tag [{r},{g},{b}] on [{bg_r},{bg_g},{bg_b}]: {contrast:.2}:1"
+            );
+        }
+    }
+
     fn a_key_cap_is_a_veil_over_a_dark_card() {
         let (_realizer, view) = realize(vec![part("Alt", NodeKind::Info, Look::Keycap)]);
         let cap = find_view(&view, &|view| view.downcast_ref::<NSBox>().is_some())
@@ -234,7 +258,7 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 5] = [
+        let cases: [(&str, fn()); 6] = [
             (
                 "a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system",
                 a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system,
@@ -246,6 +270,10 @@ mod native {
             (
                 "failure_note_reads_on_the_window_in_each_appearance",
                 failure_note_reads_on_the_window_in_each_appearance,
+            ),
+            (
+                "failure_tag_reads_on_solid_danger_fill_in_both_appearances",
+                failure_tag_reads_on_solid_danger_fill_in_both_appearances,
             ),
             (
                 "a_key_cap_is_a_veil_over_a_dark_card",

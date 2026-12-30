@@ -109,6 +109,7 @@ DelegateChooser {
 
                 FormDelegateCollapsible {
                     objectName: "row-" + heading.rowPosition
+                    art: heading.fold.symbolArt ?? null
                     label: heading.rowTitle
                     summary: heading.fold.summary ?? ""
                     selfToggle: false

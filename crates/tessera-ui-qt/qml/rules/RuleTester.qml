@@ -93,17 +93,13 @@ QQC2.Frame {
             contentItem: RowLayout {
                 spacing: tester.drawn ? tester.drawn.verdict.gap : 0
 
-                Kirigami.Icon {
+                SymbolIcon {
                     readonly property string nodeId: tester.glyphNode?.id ?? ""
                     objectName: "rules-verdict-glyph"
                     visible: tester.glyphNode !== null
-                    source: Ui.symbol(tester.glyphNode ? tester.glyphNode.symbol : "")
-                    color: tester.verdictNode && tester.verdictNode.levelColor === "success"
-                        ? Translation.colorSuccess
-                        : Translation.colorDanger
-                    Layout.preferredWidth: Translation.values.measureIconSide
-                    Layout.preferredHeight: Translation.values.measureIconSide
                     Layout.alignment: Qt.AlignTop
+                    art: tester.glyphNode?.symbolArt ?? null
+                    symbol: tester.glyphNode?.symbol ?? ""
                 }
 
                 ColumnLayout {
