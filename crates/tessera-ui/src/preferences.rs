@@ -46,7 +46,7 @@ mod change;
 mod commands;
 mod debug;
 mod fitting;
-pub use fitting::FittedHeight;
+pub use fitting::{CaptionButtonRoles, FittedHeight};
 pub(crate) mod labels;
 mod layout_cycle;
 mod model;

@@ -7,9 +7,27 @@ use super::PreferencesWindowPolicy;
 use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Frame, Size};
-use crate::toolkit::names::Measure;
+use crate::toolkit::names::{Color, Measure};
+
+/// The roles a title bar paints its minimize, maximize and close buttons with, where the system
+/// leaves their colours to the application.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CaptionButtonRoles {
+    pub ink: Color,
+    /// The ink while the window is not active.
+    pub inactive_ink: Color,
+    /// The ground of a hovered or pressed button.
+    pub active_fill: Color,
+}
 
 impl PreferencesWindowPolicy {
+    /// The caption buttons follow the scheme of the window, not the one of the system.
+    pub const CAPTION_BUTTONS: CaptionButtonRoles = CaptionButtonRoles {
+        ink: Color::Text,
+        inactive_ink: Color::SecondaryText,
+        active_fill: Color::Hover,
+    };
+
     pub const GTK_CLOSE_ONLY: &str = ":close";
 
     pub fn plain_title_includes_brand(design: crate::Design) -> bool {

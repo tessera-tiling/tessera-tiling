@@ -48,6 +48,7 @@ impl PreferencesWindow {
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
                 .theme(theme::window_theme(self.scheme))
+                .caption_buttons(crate::peers::tree::caption_buttons())
                 .client_size(width, height),
         );
         // The native window exists only after the first layout: fix its frame when its size is

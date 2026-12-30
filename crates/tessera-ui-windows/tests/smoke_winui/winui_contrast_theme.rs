@@ -40,10 +40,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::PCWSTR;
 
 /// Windows draws the whole desktop again for a contrast theme.
-const APPEAR: Duration = Duration::from_secs(60);
+pub(super) const APPEAR: Duration = Duration::from_secs(60);
 
 /// Turns the contrast theme on or off, as the shortcut of Windows does.
-fn set_contrast(on: bool) {
+pub(super) fn set_contrast(on: bool) {
     let mut setting = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()
@@ -82,7 +82,7 @@ impl Drop for ContrastOff {
 }
 
 /// How often each colour stands in the title of the page, as the screen shows it.
-fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
+pub(super) fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
     with_uia(window, |automation, root| {
         // SAFETY: plain query over the live UI Automation tree.
         unsafe { largest_live_named(automation, root, title)?.CurrentBoundingRectangle() }
@@ -111,7 +111,7 @@ pub(super) fn card_colors(name: &str) -> Option<(HashMap<u32, usize>, HashMap<u3
 }
 
 /// How often each colour stands in `area` of the screen, in its first 200 columns.
-fn colors_in(area: RECT) -> HashMap<u32, usize> {
+pub(super) fn colors_in(area: RECT) -> HashMap<u32, usize> {
     let (width, height) = ((area.right - area.left).min(200), area.bottom - area.top);
     let mut colors = HashMap::new();
     // SAFETY: copies a part of the screen and reads the copy; everything made here is released below.
@@ -138,16 +138,16 @@ fn colors_in(area: RECT) -> HashMap<u32, usize> {
 }
 
 /// The mode that Windows asks of a program now.
-fn scheme() -> ColorScheme {
+pub(super) fn scheme() -> ColorScheme {
     WindowsEnvironmentAppearance::default().color_scheme()
 }
 
 /// The grounds of a page are greys, so one channel tells a dark one.
-fn is_dark(color: u32) -> bool {
+pub(super) fn is_dark(color: u32) -> bool {
     color & 0xff < 0x80
 }
 
-fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
+pub(super) fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
     colors
         .iter()
         .max_by_key(|(_, count)| **count)
