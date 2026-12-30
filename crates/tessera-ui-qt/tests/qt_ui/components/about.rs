@@ -198,6 +198,15 @@ crate::support::qt_tests! {
         assert!(panel.visible("about-mark"));
     }
 
+    /// Copy draws the symbol of its node.
+    fn the_copy_button_draws_the_symbol_of_its_node() {
+        let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        let key = panel.symbol("about-copy", "icon.source").0;
+        let data = serde_json::from_str(&panel.text("about-controller", "data")).expect("the page data");
+        let node = panel.text("about-copy", "nodeId");
+        assert!(art_keys(&data, "id", &node).contains(&key));
+    }
+
     fn the_diagnostics_page_says_what_the_session_reports() {
         let model = UiModel::for_locale("en").preferences;
         let panel = open_panel(ABOUT_URL, model.clone());
@@ -293,7 +302,7 @@ crate::support::qt_tests! {
             panel.text("diag-open-shortcuts", "text"),
             english("ui-button-debug-open-shortcuts")
         );
-        assert_button_beside_conflicts(&panel, "680 px");
+        assert_button_beside_conflicts(&panel, "the page alone");
         // The session group names the layout in use and the monitors.
         assert!(panel.visible("diag-layout"));
         assert_eq!(
@@ -326,8 +335,9 @@ crate::support::qt_tests! {
     /// The About page with a conflict in a window of each width, kept as evidence when
     /// `TESSERA_QML_SCREENSHOT_DIR` is set: the warnings, the button in the conflicts row.
     fn the_conflicts_row_has_its_button_at_both_widths() {
-        for width in [430, 680] {
-            let compact = width < 600;
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        for width in [430, spec.compact_width() + 1] {
+            let compact = spec.is_compact(width);
             let probe = QmlProbe::write_file(
                 "AboutWide.qml",
                 &format!(
@@ -402,7 +412,11 @@ crate::support::qt_tests! {
         let (version, _) = font("about-version");
         let brand_em = f64::from(tessera_ui::toolkit::names::Text::Brand.em_permille()) / 1000.0;
         assert!((brand / version - brand_em).abs() < 0.01, "brand {brand} pt, body {version} pt");
-        assert_eq!(weight, 600, "the name is drawn at heading weight");
+        assert_eq!(
+            weight,
+            u32::from(tessera_ui::toolkit::layout::Weight::Heading.css()),
+            "the name is drawn at the weight of its node"
+        );
         let (chip, _) = font("about-interface");
         assert!(chip < version, "a chip is smaller than the body: {chip} pt");
     }

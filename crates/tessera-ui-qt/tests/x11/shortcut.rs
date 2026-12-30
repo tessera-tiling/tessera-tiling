@@ -114,31 +114,24 @@ crate::support::qt_tests! {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let described = describe_shortcuts(&localizer);
         let recorder = described.first().expect("a shortcut row").clone();
-        // The command that already holds this chord in the default bindings, named by hand.
-        const OWNER_COMMAND: &str = "toggle-tiling";
-        const OWNER_ACCELERATOR: &str = "<Control><Alt><Shift>t";
-        assert_eq!(
-            described
-                .iter()
-                .find(|row| row.action.action_id() == OWNER_COMMAND)
-                .map(|row| row.accelerator.as_str()),
-            Some(OWNER_ACCELERATOR),
-            "the fixture names the chord {OWNER_COMMAND} holds"
-        );
-        assert_ne!(
-            recorder.action.action_id(),
-            OWNER_COMMAND,
-            "the recorded row is another command"
-        );
-        let owner_name = tessera_ui::command_message_id(OWNER_COMMAND)
-            .map_or_else(|| OWNER_COMMAND.to_owned(), |id| localizer.text(id));
+        // Another command that holds a one-letter chord in the default bindings.
+        let owner = described
+            .iter()
+            .find(|row| {
+                row.action != recorder.action
+                    && row.accelerator.rsplit('>').next().is_some_and(|key| key.len() == 1)
+            })
+            .expect("a default command holds a one-letter chord");
+        let owner_command = owner.action.action_id();
+        let owner_name = tessera_ui::command_message_id(owner_command)
+            .map_or_else(|| owner_command.to_owned(), |id| localizer.text(id));
         let mut args = tessera_i18n::FluentArgs::new();
         args.set("owner", owner_name);
         let refusal = localizer.text_with("error-ui-shortcut-in-use", &args);
 
         let expected = PreferencesChange::SetShortcut {
             shortcut: recorder.action,
-            accelerator: OWNER_ACCELERATOR.to_owned(),
+            accelerator: owner.accelerator.clone(),
         };
         let rejection = refusal.clone();
         // The configuration's own owner rule (`AppConfig::set_shortcut`): a chord another
@@ -204,7 +197,7 @@ crate::support::qt_tests! {
             .expect("the recorder shows its confirmed sequence");
 
         // The chord is held on the root window before the row records.
-        let grab = RootGrab::take(OWNER_ACCELERATOR);
+        let grab = RootGrab::take(&owner.accelerator);
         let id = root.window_id();
         assert_ne!(id, 0, "a shown window has an X window id");
         xdotool(&["windowfocus", &id.to_string()]);

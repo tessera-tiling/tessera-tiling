@@ -478,17 +478,17 @@ pub(crate) mod imp {
         prefs.workspace_layout_rows = vec![
             WorkspaceLayoutRow {
                 workspace: 0,
-                name: "Work".to_owned(),
+                name: tessera_i18n::workspace_name(&localizer, 1),
                 layout: LayoutId::Tall,
             },
             WorkspaceLayoutRow {
                 workspace: 1,
-                name: "Development".to_owned(),
+                name: tessera_i18n::workspace_name(&localizer, 2),
                 layout: LayoutId::Wide,
             },
             WorkspaceLayoutRow {
                 workspace: 2,
-                name: "Personal".to_owned(),
+                name: tessera_i18n::workspace_name(&localizer, 3),
                 layout: LayoutId::Column,
             },
         ];

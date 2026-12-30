@@ -284,7 +284,9 @@ QQC2.ScrollView {
                             focus: true
                             objectName: "shortcuts-recorder-" + row.modelData.key
                             readonly property var node: row.recorder
-                            readonly property bool recording: !!(helper && helper.isRecording)
+                            // The core says which row records; KDE's button follows it.
+                            readonly property bool recording: node?.recording === true
+                            onRecordingChanged: recording ? startCapturing() : stop()
                             anchors.left: parent.left
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
@@ -299,23 +301,22 @@ QQC2.ScrollView {
                             // is the prompt the recorder shows while it listens.
                             Accessible.name: node && node.accessibleName ? node.accessibleName : Ui.text(node)
                             Accessible.description: row.modelData.text
-                            // KDE keeps the recording in a private helper it does not expose; the page
-                            // only needs to hear when it starts and stops (the core answers Escape).
-                            // Read once, not bound: `data` has no change signal, and a binding over
-                            // it warns on every read ("depends on non-bindable properties").
-                            property var helper: null
-                            function findHelper() {
+                            // KDE's button, which records while it is checked. Read once, not
+                            // bound: `data` has no change signal, and a binding over it warns on
+                            // every read ("depends on non-bindable properties").
+                            property var button: null
+                            function findButton() {
                                 for (let i = 0; i < data.length; ++i) {
-                                    if (data[i].isRecording !== undefined)
+                                    if (data[i].checkable === true)
                                         return data[i];
                                 }
                                 return null;
                             }
-                            onDesiredSequenceChanged: if (!helper || !helper.isRecording) keySequence = desiredSequence
+                            onDesiredSequenceChanged: if (!recording) keySequence = desiredSequence
                             // At rest nobody sees this item and it reads no key: Change takes the focus.
                             onActiveFocusChanged: if (activeFocus && !recording) alterButton.forceActiveFocus(Qt.TabFocusReason)
                             Component.onCompleted: {
-                                helper = findHelper();
+                                button = findButton();
                                 keySequence = desiredSequence;
                             }
                             // The press or release a recording hears means what the core's grammar
@@ -332,35 +333,25 @@ QQC2.ScrollView {
                                 // one that stays.
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
-                                    findButton().nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+                                    button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                                 } else {
                                     forceActiveFocus();
                                 }
                                 return true;
                             }
-                            // KDE's button, which records while it is checked.
-                            function findButton() {
-                                for (let i = 0; i < data.length; ++i) {
-                                    if (data[i].checkable === true)
-                                        return data[i];
-                                }
-                                return null;
-                            }
                             // KDE's button ends its recording when it loses the focus; it may keep it.
                             function stop() {
-                                findButton().checked = false;
+                                if (button)
+                                    button.checked = false;
                                 keySequence = desiredSequence;
                             }
-                            // The core offers Cancel on the one row that records. It takes it away
-                            // when the reader cancels or records another row: KDE stops with it.
-                            readonly property bool asked: row.cancel !== null
-                            onAskedChanged: if (!asked && recording) stop()
                             Connections {
-                                target: recorder.helper
-                                // A recording the core ended is no input: it would replace what the core just said.
-                                function onRecordingChanged() {
-                                    if (recorder.helper.isRecording !== recorder.asked)
-                                        shortcuts.toggle(recorderWrap.nodeId, recorder.helper.isRecording);
+                                target: recorder.button
+                                // A recording the core started or ended is no input: it would
+                                // replace what the core just said.
+                                function onCheckedChanged() {
+                                    if (recorder.button.checked !== recorder.recording)
+                                        shortcuts.toggle(recorderWrap.nodeId, recorder.button.checked);
                                 }
                             }
                         }
@@ -401,7 +392,7 @@ QQC2.ScrollView {
                                 objectName: "shortcuts-recprompt-" + row.modelData.key
                                 anchors.centerIn: parent
                                 text: Ui.text(row.recorder)
-                                font.weight: Font.DemiBold
+                                font.weight: Ui.weight(row.recorder)
                                 color: Ui.tagInk
                             }
                         }
@@ -691,7 +682,7 @@ QQC2.ScrollView {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                font.weight: Font.DemiBold
+                font.weight: Ui.weight(Ui.part(root.empty, "title"))
                 text: Ui.text(Ui.part(root.empty, "title"))
             }
             QQC2.Label {
@@ -758,7 +749,7 @@ QQC2.ScrollView {
                             objectName: "shortcuts-combination-title-" + modelData.key
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            font.weight: Font.DemiBold
+                            font.weight: Ui.weight(modelData)
                             text: modelData.text || Ui.text(Ui.part(modelData, "title"))
                         }
                         QQC2.Label {

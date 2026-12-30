@@ -203,7 +203,7 @@ Rectangle {
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
                     font.pointSize: Translation.fontPointSizeBody
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(line.appName ?? line.modelData)
                     text: line.appName ? Ui.text(line.appName) : Ui.text(line.modelData)
                     Accessible.ignored: true
                 }

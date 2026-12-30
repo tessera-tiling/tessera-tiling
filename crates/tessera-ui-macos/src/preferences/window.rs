@@ -56,8 +56,6 @@ impl ChangePort for PrefsHost {
 mod plan;
 
 #[cfg(target_os = "macos")]
-pub(crate) use plan::nav_symbol;
-#[cfg(target_os = "macos")]
 use plan::{Listing, listing_of_model, shell_tree};
 #[cfg(target_os = "macos")]
 use plan::{header_switch, organization_line};

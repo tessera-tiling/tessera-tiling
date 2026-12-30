@@ -20,21 +20,25 @@ pub struct Tree {
 
 impl Tree {
     pub fn new(mut root: TreeNode) -> Result<Self, TreeError> {
-        let mut seen = HashSet::new();
-        let mut pending = vec![&root];
-        while let Some(node) = pending.pop() {
-            if !seen.insert(&node.id) {
+        // A child is one segment below its parent, so only a sibling can have the same id.
+        let mut pending = vec![(&root, false)];
+        while let Some((node, repeated)) = pending.pop() {
+            if repeated {
                 return Err(TreeError::DuplicateId(node.id.clone()));
             }
+            let mut seen = HashMap::with_capacity(node.children.len());
             for child in &node.children {
-                if !child.id.is_child_of(&node.id) {
+                let Some(segment) = child.id.relative_to(&node.id) else {
                     return Err(TreeError::Detached {
                         parent: node.id.clone(),
                         child: child.id.clone(),
                     });
+                };
+                if let Some(twin) = seen.insert(segment, pending.len()) {
+                    pending[twin].1 = true;
                 }
+                pending.push((child, false));
             }
-            pending.extend(&node.children);
         }
         Self::declare_frames(&mut root, None);
         Ok(Self { root })
@@ -158,22 +162,38 @@ enum Left {
     Nothing,
 }
 
+/// For each child of `node`, whether it is refused: it is not one segment below `node`, or a
+/// sibling has its id. Two nodes of one id always have one parent, once every child is one segment
+/// below its own.
+fn refused_children(node: &TreeNode) -> Vec<bool> {
+    let mut wrong = vec![false; node.children.len()];
+    let mut seen = HashMap::with_capacity(node.children.len());
+    for (at, child) in node.children.iter().enumerate() {
+        match child.id.relative_to(&node.id) {
+            Some(segment) => {
+                if let Some(twin) = seen.insert(segment, at) {
+                    wrong[twin] = true;
+                    wrong[at] = true;
+                }
+            }
+            None => wrong[at] = true,
+        }
+    }
+    wrong
+}
+
 /// Takes the refused nodes out from under `node`, and the nodes that a line in `gone` describes.
-/// Two nodes of one id always have one parent, once every child is one segment below its own.
 fn leave_out(
     node: &mut TreeNode,
     refused: &mut Vec<NodeId>,
     gone: &mut HashSet<NodeId>,
 ) -> (Left, bool) {
-    let mut count = HashMap::<_, usize>::new();
-    for child in &node.children {
-        *count.entry(child.id.clone()).or_default() += 1;
-    }
+    let mut wrong = refused_children(node).into_iter();
     let had_control = holds_control(node);
     let mut changed = false;
     let mut lost_text = false;
     node.children.retain_mut(|child| {
-        let wrong = !child.id.is_child_of(&node.id) || count[&child.id] > 1;
+        let wrong = wrong.next() == Some(true);
         if wrong {
             refused.push(child.id.clone());
         }

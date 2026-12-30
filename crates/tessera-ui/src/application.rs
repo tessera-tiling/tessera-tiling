@@ -27,9 +27,9 @@ pub use surfaces::{
     WINUI_TRAY_UNAVAILABLE, run_freedesktop_fatal_alert,
 };
 pub use timers::{
-    CLIPBOARD_SETTLE, FOLLOW_REFRESH, GTK_WELCOME_POLL, ICED_ACTIVATION, ICED_TICK,
+    ArmedTimer, CLIPBOARD_SETTLE, FOLLOW_REFRESH, GTK_WELCOME_POLL, ICED_ACTIVATION, ICED_FRAME,
     MODAL_ANSWER_LIMIT, MODAL_FAILURE_POLL, MailboxWait, QT_WELCOME_POLL, SHELL_OPEN_WAIT,
-    SHELL_READY_WAIT, Timers, WakeRegistration, WakeTrigger,
+    SHELL_READY_WAIT, Timers, WakeRegistration, WakeSchedule, WakeTrigger,
 };
 
 use crate::preferences::{OpenWindows, WindowPicker};

@@ -3,14 +3,12 @@ yanked = "deny"
 # Unmaintained-crate notices (informational, no vulnerability) with no upgrade
 # path today. Each exception names the parent that pulls the crate in; remove it
 # when that parent moves on. Checked 2026-11-02: `i18n-embed` 0.16.0 is the latest
-# release. Checked 2026-12-27: `ksni` 0.4.0 moves to `zbus` 6 with a new API.
+# release. Checked 2026-12-30: `accesskit_unix` 0.24.2 still uses `zbus` 5.
 ignore = [
   { id = "RUSTSEC-2026-0374", reason = "basic-toml is archived. It is pulled in by i18n-config 0.4.8 (i18n-embed-impl 0.8.4, i18n-embed 0.16.0), which only parses i18n.toml at build time. No newer i18n-embed exists, and the project mandates i18n-embed for localization." },
-  { id = "RUSTSEC-2026-0370", reason = "zvariant 5.x was merged into zbus 6. It is pulled in by zbus 5.19.0 through ksni 0.3.7 (the StatusNotifierItem tray the project mandates). ksni has no release on zbus 6 yet." },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.x was merged into zbus 6. Same path as RUSTSEC-2026-0370: zbus 5.19.0 through ksni 0.3.7." },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.x was merged into zbus 6. Same path as RUSTSEC-2026-0370: zbus 5.19.0 through ksni 0.3.7." },
-  # A vulnerability, not a notice: denial of service by a local program on the same bus.
-  { id = "RUSTSEC-2026-0724", reason = "zbus stops reading after a message with an unknown header field. Tessera's own code uses the fixed zbus 6.9.0. zbus 5.19.0 has no fixed release; it is pulled in by ksni 0.3.9 (tray), accesskit_unix 0.24.2 and mundy 0.2.3 (iced 0.14). ksni 0.4.0 is on zbus 6 but breaks the API; the other two have no release on it. Until all three move, a program of the same user can make the tray icon, the screen reader link or the colour scheme of the iced windows stop until Tessera restarts. Checked 2026-12-27." },
+  { id = "RUSTSEC-2026-0370", reason = "zvariant 5.x was merged into zbus 6. It is pulled in by zbus 5.19.2 through accesskit_unix, atspi (the Linux accessibility bridge of iced_winit) and mundy." },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.x was merged into zbus 6. Same path as RUSTSEC-2026-0370." },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.x was merged into zbus 6. Same path as RUSTSEC-2026-0370." },
   { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained. It is pulled in by wgpu-hal 27.0.4 through iced_wgpu (iced 0.14). No security vulnerability exists; the exception stays until the iced/wgpu stack drops paste." },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained with no safe upgrade. It is pulled in by the font stack under iced 0.14 (ab_glyph through iced_tiny_skia/winit). No security vulnerability exists; re-evaluate on each iced upgrade." },
 ]

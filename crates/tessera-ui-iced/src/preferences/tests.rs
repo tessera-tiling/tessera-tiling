@@ -47,10 +47,31 @@ pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> 
     host_with_pages(model, sink, Vec::new())
 }
 
+/// The services of a window that no loop runs.
+pub(super) fn services() -> Services {
+    Services {
+        focus: Box::new(|_| {}),
+        copy: Box::new(|_| {}),
+        run: Box::new(|_| {}),
+        paint_dialog: Rc::new(|_, _| {}),
+        after: Box::new(|_, _| {}),
+        wake: Rc::new(|| {}),
+    }
+}
+
 pub(super) fn host_with_pages(
     model: PreferencesModel,
     sink: Rc<RefCell<Vec<Item>>>,
     pages: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+) -> Host {
+    host_served(model, sink, pages, services())
+}
+
+fn host_served(
+    model: PreferencesModel,
+    sink: Rc<RefCell<Vec<Item>>>,
+    pages: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    services: Services,
 ) -> Host {
     let localizer = Localizer::with_locale("en");
     let windows = OpenWindows::Listed(
@@ -85,13 +106,7 @@ pub(super) fn host_with_pages(
         DrawnValues::DEFAULT,
         Box::new(move |items, _, _| *sink.borrow_mut() = items),
         Box::new(|| {}),
-        Services {
-            focus: Box::new(|_| {}),
-            copy: Box::new(|_| {}),
-            run: Box::new(|_| {}),
-            paint_dialog: Rc::new(|_, _| {}),
-            after: Box::new(|_, _| {}),
-        },
+        services,
     )
 }
 
@@ -744,13 +759,7 @@ fn painted_host(
             *sink.borrow_mut() = items;
         }),
         Box::new(|| {}),
-        Services {
-            focus: Box::new(|_| {}),
-            copy: Box::new(|_| {}),
-            run: Box::new(|_| {}),
-            paint_dialog: Rc::new(|_, _| {}),
-            after: Box::new(|_, _| {}),
-        },
+        services(),
     )
 }
 
@@ -1079,14 +1088,11 @@ impl FailureBand {
             },
             Box::new(|| {}),
             Services {
-                focus: Box::new(|_| {}),
-                copy: Box::new(|_| {}),
-                run: Box::new(|_| {}),
-                paint_dialog: Rc::new(|_, _| {}),
                 after: {
                     let timers = Rc::clone(&timers);
                     Box::new(move |after, _| timers.borrow_mut().push(after))
                 },
+                ..services()
             },
         );
         host.controller.set_permission_listed(true);
@@ -1263,13 +1269,7 @@ fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
         DrawnValues::DEFAULT,
         Box::new(move |items, _, _| *paint.borrow_mut() = items),
         Box::new(|| {}),
-        Services {
-            focus: Box::new(|_| {}),
-            copy: Box::new(|_| {}),
-            run: Box::new(|_| {}),
-            paint_dialog: Rc::new(|_, _| {}),
-            after: Box::new(|_, _| {}),
-        },
+        services(),
     );
     host.open(SectionId::Layouts);
     host.handle_input(WindowInput::Submit(PreferencesChange::SetMainPaneRatio(
@@ -1290,4 +1290,106 @@ fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
     });
     assert_eq!(model.borrow().main_pane_ratio_percent, before);
     assert!(!host.controller.can_undo());
+}
+
+/// A window with the open consent of an integration change, over `services`.
+fn asking_host(services: Services) -> Host {
+    use tessera_ui_test_support::test_support::FakeIntegration;
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    tessera_ui::preferences::capture::missing_integration(&mut model);
+    model.debug.integration = Some(tessera_ui::IntegrationHandle::new(FakeIntegration::new(
+        tessera_ui::IntegrationState::Absent,
+    )));
+    let mut host = host_served(model, Rc::default(), Vec::new(), services);
+    host.handle_input(WindowInput::Open {
+        page: Some(SectionId::Session.id().to_owned()),
+    });
+    host.handle_input(WindowInput::AskIntegrationInstall);
+    assert!(host.controller.question().is_some(), "the consent is open");
+    host
+}
+
+/// The worker of an integration change reports to nobody, so the loop comes back to look, on one
+/// timer at a time, and stops when the change ended.
+#[test]
+fn a_running_integration_change_is_looked_at_until_it_ends() {
+    use tessera_ui::integration::INTEGRATION_POLL_INTERVAL;
+    use tessera_ui::preferences::pages::dialogs::confirm_button_id;
+    let timers = Rc::new(RefCell::new(Vec::new()));
+    let armed = Rc::clone(&timers);
+    let mut host = asking_host(Services {
+        after: Box::new(move |after, run| {
+            if after == INTEGRATION_POLL_INTERVAL {
+                armed.borrow_mut().push(run);
+            }
+        }),
+        ..services()
+    });
+    let question = host.controller.question().expect("the consent");
+    let yes = confirm_button_id(&question.root().id);
+    host.event(UiEvent::Control {
+        node: yes,
+        input: Edit::Press,
+    });
+    assert!(host.job.is_some(), "the change runs");
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while host.job.is_some() {
+        assert!(std::time::Instant::now() < limit, "the change never ends");
+        host.tick();
+        host.tick();
+        let runs = std::mem::take(&mut *timers.borrow_mut());
+        assert!(runs.len() <= 1, "one timer at a time");
+        assert!(
+            host.job.is_none() || runs.len() == 1,
+            "nothing looks at the running change"
+        );
+        runs.into_iter().for_each(|run| run());
+        std::thread::yield_now();
+    }
+    host.tick();
+    assert!(timers.borrow().is_empty(), "the change ended");
+}
+
+/// A folder sheet and a page's callback answer outside the loop.
+#[test]
+fn an_answer_from_outside_starts_the_turn_that_reads_it() {
+    let wakes = Rc::new(Cell::new(0));
+    let woken = Rc::clone(&wakes);
+    let mut host = host_served(
+        PreferencesModel::new(&Localizer::with_locale("en")),
+        Rc::default(),
+        Vec::new(),
+        Services {
+            wake: Rc::new(move || woken.set(woken.get() + 1)),
+            ..services()
+        },
+    );
+    host.open(SectionId::Layouts);
+    let before = wakes.get();
+    (host.post)(WindowInput::Escape);
+    assert_eq!(wakes.get(), before + 1);
+    host.tick();
+    assert!(host.inbox.borrow().is_empty());
+}
+
+/// A paint asks for a turn, so a turn that paints for no reason would never let the loop sleep.
+/// An accent change still reaches the open question.
+#[test]
+fn an_open_question_is_painted_again_only_for_a_change() {
+    let paints = Rc::new(Cell::new(0));
+    let painted = Rc::clone(&paints);
+    let host = Rc::new(RefCell::new(asking_host(Services {
+        paint_dialog: Rc::new(move |dialog, _| {
+            painted.set(painted.get() + usize::from(dialog.is_some()));
+        }),
+        ..services()
+    })));
+    listen_for_accent_changes(&host);
+    let before = paints.get();
+    assert!(before > 0, "the question is on the screen");
+    host.borrow_mut().tick();
+    assert_eq!(paints.get(), before, "nothing changed");
+    tessera_ui::plugin::notify_accent(Some([200, 30, 90]));
+    assert!(paints.get() > before, "the question takes the new accent");
+    tessera_ui::plugin::notify_accent(None);
 }

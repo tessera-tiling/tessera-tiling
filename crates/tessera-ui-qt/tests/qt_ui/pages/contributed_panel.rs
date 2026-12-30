@@ -511,7 +511,6 @@ fn open(width: &str, height: &str) -> OpenWindow {
             .with_accent(tessera_ui::preview::PreviewColor(r, g, b));
     let open = OpenWindow::builder().sections(sections).drawn(drawn).open();
     assert!(open.root.set_text("preferences", "fixedWidth", width));
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(open.root.set_text("preferences", "openHeight", height));
     support::settle();
     open.show(SECTION);

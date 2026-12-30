@@ -16,6 +16,22 @@ fn main() {
         &["provider_core_values"],
     )
     .expect("cannot write test report plan");
+    if !common::disposable_desktop() {
+        if let Some(report) = &mut report {
+            report
+                .case(
+                    "provider_core_values",
+                    tessera_backend_test_support::report::Outcome::Unrun(
+                        "a person can work on this desktop",
+                    ),
+                    std::time::Duration::ZERO,
+                )
+                .expect("cannot write test report case");
+        }
+        tessera_backend_test_support::live_session::needs_disposable_desktop(
+            "provider_core_values",
+        );
+    }
     if let Some(report) = &mut report {
         let started = std::time::Instant::now();
         let result = std::panic::catch_unwind(|| {

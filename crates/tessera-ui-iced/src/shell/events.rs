@@ -2,12 +2,25 @@
 //! What the daemon loop listens to, and the message each event of the system becomes.
 
 use super::*;
-use iced::{Subscription, time};
+use iced::Subscription;
+use tessera_ui::application::ArmedTimer;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 
-pub(super) fn subscription() -> Subscription<Message> {
+/// The one timer the windows need until the next turn: a card that goes away, a picture's next
+/// frame, a card that fades in, or a card's window the platform could not dress yet.
+pub(super) fn due(state: &State, shared: &Shared) -> Option<ArmedTimer> {
+    let mut slots = state.slots.values();
+    let moves = slots.any(|slot| hud_draw::moves(&slot.view, slot.shown.elapsed()));
+    let undressed = !state.dressed && state.may_dress();
+    let cards = state.slots.values().filter_map(|slot| slot.deadline);
+    let pictures = state.panes.pictures();
+    let pictures = pictures.filter_map(|(.., picture)| picture.due());
+    shared.due(moves || undressed, cards.chain(pictures))
+}
+
+pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Message> {
     Subscription::batch([
-        time::every(TICK).map(Message::Tick),
+        turns(&shared.waker, due(state, shared)).map(|()| Message::Tick),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),

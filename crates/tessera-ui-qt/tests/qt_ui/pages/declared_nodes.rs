@@ -320,7 +320,6 @@ pub(super) fn check_pages(open: &OpenWindow, expected: &[SectionId]) {
             "{section:?}"
         );
     }
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     // Tall enough for a list to build every delegate.
     assert!(open.root.set_text("preferences", "openHeight", "6000"));
     let mut faults = Vec::new();

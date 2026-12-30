@@ -89,3 +89,8 @@ name = "qt_declared_nodes"
 test = false
 harness = false
 required-features = ["probe"]
+
+[[test]]
+name = "macos_sync_folder_geometry"
+test = false
+harness = false

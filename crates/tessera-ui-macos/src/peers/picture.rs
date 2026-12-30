@@ -323,7 +323,7 @@ impl AppKitFactory {
         if node.diagram.is_none()
             && let Some(symbol_image) = super::symbol::image(node, &image).or_else(|| {
                 node.symbol
-                    .and_then(super::controls::sf_symbol)
+                    .and_then(crate::translation::SfSymbol::of)
                     .and_then(super::controls::system_symbol)
             })
         {

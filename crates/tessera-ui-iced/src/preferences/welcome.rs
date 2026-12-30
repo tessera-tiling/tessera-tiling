@@ -155,13 +155,7 @@ mod tests {
                     DrawnValues::DEFAULT,
                     Box::new(|_, _, _| {}),
                     Box::new(|| {}),
-                    Services {
-                        focus: Box::new(|_| {}),
-                        copy: Box::new(|_| {}),
-                        run: Box::new(|_| {}),
-                        paint_dialog: Rc::new(|_, _| {}),
-                        after: Box::new(|_, _| {}),
-                    },
+                    crate::preferences::tests::services(),
                 );
                 host.present(None);
                 host.resized(430, 540);

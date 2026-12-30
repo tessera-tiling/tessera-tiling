@@ -7,6 +7,8 @@ use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
 use tessera_ui::toolkit::component::Miniature;
 
+use super::LoopWaker;
+
 type PreparedFrames = tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>;
 type FrameReceiver = std::sync::mpsc::Receiver<Option<PreparedFrames>>;
 
@@ -25,6 +27,8 @@ pub(crate) struct SwapSource {
     pub(crate) drawn: tessera_ui::toolkit::drawn::DrawnValues,
     pub(crate) reduced_motion: bool,
     pub(crate) pending: Arc<std::sync::Mutex<Option<FrameReceiver>>>,
+    /// Starts a turn of the loop when the pictures are ready.
+    pub(crate) waker: LoopWaker,
 }
 
 impl SwapSource {
@@ -54,6 +58,7 @@ impl SwapSource {
                 })
             });
             let _ = sender.send(frames);
+            source.waker.wake();
         });
     }
 }

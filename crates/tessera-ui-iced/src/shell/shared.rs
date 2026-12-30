@@ -6,9 +6,10 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use tessera_ui::application::{ArmedTimer, WakeSchedule};
 use tessera_ui::{WakeRegistration, WakeTrigger};
 
-use super::{HudCommand, PaneCommand, PaneEvent, Queued};
+use super::{HudCommand, LoopWaker, PaneCommand, PaneEvent, Queued};
 
 struct Periodic {
     next: Instant,
@@ -38,8 +39,12 @@ struct SchedState {
     wakes: HashMap<u64, ThreadBound<Box<dyn FnMut() -> bool>>>,
     queued_wakes: VecDeque<u64>,
     next_id: u64,
-    /// When the last [`Shared::tick`] returned.
-    ran: Option<Instant>,
+    /// What runs at the end of every turn.
+    turns: Vec<ThreadBound<Box<dyn FnMut()>>>,
+    schedule: WakeSchedule,
+    /// [`Shared::tick`] runs: the loop arms its timer after it, so what its callbacks register
+    /// needs no post.
+    ticking: bool,
 }
 
 /// Everything the loop and the poller threads share.
@@ -47,7 +52,8 @@ pub(crate) struct Shared {
     pub(crate) guide_event: Mutex<Option<tessera_ui::panel::PanelEvent>>,
     pub(super) queue: Mutex<VecDeque<Queued>>,
     sched: Mutex<SchedState>,
-    pub(super) events: Mutex<VecDeque<PaneEvent>>,
+    events: Mutex<VecDeque<PaneEvent>>,
+    pub(crate) waker: LoopWaker,
 }
 
 impl Shared {
@@ -58,11 +64,13 @@ impl Shared {
             queue: Mutex::new(VecDeque::new()),
             sched: Mutex::new(SchedState::default()),
             events: Mutex::new(VecDeque::new()),
+            waker: LoopWaker::default(),
         })
     }
 
     fn push(&self, queued: Queued) {
         self.queue.lock().expect("queue").push_back(queued);
+        self.waker.wake();
     }
 
     pub(crate) fn guide(&self, panel: Option<super::guide::Placed>) {
@@ -75,6 +83,12 @@ impl Shared {
     }
     pub(crate) fn send_pane(&self, command: PaneCommand) {
         self.push(Queued::Pane(command));
+    }
+
+    /// Keeps what a painted window reported for the page, which hears it in the next turn.
+    pub(super) fn report(&self, event: PaneEvent) {
+        self.events.lock().expect("events").push_back(event);
+        self.waker.wake();
     }
 
     /// What the painted windows reported since the last call.
@@ -105,6 +119,7 @@ impl Shared {
         let now = Instant::now();
         let (due_once, mut periodic) = {
             let mut state = self.sched.lock().expect("sched");
+            state.ticking = true;
             let (run, later): (Vec<_>, Vec<_>) = std::mem::take(&mut state.once)
                 .into_iter()
                 .partition(|(at, _)| *at <= now);
@@ -134,37 +149,66 @@ impl Shared {
             }
         }
         periodic.retain(|timer| !timer.dead);
+        let mut turns = std::mem::take(&mut self.sched.lock().expect("sched").turns);
+        for turn in &mut turns {
+            (turn.0)();
+        }
         let mut state = self.sched.lock().expect("sched");
         state.periodic.append(&mut periodic);
-        state.ran = Some(Instant::now());
+        turns.append(&mut state.turns);
+        state.turns = turns;
+        state.schedule.ran();
+        state.ticking = false;
     }
 
-    /// Whether the tick due at `due` came due while the last one was still running. The library
-    /// queues a tick every period, so a callback slower than the period would otherwise put ticks
-    /// in front of every other message.
-    pub(crate) fn stale(&self, due: Instant) -> bool {
-        self.sched
-            .lock()
-            .expect("sched")
-            .ran
-            .is_some_and(|ran| due < ran)
+    /// The one timer the loop needs until its next turn: for the nearest callback, for the
+    /// nearest of `deadlines`, or for the next frame while something `moves`.
+    pub(crate) fn due(
+        &self,
+        moves: bool,
+        deadlines: impl IntoIterator<Item = Instant>,
+    ) -> Option<ArmedTimer> {
+        let mut state = self.sched.lock().expect("sched");
+        let SchedState {
+            once,
+            periodic,
+            schedule,
+            ..
+        } = &mut *state;
+        let once = once.iter().map(|(at, _)| *at);
+        let callbacks = once.chain(periodic.iter().map(|timer| timer.next));
+        schedule.arm(Instant::now(), moves, callbacks.chain(deadlines))
+    }
+
+    /// Runs `callback` at the end of every turn, after the timers and the wakes. It starts none.
+    pub(crate) fn every_turn(&self, callback: Box<dyn FnMut()>) {
+        let mut state = self.sched.lock().expect("sched");
+        state.turns.push(ThreadBound(callback));
     }
 
     pub(crate) fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {
-        self.sched.lock().expect("sched").periodic.push(Periodic {
+        let mut state = self.sched.lock().expect("sched");
+        state.periodic.push(Periodic {
             next: Instant::now() + interval,
             every: interval,
             dead: false,
             callback: ThreadBound(callback),
         });
+        self.rearm(&state);
     }
 
     pub(crate) fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
-        self.sched
-            .lock()
-            .expect("sched")
-            .once
-            .push((Instant::now() + delay, ThreadBound(callback)));
+        let mut state = self.sched.lock().expect("sched");
+        let at = Instant::now() + delay;
+        state.once.push((at, ThreadBound(callback)));
+        self.rearm(&state);
+    }
+
+    /// Has the loop arm its timer for a callback that came between two turns.
+    fn rearm(&self, state: &SchedState) {
+        if !state.ticking {
+            self.waker.wake();
+        }
     }
 }
 
@@ -187,6 +231,7 @@ pub(crate) fn register_wake(
                 .expect("sched")
                 .queued_wakes
                 .push_back(id);
+            shared.waker.wake();
         }
     };
     let unregister = {

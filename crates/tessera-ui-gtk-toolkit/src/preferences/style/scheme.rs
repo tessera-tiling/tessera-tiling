@@ -55,19 +55,26 @@ fn sync_fallback(dark: bool) {
     }
 }
 
+fn fallback_action(dark: bool) -> ([u8; 3], [u8; 3]) {
+    tessera_ui::accent::AccentPaint::new(Color::Accent.srgb(dark), dark, Color::Card.srgb(dark))
+        .action(true)
+}
+
+/// What the fallback defines for an accent name: a lookup that answers this found no theme colour.
+pub(crate) fn fallback_accent(name: &str) -> Option<[u8; 3]> {
+    let dark = FALLBACK_DARK.get();
+    match name {
+        "accent_bg_color" => Some(fallback_action(dark).0),
+        "accent_color" => Some(Color::Focus.srgb(dark)),
+        _ => None,
+    }
+}
+
 /// The missing names of plain GTK themes, in the resolved scheme of the preferences window.
 pub fn fallback_theme_colors() -> String {
     let dark = FALLBACK_DARK.get();
-    let paint = tessera_ui::accent::AccentPaint::new(
-        Color::Accent.srgb(dark),
-        dark,
-        Color::Card.srgb(dark),
-    );
-    let (fill, ink) = paint.action(true);
-    let hex = |role: Color| {
-        let [red, green, blue] = role.srgb(dark);
-        format!("#{red:02x}{green:02x}{blue:02x}")
-    };
+    let (fill, ink) = fallback_action(dark);
+    let hex = |role: Color| tessera_ui::accent::to_hex(role.srgb(dark));
     format!(
         "\
 @define-color window_fg_color @theme_fg_color;

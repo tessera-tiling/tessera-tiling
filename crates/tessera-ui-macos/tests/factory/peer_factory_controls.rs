@@ -915,9 +915,22 @@ mod native {
                 a_disabled_control_shows_the_reason_the_core_gives_as_its_tooltip,
             ),
         ];
+        // Cases that present a window or a dialog.
+        const SHOWN: &[&str] = &[
+            "a_window_peer_presents_and_closes",
+            "a_dialog_peer_reports_whether_it_is_open",
+            "a_dialog_peer_takes_its_window_from_the_behavior_the_node_carries",
+        ];
         let failed = cases
             .into_iter()
-            .filter(|(name, case)| !run_case(mtm, name, || case(mtm)))
+            .filter(|(name, case)| {
+                let passed = if SHOWN.contains(name) {
+                    crate::common::run_shown_case(mtm, name, || case(mtm))
+                } else {
+                    run_case(mtm, name, || case(mtm))
+                };
+                !passed
+            })
             .count();
         assert_eq!(failed, 0, "{failed} case(s) failed");
     }
