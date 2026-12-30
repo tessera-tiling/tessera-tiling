@@ -114,30 +114,33 @@ fn recover_literal_keys(text: &str, raw: &mut BTreeMap<String, RawValue>) {
     while !coerced.is_empty()
         && let Some(Ok((event, _))) = events.next()
     {
-        match event {
-            Event::MappingStart { .. } | Event::SequenceStart { .. } => pending.push(None),
+        // The text of the node that fills the next slot; a collection or an alias has none.
+        let node = match event {
+            Event::MappingStart { .. } | Event::SequenceStart { .. } => {
+                pending.push(None);
+                continue;
+            }
             Event::MappingEnd { .. } | Event::SequenceEnd { .. } => {
                 pending.pop();
-                if let Some(key) = pending.last_mut() {
-                    *key = None;
-                }
+                None
             }
-            Event::Scalar { value, .. } => {
-                if let Some(key) = pending.last_mut() {
-                    match key.take() {
-                        None => *key = Some(value.into_owned()),
-                        Some(field) => {
-                            if field == "key"
-                                && let [Some(command), _] = pending.as_slice()
-                                && let Some(literal) = coerced.remove(command.as_str())
-                            {
-                                *literal = RawValue::String(value.into_owned());
-                            }
-                        }
+            Event::Scalar { value, .. } => Some(value),
+            // Skipping an alias would read every later key and value one node off.
+            Event::Alias { .. } => None,
+            _ => continue,
+        };
+        if let Some(key) = pending.last_mut() {
+            match (key.take(), node) {
+                (None, node) => *key = Some(node.unwrap_or_default().into_owned()),
+                (Some(field), Some(value)) if field == "key" => {
+                    if let [Some(command), _] = pending.as_slice()
+                        && let Some(literal) = coerced.remove(command.as_str())
+                    {
+                        *literal = RawValue::String(value.into_owned());
                     }
                 }
+                _ => {}
             }
-            _ => {}
         }
     }
 }

@@ -129,6 +129,31 @@ fn only_the_key_of_a_shortcut_is_read_as_text() {
 }
 
 #[test]
+fn an_alias_does_not_unpair_the_shortcut_keys_after_it() {
+    for yaml in [
+        "x-mod: &m mod1\ntoggle-float: {mod: *m, key: on}\n",
+        "x-mod: &m mod1\nx-also: *m\ntoggle-float: {mod: mod1, key: on}\n",
+        // An alias as a mapping key: the list after it is not the binding.
+        "x-a: &a seq\nx-b: *a\nc: toggle-float\n*a : [key, zzz]\ntoggle-float: {key: on}\n",
+    ] {
+        let config = load_text(yaml).unwrap();
+        let RawValue::Mapping(binding) = &config.extra["toggle-float"] else {
+            panic!("{yaml}: the binding is a mapping");
+        };
+        assert_eq!(binding["key"], RawValue::String("on".into()), "{yaml}");
+    }
+}
+
+#[test]
+fn an_aliased_shortcut_key_is_never_read_from_the_next_field_name() {
+    let config = load_text("x-key: &k on\ntoggle-float: {key: *k, n: 1}\n").unwrap();
+    let RawValue::Mapping(binding) = &config.extra["toggle-float"] else {
+        panic!("the binding is a mapping");
+    };
+    assert_ne!(binding["key"], RawValue::String("n".into()));
+}
+
+#[test]
 fn an_alias_and_a_merge_read_as_the_values_they_name() {
     let config = load_text(
         "x-size: &size 12\nx-base: &base {window-margins: yes}\nwindow-margin-size: *size\n<<: *base\n",
