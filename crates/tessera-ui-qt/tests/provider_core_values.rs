@@ -1468,11 +1468,6 @@ Window {
                 "the next layout card must hand its thumbnail the new colour"
             );
             let image = "thumbnail-artwork";
-            assert!(root.set_text(image, "frameIndex", "100000"));
-            assert!(
-                support::until(|| root.text_of(image, "status").as_deref() == Some("Ready")),
-                "the next layout artwork loads"
-            );
             let width: f64 = root.text_of(image, "width").unwrap().parse().unwrap();
             let height: f64 = root.text_of(image, "height").unwrap().parse().unwrap();
             let drawn = DrawnValues::DEFAULT.for_notice(
@@ -1481,7 +1476,7 @@ Window {
             let expected = hud_frame(&drawn, width, height);
             let (x, y) = hud_main_point(width, height, &drawn, &expected);
             assert!(
-                matches_pixel(root, image, &expected, x, y),
+                support::until(|| matches_pixel(root, image, &expected, x, y)),
                 "the main pane paints the current accent"
             );
             if let Some(previous) = self
@@ -1574,9 +1569,8 @@ Window {
             let current =
                 tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
             let mut accents = self.accents.borrow_mut();
-            if tessera_ui::accent::accent_fill(current).0 == rgb
-                && !accents.iter().any(|(key, _)| *key == rgb)
-            {
+            let in_force = tessera_ui::accent::accent_fill(current).0 == rgb;
+            if in_force && !accents.iter().any(|(key, _)| *key == rgb) {
                 accents.push((rgb, current));
             }
             let Some(raw) = accents
@@ -1594,11 +1588,6 @@ Window {
                 .with_accent(PreviewColor(raw[0], raw[1], raw[2]));
             let name = "layout-preview-tall";
             let root = self.root();
-            if !root.set_text(name, "frameIndex", "100000")
-                || root.text_of(name, "status").as_deref() != Some("Ready")
-            {
-                return false;
-            }
             let Some(width) = root
                 .text_of(name, "width")
                 .and_then(|v| v.parse::<f64>().ok())
@@ -1649,11 +1638,19 @@ Window {
                 x(rect.x + rect.width),
                 y(rect.y + rect.height),
             );
-            [0.35, 0.5, 0.65].into_iter().all(|part| {
-                let target = (x(rect.x + rect.width * part), y(rect.y + rect.height * 0.5));
-                stable_interior(&expected, bounds, target)
-                    .is_some_and(|(x, y)| matches_pixel(root, name, &expected, x, y))
-            })
+            let painted = || {
+                [0.35, 0.5, 0.65].into_iter().all(|part| {
+                    let target = (x(rect.x + rect.width * part), y(rect.y + rect.height * 0.5));
+                    stable_interior(&expected, bounds, target)
+                        .is_some_and(|(x, y)| matches_pixel(root, name, &expected, x, y))
+                })
+            };
+            // The accent in force may still be on its way to the picture; an older one may not.
+            if in_force {
+                support::until(painted)
+            } else {
+                painted()
+            }
         }
         fn close(&mut self) {
             if let Some(window) = self.window.take() {

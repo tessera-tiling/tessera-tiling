@@ -259,6 +259,22 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             ink: super::helpers::text_color(Color::Accent),
             role,
         },
+        Look::Tag(TagTone::Failure) => PillLook {
+            values: &drawn.areas.tag,
+            fill: Some(super::helpers::spec_color(TagTone::FAILURE_FILL)),
+            outline: objc2_app_kit::NSColor::clearColor(),
+            ink: super::helpers::declared_color(|dark| {
+                let scheme = if dark {
+                    tessera_ui::toolkit::names::ColorScheme::Dark
+                } else {
+                    tessera_ui::toolkit::names::ColorScheme::Light
+                };
+                let ink =
+                    TagTone::failure_ink(&crate::preferences::style::AppKitThemePalette, scheme);
+                [ink.red, ink.green, ink.blue]
+            }),
+            role,
+        },
         // The mark of the card the user is on: the accent's outline and ink on the card.
         Look::Here => PillLook {
             values: &drawn.areas.here,

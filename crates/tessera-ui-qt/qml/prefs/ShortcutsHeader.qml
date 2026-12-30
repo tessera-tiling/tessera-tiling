@@ -73,7 +73,10 @@ RowLayout {
         objectName: "shortcuts-filter-clear"
         readonly property var node: Ui.part(header.page, "clear")
         visible: node !== null
-        icon.name: "edit-clear"
+        icon.source: Ui.symbolSource(node?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+        icon.color: "transparent"
+        icon.width: Translation.iconSmall
+        icon.height: Translation.iconSmall
         text: Ui.text(node)
         Accessible.name: text
         onClicked: header.controller.press(node.id)

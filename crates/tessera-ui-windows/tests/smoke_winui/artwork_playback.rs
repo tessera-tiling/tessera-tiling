@@ -17,6 +17,9 @@ use windows_reactor::{
     WindowBackdrop, WindowVisuals,
 };
 
+static FIRST_PICTURE_START: std::sync::Mutex<Option<std::time::Instant>> =
+    std::sync::Mutex::new(None);
+
 #[derive(Clone, Copy, PartialEq)]
 struct PictureCase {
     layout: LayoutId,
@@ -87,6 +90,10 @@ impl Component for PlaybackProbe {
                 .backdrop(WindowBackdrop::Clear)
                 .client_size(160.0, 100.0),
         );
+        FIRST_PICTURE_START
+            .lock()
+            .unwrap()
+            .get_or_insert_with(std::time::Instant::now);
         Border::new()
             .automation_name("playback picture")
             .width(160.0)
@@ -234,6 +241,36 @@ fn normal() -> PictureCase {
         size: (160.0, 100.0),
         switch_before_mount: false,
     }
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn cold_animated_picture_first_paint_timing() {
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(true);
+    let mut samples = Vec::new();
+    for _ in 0..20 {
+        *FIRST_PICTURE_START.lock().unwrap() = None;
+        let picture = LivePicture::open(normal());
+        picture.painted();
+        let start = FIRST_PICTURE_START
+            .lock()
+            .unwrap()
+            .expect("picture creation time");
+        samples.push(start.elapsed().as_millis());
+        drop(picture);
+        common::uia::wait_until(Duration::from_secs(30), || {
+            common::uia::process_window().is_none().then_some(())
+        })
+        .expect("picture window closed");
+    }
+    samples.sort_unstable();
+    println!(
+        "FIRST_PAINT_MS median={} worst={} poll_ms={} samples={samples:?}",
+        (samples[9] + samples[10]) as f64 / 2.0,
+        samples[19],
+        common::uia::POLL.as_millis()
+    );
 }
 
 struct MotionSetting(bool);

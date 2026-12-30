@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Product design values shared by UI providers.
 
-use super::component::{Look, Symbol};
+use super::component::Look;
 use super::layout::Weight;
 use super::names::{ControlSize, Measure, Spacing, Text};
 use crate::Platform;
@@ -130,22 +130,6 @@ impl DesignValues {
             .iter()
             .enumerate()
             .map(move |(index, label)| (index, label.as_str(), index == marked))
-    }
-
-    pub fn iced_action_glyph(symbol: Option<Symbol>) -> Option<&'static str> {
-        Some(match symbol? {
-            Symbol::Section(section) => return section.glyph(),
-            Symbol::Plus => Self::STEPPER_PLUS,
-            Symbol::Copy => "⧉",
-            Symbol::MoveEarlier => "↑",
-            Symbol::MoveLater => "↓",
-            Symbol::Clear => "✕",
-            Symbol::Edit => "✎",
-            Symbol::Remove => Self::STEPPER_MINUS,
-            Symbol::Disclosure => "›",
-            Symbol::Search => "⌕",
-            _ => return None,
-        })
     }
 
     pub const fn qt_stepper_width(compact_control_width: u32) -> u32 {

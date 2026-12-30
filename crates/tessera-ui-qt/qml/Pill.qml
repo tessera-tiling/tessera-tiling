@@ -13,15 +13,16 @@ Rectangle {
     property var values: null
     property real maximumRadius: values?.radius ?? Translation.measureControlRadius
     property color ink: tone
+    property color fill: "transparent"
     readonly property real inlinePadding: values ? values.paddingInline : Translation.values.spacingRelated / 2
     // The outline and the text take this colour; an outline is dimmer than its text.
     property color tone: Ui.accentColor
 
     Layout.alignment: Qt.AlignVCenter
     radius: Math.min(maximumRadius, height / 2, width / 2)
-    color: "transparent"
-    border.width: values ? values.borderWidth : Translation.values.measureCardBorder
-    border.color: Qt.alpha(tone, Translation.opacityDescription)
+    color: root.fill
+    border.width: root.fill.a > 0 ? 0 : (values ? values.borderWidth : Translation.values.measureCardBorder)
+    border.color: root.fill.a > 0 ? "transparent" : Qt.alpha(tone, Translation.opacityDescription)
     implicitWidth: label.implicitWidth + 2 * inlinePadding
     implicitHeight: label.implicitHeight + (values ? 2 * values.paddingBlock : 0)
     Accessible.ignored: true

@@ -19,13 +19,13 @@ use tessera_ui::preview::{
     TileDashing, hud_card_tile_fill, hud_miniature_badge, hud_tile_letter_size,
     miniature_paint_order,
 };
-use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
+#[cfg(test)]
+use tessera_ui::toolkit::component::Level;
+use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
-use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
-use crate::picture::FramePainter;
 use crate::shell::HudView;
 use crate::surface_draw::words;
 
@@ -167,11 +167,19 @@ pub(crate) fn card_element<M: Clone + 'static>(
         lines = match view.sign {
             // shortcut: iced has no indent for one line, so a second line of the title starts
             // under the first word; upgrade when its paragraphs take one.
-            Some(level) => lines.push(
+            Some(_) => lines.push(
                 row![
-                    container(square(card.sign, Sign { level, card, alpha }))
-                        .id(SIGN)
-                        .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
+                    container(
+                        view.sign_picture
+                            .as_ref()
+                            .map(|symbol| symbol.element_with_opacity(true, view.scale, alpha))
+                            .unwrap_or_else(|| iced::widget::Space::new()
+                                .width(card.sign as f32)
+                                .height(card.sign as f32)
+                                .into())
+                    )
+                    .id(SIGN)
+                    .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
                     title
                 ]
                 .spacing(card.sign_gap as f32),
@@ -412,52 +420,6 @@ pub(crate) const CARD: &str = "hud-card";
 pub(crate) const MARK: &str = "hud-mark";
 pub(crate) const SIGN: &str = "hud-sign";
 pub(crate) const PICTURE: &str = "hud-picture";
-
-/// A square of the card that `program` paints.
-fn square<M: 'static>(
-    side: u32,
-    program: impl canvas::Program<M> + 'static,
-) -> Element<'static, M> {
-    canvas::Canvas::new(program)
-        .width(Length::Fixed(side as f32))
-        .height(Length::Fixed(side as f32))
-        .into()
-}
-
-/// The sign of a warning or of a failure, as the core paints it.
-struct Sign {
-    level: Level,
-    card: HudCard,
-    alpha: f32,
-}
-
-impl<Message> canvas::Program<Message> for Sign {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry<iced::Renderer>> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let place = RectF {
-            x: 0.0,
-            y: 0.0,
-            width: f64::from(bounds.width),
-            height: f64::from(bounds.height),
-        };
-        let mut painter = FramePainter { frame: &mut frame };
-        paint_level_sign(&mut painter, &self.card, self.level, place, &|spec| {
-            let mut color = spec.resolve(true);
-            color.alpha_percent = (f32::from(color.alpha_percent) * self.alpha) as u8;
-            color
-        });
-        vec![frame.into_geometry()]
-    }
-}
 
 mod style;
 use style::{button_style, card_style};

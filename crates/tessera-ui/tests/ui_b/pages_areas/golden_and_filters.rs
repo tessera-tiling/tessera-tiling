@@ -54,6 +54,25 @@ fn the_areas_golden_covers_monitors_filters_selections_and_the_move() {
 }
 
 #[test]
+fn window_grip_is_decorative_and_available_only_when_the_window_can_move() {
+    use tessera_ui::toolkit::component::Symbol;
+    for (state, model) in [one_monitor(), two_monitors()] {
+        let page = page(&content(), &state, &model, None, None);
+        let row = page.id.child("windows").keyed("row", "10");
+        let tree = tree_of(page);
+        let move_id = row.child("controls").child("move");
+        let grip_id = row.child("says").child("grip");
+        let offered = tree.nodes().any(|node| node.id == move_id);
+        let grip = tree.nodes().find(|node| node.id == grip_id);
+        assert_eq!(grip.is_some(), offered);
+        if let Some(grip) = grip {
+            assert_eq!(grip.symbol, Some(Symbol::Grip));
+            assert!(grip.decorative);
+        }
+    }
+}
+
+#[test]
 fn a_card_and_a_row_are_named_by_their_area_and_window_never_by_a_position() {
     let areas = vec![(5, "Work".to_owned()), (2, "Dev".to_owned())];
     let rows = [

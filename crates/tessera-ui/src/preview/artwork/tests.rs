@@ -4,6 +4,8 @@ mod budget_contract;
 mod hud_sign;
 mod live_paint;
 mod review_contract;
+mod symbol_context;
+mod symbols;
 
 use super::*;
 use crate::toolkit::drawn::DrawnValues;

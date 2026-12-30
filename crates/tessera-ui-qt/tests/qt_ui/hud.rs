@@ -872,10 +872,24 @@ crate::support::qt_tests! {
         let room = f64::from(card.sign + card.sign_gap);
         assert!(root.number("message", "firstLineEnd") > room, "the first line holds a word");
         assert!(root.number("message", "firstLineEnd") <= root.number("message", "width"));
-        let red = palette::resolve(card.failure, true);
-        assert_eq!(
-            root.items_painting("sign", [red.red, red.green, red.blue]),
-            Some(1)
+        // The sign is the approved artwork in its own red, not the ink of the card.
+        let art = tessera_ui::preview::artwork::Artwork::Status("hud-error")
+            .frame(true, None, None, tessera_ui::preview::artwork::Playback::Still)
+            .and_then(|frame| frame.raster(card.sign, card.sign))
+            .expect("the approved sign");
+        let red = art
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[3] == 255)
+            .max_by_key(|pixel| pixel[0])
+            .expect("the sign has opaque pixels");
+        assert!(
+            support::until(|| {
+                root.items_painting("sign-raster", [red[0], red[1], red[2]]) == Some(1)
+            }),
+            "the sign is drawn in {red:?}"
         );
         if let Some(dir) = support::fixtures::kept_screenshot_dir() {
             let path = dir.join("hud-qt-failure.png");

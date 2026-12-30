@@ -7,7 +7,7 @@ use iced::advanced::{Layout, layout, mouse};
 use iced::{Pixels, Rectangle, Size};
 
 use super::*;
-use crate::surface_draw::{element, theme};
+use crate::surface_draw::theme;
 
 mod agents;
 
@@ -60,8 +60,11 @@ fn render_scaled_on(
     .expect("tiny-skia draws without a display");
     let theme = theme(dark);
     let bounds = Size::new(size.0 as f32, size.1 as f32);
-    let mut drawn: iced::Element<'_, _> =
-        iced::widget::themer(Some(theme.clone()), element(items, dark, None, focus)).into();
+    let mut drawn: iced::Element<'_, _> = iced::widget::themer(
+        Some(theme.clone()),
+        crate::surface_draw::element_at_scale(items, dark, None, focus, scale as f32),
+    )
+    .into();
     let mut tree = Tree::new(&drawn);
     let node = drawn.as_widget_mut().layout(
         &mut tree,
@@ -1111,4 +1114,194 @@ fn contributed_page_sheet_paints_save_and_returns_focus() {
     assert_eq!(page.focus_return(), Some(opener));
     assert!(page.tree().nodes().any(|n| n.id == fake_entry_id(&id)
         && n.state == tessera_ui::toolkit::component::NodeState::Text(CARDS[0].into())));
+}
+#[test]
+fn symbol_nodes_paint_the_neutral_colour_and_size() {
+    use tessera_ui::preview::artwork::SymbolPictureContext;
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+    use tessera_ui::toolkit::peers::Peer;
+
+    struct Palette;
+    impl ThemePalette for Palette {
+        fn color(&self, role: Color, scheme: ColorScheme) -> tessera_ui::hud::HudColor {
+            let [red, green, blue, _] =
+                crate::surface_draw::role(role, scheme.is_dark()).into_rgba8();
+            tessera_ui::hud::HudColor {
+                red,
+                green,
+                blue,
+                alpha_percent: 100,
+            }
+        }
+    }
+    for kind in [
+        NodeKind::Diagram,
+        NodeKind::Button,
+        NodeKind::NavItem,
+        NodeKind::Search,
+        NodeKind::Note,
+        NodeKind::Banner,
+        NodeKind::ListRow,
+        NodeKind::Info,
+    ] {
+        for (symbol, design, rtl) in [
+            (Symbol::Copy, tessera_ui::Design::Gnome, false),
+            (Symbol::Grip, tessera_ui::Design::Windows, false),
+            (Symbol::Disclosure, tessera_ui::Design::Kde, true),
+        ] {
+            let tree = TreeNode::new(window_id().child("symbol"), kind).with_symbol(symbol);
+            let mut node = ResolvedNode::of(
+                &tree,
+                None,
+                0,
+                Position::Frame(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 96,
+                    height: 48,
+                }),
+                &tessera_i18n::Localizer::with_locale("en"),
+                Rc::new(DrawnValues::DEFAULT),
+            );
+            // Not the ink of a failure: a diagram without a symbol is a placeholder in that ink.
+            node.layout.ink = Some(Color::Success);
+            for dark in [false, true] {
+                for scale in [1, 2] {
+                    let scheme = if dark {
+                        ColorScheme::Dark
+                    } else {
+                        ColorScheme::Light
+                    };
+                    let context = SymbolPictureContext::of(
+                        &node,
+                        &Palette,
+                        scheme,
+                        false,
+                        design,
+                        rtl,
+                        f64::from(scale),
+                        &IcedTable,
+                    );
+                    let expected = node.symbol_picture(context).unwrap().raster().unwrap();
+                    let store = MirrorStore::new();
+                    store.set_design(design);
+                    store.set_direction(rtl);
+                    crate::mirror::IcedPeer::new(&node, &store).update(&node);
+                    let actual = render_scaled(
+                        &crate::surface_draw::plan(&store, Surface::Preferences),
+                        (96, 48),
+                        dark,
+                        None,
+                        scale,
+                    );
+                    let mut blank = node.clone();
+                    blank.symbol = None;
+                    let store = MirrorStore::new();
+                    store.set_design(design);
+                    store.set_direction(rtl);
+                    // A diagram without a symbol is a placeholder, and the box of a search field
+                    // moves with its symbol: both symbols stand on the bare window.
+                    let bare = matches!(kind, NodeKind::Diagram | NodeKind::Search);
+                    if !bare {
+                        crate::mirror::IcedPeer::new(&blank, &store).update(&blank);
+                    }
+                    let before = render_scaled(
+                        &crate::surface_draw::plan(&store, Surface::Preferences),
+                        (96, 48),
+                        dark,
+                        None,
+                        scale,
+                    );
+                    let ink = [
+                        context.artwork.foreground.0,
+                        context.artwork.foreground.1,
+                        context.artwork.foreground.2,
+                    ];
+                    let row = 96 * scale as usize;
+                    let columns = if kind == NodeKind::Search {
+                        expected.width
+                    } else {
+                        row
+                    };
+                    // How far each pixel went from its ground to the ink: the alpha it was drawn at.
+                    let painted: f64 = actual
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .zip(before.as_chunks::<4>().0)
+                        .enumerate()
+                        .filter(|(index, _)| index % row < columns)
+                        .map(|(_, (pixel, ground))| {
+                            let (mut along, mut whole) = (0.0, 0.0);
+                            for ((&to, &from), &ink) in pixel.iter().zip(ground).zip(&ink) {
+                                let way = f64::from(ink) - f64::from(from);
+                                along += way * (f64::from(to) - f64::from(from));
+                                whole += way * way;
+                            }
+                            along / whole
+                        })
+                        .sum();
+                    let wanted: f64 = expected
+                        .rgba
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|pixel| f64::from(pixel[3]) / 255.0)
+                        .sum();
+                    assert!(
+                        wanted > 0.0 && (painted - wanted).abs() <= wanted * 0.1 + 1.0,
+                        "{kind:?} {symbol:?} dark={dark} scale={scale}: expected {wanted:.1} pixels \
+                         of ink, saw {painted:.1}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn symbol_pixels_follow_design_and_direction() {
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::peers::Peer;
+
+    let render_symbol = |symbol, design, rtl| {
+        let tree =
+            TreeNode::new(window_id().child("symbol"), NodeKind::Diagram).with_symbol(symbol);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 32,
+                height: 32,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let store = MirrorStore::new();
+        store.set_design(design);
+        store.set_direction(rtl);
+        crate::mirror::IcedPeer::new(&node, &store).update(&node);
+        render(
+            &crate::surface_draw::plan(&store, Surface::Preferences),
+            (32, 32),
+            false,
+        )
+    };
+    assert_ne!(
+        render_symbol(Symbol::Grip, tessera_ui::Design::Gnome, false),
+        render_symbol(Symbol::Grip, tessera_ui::Design::Windows, false),
+    );
+    assert_ne!(
+        render_symbol(Symbol::Disclosure, tessera_ui::Design::Windows, false),
+        render_symbol(Symbol::Disclosure, tessera_ui::Design::Windows, true),
+    );
 }

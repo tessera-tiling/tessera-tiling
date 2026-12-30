@@ -42,6 +42,7 @@ const MARGIN: u32 = 40;
 const TOLERANCE: i32 = 6;
 
 pub fn the_card_is_translucent_and_round_only_while_the_display_composites(harness: Harness) {
+    super::require_toolkit_route();
     if std::env::var_os(CHILD_ENV).is_some() {
         return run_child(harness);
     }

@@ -12,6 +12,45 @@ pub fn test_display() -> String {
         .expect("TESSERA_TEST_DISPLAY is set by the live-session harness or the workspace gate")
 }
 
+/// Reports an unavailable keyboard when another X11 client holds its grab.
+pub fn require_free_keyboard(test: &str, display: Option<&str>) {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{ConnectionExt, GrabMode, GrabStatus};
+    let (probe, screen) = x11rb::connect(display).unwrap_or_else(|error| {
+        tessera_ui_test_support::test_support::test_env::exit_unrun(
+            test,
+            "X11 display",
+            &error.to_string(),
+        )
+    });
+    let root = probe.setup().roots[screen].root;
+    let status = probe
+        .grab_keyboard(
+            false,
+            root,
+            x11rb::CURRENT_TIME,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+        )
+        .expect("keyboard grab request")
+        .reply()
+        .expect("keyboard grab reply")
+        .status;
+    if status == GrabStatus::ALREADY_GRABBED {
+        tessera_ui_test_support::test_support::test_env::unrun(
+            test,
+            "keyboard",
+            "another client holds the keyboard grab",
+        );
+    }
+    assert_eq!(status, GrabStatus::SUCCESS, "keyboard probe failed");
+    probe
+        .ungrab_keyboard(x11rb::CURRENT_TIME)
+        .expect("release keyboard grab")
+        .check()
+        .expect("keyboard ungrab");
+}
+
 /// `picom` for as long as the value lives: the compositor of the "on" half.
 pub struct Compositor(Child);
 

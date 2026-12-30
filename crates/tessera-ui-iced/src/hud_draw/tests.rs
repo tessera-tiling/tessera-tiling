@@ -73,6 +73,8 @@ pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         said: format!("Tessera: {title}\n{}", detail.unwrap_or_default()),
         title: title.to_string(),
         sign: None,
+        sign_picture: None,
+        scale: 1.0,
         direction: tessera_i18n::TextDirection::Ltr,
         detail: detail.map(str::to_string),
         thumbnail: None,

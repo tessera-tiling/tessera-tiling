@@ -60,9 +60,16 @@ impl AppKitPeer {
             source,
             table,
         } = &self.native
-            && let NodeState::Checked(on) = node.state
         {
-            source.show(cell, on, table);
+            // SAFETY: the cell is alive on the main thread and answers an optional image view.
+            if let Some(icon) = unsafe { cell.imageView() }
+                && let Some(image) = super::super::symbol::image(node, &icon)
+            {
+                icon.setImage(Some(&image));
+            }
+            if let NodeState::Checked(on) = node.state {
+                source.show(cell, on, table);
+            }
         }
         // NSAccessibility has no description relation: the description the core resolved (a
         // box's unit, then the text of the notes that explain the control) is its accessibility

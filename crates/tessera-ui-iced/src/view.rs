@@ -68,11 +68,17 @@ pub fn notice_parts(
         item
     };
     let icon = one(&id.child("icon"));
-    let Widget::Label(mark) = &icon.widget else {
-        panic!("notice glyph")
+    let mark = match &icon.widget {
+        Widget::Label(mark) => mark.clone(),
+        Widget::Symbol(_) => {
+            tessera_ui::toolkit::emphasis::notice_icon(store.get(id).and_then(|node| node.symbol))
+                .0
+                .to_owned()
+        }
+        _ => panic!("notice symbol"),
     };
     (
-        mark.clone(),
+        mark,
         icon.style.ink.expect("notice ink"),
         one(id).semantics.name.clone(),
     )

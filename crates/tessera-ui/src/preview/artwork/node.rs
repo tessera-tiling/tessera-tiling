@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::super::preview_palette;
+use super::symbol::symbol_frame;
 use super::{Artwork, Diagram, Frame, Playback, PreviewColor};
 use crate::Design;
-use crate::toolkit::{
-    component::{Level, Symbol},
-    factory::ResolvedNode,
-    id::Surface,
-};
+use crate::toolkit::{factory::ResolvedNode, id::Surface};
 
 /// The toolkit reports its appearance and the space available. The node decides the file.
 #[derive(Debug, Clone, Copy)]
@@ -178,60 +175,19 @@ impl ResolvedNode {
 
     /// `None` leaves native controls, actual application icons and extension symbols alone.
     pub fn artwork(&self, context: ArtworkContext) -> Option<Frame> {
-        let ArtworkContext {
-            design,
-            dark,
-            high_contrast,
-            rtl,
-            foreground,
-            size,
-            playback,
-        } = context;
         if self.monitor_topology.is_some()
             || self.miniature.is_some()
             || self.preview.is_some()
             || self.diagram.is_some()
         {
             return self.picture_artwork(PictureContext {
-                dark,
-                high_contrast,
-                size,
-                playback,
+                dark: context.dark,
+                high_contrast: context.high_contrast,
+                size: context.size,
+                playback: context.playback,
             });
         }
-        let surface = self.id.surface();
-        let symbol = self.symbol?;
-        let art = match (surface, design, symbol) {
-            (Surface::Hud, _, Symbol::Level(Level::Warning) | Symbol::Warning) => {
-                Artwork::Status("hud-warning")
-            }
-            (Surface::Hud, _, Symbol::Level(Level::Failure)) => Artwork::Status("hud-error"),
-            (_, Design::Kde, Symbol::Level(Level::Failure)) => Artwork::Status("emblem-error"),
-            (_, Design::Kde, Symbol::Level(Level::Warning) | Symbol::Warning) => {
-                Artwork::Status("emblem-warning")
-            }
-            (_, Design::Kde, Symbol::Level(Level::Info)) => Artwork::Status("emblem-information"),
-            (_, _, Symbol::OwnApplication | Symbol::BrandMark) => Artwork::Brand {
-                size: size.0.round() as u32,
-                active: true,
-            },
-            _ => Artwork::symbol(symbol, matches!(design, Design::Gnome | Design::Xfce))?,
-        };
-        let mut frame = art.frame(
-            dark,
-            Some(preview_palette(&self.drawn, dark)),
-            Some(foreground),
-            playback,
-        )?;
-        if rtl && matches!(art, Artwork::Icon("right" | "arrow")) {
-            let (head, rest) = frame.svg().split_once('>')?;
-            let (body, _) = rest.rsplit_once("</svg>")?;
-            frame = Frame::still(
-                format!(r#"{head}><g transform="translate(16 0) scale(-1 1)">{body}</g></svg>"#)
-                    .into(),
-            );
-        }
-        Some(frame)
+        symbol_frame(self.symbol_selection(context)?, context)
     }
 
     fn diagram_fallback(

@@ -193,6 +193,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchLabel"]
         fn search_label(self: &SectionsModel) -> QString;
+        /// The neutral raster of the search field mark as JSON; empty for none.
+        #[qinvokable]
+        #[cxx_name = "searchArt"]
+        fn search_art(self: &SectionsModel) -> QString;
         /// The placeholder of the search field, from the shell tree.
         #[qinvokable]
         #[cxx_name = "searchPlaceholder"]
@@ -373,6 +377,10 @@ pub mod qobject {
             ink: &QString,
             ground: &QString,
         ) -> f64;
+        /// Black or white `#rrggbb` ink, whichever contrasts more with `fill` (`#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "onFill"]
+        fn on_fill(self: &StyleCatalog, fill: &QString) -> QString;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
         #[qinvokable]
@@ -453,6 +461,8 @@ struct Entry {
     badge: String,
     /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
     badge_look: String,
+    /// The neutral raster of the section mark as JSON (`symbols.rs`); empty for none.
+    symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 pub struct SectionsModelRust {
@@ -461,6 +471,7 @@ pub struct SectionsModelRust {
     search_hint_visible: bool,
     search_has_query: bool,
     entries: Vec<Entry>,
+    search_art: RefCell<Option<crate::symbols::SymbolArt>>,
 }
 
 impl Default for SectionsModelRust {
@@ -474,6 +485,7 @@ impl Default for SectionsModelRust {
             search_hint_visible,
             search_has_query,
             entries: Vec::new(),
+            search_art: RefCell::new(None),
         }
     }
 }

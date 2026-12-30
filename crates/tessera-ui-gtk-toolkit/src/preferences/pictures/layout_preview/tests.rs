@@ -848,6 +848,7 @@ fn dark_mouse_strokes_are_legible_on_the_greybird_card() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn high_contrast_spacing_outlines_use_ink() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let frame = PreviewFrame {
             layout: Some(LayoutId::Tall),

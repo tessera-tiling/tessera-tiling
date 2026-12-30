@@ -83,6 +83,26 @@ public:
     }
 };
 
+// The neutral symbol pictures (`symbols.rs`): the core paints, this only copies the pixels.
+extern "C" void tessera_qt_symbol_raster(const char *id, void *context,
+                                         void (*pixels)(void *, const unsigned char *, int, int));
+
+class SymbolImageProvider final : public QQuickImageProvider {
+public:
+    SymbolImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override {
+        QImage image;
+        tessera_qt_symbol_raster(
+            id.toUtf8().constData(), &image,
+            [](void *out, const unsigned char *rgba, int width, int height) {
+                *static_cast<QImage *>(out) =
+                    QImage(rgba, width, height, width * 4, QImage::Format_RGBA8888).copy();
+            });
+        if (size) *size = image.size();
+        return image;
+    }
+};
+
 // The roots this file created itself (the engine owns the ones it loaded): they live as long
 // as the process, as every root the shim hands out does.
 std::vector<QObject *> g_roots;
@@ -283,6 +303,7 @@ QQmlApplicationEngine *new_engine() {
     register_icons();
     auto *engine = new QQmlApplicationEngine();
     engine->addImageProvider(QStringLiteral("tessera-swap"), new SwapImageProvider());
+    engine->addImageProvider(QStringLiteral("tessera-symbol"), new SymbolImageProvider());
     auto *context = new KLocalizedQmlContext(engine);
     engine->rootContext()->setContextObject(context);
     QQmlEngine::setContextForObject(context, engine->rootContext());

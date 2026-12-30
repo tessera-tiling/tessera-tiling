@@ -4,7 +4,7 @@
 //! `tessera_ui` declares and driven through the controls that carry it.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, art_keys};
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, RuleSource};
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
@@ -57,13 +57,21 @@ crate::support::qt_tests! {
         let page = Session::with(&[])
             .assigned(&[("a", 0), ("b", 1)])
             .open();
-        assert_eq!(
-            page.text("rules-areas-grip-0", "source"),
-            "handle-sort-symbolic"
-        );
-        let alpha = |name: &str| page.text(name, "inkAlpha").parse::<f64>().expect("a number");
-        assert!(alpha("rules-areas-move-earlier-0") < alpha("rules-areas-move-later-0"));
-        assert!(alpha("rules-areas-move-later-1") < alpha("rules-areas-move-earlier-1"));
+        let grip = page.painted_symbol("rules-areas-grip-0");
+        assert!(art_keys(&page.data(), "symbol", "grip").contains(&grip));
+        // The core dims the edge buttons in the picture it paints for them.
+        for (edge, inner) in [
+            ("rules-areas-move-earlier-0", "rules-areas-move-earlier-1"),
+            ("rules-areas-move-later-1", "rules-areas-move-later-0"),
+        ] {
+            assert_eq!(page.text(edge, "enabled"), "false");
+            assert_eq!(page.text(inner, "enabled"), "true");
+            assert_ne!(
+                page.symbol(edge, "icon.source").1.rgba,
+                page.symbol(inner, "icon.source").1.rgba,
+                "{edge} is painted like {inner}"
+            );
+        }
     }
 
     /// The handle is drawn in an icon theme without the Breeze handle too: a name Qt cannot
@@ -72,7 +80,8 @@ crate::support::qt_tests! {
         let page = Session::with(&[]).assigned(&[("a", 0), ("b", 1)]).open();
         for index in 0..2 {
             let grip = format!("rules-areas-grip-{index}");
-            assert_eq!(page.text(&grip, "valid"), "true", "Qt cannot draw {grip}");
+            let key = page.painted_symbol(&grip);
+            assert!(art_keys(&page.data(), "symbol", "grip").contains(&key), "{grip}");
         }
     }
 
