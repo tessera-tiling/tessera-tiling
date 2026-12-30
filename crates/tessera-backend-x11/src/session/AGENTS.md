@@ -17,7 +17,7 @@ Parts of `Xfwm4Session` declared in `../session.rs`.
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `drain/` | `retention.rs`: the events that a drain hands over or keeps for the next one |
+| `drain/` | `drag.rs`: the mouse drag of a window; `retention.rs`: the events that a drain hands over or keeps for the next one |
 
 ## For AI Agents
 
