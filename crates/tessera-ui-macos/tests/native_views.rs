@@ -318,6 +318,9 @@ mod preferences_pages_search;
 #[cfg(target_os = "macos")]
 #[path = "pages/preferences_pages_spacing.rs"]
 mod preferences_pages_spacing;
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_search_list.rs"]
+mod preferences_search_list;
 
 #[cfg(target_os = "macos")]
 #[path = "parity/preferences_radio_slider_parity.rs"]
@@ -671,6 +674,7 @@ fn main() -> std::process::ExitCode {
             ("preferences_pages_mouse", preferences_pages_mouse::run),
             ("preferences_pages_rules", preferences_pages_rules::run),
             ("preferences_pages_search", preferences_pages_search::run),
+            ("preferences_search_list", preferences_search_list::run),
             ("preferences_pages_spacing", preferences_pages_spacing::run),
             (
                 "preferences_radio_slider_parity",

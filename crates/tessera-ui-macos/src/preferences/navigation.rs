@@ -355,6 +355,11 @@ impl Results {
             ),
             true,
         );
+        // A window nobody can see gets a list nobody can see.
+        if window.alphaValue() == 0.0 {
+            list.panel.setAlphaValue(0.0);
+            list.panel.setIgnoresMouseEvents(true);
+        }
         if list.panel.parentWindow().is_none() {
             // SAFETY: the panel is a live window that is not a child of any other.
             unsafe { window.addChildWindow_ordered(&list.panel, NSWindowOrderingMode::Above) };
