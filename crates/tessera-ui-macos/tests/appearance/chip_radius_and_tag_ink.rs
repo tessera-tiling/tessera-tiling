@@ -271,8 +271,14 @@ mod native {
         assert_eq!(radii, [control, control], "the two monitors");
     }
 
-    pub fn main() {
-        let cases: [(&str, fn()); 6] = [
+    pub fn monitor() {
+        a_monitor_of_the_map_rounds_as_a_control();
+        println!("test a_monitor_of_the_map_rounds_as_a_control ... ok");
+    }
+
+    /// The sub-cases that only realize views and read their colours.
+    pub fn windowless() {
+        let cases: [(&str, fn()); 5] = [
             (
                 "a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system",
                 a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system,
@@ -293,10 +299,6 @@ mod native {
                 "a_key_cap_is_a_veil_over_a_dark_card",
                 a_key_cap_is_a_veil_over_a_dark_card,
             ),
-            (
-                "a_monitor_of_the_map_rounds_as_a_control",
-                a_monitor_of_the_map_rounds_as_a_control,
-            ),
         ];
         for (name, case) in cases {
             case();
@@ -307,5 +309,10 @@ mod native {
 
 #[cfg(target_os = "macos")]
 pub fn run() {
-    native::main();
+    native::monitor();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_windowless() {
+    native::windowless();
 }
