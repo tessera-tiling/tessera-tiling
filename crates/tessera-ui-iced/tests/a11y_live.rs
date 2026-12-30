@@ -1103,13 +1103,22 @@ mod platform {
         window: &IUIAutomationElement,
         dispatch: &super::Dispatch,
     ) -> Result<String, String> {
-        // SAFETY: a live window of this process.
-        let area = unsafe {
+        let deadline = super::Instant::now() + super::STEP;
+        // A resized window repaints late: start from a frame that stands still.
+        let mut frame = None;
+        let (area, before) = loop {
+            if !dispatch.wait(deadline) {
+                return Err("the window did not stop repainting".to_owned());
+            }
             let mut area = RECT::default();
-            GetWindowRect(hwnd, &mut area).map_err(|error| error.to_string())?;
-            area
+            // SAFETY: a live window of this process.
+            unsafe { GetWindowRect(hwnd, &mut area) }.map_err(|error| error.to_string())?;
+            let next = (area, capture(area)?);
+            if frame.as_ref() == Some(&next) {
+                break next;
+            }
+            frame = Some(next);
         };
-        let before = capture(area)?;
         for (message, state) in [(WM_KEYDOWN, 0x000F_0001), (WM_KEYUP, 0xC00F_0001_u32)] {
             // SAFETY: a posted key message carries no pointer.
             unsafe {
@@ -1122,7 +1131,6 @@ mod platform {
             }
             .map_err(|error| error.to_string())?;
         }
-        let deadline = super::Instant::now() + super::STEP;
         let mut last = None;
         let mut seen = String::from("nothing was painted after Tab");
         loop {
