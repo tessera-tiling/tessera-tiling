@@ -7,10 +7,18 @@
 use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
 use tessera_core::layout::LayoutId;
+use tessera_ui::preferences::pages::previews::thumbnail_preview;
 use tessera_ui::preferences::{ArrangementChoice, PreferencesChange, PreferencesModel};
 use tessera_ui::preview::PreviewColorScheme;
+use tessera_ui::preview::artwork::Playback;
+use tessera_ui::thumbnail::Thumbnail;
+use tessera_ui::toolkit::component::PreviewFrame;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui_test_support::conformance::compare_artwork_pixels;
 
-use super::common::{GALLERY_URL, IMAGE_READY, gallery_model, open_panel, svg_of};
+use super::common::{
+    GALLERY_URL, IMAGE_READY, apply_layouts_change, gallery_model, open_panel, svg_of,
+};
 
 /// The gallery panel alone in a window of `width` px (`compact` says so, as the Preferences
 /// window does), its texts in `locale`, over `gallery_model`. The probe file lives as long as
@@ -39,6 +47,7 @@ fn gallery_with(
     let open = OpenWindow::builder()
         .locale(locale)
         .model(model)
+        .follow(apply_layouts_change)
         .open_at(&probe.url);
     (probe, open)
 }
@@ -53,6 +62,44 @@ fn number(panel: &impl Probe, object: &str, property: &str) -> f64 {
         .text(object, property)
         .parse()
         .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
+}
+
+/// Compares what `object` paints with the settled picture the core gives for `frame`.
+fn paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) -> Result<(), String> {
+    let (width, height) = (
+        number(open, object, "width"),
+        number(open, object, "height"),
+    );
+    let (columns, rows) = (width.round() as u32, height.round() as u32);
+    let expected = frame
+        .artwork(
+            &open.app().drawn(),
+            dark,
+            false,
+            width,
+            height,
+            Playback::Still,
+        )
+        .and_then(|picture| picture.raster(columns, rows))
+        .ok_or("the core draws no picture of this size")?;
+    let rgba = open
+        .root
+        .item_rgba(object, columns, rows)
+        .ok_or("the item paints nothing")?;
+    let actual = Thumbnail {
+        width: columns as usize,
+        height: rows as usize,
+        rgba,
+    };
+    compare_artwork_pixels(&actual, &expected)
+}
+
+/// Waits until `object` paints the settled picture of `frame`; the failure says how it differs.
+fn assert_paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) {
+    support::until(|| paints(open, object, frame, dark).is_ok());
+    if let Err(difference) = paints(open, object, frame, dark) {
+        panic!("{object} does not paint its picture: {difference}");
+    }
 }
 
 /// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
@@ -503,6 +550,37 @@ crate::support::qt_tests! {
         assert!(panel.root.activate(cell, 0));
         support::settle();
         assert_eq!(*panel.changes.borrow(), [PreferencesChange::SelectLayout(all[0])]);
+    }
+
+    /// Each cell of "Where to use" paints the picture of the layout it holds, and the picture of
+    /// the new layout once the reader chooses another one.
+    fn the_where_table_paints_the_picture_of_the_layout_of_each_cell() {
+        let mut model = gallery_model();
+        model.per_workspace_layouts = false;
+        let all = ids(&model);
+        // A picture is painted only in a window.
+        let (_probe, open) = gallery_with(model, 1120, false, "en");
+        let drawn = open.app().drawn();
+        let dark = open.text("layouts-where", "dark") == "true";
+        let thumbnail = |layout: LayoutId| {
+            thumbnail_preview(
+                &NodeId::root(Surface::Preferences),
+                "cell",
+                layout,
+                &drawn,
+                f64::from(drawn.layouts.cell_thumbnail_width),
+            )
+            .preview
+            .expect("the core has a picture of the layout")
+        };
+        let picture = "layouts-where-picture-tiling.layout-all";
+        assert_paints(&open, picture, &thumbnail(all[1]), dark);
+        assert!(
+            paints(&open, picture, &thumbnail(all[0]), dark).is_err(),
+            "the two layouts have different pictures"
+        );
+        assert!(open.root.activate("layouts-where-tiling.layout-all", 0));
+        assert_paints(&open, picture, &thumbnail(all[0]), dark);
     }
 
     /// The detail card shows the layout the reader chose, with its preview, its sample stepper,

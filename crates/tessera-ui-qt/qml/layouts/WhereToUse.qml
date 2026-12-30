@@ -173,6 +173,7 @@ Item {
                         }
 
                         Image {
+                            objectName: "layouts-where-picture-" + line.modelData.key + "-" + cell.modelData.key
                             readonly property var picture: Ui.part(cell.modelData, "preview")
                             readonly property string nodeId: picture?.id ?? ""
                             readonly property var selected: cell.choice?.options[cell.choice.selected]
