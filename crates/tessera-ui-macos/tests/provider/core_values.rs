@@ -24,7 +24,7 @@ use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::{Level, NodeKind};
+use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
