@@ -106,10 +106,13 @@ fn main() -> std::process::ExitCode {
     ]
     .concat();
     // An extension registers its icons before the application starts, which makes them files then.
-    tessera_ui::extension::register_icons(
-        tessera_ui_test_support::test_support::extension::FAKE_ICONS,
-    )
-    .expect("nothing registered icons before");
+    // A child of `icon_root` registers a set of its own.
+    if std::env::var_os(icon_root::CASE).is_none() {
+        tessera_ui::extension::register_icons(
+            tessera_ui_test_support::test_support::extension::FAKE_ICONS,
+        )
+        .expect("nothing registered icons before");
+    }
     let skipped = support::take_missing_cases();
     if skipped.is_empty() {
         support::run_binary("qt_ui", &all)

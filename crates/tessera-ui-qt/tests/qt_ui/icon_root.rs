@@ -12,7 +12,8 @@ use tessera_ui_qt::platform::shim;
 
 use crate::support::rerun;
 
-const CASE: &str = "TESSERA_QT_ICON_ROOT_CASE";
+/// Set in a child, where the harness registers no icons of its own.
+pub(crate) const CASE: &str = "TESSERA_QT_ICON_ROOT_CASE";
 // No theme holds a shorter form of these names, which Qt would fall back to.
 const ONE: &str = "zzprobeone";
 const TWO: &str = "zzprobetwo";
