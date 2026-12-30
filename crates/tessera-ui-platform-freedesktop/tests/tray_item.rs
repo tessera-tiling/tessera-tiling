@@ -117,7 +117,7 @@ fn the_menu_maps_every_entry_faithfully() {
     assert!(organize.enabled);
     assert!(organize.checked);
 
-    let MenuItem::SubMenu(layouts) = &menu[3] else {
+    let MenuItem::Submenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     assert_eq!(layouts.label, items[3].label);
@@ -147,7 +147,7 @@ fn the_menu_maps_every_entry_faithfully() {
     for index in [5, 9] {
         assert!(matches!(menu[index], MenuItem::Separator));
     }
-    let MenuItem::SubMenu(help) = &menu[8] else {
+    let MenuItem::Submenu(help) = &menu[8] else {
         panic!("help must be a submenu");
     };
     assert_eq!(help.label, items[8].label);
@@ -198,17 +198,17 @@ fn every_entry_reports_its_action_to_the_app_callback() {
     let MenuItem::Checkmark(organize) = &menu[1] else {
         panic!("organize must be a checkmark item");
     };
-    (organize.activate)(&mut item);
-    let MenuItem::SubMenu(layouts) = &menu[3] else {
+    (organize.activate)(&mut item, None);
+    let MenuItem::Submenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
         panic!("layouts must be one radio group");
     };
-    (group.select)(&mut item, 1);
+    (group.select)(&mut item, 1, None);
     // An index outside the group is ignored, never a panic.
-    (group.select)(&mut item, 99);
-    let MenuItem::SubMenu(help) = &menu[8] else {
+    (group.select)(&mut item, 99, None);
+    let MenuItem::Submenu(help) = &menu[8] else {
         panic!("help must be a submenu");
     };
     let entries = [
@@ -226,7 +226,7 @@ fn every_entry_reports_its_action_to_the_app_callback() {
         let MenuItem::Standard(entry) = entry else {
             panic!("every other entry must be a standard item");
         };
-        (entry.activate)(&mut item);
+        (entry.activate)(&mut item, None);
     }
 
     assert_eq!(

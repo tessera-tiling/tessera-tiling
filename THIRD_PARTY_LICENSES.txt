@@ -70,11 +70,11 @@ distribution installs the same texts with those libraries. The Qt and KDE source
 https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
-  471  Apache License 2.0
-  194  MIT License
+  470  Apache License 2.0
+  195  MIT License
   25  ISC License
+  11  Unicode License v3
   9  BSD 3-Clause "New" or "Revised" License
-  7  Unicode License v3
   6  BSD 2-Clause "Simplified" License
   3  zlib License
   2  Boost Software License 1.0
@@ -1151,7 +1151,7 @@ Used by:
   - siphasher 1.0.6 (https://github.com/jedisct1/rust-siphash)
   - static_assertions 1.1.0 (https://github.com/nvzqz/static-assertions-rs)
   - tinyvec 1.13.3 (https://github.com/Lokathor/tinyvec)
-  - ureq-proto 0.7.2 (https://github.com/algesten/ureq-proto)
+  - ureq-proto 0.7.3 (https://github.com/algesten/ureq-proto)
   - x11rb-protocol 0.13.2 (https://github.com/psychon/x11rb)
   - x11rb-protocol 0.14.0 (https://github.com/psychon/x11rb)
   - x11rb 0.13.2 (https://github.com/psychon/x11rb)
@@ -2322,6 +2322,7 @@ Used by:
   - windows-strings 0.5.1 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.101.0 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.52.0 (https://github.com/microsoft/windows-rs)
+  - windows-sys 0.59.0 (https://github.com/microsoft/windows-rs)
   - windows-sys 0.61.2 (https://github.com/microsoft/windows-rs)
   - windows-targets 0.52.6 (https://github.com/microsoft/windows-rs)
   - windows-threading 0.100.0 (https://github.com/microsoft/windows-rs)
@@ -2965,7 +2966,7 @@ Apache License 2.0
 --------------------------------------------------------------------------------
 Used by:
   - moxcms 0.8.2 (https://github.com/awxkee/moxcms.git)
-  - pxfm 0.2.3 (https://github.com/awxkee/pxfm)
+  - pxfm 0.2.5 (https://github.com/awxkee/pxfm)
 
                                  Apache License
                            Version 2.0, January 2004
@@ -3180,7 +3181,7 @@ Used by:
   - self_cell 1.3.0 (https://github.com/Voultapher/self_cell)
   - sys-locale 0.3.2 (https://github.com/1Password/sys-locale)
   - unicode-linebreak 0.1.5 (https://github.com/axelf4/unicode-linebreak)
-  - ureq 3.6.0 (https://github.com/algesten/ureq)
+  - ureq 3.6.1 (https://github.com/algesten/ureq)
 
                                  Apache License
                            Version 2.0, January 2004
@@ -6973,7 +6974,7 @@ Apache License 2.0
 Used by:
   - apple-native-keyring-store 1.0.3 (https://github.com/open-source-cooperative/apple-native-keyring-store.git)
   - keyring-core 1.1.1 (https://github.com/open-source-cooperative/keyring-core.git)
-  - zbus-secret-service-keyring-store 1.0.1 (https://github.com/open-source-cooperative/zbus-secret-service-keyring-store.git)
+  - zbus-secret-service-keyring-store 2.1.0 (https://github.com/open-source-cooperative/zbus-secret-service-keyring-store.git)
 
                               Apache License
                         Version 2.0, January 2004
@@ -7405,10 +7406,10 @@ Used by:
   - autocfg 1.5.2 (https://github.com/cuviper/autocfg)
   - base64 0.23.1 (https://github.com/marshallpierce/rust-base64)
   - bitflags 1.3.2 (https://github.com/bitflags/bitflags)
-  - bitflags 2.13.2 (https://github.com/bitflags/bitflags)
+  - bitflags 2.13.3 (https://github.com/bitflags/bitflags)
   - blocking 1.7.0 (https://github.com/smol-rs/blocking)
   - bstr 1.14.0 (https://github.com/BurntSushi/bstr)
-  - cc 1.15.0 (https://github.com/rust-lang/cc-rs)
+  - cc 1.16.0 (https://github.com/rust-lang/cc-rs)
   - cfg-if 1.0.5 (https://github.com/rust-lang/cfg-if)
   - concurrent-queue 2.5.0 (https://github.com/smol-rs/concurrent-queue)
   - core-foundation-sys 0.8.7 (https://github.com/servo/core-foundation-rs)
@@ -7432,7 +7433,7 @@ Used by:
   - event-listener 5.4.2 (https://github.com/smol-rs/event-listener)
   - fastrand 2.5.0 (https://github.com/smol-rs/fastrand)
   - find-msvc-tools 0.1.18 (https://github.com/rust-lang/cc-rs)
-  - flate2 1.1.11 (https://github.com/rust-lang/flate2-rs)
+  - flate2 1.2.0 (https://github.com/rust-lang/flate2-rs)
   - fnv 1.0.7 (https://github.com/servo/rust-fnv)
   - futures-lite 2.7.0 (https://github.com/smol-rs/futures-lite)
   - gethostname 1.1.0 (https://codeberg.org/swsnr/gethostname.rs.git)
@@ -7478,7 +7479,6 @@ Used by:
   - rowan 0.16.1 (https://github.com/rust-analyzer/rowan)
   - roxmltree 0.21.3 (https://github.com/RazrFalcon/roxmltree)
   - rustc-hash 1.1.0 (https://github.com/rust-lang-nursery/rustc-hash)
-  - rustc_version 0.2.3 (https://github.com/Kimundi/rustc-version-rs)
   - rustc_version 0.4.1 (https://github.com/djc/rustc-version-rs)
   - rustix 0.38.44 (https://github.com/bytecodealliance/rustix)
   - rustix 1.1.7 (https://github.com/bytecodealliance/rustix)
@@ -7486,14 +7486,12 @@ Used by:
   - rustls 0.23.49 (https://github.com/rustls/rustls)
   - scoped-tls 1.0.1 (https://github.com/alexcrichton/scoped-tls)
   - scopeguard 1.2.0 (https://github.com/bluss/scopeguard)
-  - sd-notify 0.5.0 (https://github.com/lnicola/sd-notify)
-  - secret-service 5.2.0 (https://github.com/hwchen/secret-service-rs.git)
+  - sd-notify 0.5.1 (https://github.com/lnicola/sd-notify)
+  - secret-service 6.0.0 (https://github.com/open-source-cooperative/secret-service-rs.git)
   - security-framework-sys 2.17.0 (https://github.com/kornelski/rust-security-framework)
   - security-framework 3.7.0 (https://github.com/kornelski/rust-security-framework)
-  - semver-parser 0.7.0 (https://github.com/steveklabnik/semver-parser)
-  - semver 0.9.0 (https://github.com/steveklabnik/semver)
   - signal-hook-registry 1.4.9 (https://github.com/vorner/signal-hook)
-  - signal-hook 0.4.6 (https://github.com/vorner/signal-hook)
+  - signal-hook 0.4.7 (https://github.com/vorner/signal-hook)
   - simplecss 0.2.2 (https://github.com/linebender/simplecss)
   - smallvec 1.16.7 (https://github.com/smallvec/smallvec)
   - smol_str 0.2.2 (https://github.com/rust-analyzer/smol_str)
@@ -10643,8 +10641,8 @@ Apache License 2.0
 --------------------------------------------------------------------------------
 Used by:
   - dpi 0.1.2 (https://github.com/rust-windowing/winit)
-  - winit-common 0.31.0-beta.2 (https://github.com/rust-windowing/winit)
-  - winit-core 0.31.0-beta.2 (https://github.com/rust-windowing/winit)
+  - winit-common 0.31.0-beta.5 (https://github.com/rust-windowing/winit)
+  - winit-core 0.31.0-beta.5 (https://github.com/rust-windowing/winit)
   - winit 0.30.13 (https://github.com/rust-windowing/winit)
 
 Apache License
@@ -11144,7 +11142,7 @@ Used by:
   - accesskit_windows 0.35.3 (https://github.com/AccessKit/accesskit)
   - allocator-api2 0.2.22 (https://github.com/zakarumych/allocator-api2)
   - anyhow 1.0.105 (https://github.com/dtolnay/anyhow)
-  - async-trait 0.1.92 (https://github.com/dtolnay/async-trait)
+  - async-trait 0.1.95 (https://github.com/dtolnay/async-trait)
   - basic-toml 0.1.10 (https://github.com/dtolnay/basic-toml)
   - clang-format 0.3.0 (https://github.com/KDAB/clang-format-rs/)
   - codespan-reporting 0.11.1 (https://github.com/brendanzab/codespan)
@@ -11164,13 +11162,14 @@ Used by:
   - etcetera 0.11.0 (https://github.com/lunacookies/etcetera)
   - fdeflate 0.3.7 (https://github.com/image-rs/fdeflate)
   - fearless_simd 1.4.0 (https://github.com/linebender/fearless_simd)
-  - field-offset 0.3.1 (https://github.com/Diggsey/rust-field-offset)
+  - field-offset 0.3.8 (https://github.com/Diggsey/rust-field-offset)
   - filtra 0.1.1 (https://github.com/LaurenzV/filtra)
   - filtra_core 0.1.1 (https://github.com/LaurenzV/filtra)
   - filtra_kernels 0.1.1 (https://github.com/LaurenzV/filtra)
   - filtra_types 0.1.1 (https://github.com/LaurenzV/filtra)
   - find-crate 0.6.3 (https://github.com/taiki-e/find-crate)
   - fluent-langneg 0.13.1 (https://github.com/projectfluent/fluent-langneg-rs)
+  - fluent-langneg 0.14.2 (https://github.com/projectfluent/fluent-langneg-rs)
   - gl_generator 0.14.0 (https://github.com/brendanzab/gl-rs/)
   - gpu-alloc-types 0.3.1 (https://github.com/zakarumych/gpu-alloc)
   - gpu-alloc 0.6.2 (https://github.com/zakarumych/gpu-alloc)
@@ -11217,7 +11216,7 @@ Used by:
   - paste 1.0.15 (https://github.com/dtolnay/paste)
   - pastey 0.2.4 (https://github.com/as1100k/pastey)
   - pin-project-lite 0.2.19 (https://github.com/taiki-e/pin-project-lite)
-  - proc-macro2 1.0.107 (https://github.com/dtolnay/proc-macro2)
+  - proc-macro2 1.0.113 (https://github.com/dtolnay/proc-macro2)
   - profiling 1.0.18 (https://github.com/aclysma/profiling)
   - qt-build-utils 0.10.0 (https://github.com/KDAB/cxx-qt/)
   - quote 1.0.47 (https://github.com/dtolnay/quote)
@@ -11226,11 +11225,11 @@ Used by:
   - ref-cast-impl 1.0.27 (https://github.com/dtolnay/ref-cast)
   - ref-cast 1.0.27 (https://github.com/dtolnay/ref-cast)
   - resvg 0.51.0 (https://github.com/linebender/resvg)
-  - rmcp 3.16.0 (https://github.com/modelcontextprotocol/rust-sdk/)
+  - rmcp 3.17.1 (https://github.com/modelcontextprotocol/rust-sdk/)
   - rustc-hash 2.1.5 (https://github.com/rust-lang/rustc-hash)
   - rustversion 1.0.23 (https://github.com/dtolnay/rustversion)
   - semver 1.0.28 (https://github.com/dtolnay/semver)
-  - serde-saphyr 3.1.0 (https://github.com/bourumir-wyngs/serde-saphyr)
+  - serde-saphyr 3.2.0 (https://github.com/bourumir-wyngs/serde-saphyr)
   - serde 1.0.230 (https://github.com/serde-rs/serde)
   - serde_core 1.0.230 (https://github.com/serde-rs/serde)
   - serde_derive 1.0.230 (https://github.com/serde-rs/serde)
@@ -11242,13 +11241,13 @@ Used by:
   - spirv 0.3.0+sdk-1.3.268.0 (https://github.com/gfx-rs/rspirv)
   - svg_fmt 0.4.5 (https://github.com/nical/rust_debug)
   - syn 2.0.119 (https://github.com/dtolnay/syn)
-  - syn 3.0.10 (https://github.com/dtolnay/syn)
+  - syn 3.0.12 (https://github.com/dtolnay/syn)
   - task-local 0.1.1 (https://github.com/BugenZhao/task-local)
   - tauri-winrt-notification 0.8.1 (https://github.com/tauri-apps/winrt-notification)
   - thiserror-impl 1.0.69 (https://github.com/dtolnay/thiserror)
-  - thiserror-impl 2.0.24 (https://github.com/dtolnay/thiserror)
+  - thiserror-impl 2.0.27 (https://github.com/dtolnay/thiserror)
   - thiserror 1.0.69 (https://github.com/dtolnay/thiserror)
-  - thiserror 2.0.24 (https://github.com/dtolnay/thiserror)
+  - thiserror 2.0.27 (https://github.com/dtolnay/thiserror)
   - time-core 0.1.9 (https://github.com/time-rs/time)
   - time 0.3.55 (https://github.com/time-rs/time)
   - tiny-xlib 0.2.5 (https://github.com/rust-windowing/tiny-xlib)
@@ -11768,10 +11767,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 BSD 3-Clause "New" or "Revised" License
 --------------------------------------------------------------------------------
 Used by:
-  - curve25519-dalek 5.1.0 (https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek)
+  - curve25519-dalek 5.1.1 (https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek)
 
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2022-2026 Tony Arcieri. All rights reserved.
+Copyright (c) 2022-2026 Michael Rosenberg. All rights reserved.
 Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -11876,7 +11877,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Boost Software License 1.0
 --------------------------------------------------------------------------------
 Used by:
-  - error-code 3.4.0 (https://github.com/DoumanAsh/error-code)
+  - error-code 3.4.1 (https://github.com/DoumanAsh/error-code)
 
 Boost Software License - Version 1.0 - August 17th, 2003
 
@@ -13029,7 +13030,7 @@ IN THE SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
-  - plist 1.11.0 (https://github.com/ebarnard/rust-plist/)
+  - plist 1.11.1 (https://github.com/ebarnard/rust-plist/)
 
 Copyright (c) 2015 Edward Barnard
 
@@ -13194,6 +13195,7 @@ MIT License
 --------------------------------------------------------------------------------
 Used by:
   - xkbcommon 0.8.0 (https://github.com/rust-x-bindings/xkbcommon-rs)
+  - xkbcommon 0.9.0 (https://github.com/rust-x-bindings/xkbcommon-rs)
 
 Copyright (c) 2016 Remi Thebault <remi.thebault@gmail.com>
 
@@ -13226,7 +13228,6 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
-  - memoffset 0.5.6 (https://github.com/Gilnaa/memoffset)
   - memoffset 0.9.1 (https://github.com/Gilnaa/memoffset)
 
 Copyright (c) 2017 Gilad Naaman
@@ -13644,14 +13645,14 @@ SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
-  - zbus 5.19.0 (https://github.com/z-galaxy/zbus/)
-  - zbus 6.9.0 (https://github.com/z-galaxy/zbus/)
-  - zbus_macros 5.19.0 (https://github.com/z-galaxy/zbus/)
-  - zbus_macros 6.9.0 (https://github.com/z-galaxy/zbus/)
+  - zbus 5.19.2 (https://github.com/z-galaxy/zbus/)
+  - zbus 6.11.0 (https://github.com/z-galaxy/zbus/)
+  - zbus_macros 5.19.2 (https://github.com/z-galaxy/zbus/)
+  - zbus_macros 6.11.0 (https://github.com/z-galaxy/zbus/)
   - zbus_names 4.3.5 (https://github.com/z-galaxy/zbus/)
-  - zbus_utils 6.2.0 (https://github.com/z-galaxy/zbus/)
+  - zbus_utils 6.2.1 (https://github.com/z-galaxy/zbus/)
   - zbus_xml 5.2.1 (https://github.com/z-galaxy/zbus/)
-  - zvariant 5.15.1 (https://github.com/z-galaxy/zbus/)
+  - zvariant 5.15.2 (https://github.com/z-galaxy/zbus/)
   - zvariant_derive 5.15.1 (https://github.com/z-galaxy/zbus/)
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -13718,7 +13719,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
-  - zocket 0.2.1 (https://github.com/z-galaxy/zocket)
+  - zocket 0.3.0 (https://github.com/z-galaxy/zocket)
 
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
 
@@ -13782,6 +13783,46 @@ DEALINGS IN THE SOFTWARE.
 The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
 benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
 (https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
+  - zruntime 0.3.1 (https://github.com/z-galaxy/zruntime)
+
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
 
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
@@ -14553,7 +14594,7 @@ MIT License
 Used by:
   - tokio-stream 0.1.19 (https://github.com/tokio-rs/tokio)
   - tokio-util 0.7.20 (https://github.com/tokio-rs/tokio)
-  - tokio 1.55.0 (https://github.com/tokio-rs/tokio)
+  - tokio 1.55.1 (https://github.com/tokio-rs/tokio)
 
 MIT License
 
@@ -14643,7 +14684,7 @@ Used by:
   - zbus-lockstep-macros 0.5.2 (https://github.com/luukvanderduim/zbus-lockstep)
   - zbus-lockstep 0.5.2 (https://github.com/luukvanderduim/zbus-lockstep)
   - zmij 1.0.23 (https://github.com/dtolnay/zmij)
-  - zvariant_utils 4.2.0 (https://github.com/z-galaxy/zbus/)
+  - zvariant_utils 4.2.1 (https://github.com/z-galaxy/zbus/)
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -14931,37 +14972,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-
---------------------------------------------------------------------------------
-MIT License
---------------------------------------------------------------------------------
-Used by:
-  - quick-xml 0.42.0 (https://github.com/tafia/quick-xml)
-
-The MIT License (MIT)
-
-Copyright (c) 2016 Johann Tuffe
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 
 --------------------------------------------------------------------------------
@@ -15291,6 +15301,7 @@ MIT License
 --------------------------------------------------------------------------------
 Used by:
   - quick-xml 0.41.0 (https://github.com/tafia/quick-xml)
+  - quick-xml 0.43.0 (https://github.com/tafia/quick-xml)
 
 The MIT License (MIT)
 
@@ -15779,7 +15790,11 @@ authorization of the copyright holder.
 Unicode License v3
 --------------------------------------------------------------------------------
 Used by:
+  - icu_locid 1.5.0 (https://github.com/unicode-org/icu4x)
+  - litemap 0.7.5 (https://github.com/unicode-org/icu4x)
+  - tinystr 0.7.6 (https://github.com/unicode-org/icu4x)
   - tinystr 0.8.5 (https://github.com/unicode-org/icu4x)
+  - writeable 0.5.5 (https://github.com/unicode-org/icu4x)
   - yoke-derive 0.8.4 (https://github.com/unicode-org/icu4x)
   - yoke 0.8.4 (https://github.com/unicode-org/icu4x)
   - zerofrom-derive 0.1.8 (https://github.com/unicode-org/icu4x)
@@ -15837,7 +15852,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 The Unlicense
 --------------------------------------------------------------------------------
 Used by:
-  - ksni 0.3.9 (https://github.com/iovxw/ksni)
+  - ksni 0.4.0 (https://github.com/iovxw/ksni)
 
 This is free and unencumbered software released into the public domain.
 
