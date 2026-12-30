@@ -61,6 +61,7 @@ fn style_of(
         stepper_button: node.drawn.layouts.stepper_button,
         keycap: None,
         contrast_ground: None,
+        rtl: context.1,
     }
     .placed_in(node, above)
 }

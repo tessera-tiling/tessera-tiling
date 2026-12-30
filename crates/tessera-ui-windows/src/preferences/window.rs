@@ -120,7 +120,7 @@ impl WinUiApp {
         channel: OwnerChannel,
         platform: WinUiPlatform,
     ) -> Rc<Self> {
-        let localizer = Rc::new(Localizer::with_locale(model.locale));
+        let localizer = Rc::new(model.localizer());
         let search_index = build_search_index(&localizer).offered(&model);
         let terms = model.general.terms;
         let notices = Rc::new(RefCell::new(NoticesState::new(
@@ -323,7 +323,7 @@ impl WinUiApp {
         let locale = self.model().locale;
         if self.localizer.borrow().locale() != locale {
             self.post(WindowInput::LanguageChanged(Rc::new(
-                Localizer::with_locale(locale),
+                self.model().localizer(),
             )));
         }
     }

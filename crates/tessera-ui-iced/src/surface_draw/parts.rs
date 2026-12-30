@@ -80,16 +80,19 @@ pub(super) fn number_slider<'a>(
 }
 
 /// The words of a refusal after the sign of its severity, both in `ink`.
-pub(super) fn reason<'a>(sign: &'a str, content: &'a str, ink: Rgb) -> Element<'a, Msg> {
-    row![
-        words(sign)
-            .size(BODY)
-            .color(ink)
-            .width(IcedTable.metric(Measure::IconSide) as f32),
-        words(content).size(BODY).color(ink).width(Length::Fill),
-    ]
-    .spacing(IcedTable.spacing(Spacing::Tight) as f32)
-    .into()
+pub(super) fn reason<'a>(sign: &'a str, content: &'a str, ink: Rgb, rtl: bool) -> Element<'a, Msg> {
+    let sign = words(sign)
+        .size(BODY)
+        .color(ink)
+        .width(IcedTable.metric(Measure::IconSide) as f32);
+    let content = words(content).size(BODY).color(ink).width(Length::Fill);
+    let line = if rtl {
+        row![content.align_x(iced::alignment::Horizontal::Right), sign]
+    } else {
+        row![sign, content]
+    };
+    line.spacing(IcedTable.spacing(Spacing::Tight) as f32)
+        .into()
 }
 
 /// Minus, the box and plus of the number of `item`; the core says which buttons are on. A press

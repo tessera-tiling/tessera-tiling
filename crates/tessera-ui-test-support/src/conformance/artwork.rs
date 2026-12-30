@@ -325,7 +325,13 @@ fn check_artwork_conforms_with_scales(
                 height: 19,
             }),
             &Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
+            // A preview takes its size from the drawn values, as the picture case does.
+            Rc::new({
+                let mut drawn = DrawnValues::DEFAULT;
+                drawn.preview.area = tessera_core::geometry::Rect::new(0, 0, 30, 19)
+                    .ok_or("the menu picture has a size")?;
+                drawn
+            }),
         );
         surface.show(&case);
         surface.advance(0);
