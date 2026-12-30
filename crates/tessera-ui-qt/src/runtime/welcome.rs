@@ -232,9 +232,8 @@ fn payload(
             })
         });
     scope.replace_symbols(symbols);
-    let [login, footer] = answers.children.as_slice() else {
-        return None;
-    };
+    let (footer, over) = answers.children.split_last()?;
+    let (login, all) = over.split_last()?;
     let [later, main] = footer.children.as_slice() else {
         return None;
     };
@@ -257,7 +256,7 @@ fn payload(
             "block": pad.padding_block,
             "least": pad.min_height,
         })),
-        "all": part("all").and_then(|node| {
+        "all": all.first().and_then(|node| {
             let (title, parts) = node.children.split_first()?;
             Some(line(title, node, parts))
         }),

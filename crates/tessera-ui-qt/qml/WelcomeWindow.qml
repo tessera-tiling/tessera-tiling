@@ -175,16 +175,6 @@ ApplicationWindow {
                     }
                 }
             }
-            Flow {
-                objectName: "welcome-all"
-                visible: !!welcome.dataModel.all
-                Layout.fillWidth: true
-                spacing: Translation.values.spacingTight
-                Accessible.role: Accessible.StaticText
-                Accessible.name: welcome.dataModel.all?.spoken ?? ""
-                Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label.text ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: welcome.dataModel.all?.label.decorative ?? false }
-                KeycapRow { id: allKeys; parts: welcome.dataModel.all?.parts ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
-            }
             Item {
                 id: notice
                 readonly property var lines: welcome.dataModel.notice ?? null
@@ -215,6 +205,16 @@ ApplicationWindow {
         bottomPadding: welcome.inset
         contentItem: ColumnLayout {
             spacing: welcome.gap
+            Flow {
+                objectName: "welcome-all"
+                visible: !!welcome.dataModel.all
+                Layout.fillWidth: true
+                spacing: Translation.values.spacingTight
+                Accessible.role: Accessible.StaticText
+                Accessible.name: welcome.dataModel.all?.spoken ?? ""
+                Label { textFormat: Text.PlainText; text: welcome.dataModel.all?.label.text ?? ""; height: allKeys.implicitHeight; verticalAlignment: Text.AlignVCenter; color: Qt.alpha(Ui.textColor, Translation.opacityDescription); Accessible.ignored: welcome.dataModel.all?.label.decorative ?? false }
+                KeycapRow { id: allKeys; parts: welcome.dataModel.all?.parts ?? []; cap: welcome.dataModel.cap ?? null; namePrefix: "welcome-all-key-" }
+            }
             CheckBox {
                 objectName: "welcome-login"
                 text: welcome.dataModel.login || ""

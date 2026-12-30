@@ -40,11 +40,11 @@ fn welcome_window_draws_each_key_as_a_key_cap() {
     keys.insert("show-shortcuts".into(), "<Alt><Shift>s".into());
     let tree = welcome::tree(&model).unwrap();
     assert_eq!(caps(&shortcut_rows(&tree)[1], &l), ["Alt", "Shift", "K"]);
-    let all = tree
-        .children
-        .iter()
-        .find(|node| node.id == welcome::id().child("all"))
-        .unwrap();
+    // The line stands in the part that never scrolls, over the login choice.
+    let (_, answers, _) = welcome::split(tree.clone()).unwrap();
+    let all = &answers.children[0];
+    assert_eq!(all.id, welcome::answers().child("all"));
+    assert_eq!(answers.children[1].id, welcome::login());
     assert_eq!(caps(all, &l), ["Alt", "Shift", "S"]);
 }
 
@@ -115,12 +115,22 @@ fn welcome_window_has_five_named_commands_in_every_language() {
                 "each shortcut names its command and its key"
             );
         }
-        let footer = &tree.children.last().unwrap().children[1];
+        let footer = &tree.children.last().unwrap().children.last().unwrap();
         assert_eq!(footer.children.len(), 2);
         assert!(footer.children[1].enabled);
         model.welcome.as_mut().unwrap().can_arrange = false;
         let tree = welcome::tree(&model).unwrap();
-        assert!(!tree.children.last().unwrap().children[1].children[1].enabled);
+        assert!(
+            !tree
+                .children
+                .last()
+                .unwrap()
+                .children
+                .last()
+                .unwrap()
+                .children[1]
+                .enabled
+        );
     }
 }
 
@@ -132,8 +142,8 @@ fn welcome_window_keeps_its_answers_outside_the_content_and_one_margin_around_bo
     assert_eq!((margin, content.layout.pad), (Some(Spacing::Page), None));
     assert_eq!(answers.layout.gap, Some(Spacing::Related));
     assert_eq!(answers.layout.gap, content.layout.gap);
-    assert_eq!(answers.children.len(), 2);
-    let [login, footer] = answers.children.as_slice() else {
+    assert_eq!(answers.children.len(), 3);
+    let [_, login, footer] = answers.children.as_slice() else {
         panic!("the login choice stands over the two buttons");
     };
     assert_eq!(login.id, welcome::login());
@@ -172,7 +182,7 @@ fn welcome_window_events_and_unavailable_login() {
     model.welcome = Some(state);
     let install = welcome::Install::default();
     let tree = install.tree(&model).unwrap();
-    let login = &tree.children.last().unwrap().children[0];
+    let login = &tree.children.last().unwrap().children[1];
     assert_eq!(login.id, welcome::login());
     assert!(!login.enabled && login.disabled_reason.is_some());
     assert!(welcome::event(state, &login.id, Edit::Toggle(true)).is_none());
@@ -264,14 +274,31 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
         assert!(install.ask(&model).is_some());
         assert!(install.answer(&model, true));
         let busy = install.tree(&model).unwrap();
-        assert!(!busy.children.last().unwrap().children[1].children[1].enabled);
+        assert!(
+            !busy
+                .children
+                .last()
+                .unwrap()
+                .children
+                .last()
+                .unwrap()
+                .children[1]
+                .enabled
+        );
         let start = Instant::now();
         while !install.poll() {
             assert!(start.elapsed() < Duration::from_secs(5));
             std::thread::yield_now();
         }
         let tree = install.tree(&model).unwrap();
-        let main = &tree.children.last().unwrap().children[1].children[1];
+        let main = &tree
+            .children
+            .last()
+            .unwrap()
+            .children
+            .last()
+            .unwrap()
+            .children[1];
         assert_eq!(main.enabled, !retry);
         let l = Localizer::with_locale("en");
         if retry {
@@ -352,7 +379,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                     .expect("the shortcut names its command and its key");
                 assert!(spoken.contains(&key), "{spoken}");
             }
-            let login = &root.children[3].children[0];
+            let login = &root.children[3].children[root.children[3].children.len() - 2];
             assert_eq!(login.state, NodeState::Checked(false));
             assert_eq!(
                 welcome::event(model.welcome.unwrap(), &login.id, Edit::Toggle(true)),
@@ -361,7 +388,7 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
             assert_eq!(
                 welcome::event(
                     model.welcome.unwrap(),
-                    &root.children[3].children[1].children[0].id,
+                    &root.children[3].children.last().unwrap().children[0].id,
                     Edit::Press
                 ),
                 Some(welcome::Action::Change(C::PressWelcome(

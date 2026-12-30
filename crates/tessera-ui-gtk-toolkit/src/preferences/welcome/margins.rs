@@ -111,11 +111,11 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
                 .is_some_and(|l| l.text().starts_with(all.as_str()))
         })
         .expect("the line of all shortcuts");
-        let (hint, view) = (bounds(&hint), bounds(scrolled.upcast_ref()));
-        let (end, edge) = (hint.y() + hint.height(), view.y() + view.height());
+        assert!(!hint.is_ancestor(&scrolled), "the hint never scrolls");
+        let line = bounds(&hint);
         assert!(
-            end <= edge,
-            "the hint ends at {end}, the scrolled part at {edge}"
+            line.y() >= 0.0 && line.y() + line.height() <= height,
+            "{line:?}"
         );
         window.destroy();
     });

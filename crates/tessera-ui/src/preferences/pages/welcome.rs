@@ -274,29 +274,6 @@ fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
         .with_child(head(&root))
         .with_child(pictures(&root, model))
         .with_children(shortcuts);
-    if !keys(model, command::SHOW_SHORTCUTS).is_empty() {
-        let line = root.child("all");
-        let mut caps = caps(&line, command::SHOW_SHORTCUTS);
-        caps[0].layout.lead = Some(Spacing::Tight);
-        body = body.with_child(
-            TreeNode::new(line.clone(), Kind::Group)
-                .with_layout(LayoutSpec {
-                    line_gap: Some(Spacing::Stacked),
-                    wrap: true,
-                    ..KEY_CAPS
-                })
-                .with_accessible_name(spoken(&l.text(UI_WELCOME_ALL), command::SHOW_SHORTCUTS))
-                .with_child(
-                    TreeNode::new(line.child("label"), Kind::Note)
-                        .with_text(
-                            TextRef::new(UI_FORM_LABEL)
-                                .arg("label", TextArg::Text(TextRef::new(UI_WELCOME_ALL))),
-                        )
-                        .with_decorative(true),
-                )
-                .with_children(caps),
-        );
-    }
     if welcome.needs_permission {
         let detail = if asked {
             model.permission_pane.turn_on_id()
@@ -339,12 +316,37 @@ fn build(model: &PreferencesModel, asked: bool) -> Option<TreeNode> {
         } else {
             UI_WELCOME_ARRANGE
         }));
+    // The line of all shortcuts stands with the answers: no screen is so low that it is cut.
+    let all = (!keys(model, command::SHOW_SHORTCUTS).is_empty()).then(|| {
+        let line = answers().child("all");
+        let mut caps = caps(&line, command::SHOW_SHORTCUTS);
+        caps[0].layout.lead = Some(Spacing::Tight);
+        TreeNode::new(line.clone(), Kind::Group)
+            .with_layout(LayoutSpec {
+                line_gap: Some(Spacing::Stacked),
+                wrap: true,
+                ..KEY_CAPS
+            })
+            .with_accessible_name(spoken(&l.text(UI_WELCOME_ALL), command::SHOW_SHORTCUTS))
+            .with_child(
+                TreeNode::new(line.child("label"), Kind::Note)
+                    .with_text(
+                        TextRef::new(UI_FORM_LABEL)
+                            .arg("label", TextArg::Text(TextRef::new(UI_WELCOME_ALL))),
+                    )
+                    .with_decorative(true),
+            )
+            .with_children(caps)
+    });
     let answers = TreeNode::new(answers(), Kind::Group)
         .with_layout(LayoutSpec {
             gap: body.layout.gap,
             ..LayoutSpec::of(Kind::Group)
         })
-        .with_children([login, footer.with_children([later, main])]);
+        .with_children(
+            all.into_iter()
+                .chain([login, footer.with_children([later, main])]),
+        );
     Some(body.with_child(answers))
 }
 

@@ -576,17 +576,41 @@ fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
         .expect("the line of all shortcuts");
         assert!(wait_until(|| hint.height() > 0), "the window is laid out");
         settle();
-        let scrolled = hint
-            .ancestor(gtk4::ScrolledWindow::static_type())
-            .expect("the content scrolls");
-        let line = hint.compute_bounds(&scrolled).expect("the hint in view");
-        let end = line.y() + line.height();
+        let screen = WidgetExt::display(&window)
+            .monitors()
+            .item(0)
+            .and_downcast::<gtk4::gdk::Monitor>()
+            .expect("a screen")
+            .geometry()
+            .height();
+        // Nothing hides any part of the line: not the window, not a scrolled part.
+        let within = |outer: &gtk4::Widget| {
+            let line = hint.compute_bounds(outer).expect("the hint in its parent");
+            let (end, edge) = (line.y() + line.height(), outer.height() as f32);
+            assert!(
+                line.y() >= 0.0 && end <= edge,
+                "screen {screen}: the hint ends at {end}, {} at {edge}",
+                outer.type_()
+            );
+        };
+        within(&root);
         assert!(
-            end <= scrolled.height() as f32,
-            "the hint ends at {end}, the scrolled part at {}; window {}",
-            scrolled.height(),
-            window.height()
+            hint.ancestor(gtk4::ScrolledWindow::static_type()).is_none(),
+            "screen {screen}: the hint never scrolls"
         );
+        // A screen that holds the window holds all of its content: nothing scrolls.
+        if window.height() >= tessera_ui::preferences::welcome::HEIGHT as i32 {
+            let scrolled = find_widget(&root, &|widget| widget.is::<gtk4::ScrolledWindow>())
+                .and_downcast::<gtk4::ScrolledWindow>()
+                .expect("the content scrolls");
+            let position = scrolled.vadjustment();
+            assert!(
+                position.upper() <= position.page_size(),
+                "screen {screen}: the content is {} high in {}",
+                position.upper(),
+                position.page_size()
+            );
+        }
         window.destroy();
     });
 }
