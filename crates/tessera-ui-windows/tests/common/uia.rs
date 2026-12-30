@@ -1114,10 +1114,18 @@ impl Printed {
         }
     }
 
-    /// The (r, g, b) at screen point (`x`, `y`).
+    /// The (r, g, b) at screen point (`x`, `y`). A point outside the window is a fault of the
+    /// caller's geometry: it panics, and never reads a neighbouring row.
     pub fn at(&self, x: i32, y: i32) -> [i32; 3] {
-        let width = self.bounds.right - self.bounds.left;
-        let p = self.pixels[((y - self.bounds.top) * width + x - self.bounds.left) as usize];
+        let index = pixel_index(&self.bounds, x, y)
+            .unwrap_or_else(|| panic!("({x}, {y}) is outside the window {:?}", self.bounds));
+        let p = self.pixels[index];
         [(p >> 16) & 0xff, (p >> 8) & 0xff, p & 0xff].map(|c| c as i32)
     }
+}
+
+/// The place of screen point (`x`, `y`) in a row-major capture of `bounds`, if it is in it.
+pub fn pixel_index(bounds: &windows::Win32::Foundation::RECT, x: i32, y: i32) -> Option<usize> {
+    let inside = x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+    inside.then(|| ((y - bounds.top) * (bounds.right - bounds.left) + x - bounds.left) as usize)
 }
