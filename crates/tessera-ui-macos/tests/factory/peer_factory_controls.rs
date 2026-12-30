@@ -11,6 +11,8 @@ mod native {
     include!("peer_factory_support_1.rs");
     include!("peer_factory_support_2.rs");
 
+    use objc2::{MainThreadOnly, define_class, msg_send};
+
     fn a_language_switch_changes_the_text_and_keeps_the_native_object(mtm: MainThreadMarker) {
         let tree = reference_trees()
             .into_iter()
@@ -545,21 +547,142 @@ mod native {
         assert!(icon.contentTintColor().is_some());
     }
 
-    /// Every symbol the core has a picture for is on its node, in the core's colours and size,
-    /// in the light and the dark appearance.
-    fn every_symbol_node_draws_the_neutral_picture(mtm: MainThreadMarker) {
+    define_class!(
+        // SAFETY: NSWindow may be subclassed; the override only answers a number.
+        #[unsafe(super = NSWindow)]
+        #[thread_kind = MainThreadOnly]
+        #[name = "TesseraTestRetinaWindow"]
+        struct RetinaWindow;
+
+        impl RetinaWindow {
+            #[unsafe(method(backingScaleFactor))]
+            fn retina_scale(&self) -> f64 {
+                2.0
+            }
+        }
+    );
+
+    fn retina_window(mtm: MainThreadMarker) -> Retained<RetinaWindow> {
+        let this = RetinaWindow::alloc(mtm).set_ivars(());
+        let rect = objc2_foundation::NSRect::new(
+            objc2_foundation::NSPoint::new(0.0, 0.0),
+            objc2_foundation::NSSize::new(64.0, 64.0),
+        );
+        // SAFETY: the designated initializer of NSWindow.
+        let window: Retained<RetinaWindow> = unsafe {
+            msg_send![
+                super(this),
+                initWithContentRect: rect,
+                styleMask: objc2_app_kit::NSWindowStyleMask::Borderless,
+                backing: objc2_app_kit::NSBackingStoreType::Buffered,
+                defer: true,
+            ]
+        };
+        // SAFETY: the test owns the window through `Retained`.
+        unsafe { window.setReleasedWhenClosed(false) };
+        window
+    }
+
+    /// `image` paints the neutral raster of `node` in the light and the dark appearance.
+    fn assert_neutral(
+        image: &objc2_app_kit::NSImage,
+        node: &tessera_ui::toolkit::factory::ResolvedNode,
+        symbol: tessera_ui::toolkit::component::Symbol,
+        rtl: bool,
+        scale: f64,
+    ) {
         use objc2::AnyThread;
         use objc2_app_kit::{
-            NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBitmapImageRep, NSBox,
-            NSDeviceRGBColorSpace, NSGraphicsContext, NSImageView, NSStackView, NSWorkspace,
+            NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBitmapImageRep,
+            NSDeviceRGBColorSpace, NSGraphicsContext, NSWorkspace,
         };
         use objc2_foundation::{NSPoint, NSRect};
         use tessera_ui::preview::artwork::SymbolPictureContext;
+        use tessera_ui::toolkit::names::ColorScheme;
+        use tessera_ui_macos::preferences::style::AppKitThemePalette;
+
+        // SAFETY: the system's appearance names.
+        let appearances = unsafe {
+            [
+                (NSAppearanceNameAqua, ColorScheme::Light),
+                (NSAppearanceNameDarkAqua, ColorScheme::Dark),
+            ]
+        };
+        for (name, scheme) in appearances {
+            let context = SymbolPictureContext::of(
+                node,
+                &AppKitThemePalette,
+                scheme,
+                NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast(),
+                tessera_ui::Design::MacOs,
+                rtl,
+                scale,
+                &AppKitTable,
+            );
+            let want = node
+                .symbol_picture(context)
+                .and_then(|picture| picture.raster())
+                .unwrap_or_else(|| panic!("the core draws {symbol:?}"));
+            assert_eq!(
+                (image.size().width, image.size().height),
+                context.artwork.size,
+                "{symbol:?}: size"
+            );
+            let (width, height) = (want.width as isize, want.height as isize);
+            // SAFETY: null planes ask AppKit to allocate the declared bitmap.
+            let bitmap = unsafe {
+                NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                    NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true,
+                    false, NSDeviceRGBColorSpace, width * 4, 32,
+                )
+            }
+            .expect("bitmap");
+            bitmap.setSize(image.size());
+            let graphics = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)
+                .expect("bitmap context");
+            NSAppearance::appearanceNamed(name)
+                .expect("appearance")
+                .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                    NSGraphicsContext::saveGraphicsState_class();
+                    NSGraphicsContext::setCurrentContext(Some(&graphics));
+                    image.drawInRect(NSRect::new(NSPoint::new(0.0, 0.0), image.size()));
+                    NSGraphicsContext::restoreGraphicsState_class();
+                }));
+            // SAFETY: the bitmap holds `width * 4 * height` bytes, the raster's length.
+            let got = unsafe { std::slice::from_raw_parts(bitmap.bitmapData(), want.rgba.len()) };
+            assert!(
+                got.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
+                "{symbol:?} is blank"
+            );
+            // Only translucent RGB can differ due to premultiplication rounding.
+            let same = got
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(want.rgba.as_chunks::<4>().0.iter())
+                .all(|(got, want)| {
+                    let alpha = u16::from(want[3]);
+                    got[3] == want[3]
+                        && (0..3).all(|channel| {
+                            let expected = ((u16::from(want[channel]) * alpha + 127) / 255) as u8;
+                            let tolerance = if alpha == 255 { 0 } else { 2 };
+                            got[channel].abs_diff(expected) <= tolerance
+                        })
+                });
+            assert!(
+                same,
+                "{symbol:?} {scheme:?} {scale}x: not the neutral colours"
+            );
+        }
+    }
+
+    /// Every symbol the core has a picture for is on its node, in the core's colours and size,
+    /// in the light and the dark appearance, at 1x and 2x.
+    fn every_symbol_node_draws_the_neutral_picture(mtm: MainThreadMarker) {
+        use objc2_app_kit::{NSBox, NSImageView, NSStackView};
         use tessera_ui::toolkit::app_glyph::AppGlyph;
         use tessera_ui::toolkit::component::{Level, Symbol};
-        use tessera_ui::toolkit::names::ColorScheme;
         use tessera_ui::toolkit::realize::resolve_tree;
-        use tessera_ui_macos::preferences::style::AppKitThemePalette;
 
         let sections = SectionId::all().iter().copied().map(Symbol::Section);
         let levels = [Level::Info, Level::Success, Level::Warning, Level::Failure];
@@ -637,90 +760,102 @@ mod native {
                 .and_then(|view| view.image())
                 .unwrap_or_else(|| panic!("{symbol:?} draws nothing"));
 
-            // SAFETY: the system's appearance names.
-            let appearances = unsafe {
-                [
-                    (NSAppearanceNameAqua, ColorScheme::Light),
-                    (NSAppearanceNameDarkAqua, ColorScheme::Dark),
-                ]
-            };
-            for (name, scheme) in appearances {
-                let context = SymbolPictureContext::of(
-                    node,
-                    &AppKitThemePalette,
-                    scheme,
-                    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast(),
-                    tessera_ui::Design::MacOs,
-                    false,
-                    1.0,
-                    &AppKitTable,
-                );
-                let want = node
-                    .symbol_picture(context)
-                    .and_then(|picture| picture.raster())
-                    .unwrap_or_else(|| panic!("the core draws {symbol:?}"));
-                assert_eq!(
-                    (image.size().width, image.size().height),
-                    context.artwork.size,
-                    "{symbol:?}: size"
-                );
-                let (width, height) = (want.width as isize, want.height as isize);
-                // SAFETY: null planes ask AppKit to allocate the declared bitmap.
-                let bitmap = unsafe {
-                    NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
-                        NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true,
-                        false, NSDeviceRGBColorSpace, width * 4, 32,
-                    )
-                }
-                .expect("bitmap");
-                bitmap.setSize(image.size());
-                let graphics = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)
-                    .expect("bitmap context");
-                NSAppearance::appearanceNamed(name)
-                    .expect("appearance")
-                    .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
-                        NSGraphicsContext::saveGraphicsState_class();
-                        NSGraphicsContext::setCurrentContext(Some(&graphics));
-                        image.drawInRect(NSRect::new(NSPoint::new(0.0, 0.0), image.size()));
-                        NSGraphicsContext::restoreGraphicsState_class();
-                    }));
-                // SAFETY: the bitmap holds `width * 4 * height` bytes, the raster's length.
-                let got =
-                    unsafe { std::slice::from_raw_parts(bitmap.bitmapData(), want.rgba.len()) };
-                assert!(
-                    got.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
-                    "{symbol:?} is blank"
-                );
-                // AppKit stores premultiplied alpha; rounding may differ by a step or two.
-                let same = got
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .zip(want.rgba.as_chunks::<4>().0.iter())
-                    .all(|(got, want)| {
-                        let alpha = u16::from(want[3]);
-                        (0..4).all(|channel| {
-                            let want = if channel == 3 {
-                                want[3]
-                            } else {
-                                ((u16::from(want[channel]) * alpha + 127) / 255) as u8
-                            };
-                            got[channel].abs_diff(want) <= 2
-                        })
-                    });
-                assert!(same, "{symbol:?} {scheme:?}: not the neutral colours");
-            }
+            assert_neutral(&image, node, symbol, false, 1.0);
+            assert!(!view.isAccessibilityElement(), "{symbol:?} is decoration");
+
+            // Retina: the picture follows the backing scale of the window its view is in.
+            let window = retina_window(mtm);
+            window.contentView().expect("content").addSubview(&view);
+            assert_neutral(&image, node, symbol, false, 2.0);
         }
+    }
+
+    /// In a right-to-left view the disclosure arrow is the neutral mirrored raster.
+    fn a_right_to_left_view_draws_the_mirrored_symbol(mtm: MainThreadMarker) {
+        use objc2_app_kit::{NSImageView, NSStackView, NSUserInterfaceLayoutDirection};
+        use tessera_ui::toolkit::component::Symbol;
+        use tessera_ui::toolkit::realize::resolve_tree;
+
+        let page = NodeId::root(Surface::Preferences).child("page");
+        let id = page.child("sign");
+        let tree = |symbol| {
+            Tree::new(
+                TreeNode::new(page.clone(), NodeKind::Group).with_child(
+                    TreeNode::new(id.clone(), NodeKind::Diagram)
+                        .with_symbol(symbol)
+                        .with_decorative(true),
+                ),
+            )
+            .expect("tree")
+        };
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree(Symbol::Copy), "en");
+        let view = record(&realizer, &id)
+            .object
+            .expect("stack")
+            .downcast_ref::<NSStackView>()
+            .expect("stack")
+            .arrangedSubviews()
+            .objectAtIndex(0)
+            .downcast::<NSImageView>()
+            .expect("image view");
+        view.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::RightToLeft);
+        let tree = tree(Symbol::Disclosure);
+        realize(&mut realizer, &tree, "en");
+        let nodes = resolve_tree(
+            &tree,
+            &DrawnValues::DEFAULT,
+            &Localizer::with_locale("en"),
+            Placement::Containers,
+            false,
+        )
+        .expect("resolves");
+        let node = nodes.iter().find(|node| node.id == id).expect("the node");
+        let image = view.image().expect("a picture");
+        assert_neutral(&image, node, Symbol::Disclosure, true, 1.0);
+    }
+
+    /// A symbol button keeps the name its node gives it; the picture adds none of its own.
+    fn a_symbol_button_keeps_its_accessible_name(mtm: MainThreadMarker) {
+        use tessera_ui::toolkit::component::Symbol;
+
+        let page = NodeId::root(Surface::Preferences).child("page");
+        let id = page.child("remove");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Group).with_child(
+                TreeNode::new(id.clone(), NodeKind::Button)
+                    .with_symbol(Symbol::Remove)
+                    .with_accessible_name(TextRef::verbatim("Remove Firefox")),
+            ),
+        )
+        .expect("tree");
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree, "en");
+        let object = record(&realizer, &id).object.expect("a button");
+        let button = object.downcast_ref::<NSButton>().expect("a button");
+        assert!(button.image().is_some(), "the symbol is drawn");
+        assert_eq!(
+            button.accessibilityLabel().expect("a name").to_string(),
+            "Remove Firefox"
+        );
     }
 
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 16] = [
+        let cases: [Case; 18] = [
             (
                 "every_symbol_node_draws_the_neutral_picture",
                 every_symbol_node_draws_the_neutral_picture,
+            ),
+            (
+                "a_right_to_left_view_draws_the_mirrored_symbol",
+                a_right_to_left_view_draws_the_mirrored_symbol,
+            ),
+            (
+                "a_symbol_button_keeps_its_accessible_name",
+                a_symbol_button_keeps_its_accessible_name,
             ),
             (
                 "icon_tile_wraps_a_tinted_image",
