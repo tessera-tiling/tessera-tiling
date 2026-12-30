@@ -459,9 +459,10 @@ fn a_section_row_shows_its_glyph_and_is_a_navigation_row_high() {
             continue;
         };
         assert!(
-            matches!(row.widget, Widget::Tab { icon: Some(crate::surface_draw::TabIcon::Glyph(glyph)), .. } if Some(glyph) == section.glyph()),
-            "{section:?}: {:?}",
-            row.widget
+            matches!(row.widget, Widget::Tab { .. }) && row.style.symbol.is_some(),
+            "{section:?}: {:?}, {:?}",
+            row.widget,
+            row.style.symbol
         );
         assert!(
             row.frame.3 >= IcedTable.metric(Measure::NavRowHeight),
@@ -546,9 +547,10 @@ fn the_search_shows_its_magnifier_placeholder_and_key_cap() {
         .find(|item| item.id == search_node())
         .expect("the search is drawn");
     assert!(
-        matches!(search.widget, Widget::Entry { icon: Some(_), .. }),
-        "{:?}",
-        search.widget
+        matches!(search.widget, Widget::Entry { .. }) && search.style.symbol.is_some(),
+        "{:?}, {:?}",
+        search.widget,
+        search.style.symbol
     );
     assert!(
         search

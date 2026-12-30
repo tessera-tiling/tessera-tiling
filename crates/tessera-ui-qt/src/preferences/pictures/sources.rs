@@ -90,6 +90,13 @@ impl PictureScope {
         self.symbols = symbols;
     }
     pub(crate) fn replace(&mut self, sources: HashMap<String, PictureSource>) {
+        // Unchanged pictures keep their keys, so an unchanged page serializes unchanged.
+        if SOURCES.with_borrow(|all| {
+            all.get(&self.id)
+                .is_some_and(|published| published.sources == sources)
+        }) {
+            return;
+        }
         self.revision = self
             .revision
             .checked_add(1)
@@ -169,8 +176,10 @@ mod tests {
         )
         .unwrap();
         let mut scope = PictureScope::default();
-        scope.replace(HashMap::from([(node.id.to_string(), source)]));
+        scope.replace(HashMap::from([(node.id.to_string(), source.clone())]));
         let old = scope.key(&node.id.to_string());
+        scope.replace(HashMap::from([(node.id.to_string(), source)]));
+        assert_eq!(scope.key(&node.id.to_string()).revision, old.revision);
         let first = lookup(&old).unwrap();
         let second = lookup(&old).unwrap();
         scope.replace(HashMap::new());

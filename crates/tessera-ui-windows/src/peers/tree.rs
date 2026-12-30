@@ -55,8 +55,10 @@ mod rows;
 mod stepper;
 mod surfaces;
 mod symbol;
+mod toasts;
 mod window_row;
 pub(crate) use symbol::{symbol_data, symbol_image};
+pub(crate) use toasts::take_toasts;
 
 mod look;
 mod measure;
@@ -182,29 +184,6 @@ pub(crate) fn render_with_focus(
         root: node,
     }
     .node(node)
-}
-
-/// Takes the toasts out of `node` and its descendants: an overlay floats over the window, so
-/// the page that holds it does not draw it in its flow.
-pub(crate) fn take_toasts(node: &mut TreeNode) -> Vec<TreeNode> {
-    let (toasts, rest) = std::mem::take(&mut node.children)
-        .into_iter()
-        .partition(|child| {
-            child.kind == NodeKind::Toast
-                && child_hints(
-                    child,
-                    false,
-                    &WinUiTranslation::default(),
-                    &DrawnValues::for_design(Design::Windows),
-                )
-                .overlay
-        });
-    node.children = rest;
-    let mut toasts: Vec<TreeNode> = toasts;
-    for child in &mut node.children {
-        toasts.extend(take_toasts(child));
-    }
-    toasts
 }
 
 /// The size of the node's own text, in device pixels: its role's share of the page body font

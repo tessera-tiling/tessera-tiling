@@ -322,7 +322,7 @@ pub fn painted_picture(
         drop(cr);
         let stride = usize::try_from(surface.stride()).expect("a stride");
         let data = surface.take_data().expect("the pixels").to_vec();
-        if !data.chunks_exact(4).any(|pixel| pixel[3] != 0) {
+        if !data.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0) {
             return false;
         }
         pixels = Some((data, stride));

@@ -14,22 +14,21 @@ pub(crate) enum TabIcon {
     Svg(&'static [u8]),
 }
 
+/// The last raster drawn: its key, the image, and its logical width and height.
+type Painted = (
+    tessera_ui::preview::artwork::SymbolPictureKey,
+    iced::widget::image::Handle,
+    f32,
+    f32,
+);
+
 #[derive(Clone, Debug)]
 pub(crate) struct NeutralSymbol {
     source: tessera_ui::preview::artwork::SymbolPictureSource,
     design: tessera_ui::Design,
     rtl: bool,
     key: tessera_ui::preview::artwork::SymbolPictureKey,
-    cache: std::sync::Arc<
-        std::sync::Mutex<
-            Option<(
-                tessera_ui::preview::artwork::SymbolPictureKey,
-                iced::widget::image::Handle,
-                f32,
-                f32,
-            )>,
-        >,
-    >,
+    cache: std::sync::Arc<std::sync::Mutex<Option<Painted>>>,
 }
 
 struct Palette;

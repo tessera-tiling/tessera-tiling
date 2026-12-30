@@ -28,23 +28,6 @@ use super::{
     settle_page_layout, walk,
 };
 
-/// The boxes of the modifiers of the Shortcuts page, as the tree names them
-/// (`shortcuts.modifier-group.<group>.<key>`): the page declares the groups and the keys it
-/// shows, the test reads them.
-fn modifier_boxes(root: &gtk4::Widget) -> Vec<String> {
-    let prefix = "shortcuts.modifier-group.";
-    let mut boxes: Vec<String> = widgets_under(root)
-        .into_iter()
-        .map(|widget| widget.widget_name().to_string())
-        .filter(|name| {
-            name.strip_prefix(prefix)
-                .is_some_and(|rest| rest.split('.').count() == 2)
-        })
-        .collect();
-    boxes.sort();
-    boxes
-}
-
 /// Every widget under `root`, depth first, including `root` itself.
 pub fn widgets_under(root: &gtk4::Widget) -> Vec<gtk4::Widget> {
     let mut found = Vec::new();

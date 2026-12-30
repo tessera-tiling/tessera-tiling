@@ -420,7 +420,9 @@ pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow) {
         .expect("error raster");
     let red = raster
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .find(|pixel| {
             pixel[3] == 255
                 && pixel[0] > pixel[1].saturating_add(20)

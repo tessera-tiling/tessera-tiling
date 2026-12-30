@@ -70,6 +70,9 @@ pub mod test_env {
         }
     }
 
+    /// Display profiles accepted by GTK-family live tests.
+    pub const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "gnome-wayland", "all"];
+
     #[cfg(test)]
     mod gtk_route_tests {
         use super::{GTK_ROUTES, gtk_route, gtk_route_accepts};
@@ -210,9 +213,6 @@ pub mod test_env {
             assert!(!gtk_route_accepts("missing", "missing", "xfce:42"));
         }
     }
-
-    /// Display profiles accepted by GTK-family live tests.
-    pub const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "gnome-wayland", "all"];
 }
 
 mod drawn_probe;

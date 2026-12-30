@@ -98,8 +98,10 @@ fn check_card(open: &OpenPreferences, raw: [u8; 3]) {
         let actual = painted_pixels(&area);
         actual.len() == expected.len()
             && actual
-                .chunks_exact(4)
-                .zip(expected.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
                 .all(|(a, e)| {
                     a[3].abs_diff(e[3]) <= 3
                         && a[..3]

@@ -335,7 +335,7 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
             let mut painted = None;
             settle_until("the spacing picture is painted", || {
                 let frame = paint(&open.window, &picture);
-                let mut pixels = frame.0.chunks_exact(4);
+                let mut pixels = frame.0.as_chunks::<4>().0.iter();
                 let Some(first) = pixels.next() else {
                     return false;
                 };

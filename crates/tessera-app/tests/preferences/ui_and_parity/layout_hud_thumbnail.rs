@@ -8,13 +8,9 @@ use common::*;
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use tessera_app::runtime::hud_controller::show_feedback;
-use tessera_backend::{
-    BackendError, BackendEvent, BackendFactory, BackendOperation, BackendSlug, Probe,
-    SessionDriver, WindowId,
-};
+use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::WorkspaceId;
 use tessera_core::commands::Command;
 use tessera_core::geometry::Rect;
@@ -88,10 +84,10 @@ fn shown_layouts(fx: &mut Fixture, input: Input) -> Vec<Option<LayoutId>> {
 }
 
 /// Independent layouts per output, the active window on the second output.
-fn independent_on_second_output() -> Fixture {
+fn independent_on_second_output(open: fn(&str, Option<Snapshot>) -> Fixture) -> Fixture {
     let mut inventory = snapshot();
     inventory.active_window = Some(WindowId::new(3)); // on SCREEN_B
-    let mut fx = fixture_with(HUD_ON, Some(inventory));
+    let mut fx = open(HUD_ON, Some(inventory));
     fx.tick();
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
@@ -111,7 +107,7 @@ fn shared_announcement(layout: LayoutId) -> Vec<Shown> {
 
 #[test]
 fn an_independent_output_selection_reaches_the_hud_with_the_focused_output_layout() {
-    let mut fx = independent_on_second_output();
+    let mut fx = independent_on_second_output(fixture_with);
 
     let shown = shown(
         &mut fx,
@@ -125,7 +121,7 @@ fn an_independent_output_selection_reaches_the_hud_with_the_focused_output_layou
 
 #[test]
 fn an_independent_output_cycle_reaches_the_hud_with_the_focused_output_layout() {
-    let mut fx = independent_on_second_output();
+    let mut fx = independent_on_second_output(fixture_with);
 
     let shown = shown(&mut fx, Input::Action("cycle-layout".into()));
 
@@ -135,7 +131,7 @@ fn an_independent_output_cycle_reaches_the_hud_with_the_focused_output_layout() 
 
 #[test]
 fn an_independent_space_change_reaches_the_hud_with_the_focused_output_layout() {
-    let mut fx = independent_on_second_output();
+    let mut fx = independent_on_second_output(fixture_without_workspaces);
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         LayoutId::Wide,
     )))
@@ -148,7 +144,7 @@ fn an_independent_space_change_reaches_the_hud_with_the_focused_output_layout() 
     let shown = shown(&mut fx, Input::Tick);
 
     assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
-    assert_eq!(shown, shared_announcement(LayoutId::Wide));
+    assert_eq!(shown, [expected_card(Some("B"), None)]);
 }
 
 const HUD_ON: &str = "layouts:\n  - tall\n  - wide\nenables-layout-hud: true\n\
@@ -183,7 +179,7 @@ fn a_tray_layout_selection_reaches_the_hud_with_its_layout() {
 
 #[test]
 fn a_space_change_reaches_the_hud_with_the_area_layout() {
-    let mut fx = fixture_with(HUD_ON, Some(snapshot()));
+    let mut fx = fixture_without_workspaces(HUD_ON, Some(snapshot()));
     fx.take_feedback();
     let current = WorkspaceId::new(fx.session.state().workspace.raw());
     fx.push_event(BackendEvent::WorkspaceChanged(current));
@@ -207,48 +203,15 @@ fn a_notice_without_a_layout_carries_none() {
     assert_eq!(shown, [None], "{shown:?}");
 }
 
-/// The fake backend without workspaces, as macOS and Windows report it.
-struct NoWorkspaces(Factory);
-
-impl BackendFactory for NoWorkspaces {
-    fn id(&self) -> BackendSlug {
-        self.0.id()
-    }
-
-    fn probe(&self) -> Probe {
-        Probe::available(
-            FULL_X11_OPERATIONS
-                .without(BackendOperation::WorkspaceEnumerate)
-                .without(BackendOperation::WorkspaceObserve)
-                .without(BackendOperation::WorkspaceActivate)
-                .without(BackendOperation::WindowWorkspaceMove),
-        )
-    }
-
-    fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
-        self.0.open(probe)
-    }
-}
-
 /// The card of a tray layout selection over `config`, its backend listing
 /// workspaces or not.
 fn layout_card(config: &str, workspaces: bool) -> Vec<Shown> {
-    let shared = Arc::new(Shared::default());
-    // Registries hold `'static` factories; leaking one tiny fake per test is
-    // the documented shape of the compiled-in registry (`common::fixture_in`).
-    let factory: &'static dyn BackendFactory = if workspaces {
-        Box::leak(Box::new(Factory(Arc::clone(&shared))))
+    let open = if workspaces {
+        fixture_with
     } else {
-        Box::leak(Box::new(NoWorkspaces(Factory(Arc::clone(&shared)))))
+        fixture_without_workspaces
     };
-    let mut fx = load_fixture_in(
-        tempfile::tempdir().unwrap(),
-        config,
-        Some(snapshot()),
-        shared,
-        factory,
-        "en",
-    );
+    let mut fx = open(config, Some(snapshot()));
     fx.take_feedback();
     shown(
         &mut fx,

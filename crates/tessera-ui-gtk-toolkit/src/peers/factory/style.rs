@@ -250,24 +250,24 @@ impl Style {
             loaded: Cell::new(None),
             settings_handlers: RefCell::new(None),
         });
-        if style.display.is_some() {
-            if let Some(settings) = gtk4::Settings::default() {
-                let mut handlers = Vec::new();
-                for property in ["gtk-theme-name", "gtk-application-prefer-dark-theme"] {
-                    let weak = Rc::downgrade(&style);
-                    handlers.push(settings.connect_notify_local(Some(property), move |_, _| {
-                        let weak = weak.clone();
-                        gtk4::glib::idle_add_local_once(move || {
-                            if let Some(style) = weak.upgrade() {
-                                if let Some(drawn) = style.loaded.take() {
-                                    style.sync(&drawn);
-                                }
-                            }
-                        });
-                    }));
-                }
-                *style.settings_handlers.borrow_mut() = Some((settings, handlers));
+        if style.display.is_some()
+            && let Some(settings) = gtk4::Settings::default()
+        {
+            let mut handlers = Vec::new();
+            for property in ["gtk-theme-name", "gtk-application-prefer-dark-theme"] {
+                let weak = Rc::downgrade(&style);
+                handlers.push(settings.connect_notify_local(Some(property), move |_, _| {
+                    let weak = weak.clone();
+                    gtk4::glib::idle_add_local_once(move || {
+                        if let Some(style) = weak.upgrade()
+                            && let Some(drawn) = style.loaded.take()
+                        {
+                            style.sync(&drawn);
+                        }
+                    });
+                }));
             }
+            *style.settings_handlers.borrow_mut() = Some((settings, handlers));
         }
         style
     }

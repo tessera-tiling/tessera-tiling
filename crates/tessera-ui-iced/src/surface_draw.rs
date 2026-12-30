@@ -8,15 +8,10 @@
 //! shortcut: nodes are drawn flat at their frames with stock iced widgets; native-grade
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
-use iced::widget::{
-    button, column, container, mouse_area, pick_list, pin, row, stack, text, text_input, toggler,
-};
+use iced::widget::{button, container, pick_list, row, text, text_input, toggler};
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::navigation::search_node;
-use tessera_ui::preferences::pages::dialogs::{
-    dialog_footer, dialog_footer_inset, pinned_to_dialog_footer,
-};
 use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
@@ -40,6 +35,10 @@ pub(crate) use look::{
 use look::{tab_style, tile_style};
 mod notice;
 use notice::notice_ink;
+mod page;
+#[cfg(test)]
+pub(crate) use page::content_height;
+pub(crate) use page::{WELCOME_SCROLL, element_at_scale, focus_offset};
 mod parts;
 pub(crate) use parts::words;
 use parts::{keycap, number_slider, reason, title_bar};
@@ -54,7 +53,7 @@ pub(crate) use semantics::set_order;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Widget {
     IconTile(TabIcon, IconTileValues),
-    Symbol(icon::NeutralSymbol),
+    Symbol(Box<icon::NeutralSymbol>),
     Label(String),
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
@@ -505,139 +504,6 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
             .color(notice_ink(Color::Danger, Color::WindowBackground, dark))
             .into(),
     }
-}
-
-/// The height the items need: the lowest bottom edge.
-pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u32 {
-    items
-        .into_iter()
-        .map(|item| item.frame.1 + item.frame.3)
-        .max()
-        .unwrap_or(0)
-}
-
-pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
-
-fn footer_id(items: &[Item]) -> Option<&NodeId> {
-    dialog_footer(items.iter().map(|item| &item.id))
-}
-
-pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
-    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
-        return None;
-    }
-    items
-        .iter()
-        .find(|item| item.id == *focus)
-        .map(|item| item.frame.1)
-}
-
-/// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
-/// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
-pub(crate) fn element_at_scale<'a>(
-    items: &'a [Item],
-    dark: bool,
-    drag: Option<&RowDrag>,
-    focus: Option<&NodeId>,
-    scale: f32,
-) -> Element<'a, Report> {
-    let footer = footer_id(items);
-    let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
-        .iter()
-        .partition(|item| pinned_to_dialog_footer(&item.id, footer));
-    let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
-    // The nodes around the footer are as tall as the window: they are no content to scroll.
-    let height = content_height(
-        scrolled
-            .iter()
-            .copied()
-            .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id))),
-    ) as f32;
-    let foot_height = (content_height(pinned.iter().copied()) - foot_top) as f32;
-    let margin = dialog_footer_inset(pinned.iter().map(|item| item.frame.0)) as f32;
-    let place = move |item: &'a Item, top: u32| {
-        let (x, y, width, height) = item.frame;
-        let y = y - top;
-        let drawn = match &item.widget {
-            Widget::Stepper { number, text } => parts::stepper(item, number, text),
-            _ => control(item, dark, scale).map(Report::Control),
-        };
-        let drawn = if matches!(item.widget, Widget::Button(_)) {
-            mouse_area(drawn)
-                .on_enter(Report::Hover(item.id.clone(), true))
-                .on_exit(Report::Hover(item.id.clone(), false))
-                .into()
-        } else if matches!(item.widget, Widget::CycleRow(_)) {
-            mouse_area(drawn)
-                .on_press(Report::Drag(Drag::Grab(item.id.clone())))
-                .on_enter(Report::Drag(Drag::Over(item.id.clone())))
-                .on_exit(Report::Drag(Drag::Out(item.id.clone())))
-                .interaction(iced::mouse::Interaction::Grab)
-                .into()
-        } else {
-            drawn
-        };
-        let cell = container(drawn).width(width as f32).height(height as f32);
-        let mut layers = stack![cell];
-        if let Some((stroke, ink)) =
-            tessera_ui::toolkit::focus_ring::painted_outline(Some(&item.id) == focus)
-        {
-            let ring = container(iced::widget::space())
-                .width(width as f32)
-                .height(height as f32)
-                .style(move |_| container::Style {
-                    border: iced::Border {
-                        width: stroke as f32,
-                        color: role(ink, dark),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                });
-            layers = layers.push(ring);
-        }
-        pin(layers).x(x as f32).y(y as f32).into()
-    };
-    let placed = scrolled.into_iter().map(|item| place(item, 0));
-    let accent = role(Color::Accent, dark);
-    let line = drag
-        .and_then(|drag| drop_line(items, drag))
-        .map(|(x, y, width, height)| {
-            pin(container(iced::widget::space())
-                .width(width as f32)
-                .height(height as f32)
-                .style(move |_| container::Style {
-                    background: Some(accent.into()),
-                    ..container::Style::default()
-                }))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
-        });
-    let mut form =
-        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
-    if focus.is_some() {
-        form = form.id(WELCOME_SCROLL);
-    }
-    if pinned.is_empty() {
-        return form.into();
-    }
-    let foot_height = foot_height + margin;
-    // The footer has a layer and a ground of its own: the text of a field at the edge of the
-    // scroller is not clipped with it.
-    let foot = container(stack(pinned.into_iter().map(|item| place(item, foot_top))))
-        .width(Length::Fill)
-        .height(foot_height)
-        .style(|theme: &Theme| container::background(theme.palette().background));
-    stack![
-        column![
-            form.height(Length::Fill),
-            iced::widget::space().height(foot_height),
-        ],
-        column![iced::widget::space().height(Length::Fill), foot],
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into()
 }
 
 #[cfg(test)]

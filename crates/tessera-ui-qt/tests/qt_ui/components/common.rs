@@ -409,8 +409,9 @@ impl Rules {
         let art = self.symbol("rules-verdict-glyph", "source").1;
         assert!(
             art.rgba
-                .chunks_exact(4)
-                .any(|pixel| pixel == [brand.0, brand.1, brand.2, 255]),
+                .as_chunks::<4>()
+                .0
+                .contains(&[brand.0, brand.1, brand.2, 255]),
             "the glyph is not painted in the brand ink"
         );
         assert_ne!(

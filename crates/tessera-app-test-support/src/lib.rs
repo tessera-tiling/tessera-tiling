@@ -70,10 +70,25 @@ pub fn failing_directory_flush(_: &std::path::Path) -> std::io::Result<()> {
     Err(std::io::Error::other("fsync failed"))
 }
 
-/// Makes `link` a symbolic link to a file, as the system of the test does it.
+/// Makes `link` a symbolic link to a file, as the system of the test does it. A Windows session without the
+/// privilege for it ends the test as UNRUN; any other error is the caller's.
 pub fn link_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
     #[cfg(unix)]
     return std::os::unix::fs::symlink(target, link);
     #[cfg(windows)]
-    return std::os::windows::fs::symlink_file(target, link);
+    {
+        const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+        let linked = std::os::windows::fs::symlink_file(target, link);
+        if linked
+            .as_ref()
+            .is_err_and(|error| error.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD))
+        {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "link_file",
+                "the privilege to create symbolic links",
+                "this Windows session cannot create a file symlink, error 1314",
+            );
+        }
+        linked
+    }
 }

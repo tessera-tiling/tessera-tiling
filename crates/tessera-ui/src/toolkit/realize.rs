@@ -22,40 +22,14 @@ use super::layout::{
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
+mod choice;
+pub use choice::{ChoiceDisplay, gtk_choice_minimum};
 mod surface;
 
 #[cfg(test)]
 mod selected_fill;
 #[cfg(test)]
 mod surface_checks;
-
-pub struct ChoiceDisplay<'a> {
-    pub placeholder: Option<&'a str>,
-    pub selected: usize,
-}
-
-impl<'a> ChoiceDisplay<'a> {
-    pub const fn new(title: &'a str, selected: Option<usize>) -> Self {
-        match selected {
-            Some(selected) => Self {
-                placeholder: None,
-                selected,
-            },
-            None => Self {
-                placeholder: Some(title),
-                selected: 0,
-            },
-        }
-    }
-
-    pub fn offset(&self) -> usize {
-        usize::from(self.placeholder.is_some())
-    }
-
-    pub const fn edit(index: usize, offset: usize) -> Option<usize> {
-        index.checked_sub(offset)
-    }
-}
 
 pub const DISCLOSURE_ICON: &str = "go-next-symbolic";
 pub const DISCLOSURE_GAP: i32 = 6;
@@ -73,19 +47,6 @@ pub fn action_row_title(title: &str, button: Option<&str>) -> Option<bool> {
 
 pub const fn captionless(row_captions: bool, parent: Option<NodeKind>) -> bool {
     row_captions || matches!(parent, Some(NodeKind::Card))
-}
-
-pub const fn gtk_choice_minimum(
-    captionless: bool,
-    selected: Option<usize>,
-) -> (bool, i32, Option<i32>) {
-    if selected.is_none() {
-        (false, -1, Some(130))
-    } else if captionless {
-        (false, -1, None)
-    } else {
-        (true, super::layout::VALUE_TEXT_MIN_CHARS, None)
-    }
 }
 
 pub fn card_heading(

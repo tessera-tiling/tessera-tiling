@@ -688,13 +688,15 @@ mod native {
                 let got =
                     unsafe { std::slice::from_raw_parts(bitmap.bitmapData(), want.rgba.len()) };
                 assert!(
-                    got.chunks_exact(4).any(|p| p[3] != 0),
+                    got.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
                     "{symbol:?} is blank"
                 );
                 // AppKit stores premultiplied alpha; rounding may differ by a step or two.
                 let same = got
-                    .chunks_exact(4)
-                    .zip(want.rgba.chunks_exact(4))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(want.rgba.as_chunks::<4>().0.iter())
                     .all(|(got, want)| {
                         let alpha = u16::from(want[3]);
                         (0..4).all(|channel| {

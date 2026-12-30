@@ -872,7 +872,8 @@ QQC2.ScrollView {
                                                     }
                                                 }
                                             }
-                                            anchors.centerIn: parent
+                                            width: parent.width
+                                            height: parent.height
                                             art: row.gripNode?.symbolArt ?? null
                                             symbol: row.gripNode?.symbol ?? ""
                                         }
@@ -1625,6 +1626,7 @@ QQC2.ScrollView {
         // "Where to use": the switches, then the table of the areas and the monitors.
         WhereToUse {
             dark: root.dark
+            contrast: root.moreContrast
             where: root.where
             table: root.table
             head: root.head
