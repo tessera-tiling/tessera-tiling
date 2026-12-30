@@ -22,21 +22,19 @@ use tessera_ui::preferences::{OpenWindows, WindowPicker, WindowSession};
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
-use tessera_ui::tray::{TrayActionCallback, TrayError, TrayHandle, TrayIcon};
 use tessera_ui::{
-    ActionBus, ActionRegistry, AppLifecycle, ChangeFailure, HudHost, HudSurface,
-    NotificationStrategy, PreferencesChange, PreferencesHost, PreferencesModel, Timers, TrayHost,
-    UiApplicationHold, UiRuntimeError, WakeRegistration, WakeTrigger,
+    ActionBus, ActionRegistry, AppLifecycle, ChangeFailure, HudHost, HudSurface, PreferencesChange,
+    PreferencesHost, PreferencesModel, Timers, UiApplicationHold, UiRuntimeError, WakeRegistration,
+    WakeTrigger,
 };
 
 use crate::preferences;
 use crate::preferences::{content_id, window_id};
-#[cfg(not(target_os = "linux"))]
-use crate::services;
 use crate::shell::{self, HudCommand, HudView};
 use crate::surface_draw;
 
 mod duties;
+mod tray;
 
 /// Which renderer booted the daemon: the GPU one or the software fallback.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -51,6 +49,7 @@ pub struct IcedRuntime {
     reduced_motion: Rc<dyn Fn() -> bool>,
     renderer: IcedRenderer,
     placement: HudPlacement,
+    design: tessera_ui::Design,
     picture_directory: Option<std::path::PathBuf>,
     pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
@@ -71,6 +70,11 @@ impl IcedRuntime {
             #[cfg(not(target_os = "linux"))]
             reduced_motion: Rc::new(crate::platform::reduced_motion),
             renderer,
+            design: tessera_ui::Design::of(
+                crate::platform::HERE,
+                tessera_ui::UiProviderId::ICED,
+                None,
+            ),
             placement: crate::process::placement_in(
                 placement,
                 std::env::var_os(crate::process::WINDOW_PROCESS_VARIABLE).is_some(),
@@ -82,6 +86,11 @@ impl IcedRuntime {
             #[cfg(target_os = "linux")]
             tray: tessera_ui_platform_freedesktop::FreedesktopTrayHost::default(),
         }
+    }
+
+    pub(crate) fn with_design(mut self, design: tessera_ui::Design) -> Self {
+        self.design = design;
+        self
     }
 
     pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
@@ -120,6 +129,7 @@ struct RuntimeHud {
     shared: Arc<shell::Shared>,
     localizer: Arc<tessera_i18n::Localizer>,
     drawn: DrawnValues,
+    design: tessera_ui::Design,
     id: u64,
     timeout: std::cell::Cell<Duration>,
     area: std::cell::Cell<Option<tessera_core::geometry::Rect>>,
@@ -210,6 +220,25 @@ impl HudSurface for RuntimeHud {
                     }),
             }
         });
+        let mut title_node = tessera_ui::toolkit::factory::ResolvedNode::of(
+            parts.title,
+            None,
+            0,
+            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            }),
+            &self.localizer,
+            Rc::new(self.drawn),
+        );
+        title_node.surface_color = self.drawn.hud.background;
+        let sign_picture = surface_draw::NeutralSymbol::new(
+            &title_node,
+            self.design,
+            self.localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+        );
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
@@ -219,6 +248,8 @@ impl HudSurface for RuntimeHud {
                 said: text(tree.root()),
                 title,
                 sign: parts.sign(),
+                sign_picture,
+                scale: 1.0,
                 direction: self.localizer.text_direction(),
                 detail,
                 thumbnail,
@@ -328,6 +359,7 @@ impl HudHost for IcedRuntime {
             shared: Arc::clone(&self.shared),
             localizer,
             drawn,
+            design: self.design,
             id: NEXT_HUD_ID.fetch_add(1, Ordering::Relaxed),
             timeout: std::cell::Cell::new(timeout),
             area: std::cell::Cell::new(None),
@@ -467,6 +499,7 @@ impl PreferencesHost for IcedRuntime {
                 }),
             },
         )));
+        host.borrow().set_design(self.design);
         preferences::listen_for_accent_changes(&host);
         let open = |host: &preferences::Shared, section| {
             let host = Rc::downgrade(host);
@@ -543,54 +576,6 @@ impl PreferencesHost for IcedRuntime {
             }
             host.tick();
         }));
-    }
-}
-
-impl TrayHost for IcedRuntime {
-    #[cfg(target_os = "linux")]
-    fn set_tray_backend(&self, backend: Rc<dyn tessera_ui::tray::TrayProvider>) {
-        self.tray.set_tray_backend(backend);
-    }
-
-    /// The tray is the platform's: the StatusNotifierItem on Linux, the status item on macOS,
-    /// the notification-area icon on Windows. iced draws no tray.
-    fn create_tray(
-        &self,
-        icon: TrayIcon,
-        tree: &Tree,
-        localizer: Arc<tessera_i18n::Localizer>,
-        on_action: TrayActionCallback,
-        drawn: DrawnValues,
-    ) -> Result<Box<dyn TrayHandle>, TrayError> {
-        #[cfg(target_os = "linux")]
-        return self
-            .tray
-            .create_tray(icon, tree, localizer, on_action, drawn);
-        #[cfg(not(target_os = "linux"))]
-        {
-            use tessera_ui::tray::TrayProvider as _;
-            tessera_ui::NativeTrayProvider::with_backend(Arc::new(services::platform_tray(&drawn)))
-                .spawn(icon, tree, &drawn, localizer, on_action)
-        }
-    }
-
-    fn create_notifier(
-        &self,
-        drawn: DrawnValues,
-        callback: tessera_ui::tray::TrayActionCallback,
-    ) -> Rc<dyn NotificationStrategy> {
-        #[cfg(target_os = "linux")]
-        return self.tray.create_notifier(drawn, callback);
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = drawn;
-            Rc::new(
-                tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
-                    services::platform_notifier(self.picture_directory.as_deref()),
-                ))
-                .with_callback(callback),
-            )
-        }
     }
 }
 

@@ -31,8 +31,9 @@ pub fn run(
     let endpoint = ipc::endpoint().map_err(|error| {
         AppError::with_detail(message_ids::MCP_DAEMON_NOT_RUNNING, error.to_string())
     })?;
+    let dirs = tessera_app::platform::dirs()?;
     run_with(
-        &tessera_app::platform::dirs()?.config_file(),
+        || dirs.config_file(),
         &endpoint,
         license,
         || license.access(platform),
@@ -56,7 +57,7 @@ pub fn run(
 /// then reaches the agent worded by `localizer`.
 #[allow(clippy::too_many_arguments)] // the test seam: each input is a distinct port
 pub fn run_with(
-    native_config: &Path,
+    native_config: impl Fn() -> std::path::PathBuf,
     socket: &Path,
     license: &dyn LicensePort,
     access: impl Fn() -> Result<tessera_app::LicenseState, AppError>,
@@ -67,7 +68,7 @@ pub fn run_with(
 ) -> Result<(), AppError> {
     let mut open = || {
         license.require(&access()?, ProFeature::Mcp.feature())?;
-        let selection = load_native_config(native_config, &ConfigOverrides::default())
+        let selection = load_native_config(&native_config(), &ConfigOverrides::default())
             .map_err(|error| AppError::config_error(&error))?;
         if !selection.config.mcp_enabled() {
             return Err(AppError::new(message_ids::MCP_DISABLED));

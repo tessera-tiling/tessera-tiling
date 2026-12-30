@@ -431,7 +431,8 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     else {
         return text("").into();
     };
-    let card = slot.view.clone();
+    let mut card = slot.view.clone();
+    card.scale = slot.scale;
     let age = slot.shown.elapsed();
     responsive(move |size| card_in(&card, age, size, window)).into()
 }

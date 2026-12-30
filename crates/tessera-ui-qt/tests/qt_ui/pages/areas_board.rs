@@ -1136,8 +1136,8 @@ crate::support::qt_tests! {
             // `.app-ic` draws the icon in `var(--brand)` over the soft fill: the ink is the
             // brand stroke of the scheme, never the window outline.
             assert_eq!(
-                rgb_of(&open.text("areas-window-icon-1", "color")),
-                *brand,
+                open.inks("areas-window-icon-1"),
+                std::collections::BTreeSet::from([brand.clone()]),
                 "{scheme}: the app icon ink is the brand stroke of the scheme"
             );
             // The monitor map's brand binding (the tint and outline of a selected node) is the

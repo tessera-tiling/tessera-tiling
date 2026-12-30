@@ -6,12 +6,8 @@ use super::*;
 /// The sign before the words of `node`, where the core keeps room for one: only the reason of a
 /// refusal, a note with a level's symbol, carries its severity sign. A library draws no sign of
 /// its own, or the row measures narrower than it draws.
-pub(super) fn sign_of(node: &TreeNode, table: &impl TranslationTable) -> Option<&'static str> {
-    if tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, table) > 0 {
-        glyph(node.symbol)
-    } else {
-        None
-    }
+pub(super) fn sign_of(node: &TreeNode, table: &impl TranslationTable) -> bool {
+    tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, table) > 0
 }
 
 pub(super) fn row_text(text: String) -> TextBlock {
@@ -89,8 +85,8 @@ impl Painter<'_, '_> {
             "text",
             TextBlock::new().text(self.text(node)),
         )];
-        if let Some(glyph) = glyph(node.symbol) {
-            parts.push(KeyedView::new("glyph", FontIcon::new().glyph(glyph)));
+        if let Some(image) = self.symbol(node) {
+            parts.push(KeyedView::new("glyph", image));
         }
         let link = HyperlinkButton::new()
             .is_enabled(node.enabled)
@@ -154,23 +150,17 @@ impl Painter<'_, '_> {
         };
         // The severity sign the core gives a reason stands before its first word, in its ink, in
         // the room the core keeps for it.
-        let text: View = match sign_of(node, &self.table) {
+        let text: View = match (node.kind == NodeKind::Info || sign_of(node, &self.table))
+            .then(|| self.symbol(node))
+            .flatten()
+        {
             Some(sign) => Grid::new()
-                .columns([
-                    GridLength::Pixel(f64::from(self.table.metric(Measure::IconSide))),
-                    GridLength::Star(1.0),
-                ])
+                .columns([GridLength::Auto, GridLength::Star(1.0)])
                 .column_spacing(spacing(&self.table, Some(Spacing::Tight)))
                 .keyed_children([
                     KeyedView::new(
                         "sign",
-                        FontIcon::new()
-                            .glyph(sign)
-                            .font_size(text_size(node))
-                            .foreground(role(
-                                self.child_hint(node).ink.unwrap_or_else(|| note_ink(node)),
-                            ))
-                            .vertical_alignment(VerticalAlignment::Top)
+                        sign.vertical_alignment(VerticalAlignment::Top)
                             .grid_column(0),
                     ),
                     KeyedView::new("words", Border::new().grid_column(1).content(text)),

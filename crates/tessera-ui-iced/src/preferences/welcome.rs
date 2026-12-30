@@ -37,17 +37,22 @@ impl Host {
             height: self.size.1,
         };
         let compact = self.compact();
+        let design = self.store.context().0;
+        let direction = Direction::Ltr;
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,
             &IcedTable,
             Viewport { size, compact },
-            Direction::Ltr,
+            direction,
             &self.drawn,
             &localizer,
-            |node, width| measure(node, width, &localizer),
+            |node, width| {
+                measure_with_design(node, width, &localizer, design, direction == Direction::Rtl)
+            },
         );
         debug_assert!(realized.is_ok(), "{realized:?}");
+        self.store.set_direction(direction == Direction::Rtl);
         (self.paint)(
             surface_draw::plan(&self.store, Surface::Secondary),
             self.size,

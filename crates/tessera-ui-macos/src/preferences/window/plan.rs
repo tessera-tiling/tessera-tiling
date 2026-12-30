@@ -22,26 +22,15 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
 use tessera_ui::view_model::{PreferencesDraft, PreferencesPage};
 
-/// The image name the table gives a glyph the core names for a nav row, or the registered icon
-/// bundle gives a contributed section; `None` for any other.
+/// The image name of the icon bundle an extension registered for its section; `None` for every
+/// other symbol, which the core's own picture draws.
 pub(crate) fn nav_symbol(symbol: Symbol) -> Option<&'static str> {
-    Some(match symbol {
-        Symbol::Section(section @ SectionId::Contributed(_)) => {
-            return tessera_ui::extension::registered_icons()
-                .icon(section.icon_name())
-                .map(|icon| icon.sf_symbol.unwrap_or(icon.name));
-        }
-        Symbol::Section(SectionId::Application) => "sun.max",
-        Symbol::Section(SectionId::Spacing) => "viewfinder",
-        Symbol::Section(SectionId::Session) => "square.grid.2x2",
-        Symbol::Section(SectionId::Rules) => "slider.horizontal.3",
-        Symbol::Section(SectionId::Layouts) => "rectangle.split.2x2",
-        Symbol::Section(SectionId::Shortcuts) => "keyboard",
-        Symbol::Section(SectionId::Mouse) => "computermouse",
-        Symbol::Section(SectionId::About) => "info.circle",
-        Symbol::Permission => "accessibility",
-        _ => return None,
-    })
+    let Symbol::Section(section @ SectionId::Contributed(_)) = symbol else {
+        return None;
+    };
+    tessera_ui::extension::registered_icons()
+        .icon(section.icon_name())
+        .map(|icon| icon.sf_symbol.unwrap_or(icon.name))
 }
 
 /// One section page of the window.
@@ -133,13 +122,27 @@ impl Listing {
                 pickers.insert(option.key.clone(), option.text.resolve(localizer));
             }
         }
+        let resolved = tessera_ui::toolkit::realize::resolve_tree(
+            tree,
+            &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::MacOs),
+            localizer,
+            tessera_ui::toolkit::realize::Placement::Containers,
+            false,
+        )
+        .expect("the shell tree resolves");
+        let symbol_of = |id: &NodeId| {
+            let node = resolved.iter().find(|node| node.id == *id);
+            crate::preferences::widgets::SidebarSymbol(Box::new(
+                node.expect("a listed row resolves").clone(),
+            ))
+        };
         let list = tree.get(&list_id());
         for node in list.into_iter().flat_map(|list| &list.children) {
             let title = node.text.as_ref().map(|text| text.resolve(localizer));
             match (node.kind, node.symbol, title) {
                 (NodeKind::Info, _, Some(title)) => rows.push(SidebarRow::Group(title)),
                 (NodeKind::Separator, _, _) => rows.push(SidebarRow::Separator),
-                (NodeKind::NavItem, Some(symbol @ Symbol::Section(section)), Some(title)) => {
+                (NodeKind::NavItem, Some(Symbol::Section(section)), Some(title)) => {
                     let badge_node = node.children.iter().find(|child| {
                         child.kind == NodeKind::Info && matches!(child.look, Look::NavBadge(_))
                     });
@@ -168,7 +171,7 @@ impl Listing {
                         });
                     rows.push(SidebarRow::Page {
                         title: title.clone(),
-                        symbol: nav_symbol(symbol).unwrap_or("gearshape"),
+                        symbol: symbol_of(&node.id),
                         page: sections.len(),
                         badge,
                         accessible,
@@ -189,7 +192,7 @@ impl Listing {
                     permission_row = Some(rows.len());
                     rows.push(SidebarRow::Page {
                         title,
-                        symbol: nav_symbol(Symbol::Permission).unwrap_or("gearshape"),
+                        symbol: symbol_of(&node.id),
                         page: 0,
                         badge: None,
                         accessible: None,

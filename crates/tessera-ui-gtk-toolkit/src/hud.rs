@@ -380,7 +380,26 @@ fn realize(
             .text
             .as_ref()
             .map(|text| text.resolve(localizer));
-        show_sign(&title, &text.unwrap_or_default(), parts.sign(), drawn.hud);
+        let resolved = tessera_ui::toolkit::realize::resolve_tree(
+            tree,
+            drawn,
+            localizer,
+            Placement::Containers,
+            false,
+        )
+        .expect("the HUD tree resolves");
+        let title_node = resolved
+            .into_iter()
+            .find(|node| node.id == parts.title.id)
+            .expect("the HUD title resolves");
+        show_sign(
+            &title,
+            &text.unwrap_or_default(),
+            parts.sign(),
+            drawn.hud,
+            title_node,
+            factory.design(),
+        );
     }
 }
 

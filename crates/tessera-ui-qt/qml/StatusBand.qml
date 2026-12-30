@@ -14,6 +14,8 @@ FormCard.AbstractFormDelegate {
     property bool statusOn: false
     // The core's symbol for the state (`Ui.symbol`).
     property string symbol: ""
+    // The neutral raster of the node that carries the symbol.
+    property var art: null
     property string actionText: ""
 
     signal actionClicked()
@@ -31,22 +33,11 @@ FormCard.AbstractFormDelegate {
     contentItem: RowLayout {
         spacing: Translation.values.spacingRelated
 
-        Kirigami.Icon {
+        SymbolIcon {
             objectName: root.objectName + "-icon"
-            source: Ui.symbol(root.symbol)
-            isMask: true
-            color: {
-                switch (ShellActions.statusBandInk(root.symbol, root.statusOn)) {
-                case "accent": return Ui.accentMark(Ui.surfaceBackground);
-                case "warning": return Translation.colorWarning;
-                case "danger": return Translation.colorDanger;
-                case "success": return Translation.colorSuccess;
-                case "positive": return Kirigami.Theme.positiveTextColor;
-                default: return Ui.mutedText;
-                }
-            }
-            implicitWidth: Translation.iconRegular
-            implicitHeight: Translation.iconRegular
+            art: root.art
+            symbol: root.symbol
+            Layout.alignment: Qt.AlignVCenter
             Accessible.ignored: true
         }
 

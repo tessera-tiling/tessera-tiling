@@ -207,9 +207,7 @@ fn the_number_of_main_windows_can_be_typed() {
         assert_eq!(state(), (3, "3".into(), asked + 3), "{style}: a wrong text");
         // The reason leads with the sign of a failure until the reader confirms a good number.
         let signs = || {
-            let icon = |image: &gtk4::Image| {
-                image.is_mapped() && image.icon_name().as_deref() == Some("dialog-warning-symbolic")
-            };
+            let icon = |area: &gtk4::DrawingArea| area.is_mapped() && area.has_css_class("error");
             support::find_by(&page.shown_card(), icon).is_some()
         };
         assert!(signs(), "{style}: the reason has no sign");
