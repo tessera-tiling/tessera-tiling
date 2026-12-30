@@ -98,6 +98,17 @@ impl WindowConstraints {
     }
 }
 
+/// Colours of the caption buttons the system draws over an extended title bar. A contrast theme
+/// replaces them with its own.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CaptionButtonColors {
+    pub ink: Color,
+    /// The ink while the window is not active.
+    pub inactive_ink: Color,
+    /// The ground of a hovered or pressed button.
+    pub active_fill: Color,
+}
+
 /// Window appearance, presentation, client sizing, and initial placement declared by a component.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WindowVisuals {
@@ -106,6 +117,7 @@ pub struct WindowVisuals {
     pub(crate) constraints: Option<WindowConstraints>,
     pub(crate) icon: Option<Rc<str>>,
     pub(crate) theme: WindowTheme,
+    pub(crate) caption_buttons: Option<CaptionButtonColors>,
     pub(crate) initial_position: Option<ScreenPoint>,
     pub(crate) initial_placement: Option<WindowPlacement>,
     pub(crate) always_on_top: bool,
@@ -187,6 +199,12 @@ impl WindowVisuals {
 
     pub fn theme(mut self, theme: WindowTheme) -> Self {
         self.theme = theme;
+        self
+    }
+
+    /// Colours the caption buttons of an extended title bar. The system's colours by default.
+    pub fn caption_buttons(mut self, colors: CaptionButtonColors) -> Self {
+        self.caption_buttons = Some(colors);
         self
     }
 }
