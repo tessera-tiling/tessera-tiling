@@ -75,6 +75,7 @@ $tree = [System.Windows.Automation.TreeScope]
 $all = [System.Windows.Automation.Condition]::TrueCondition
 $log = Join-Path $Dir 'app.err'
 $script:daemon = $null; $script:windows = @(); $script:handles = @()
+$script:seen = [ordered]@{}; $script:chordAt = [DateTime]::UtcNow; $script:before = 0
 
 function ToastIds {
     @(Get-ChildItem 'HKCU:\Software\Classes\AppUserModelId' -ErrorAction SilentlyContinue |
@@ -83,6 +84,18 @@ function ToastIds {
 function Toasts {
     # GetHistory answers newest first.
     @(foreach ($id in ToastIds) { foreach ($toast in $history.GetHistory($id)) { $toast.Content.GetXml() } })
+}
+# Follows Tessera's own notices in the center since the chord: an offer expires there before a
+# wait for its banner ends. It keeps identifiers, button counts and times, never their words.
+function Watch-Notices($Title) {
+    $held = @(Toasts); [array]::Reverse($held); $plain = 0
+    foreach ($xml in $held) {
+        $id = [regex]::Match($xml, '(?:arguments|launch)="(\d{15,}-\d+):').Groups[1].Value
+        if (-not $id) { $plain++; $id = "no-id$plain" }
+        $at = [int]([DateTime]::UtcNow - $script:chordAt).TotalMilliseconds
+        if ($script:seen.Contains($id)) { $script:seen[$id].last = $at; continue }
+        $script:seen[$id] = @{ first = $at; last = $at; actions = [regex]::Matches($xml, '<action ').Count; hero = $xml.Contains('placement="hero"'); titled = $xml.Contains($Title) }
+    }
 }
 # Every visible element of the notification surfaces of Windows: the banner and Notification Center.
 function Surface {
@@ -162,17 +175,18 @@ function Answer($Request) {
             $front = [Native]::GetForegroundWindow()
             return @([array]::IndexOf([IntPtr[]]$script:handles, $front), [long]$front)
         }
-        'swap' { $script:before = @(Toasts).Count; [Native]::Chord([uint16[]](0x12, 0x10, 0x0D)); return $true }
+        'swap' {
+            $script:before = @(Toasts).Count; $script:seen.Clear(); $script:chordAt = [DateTime]::UtcNow
+            [Native]::Chord([uint16[]](0x12, 0x10, 0x0D)); return $true
+        }
         'center' { [Native]::Chord([uint16[]](0x5B, 0x4E)); return $true }
         'toasts' { return @(Toasts) }
         'text' {
-            $title = Within 10 { Surface | Where-Object { $_.Current.Name -like "*$($Request.text)*" } }
+            $title = Within 10 { Watch-Notices $Request.text; Surface | Where-Object { $_.Current.Name -like "*$($Request.text)*" } }
             if (-not $title) {
-                # Counts and identifiers of Tessera's own notices only, never their words.
-                $sent = @(Toasts)
-                $ids = @($sent | ForEach-Object { [regex]::Matches($_, '\d{15,}-\d+') } | ForEach-Object { $_.Value } | Select-Object -Unique)
-                $titled = @($sent | Where-Object { $_.Contains($Request.text) }).Count
-                throw "no visible notice says $($Request.text); history before=$script:before after=$($sent.Count) titled=$titled ids=$($ids -join ',')"
+                $timeline = @($script:seen.Keys | ForEach-Object { $n = $script:seen[$_]; "$_ actions=$($n.actions) hero=$($n.hero) titled=$($n.titled) ms=$($n.first)..$($n.last)" })
+                $settings = @(ToastIds | ForEach-Object { try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($_).Setting } catch { 'unreadable' } })
+                throw "no visible notice says $($Request.text); chord=$($script:chordAt.ToString('HH:mm:ss.fff'))Z history before=$script:before after=$(@(Toasts).Count) seen=[$($timeline -join '; ')] setting=$($settings -join ',') surface=$(@(Surface).Count)"
             }
             return (@(Surface | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n")
         }

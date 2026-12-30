@@ -212,8 +212,9 @@ impl Drop for WindowsDesktop {
         };
         let mut seen = BTreeMap::<String, usize>::new();
         for line in String::from_utf8_lossy(&log).lines() {
-            if let Some((_, id)) = line.split_once("handed to Windows toast=") {
-                eprintln!("toast handed to Windows: {id}");
+            if let Some((head, toast)) = line.split_once("handed to Windows toast=") {
+                let at = head.split_whitespace().next().unwrap_or_default();
+                eprintln!("toast handed to Windows at {at}: {toast}");
             }
             let mut words = line.split_whitespace().skip(1);
             let field = if let Some((_, place)) = line.split_once("panicked at ") {
