@@ -586,6 +586,11 @@ crate::support::qt_tests! {
             localizer.text("ui-shortcuts-empty-title")
         );
         assert_eq!(
+            open.text("shortcuts-empty-title", "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Bold.css().to_string(),
+            "the title takes the weight of its node"
+        );
+        assert_eq!(
             open.text("shortcuts-empty-hint", "text"),
             localizer.text("ui-shortcuts-empty-hint")
         );

@@ -412,7 +412,11 @@ crate::support::qt_tests! {
         let (version, _) = font("about-version");
         let brand_em = f64::from(tessera_ui::toolkit::names::Text::Brand.em_permille()) / 1000.0;
         assert!((brand / version - brand_em).abs() < 0.01, "brand {brand} pt, body {version} pt");
-        assert_eq!(weight, 600, "the name is drawn at heading weight");
+        assert_eq!(
+            weight,
+            u32::from(tessera_ui::toolkit::layout::Weight::Heading.css()),
+            "the name is drawn at the weight of its node"
+        );
         let (chip, _) = font("about-interface");
         assert!(chip < version, "a chip is smaller than the body: {chip} pt");
     }

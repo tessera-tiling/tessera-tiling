@@ -524,6 +524,11 @@ crate::support::qt_tests! {
             gallery.entries().iter().find(|e| e.id == shown).unwrap().name,
             "the card names the layout it shows"
         );
+        assert_eq!(
+            panel.text("layout-detail-title", "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Heading.css().to_string(),
+            "the name takes the weight of its node"
+        );
         assert!(panel.root.set_text("layout-detail-preview", "frameIndex", "100000"));
         assert!(support::until(|| panel.text("layout-detail-preview", "status") == IMAGE_READY));
         let shown_svg = svg_of(&panel.text("layout-detail-preview", "source"));

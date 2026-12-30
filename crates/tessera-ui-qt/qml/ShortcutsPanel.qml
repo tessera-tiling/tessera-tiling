@@ -392,7 +392,7 @@ QQC2.ScrollView {
                                 objectName: "shortcuts-recprompt-" + row.modelData.key
                                 anchors.centerIn: parent
                                 text: Ui.text(row.recorder)
-                                font.weight: Font.DemiBold
+                                font.weight: Ui.weight(row.recorder)
                                 color: Ui.tagInk
                             }
                         }
@@ -682,7 +682,7 @@ QQC2.ScrollView {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                font.weight: Font.DemiBold
+                font.weight: Ui.weight(Ui.part(root.empty, "title"))
                 text: Ui.text(Ui.part(root.empty, "title"))
             }
             QQC2.Label {

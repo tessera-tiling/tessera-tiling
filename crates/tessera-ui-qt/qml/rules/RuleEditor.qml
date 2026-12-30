@@ -184,7 +184,7 @@ FocusScope {
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(dialog.matchGroup)
                         text: Ui.text(dialog.matchGroup)
                     }
                     Repeater {
@@ -389,7 +389,7 @@ FocusScope {
                         objectName: "rules-reach-count"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(Ui.part(dialog.reach, "count"))
                         text: Ui.text(Ui.part(dialog.reach, "count"))
                     }
                     Repeater {

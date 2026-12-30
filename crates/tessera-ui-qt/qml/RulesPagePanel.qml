@@ -371,7 +371,7 @@ QQC2.ScrollView {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(Ui.part(block.empty, "title"))
                         text: Ui.text(Ui.part(block.empty, "title")) || Ui.text(block.empty)
                     }
                     QQC2.Label {

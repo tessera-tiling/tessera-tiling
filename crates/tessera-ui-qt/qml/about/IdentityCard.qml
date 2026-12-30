@@ -118,7 +118,7 @@ Item {
                     level: Ui.heading(Ui.part(identityCard.texts, "title"))
                     text: Ui.text(Ui.part(identityCard.texts, "title"))
                     font.pointSize: Translation.fontPointSizeBrand
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(Ui.part(identityCard.texts, "title"))
                     Accessible.name: text
                     // shortcut: no heading level before Qt 6.13; add `Accessible.levelAttribute: 1` when the floor reaches 6.13.
                     Accessible.role: Accessible.Heading

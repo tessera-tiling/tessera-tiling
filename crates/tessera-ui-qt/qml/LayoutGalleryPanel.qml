@@ -460,7 +460,7 @@ QQC2.ScrollView {
                         objectName: "layouts-sheet-family-" + family.index
                         Layout.fillWidth: true
                         text: Ui.text(family.heading)
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(family.heading)
                         wrapMode: Text.Wrap
                     }
 
@@ -926,7 +926,7 @@ QQC2.ScrollView {
                                             Layout.minimumWidth: 0
                                             wrapMode: Text.Wrap
                                             elide: Text.ElideNone
-                                            font.weight: Font.DemiBold
+                                            font.weight: Ui.weight(Ui.part(row.copy, "name"))
                                             text: Ui.text(Ui.part(row.copy, "name"))
                                             Accessible.ignored: true
                                         }
@@ -1190,7 +1190,7 @@ QQC2.ScrollView {
                                     // as the prototype's title does; the tag stays beside it.
                                     wrapMode: Text.WordWrap
                                     font.pointSize: Translation.fontPointSizeCardTitle
-                                    font.weight: Font.Bold
+                                    font.weight: Ui.weight(Ui.part(Ui.part(detail.head, "heading"), "title"))
                                     color: Kirigami.Theme.textColor
                                     text: Ui.text(Ui.part(Ui.part(detail.head, "heading"), "title"))
                                     Accessible.role: Accessible.Heading
@@ -1267,7 +1267,7 @@ QQC2.ScrollView {
                                 Layout.minimumWidth: 0
                                 text: Ui.text(Ui.part(detail.knobs, "heading"))
                                 font.pointSize: Translation.fontPointSizeKey
-                                font.weight: Font.DemiBold
+                                font.weight: Ui.weight(Ui.part(detail.knobs, "heading"))
                                 color: Ui.mutedText
                                 Accessible.ignored: true
                             }
