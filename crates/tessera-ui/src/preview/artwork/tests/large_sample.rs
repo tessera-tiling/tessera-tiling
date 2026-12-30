@@ -191,3 +191,55 @@ fn raster_timing() {
         );
     }
 }
+
+/// Drawing over the kept canvas gives the pixels of one pass over the whole frame.
+#[test]
+fn the_kept_canvas_changes_no_pixel() {
+    let spec = sample(320);
+    for at in [0, 495, 3003] {
+        let frame = spec
+            .source
+            .artwork(PictureContext {
+                playback: Playback::At(at),
+                ..spec.context
+            })
+            .expect("the sample has this frame");
+        assert!(
+            split_canvas(frame.svg()).is_some(),
+            "the frame has a canvas"
+        );
+        let mut whole = resvg::tiny_skia::Pixmap::new(320, 200).expect("a size");
+        draw(frame.svg(), &mut whole).expect("a picture");
+        let (canvas, rest) = split_canvas(frame.svg()).expect("a canvas");
+        for _ in 0..2 {
+            let mut split = canvas_pixels(canvas.clone(), 320, 200).expect("a canvas picture");
+            draw(&rest, &mut split).expect("a picture");
+            assert!(split.data() == whole.data(), "pixels differ at {at} ms");
+        }
+    }
+}
+
+/// Only the last canvases are held, and one that was dropped is drawn again with the same pixels.
+#[test]
+fn a_dropped_canvas_comes_back_with_the_same_pixels() {
+    let draw_at = |width: u32| {
+        let spec = sample(width);
+        let frame = spec
+            .source
+            .artwork(PictureContext {
+                playback: Playback::At(0),
+                ..spec.context
+            })
+            .expect("the sample has this frame");
+        frame.raster(width, spec.pixels.1).expect("a picture").rgba
+    };
+    let first = draw_at(200);
+    for width in 201..=200 + KEPT_CANVASES as u32 {
+        draw_at(width);
+    }
+    assert!(CANVASES.lock().expect("the canvases").len() <= KEPT_CANVASES);
+    assert!(
+        draw_at(200) == first,
+        "pixels differ after the canvas was dropped"
+    );
+}

@@ -33,7 +33,7 @@ mod native {
         OpenWindows, PreferencesChange, PreferencesModel, WorkspaceAssignmentRow,
     };
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use tessera_ui::toolkit::names::ColorSpec;
     use tessera_ui::{ActionBus, PreferencesHost};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_macos::peers::spec_color;

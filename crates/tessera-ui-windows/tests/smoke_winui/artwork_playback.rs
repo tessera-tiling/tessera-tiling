@@ -25,6 +25,7 @@ struct PictureCase {
     layout: LayoutId,
     dark: bool,
     size: (f64, f64),
+    frame: (f64, f64),
     switch_before_mount: bool,
 }
 
@@ -88,7 +89,7 @@ impl Component for PlaybackProbe {
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Clear)
-                .client_size(160.0, 100.0),
+                .client_size(self.0.frame.0, self.0.frame.1),
         );
         FIRST_PICTURE_START
             .lock()
@@ -96,8 +97,8 @@ impl Component for PlaybackProbe {
             .get_or_insert_with(std::time::Instant::now);
         Border::new()
             .automation_name("playback picture")
-            .width(160.0)
-            .height(100.0)
+            .width(self.0.frame.0)
+            .height(self.0.frame.1)
             .background(Color::rgb(0, 0, 0))
             .content(tessera_ui_windows::platform::recorded_picture_with_motion(
                 &node,
@@ -239,8 +240,31 @@ fn normal() -> PictureCase {
         layout: LayoutId::Tall,
         dark: false,
         size: (160.0, 100.0),
+        frame: (160.0, 100.0),
         switch_before_mount: false,
     }
+}
+
+/// The large sample picture of the Layouts page: one frame fits the budget, the whole loop does
+/// not. It must still move after its first loop. Run at each display scale.
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn large_picture_keeps_moving_past_its_loop() {
+    let _live = common::uia::live_window();
+    let _motion = MotionSetting::set(true);
+    let picture = LivePicture::open(PictureCase {
+        size: (640.0, 400.0),
+        frame: (640.0, 400.0),
+        ..normal()
+    });
+    picture.painted();
+    // The sample loop is 6150 ms.
+    common::uia::pump_for(Duration::from_secs(7));
+    let later = picture.painted();
+    common::uia::wait_until(Duration::from_secs(10), || {
+        (picture.capture() != later).then_some(())
+    })
+    .expect("large picture stands still");
 }
 
 #[test]
