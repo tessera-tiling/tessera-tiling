@@ -164,6 +164,19 @@ fn hud_title_uses_its_declared_sign_size() {
     );
 }
 
+/// The mark on the edge of a card is drawn at the size it is shown at, not enlarged from the
+/// size of an icon.
+#[test]
+fn the_mark_of_a_hud_card_is_drawn_at_the_size_of_the_badge() {
+    let mut n = node(Symbol::BrandMark);
+    n.id = NodeId::root(Surface::Hud);
+    let context = context(&n, false);
+    let side = crate::hud::BADGE.image;
+    assert_eq!(context.artwork.size, (f64::from(side), f64::from(side)));
+    let raster = n.symbol_picture(context).unwrap().raster().unwrap();
+    assert_eq!(raster.width, 2 * side as usize);
+}
+
 #[test]
 fn selected_navigation_uses_the_drawn_wash_and_navigation_metric() {
     let mut n = node(Symbol::Section(crate::SectionId::About));
