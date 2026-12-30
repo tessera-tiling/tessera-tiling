@@ -633,8 +633,8 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '2.6.4'
-          $want = '3e6d1230df782973d09174cf874c947ee5fbbbe77198c52750771f71a085aa0c'
+          $version = '2.7.2'
+          $want = '635593bfb285050f72806e50fe2d0d29a2a4371bc89348c446df49dde91ad4a2'
           $source = 'crates/tessera-ui-platform-windows/vendor/windows-reactor-pre/src/native/bootstrap.rs'
           if (-not (Select-String -SimpleMatch -Quiet -Path $source -Pattern "RUNTIME_VERSION: &str = `"$version`";")) { throw "windows-reactor-pre does not ask for $version" }
           $dir = Join-Path $env:RUNNER_TEMP 'windowsappruntime-framework'
