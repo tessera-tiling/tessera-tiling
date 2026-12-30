@@ -517,20 +517,17 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
         tag.remove_css_class("tessera-pill-ink");
         tag.remove_css_class("tessera-pill-muted");
         tag.add_css_class("tessera-pill-failure");
-        for dark in [false, true] {
-            if dark {
-                open.window.add_css_class(DARK_CLASS);
-            }
-            pump_frames(&open.window, 3);
-            let ink = tag.color();
-            assert!(
-                ink.alpha() == 1.0 && ink.red() > ink.green() && ink.red() > ink.blue(),
-                "dark={dark}: {ink}"
-            );
-            let (bytes, w, h) = paint_box(&open.window, &tag);
-            let tint = bytes[(h / 2 * w + 3) * 4 + 3];
-            assert!((40..=42).contains(&tint), "dark={dark}: fill alpha {tint}");
-        }
+        // The dark rule is measured by the core and CSS tests: the dark class on a light theme is
+        // no real state.
+        pump_frames(&open.window, 3);
+        let ink = tag.color();
+        assert!(
+            ink.alpha() == 1.0 && ink.red() > ink.green() && ink.red() > ink.blue(),
+            "{ink}"
+        );
+        let (bytes, w, h) = paint_box(&open.window, &tag);
+        let tint = bytes[(h / 2 * w + 3) * 4 + 3];
+        assert!((40..=42).contains(&tint), "fill alpha {tint}");
     });
 }
 
