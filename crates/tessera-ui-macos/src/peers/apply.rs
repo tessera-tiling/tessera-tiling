@@ -12,12 +12,12 @@ use objc2_app_kit::{
     NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSDictionary, NSEdgeInsets, NSString};
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, SymbolInk};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
     Align, Axis, Compact, SizeRule, TranslationTable, Weight, names_itself,
 };
-use tessera_ui::toolkit::names::{Color, ColorSpec, Spacing, Text};
+use tessera_ui::toolkit::names::{Color, Spacing, Text};
 
 use super::add_row::AddRowButton;
 use super::board::{TurningStack, hint_of};

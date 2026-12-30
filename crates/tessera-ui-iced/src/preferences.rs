@@ -43,7 +43,9 @@ mod search;
 mod sheet;
 mod shell;
 mod welcome;
-pub(crate) use measure::{measure, on_one_line, one_line, shaped, shaped_in};
+#[cfg(test)]
+pub(crate) use measure::measure;
+pub(crate) use measure::{measure_with_design, on_one_line, one_line, shaped, shaped_in};
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {
@@ -171,6 +173,11 @@ impl Host {
         }
     }
 
+    pub(crate) fn set_design(&self, design: tessera_ui::Design) {
+        self.store.set_design(design);
+        self.sheet_store.set_design(design);
+    }
+
     /// Opens the window on `section`, or shows that page in the open window: the controller builds
     /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
@@ -216,17 +223,22 @@ impl Host {
             height: self.size.1,
         };
         let drawn = self.drawn;
+        let design = self.store.context().0;
+        let direction = Direction::Ltr;
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,
             &IcedTable,
             Viewport { size, compact },
-            Direction::Ltr,
+            direction,
             &drawn,
             &localizer,
-            |node, width| measure(node, width, &localizer),
+            |node, width| {
+                measure_with_design(node, width, &localizer, design, direction == Direction::Rtl)
+            },
         );
         debug_assert!(realized.is_ok(), "the window realizes: {realized:?}");
+        self.store.set_direction(direction == Direction::Rtl);
         let mut items = surface_draw::plan(&self.store, Surface::Preferences);
         surface_draw::set_order(&mut items, &tree);
         if let Some(toast) = self.toast.clone().or_else(|| self.session.toast())

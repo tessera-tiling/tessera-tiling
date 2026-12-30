@@ -32,9 +32,16 @@ pub fn artwork_png(
     width: u32,
     height: u32,
 ) -> Option<Vec<u8>> {
-    let pixels = artwork.raster(width, height)?;
+    thumbnail_png(&artwork.raster(width, height)?)
+}
+
+pub(crate) fn thumbnail_png(pixels: &tessera_ui::thumbnail::Thumbnail) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, pixels.width as u32, pixels.height as u32);
+    let mut encoder = png::Encoder::new(
+        &mut bytes,
+        u32::try_from(pixels.width).ok()?,
+        u32::try_from(pixels.height).ok()?,
+    );
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_compression(png::Compression::Fastest);
     encoder

@@ -126,12 +126,8 @@ impl Painter<'_, '_> {
             {
                 self.node(preview)
             } else {
-                FontIcon::new()
-                    .glyph(glyph(node.symbol).unwrap_or_default())
-                    .font_size(f64::from(drawn.banner_icon_size))
-                    .foreground(line_ink)
-                    .vertical_alignment(VerticalAlignment::Center)
-                    .into()
+                self.symbol(node)
+                    .map_or_else(|| Border::new().into(), Into::into)
             };
             let stacked = container_hints(node, self.compact, &drawn).axis == Axis::Vertical;
             let mut cells = vec![

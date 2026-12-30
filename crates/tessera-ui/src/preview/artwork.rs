@@ -28,8 +28,10 @@ pub use work::{
     PictureReservation, picture_preparation_bytes, png_rgba_bound,
 };
 mod plates;
+mod symbol;
 pub use motion::{PASS_MS, Playback, comparison_miniatures, swap_frames};
 pub use node::{ArtworkContext, PictureContext, PictureSource};
+pub use symbol::{SymbolPicture, SymbolPictureContext, SymbolPictureKey, SymbolPictureSource};
 #[cfg(test)]
 mod tests;
 

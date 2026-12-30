@@ -9,7 +9,7 @@
 
 #![allow(unsafe_code)]
 
-use std::ffi::{CString, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::time::Duration;
 
@@ -25,6 +25,31 @@ pub(crate) use scheme::refresh_scheme;
 
 type Tick = unsafe extern "C" fn(*mut c_void) -> c_int;
 type Release = unsafe extern "C" fn(*mut c_void);
+
+/// Hands the straight-alpha RGBA rows of the image to the Qt image provider.
+///
+/// # Safety
+///
+/// `id` is a NUL-terminated string, and `pixels` copies the rows before it returns.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn tessera_qt_symbol_raster(
+    id: *const c_char,
+    context: *mut c_void,
+    pixels: unsafe extern "C" fn(*mut c_void, *const u8, c_int, c_int),
+) {
+    // SAFETY: the provider passes a NUL-terminated string that outlives this call.
+    let id = unsafe { CStr::from_ptr(id) };
+    let Some(image) = id.to_str().ok().and_then(crate::symbols::raster) else {
+        eprintln!("Qt symbol picture is unknown: {id:?}");
+        return;
+    };
+    let (Ok(width), Ok(height)) = (c_int::try_from(image.width), c_int::try_from(image.height))
+    else {
+        return;
+    };
+    // SAFETY: the callback reads `width * height * 4` bytes of the live buffer.
+    unsafe { pixels(context, image.rgba.as_ptr(), width, height) };
+}
 
 /// A shim call that failed. `Display` of `WatchRefused` and `EngineNotRunning` is the catalog
 /// id with no translation; the words come from [`ShimError::text`].

@@ -25,10 +25,18 @@ pub(super) fn check(runtime: &tessera_ui_gtk_toolkit::GtkRuntimeAdapter, open: &
         "the next shortcuts panel must paint {face:?}"
     );
     guide.close();
-    check_card(open, tessera_ui::accent::layout_card_fill(raw));
+    check_card(open, raw);
 }
 
-fn check_card(open: &OpenPreferences, face: [u8; 3]) {
+fn check_card(open: &OpenPreferences, raw: [u8; 3]) {
+    use tessera_ui::preview::PreviewColor;
+    use tessera_ui::preview::artwork::{PictureContext, Playback};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::hud::HudParts;
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui_gtk_toolkit::preferences::GtkEnvironmentAppearance;
+
     let en = Localizer::with_locale("en");
     let hud = LiveHud::new(&open.app, &en);
     let tree = Hud::tree(&HudNotice::layout_card(
@@ -40,30 +48,75 @@ fn check_card(open: &OpenPreferences, face: [u8; 3]) {
     hud.hud.set_timeout(std::time::Duration::from_secs(30));
     hud.hud.show(&tree);
     settle_layout();
-    let mut closest = None;
+    let drawn = DrawnValues::DEFAULT.for_notice(&GtkEnvironmentAppearance);
+    let card = hud.card().expect("the HUD card");
+    let area = descendants(&card)
+        .into_iter()
+        .find(|widget| {
+            widget.is::<gtk4::DrawingArea>()
+                && widget.is_mapped()
+                && widget.width() == drawn.hud.thumbnail_width as i32
+                && widget.height() == drawn.hud.thumbnail_height() as i32
+        })
+        .expect("the layout thumbnail");
+    let (width, height) = (area.width() as u32, area.height() as u32);
+    let dark = tessera_ui_gtk_toolkit::preferences::style::scheme::is_dark(&area);
+    let thumbnail = HudParts::of(&tree)
+        .and_then(|parts| parts.thumbnail)
+        .expect("the neutral thumbnail");
+    let raster = |values: DrawnValues| {
+        let node = ResolvedNode::of(
+            thumbnail,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            }),
+            &en,
+            Rc::new(values),
+        );
+        node.picture_artwork(PictureContext {
+            dark,
+            high_contrast: false,
+            size: (f64::from(width), f64::from(height)),
+            playback: Playback::Still,
+        })
+        .and_then(|frame| frame.raster(width, height))
+        .expect("neutral HUD thumbnail")
+        .rgba
+    };
+    let expected = raster(drawn);
+    let other = raster(drawn.with_accent(PreviewColor(255 - raw[0], 255 - raw[1], 255 - raw[2])));
+    assert_ne!(
+        expected, other,
+        "a different accent must change the neutral thumbnail"
+    );
     let painted = super::super::wait_until(|| {
-        let measured = painted_pixels(hud.hud.window().upcast_ref());
-        let sample = measured
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|pixel| pixel[3] >= 250)
-            .map(|&[b, g, r, _]| [r, g, b])
-            .min_by_key(|color| {
-                color
-                    .iter()
-                    .zip(face)
-                    .map(|(a, b)| u32::from(a.abs_diff(b)))
-                    .sum::<u32>()
-            });
-        if sample.is_some() {
-            closest = sample;
-        }
-        closest.is_some_and(|color| color.iter().zip(face).all(|(a, b)| a.abs_diff(b) <= 2))
+        let actual = painted_pixels(&area);
+        actual.len() == expected.len()
+            && actual
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
+                .all(|(a, e)| {
+                    a[3].abs_diff(e[3]) <= 3
+                        && a[..3]
+                            .iter()
+                            .zip(e[..3].iter().rev())
+                            .all(|(actual, expected)| {
+                                let premultiplied =
+                                    ((u16::from(*expected) * u16::from(e[3]) + 127) / 255) as u8;
+                                actual.abs_diff(premultiplied) <= 3
+                            })
+                })
     });
     hud.hud.destroy();
     assert!(
         painted,
-        "the next layout card must paint {face:?}; closest {closest:?}"
+        "the HUD must paint the neutral thumbnail for accent {raw:?}"
     );
 }

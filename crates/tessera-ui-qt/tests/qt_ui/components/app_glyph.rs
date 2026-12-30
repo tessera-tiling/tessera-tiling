@@ -2,7 +2,7 @@
 //! The glyph of an application's kind: a rule row and a window row of the areas page draw the
 //! Breeze icon the one QML table maps from the kind the core names, not one icon for all.
 
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, art_keys};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::{
     OpenWindowRow, OpenWindows, PreferencesModel, WindowPlacement, WorkspaceLayoutRow,
@@ -34,11 +34,13 @@ crate::support::qt_tests! {
         let page = Session::with(&["org.mozilla.firefox"])
             .assigned(&[("org.gnome.Terminal", 1)])
             .open();
-        assert_eq!(
-            page.text("rules-exceptions-icon-0", "source"),
-            "tessera-app-browser-symbolic"
-        );
-        assert_eq!(page.text("rules-areas-icon-0", "source"), "tessera-app-terminal-symbolic");
+        for (object, kind) in [
+            ("rules-exceptions-icon-0", "application(browser)"),
+            ("rules-areas-icon-0", "application(terminal)"),
+        ] {
+            let key = page.painted_symbol(object);
+            assert!(art_keys(&page.data(), "symbol", kind).contains(&key), "{object} draws {kind}");
+        }
     }
 
     fn a_window_row_draws_the_glyph_of_its_applications_kind() {
@@ -60,16 +62,15 @@ crate::support::qt_tests! {
                 placed("Ghost", 3),
             ]))
             .open_at(AREAS_URL);
-        for (id, glyph) in [
-            (1, "tessera-app-browser-symbolic"),
-            (2, "tessera-app-calculator-symbolic"),
-            (3, "tessera-app-window-symbolic"),
+        for (id, kind) in [
+            (1, "application(browser)"),
+            (2, "application(calculator)"),
+            (3, "application(window)"),
         ] {
-            assert_eq!(
-                window.root.text(&format!("areas-window-icon-{id}"), "source"),
-                glyph,
-                "window {id}"
-            );
+            let key = window.painted_symbol(&format!("areas-window-icon-{id}"));
+            let data = serde_json::from_str(&window.text("areas-controller", "data"))
+                .expect("the page data");
+            assert!(art_keys(&data, "symbol", kind).contains(&key), "window {id} draws {kind}");
         }
     }
 }

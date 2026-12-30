@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Every application glyph the core names draws as a monochrome icon of the bundled resources: the look's
-//! one table names an icon the theme has, and an application the theme does not know is drawn
-//! with the icon of its glyph.
+//! Application icons use the neutral symbol when no native icon is available.
 //!
 //! The widgets need a display: the `x11` live session runs `cargo test -p tessera-ui-gtk --test
 //! peer_factory app_glyph::`.
@@ -30,22 +28,11 @@ const ALL: [(AppGlyph, &str); 7] = [
     (AppGlyph::Window, "window"),
 ];
 
-fn images(widget: &gtk4::Widget, found: &mut Vec<gtk4::Image>) {
-    if let Some(image) = widget.downcast_ref::<gtk4::Image>() {
-        found.push(image.clone());
-    }
-    let mut child = widget.first_child();
-    while let Some(next) = child {
-        images(&next, found);
-        child = next.next_sibling();
-    }
-}
-
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn every_glyph_names_an_icon_the_theme_has_and_the_tile_draws_it() {
+fn every_application_fallback_uses_a_neutral_symbol() {
     if !test_env::require_profile(
-        "every_glyph_names_an_icon_the_theme_has_and_the_tile_draws_it",
+        "every_application_fallback_uses_a_neutral_symbol",
         &["x11-bare", "x11", "all"],
     ) {
         return;
@@ -53,7 +40,6 @@ fn every_glyph_names_an_icon_the_theme_has_and_the_tile_draws_it() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
         tessera_ui_gtk_toolkit::platform::ensure_icon_resources();
-        let theme = gtk4::IconTheme::for_display(&gtk4::gdk::Display::default().expect("display"));
         let app = gtk4::Application::builder()
             .application_id("app.tesseratiling.Tessera.AppGlyphTest")
             .flags(gio::ApplicationFlags::NON_UNIQUE)
@@ -69,6 +55,12 @@ fn every_glyph_names_an_icon_the_theme_has_and_the_tile_draws_it() {
                         .with_symbol(Symbol::Application(*glyph))
                         .with_decorative(true)
                 })
+                .chain(std::iter::once(
+                    TreeNode::new(window.child("native"), NodeKind::Diagram)
+                        .with_text(TextRef::verbatim("folder"))
+                        .with_symbol(Symbol::Application(AppGlyph::Browser))
+                        .with_decorative(true),
+                ))
                 .collect::<Vec<_>>(),
         );
         let tree = Tree::new(root).expect("the ids are unique and nested");
@@ -86,19 +78,24 @@ fn every_glyph_names_an_icon_the_theme_has_and_the_tile_draws_it() {
             )
             .expect("the tree realizes");
         for ((glyph, _), id) in ALL.iter().zip(&ids) {
-            let name = GtkFactory::symbolic_app_glyph(*glyph);
-            let mut found = Vec::new();
-            images(
-                &realizer.factory().native(id).expect("the tile"),
-                &mut found,
+            let tile = realizer.factory().native(id).expect("the tile");
+            let symbol = tile
+                .last_child()
+                .and_downcast::<gtk4::DrawingArea>()
+                .expect("the fallback is a neutral symbol");
+            assert!(
+                symbol.content_width() > 0 && symbol.content_height() > 0,
+                "{glyph:?}"
             );
-            let tile = found
-                .iter()
-                .find(|image| image.has_css_class("tessera-area-icon"))
-                .expect("the tile holds the icon");
-            let drawn = tile.icon_name().map(|n| n.to_string());
-            assert!(theme.has_icon(name), "{glyph:?}: the theme lacks {name}");
-            assert_eq!(drawn.as_deref(), Some(name), "{glyph:?}");
         }
+        let native = realizer
+            .factory()
+            .native(&window.child("native"))
+            .expect("native tile");
+        let image = native
+            .last_child()
+            .and_downcast::<gtk4::Image>()
+            .expect("application icon");
+        assert_eq!(image.icon_name().as_deref(), Some("folder"));
     });
 }

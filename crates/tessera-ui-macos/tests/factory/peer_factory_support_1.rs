@@ -595,13 +595,6 @@ fn realized_shell(
     (realizer, window, split)
 }
 
-/// The symbol image of `name`, as a nav row draws it.
-#[allow(dead_code)]
-fn symbol(name: &str) -> Retained<NSImage> {
-    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
-        .expect("the system has the symbol")
-}
-
 /// A window with one page that holds a switch per key, in that order.
 #[allow(dead_code)]
 fn switches(keys: &[&str]) -> Tree {

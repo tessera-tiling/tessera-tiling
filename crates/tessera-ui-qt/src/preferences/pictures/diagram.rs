@@ -2,14 +2,13 @@
 //! Neutral mouse artwork and fallback drawing operations for Qt pictures.
 
 use serde::Serialize;
-use tessera_ui::hud::HudCard;
 use tessera_ui::preferences::diagram::{DiagramGeometry, stroke_color};
 use tessera_ui::preview::{miniature_cells, thumbnail_plan};
-use tessera_ui::toolkit::component::{Level, Miniature};
+use tessera_ui::toolkit::component::Miniature;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::paint::{
-    PointF, RectF, Rgba, VectorPainter, paint_area_miniature, paint_level_sign, paint_mouse_diagram,
+    PointF, RectF, Rgba, VectorPainter, paint_area_miniature, paint_mouse_diagram,
 };
 
 /// The picture of a Mouse option as the JSON object `RowDiagram.qml` parses: the size of the
@@ -92,26 +91,6 @@ pub(crate) fn miniature_ops(miniature: &Miniature, drawn: &DrawnValues) -> serde
         "light": record(&drawn.light.preview),
         "dark": record(&drawn.dark.preview),
     })
-}
-
-/// The sign of `level` on a HUD card, in a square of the side the core declares: the calls of the
-/// core as a JSON array.
-pub(crate) fn sign_json(card: &HudCard, level: Level) -> String {
-    let side = f64::from(card.sign);
-    let mut painter = Recorder::default();
-    paint_level_sign(
-        &mut painter,
-        card,
-        level,
-        RectF {
-            x: 0.0,
-            y: 0.0,
-            width: side,
-            height: side,
-        },
-        &|spec| crate::palette::resolve(spec, true),
-    );
-    serde_json::to_string(&painter.ops).unwrap_or_default()
 }
 
 /// The picture as the QML reads it.

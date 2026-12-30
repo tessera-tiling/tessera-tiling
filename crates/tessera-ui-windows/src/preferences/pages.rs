@@ -34,7 +34,7 @@ pub struct PageShell {
 pub struct NavEntry {
     pub slug: &'static str,
     pub label: String,
-    pub glyph: &'static str,
+    pub section: SectionId,
     pub group: NavGroup,
 }
 
@@ -49,7 +49,7 @@ pub fn navigation_entries(localizer: &Localizer, model: &PreferencesModel) -> Ve
             NavEntry {
                 slug: section.slug,
                 label: section.title_id.text(localizer),
-                glyph: nav_glyph(id),
+                section: id,
                 group: section.group,
             }
         })
@@ -120,21 +120,14 @@ pub fn pane_rule(drawn: &DrawnValues, dark: bool) -> PaneRule {
     }
 }
 
-/// The Segoe Fluent Icons glyph of a section's navigation item: one per core section, the
-/// registered icon bundle's glyph for a contributed one, else the puzzle piece.
-pub fn nav_glyph(section: SectionId) -> &'static str {
+pub fn contributed_glyph(section: SectionId) -> Option<&'static str> {
     match section {
-        SectionId::Application => "\u{E713}",
-        SectionId::Session => "\u{E7F4}",
-        SectionId::Layouts => "\u{F0E2}",
-        SectionId::Rules => "\u{E9E9}",
-        SectionId::Spacing => "\u{E790}",
-        SectionId::Shortcuts => "\u{E765}",
-        SectionId::Mouse => "\u{E962}",
-        SectionId::About => "\u{E946}",
-        SectionId::Contributed(_) => tessera_ui::extension::registered_icons()
-            .icon(section.icon_name())
-            .map_or("\u{EA86}", |icon| icon.glyph),
+        SectionId::Contributed(_) => Some(
+            tessera_ui::extension::registered_icons()
+                .icon(section.icon_name())
+                .map_or("\u{EA86}", |icon| icon.glyph),
+        ),
+        _ => None,
     }
 }
 
@@ -177,11 +170,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_section_has_its_own_navigation_glyph() {
-        let mut glyphs: Vec<&str> = SectionId::all().iter().copied().map(nav_glyph).collect();
-        glyphs.sort_unstable();
-        glyphs.dedup();
-        assert_eq!(glyphs.len(), SectionId::all().len());
+    fn built_in_sections_have_no_native_glyph() {
+        assert!(
+            SectionId::all()
+                .iter()
+                .copied()
+                .filter(|section| !matches!(section, SectionId::Contributed(_)))
+                .all(|section| contributed_glyph(section).is_none())
+        );
     }
 
     #[test]
@@ -211,8 +207,11 @@ mod tests {
         };
 
         tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake slug is free");
-        assert_eq!(nav_glyph(FAKE_SECTION), "\u{EA86}");
+        assert_eq!(contributed_glyph(FAKE_SECTION), Some("\u{EA86}"));
         tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
-        assert_eq!(nav_glyph(FAKE_SECTION), FAKE_ICONS.icons[0].glyph);
+        assert_eq!(
+            contributed_glyph(FAKE_SECTION),
+            Some(FAKE_ICONS.icons[0].glyph)
+        );
     }
 }

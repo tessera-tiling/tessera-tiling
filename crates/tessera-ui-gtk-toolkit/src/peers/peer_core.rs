@@ -51,6 +51,8 @@ pub(super) struct Core {
     pub(super) described: Cell<bool>,
     /// The widget the factory relates to the notes of the node.
     pub(super) control: gtk4::Widget,
+    pub(super) symbol: Option<(gtk4::DrawingArea, Rc<RefCell<ResolvedNode>>)>,
+    pub(super) design: Design,
 }
 
 /// Sets the first `code` in the text of `label` in the fixed-width family at nine tenths of the
@@ -80,6 +82,22 @@ pub(super) fn set_code_run(label: &gtk4::Label, shown: &str, code: &str) {
 impl Core {
     pub(super) fn update(&mut self, node: &ResolvedNode) {
         self.style.sync(&node.drawn);
+        if let Some((area, current)) = &self.symbol {
+            let context = tessera_ui::preview::artwork::SymbolPictureContext::of(
+                node,
+                &crate::preferences::style::GtkThemePalette,
+                tessera_ui::toolkit::names::ColorScheme::Light,
+                false,
+                self.design,
+                false,
+                1.0,
+                &self.table,
+            );
+            area.set_content_width(context.artwork.size.0.round() as i32);
+            area.set_content_height(context.artwork.size.1.round() as i32);
+            current.replace(node.clone());
+            area.queue_draw();
+        }
         if node.kind == NodeKind::Banner {
             factory::update_banner(&self.widget, node);
         }

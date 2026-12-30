@@ -120,6 +120,25 @@ pub fn change_language(services: &Services, model: &PreferencesModel, locale: &s
     super::settle();
 }
 
+/// The keys of the neutral symbols the nodes of `data` whose `field` is `value` carry.
+pub fn art_keys(data: &serde_json::Value, field: &str, value: &str) -> Vec<u64> {
+    let mut keys = Vec::new();
+    let mut pending = vec![data];
+    while let Some(node) = pending.pop() {
+        match node {
+            serde_json::Value::Object(map) => {
+                if map.get(field).and_then(|found| found.as_str()) == Some(value) {
+                    keys.extend(node["symbolArt"]["key"].as_u64());
+                }
+                pending.extend(map.values());
+            }
+            serde_json::Value::Array(items) => pending.extend(items),
+            _ => {}
+        }
+    }
+    keys
+}
+
 /// A window the test reads QML properties of: one definition of the waiting read, shared.
 pub trait Probe {
     fn root(&self) -> &Root;
@@ -131,11 +150,66 @@ pub trait Probe {
         })
     }
 
+    /// The neutral symbol `object` draws through `property`: its key and the raster the core
+    /// paints for it. A theme name has neither.
+    fn symbol(&self, object: &str, property: &str) -> (u64, tessera_ui::thumbnail::Thumbnail) {
+        let source = self.text(object, property);
+        let id = source
+            .strip_prefix("image://tessera-symbol/")
+            .unwrap_or_else(|| panic!("{object}.{property} is no neutral symbol: {source:?}"));
+        let art = tessera_ui_qt::symbols::raster(id)
+            .filter(|art| {
+                art.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] != 0)
+            })
+            .unwrap_or_else(|| panic!("the core paints nothing for {object}"));
+        let key = id.split('/').next().and_then(|key| key.parse().ok());
+        (key.expect("a symbol key"), art)
+    }
+
+    /// The key of the symbol the `SymbolIcon` `object` shows: Qt loaded its picture.
+    fn painted_symbol(&self, object: &str) -> u64 {
+        let raster = format!("{object}-raster");
+        assert!(
+            super::until(|| self.root().text_of(&raster, "status").as_deref() == Some("Ready")),
+            "Qt cannot draw {object}"
+        );
+        self.symbol(object, "source").0
+    }
+
     /// A numeric property of `object`: its position, its size.
     fn number(&self, object: &str, property: &str) -> f64 {
         self.text(object, property)
             .parse()
             .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
+    }
+
+    /// The colours (`rrggbb`) of the densest pixels `object` draws, once it draws one: the ink
+    /// of a symbol raster, which has no `color` property.
+    fn inks(&self, object: &str) -> std::collections::BTreeSet<String> {
+        super::wait_for(&format!("the pixels of {object}"), || {
+            let width = self.number(object, "width").round() as u32;
+            let height = self.number(object, "height").round() as u32;
+            let pixels = self.root().item_rgba(object, width, height)?;
+            // A thin glyph has no fully opaque pixel: the ink is that of its densest ones.
+            let densest = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|pixel| pixel[3])
+                .max()?;
+            let inks: std::collections::BTreeSet<String> = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|pixel| densest > 0 && pixel[3] == densest)
+                .map(|pixel| format!("{:02x}{:02x}{:02x}", pixel[0], pixel[1], pixel[2]))
+                .collect();
+            (!inks.is_empty()).then_some(inks)
+        })
     }
 
     /// The corner of `object` in the window: comparable between items of different groups, whose

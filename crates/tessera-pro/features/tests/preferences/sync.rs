@@ -131,7 +131,7 @@ fn the_folder_row_stacks_only_in_a_narrow_window() {
     assert_eq!(controls.children[0].children[0].id, sync::choose_id(&id));
 }
 
-/// The buttons share a line, and stand one under the other only in the narrow window.
+/// The buttons share a line, and wrap where the narrow window has no room for both.
 #[test]
 fn the_buttons_of_the_folder_share_a_line_in_the_wide_window() {
     use tessera_ui::toolkit::layout::Axis;
@@ -146,7 +146,7 @@ fn the_buttons_of_the_folder_share_a_line_in_the_wide_window() {
         })
         .expect("one node holds the two buttons");
     assert_eq!(line.layout.axis, Axis::Horizontal);
-    assert_eq!(line.layout.compact, Compact::Stack);
+    assert_eq!(line.layout.compact, Compact::Wrap);
     // A line held by the row itself flows instead of stacking on GTK.
     let row = id.child("folder").child("card").keyed("row", "path");
     let row = tree.get(&row).expect("the folder row is on the page");

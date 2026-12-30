@@ -22,34 +22,14 @@ use super::layout::{
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
+mod choice;
+pub use choice::{ChoiceDisplay, gtk_choice_minimum};
+mod surface;
 
-pub struct ChoiceDisplay<'a> {
-    pub placeholder: Option<&'a str>,
-    pub selected: usize,
-}
-
-impl<'a> ChoiceDisplay<'a> {
-    pub const fn new(title: &'a str, selected: Option<usize>) -> Self {
-        match selected {
-            Some(selected) => Self {
-                placeholder: None,
-                selected,
-            },
-            None => Self {
-                placeholder: Some(title),
-                selected: 0,
-            },
-        }
-    }
-
-    pub fn offset(&self) -> usize {
-        usize::from(self.placeholder.is_some())
-    }
-
-    pub const fn edit(index: usize, offset: usize) -> Option<usize> {
-        index.checked_sub(offset)
-    }
-}
+#[cfg(test)]
+mod selected_fill;
+#[cfg(test)]
+mod surface_checks;
 
 pub const DISCLOSURE_ICON: &str = "go-next-symbolic";
 pub const DISCLOSURE_GAP: i32 = 6;
@@ -67,19 +47,6 @@ pub fn action_row_title(title: &str, button: Option<&str>) -> Option<bool> {
 
 pub const fn captionless(row_captions: bool, parent: Option<NodeKind>) -> bool {
     row_captions || matches!(parent, Some(NodeKind::Card))
-}
-
-pub const fn gtk_choice_minimum(
-    captionless: bool,
-    selected: Option<usize>,
-) -> (bool, i32, Option<i32>) {
-    if selected.is_none() {
-        (false, -1, Some(130))
-    } else if captionless {
-        (false, -1, None)
-    } else {
-        (true, super::layout::VALUE_TEXT_MIN_CHARS, None)
-    }
 }
 
 pub fn card_heading(
@@ -381,6 +348,16 @@ fn folded_tables(tree: &Tree, framed: impl Fn(&NodeId) -> bool) -> Vec<&NodeId> 
         .collect()
 }
 
+/// Resolves a tree for an adapter without creating toolkit peers.
+pub fn resolve_tree(
+    tree: &Tree,
+    drawn: &DrawnValues,
+    localizer: &Localizer,
+    placement: Placement<'_>,
+    compact: bool,
+) -> Result<Vec<ResolvedNode>, RealizeError> {
+    resolve(tree, &Rc::new(*drawn), localizer, placement, compact, &[])
+}
 /// Every node of `tree` in tree order, with its text resolved and its place worked out.
 fn resolve(
     tree: &Tree,
@@ -410,9 +387,17 @@ fn resolve(
         }
     };
     let mut resolved = Vec::new();
-    let mut pending: Vec<(&TreeNode, Option<&NodeId>, usize)> = vec![(tree.root(), None, 0)];
+    let mut pending = vec![(
+        tree.root(),
+        None::<&NodeId>,
+        0,
+        (
+            super::names::ColorSpec::role(super::names::Color::WindowBackground),
+            Vec::new(),
+        ),
+    )];
     let mut parents: HashMap<&NodeId, &NodeId> = HashMap::new();
-    while let Some((node, parent, index)) = pending.pop() {
+    while let Some((node, parent, index, inherited_surface)) = pending.pop() {
         let compact = compact_at(&node.id);
         let position = match placement {
             Placement::Containers => Position::Container(container_hints(node, compact, drawn)),
@@ -472,6 +457,10 @@ fn resolve(
             }
         }
         resolved_node.ground = ground_of(tree, node, &parents);
+        let (surface_color, surface_tints) =
+            surface::painted_surface(node, drawn, inherited_surface);
+        resolved_node.surface_color = surface_color;
+        resolved_node.surface_tints.clone_from(&surface_tints);
         resolved.push(resolved_node);
         let body = body_shown(node);
         let children: Vec<&TreeNode> = node
@@ -484,7 +473,14 @@ fn resolve(
                 .into_iter()
                 .enumerate()
                 .rev()
-                .map(|(place, child)| (child, Some(&node.id), place)),
+                .map(|(place, child)| {
+                    (
+                        child,
+                        Some(&node.id),
+                        place,
+                        (surface_color, surface_tints.clone()),
+                    )
+                }),
         );
     }
     Ok(resolved)

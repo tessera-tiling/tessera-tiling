@@ -161,6 +161,7 @@ impl PreferencesWindow {
                 None
             });
         }
+        let resolved_nav = crate::peers::tree::resolved_nodes(tree.root(), &localizer, false);
         let item = |entry: &pages::NavEntry| {
             let is_selected = entry.slug == shown.id();
             let row = NavigationViewItem::new()
@@ -171,8 +172,17 @@ impl PreferencesWindow {
                         .unwrap_or_default(),
                 )
                 .automation_name(sidebar::spoken(&tree, entry, &localizer))
-                .is_selected(is_selected)
-                .icon(Icon::font(entry.glyph));
+                .is_selected(is_selected);
+            let row = if let Some((data, _)) = resolved_nav
+                .get(&nav_item_id(entry.section))
+                .and_then(|node| crate::peers::tree::symbol_data(node, &localizer))
+            {
+                row.icon(Icon::image_data(data))
+            } else if let Some(glyph) = pages::contributed_glyph(entry.section) {
+                row.icon(Icon::font(glyph))
+            } else {
+                row
+            };
             let row = if focused_row.map(|(section, _)| section.id()) == Some(entry.slug) {
                 row.element_ref(&nav_focus)
             } else {

@@ -39,6 +39,7 @@ pub struct QtFactory {
     /// what a control signals for that is not the reader's.
     applying: Rc<Cell<bool>>,
     pub(crate) picture_scope: Rc<RefCell<crate::preferences::pictures::sources::PictureScope>>,
+    pub(crate) symbol_scope: Rc<RefCell<Option<crate::symbols::SymbolArt>>>,
 }
 
 impl QtFactory {
@@ -49,7 +50,30 @@ impl QtFactory {
             events,
             applying: Rc::default(),
             picture_scope: Rc::default(),
+            symbol_scope: Rc::default(),
         }
+    }
+    /// Rasterizes the symbol the neutral node selects for the supplied Qt appearance.
+    pub fn symbol_raster(
+        node: &ResolvedNode,
+        palette: &dyn tessera_ui::toolkit::names::ThemePalette,
+        scheme: tessera_ui::toolkit::names::ColorScheme,
+        high_contrast: bool,
+        rtl: bool,
+        scale: f64,
+        table: &dyn tessera_ui::toolkit::layout::TranslationTable,
+    ) -> Option<tessera_ui::thumbnail::Thumbnail> {
+        let context = tessera_ui::preview::artwork::SymbolPictureContext::of(
+            node,
+            palette,
+            scheme,
+            high_contrast,
+            tessera_ui::Design::Kde,
+            rtl,
+            scale,
+            table,
+        );
+        node.symbol_picture(context)?.raster()
     }
 
     pub(crate) fn picture_values(&self) -> DrawnValues {
@@ -121,6 +145,7 @@ impl QtFactory {
                 preview: node.preview,
                 miniature: node.miniature.clone(),
                 opens: node.opens,
+                symbol_art: crate::symbols::publish(node),
                 summary: node.summary.clone(),
             },
         );

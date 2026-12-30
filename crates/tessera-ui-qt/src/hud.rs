@@ -35,7 +35,6 @@ use tessera_ui::{Timers, UiRuntimeError, WakeRegistration, WakeTrigger};
 
 use crate::peers::factory::QtFactory;
 use crate::platform::shim::{self, Root};
-use crate::preferences::pictures::diagram::sign_json;
 use crate::runtime::Failures;
 
 mod card;

@@ -15,6 +15,7 @@ use tessera_ui_gtk_toolkit::preferences::style::stylesheet;
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn danger_follows_theme_error_colour() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     let drawn = custom_drawn();
     let palette = Palette::new(&drawn.light, false);
     assert_eq!(palette.danger, "@error_color");

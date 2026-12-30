@@ -543,6 +543,7 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
 /// The live Layouts page under a platform appearance the test controls.
 struct LiveAccent {
     open: std::cell::RefCell<Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>>,
+    accents: std::cell::RefCell<Vec<([u8; 3], [u8; 3])>>,
 }
 
 impl LiveAccent {
@@ -670,10 +671,77 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
         let Some(window) = self.open.borrow().as_ref().map(|(_, window)| *window) else {
             return false;
         };
-        // Antialiasing blends edges only: a filled window keeps its colour within one step.
-        picture_pixels(window)
+        use tessera_ui::preview::{PreviewColor, artwork::Playback};
+        use tessera_ui::toolkit::drawn::DrawnValues;
+        let current =
+            tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
+        let mut accents = self.accents.borrow_mut();
+        if tessera_ui::accent::accent_fill(current).0 == rgb
+            && !accents.iter().any(|(key, _)| *key == rgb)
+        {
+            accents.push((rgb, current));
+        }
+        let Some(raw) = accents
             .iter()
-            .any(|pixel| pixel.iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 1))
+            .find_map(|(key, value)| (*key == rgb).then_some(*value))
+        else {
+            return false;
+        };
+        drop(accents);
+        let drawn = DrawnValues::for_design(tessera_ui::Design::Windows)
+            .with_accent(PreviewColor(raw[0], raw[1], raw[2]));
+        picture_bounds(window).into_iter().any(|rect| {
+            let width = (rect.right - rect.left) as u32;
+            let height = (rect.bottom - rect.top) as u32;
+            if width < 40 || height < 20 {
+                return false;
+            }
+            let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
+                &NodeId::root(Surface::Preferences),
+                "tall",
+                tessera_core::layout::LayoutId::Tall,
+                &drawn,
+                f64::from(width),
+            );
+            let Some(preview) = node.preview else {
+                return false;
+            };
+            let (w, h) = tessera_ui::preview::extent(&preview, &drawn);
+            let Some(expected) = preview
+                .artwork(&drawn, self.dark(), false, w, h, Playback::Still)
+                .and_then(|frame| frame.raster(width, height))
+            else {
+                return false;
+            };
+            let Some(plan) = tessera_ui::preferences::pages::previews::picture_plan_settled(
+                &preview, &drawn, w, h,
+            ) else {
+                return false;
+            };
+            let Some(main) = plan
+                .windows
+                .iter()
+                .find(|part| part.fill == tessera_ui::preview::PaletteRole::AccentFill)
+            else {
+                return false;
+            };
+            let body = main.body.rect;
+            let pixels = pixels_in(window, &[rect]);
+            [0.35, 0.5, 0.65].into_iter().all(|part| {
+                let x = ((plan.fit.left + (body.x + body.width * part) * plan.fit.scale) / w
+                    * f64::from(width)) as usize;
+                let y = ((plan.fit.top + (body.y + body.height * 0.5) * plan.fit.scale) / h
+                    * f64::from(height)) as usize;
+                let Some(actual) = pixels.get(y * width as usize + x) else {
+                    return false;
+                };
+                let at = (y * width as usize + x) * 4;
+                let Some(want) = expected.rgba.get(at..at + 4) else {
+                    return false;
+                };
+                want[3] == 255 && actual.iter().zip(want).all(|(a, b)| a.abs_diff(*b) <= 3)
+            })
+        })
     }
 
     fn close(&mut self) {
@@ -692,6 +760,7 @@ fn a_system_accent_change_repaints_the_open_previews() {
     >(
         &mut LiveAccent {
             open: std::cell::RefCell::new(None),
+            accents: std::cell::RefCell::new(Vec::new()),
         },
         source,
     );
@@ -1875,8 +1944,6 @@ fn a_control_that_is_off_says_why() {
 
 #[test]
 fn page_notice_looks_and_values() {
-    use tessera_ui::toolkit::component::Level;
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
     use windows_reactor::test::{
         ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter,
     };
@@ -1896,7 +1963,7 @@ fn page_notice_looks_and_values() {
     let drawn =
         tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
     let mut host: Option<ComponentHost<RecordingAdapter>> = None;
-    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, level| {
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, _level| {
         if let Some(page) = &mut host {
             page.update_input::<Page>(&"page".into(), tree.clone());
         } else {
@@ -1915,25 +1982,13 @@ fn page_notice_looks_and_values() {
         };
         let mut icons = graph
             .objects()
-            .filter(|&object| graph.kind(object) == Some(ObjectType::FontIcon));
+            .filter(|&object| graph.kind(object) == Some(ObjectType::Image));
         let icon = icons.next().expect("one icon");
         assert!(icons.next().is_none());
-        let (glyph, ink) = match level {
-            Level::Info => ("\u{E946}", drawn.light.accent_soft_ink),
-            Level::Warning => ("\u{E7BA}", ColorSpec::role(Color::Warning)),
-            Level::Failure => ("\u{EA39}", drawn.light.danger),
-            Level::Success => ("\u{E73E}", ColorSpec::role(Color::Success)),
-        };
-        assert_eq!(
-            property(icon, PropertyId::Glyph),
-            Some(&PropertyValue::String(glyph.into()))
-        );
-        assert_eq!(
-            property(icon, PropertyId::Foreground),
-            Some(&PropertyValue::Brush(
-                platform::recorded_ink(ink, false).into()
-            ))
-        );
+        assert!(matches!(
+            property(icon, PropertyId::Source),
+            Some(PropertyValue::ImageSource(_))
+        ));
         let id = PropertyValue::String(tree.root().id.to_string().into());
         let mut bands = graph
             .objects()
