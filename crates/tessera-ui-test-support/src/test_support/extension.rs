@@ -172,6 +172,9 @@ pub fn fake_page(
     selected_level: &str,
 ) -> TreeNode {
     use tessera_ui::toolkit::layout::LayoutSpec;
+    if isolated_card_wanted() {
+        return isolated_card_page(content, model);
+    }
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
@@ -262,6 +265,29 @@ pub fn fake_page(
     )
 }
 
+/// `TESSERA_PREVIEW_ISOLATED_CARD=1`: the first-frame measurement shows one card alone.
+fn isolated_card_wanted() -> bool {
+    std::env::var_os("TESSERA_PREVIEW_ISOLATED_CARD").is_some()
+}
+
+/// The fake page holding one layout card, drawn with the inputs of the Layouts page. The card
+/// hangs under `page:isolated`, which the measurement summary reads.
+fn isolated_card_page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
+    let id = fake_page_id(content);
+    let card = tessera_ui::preferences::pages::previews::layout_preview(
+        &id.keyed("page", "isolated"),
+        "tall",
+        tessera_core::layout::LayoutId::Tall,
+        &model.drawn,
+    );
+    headed(
+        TreeNode::new(id, NodeKind::Group).with_child(card),
+        FAKE_SECTION,
+        model,
+        None,
+    )
+}
+
 /// What a preferences preview adds to the core window: the pages of the sections the
 /// extension registered, and the sample state those pages show. A public preview runs with
 /// [`Self::fake`]; a build that composes a real extension passes its own.
@@ -276,7 +302,11 @@ impl PreviewExtension {
     pub fn fake() -> Self {
         Self {
             sections: register_fake_extension(),
-            reference: |_| {},
+            reference: if isolated_card_wanted() {
+                offer_fake_page
+            } else {
+                |_| {}
+            },
         }
     }
 }

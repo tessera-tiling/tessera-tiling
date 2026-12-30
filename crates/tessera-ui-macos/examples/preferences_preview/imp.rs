@@ -205,6 +205,34 @@ fn label(view: &NSView) -> String {
         .unwrap_or_default()
 }
 
+/// With `TESSERA_PREVIEW_SLOTS`, prints each picture's rectangle in the window whenever it
+/// changes, in order with the player's first-frame lines.
+fn log_slots(
+    runtime: Rc<AppKitRuntimeAdapter>,
+    mut seen: std::collections::HashMap<usize, String>,
+) {
+    runtime.clone().once_after(
+        Duration::from_millis(16),
+        Box::new(move || {
+            if let Some(content) = window_of(None).ok().and_then(|window| window.contentView()) {
+                let mut views = Vec::new();
+                visible_views(&content, &mut views);
+                for view in views {
+                    if view.class().name().to_bytes() != b"TesseraPictureView" {
+                        continue;
+                    }
+                    let now = format!("{:?}", view.convertRect_toView(view.bounds(), None));
+                    let slot = Retained::as_ptr(&view) as usize;
+                    if seen.insert(slot, now.clone()).as_ref() != Some(&now) {
+                        eprintln!("first-frame slot={slot:#x} rect={now}");
+                    }
+                }
+            }
+            log_slots(runtime, seen);
+        }),
+    );
+}
+
 /// The visible views under `view`, in view order.
 fn visible_views(view: &NSView, found: &mut Vec<Retained<NSView>>) {
     for sub in view.subviews().iter() {
@@ -1164,5 +1192,8 @@ pub(crate) fn main(extension: PreviewExtension) {
             }
         }),
     );
+    if std::env::var_os("TESSERA_PREVIEW_SLOTS").is_some() {
+        log_slots(Rc::clone(&runtime), Default::default());
+    }
     runtime.run(&[]);
 }

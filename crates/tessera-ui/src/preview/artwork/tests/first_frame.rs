@@ -36,7 +36,7 @@ fn logged(run: impl FnOnce(&mut PicturePlayer)) -> Vec<String> {
 
 fn first_frames(run: impl FnOnce(&mut PicturePlayer)) -> Vec<String> {
     let mut lines = logged(run);
-    lines.retain(|line| !line.contains(" prepare_ms="));
+    lines.retain(|line| !line.contains(" prepare_ms=") && !line.contains(" diagnostic="));
     lines
 }
 
@@ -92,6 +92,33 @@ fn first_frame_time_starts_again_for_a_place_that_was_emptied() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
         lines[0].ends_with(" created_ms=20 visible_ms=20"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn failed_animated_preparation_and_still_fallback_are_logged() {
+    let lines = logged(|player| {
+        player.event(0, SHOWN);
+        let first = player.event(10, input(72));
+        let ticket = first.prepare.expect("animated frame requested").0;
+        player.event(11, PictureEvent::Failed { ticket });
+    });
+    let diagnostic: Vec<_> = lines
+        .iter()
+        .filter(|line| line.contains(" diagnostic="))
+        .collect();
+    assert_eq!(diagnostic.len(), 3, "{lines:?}");
+    assert!(
+        diagnostic[0].contains("diagnostic=request") && diagnostic[0].contains("playback=At(0)"),
+        "{lines:?}"
+    );
+    assert!(
+        diagnostic[1].contains("diagnostic=failed") && diagnostic[1].contains("playback=At(0)"),
+        "{lines:?}"
+    );
+    assert!(
+        diagnostic[2].contains("diagnostic=request") && diagnostic[2].contains("playback=Still"),
         "{lines:?}"
     );
 }

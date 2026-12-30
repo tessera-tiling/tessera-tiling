@@ -286,6 +286,32 @@ pub(crate) mod imp {
         std::thread::sleep(Duration::from_millis(500));
     }
 
+    /// [`settle`] that, with `TESSERA_PREVIEW_SLOTS`, prints each picture's rectangle in the
+    /// window every time it changes, in order with the player's first-frame lines.
+    #[cfg(feature = "probe")]
+    fn settle_logging_slots(root: shim::Root) {
+        if std::env::var_os("TESSERA_PREVIEW_SLOTS").is_none() {
+            return settle();
+        }
+        let mut last = String::new();
+        for _ in 0..12 {
+            shim::process_events(Duration::from_millis(16));
+            // Columns of the dump: depth, class, name, x, y, width, height.
+            let slots: String = root
+                .tree_dump()
+                .unwrap_or_default()
+                .lines()
+                .map(|line| line.split('\t').take(7).collect::<Vec<_>>())
+                .filter(|cell| cell.len() == 7 && cell[1].contains("Artwork"))
+                .map(|cell| format!("first-frame slot={} rect={:?}\n", cell[2], &cell[3..]))
+                .collect();
+            if slots != last {
+                eprint!("{slots}");
+                last = slots;
+            }
+        }
+    }
+
     /// Tries `step` until it works: the page's panel loads a moment after the section opens.
     fn retry(step: impl Fn() -> bool) -> bool {
         let until = Instant::now() + Duration::from_secs(10);
@@ -627,6 +653,9 @@ pub(crate) mod imp {
             first_start || root.invoke_text("selectSection", "", i32::try_from(index).unwrap()),
             "selectSection({index}) runs"
         );
+        #[cfg(feature = "probe")]
+        settle_logging_slots(root);
+        #[cfg(not(feature = "probe"))]
         settle();
 
         // The states the pages can show besides their resting look, as when their buttons were

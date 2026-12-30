@@ -202,7 +202,8 @@ impl PicturePlayer {
 
     pub fn event(&mut self, now_ms: u128, event: PictureEvent) -> PictureAction {
         let action = self.step(now_ms, event);
-        if action.prepare.is_some() {
+        if let Some((ticket, playback)) = action.prepare {
+            tracing::trace!(target: "tessera_ui::artwork_first_frame", picture = self.spec.as_ref().map(|spec| tracing::field::display(spec.source.id())), diagnostic = %"request", ticket, ?playback);
             self.asked = now_ms;
         }
         action
@@ -359,6 +360,7 @@ impl PicturePlayer {
                     } if current == ticket => playback,
                     _ => return PictureAction::default(),
                 };
+                tracing::trace!(target: "tessera_ui::artwork_first_frame", picture = self.spec.as_ref().map(|spec| tracing::field::display(spec.source.id())), diagnostic = %"failed", ticket, ?playback);
                 if matches!(playback, Playback::At(_)) {
                     return self.prepare(Playback::Still);
                 }

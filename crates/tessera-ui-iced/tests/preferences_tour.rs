@@ -107,6 +107,12 @@ fn main() -> ExitCode {
             height: 0,
         }),
     );
+    // Registered only for the isolated card: the default tour walks every registered section.
+    if std::env::var_os("TESSERA_PREVIEW_ISOLATED_CARD").is_some() {
+        let extension = tessera_ui_test_support::test_support::extension::PreviewExtension::fake();
+        (extension.reference)(&mut model);
+        runtime.set_sections(extension.sections);
+    }
     let snapshot_model = model.clone();
     runtime.configure_preferences(
         model,

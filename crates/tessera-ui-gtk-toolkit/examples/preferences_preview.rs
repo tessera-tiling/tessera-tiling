@@ -216,6 +216,36 @@ pub(crate) mod imp {
         (frame, client)
     }
 
+    /// Prints the effective animation setting, then each picture's rectangle in the window
+    /// whenever it changes, in order with the player's first-frame lines.
+    fn log_slots(window: gtk4::Widget) {
+        let enabled =
+            tessera_ui_gtk_toolkit::preferences::pictures::picture::are_animations_enabled();
+        let setting = gtk4::Settings::default().map(|s| s.is_gtk_enable_animations());
+        eprintln!("first-frame gtk-enable-animations={setting:?} effective_animations={enabled}");
+        let seen = RefCell::new(std::collections::HashMap::new());
+        gtk4::glib::timeout_add_local(Duration::from_millis(16), move || {
+            let mut widgets = vec![window.clone()];
+            while let Some(widget) = widgets.pop() {
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    widgets.push(next);
+                }
+                if widget.is_mapped()
+                    && widget.has_css_class(tessera_ui_tables::gtk::PREVIEW_ACCENT_CLASS)
+                    && let Some(rect) = widget.compute_bounds(&window)
+                {
+                    let now = (rect.x(), rect.y(), rect.width(), rect.height());
+                    if seen.borrow_mut().insert(widget.as_ptr() as usize, now) != Some(now) {
+                        eprintln!("first-frame slot={:p} rect={now:?}", widget.as_ptr());
+                    }
+                }
+            }
+            gtk4::glib::ControlFlow::Continue
+        });
+    }
+
     /// Opens the window with the sections of `extension`, in the state it leaves.
     pub fn main(extension: PreviewExtension) {
         let PreviewExtension {
@@ -482,6 +512,9 @@ pub(crate) mod imp {
             window
         };
         window.present();
+        if std::env::var_os("TESSERA_PREVIEW_SLOTS").is_some() {
+            log_slots(window.clone().upcast());
+        }
         driver::settle_rounds(20, Duration::from_millis(25));
         eprintln!("capture stage: window mapped={}", window.is_mapped());
         for target in cfg.switch_to().iter().flat_map(|pages| pages.split(',')) {
