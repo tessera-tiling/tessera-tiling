@@ -288,9 +288,10 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
             .min_height
             .expect("a read row has a least height");
     let pitch = common::uia::dip(window, second.top - first.top);
+    // A row is as high as the core says; one DIP of line between rows and one of rounding.
     assert!(
-        pitch <= f64::from(least) + 10.0,
-        "rows repeat every {pitch} DIP, over the core row of {least}"
+        (f64::from(least)..=f64::from(least) + 2.0).contains(&pitch),
+        "rows repeat every {pitch} DIP, not the core row of {least}"
     );
 }
 
