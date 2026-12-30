@@ -291,6 +291,61 @@ fn artwork_fonts() -> &'static usvg::FontdbResolver {
     });
     &FONTS
 }
+/// Draws `svg`, centred and fitted, over what `pixels` already holds.
+fn draw(svg: &str, pixels: &mut tiny_skia::Pixmap) -> Option<()> {
+    let resolvers = usvg::Resolvers {
+        font: artwork_fonts(),
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).ok()?;
+    let (width, height) = (pixels.width() as f32, pixels.height() as f32);
+    let factor = (width / tree.size().width()).min(height / tree.size().height());
+    let left = (width - tree.size().width() * factor) / 2.;
+    let top = (height - tree.size().height() * factor) / 2.;
+    let transform = tiny_skia::Transform::from_row(factor, 0., 0., factor, left, top);
+    resvg::render(&tree, transform, &mut pixels.as_mut());
+    Some(())
+}
+
+/// Splits a sampled live picture into its canvas and everything drawn over it.
+fn split_canvas(svg: &str) -> Option<(String, String)> {
+    // Only the sampled live picture writes `width` first.
+    let start = svg.find(r#"<rect class="canvas" width=""#)?;
+    let end = start + svg[start..].find("/>")? + 2;
+    Some((
+        [&svg[..end], "</g></svg>"].concat(),
+        [&svg[..start], &svg[end..]].concat(),
+    ))
+}
+
+const KEPT_CANVASES: usize = 4;
+static CANVASES: std::sync::Mutex<Vec<(String, tiny_skia::Pixmap)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The canvas is the same in every frame of a picture and costs an opacity layer of its whole
+/// size, so the few last drawn are kept.
+fn canvas_pixels(svg: String, width: u32, height: u32) -> Option<tiny_skia::Pixmap> {
+    let kept = |(key, pixels): &&(String, tiny_skia::Pixmap)| {
+        *key == svg && pixels.width() == width && pixels.height() == height
+    };
+    let lock = || {
+        CANVASES
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if let Some((_, pixels)) = lock().iter().find(kept) {
+        return Some(pixels.clone());
+    }
+    let mut pixels = tiny_skia::Pixmap::new(width, height)?;
+    draw(&svg, &mut pixels)?;
+    let mut canvases = lock();
+    if canvases.len() == KEPT_CANVASES {
+        canvases.remove(0);
+    }
+    canvases.push((svg, pixels.clone()));
+    Some(pixels)
+}
+
 /// A complete, script-free image for the current instant.
 #[derive(Debug, Clone)]
 pub struct Frame {
@@ -334,17 +389,18 @@ impl Frame {
 
     /// Rasterizes an already sampled artwork SVG with the same renderer as a frame.
     pub fn raster_svg(svg: &str, width: u32, height: u32) -> Option<Thumbnail> {
-        let resolvers = usvg::Resolvers {
-            font: artwork_fonts(),
-            ..Default::default()
+        let pixels = match split_canvas(svg) {
+            Some((canvas, rest)) => {
+                let mut pixels = canvas_pixels(canvas, width, height)?;
+                draw(&rest, &mut pixels)?;
+                pixels
+            }
+            None => {
+                let mut pixels = tiny_skia::Pixmap::new(width, height)?;
+                draw(svg, &mut pixels)?;
+                pixels
+            }
         };
-        let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).ok()?;
-        let mut pixels = tiny_skia::Pixmap::new(width, height)?;
-        let factor = (width as f32 / tree.size().width()).min(height as f32 / tree.size().height());
-        let left = (width as f32 - tree.size().width() * factor) / 2.;
-        let top = (height as f32 - tree.size().height() * factor) / 2.;
-        let transform = tiny_skia::Transform::from_row(factor, 0., 0., factor, left, top);
-        resvg::render(&tree, transform, &mut pixels.as_mut());
         let mut rgba = pixels.take();
         for pixel in rgba.as_chunks_mut::<4>().0 {
             let a = u16::from(pixel[3]);
