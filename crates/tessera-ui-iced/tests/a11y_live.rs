@@ -1057,11 +1057,30 @@ mod platform {
         if inside {
             return Err("the change is not an outline");
         }
+        let differs = |x: i32, y: i32| {
+            let at = (top + y) as usize * width + (left + x) as usize;
+            before[at] != after[0][at]
+        };
+        // Three quarters of each side: rounded and soft corners may leave gaps.
+        let side = |length: i32, thick: i32, pixel: &dyn Fn(i32, i32) -> bool| {
+            let covered = (0..length)
+                .filter(|&along| (0..OUTLINE.min(thick)).any(|depth| pixel(along, depth)))
+                .count();
+            covered * 4 >= length as usize * 3
+        };
+        let whole = side(wide, high, &|along, depth| differs(along, depth))
+            && side(wide, high, &|along, depth| differs(along, high - 1 - depth))
+            && side(high, wide, &|along, depth| differs(depth, along))
+            && side(high, wide, &|along, depth| differs(wide - 1 - depth, along));
+        if !whole {
+            return Err("a side of the outline is missing");
+        }
         Ok(painted)
     }
 
-    /// The judgement must refuse paint that moved, focus elsewhere, pixels that change inside
-    /// the same box, and a filled block.
+    /// The judgement must accept a rounded outline and refuse paint that moved, focus
+    /// elsewhere, pixels that change inside the same box, a filled block, corners alone and a
+    /// missing side.
     fn check_measure() {
         const WIDTH: usize = 40;
         let before = vec![0_u32; WIDTH * 40];
@@ -1085,6 +1104,34 @@ mod platform {
         let mut filled = outline.clone();
         filled[18 * WIDTH + 16] = 1;
         assert!(focus_paint(true, &before, [&filled, &filled], WIDTH).is_err());
+        let mut rounded = outline.clone();
+        for at in [
+            4 * WIDTH + 2,
+            4 * WIDTH + 31,
+            33 * WIDTH + 2,
+            33 * WIDTH + 31,
+        ] {
+            rounded[at] = 0;
+        }
+        assert_eq!(
+            focus_paint(true, &before, [&rounded, &rounded], WIDTH),
+            Ok(painted)
+        );
+        let mut corners = before.clone();
+        for at in [
+            4 * WIDTH + 2,
+            4 * WIDTH + 31,
+            33 * WIDTH + 2,
+            33 * WIDTH + 31,
+        ] {
+            corners[at] = 1;
+        }
+        assert_eq!(changed(&before, &corners, WIDTH), Some(painted));
+        assert!(focus_paint(true, &before, [&corners, &corners], WIDTH).is_err());
+        let mut open = outline.clone();
+        open[33 * WIDTH + 3..33 * WIDTH + 31].fill(0);
+        assert_eq!(changed(&before, &open, WIDTH), Some(painted));
+        assert!(focus_paint(true, &before, [&open, &open], WIDTH).is_err());
     }
 
     /// The pixels the screen shows inside `area`.
