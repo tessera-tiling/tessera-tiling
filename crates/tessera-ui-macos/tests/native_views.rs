@@ -546,6 +546,8 @@ fn main() -> std::process::ExitCode {
             "empty_picture_does_not_request_repeated_redraws",
             "probe",
             "row_text_gives_way",
+            "shortcuts_panel",
+            "sidebar_nav_badge",
         ],
         &[
             ("rapid_move_native_conformance", rapid_moves::run),
