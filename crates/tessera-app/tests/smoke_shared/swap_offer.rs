@@ -211,12 +211,6 @@ pub fn prove_offer(
     );
     let mut staged = stage_swap(&session, left, right).expect("the exchange can be staged");
     staged.set_output_layout(output, layout);
-    eprintln!(
-        "swap fixture inputs run={} work={work:?} minima={minimum_sizes:?} cycle={cycle:?} selected={layout:?} order={:?} frames={:?}",
-        std::process::id(),
-        staged.tiled_window_ids(output),
-        ordered_frames(&staged),
-    );
     ExpectedOffer {
         layout,
         frames: ordered_frames(&staged),
@@ -782,15 +776,20 @@ pub fn theme(
     config: &str,
     minimum_sizes: &[(u32, u32)],
     work: Rect,
-    expected_name: &str,
+    cycle: &[tessera_core::layout::LayoutId],
 ) {
     desktop.stop();
-    setup(desktop, config, minimum_sizes, work);
+    // The suggestion depends on the frame minima, which include the decorations of this desktop.
+    let setup = setup(desktop, config, minimum_sizes, work);
+    let expected_name = tessera_ui::preferences::layout_label(
+        prove_offer(work, &setup.frame_minima, cycle).layout,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
     focus_fourth(desktop);
     let monitor = desktop.watch_notices("swap_theme");
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
-    let sent = monitor.wait_for(expected_name);
+    let sent = monitor.wait_for(&expected_name);
     assert_sent(
         "swap_theme",
         &sent,

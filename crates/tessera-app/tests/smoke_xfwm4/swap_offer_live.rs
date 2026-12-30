@@ -532,10 +532,7 @@ fn a_press_on_the_text_keeps_the_arrangement() {
         tessera_core::layout::LayoutId::Wide,
     ];
     let minimums = swap_offer::scaled_offer_minima(work, &cycle);
-    let expected = swap_offer::prove_offer(work, &minimums, &cycle);
-    let localizer = tessera_i18n::Localizer::with_locale("en");
-    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
-    swap_offer::theme(&mut desktop, "body", CONFIG, &minimums, work, &name);
+    swap_offer::theme(&mut desktop, "body", CONFIG, &minimums, work, &cycle);
     swap_offer::body_press(&mut desktop);
 }
 
@@ -552,17 +549,13 @@ fn expired_offer_keeps_the_arrangement() {
         tessera_core::layout::LayoutId::Wide,
     ];
     let minimums = swap_offer::scaled_offer_minima(work, &cycle);
-    let setup = swap_offer::setup(&mut desktop, CONFIG, &minimums, work);
-    let expected = swap_offer::prove_offer(work, &setup.frame_minima, &cycle);
-    let localizer = tessera_i18n::Localizer::with_locale("en");
-    let expected_name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
     swap_offer::theme(
         &mut desktop,
         "expiry-greybird-dark",
         CONFIG,
         &minimums,
         work,
-        &expected_name,
+        &cycle,
     );
     let observed = swap_offer::expiry(&mut desktop, Duration::from_millis(8500));
     eprintln!("expiry observation: {observed:?}");

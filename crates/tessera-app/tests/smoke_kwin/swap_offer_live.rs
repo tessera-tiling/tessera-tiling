@@ -563,8 +563,6 @@ impl Desktop for Plasma {
     }
     fn capture(&mut self, case: &str) {
         eprintln!("visible notice: {}", self.notice_text());
-        // Temporary diagnostic: the controller log holds the inputs behind this notice.
-        eprintln!("swap diagnostic log:\n{}", self.log());
         let path = format!("/tmp/tessera-swap-kde-{case}.png");
         run("spectacle", &["-b", "-n", "-o", &path]);
         eprintln!("capture {path}");
@@ -774,12 +772,7 @@ fn show_offer(case: &str) -> Plasma {
         tessera_core::layout::LayoutId::Tall,
         tessera_core::layout::LayoutId::Wide,
     ];
-    let expected = swap_offer::prove_offer(work, &sizes, &cycle);
-    let name = tessera_ui::preferences::layout_label(
-        expected.layout,
-        &tessera_i18n::Localizer::with_locale("en"),
-    );
-    swap_offer::theme(&mut desktop, case, config, &sizes, work, &name);
+    swap_offer::theme(&mut desktop, case, config, &sizes, work, &cycle);
     desktop
 }
 
