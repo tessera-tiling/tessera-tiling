@@ -8,7 +8,7 @@ use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
     NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep,
-    NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSStackView, NSView,
+    NSColor, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage, NSImageView, NSStackView, NSView,
 };
 use objc2_foundation::{NSData, NSPoint, NSRect, NSSize};
 use tessera_i18n::Localizer;
@@ -32,13 +32,28 @@ use tessera_ui_test_support::conformance::{
 fn bitmap_pixels(bitmap: &NSBitmapImageRep) -> Thumbnail {
     let (width, height) = (bitmap.pixelsWide() as usize, bitmap.pixelsHigh() as usize);
     let mut rgba = Vec::with_capacity(width * height * 4);
+    let space = bitmap.colorSpace();
     for y in 0..height {
         for x in 0..width {
-            let color = bitmap
-                .colorAtX_y(x as isize, y as isize)
-                .expect("pixel")
-                .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
-                .expect("sRGB pixel");
+            let raw = bitmap.colorAtX_y(x as isize, y as isize).expect("pixel");
+            // `colorAtX_y` gives the bitmap's own components under a generic label, and a
+            // window's bitmap is in the display's space: name that space before converting.
+            let mut components = [
+                raw.redComponent(),
+                raw.greenComponent(),
+                raw.blueComponent(),
+                raw.alphaComponent(),
+            ];
+            // SAFETY: four components, as an RGB color space with alpha takes.
+            let color = unsafe {
+                NSColor::colorWithColorSpace_components_count(
+                    &space,
+                    std::ptr::NonNull::from(&mut components).cast(),
+                    4,
+                )
+            }
+            .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
+            .expect("sRGB pixel");
             for channel in [
                 color.redComponent(),
                 color.greenComponent(),
