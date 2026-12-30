@@ -54,7 +54,7 @@ pub(crate) use semantics::set_order;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Widget {
     IconTile(TabIcon, IconTileValues),
-    Symbol(icon::NeutralSymbol),
+    Symbol(Box<icon::NeutralSymbol>),
     Label(String),
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),

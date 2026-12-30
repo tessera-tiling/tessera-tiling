@@ -133,7 +133,7 @@ fn widget_of(node: &ResolvedNode, context: (tessera_ui::Design, bool)) -> Widget
         && node.diagram.is_none()
         && let Some(symbol) = super::icon::NeutralSymbol::new(node, context.0, context.1)
     {
-        return Widget::Symbol(symbol);
+        return Widget::Symbol(Box::new(symbol));
     }
     // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
     if node.text.is_none()
@@ -390,7 +390,10 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                         store.context().0,
                         store.context().1,
                     )
-                    .map_or_else(|| Widget::Label(mark.to_owned()), Widget::Symbol),
+                    .map_or_else(
+                        || Widget::Label(mark.to_owned()),
+                        |symbol| Widget::Symbol(Box::new(symbol)),
+                    ),
                     enabled: true,
                     style: Style {
                         ink: Some(ink),

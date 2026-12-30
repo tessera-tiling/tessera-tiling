@@ -5,7 +5,6 @@
 use iced::widget::{column, slider};
 use tessera_ui::toolkit::component::NumberState;
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui_tables::iced::IcedTable;
 
