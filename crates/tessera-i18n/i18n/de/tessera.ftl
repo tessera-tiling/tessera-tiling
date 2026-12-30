@@ -118,6 +118,7 @@ error-app-config-save = die Konfigurationsdatei konnte nicht gespeichert werden
 error-app-config-save-open = Speichern nicht möglich. Die Änderung gilt jetzt, und Tessera versucht es erneut. Wird die Konfiguration vorher neu geladen, geht die Änderung verloren.
 log-info-app-config-defaults = keine Konfigurationsdatei gefunden. Eingebaute Standardwerte werden verwendet
 log-info-app-config-migrated = Konfiguration von { $from } nach { $to } verschoben
+log-info-app-config-linked = Konfiguration von { $from } nach { $to } verknüpft
 log-warning-app-config-duplicate = Konfiguration in { $former } und in { $current } gefunden: die in { $current } bleibt erhalten
 log-warning-app-language-override = die angeforderte Sprache wird nicht unterstützt. Englisch wird verwendet
 error-app-backend = das Backend der Fensterverwaltung konnte nicht initialisiert werden

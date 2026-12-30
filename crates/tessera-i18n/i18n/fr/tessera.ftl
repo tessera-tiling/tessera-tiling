@@ -118,6 +118,7 @@ error-app-config-save = le fichier de configuration n’a pas pu être enregistr
 error-app-config-save-open = Impossible d’enregistrer. La modification s’applique maintenant et Tessera réessaie. Si vous rechargez la configuration avant, la modification est perdue.
 log-info-app-config-defaults = aucun fichier de configuration trouvé ; utilisation des valeurs par défaut intégrées
 log-info-app-config-migrated = configuration déplacée de { $from } vers { $to }
+log-info-app-config-linked = configuration liée de { $from } vers { $to }
 log-warning-app-config-duplicate = configuration trouvée dans { $former } et dans { $current } : celle de { $current } est conservée
 log-warning-app-language-override = la langue demandée n’est pas prise en charge ; utilisation de l’anglais
 error-app-backend = le moteur de gestion des fenêtres n’a pas pu être initialisé
