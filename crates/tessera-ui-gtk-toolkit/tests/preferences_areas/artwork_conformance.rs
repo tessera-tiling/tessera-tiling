@@ -131,8 +131,14 @@ impl RealizedStillArtwork for GtkPicture {
                 },
             );
             self.area = self.factory.native(&case.node.id);
+            // A preview's picture sits in a holder that keeps its place: the window takes that.
             let area = self.area.as_ref().expect("diagram widget");
-            self.window.set_child(Some(area));
+            let holder = area.parent().unwrap_or_else(|| area.clone());
+            if holder != *area {
+                // A window opens taller than a menu picture: the holder keeps its own height.
+                holder.set_valign(gtk4::Align::Start);
+            }
+            self.window.set_child(Some(&holder));
             self.window.present();
         }
         self.peer.as_ref().unwrap().set_picture_time_for_test(0);
