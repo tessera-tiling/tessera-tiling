@@ -48,6 +48,30 @@ public static class Native {
         }
         Send(input);
     }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder text, int size);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint process);
+
+    // The windows of the shell's notices and of Notification Center. UI Automation does not list
+    // them under its root, so they are found by their class, and the one in front by its handle.
+    public static IntPtr[] CoreWindows() {
+        var found = new System.Collections.Generic.List<IntPtr>();
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", null)) != IntPtr.Zero; )
+            if (IsWindowVisible(h)) found.Add(h);
+        IntPtr front = GetForegroundWindow();
+        if (front != IntPtr.Zero && !found.Contains(front)) found.Add(front);
+        return found.ToArray();
+    }
+    public static string Title(IntPtr h) {
+        var text = new System.Text.StringBuilder(200);
+        GetWindowText(h, text, text.Capacity);
+        return text.ToString();
+    }
+    public static uint ProcessOf(IntPtr h) {
+        uint process;
+        GetWindowThreadProcessId(h, out process);
+        return process;
+    }
 }
 '@
 
@@ -76,7 +100,7 @@ $all = [System.Windows.Automation.Condition]::TrueCondition
 $log = Join-Path $Dir 'app.err'
 $script:daemon = $null; $script:windows = @(); $script:handles = @()
 $script:seen = [ordered]@{}; $script:chordAt = [DateTime]::UtcNow; $script:before = 0
-$script:opened = $false; $script:toggledAt = [DateTime]::MinValue
+$script:toggledAt = [DateTime]::MinValue
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 
 function ToastIds {
@@ -101,11 +125,12 @@ function Watch-Notices($Title) {
 }
 # Every visible element of the notification surfaces of Windows: the banner and Notification Center.
 function Surface {
-    foreach ($root in $auto::RootElement.FindAll($tree::Children, $all)) {
-        if ($root.Current.IsOffscreen) { continue }
-        $owner = Get-Process -Id $root.Current.ProcessId -ErrorAction SilentlyContinue
+    foreach ($handle in [Native]::CoreWindows()) {
         # Newer builds of Windows 11 draw Notification Center from ShellHost.
+        $owner = Get-Process -Id ([Native]::ProcessOf($handle)) -ErrorAction SilentlyContinue
         if ($owner.ProcessName -notin 'ShellExperienceHost', 'ShellHost') { continue }
+        $root = $auto::FromHandle($handle)
+        if ($root.Current.IsOffscreen) { continue }
         foreach ($element in $root.FindAll($tree::Descendants, $all)) {
             if (-not $element.Current.IsOffscreen) { $element }
         }
@@ -153,21 +178,18 @@ function Drawn($Notice) {
         if (-not $Notice.actions.Count) { return $element }
     }
 }
-# Win+N opens and closes Notification Center.
-function Switch-Center {
+# Win+N opens Notification Center and Escape closes it while it is in front. The guest is in English.
+function Test-Center { [Native]::Title([Native]::GetForegroundWindow()) -eq 'Notification Center' }
+function Open-Center {
+    if (Test-Center) { return }
+    if (([DateTime]::UtcNow - $script:toggledAt).TotalSeconds -lt 2) { return }
     [Native]::Chord([uint16[]](0x5B, 0x4E))
     $script:toggledAt = [DateTime]::UtcNow
-}
-function Open-Center {
-    if ($script:opened -and @(Surface).Count) { return }
-    if (([DateTime]::UtcNow - $script:toggledAt).TotalSeconds -lt 2) { return }
-    Switch-Center
-    $script:opened = $true
     Start-Sleep -Milliseconds 500
 }
 function Close-Center {
-    if ($script:opened -and @(Surface).Count) { Switch-Center; Start-Sleep -Milliseconds 300 }
-    $script:opened = $false
+    if (Test-Center) { [Native]::Chord([uint16[]](0x1B)); Start-Sleep -Milliseconds 500 }
+    $script:toggledAt = [DateTime]::MinValue
 }
 # The element of the notice in the history that satisfies $Wanted, in Notification Center when no
 # banner draws it: the notice expires there too, so its real deadline stays. Nothing when the
@@ -179,8 +201,10 @@ function Show-Notice([double]$Seconds, [scriptblock]$Wanted) {
         if (-not $notice) { return }
         $item = Drawn $notice
         if ($item) { return $item }
-        if (-not $script:opened) { [Console]::Error.WriteLine('notice: no banner draws it; opening Notification Center') }
-        Open-Center
+        if (-not (Test-Center)) {
+            [Console]::Error.WriteLine('notice: no banner draws it; opening Notification Center')
+            Open-Center
+        }
     }
 }
 function Button($Label) {
@@ -258,8 +282,7 @@ function Answer($Request) {
             if (-not $item) {
                 $timeline = @($script:seen.Keys | ForEach-Object { $n = $script:seen[$_]; "$_ actions=$($n.actions) hero=$($n.hero) titled=$($n.titled) ms=$($n.first)..$($n.last)" })
                 $settings = @(ToastIds | ForEach-Object { try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($_).Setting } catch { 'unreadable' } } | Select-Object -Unique)
-                $shells = @($auto::RootElement.FindAll($tree::Children, $all) | Where-Object { -not $_.Current.IsOffscreen } | ForEach-Object { (Get-Process -Id $_.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName } | Where-Object { $_ -like 'Shell*' -or $_ -eq 'explorer' } | Select-Object -Unique)
-                throw "no visible notice says $($Request.text); chord=$($script:chordAt.ToString('HH:mm:ss.fff'))Z history before=$script:before after=$(@(Toasts).Count) seen=[$($timeline -join '; ')] setting=$($settings -join ',') surface=$(@(Surface).Count) shells=$($shells -join ',') opened=$script:opened"
+                throw "no visible notice says $($Request.text); chord=$($script:chordAt.ToString('HH:mm:ss.fff'))Z history before=$script:before after=$(@(Toasts).Count) seen=[$($timeline -join '; ')] setting=$($settings -join ',') surface=$(@(Surface).Count) center=$(Test-Center)"
             }
             return (@(Within-Item $item | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n")
         }
