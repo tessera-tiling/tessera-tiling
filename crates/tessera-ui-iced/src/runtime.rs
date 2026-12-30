@@ -206,6 +206,7 @@ impl HudSurface for RuntimeHud {
                         drawn: self.drawn,
                         reduced_motion,
                         pending: Arc::new(std::sync::Mutex::new(None)),
+                        waker: self.shared.waker.clone(),
                     }),
             }
         });
@@ -460,6 +461,10 @@ impl PreferencesHost for IcedRuntime {
                     let shared = Arc::clone(&shared);
                     move |after, run| shared.once_after(after, run)
                 }),
+                wake: Rc::new({
+                    let waker = shared.waker.clone();
+                    move || waker.wake()
+                }),
             },
         )));
         preferences::listen_for_accent_changes(&host);
@@ -503,45 +508,41 @@ impl PreferencesHost for IcedRuntime {
                 }
             })
         });
-        // The daemon thread reports the controls and Escape; this tick, on the same thread,
-        // hands them to the page.
-        self.every(
-            tessera_ui::application::ICED_TICK,
-            Box::new(move || {
-                let Ok(mut host) = host.try_borrow_mut() else {
-                    return true;
-                };
-                for event in shared.take_events() {
-                    match event {
-                        shell::PaneEvent::Control(surface_draw::Msg(node, input)) => {
-                            host.event(crate::input::to_neutral(&node, input));
-                        }
-                        shell::PaneEvent::Drop { node, onto } => {
-                            host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
-                        }
-                        shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
-                        shell::PaneEvent::Undo(focus) => host.undo(focus),
-                        shell::PaneEvent::Escape => host.escape(),
-                        shell::PaneEvent::Chord(stroke) => host.chord(&stroke),
-                        shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
-                        shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
-                        shell::PaneEvent::Closed(_) => {}
-                        shell::PaneEvent::Dark(dark) => host.set_dark(dark),
-                        shell::PaneEvent::Resized(key, width, height)
-                            if key == PREFERENCES_PANE =>
-                        {
-                            host.resized(width, height);
-                        }
-                        shell::PaneEvent::Resized(key, width, _) if key == DIALOG_PANE => {
-                            host.dialog_resized(width);
-                        }
-                        shell::PaneEvent::Resized(..) => {}
+        // The daemon thread reports the controls and Escape; the turn that each report starts, on
+        // the same thread, hands them to the page.
+        self.shared.every_turn(Box::new(move || {
+            let Ok(mut host) = host.try_borrow_mut() else {
+                // The call that holds the host runs this turn: the reports wait for a later one.
+                shared.once_after(tessera_ui::application::ICED_FRAME, Box::new(|| {}));
+                return;
+            };
+            for event in shared.take_events() {
+                match event {
+                    shell::PaneEvent::Control(surface_draw::Msg(node, input)) => {
+                        host.event(crate::input::to_neutral(&node, input));
                     }
+                    shell::PaneEvent::Drop { node, onto } => {
+                        host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
+                    }
+                    shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
+                    shell::PaneEvent::Undo(focus) => host.undo(focus),
+                    shell::PaneEvent::Escape => host.escape(),
+                    shell::PaneEvent::Chord(stroke) => host.chord(&stroke),
+                    shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
+                    shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
+                    shell::PaneEvent::Closed(_) => {}
+                    shell::PaneEvent::Dark(dark) => host.set_dark(dark),
+                    shell::PaneEvent::Resized(key, width, height) if key == PREFERENCES_PANE => {
+                        host.resized(width, height);
+                    }
+                    shell::PaneEvent::Resized(key, width, _) if key == DIALOG_PANE => {
+                        host.dialog_resized(width);
+                    }
+                    shell::PaneEvent::Resized(..) => {}
                 }
-                host.tick();
-                true
-            }),
-        );
+            }
+            host.tick();
+        }));
     }
 }
 
