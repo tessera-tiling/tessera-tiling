@@ -189,7 +189,7 @@ pub fn run() {
     let (output, written) = std::io::pipe().expect("a pipe");
     let bridge = std::thread::spawn(move || {
         tessera_pro::mcp_cli::bridge::run_with(
-            &config,
+            || config.clone(),
             &endpoint,
             &ProLicense::new(LicenseSource::of(None)),
             || Ok(FeatureAccess::offered(ProStatus::Licensed { holder: None }).state()),
