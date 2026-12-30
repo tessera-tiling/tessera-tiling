@@ -213,13 +213,20 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     }
 }
 
+/// The setting that turns the motion of the offer off.
+const ANIMATIONS: &str = "gtk-enable-animations";
+
 impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
+    /// The card stands still and stays: the layout settles only when nothing moves.
     fn show_in(
         &mut self,
         area: tessera_core::geometry::Rect,
         tree: &tessera_ui::toolkit::component::Tree,
     ) {
         use tessera_ui::HudSurface;
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        settings.set_property(ANIMATIONS, false);
+        self.hud.set_timeout(std::time::Duration::from_secs(60));
         let input = self.hud.input().expect("a card input");
         input.bind(std::sync::Arc::new(|_| {}));
         self.hud.place_within(area);
@@ -273,6 +280,8 @@ impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
 
     fn close(&mut self) {
         tessera_ui::HudSurface::destroy(&self.hud);
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        settings.reset_property(ANIMATIONS);
     }
 }
 

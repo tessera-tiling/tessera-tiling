@@ -211,24 +211,42 @@ fn swap_offer_provider_plays_prepared_frames_and_replays() {
         ));
         Hud::tree(&notice)
     };
-    RealizedHud::show(&mut hud, &tree);
-    let held = |hud: &Realized| {
+    fn pending(hud: &Realized) -> bool {
         let comparison = hud.slot().view.comparison.as_ref().expect("an offer");
         let source = comparison.source.as_ref().expect("the pictures");
-        assert!(
-            source.pending.lock().unwrap().is_none(),
-            "a tick asked for new pictures"
-        );
+        source.pending.lock().unwrap().is_some()
+    }
+    // The window tells its scale after it opened, which prepares the pictures once more.
+    let shown = |hud: &mut Realized| {
+        RealizedHud::show(hud, &tree);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while pending(hud) {
+            assert!(Instant::now() < deadline, "the pictures never arrived");
+            std::thread::sleep(Duration::from_millis(10));
+            let _ = update(
+                &mut hud.state,
+                Message::Tick(Instant::now()),
+                &hud.runtime.shared,
+            );
+        }
+    };
+    let held = |hud: &Realized| {
+        let comparison = hud.slot().view.comparison.as_ref().expect("an offer");
         Arc::clone(comparison.frames.as_ref().expect("prepared frames"))
     };
+    shown(&mut hud);
     let first = held(&hud);
     let start = Instant::now();
     for elapsed in [600, 2_450, 3_050, 4_900, 6_000] {
         let now = start + Duration::from_millis(elapsed);
         let _ = update(&mut hud.state, Message::Tick(now), &hud.runtime.shared);
+        assert!(
+            !pending(&hud),
+            "the tick at {elapsed} ms asked for pictures"
+        );
         assert!(Arc::ptr_eq(&first, &held(&hud)), "frames at {elapsed} ms");
     }
-    RealizedHud::show(&mut hud, &tree);
+    shown(&mut hud);
     assert!(
         !Arc::ptr_eq(&first, &held(&hud)),
         "the old frames are retired"
