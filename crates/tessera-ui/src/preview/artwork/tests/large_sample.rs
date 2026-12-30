@@ -191,3 +191,30 @@ fn raster_timing() {
         );
     }
 }
+
+/// Drawing over the kept canvas gives the pixels of one pass over the whole frame.
+#[test]
+fn the_kept_canvas_changes_no_pixel() {
+    let spec = sample(320);
+    for at in [0, 495, 3003] {
+        let frame = spec
+            .source
+            .artwork(PictureContext {
+                playback: Playback::At(at),
+                ..spec.context
+            })
+            .expect("the sample has this frame");
+        assert!(
+            split_canvas(frame.svg()).is_some(),
+            "the frame has a canvas"
+        );
+        let mut whole = resvg::tiny_skia::Pixmap::new(320, 200).expect("a size");
+        draw(frame.svg(), &mut whole).expect("a picture");
+        let (canvas, rest) = split_canvas(frame.svg()).expect("a canvas");
+        for _ in 0..2 {
+            let mut split = canvas_pixels(canvas.clone(), 320, 200).expect("a canvas picture");
+            draw(&rest, &mut split).expect("a picture");
+            assert!(split.data() == whole.data(), "pixels differ at {at} ms");
+        }
+    }
+}
