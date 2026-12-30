@@ -387,7 +387,7 @@ sys.exit('visible swap offer not found')"#;
         String::from_utf8(output.stdout).unwrap()
     }
     fn button_visible(&mut self, label: &str) -> bool {
-        self.require_unambiguous_notice(false);
+        require_unambiguous_notice(false);
         let script = r#"import gi,sys
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi
