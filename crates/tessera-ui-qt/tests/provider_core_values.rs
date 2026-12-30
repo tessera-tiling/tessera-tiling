@@ -248,7 +248,8 @@ mod values {
         factory: QtFactory,
         peer: Option<tessera_ui_qt::peers::QtPeer>,
         case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
-        started: std::time::Instant,
+        /// Length, loop and frame step of the animation the case asks for.
+        timing: (u32, u32, u32),
     }
 
     impl tessera_ui_test_support::conformance::RealizedArtwork for QtPlaybackArtwork {
@@ -297,6 +298,7 @@ mod values {
             );
             assert!(root.set_text("artwork-probe", "pictureWidth", &case.size.0.to_string()));
             assert!(root.set_text("artwork-probe", "pictureHeight", &case.size.1.to_string()));
+            tessera_ui_qt::platform::picture_test_clock::set(0);
             assert!(root.set_text("artwork-probe", "dataJson", &json.to_string()));
             let playback =
                 if case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal {
@@ -305,16 +307,16 @@ mod values {
                     tessera_ui::preview::artwork::Playback::Still
                 };
             let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
-            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+            let frame = tessera_ui::preview::artwork::PictureSource::of(&case.node)
                 .artwork(tessera_ui::preview::artwork::PictureContext {
                     dark: case.dark,
                     high_contrast: false,
                     size: (f64::from(case.size.0), f64::from(case.size.1)),
                     playback,
                 })
-                .unwrap()
-                .raster(width, height)
                 .unwrap();
+            let expected = frame.raster(width, height).unwrap();
+            self.timing = (frame.duration_ms, frame.loop_ms, frame.frame_ms);
             assert!(
                 support::until(|| {
                     root.text_of("picture", "ready").as_deref() == Some("true")
@@ -335,28 +337,32 @@ mod values {
                 "the displayed picture did not reach its initial frame"
             );
             self.case = Some(case.clone());
-            self.started = std::time::Instant::now();
         }
 
         fn advance(&mut self, elapsed_ms: u32) {
-            let deadline = self.started + std::time::Duration::from_millis(u64::from(elapsed_ms));
-            while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
-                if remaining.is_zero() {
-                    break;
-                }
-                shim::process_events(remaining.min(std::time::Duration::from_millis(5)));
-            }
+            use tessera_ui::preview::artwork::Playback;
+            use tessera_ui_qt::platform::picture_test_clock;
+            let (duration, loop_ms, frame_ms) = self.timing;
+            let still = self.case.as_ref().unwrap().motion
+                != tessera_ui_test_support::conformance::ArtworkMotion::Normal;
+            let wanted = Playback::scheduled(duration, loop_ms, frame_ms, elapsed_ms.into(), still);
+            picture_test_clock::set(elapsed_ms.into());
+            assert!(
+                support::until(|| still || picture_test_clock::shown() == Some(wanted)),
+                "{wanted:?} was not shown, but {:?}",
+                picture_test_clock::shown()
+            );
         }
 
         fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
             let case = self.case.as_ref().unwrap();
             eprintln!(
-                "Qt artwork capture: dark={} scale={} motion={:?} fallback={} elapsed={}ms",
+                "Qt artwork capture: dark={} scale={} motion={:?} fallback={} shown={:?}",
                 case.dark,
                 case.scale,
                 case.motion,
                 case.fallback,
-                self.started.elapsed().as_millis()
+                tessera_ui_qt::platform::picture_test_clock::shown()
             );
             let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
             let rgba = self
@@ -416,13 +422,95 @@ QQC2.ApplicationWindow {
     }
 }"#);
             let open = OpenWindow::builder().locale("en").open_at(&qml.url);
-            let mut surface = QtPlaybackArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None, started: std::time::Instant::now() };
+            let mut surface = QtPlaybackArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None, timing: (0, 0, 0) };
             let scale = surface.open.root.item_scale("scale-probe");
             let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
             assert_eq!(scale, f64::from(expected), "Qt window scale");
             tessera_ui_test_support::conformance::assert_artwork_conforms_at_scale(&mut surface, expected);
         }
 
+        fn qt_compact_symbols_show_the_neutral_picture_in_every_appearance() {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+            use tessera_ui::toolkit::id::Surface;
+            let qml = QmlProbe::write_file("CompactSymbol.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "symbol-probe"
+    width: 180; height: 120; visible: true
+    property bool contrast: false
+    property string artJson: "null"
+    Binding { target: StyleCatalog; property: "highContrast"; value: probe.contrast }
+    SymbolIcon {
+        objectName: "symbol"
+        width: implicitWidth; height: implicitHeight
+        art: JSON.parse(probe.artJson)
+    }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let root = &open.root;
+            let scale: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            for symbol in [Symbol::Copy, Symbol::Edit, Symbol::Disclosure, Symbol::Grip] {
+                let tree = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Button)
+                    .with_symbol(symbol);
+                let node = ResolvedNode::of(
+                    &tree,
+                    None,
+                    0,
+                    Position::Frame(Rect { x: 0, y: 0, width: 16, height: 16 }),
+                    &Localizer::with_locale("en"),
+                    std::rc::Rc::new(DrawnValues::DEFAULT),
+                );
+                let art = tessera_ui_qt::symbols::publish(&node).expect("approved symbol");
+                assert!(root.set_text("symbol-probe", "artJson", &serde_json::to_string(&art).unwrap()));
+                for (dark, contrast) in [(false, false), (true, false), (false, true), (true, true)] {
+                    assert!(root.set_text("symbol-probe", "contrast", &contrast.to_string()));
+                    assert!(root.set_text("symbol", "dark", &dark.to_string()));
+                    let flags = format!("/{}/{}/{}/0/{scale}/", art.key, u8::from(dark), u8::from(contrast));
+                    let mut source = String::new();
+                    assert!(
+                        support::until(|| {
+                            source = root.text_of("symbol-raster", "source").unwrap_or_default();
+                            source.contains(&flags)
+                        }),
+                        "{symbol:?}: {source} lacks {flags}"
+                    );
+                    let id = source.strip_prefix("image://tessera-symbol/").expect("symbol url");
+                    let expected = tessera_ui_qt::symbols::raster(id).expect("neutral raster");
+                    let (width, height) = (expected.width as u32, expected.height as u32);
+                    let mut shown = None;
+                    assert!(
+                        support::until(|| {
+                            shown = root.item_rgba("symbol-raster", width, height);
+                            shown.as_ref().is_some_and(|rgba| {
+                                tessera_ui_test_support::conformance::compare_artwork_pixels(
+                                    &tessera_ui::thumbnail::Thumbnail {
+                                        width: expected.width,
+                                        height: expected.height,
+                                        rgba: rgba.clone(),
+                                    },
+                                    &expected,
+                                )
+                                .is_ok()
+                            })
+                        }),
+                        "{symbol:?} dark={dark} contrast={contrast} at {width}x{height}: {}",
+                        shown.is_some()
+                    );
+                    assert!(!root.item_accessible_exposed("symbol-raster").expect("accessibility"));
+                    if symbol == Symbol::Disclosure {
+                        let right_to_left = format!("/{}/{}/{}/1/{scale}/", art.key, u8::from(dark), u8::from(contrast));
+                        let mirrored = id.replacen(&flags[1..], &right_to_left[1..], 1);
+                        let mirrored = tessera_ui_qt::symbols::raster(&mirrored).expect("mirrored raster");
+                        assert_ne!(mirrored.rgba, expected.rgba, "right to left mirrors the arrow");
+                    }
+                }
+            }
+            support::destroy_loaded_and_flush();
+        }
         fn qt_artwork_still_conforms() {
             let qml = QmlProbe::write_file("Artwork.qml", r#"
 import QtQuick
