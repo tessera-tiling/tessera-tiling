@@ -204,13 +204,19 @@ GridLayout {
         Accessible.ignored: true
     }
 
-    Kirigami.InlineMessage {
-        visible: root.statusMessage !== ""
+    // Made only for a row that has something to say: an inline message builds its action bar
+    // and its menu with it, a large part of a row's construction, and a page has many rows.
+    Loader {
+        active: root.statusMessage !== ""
+        visible: active
         Layout.row: root.flowing ? 1 : 3
         Layout.column: root.card || root.wide || root.flowing ? 1 : 0
         Layout.columnSpan: root.flowing ? 3 : (root.card || root.compactInline) ? 2 : 1
         Layout.fillWidth: true
-        text: root.statusMessage
-        type: root.status
+        sourceComponent: Kirigami.InlineMessage {
+            visible: true
+            text: root.statusMessage
+            type: root.status
+        }
     }
 }
