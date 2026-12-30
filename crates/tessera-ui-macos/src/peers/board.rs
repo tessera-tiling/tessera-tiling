@@ -335,7 +335,9 @@ impl WrapBoard {
                     .filter(|card| !card.isHidden() && !ivars.spans.borrow().contains(*card))
                     .map(|card| {
                         let held = card.frame().size.width;
-                        lay_out_at(card, f64::from(u16::MAX));
+                        // No track is wider than the board, and what a card holds is sized for
+                        // the width it is laid out at.
+                        lay_out_at(card, width);
                         let fit = card_fit(card).width.ceil() as u32;
                         lay_out_at(card, held);
                         fit
