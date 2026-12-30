@@ -992,6 +992,57 @@ mod platform {
         }
     }
 
+    /// Sends the open window the notification Windows sends when its monitor goes to 100 %,
+    /// then waits for the same elements, with no reopen, to report the logical rectangle.
+    fn rescaled_to_96(
+        hwnd: windows::Win32::Foundation::HWND,
+        button: &IUIAutomationElement,
+        window: &IUIAutomationElement,
+        logical: [i32; 4],
+        dispatch: &super::Dispatch,
+    ) -> Result<(), String> {
+        use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SendMessageW, WM_DPICHANGED};
+        let mut suggested = RECT::default();
+        // SAFETY: a live window of this process; `suggested` outlives the synchronous send.
+        unsafe {
+            GetWindowRect(hwnd, &mut suggested).map_err(|error| error.to_string())?;
+            suggested.right = suggested.left + (suggested.right - suggested.left) / 2;
+            suggested.bottom = suggested.top + (suggested.bottom - suggested.top) / 2;
+            SendMessageW(
+                hwnd,
+                WM_DPICHANGED,
+                Some(WPARAM(96 | (96 << 16))),
+                Some(LPARAM(&raw const suggested as isize)),
+            );
+        }
+        let deadline = super::Instant::now() + super::STEP;
+        loop {
+            // SAFETY: property reads of elements owned by this thread.
+            let rects = unsafe {
+                (
+                    button.CurrentBoundingRectangle(),
+                    window.CurrentBoundingRectangle(),
+                )
+            };
+            let (Ok(rect), Ok(outer)) = rects else {
+                return Err("the elements were lost after the scale change".to_owned());
+            };
+            let actual = [
+                rect.left - outer.left,
+                rect.top - outer.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+            ];
+            if actual.iter().zip(logical).all(|(a, b)| (*a - b).abs() <= 2) {
+                return Ok(());
+            }
+            if !dispatch.wait(deadline) {
+                return Err(format!("after the change {actual:?}, painted {logical:?}"));
+            }
+        }
+    }
+
     pub fn start_geometry(
         runtime: &Rc<IcedRuntime>,
         _: Pending,
@@ -1048,7 +1099,14 @@ mod platform {
                                     expected.height * 2,
                                 ];
                                 if actual.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2) {
-                                    break Some((0, "PASS scale_geometry: Windows 200% accessibility bounds match the painted control".to_owned()));
+                                    println!(
+                                        "PASS scale_geometry: Windows 200% bounds match the painted control"
+                                    );
+                                    let logical = want.map(|value| value / 2);
+                                    break Some(match rescaled_to_96(handle, &found.handle, &window, logical, &dispatch) {
+                                        Ok(()) => (0, "PASS scale_geometry: the active reader sees the bounds at scale 1".to_owned()),
+                                        Err(error) => (1, format!("FAIL scale_geometry: {error}")),
+                                    });
                                 }
                                 break Some((
                                     1,
