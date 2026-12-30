@@ -92,7 +92,7 @@ pub(super) struct Around {
     pub(super) badge: Option<Rect>,
 }
 struct Comparison {
-    held: Option<std::sync::Arc<probe::Held>>,
+    _held: Option<std::sync::Arc<probe::Held>>,
     frames: Option<tessera_ui::preview::artwork::PreparedSwap<EncodedImage>>,
     captions: [String; 2],
     names: [String; 2],

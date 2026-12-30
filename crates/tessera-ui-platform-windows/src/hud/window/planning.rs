@@ -69,7 +69,7 @@ fn comparison_of(
         })
         .and_then(|frames| frames.map(encode_frame));
     Comparison {
-        held: frames.is_some().then(super::probe::Held::new),
+        _held: frames.is_some().then(super::probe::Held::new),
         frames,
         captions: [say(parts.now_caption), say(parts.suggested_caption)],
         names: [say(parts.now_name), say(parts.suggested_name)],
