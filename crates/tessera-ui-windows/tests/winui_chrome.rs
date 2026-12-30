@@ -306,6 +306,11 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
 fn welcome_hint_is_painted_in_view_in_light_and_dark() {
     use tessera_ui::color_scheme::SchemeChoice;
     use tessera_ui::plugin::notify_scheme;
+    use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
+    // The product opens its provider first; from there on its windows follow the scheme.
+    let _session = tessera_ui_windows::WinUiProviderFactory::SYSTEM
+        .open(&UiSessionFacts::new(Platform::Windows))
+        .expect("the WinUI provider opens");
     let (_adapter, localizer, window) = open_window(Some(Welcome {
         start_at_login: Some(true),
         needs_permission: false,
@@ -323,29 +328,62 @@ fn welcome_hint_is_painted_in_view_in_light_and_dark() {
         notify_scheme(choice);
         // Ink on a ground of the scheme: most of the line is ground, some of it far from that.
         let seen = wait_until(APPEAR, || {
-            greens(hint).filter(|(ground, spread)| (*ground < 128) == dark && *spread > 60)
+            greens(window, hint).filter(|(ground, spread)| (*ground < 128) == dark && *spread > 60)
         });
         assert!(
             seen.is_some(),
             "{choice:?}: the hint is not painted at {hint:?}: {:?}",
-            greens(hint)
+            greens(window, hint)
         );
     }
     notify_scheme(SchemeChoice::System);
 }
 
-/// The median and the spread of the green channel on the screen inside `area`.
-fn greens(area: RECT) -> Option<(u32, u32)> {
-    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
-    // SAFETY: the screen DC is released below; the points are only read.
-    let mut greens = unsafe {
-        let screen = GetDC(None);
-        let greens: Vec<u32> = (area.top..area.bottom)
-            .flat_map(|y| (area.left..area.right).map(move |x| (x, y)))
-            .map(|(x, y)| (GetPixel(screen, x, y).0 >> 8) & 0xff)
+/// The median and the spread of the green channel inside `area`, from one capture of the window.
+fn greens(window: HWND, area: RECT) -> Option<(u32, u32)> {
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, HDC, SelectObject,
+    };
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(window: HWND, dc: HDC, flags: u32) -> i32;
+    }
+
+    // SAFETY: the window is live, and the bitmap and the DC are owned and released here.
+    let mut greens: Vec<u32> = unsafe {
+        let mut frame = RECT::default();
+        GetWindowRect(window, &mut frame).ok()?;
+        let (width, height) = (frame.right - frame.left, frame.bottom - frame.top);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
+        let dc = CreateCompatibleDC(None);
+        let old = SelectObject(dc, bitmap.into());
+        // 2 is PW_RENDERFULLCONTENT: the composed XAML content too.
+        let printed = PrintWindow(window, dc, 2) != 0;
+        let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (width * height) as usize);
+        let inside = |v: i32, low: i32, high: i32| (v - low).clamp(0, high) as usize;
+        let columns = inside(area.left, frame.left, width)..inside(area.right, frame.left, width);
+        let greens = (inside(area.top, frame.top, height)..inside(area.bottom, frame.top, height))
+            .flat_map(|y| pixels[y * width as usize..][columns.clone()].iter())
+            .map(|pixel| (pixel >> 8) & 0xff)
             .collect();
-        ReleaseDC(None, screen);
-        greens
+        SelectObject(dc, old);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bitmap.into());
+        printed.then_some(greens)?
     };
     greens.sort_unstable();
     Some((
