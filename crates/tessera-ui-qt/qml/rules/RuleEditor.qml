@@ -160,7 +160,7 @@ FocusScope {
                         objectName: "rules-regex-pattern"
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
-                        font.family: "monospace"
+                        font: Translation.fontFixedWidth
                         text: Ui.text(Ui.part(parent.shown, "pattern")) || Ui.text(Ui.part(dialog.regex, "pattern"))
                     }
                     QQC2.Label {
