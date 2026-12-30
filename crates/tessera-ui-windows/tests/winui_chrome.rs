@@ -89,6 +89,10 @@ fn welcome_renders_the_login_control_and_both_answers() {
             common::uia::dip(window, control.left - frame.left) >= inset - 1.0,
             "{key} inside page margin: frame={frame:?} control={control:?}"
         );
+        assert!(
+            control.top >= frame.top && control.bottom <= frame.bottom,
+            "{key} is in view when the window opens: frame={frame:?} control={control:?}"
+        );
     }
     assert_title(window, &localizer.text("ui-welcome-title"));
 }
@@ -277,6 +281,25 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
         "row height {height} DIP includes vertical padding"
     );
     assert!(second.top >= first.bottom, "shortcut rows do not overlap");
+    // Each row is a card of its own: its content in the padding and the line of the card, never
+    // under the least height of the core, and one list gap before the next.
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
+    let row = drawn
+        .look_box(tessera_ui::toolkit::component::Look::ReadRow)
+        .expect("a read row has a box");
+    let card = height + f64::from(2 * (row.padding_block + drawn.card.border_width));
+    let gap = tessera_ui::toolkit::layout::LayoutSpec::of(
+        tessera_ui::toolkit::component::NodeKind::Group,
+    )
+    .gap
+    .map_or(0, |name| Win32Translation.spacing(name));
+    let wanted = card.max(f64::from(row.min_height.unwrap_or(0))) + f64::from(gap);
+    let pitch = common::uia::dip(window, second.top - first.top);
+    assert!(
+        (pitch - wanted).abs() <= 1.0,
+        "rows repeat every {pitch} DIP, not {wanted}: content {height}"
+    );
 }
 
 #[test]

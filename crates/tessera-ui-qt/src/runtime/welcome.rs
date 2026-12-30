@@ -51,6 +51,10 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     );
     assert_eq!(value["notice"], Value::Null);
     assert_eq!(value["head"]["symbol"], "ownapplication");
+    assert_eq!(
+        value["head"]["weight"],
+        model.drawn.page_heading_weight.css()
+    );
     assert_eq!(value["arrow"], "→");
     for (figure, caption) in value["pictures"]
         .as_array()
@@ -207,6 +211,7 @@ fn payload(
         "symbol": mark.symbol.map(symbol_word),
         "symbolArt": art(mark),
         "size": measure_name(welcome::MARK_SIZE),
+        "weight": model.drawn.page_heading_weight.css(),
         "title": label(&texts.children[0]),
         "intro": label(&texts.children[1]),
     });

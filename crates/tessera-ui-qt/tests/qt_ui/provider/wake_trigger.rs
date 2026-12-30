@@ -148,7 +148,7 @@ crate::support::qt_tests! {
         let payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
             "width": 640, "title": "Welcome to Tessera",
-            "head": {"symbol": "ownapplication", "size": "brandmarksize", "title": "Welcome to Tessera", "intro": "Intro"},
+            "head": {"symbol": "ownapplication", "size": "brandmarksize", "weight": DrawnValues::DEFAULT.page_heading_weight.css(), "title": "Welcome to Tessera", "intro": "Intro"},
             "notice": {"symbol": "level(warning)", "boxed": true, "title": "Missing", "detail": "Detail"},
             "row": {"inline": 14, "block": 6, "least": 34}, "login": "Login", "available": true, "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
             "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
@@ -177,6 +177,11 @@ crate::support::qt_tests! {
         assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
         assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));
         assert_eq!(page.text_of("welcome-title", "font.pixelSize").as_deref(), Some("24"));
+        assert_eq!(
+            page.text_of("welcome-title", "font.weight").and_then(|weight| weight.parse::<u16>().ok()),
+            Some(DrawnValues::DEFAULT.page_heading_weight.css()),
+            "the welcome title follows the core page-heading weight"
+        );
         assert_eq!(page.text_of("welcome-notice", "text").as_deref(), Some("Missing"));
         for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
             for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {

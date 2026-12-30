@@ -917,10 +917,8 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
     let items = sink.borrow();
     let login = welcome::login();
     let row = items.iter().find(|item| item.id == login).unwrap();
-    assert_eq!(
-        crate::surface_draw::focus_offset(&items, &login),
-        Some(row.frame.1)
-    );
+    assert_eq!(crate::surface_draw::focus_offset(&items, &login), None);
+    assert!(row.frame.1 + row.frame.3 <= host.size.1, "{row:?}");
     for dark in [false, true] {
         let plain = render(&items, host.size, dark);
         for button in [welcome::later_button(), welcome::main_button()] {
