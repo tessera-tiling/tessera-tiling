@@ -545,11 +545,183 @@ mod native {
         assert!(icon.contentTintColor().is_some());
     }
 
+    /// Every symbol the core has a picture for is on its node, in the core's colours and size,
+    /// in the light and the dark appearance.
+    fn every_symbol_node_draws_the_neutral_picture(mtm: MainThreadMarker) {
+        use objc2::AnyThread;
+        use objc2_app_kit::{
+            NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBitmapImageRep, NSBox,
+            NSDeviceRGBColorSpace, NSGraphicsContext, NSImageView, NSStackView, NSWorkspace,
+        };
+        use objc2_foundation::{NSPoint, NSRect};
+        use tessera_ui::preview::artwork::SymbolPictureContext;
+        use tessera_ui::toolkit::app_glyph::AppGlyph;
+        use tessera_ui::toolkit::component::{Level, Symbol};
+        use tessera_ui::toolkit::names::ColorScheme;
+        use tessera_ui::toolkit::realize::resolve_tree;
+        use tessera_ui_macos::preferences::style::AppKitThemePalette;
+
+        let sections = SectionId::all().iter().copied().map(Symbol::Section);
+        let levels = [Level::Info, Level::Success, Level::Warning, Level::Failure];
+        let apps = [
+            AppGlyph::Browser,
+            AppGlyph::Terminal,
+            AppGlyph::Editor,
+            AppGlyph::Calculator,
+            AppGlyph::Folder,
+            AppGlyph::Music,
+            AppGlyph::Window,
+        ];
+        let symbols = [
+            Symbol::Copy,
+            Symbol::StatusUnknown,
+            Symbol::StatusGranted,
+            Symbol::StatusDenied,
+            Symbol::StatusRevoked,
+            Symbol::Warning,
+            Symbol::Permission,
+            Symbol::Disclosure,
+            Symbol::Remove,
+            Symbol::Monitor,
+            Symbol::Plus,
+            Symbol::Edit,
+            Symbol::Target,
+            Symbol::Grip,
+            Symbol::MoveEarlier,
+            Symbol::MoveLater,
+            Symbol::Search,
+            Symbol::Clear,
+            Symbol::BrandMark,
+            Symbol::OwnApplication,
+        ]
+        .into_iter()
+        .chain(sections)
+        .chain(levels.map(Symbol::Level))
+        .chain(apps.map(Symbol::Application));
+
+        let page = NodeId::root(Surface::Preferences).child("page");
+        let id = page.child("sign");
+        for symbol in symbols {
+            let tree = Tree::new(
+                TreeNode::new(page.clone(), NodeKind::Group).with_child(
+                    TreeNode::new(id.clone(), NodeKind::Diagram)
+                        .with_symbol(symbol)
+                        .with_decorative(true),
+                ),
+            )
+            .expect("tree");
+            let mut realizer = realizer(mtm);
+            realize(&mut realizer, &tree, "en");
+            let nodes = resolve_tree(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+                false,
+            )
+            .expect("resolves");
+            let node = nodes.iter().find(|node| node.id == id).expect("the node");
+            let object = record(&realizer, &id).object.expect("stack");
+            let first = object
+                .downcast_ref::<NSStackView>()
+                .expect("stack")
+                .arrangedSubviews()
+                .objectAtIndex(0);
+            // An application's glyph stands in its brand tile.
+            let view = first
+                .downcast_ref::<NSBox>()
+                .and_then(|tile| tile.contentView())
+                .unwrap_or_else(|| first.clone());
+            let image = view
+                .downcast_ref::<NSImageView>()
+                .and_then(|view| view.image())
+                .unwrap_or_else(|| panic!("{symbol:?} draws nothing"));
+
+            // SAFETY: the system's appearance names.
+            let appearances = unsafe {
+                [
+                    (NSAppearanceNameAqua, ColorScheme::Light),
+                    (NSAppearanceNameDarkAqua, ColorScheme::Dark),
+                ]
+            };
+            for (name, scheme) in appearances {
+                let context = SymbolPictureContext::of(
+                    node,
+                    &AppKitThemePalette,
+                    scheme,
+                    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast(),
+                    tessera_ui::Design::MacOs,
+                    false,
+                    1.0,
+                    &AppKitTable,
+                );
+                let want = node
+                    .symbol_picture(context)
+                    .and_then(|picture| picture.raster())
+                    .unwrap_or_else(|| panic!("the core draws {symbol:?}"));
+                assert_eq!(
+                    (image.size().width, image.size().height),
+                    context.artwork.size,
+                    "{symbol:?}: size"
+                );
+                let (width, height) = (want.width as isize, want.height as isize);
+                // SAFETY: null planes ask AppKit to allocate the declared bitmap.
+                let bitmap = unsafe {
+                    NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                        NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true,
+                        false, NSDeviceRGBColorSpace, width * 4, 32,
+                    )
+                }
+                .expect("bitmap");
+                bitmap.setSize(image.size());
+                let graphics = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)
+                    .expect("bitmap context");
+                NSAppearance::appearanceNamed(name)
+                    .expect("appearance")
+                    .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                        NSGraphicsContext::saveGraphicsState_class();
+                        NSGraphicsContext::setCurrentContext(Some(&graphics));
+                        image.drawInRect(NSRect::new(NSPoint::new(0.0, 0.0), image.size()));
+                        NSGraphicsContext::restoreGraphicsState_class();
+                    }));
+                // SAFETY: the bitmap holds `width * 4 * height` bytes, the raster's length.
+                let got =
+                    unsafe { std::slice::from_raw_parts(bitmap.bitmapData(), want.rgba.len()) };
+                assert!(
+                    got.as_chunks::<4>().0.iter().any(|p| p[3] != 0),
+                    "{symbol:?} is blank"
+                );
+                // AppKit stores premultiplied alpha; rounding may differ by a step or two.
+                let same = got
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(want.rgba.as_chunks::<4>().0.iter())
+                    .all(|(got, want)| {
+                        let alpha = u16::from(want[3]);
+                        (0..4).all(|channel| {
+                            let want = if channel == 3 {
+                                want[3]
+                            } else {
+                                ((u16::from(want[channel]) * alpha + 127) / 255) as u8
+                            };
+                            got[channel].abs_diff(want) <= 2
+                        })
+                    });
+                assert!(same, "{symbol:?} {scheme:?}: not the neutral colours");
+            }
+        }
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 15] = [
+        let cases: [Case; 16] = [
+            (
+                "every_symbol_node_draws_the_neutral_picture",
+                every_symbol_node_draws_the_neutral_picture,
+            ),
             (
                 "icon_tile_wraps_a_tinted_image",
                 icon_tile_wraps_a_tinted_image,

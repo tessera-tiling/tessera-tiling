@@ -108,11 +108,9 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Translation.values.spacingRow
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "welcome-mark"
-                    source: Ui.symbol(welcome.head.symbol ?? "")
-                    implicitWidth: Ui.measure(welcome.head.size)
-                    implicitHeight: implicitWidth
+                    art: welcome.head.symbolArt ?? null
                     Accessible.ignored: true
                 }
                 ColumnLayout {
@@ -206,6 +204,7 @@ ApplicationWindow {
                     text: notice.lines?.title ?? ""
                     detail: notice.lines?.detail ?? ""
                     symbol: notice.lines?.symbol ?? ""
+                    art: notice.lines?.symbolArt ?? null
                 }
             }
         }

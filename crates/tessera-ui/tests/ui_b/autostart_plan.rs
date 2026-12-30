@@ -153,6 +153,14 @@ mod service_state_contract {
         assert!(ServiceUnitStatus::query_has_answer("", true));
         assert!(!ServiceUnitStatus::query_has_answer(" \n", false));
     }
+
+    #[test]
+    fn systemd_reap_grace_is_two_seconds() {
+        assert_eq!(
+            tessera_ui::autostart::SERVICE_MANAGER_REAP_GRACE,
+            std::time::Duration::from_secs(2)
+        );
+    }
 }
 
 mod entry_policy {

@@ -59,13 +59,27 @@ impl GtkFactory {
     pub(super) fn realize_nav_item(&mut self, node: &ResolvedNode) -> GtkControl {
         let send = Rc::new(self.reporter(node));
         let height = px(self.table.metric(Measure::NavRowHeight));
-        let built = self.adopted_or(node, move || {
+        let built = if let Some(built) = self.adopted(node) {
+            built
+        } else {
+            let symbol = self.symbol_widget(node);
+            let glyph = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol));
             let label = line();
             let row = gtk4::ListBoxRow::builder()
                 .activatable(true)
                 .height_request(height)
-                .child(&label)
                 .build();
+            if let Some(glyph) = glyph {
+                let content = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
+                content.append(&glyph);
+                content.append(&label);
+                row.set_child(Some(&content));
+            } else {
+                row.set_child(Some(&label));
+            }
             // The keys reach the row through its `activate` signal; a click reaches the list,
             // which activates the row without it, so the row hears the click itself.
             row.connect_activate({
@@ -75,8 +89,10 @@ impl GtkFactory {
             let click = gtk4::GestureClick::new();
             click.connect_released(move |_, _, _, _| send(Edit::Press));
             row.add_controller(click);
-            Built::new(&row, TextSink::Titled(label, row.clone().upcast()))
-        });
+            let mut built = Built::new(&row, TextSink::Titled(label, row.clone().upcast()));
+            built.symbol = symbol;
+            built
+        };
         self.control(node, built)
     }
 
@@ -371,7 +387,7 @@ impl GtkFactory {
     pub(super) fn realize_card(&mut self, node: &ResolvedNode) -> GtkCard {
         let interactive = node.look.pressable_card();
         // A card that shows whether it is chosen is a toggle; the others are plain buttons.
-        let built = card(interactive.then_some(match node.state {
+        let mut built = card(interactive.then_some(match node.state {
             tessera_ui::toolkit::component::NodeState::None => gtk4::AccessibleRole::Button,
             _ => gtk4::AccessibleRole::ToggleButton,
         }));
@@ -407,16 +423,12 @@ impl GtkFactory {
                 if let Some(content) = built.root.first_child() {
                     content.set_valign(gtk4::Align::Center);
                 }
-                // Granted and denied lead a health card as a circled mark (`.health-card .ic`); the
-                // warning triangle and the unknown state only lead a health card, a banner keeps
-                // its own.
-                use tessera_ui::toolkit::app_glyph::{HealthGlyph, health_glyph};
-                let glyph = match health_glyph(node.symbol) {
-                    HealthGlyph::Circled(strokes) => Some(circled_glyph(strokes).upcast()),
-                    HealthGlyph::Banner(fallback) => {
-                        banner_glyph(node.symbol).or_else(|| fallback.map(symbolic_icon))
-                    }
-                };
+                let symbol = self.symbol_widget(node);
+                let glyph = symbol
+                    .as_ref()
+                    .map(|(area, _)| area.clone().upcast())
+                    .or_else(|| icon_glyph(node.symbol));
+                built.symbol = symbol;
                 if let (Some(glyph), Some(root)) = (glyph, built.root.downcast_ref::<gtk4::Box>()) {
                     glyph.set_valign(gtk4::Align::Center);
                     root.prepend(&glyph);

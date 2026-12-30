@@ -47,6 +47,7 @@ pub(super) fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     };
     let age = slot.shown.elapsed();
     let mut own = slot.view.clone();
+    own.scale = slot.scale;
     if slot.badge.is_some() {
         // The window of the badge draws the shadow, which reaches past this one.
         own.card.shadow.alpha_percent = 0;

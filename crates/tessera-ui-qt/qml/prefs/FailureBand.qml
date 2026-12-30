@@ -58,10 +58,9 @@ Rectangle {
         width: Math.max(0, parent.width - 2 * (message.metrics?.inlinePad ?? 0))
         spacing: message.metrics?.gap ?? 0
 
-        Kirigami.Icon {
-            source: "dialog-error"
-            color: message.tone
-            isMask: true
+        SymbolIcon {
+            objectName: message.name + "-mark"
+            art: message.band?.symbolArt ?? null
             Accessible.ignored: true
         }
 

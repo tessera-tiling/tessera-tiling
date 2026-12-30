@@ -23,7 +23,7 @@ mod native {
     use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
         NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSControl,
-        NSImage, NSImageView, NSPopUpButton, NSSwitch, NSTextField, NSView, NSWindow,
+        NSImageView, NSPopUpButton, NSSwitch, NSTextField, NSView, NSWindow,
     };
     use objc2_foundation::{NSSize, NSString};
     use tessera_core::layout::LayoutId;
@@ -768,7 +768,7 @@ mod native {
         session
             .adapter
             .activate_action(tessera_ui::PERMISSIONS_ACTION);
-        let look = |text: &str, symbol: &str| {
+        let look = |text: &str| {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
             let label = loop {
                 settle(&window);
@@ -796,16 +796,6 @@ mod native {
                 }
                 lines = above;
             };
-            let wanted = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &NSString::from_str(symbol),
-                None,
-            )
-            .expect("a system symbol");
-            assert_eq!(
-                glyph.image().and_then(|image| image.TIFFRepresentation()),
-                wanted.TIFFRepresentation(),
-                "{text:?} shows {symbol}"
-            );
             let (outer, inner) = (band.bounds(), lines.frame());
             println!(
                 "{text:?}: the lines take {} to {} of {} points",
@@ -813,12 +803,16 @@ mod native {
                 inner.origin.y + inner.size.height,
                 outer.size.height
             );
-            glyph.contentTintColor().expect("the icon has a colour")
+            glyph
+                .image()
+                .and_then(|image| image.TIFFRepresentation())
+                .expect("the notice draws its symbol")
+                .to_vec()
         };
-        let missing = look("Status:", "exclamationmark.triangle");
+        let missing = look("Status:");
         given.0.set(true);
-        let granted = look("Permission granted", "checkmark.circle.fill");
-        assert_ne!(missing, granted, "the colour follows the level");
+        let granted = look("Permission granted");
+        assert_ne!(missing, granted, "the picture follows the level");
         window.close();
     }
 

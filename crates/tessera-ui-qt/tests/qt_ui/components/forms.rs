@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, screenshot_dir};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys, screenshot_dir};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, toolkit::layout::WindowSpec};
 
-use super::common::{ACCESSIBLE_HEADING, Rules, Session, a_summary, at};
+use super::common::{ABOUT_URL, ACCESSIBLE_HEADING, Rules, Session, a_summary, at, open_panel};
 
 /// Opens the delegates of `FormProbe.qml`, outside the rows model.
 fn form_probe() -> (QmlProbe, Rules) {
@@ -381,8 +381,8 @@ crate::support::qt_tests! {
         assert_eq!(page.text("probe-radio-option-0", "checked"), "true");
     }
 
-    /// A fold shows the summary of what it holds beside its title and a chevron that points
-    /// down while closed and up while open.
+    /// A fold shows the summary of what it holds beside its title and the chevron of its node:
+    /// one picture while closed, another while open, neither turned by the window.
     fn a_fold_shows_its_summary_and_where_it_opens() {
         let (_probe, page) = form_probe();
         assert_eq!(
@@ -390,12 +390,37 @@ crate::support::qt_tests! {
             "10 px on every side"
         );
         assert!(page.visible("probe-fold-summary"));
-        let glyph = page.text("probe-fold-chevron", "source");
-        assert!(!glyph.is_empty(), "the look draws a glyph for the disclosure");
-        assert_eq!(page.text("probe-fold-chevron", "rotation"), "0");
         page.click("probe-fold");
         assert_eq!(page.text("probe-fold", "collapsed"), "false");
-        assert_eq!(page.text("probe-fold-chevron", "source"), glyph);
-        assert_eq!(page.text("probe-fold-chevron", "rotation"), "180");
+
+        // The chevron is the core's: one picture of the fold node while closed, another while
+        // open, neither turned by the window.
+        let about = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        let chevron = "diag-details-chevron";
+        let source = about.text(chevron, "source");
+        let drawn = |name: &str| {
+            let (key, art) = about.symbol(name, "source");
+            let data = serde_json::from_str(&about.text("about-controller", "data"))
+                .expect("the page data");
+            let keys = art_keys(&data, "symbol", "disclosure");
+            if !keys.is_empty() {
+                assert!(keys.contains(&key), "{name} draws another node's symbol");
+            }
+            assert_eq!(about.text(name, "rotation"), "0");
+            (key, art.rgba)
+        };
+        assert_eq!(about.text("diag-details", "collapsed"), "true");
+        let closed = drawn(chevron);
+        assert!(about.root.emit("diag-details", "clicked"), "no fold");
+        assert!(support::until(|| about.text("diag-details", "collapsed") == "false"));
+        assert!(
+            support::until(|| {
+                about.symbol(chevron, "source").1.rgba != closed.1
+                    && about.text(chevron, "source") != source
+            }),
+            "the open fold keeps the closed chevron"
+        );
+        let open = drawn(chevron);
+        assert_ne!(closed.0, open.0, "the open fold publishes the closed symbol");
     }
 }

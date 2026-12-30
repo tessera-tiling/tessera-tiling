@@ -32,6 +32,8 @@ Kirigami.ShadowedRectangle {
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
     // (`Ui.replay`); empty draws none.
     property string sign: ""
+    // The neutral raster of the mark node.
+    property var mark: null
     // Where the core puts it for the lines Qt laid out.
     property real signTop: 0
     // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
@@ -209,26 +211,19 @@ Kirigami.ShadowedRectangle {
                     }
                 }
 
-                Canvas {
+                SymbolIcon {
                     id: signArea
 
                     objectName: card.namePrefix + "sign"
-                    readonly property string ops: card.sign
-
-                    visible: ops !== ""
+                    visible: card.sign !== ""
+                    art: visible ? JSON.parse(card.sign) : null
+                    // The HUD is always the dark card.
+                    dark: true
                     y: Math.round(card.signTop)
                     width: card.signSize
                     height: card.signSize
                     // Decorative: the text a screen reader hears names the level.
                     Accessible.ignored: true
-                    onOpsChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        if (ops !== "") {
-                            Ui.replay(ctx, JSON.parse(ops));
-                        }
-                    }
                 }
             }
 
@@ -346,5 +341,6 @@ Kirigami.ShadowedRectangle {
     CardBadge {
         objectName: card.namePrefix + "badge"
         badge: card.badge
+        art: card.mark
     }
 }

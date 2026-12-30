@@ -3,7 +3,7 @@
 //! window's title bar (not in the page), and the reorderable rule row draws the six-dot
 //! handle the core declares as `grip`.
 
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::WorkspaceAssignmentRow;
 
@@ -41,10 +41,9 @@ crate::support::qt_tests! {
             .open();
         open.show(SectionId::Rules);
         assert_eq!(open.text("rules-areas-grip-0", "visible"), "true");
-        assert_eq!(
-            open.text("rules-areas-grip-0", "source"),
-            "handle-sort-symbolic"
-        );
+        let key = open.painted_symbol("rules-areas-grip-0");
+        let data = serde_json::from_str(&open.text("rules-controller", "data")).expect("the page data");
+        assert!(art_keys(&data, "symbol", "grip").contains(&key));
     }
 
     /// The window draws the system theme's background, not a hardcoded light color: its

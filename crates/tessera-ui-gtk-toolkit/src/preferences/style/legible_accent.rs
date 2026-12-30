@@ -122,7 +122,7 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
         + &plain
         + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(&w, focus)
         + &tessera_ui_tables::gtk::accent_rules::control_rules(
-            &w,
+            &scope_window,
             SYSTEM_ACCENT_CLASS,
             paint,
             false,

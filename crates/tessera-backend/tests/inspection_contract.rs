@@ -577,3 +577,11 @@ fn desktop_selection_prefers_a_known_foreground_over_inventory_order() {
     assert_eq!(observed_desktop(Some(4), windows), Some(12));
     assert_eq!(observed_desktop(None, [(2, None::<u8>)]), None);
 }
+
+#[test]
+fn pick_crosshair_uses_black_ink_and_white_background() {
+    assert_eq!(
+        tessera_backend::inspection::PICK_CROSSHAIR_COLORS,
+        [[0; 3], [u16::MAX; 3]]
+    );
+}

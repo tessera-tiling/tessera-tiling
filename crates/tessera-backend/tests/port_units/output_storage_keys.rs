@@ -364,3 +364,30 @@ fn logical_monitor_identity_uses_only_the_first_output_edid() {
         None
     );
 }
+
+#[test]
+fn output_handle_prefers_identity_then_nonempty_name() {
+    let handle =
+        |preferred, name| OutputHandle::from_identity(preferred, name).map(|output| output.handle);
+    assert_eq!(
+        handle(Some("uuid-1"), Some("Display 1")),
+        Some("uuid-1".to_owned())
+    );
+    assert_eq!(
+        handle(None, Some("Display 1")),
+        Some("Display 1".to_owned())
+    );
+    assert_eq!(handle(None, None), None);
+}
+
+#[test]
+fn shared_output_values_keep_reservations_and_unscaled_x11_outputs_explicit() {
+    assert_eq!(
+        tessera_backend::TESSERA_COMPUTED_WORK_AREA_SOURCE,
+        tessera_backend::facets::WorkAreaSource::TesseraComputedFromReservations
+    );
+    assert_eq!(
+        tessera_backend::X11_PIXEL_SCALE,
+        tessera_core::geometry::RationalScale::ONE
+    );
+}

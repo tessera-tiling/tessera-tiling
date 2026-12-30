@@ -20,6 +20,9 @@ pub(super) fn select_section(list: &gtk4::ListBox, section: SectionId) {
         if selected {
             list.select_row(Some(&row));
         }
+        if let Some(icon) = row.child().and_then(|content| content.first_child()) {
+            icon.queue_draw();
+        }
         row.update_state(&[gtk4::accessible::State::Selected(Some(selected))]);
         index += 1;
     }
@@ -43,7 +46,12 @@ pub(super) fn focused_row_index(list: &gtk4::ListBox) -> Option<i32> {
 }
 
 /// Redraws the list with the sections of every group.
-pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, active: SectionId) {
+pub(super) fn render_sections(
+    list: &gtk4::ListBox,
+    localizer: &Localizer,
+    active: SectionId,
+    design: Design,
+) {
     list.remove_all();
     // One Tab stop for the whole list: the arrows move between the rows.
     list.set_tab_behavior(gtk4::ListTabBehavior::Item);
@@ -54,7 +62,7 @@ pub(super) fn render_sections(list: &gtk4::ListBox, localizer: &Localizer, activ
             .selectable(true)
             .focusable(true)
             .height_request(px(GnomeHig.metric(Measure::NavRowHeight)))
-            .child(&nav_row_content(section, localizer))
+            .child(&nav_row_content(section, localizer, design))
             .name(section.id())
             .build();
         // The row is the accessible object: its title is its one name, set explicitly so the
@@ -137,20 +145,101 @@ pub(super) fn create_group_header(title: &str) -> gtk4::Label {
     label
 }
 
-/// Builds the content of one section row: its symbolic theme icon and its title.
+/// Builds the content of one section row: its symbol and its title.
 ///
 /// The row itself is the focus stop, the activation target and the accessible
 /// object, so it carries the section title as its only accessible name.
-pub(super) fn nav_row_content(section: SectionId, localizer: &Localizer) -> gtk4::Box {
+pub(super) fn nav_row_content(
+    section: SectionId,
+    localizer: &Localizer,
+    design: Design,
+) -> gtk4::Box {
     let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, gap(Spacing::Tight));
     row_box.set_margin_top(gap(Spacing::Tight));
     row_box.set_margin_bottom(gap(Spacing::Tight));
     // No side margin: the row's own CSS margin and the theme's padding are the inset, and the
     // name gets the room they leave inside the sidebar (WCAG 1.4.4: no name loses its end).
 
-    let icon = gtk4::Image::from_icon_name(section.icon_name());
-    icon.set_icon_size(gtk4::IconSize::Normal);
-    row_box.append(&icon);
+    if matches!(section, SectionId::Contributed(_)) {
+        let icon = gtk4::Image::from_icon_name(section.icon_name());
+        icon.set_icon_size(gtk4::IconSize::Normal);
+        icon.set_accessible_role(gtk4::AccessibleRole::Presentation);
+        row_box.append(&icon);
+    } else {
+        use tessera_ui::EnvironmentAppearance;
+        use tessera_ui::preview::artwork::SymbolPictureContext;
+        use tessera_ui::toolkit::component::{NodeKind, NodeState, Symbol, TreeNode};
+        use tessera_ui::toolkit::drawn::DrawnValues;
+        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::toolkit::layout::Rect;
+        use tessera_ui::toolkit::names::ColorScheme;
+
+        let side = GnomeHig.metric(Measure::NavIconSize);
+        let tree = TreeNode::new(
+            NodeId::root(Surface::Preferences).child(section.id()),
+            NodeKind::NavItem,
+        )
+        .with_symbol(Symbol::Section(section));
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: side,
+                height: side,
+            }),
+            localizer,
+            Rc::new(DrawnValues::for_design(design)),
+        );
+        let icon = gtk4::DrawingArea::builder()
+            .content_width(px(side))
+            .content_height(px(side))
+            .accessible_role(gtk4::AccessibleRole::Presentation)
+            .build();
+        icon.set_draw_func(move |area, cr, width, height| {
+            let mut node = node.clone();
+            node.state = NodeState::Checked(
+                area.ancestor(gtk4::ListBoxRow::static_type())
+                    .and_downcast::<gtk4::ListBoxRow>()
+                    .is_some_and(|row| row.is_selected()),
+            );
+            let scheme = if crate::preferences::style::is_dark(area) {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let context = SymbolPictureContext::of(
+                &node,
+                &crate::preferences::style::GtkThemePalette,
+                scheme,
+                crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
+                design,
+                area.direction() == gtk4::TextDirection::Rtl,
+                f64::from(area.scale_factor()),
+                &GnomeHig,
+            );
+            if let Some(image) = node
+                .symbol_picture(context)
+                .and_then(|picture| picture.raster())
+                && let Some(surface) = crate::preferences::pictures::artwork_surface(
+                    image.width,
+                    image.height,
+                    image.rgba,
+                )
+            {
+                crate::preferences::pictures::draw_artwork_surface(
+                    cr,
+                    &surface,
+                    f64::from(width),
+                    f64::from(height),
+                );
+            }
+        });
+        row_box.append(&icon);
+    }
 
     // One line inside the `NavRowHeight` row: a name wider than the sidebar
     // ends in an ellipsis, so no section makes its row taller than the others. The label keeps

@@ -144,6 +144,8 @@ pub(super) fn window_row(
             window.app.as_str(),
             window.app_name.as_str(),
         ])))
+        // `.app-ic` draws the glyph in `var(--brand)`.
+        .with_symbol_ink(SymbolInk::Brand)
         .with_decorative(true);
     let copy = says.child("copy");
     let names = TreeNode::new(copy.clone(), NodeKind::Group)
@@ -195,6 +197,11 @@ pub(super) fn window_row(
                     size: SizeRule::Fill,
                     ..LayoutSpec::of(NodeKind::Group)
                 })
+                .with_children(move_to.as_ref().map(|_| {
+                    TreeNode::new(id.child("says").child("grip"), NodeKind::Diagram)
+                        .with_symbol(Symbol::Grip)
+                        .with_decorative(true)
+                }))
                 .with_child(select)
                 .with_child(icon)
                 .with_child(names)

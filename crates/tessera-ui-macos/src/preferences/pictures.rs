@@ -98,7 +98,7 @@ pub fn gate_next_picture_for_native_test(
 }
 
 #[allow(unsafe_code)]
-fn bitmap_image(
+pub(crate) fn bitmap_image(
     pixels: tessera_ui::thumbnail::Thumbnail,
     size: (f64, f64),
 ) -> Option<Retained<objc2_app_kit::NSImage>> {

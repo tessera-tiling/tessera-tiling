@@ -282,6 +282,7 @@ fn spacing_preview_at_both_widths_on_xfce() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     if !crate::test_env::require_profile(
         "the_xfce_spacing_preview_has_one_frame_and_fits_the_column",
         &["x11-bare", "x11", "all"],
@@ -331,14 +332,61 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                     "narrow: the preview is not the column wide ({chain:?})"
                 );
             }
-            let (bytes, w, h) = paint(&open.window, &picture);
+            let mut painted = None;
+            settle_until("the spacing picture is painted", || {
+                let frame = paint(&open.window, &picture);
+                let mut pixels = frame.0.as_chunks::<4>().0.iter();
+                let Some(first) = pixels.next() else {
+                    return false;
+                };
+                if !pixels.any(|pixel| pixel != first) {
+                    return false;
+                }
+                painted = Some(frame);
+                true
+            });
+            let (bytes, w, h) = painted.expect("the spacing picture painted");
             let (mid_y, inner) = (h / 2, rgb(&bytes, w, 6, h / 2));
             let edge = rgb(&bytes, w, 0, mid_y);
             let second = rgb(&bytes, w, 1, mid_y);
-            let distance: u16 = (0..3).map(|c| u16::from(edge[c].abs_diff(inner[c]))).sum();
+            // The frame the core draws is the neutral artwork's: the picture keeps its edge
+            // and nothing around it adds a second one. The resolved value comes from the
+            // neutral raster, which this picture reproduces exactly.
+            let neutral = {
+                use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+                use tessera_ui::preview::artwork::Playback;
+                use tessera_ui::toolkit::drawn::DrawnValues;
+                use tessera_ui::toolkit::id::{NodeId, Surface};
+                let drawn = DrawnValues::DEFAULT.with_accent_in_force();
+                spacing_preview(
+                    &NodeId::root(Surface::Preferences),
+                    spacing_of(&open.model),
+                    &drawn,
+                )
+                .preview
+                .and_then(|frame| {
+                    frame.artwork(&drawn, false, false, w as f64, h as f64, Playback::Still)
+                })
+                .and_then(|frame| frame.raster(w as u32, h as u32))
+                .map(|raster| {
+                    [0, 1, 6].map(|x| {
+                        let at = (mid_y * w + x) * 4;
+                        let rgba = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
+                        [rgba[0], rgba[1], rgba[2]]
+                    })
+                })
+                .expect("the neutral spacing raster")
+            };
+            let (want_edge, want_second, want_inner) = (neutral[0], neutral[1], neutral[2]);
             assert!(
-                distance >= 12,
-                "{label}: no 1 px border: edge {edge:?}, inside {inner:?} ({chain:?})"
+                near(edge, want_edge, 3)
+                    && near(second, want_second, 3)
+                    && near(inner, want_inner, 3),
+                "{label}: the frame is the neutral artwork's: edge {edge:?} vs {want_edge:?}, \
+                 second {second:?} vs {want_second:?}, inside {inner:?} vs {want_inner:?}; \
+                 texture {w}x{h}, scale {}, bounds {:?} ({chain:?})",
+                picture.scale_factor(),
+                picture.compute_bounds(&open.window),
             );
             assert!(
                 near(second, inner, 3),
@@ -537,6 +585,7 @@ fn the_xfce_primary_label_reads_on_its_live_face_in_both_schemes() {
 #[test]
 #[ignore = "live session: reads the focus edge in Greybird dark"]
 fn the_xfce_layout_row_focus_ring_reads_on_its_dark_ground() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     if !crate::test_env::require_profile(
         "the_xfce_layout_row_focus_ring_reads_on_its_dark_ground",
         &["x11-bare", "x11", "all"],
