@@ -749,7 +749,7 @@ QQC2.ScrollView {
                             objectName: "shortcuts-combination-title-" + modelData.key
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            font.weight: Font.DemiBold
+                            font.weight: Ui.weight(modelData)
                             text: modelData.text || Ui.text(Ui.part(modelData, "title"))
                         }
                         QQC2.Label {

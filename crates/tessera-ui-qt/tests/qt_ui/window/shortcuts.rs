@@ -498,6 +498,14 @@ crate::support::qt_tests! {
             open.number("shortcuts-bases", "y") > open.number("shortcuts-list", "y"),
             "the base combinations come after the commands"
         );
+        open.click("shortcuts-bases", "open the base combinations");
+        let title = "shortcuts-combination-title-1";
+        assert!(support::until(|| open.root.type_of(title).is_some()));
+        assert_eq!(
+            open.text(title, "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Medium.css().to_string(),
+            "a combination takes the weight of its row"
+        );
     }
 
     /// The filter opens on Main (six rows), All lists every command, and it offers one chip for
