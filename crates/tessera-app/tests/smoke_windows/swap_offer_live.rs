@@ -496,7 +496,7 @@ fn swap_picture_live_notification_center_shows_the_whole_comparison() {
     let image = desktop.ask(&json!({ "op": "image" }));
     desktop.capture("notification-center");
     // Closes it again before an assertion can stop the test.
-    desktop.ask(&json!({ "op": "center" }));
+    desktop.ask(&json!({ "op": "close" }));
     let bounds = rect(&image["bounds"]);
     let ratio = f64::from(bounds.width()) / f64::from(bounds.height());
     assert!(

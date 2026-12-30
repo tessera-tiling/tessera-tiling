@@ -76,6 +76,8 @@ $all = [System.Windows.Automation.Condition]::TrueCondition
 $log = Join-Path $Dir 'app.err'
 $script:daemon = $null; $script:windows = @(); $script:handles = @()
 $script:seen = [ordered]@{}; $script:chordAt = [DateTime]::UtcNow; $script:before = 0
+$script:opened = $false; $script:toggledAt = [DateTime]::MinValue
+$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 
 function ToastIds {
     @(Get-ChildItem 'HKCU:\Software\Classes\AppUserModelId' -ErrorAction SilentlyContinue |
@@ -102,7 +104,8 @@ function Surface {
     foreach ($root in $auto::RootElement.FindAll($tree::Children, $all)) {
         if ($root.Current.IsOffscreen) { continue }
         $owner = Get-Process -Id $root.Current.ProcessId -ErrorAction SilentlyContinue
-        if ($owner.ProcessName -ne 'ShellExperienceHost') { continue }
+        # Newer builds of Windows 11 draw Notification Center from ShellHost.
+        if ($owner.ProcessName -notin 'ShellExperienceHost', 'ShellHost') { continue }
         foreach ($element in $root.FindAll($tree::Descendants, $all)) {
             if (-not $element.Current.IsOffscreen) { $element }
         }
@@ -116,10 +119,76 @@ function Within([double]$Seconds, [scriptblock]$Find) {
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $limit)
 }
+# Tessera's newest notice in the history that satisfies $Wanted: its words and its buttons, read
+# from its own XML. The history holds only the notices of this application.
+function Held([scriptblock]$Wanted) {
+    foreach ($xml in @(Toasts)) {
+        $document = [xml]$xml
+        $body = [string]@($document.SelectNodes('//binding/text') | ForEach-Object { $_.InnerText })[-1]
+        $actions = @($document.SelectNodes('//action') | ForEach-Object { $_.content })
+        if (& $Wanted $body $actions) { return @{ body = $body; actions = $actions } }
+    }
+}
+function Within-Item($Item) {
+    @($Item) + @($Item.FindAll($tree::Descendants, $all) | Where-Object { -not $_.Current.IsOffscreen })
+}
+function Named($Root, [string]$Name) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition($auto::NameProperty, $Name)
+    @($Root.FindAll($tree::Descendants, $condition) | Where-Object { -not $_.Current.IsOffscreen })
+}
+# The element that draws $Notice, as a banner or in Notification Center: the smallest one around
+# its first line that holds its first button, or the list item of a notice without buttons. Of the
+# other elements only the name is compared; none is kept or printed.
+function Drawn($Notice) {
+    if (-not $Notice) { return }
+    $line = ($Notice.body -split "`n")[0].Trim()
+    foreach ($element in Surface) {
+        if (-not $element.Current.Name.Contains($line)) { continue }
+        $item = $element
+        for ($depth = 0; $depth -lt 6 -and $item; $depth++) {
+            if ($Notice.actions.Count) { if (@(Named $item $Notice.actions[0]).Count) { return $item } }
+            elseif ($item.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) { return $item }
+            $item = $walker.GetParent($item)
+        }
+        if (-not $Notice.actions.Count) { return $element }
+    }
+}
+# Win+N opens and closes Notification Center.
+function Switch-Center {
+    [Native]::Chord([uint16[]](0x5B, 0x4E))
+    $script:toggledAt = [DateTime]::UtcNow
+}
+function Open-Center {
+    if ($script:opened -and @(Surface).Count) { return }
+    if (([DateTime]::UtcNow - $script:toggledAt).TotalSeconds -lt 2) { return }
+    Switch-Center
+    $script:opened = $true
+    Start-Sleep -Milliseconds 500
+}
+function Close-Center {
+    if ($script:opened -and @(Surface).Count) { Switch-Center; Start-Sleep -Milliseconds 300 }
+    $script:opened = $false
+}
+# The element of the notice in the history that satisfies $Wanted, in Notification Center when no
+# banner draws it: the notice expires there too, so its real deadline stays. Nothing when the
+# history holds no such notice.
+function Show-Notice([double]$Seconds, [scriptblock]$Wanted) {
+    Within $Seconds {
+        if ($Request.text) { Watch-Notices $Request.text }
+        $notice = Held $Wanted
+        if (-not $notice) { return }
+        $item = Drawn $notice
+        if ($item) { return $item }
+        if (-not $script:opened) { [Console]::Error.WriteLine('notice: no banner draws it; opening Notification Center') }
+        Open-Center
+    }
+}
 function Button($Label) {
     # The close button of Windows can have the same name as the Dismiss button of Tessera.
-    Surface | Where-Object {
-        $_.Current.Name -eq $Label -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and
+    $item = Drawn (Held { param($body, $actions) $actions -contains $Label })
+    if (-not $item) { return }
+    Named $item $Label | Where-Object {
+        $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and
             $_.Current.AutomationId -notin 'CloseButton', 'DismissButton'
     }
 }
@@ -128,6 +197,7 @@ function Bounds($Element) {
     @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height)
 }
 function StopAll {
+    Close-Center
     foreach ($process in @($script:daemon) + $script:windows) {
         if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     }
@@ -167,6 +237,8 @@ function Answer($Request) {
         }
         'frames' { return @($script:handles | ForEach-Object { , [Native]::Frame($_) }) }
         'focus' {
+            # Notification Center can cover a fixture.
+            Close-Center
             $frame = [Native]::Frame($script:handles[$Request.index])
             [Native]::Click($frame[0] + [int]($frame[2] / 2), $frame[1] + [int]($frame[3] / 2))
             return $true
@@ -179,37 +251,44 @@ function Answer($Request) {
             $script:before = @(Toasts).Count; $script:seen.Clear(); $script:chordAt = [DateTime]::UtcNow
             [Native]::Chord([uint16[]](0x12, 0x10, 0x0D)); return $true
         }
-        'center' { [Native]::Chord([uint16[]](0x5B, 0x4E)); return $true }
+        'center' { Open-Center; return $true }
         'toasts' { return @(Toasts) }
         'text' {
-            $title = Within 10 { Watch-Notices $Request.text; Surface | Where-Object { $_.Current.Name -like "*$($Request.text)*" } }
-            if (-not $title) {
+            $item = Show-Notice 10 { param($body, $actions) $body -like "*$($Request.text)*" }
+            if (-not $item) {
                 $timeline = @($script:seen.Keys | ForEach-Object { $n = $script:seen[$_]; "$_ actions=$($n.actions) hero=$($n.hero) titled=$($n.titled) ms=$($n.first)..$($n.last)" })
-                $settings = @(ToastIds | ForEach-Object { try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($_).Setting } catch { 'unreadable' } })
-                throw "no visible notice says $($Request.text); chord=$($script:chordAt.ToString('HH:mm:ss.fff'))Z history before=$script:before after=$(@(Toasts).Count) seen=[$($timeline -join '; ')] setting=$($settings -join ',') surface=$(@(Surface).Count)"
+                $settings = @(ToastIds | ForEach-Object { try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($_).Setting } catch { 'unreadable' } } | Select-Object -Unique)
+                $shells = @($auto::RootElement.FindAll($tree::Children, $all) | Where-Object { -not $_.Current.IsOffscreen } | ForEach-Object { (Get-Process -Id $_.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName } | Where-Object { $_ -like 'Shell*' -or $_ -eq 'explorer' } | Select-Object -Unique)
+                throw "no visible notice says $($Request.text); chord=$($script:chordAt.ToString('HH:mm:ss.fff'))Z history before=$script:before after=$(@(Toasts).Count) seen=[$($timeline -join '; ')] setting=$($settings -join ',') surface=$(@(Surface).Count) shells=$($shells -join ',') opened=$script:opened"
             }
-            return (@(Surface | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n")
+            return (@(Within-Item $item | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n")
         }
-        'visible' { return [bool]@(Button $Request.label) }
+        'visible' {
+            $offers = { param($body, $actions) $actions -contains $Request.label }
+            if (Held $offers) { $null = Show-Notice 3 $offers }
+            return [bool]@(Button $Request.label)
+        }
         'press' {
+            $null = Show-Notice 6 { param($body, $actions) $actions -contains $Request.label }
             $button = Within 6 { Button $Request.label }
             if (-not $button) { throw "no visible button $($Request.label)" }
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             return $true
         }
         'body' {
-            $text = Within 6 { Surface | Where-Object { $_.Current.Name -like "*$($Request.text)*" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text } }
+            $item = Show-Notice 6 { param($body, $actions) $body -like "*$($Request.text)*" }
+            $text = if ($item) { @(Within-Item $item | Where-Object { $_.Current.Name -like "*$($Request.text)*" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text })[0] }
             if (-not $text) { throw 'no visible notice text' }
             $at = Bounds $text
             [Native]::Click($at[0] + [int]($at[2] / 2), $at[1] + [int]($at[3] / 2))
             return $true
         }
         'image' {
-            # The application icon is an image too; the hero is the wide one.
-            $image = Within 6 {
-                Surface | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 }
-            }
-            if (-not $image) { throw "no hero; the surface shows: $((Surface | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '=' + $_.Current.Name + '@' + (Bounds $_) }) -join ' | ')" }
+            # The offer is the notice with buttons. The application icon is an image too; the hero
+            # is the wide one.
+            $item = Show-Notice 6 { param($body, $actions) $actions.Count -gt 0 }
+            $image = if ($item) { @(Within-Item $item | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 })[0] }
+            if (-not $image) { throw "no hero; the offer shows: $(if ($item) { (Within-Item $item | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '@' + (Bounds $_) }) -join ' | ' } else { 'nothing' })" }
             return @{ name = $image.Current.Name; bounds = @(Bounds $image) }
         }
         'quit' {
@@ -222,11 +301,15 @@ function Answer($Request) {
             if ($started) { $script:daemon = $started }
             return [bool]$started
         }
+        'close' { Close-Center; return $true }
         'shot' {
-            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bitmap = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            # Only the notice itself: the rest of the screen can name other applications.
+            $item = Drawn (Held { $true })
+            if (-not $item) { return $false }
+            $at = Bounds $item
+            $bitmap = New-Object System.Drawing.Bitmap $at[2], $at[3]
             $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
-            $canvas.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $canvas.CopyFromScreen($at[0], $at[1], 0, 0, $bitmap.Size)
             $bitmap.Save($Request.path); $canvas.Dispose(); $bitmap.Dispose()
             return $true
         }
