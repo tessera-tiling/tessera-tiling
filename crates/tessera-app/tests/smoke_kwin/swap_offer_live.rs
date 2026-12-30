@@ -11,14 +11,23 @@ use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask};
 use x11rb::rust_connection::RustConnection;
 
-const ACCESSIBLE: &str = r#"
-import gi, sys, time
+/// What every reader below starts with. Plasma gives the body of a notice as the text of its
+/// node, not as its name.
+const SAID: &str = r#"
+import gi
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi
 Atspi.init()
+def said(node):
+    text = node.get_text_iface()
+    return (node.get_name() or '') + '\n' + (Atspi.Text.get_text(text, 0, -1) if text else '')
+"#;
+
+const ACCESSIBLE: &str = r#"
+import sys, time
 def words(node):
     if node is None: return []
-    return [node.get_name() or ''] + [word for i in range(node.get_child_count()) for word in words(node.get_child_at_index(i))]
+    return [said(node)] + [word for i in range(node.get_child_count()) for word in words(node.get_child_at_index(i))]
 def button(node, label):
     if node is None: return None
     if node.get_role_name() == 'button' and node.get_name() == label and node.get_state_set().contains(Atspi.StateType.SHOWING): return node
@@ -30,7 +39,7 @@ def body(node, text):
     for i in range(node.get_child_count()):
         found = body(node.get_child_at_index(i), text)
         if found: return found
-    if text in (node.get_name() or '') and node.get_state_set().contains(Atspi.StateType.SHOWING): return node
+    if text in said(node) and node.get_state_set().contains(Atspi.StateType.SHOWING): return node
 def walk(node):
     if node.get_role_name() == 'notification' and node.get_state_set().contains(Atspi.StateType.SHOWING):
         text = words(node)
@@ -66,13 +75,10 @@ raise SystemExit(3)
 "#;
 
 const NOTICE_TEXT: &str = r#"
-import gi, time
-gi.require_version('Atspi', '2.0')
-from gi.repository import Atspi
-Atspi.init()
+import time
 def words(node):
     if node is None: return []
-    result = [node.get_name() or '']
+    result = [said(node)]
     for i in range(node.get_child_count()): result.extend(words(node.get_child_at_index(i)))
     return result
 def walk(node):
@@ -110,11 +116,7 @@ fn run(program: &str, args: &[&str]) -> String {
     String::from_utf8(out.stdout).expect("desktop command output")
 }
 fn swap_notice_count() -> usize {
-    let script = r#"import gi
-gi.require_version('Atspi', '2.0')
-from gi.repository import Atspi
-Atspi.init()
-def walk(n):
+    let script = r#"def walk(n):
  yield n
  for i in range(n.get_child_count()):
   c=n.get_child_at_index(i)
@@ -127,10 +129,10 @@ count=0
 for app in apps:
  for n in walk(app):
   if n.get_role_name()!='notification' or not n.get_state_set().contains(Atspi.StateType.SHOWING): continue
-  names=[x.get_name() or '' for x in walk(n)]
+  names=[said(x) for x in walk(n)]
   if any('Tessera' in s for s in names) and ((any('This swap does not fit here' in s for s in names) and any('Suggested layout:' in s or 'No other layout has room' in s for s in names)) or any('swapped places' in s for s in names)): count+=1
 print(count)"#;
-    run("/usr/bin/python3", &["-c", script])
+    run("/usr/bin/python3", &["-c", &format!("{SAID}{script}")])
         .trim()
         .parse()
         .expect("Plasma notice count")
@@ -312,7 +314,7 @@ impl Plasma {
     fn press_in_notice(&mut self, named: &str, mode: &str) {
         require_unambiguous_notice(false);
         let output = Command::new("/usr/bin/python3")
-            .args(["-c", ACCESSIBLE, named, mode])
+            .args(["-c", &format!("{SAID}{ACCESSIBLE}"), named, mode])
             .output()
             .expect("Plasma accessibility probe");
         if output.status.code() == Some(4) {
@@ -538,7 +540,7 @@ impl Desktop for Plasma {
     fn button_visible(&mut self, label: &str) -> bool {
         require_unambiguous_notice(false);
         let result = Command::new("/usr/bin/python3")
-            .args(["-c", ACCESSIBLE, label, "probe"])
+            .args(["-c", &format!("{SAID}{ACCESSIBLE}"), label, "probe"])
             .output()
             .expect("start Plasma accessibility probe");
         match result.status.code() {
@@ -562,7 +564,7 @@ impl Desktop for Plasma {
         eprintln!("capture {path}");
     }
     fn notice_text(&mut self) -> String {
-        let text = run("/usr/bin/python3", &["-c", NOTICE_TEXT]);
+        let text = run("/usr/bin/python3", &["-c", &format!("{SAID}{NOTICE_TEXT}")]);
         require_unambiguous_notice(false);
         text
     }

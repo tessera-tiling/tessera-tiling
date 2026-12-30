@@ -28,7 +28,7 @@ pub enum PictureEvidence {
 pub struct NotifyEvidence {
     pub picture: PictureEvidence,
     pub actions: Vec<String>,
-    body: String,
+    pub body: String,
 }
 
 #[derive(Default)]
@@ -154,7 +154,12 @@ impl NotificationMonitor {
                     ready = true;
                     let _ = ready_tx.send(());
                 }
-                if line.starts_with("method call ") && line.contains("member=Notify") {
+                // GNOME relays each call to the Shell's own connection: only the call to the
+                // service itself is a notice the application posted.
+                if line.starts_with("method call ")
+                    && line.contains("member=Notify")
+                    && line.contains(" destination=org.freedesktop.Notifications ")
+                {
                     pending = Some(Pending::default());
                 } else if let Some(current) = &mut pending {
                     if current.arrays == 2 && current.section == 0 && line.starts_with("   int32 ")
