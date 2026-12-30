@@ -34,6 +34,8 @@ mod undo_live;
 mod winui_about;
 #[path = "smoke_winui/winui_areas_window_row.rs"]
 mod winui_areas_window_row;
+#[path = "smoke_winui/winui_contrast_switch.rs"]
+mod winui_contrast_switch;
 #[path = "smoke_winui/winui_contrast_theme.rs"]
 mod winui_contrast_theme;
 #[path = "smoke_winui/winui_headings.rs"]
