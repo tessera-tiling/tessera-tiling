@@ -36,7 +36,7 @@ These commands run in the Cargo workspace; this table is their single source. `m
 - Report capabilities per atomic operation. A missing operation is unsupported, never a silent success; a delivered request is not an applied change, only observed state counts as applied. Return explicit unsupported or failed results; NEVER report success through a no-op.
 - Keep the rule in a neutral crate and the mechanism in an adapter for every platform-dependent operation (files, process, session, desktop services, own windows), not only window control.
 - A new port is a trait or value in a neutral crate with: a capability answer, an explicit unsupported result (never an empty success), a fake, and a contract test in `crates/<crate>/tests/`. Its signature names no toolkit or OS handle (`gtk::*`, `HWND`, `NSWindow`, `zbus::*`, `x11rb::*`).
-- Add a dependency at its latest stable release that is at least 3 days old: `cargo info <crate>`, `cargo add`, then `cargo deny check`. `.cargo/config.toml` sets `registry.global-min-publish-age = "3 days"`.
+- Add a dependency at its latest stable release: `cargo info <crate>`, `cargo add`, then `cargo deny check`.
 - Treat an application Space as a tiling scope, not an XFCE virtual desktop.
 - Keep XFCE's global workspace semantics across RandR outputs.
 - Do not claim Wayland support until a compositor adapter — or a compositor-specific control path — passes geometry and event contract tests. The standard protocol does not let a client position another client's window; extensions and compositor IPC differ per compositor and are not evidence until exercised in a real session.

@@ -87,7 +87,7 @@ fn to_ksni_radio_group<T: Activate + 'static>(
     }
     ksni::menu::RadioGroup {
         selected,
-        select: Box::new(move |tray: &mut T, index: usize| {
+        select: Box::new(move |tray: &mut T, index: usize, _| {
             if let Some(Some(action)) = commands.get(index) {
                 tray.activate(action.clone());
             }
@@ -110,7 +110,7 @@ fn to_ksni_item<T: Activate + 'static>(
     actions: &[TrayAction],
     drawn: &DrawnValues,
 ) -> ksni::MenuItem<T> {
-    use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
+    use ksni::menu::{CheckmarkItem, StandardItem, Submenu};
 
     let MenuEntry::Item {
         title,
@@ -129,7 +129,7 @@ fn to_ksni_item<T: Activate + 'static>(
     let label = escape_mnemonic(title);
     let disposition = disposition(*attention);
     if let Some(children) = submenu {
-        return SubMenu {
+        return Submenu {
             label,
             enabled: *enabled,
             submenu: map_entries(children, actions, drawn),
@@ -140,7 +140,7 @@ fn to_ksni_item<T: Activate + 'static>(
     }
     let action = tag.map(|tag| actions[tag as usize].clone());
     let enabled = *enabled && action.is_some();
-    let activate = Box::new(move |tray: &mut T| {
+    let activate = Box::new(move |tray: &mut T, _: Option<String>| {
         if let Some(action) = &action {
             tray.activate(action.clone());
         }

@@ -107,11 +107,23 @@ crate::support::qt_tests! {
         }
     }
 
-    /// Diagram: the picture beside a Mouse switch, its grid and its strokes.
+    /// Diagram: the picture beside a Mouse switch, its grid and what Qt paints in it.
     fn the_row_diagram_draws_the_probe_values() {
         let (probe, default) = (tessera_ui_test_support::test_support::DRAWN_PROBE.diagram, DrawnValues::DEFAULT.diagram);
         let open = probed();
-        open.show(SectionId::Mouse);
+        let page = open.show(SectionId::Mouse);
+        let row = open
+            .state
+            .rows_of(page)
+            .into_iter()
+            .find(|row| row.anchor.as_deref() == Some("general.pointer-warp"))
+            .expect("the Mouse page has the pointer warp row");
+        let tree = open.state.tree(page).expect("the page has a tree");
+        let geometry = tree
+            .nodes()
+            .find(|node| node.id == row.node.child("diagram"))
+            .and_then(|node| node.diagram.as_ref())
+            .expect("the row has a diagram");
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let diagram = diagram.as_str();
         // The column's width is the core's, not a drawn value: the probe does not move it.
@@ -126,33 +138,15 @@ crate::support::qt_tests! {
             f64::from(default.height),
             "diagram grid height",
         );
-        let shapes: serde_json::Value =
-            serde_json::from_str(&open.text(diagram, "shapes")).expect("the diagram shapes are JSON");
-        let frame = shapes["light"]
-            .as_array()
-            .and_then(|ops| ops.iter().find(|op| op["o"] == "stroke"))
-            .expect("the picture strokes a window");
-        // The core paints in pixels: the grid values times the fit of the grid in the column.
-        let painted = |values: tessera_ui::toolkit::drawn::DiagramValues| {
-            let fit = tessera_ui::preferences::diagram::DiagramFit::of(
-                f64::from(tessera_ui::preferences::diagram::DiagramGeometry::ROW_COLUMN_WIDTH),
-                f64::from(values.height),
-            );
-            (fit.length(values.stroke), fit.length(values.frame_radius))
-        };
-        let (probe_stroke, probe_radius) = painted(probe);
-        let (default_stroke, default_radius) = painted(default);
-        is_probe(
-            frame["lw"].as_f64().expect("the window has a stroke width"),
-            probe_stroke,
-            default_stroke,
-            "diagram stroke",
-        );
-        is_probe(
-            frame["r"].as_f64().expect("the window has a radius"),
-            probe_radius,
-            default_radius,
-            "diagram frame radius",
+        assert!(
+            support::until(|| support::diagram::matches_accent(
+                open.root,
+                diagram,
+                geometry,
+                &DrawnValues::DEFAULT,
+                &tessera_ui_test_support::test_support::DRAWN_PROBE,
+            )),
+            "the diagram must paint the probe picture, and not the default one"
         );
     }
 }

@@ -15,6 +15,7 @@ Section table, local search, anchors and page memory of the Preferences window.
 | `search.rs` | `SearchIndex`, `SearchEntry`, `SearchMatch` |
 | `query.rs` | `NavigationSearch`: the query state the core holds; node ids of the search entry |
 | `page_memory.rs` | `PageMemory`, `last_preference_page` |
+| `panel.rs` | `SectionPanel`: the view that draws the page of a section, its role, title and inline flag |
 | `section_registry.rs` | The core section order and the registry of extension sections |
 
 ## For AI Agents

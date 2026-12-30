@@ -95,6 +95,24 @@ impl Panes {
         self.scenes.get_mut(key)
     }
 
+    /// Each picture of the windows on the screen: the scheme and the scale of its window, its
+    /// size, and its player.
+    pub(super) fn pictures(
+        &self,
+    ) -> impl Iterator<Item = (bool, f32, (u32, u32), &crate::picture::Picture)> {
+        let open = self.scenes.values().filter(|scene| scene.window.is_some());
+        let open = open.filter_map(|scene| Some((scene, scene.scale?)));
+        open.flat_map(|(scene, scale)| {
+            scene.items.iter().filter_map(move |item| {
+                let surface_draw::Widget::Picture(picture) = &item.widget else {
+                    return None;
+                };
+                let (_, _, width, height) = item.frame;
+                Some((scene.dark, scale, (width, height), &**picture))
+            })
+        })
+    }
+
     pub(super) fn opened(&mut self, key: u64, window: window::Id) {
         if let Some(scene) = self.scenes.get_mut(&key) {
             scene.window = Some(window);

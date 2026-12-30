@@ -567,7 +567,7 @@ QQC2.ScrollView {
                                     Layout.fillWidth: true
                                     text: parent.text
                                     font.pointSize: Translation.fontPointSizeBody
-                                    font.bold: true
+                                    font.weight: Ui.weight(Ui.part(parent.modelData, "title"))
                                     wrapMode: Text.Wrap
                                     Accessible.ignored: true
                                 }

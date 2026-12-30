@@ -6,17 +6,17 @@
 //!
 //! Before this test the three panels were registered in the QML module and instantiated by no
 //! file: nothing in the window led to them. Each panel is asked for by the QML type it is
-//! drawn with (`Panel::component`), so a window that cannot reach a panel, or that reaches
+//! drawn with (`fixtures::component`), so a window that cannot reach a panel, or that reaches
 //! another one, fails here.
 
 use crate::support;
 use crate::support::fixtures::{
     ABOUT_VIEW, BACK, KEY_DOWN, KEY_RETURN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
-    keep_both_schemes,
+    component, keep_both_schemes,
 };
 use tessera_ui::SectionId;
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui_qt::platform::{bridge, shim};
-use tessera_ui_qt::preferences::navigation::{Panel, panel_of};
 
 use super::navigation_common::{builder, open};
 
@@ -511,42 +511,26 @@ crate::support::qt_tests! {
         }
     }
 
-    fn only_the_sections_that_have_a_panel_offer_it() {
+    /// Each section opens the panel the core gives it as its page: no button opens it.
+    fn every_section_opens_the_panel_the_core_gives_it() {
         let open = open();
-        let mut offered = 0;
         for page in open.state.pages() {
             open.choose(page.section);
-            let expected = panel_of(page.section);
-            let visible = open.root.text_of(OPEN_PANEL, "visible");
-            match expected {
-                // An inline panel is the page's own cards: no button opens it.
-                Some(panel) if panel.inline() => {
-                    assert_ne!(visible.as_deref(), Some("true"));
-                    assert_eq!(open.panel().as_deref(), Some(panel.component()));
-                    offered += 1;
-                }
-                Some(panel) => {
-                    assert_eq!(
-                        visible.as_deref(),
-                        Some("true"),
-                        "the {:?} page does not offer its panel",
-                        page.section
-                    );
-                    // The label is the catalog's text for the panel, not its id.
-                    let label = open.text(OPEN_PANEL, "text");
-                    assert_eq!(label, open.state.text(panel.title_id()));
-                    assert_ne!(label, panel.title_id());
-                    offered += 1;
-                }
-                None => assert_ne!(
-                    visible.as_deref(),
-                    Some("true"),
-                    "the {:?} page offers a panel it does not have",
-                    page.section
-                ),
-            }
+            assert_ne!(
+                open.root.text_of(OPEN_PANEL, "visible").as_deref(),
+                Some("true"),
+                "the {:?} page offers a panel that is the page itself",
+                page.section
+            );
+            assert_eq!(
+                open.panel().as_deref(),
+                Some(component(SectionPanel::of(page.section))),
+                "{:?}",
+                page.section
+            );
+            assert_eq!(open.text(PANEL, "visible"), "true", "{:?}", page.section);
+            assert!(open.number(PANEL, "width") > 0.0, "{:?}", page.section);
         }
-        assert_eq!(offered, Panel::ALL.len(), "a panel was never offered");
     }
 
     /// Every sidebar icon, the pictograms the application ships and the standard ones, resolves
@@ -583,40 +567,11 @@ crate::support::qt_tests! {
         assert_eq!(open.app().controller().shown(), SectionId::Mouse);
     }
 
-    fn every_rich_panel_opens_over_its_section_from_the_sidebar() {
-        for panel in Panel::ALL {
-            let open = open();
-            open.choose(panel.section());
-            if !panel.inline() {
-                assert_eq!(
-                    open.panel(),
-                    None,
-                    "{panel:?} is open before the reader asked for it"
-                );
-                open.open_panel(panel);
-            }
-            assert_eq!(
-                open.panel().as_deref(),
-                Some(panel.component()),
-                "the window did not reach {}",
-                panel.component()
-            );
-            assert_eq!(
-                open.text(PANEL, "visible"),
-                "true",
-                "{} is loaded but not shown",
-                panel.component()
-            );
-            let width: f64 = open.text(PANEL, "width").parse().unwrap();
-            assert!(width > 0.0, "{} has no width", panel.component());
-        }
-    }
-
     fn the_rules_page_is_its_panel_without_a_back_button() {
         let open = open();
         open.choose(SectionId::Rules);
         let page = open.page_of(SectionId::Rules);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Rules.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Rules)));
         // The panel is the page: no button opens it, none leaves it, the generic rows are gone.
         assert_ne!(
             open.root.text_of(OPEN_PANEL, "visible").as_deref(),
@@ -672,12 +627,12 @@ crate::support::qt_tests! {
     fn another_section_closes_the_open_panel() {
         let open = open();
         open.choose(SectionId::Rules);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Rules.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Rules)));
 
         open.choose(SectionId::Spacing);
         assert_eq!(
             open.panel().as_deref(),
-            Some(tessera_ui_qt::preferences::navigation::SETTINGS_COMPONENT),
+            Some(component(SectionPanel::Settings)),
             "the panel stayed over another section"
         );
         let page = open.page_of(SectionId::Spacing);
@@ -732,7 +687,7 @@ crate::support::qt_tests! {
     fn a_search_answer_leaves_the_panel_for_the_control_it_names() {
         let open = open();
         open.choose(SectionId::Rules);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Rules.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Rules)));
 
         // What the sidebar's search does: the section and the control to scroll to.
         let page = open.page_of(SectionId::About);

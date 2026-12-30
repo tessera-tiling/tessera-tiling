@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 use cxx_qt_lib::QString;
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui::preferences::page_composition;
 
 use super::bridge::app;
@@ -146,14 +147,18 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "initialSection"]
         fn initial_section(self: &ShellActions) -> i32;
-        /// The catalog id of the title of the rich panel `slug`, empty when there is none.
+        /// The role of the panel that draws the section at `position`, empty when there is none.
+        #[qinvokable]
+        #[cxx_name = "panelRole"]
+        fn panel_role(self: &ShellActions, position: i32) -> QString;
+        /// The catalog id of the title of the panel `role`, empty when it has none.
         #[qinvokable]
         #[cxx_name = "panelTitle"]
-        fn panel_title(self: &ShellActions, slug: &QString) -> QString;
-        /// Whether the panel `slug` is part of its section's page (no button opens it).
+        fn panel_title(self: &ShellActions, role: &QString) -> QString;
+        /// Whether the panel `role` is the page of its section (no button opens it).
         #[qinvokable]
         #[cxx_name = "inlinePanel"]
-        fn inline_panel(self: &ShellActions, slug: &QString) -> bool;
+        fn inline_panel(self: &ShellActions, role: &QString) -> bool;
         #[qinvokable]
         #[cxx_name = "pageCards"]
         fn page_cards(self: &ShellActions, has_diagram: bool, in_card: bool) -> bool;
@@ -508,19 +513,19 @@ impl qobject::ShellActions {
         })
     }
 
-    /// The catalog id of the title of the rich panel `slug`, empty when there is none.
-    pub fn panel_title(&self, slug: &QString) -> QString {
-        let slug = String::from(slug);
-        let title = crate::preferences::navigation::Panel::ALL
-            .into_iter()
-            .find(|panel| panel.role() == slug)
-            .map_or("", |panel| panel.title_id());
-        QString::from(title)
+    pub fn panel_role(&self, position: i32) -> QString {
+        let section =
+            app().and_then(|app| app.sections().get(usize::try_from(position).ok()?).copied());
+        QString::from(section.map_or("", |section| SectionPanel::of(section).role()))
     }
 
-    /// Whether the panel `slug` is part of its section's page (no button opens it).
-    pub fn inline_panel(&self, slug: &QString) -> bool {
-        crate::preferences::navigation::is_inline_panel(&String::from(slug))
+    pub fn panel_title(&self, role: &QString) -> QString {
+        let title = SectionPanel::by_role(&String::from(role)).and_then(SectionPanel::title_id);
+        QString::from(title.map_or("", |id| id.as_str()))
+    }
+
+    pub fn inline_panel(&self, role: &QString) -> bool {
+        SectionPanel::by_role(&String::from(role)).is_some_and(SectionPanel::inline)
     }
 
     pub fn page_cards(&self, has_diagram: bool, in_card: bool) -> bool {

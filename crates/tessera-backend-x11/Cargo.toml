@@ -37,7 +37,7 @@ tessera-backend-test-support.workspace = true
 x11rb = { workspace = true, features = ["damage", "res", "xtest"] }
 # `wake_fd_live` proves that handing the wake descriptor to `gio::Socket` leaves the file
 # status flags alone.
-gio = "0.22.10"
+gio = "0.22.11"
 rustix = { workspace = true, features = ["std", "event", "fs", "net", "process"] }
 
 [[test]]
