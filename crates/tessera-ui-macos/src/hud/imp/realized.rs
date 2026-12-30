@@ -236,19 +236,22 @@ impl Realized {
                     }
                     let scale = panel.backingScaleFactor().max(1.0);
                     let drawn = base.for_notice(&AppKitEnvironmentAppearance);
-                    let reduced = crate::preferences::widgets::motion::reduce_motion();
                     let accent = tessera_ui::accent::raw_accent_in_force(true);
                     let mut run = run.borrow_mut();
-                    if (run.scale, run.drawn, run.reduced, run.accent)
-                        != (scale, drawn, reduced, accent)
-                    {
+                    if (run.scale, run.drawn, run.accent) != (scale, drawn, accent) {
                         run.scale = scale;
                         run.drawn = drawn;
-                        run.reduced = reduced;
                         run.accent = accent;
-                        if let Some(frames) =
-                            prepare_swap(&run.before, &run.after, run.width, scale, &drawn, reduced)
-                        {
+                        // Reduce Motion is the one of the moment the offer opened: a change
+                        // meanwhile would leave a still offer on a frame of the motion.
+                        if let Some(frames) = prepare_swap(
+                            &run.before,
+                            &run.after,
+                            run.width,
+                            scale,
+                            &drawn,
+                            run.reduced,
+                        ) {
                             run.frames = frames;
                             let elapsed =
                                 u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
