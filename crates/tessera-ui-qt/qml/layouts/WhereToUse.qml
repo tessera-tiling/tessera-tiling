@@ -180,7 +180,8 @@ Item {
                             visible: picture !== null
                             Layout.fillWidth: true
                             Layout.maximumWidth: picture?.preview?.capWidth || cell.width
-                            Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
+                            // A height between two pixels would blur the whole picture.
+                            Layout.preferredHeight: Math.round(width * (picture?.preview?.aspect ?? 0))
                             pictureKey: picture?.preview?.artwork ?? null
                             dark: group.dark
                             contrast: group.contrast
