@@ -558,8 +558,9 @@ impl Xfwm4Session {
             return;
         }
         if previous.is_none_or(|before| moved_between(before, frame) || size_differs(before, frame))
+            && !inner.drag.external_change(id, previous, frame)
         {
-            inner.drag.external_change(id, previous, frame);
+            drain.refresh = true;
         }
         // The held window is decided now, so a request for it is suppressed from here on.
         if let Some(step) = inner
