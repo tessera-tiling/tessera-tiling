@@ -103,6 +103,8 @@ impl SymbolPictureContext {
             && node.drawn_text == Some(crate::toolkit::names::DrawnText::HudTitle)
         {
             node.drawn.hud.sign
+        } else if node.id.surface() == Surface::Hud && node.symbol == Some(Symbol::BrandMark) {
+            crate::hud::BADGE.image
         } else if node.kind == crate::toolkit::component::NodeKind::NavItem {
             table.metric(Measure::NavIconSize)
         } else {
