@@ -7,9 +7,12 @@
 use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
 use tessera_core::layout::LayoutId;
-use tessera_ui::preferences::pages::previews::thumbnail_preview;
-use tessera_ui::preferences::{ArrangementChoice, PreferencesChange, PreferencesModel};
-use tessera_ui::preview::PreviewColorScheme;
+use tessera_ui::preferences::pages::previews::{
+    layout_spacing_of, sample_preview, spacing_of, thumbnail_preview,
+};
+use tessera_ui::preferences::{
+    ArrangementChoice, PreferencesChange, PreferencesModel, SAMPLE_WINDOWS_DEFAULT,
+};
 use tessera_ui::preview::artwork::Playback;
 use tessera_ui::thumbnail::Thumbnail;
 use tessera_ui::toolkit::component::PreviewFrame;
@@ -589,37 +592,45 @@ crate::support::qt_tests! {
         let mut model = gallery_model();
         model.per_workspace_layouts = false;
         let all = ids(&model);
-        let panel = open_panel(GALLERY_URL, model);
+        // A picture is painted only in a window.
+        let (_probe, open) = gallery_with(model, 1120, false, "en");
         let localizer = tessera_i18n::Localizer::with_locale("en");
-        let gallery = panel.state.layouts();
+        let gallery = open.state.layouts();
 
         // The detail card shows the selected layout (the second).
         let shown = all[1];
         assert_eq!(
-            panel.text("layout-detail-title", "text"),
+            open.text("layout-detail-title", "text"),
             gallery.entries().iter().find(|e| e.id == shown).unwrap().name,
             "the card names the layout it shows"
         );
-        assert!(panel.root.set_text("layout-detail-preview", "frameIndex", "100000"));
-        assert!(support::until(|| panel.text("layout-detail-preview", "status") == IMAGE_READY));
-        let shown_svg = svg_of(&panel.text("layout-detail-preview", "source"));
-        let mut current = panel.snapshot.borrow().clone();
-        current.drawn = tessera_ui_qt::platform::bridge::app().expect("the gallery app").drawn();
-        let expected = tessera_ui_qt::preferences::pictures::LayoutsGallery::new(&current, &localizer);
-        let scheme = if panel.text("", "dark") == "true" { PreviewColorScheme::Dark } else { PreviewColorScheme::Light };
-        assert_eq!(shown_svg, expected.render_spaced_preview_for(shown, tessera_ui::preview::SAMPLE_WINDOWS, scheme),
-            "the picture is the selected layout in the active scheme, with the configured gap and edges");
+        // The layout in the active scheme, with the gap, the edges and the main pane the user set.
+        let picture = "layout-detail-preview";
+        assert!(open.root.set_text(picture, "reducedMotion", "true"));
+        let current = open.held.borrow().clone();
+        let frame = sample_preview(
+            &NodeId::root(Surface::Preferences),
+            shown.key(),
+            shown,
+            &open.app().drawn(),
+            Some(layout_spacing_of(&current)),
+            SAMPLE_WINDOWS_DEFAULT,
+            Some(spacing_of(&current).layout_options()),
+        )
+        .preview
+        .expect("the core has a picture of the layout");
+        assert_paints(&open, picture, &frame, open.text(picture, "dark") == "true");
         assert_eq!(
-            panel.text("layout-sample-value", "value"),
+            open.text("layout-sample-value", "value"),
             "4",
             "the sample stepper starts at the default"
         );
         assert_eq!(
-            panel.text("layout-detail-description", "text"),
+            open.text("layout-detail-description", "text"),
             tessera_ui::preferences::layout_description(shown, &localizer),
             "the card says what the layout does"
         );
-        assert!(panel.visible("layout-detail-badge"), "the layout in use has a tag");
+        assert_eq!(open.text("layout-detail-badge", "visible"), "true", "the layout in use has a tag");
     }
 
     /// The tag of where the layout is in use stands beside its name in the card, as the
