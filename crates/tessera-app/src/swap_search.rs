@@ -364,7 +364,13 @@ impl SwapSearch {
                             candidate.frames.insert(output, frames);
                             candidate.mains.insert(output, main);
                         }
-                        Err(_) => {
+                        Err(error) => {
+                            tracing::debug!(
+                                ?choice,
+                                ?output,
+                                ?error,
+                                "swap candidate does not fit"
+                            );
                             unfit = true;
                             break;
                         }
@@ -372,6 +378,7 @@ impl SwapSearch {
                 }
             }
             if failed || self.incomplete {
+                tracing::debug!(?choice, failed, "swap candidate was not evaluated");
                 port.clear_swap_trials();
                 self.ranking.answer(&choice, Err(()));
             } else if unfit {
@@ -491,6 +498,13 @@ impl SwapSearch {
         let score = plans.and_then(|plans| {
             score_swap_candidate(&candidate.session, &plans, left.window, right.window)
         });
+        tracing::debug!(
+            generation = self.generation,
+            choice = ?candidate.choice,
+            ?score,
+            frames = ?candidate.frames,
+            "swap candidate scored"
+        );
         let valid = score.is_some();
         if score.is_some() {
             self.candidate_scripts

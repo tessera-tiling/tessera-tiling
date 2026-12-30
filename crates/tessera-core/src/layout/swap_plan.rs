@@ -43,6 +43,88 @@ impl SwapWitness {
         &self.outputs
     }
 
+    /// Temporary diagnostic: names the captured facts that differ in `state`, without any
+    /// window identity, title or value.
+    pub fn changed_facts(&self, state: &Session) -> Vec<(Option<WindowId>, &'static str)> {
+        let before = &self.before;
+        let mut facts = Vec::new();
+        let mut note = |window: Option<WindowId>, fact: &'static str, differs: bool| {
+            if differs {
+                facts.push((window, fact));
+            }
+        };
+        note(None, "epoch", before.epoch != state.epoch);
+        note(None, "validity", before.validity != state.validity);
+        note(None, "workspace", before.workspace != state.workspace);
+        note(None, "policy", before.policy != state.policy);
+        for &output in &self.outputs {
+            let old_key = before.area_key(before.workspace, output);
+            let new_key = state.area_key(state.workspace, output);
+            let (old, new) = (before.areas.get(&old_key), state.areas.get(&new_key));
+            note(None, "area-key", old_key != new_key);
+            note(None, "area-presence", old.is_some() != new.is_some());
+            note(None, "rank", old.map(|a| &a.rank) != new.map(|a| &a.rank));
+            note(
+                None,
+                "weights",
+                old.map(|a| &a.weights) != new.map(|a| &a.weights),
+            );
+            note(None, "bsp", old.map(|a| &a.bsp) != new.map(|a| &a.bsp));
+            note(
+                None,
+                "previous-main",
+                old.map(|a| a.previous_main) != new.map(|a| a.previous_main),
+            );
+            note(
+                None,
+                "output",
+                before.output(output) != state.output(output),
+            );
+            note(
+                None,
+                "work-area",
+                before.output_work_area(output) != state.output_work_area(output),
+            );
+            note(
+                None,
+                "layout",
+                before.effective(Some(output)) != state.effective(Some(output)),
+            );
+            let members = before.tiled_window_ids(output);
+            note(None, "members", members != state.tiled_window_ids(output));
+            for id in members {
+                let (Some(old), Some(new)) = (before.window(id), state.window(id)) else {
+                    note(Some(id), "presence", true);
+                    continue;
+                };
+                let (a, b) = (&old.observed, &new.observed);
+                for (fact, differs) in [
+                    ("observed.output", a.output != b.output),
+                    ("observed.membership", a.membership != b.membership),
+                    ("observed.frame", a.frame != b.frame),
+                    ("observed.client", a.client != b.client),
+                    ("observed.extents", a.extents != b.extents),
+                    ("observed.identity", a.identity != b.identity),
+                    ("observed.own_process", a.own_process != b.own_process),
+                    ("observed.minimized", a.minimized != b.minimized),
+                    ("observed.off_space", a.off_space != b.off_space),
+                    ("observed.fullscreen", a.fullscreen != b.fullscreen),
+                    ("observed.maximized", a.maximized != b.maximized),
+                    ("observed.parent", a.parent != b.parent),
+                    ("observed.modal", a.modal != b.modal),
+                    ("observed.fixed_size", a.fixed_size != b.fixed_size),
+                    ("observed.minimum_size", a.minimum_size != b.minimum_size),
+                    ("observed.maximum_size", a.maximum_size != b.maximum_size),
+                    ("intent", old.intent != new.intent),
+                    ("model", old.model != new.model),
+                ] {
+                    note(Some(id), fact, differs);
+                }
+            }
+        }
+        facts
+    }
+
     /// Reverses the operation's still-owned changes without discarding later window or output edits.
     pub fn rollback_unconfirmed(
         &self,

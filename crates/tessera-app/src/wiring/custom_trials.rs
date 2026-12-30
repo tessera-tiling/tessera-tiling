@@ -82,6 +82,36 @@ pub(super) fn trial_is_current(expected: &mut Session, current: &Session) -> boo
     *expected == *current
 }
 
+/// Temporary diagnostic: the solver inputs of one offer, without window identities.
+fn trace_swap_inputs(state: &Session, outputs: &[tessera_core::OutputId]) {
+    for &output in outputs {
+        tracing::debug!(
+            ?output,
+            work_area = ?state.output_work_area(output),
+            layout = ?state.effective(Some(output)),
+            cycle = ?state.configured_layouts(),
+            rank = ?state.tiled_window_ids(output),
+            "swap inputs of an output"
+        );
+        for id in state.tiled_window_ids(output) {
+            let Some(window) = state.window(id) else {
+                continue;
+            };
+            tracing::debug!(
+                ?id,
+                frame = ?window.observed.frame,
+                extents = ?window.observed.extents,
+                floor = ?state.minimum_floor(id),
+                declared = ?window.model.declared_minimum,
+                learned = ?window.model.learned_minimum,
+                observed_minimum = ?window.observed.minimum_size,
+                observed_maximum = ?window.observed.maximum_size,
+                "swap inputs of a window"
+            );
+        }
+    }
+}
+
 impl App {
     /// The most recent completed search for a refused exchange.
     pub fn swap_search_outcome(&self) -> Option<&crate::swap_search::SwapSearchOutcome> {
@@ -176,6 +206,13 @@ impl App {
                 return;
             }
             let id = format!("{:032x}", u128::from_be_bytes(random));
+            tracing::debug!(
+                offer_id = %id,
+                generation = self.swap_search_generation,
+                ?result,
+                "swap offer produced"
+            );
+            trace_swap_inputs(&self.state, search.witness().outputs());
             let found = matches!(&result, tessera_core::layout::SwapSearchResult::Found(_));
             self.swap_search_outcome = Some(crate::swap_search::SwapSearchOutcome {
                 refusal: search.refusal().clone(),

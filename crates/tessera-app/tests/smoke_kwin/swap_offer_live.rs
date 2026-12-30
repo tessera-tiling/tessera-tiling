@@ -563,6 +563,8 @@ impl Desktop for Plasma {
     }
     fn capture(&mut self, case: &str) {
         eprintln!("visible notice: {}", self.notice_text());
+        // Temporary diagnostic: the controller log holds the inputs behind this notice.
+        eprintln!("swap diagnostic log:\n{}", self.log());
         let path = format!("/tmp/tessera-swap-kde-{case}.png");
         run("spectacle", &["-b", "-n", "-o", &path]);
         eprintln!("capture {path}");

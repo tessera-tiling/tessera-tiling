@@ -211,6 +211,10 @@ pub fn prove_offer(
     );
     let mut staged = stage_swap(&session, left, right).expect("the exchange can be staged");
     staged.set_output_layout(output, layout);
+    eprintln!(
+        "swap fixture inputs run={} work={work:?} minima={minimum_sizes:?} cycle={cycle:?} selected={layout:?}",
+        std::process::id()
+    );
     ExpectedOffer {
         layout,
         frames: ordered_frames(&staged),

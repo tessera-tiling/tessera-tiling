@@ -56,6 +56,7 @@ impl App {
     }
     pub(super) fn accept_swap_offer(&mut self, id: &str) -> Result<(), AppError> {
         if self.swap_acceptance.is_some() || self.swap_confirmation.is_some() {
+            tracing::debug!(offer_id = id, "swap apply ignored: already in progress");
             return Ok(());
         }
         let Some(offer) = self
@@ -64,6 +65,7 @@ impl App {
             .filter(|offer| offer.id == id)
             .cloned()
         else {
+            tracing::debug!(offer_id = id, "swap apply has no matching offer");
             self.push_feedback(HudNotice::told(
                 Level::Warning,
                 self.localizer
@@ -85,10 +87,16 @@ impl App {
             return Ok(());
         }
         if !offer.is_current(&self.state, self.layouts.as_ref(), &self.localizer) {
+            tracing::debug!(
+                offer_id = id,
+                changed = ?offer.witness.as_ref().map(|witness| witness.changed_facts(&self.state)),
+                "swap apply found a stale offer"
+            );
             self.refresh_stale_swap(&offer);
             return Ok(());
         }
         let SwapSearchResult::Found(choice) = &offer.result else {
+            tracing::debug!(offer_id = id, result = ?offer.result, "swap offer has no choice");
             return Ok(());
         };
         let [left, right] = offer.refusal.destinations.as_slice() else {
@@ -229,6 +237,11 @@ impl App {
                 .offer
                 .is_current(&self.state, self.layouts.as_ref(), &self.localizer)
         {
+            tracing::debug!(
+                offer_id = %pending.offer.id,
+                changed = ?pending.offer.witness.as_ref().map(|witness| witness.changed_facts(&self.state)),
+                "swap preflight found a stale offer"
+            );
             self.refresh_stale_swap(&pending.offer);
             return Ok(());
         }
@@ -249,6 +262,12 @@ impl App {
         let result = pending
             .search
             .poll(self.layouts.as_mut(), &self.state, &self.localizer);
+        tracing::debug!(
+            offer_id = %pending.offer.id,
+            choice = ?pending.choice,
+            ?result,
+            "swap preflight result"
+        );
         if result == SwapSearchResult::Waiting {
             self.swap_acceptance = Some(pending);
             return Ok(());
@@ -299,6 +318,7 @@ impl App {
         };
         let pair = [left.window, right.window];
         let previous_outputs = pair.map(|id| self.state.window(id).map(|window| window.output()));
+        tracing::debug!(offer_id = %pending.offer.id, ?frames, "swap commits frames");
         let before = plan.witness.clone();
         let after = before.rebase(&candidate);
         self.flush_effects()?;
@@ -345,6 +365,7 @@ impl App {
             self.flush_effects()
         })();
         if let Err(error) = execution {
+            tracing::debug!(offer_id = %confirmation.offer.id, %error, "swap execution failed");
             if let Err(rollback) = self.rollback_unconfirmed_swap(&confirmation, None) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,
@@ -450,6 +471,7 @@ impl App {
         {
             return;
         }
+        tracing::debug!(window = ?window, "swap cancelled by a user drag");
         let confirmation = self
             .swap_confirmation
             .take()
@@ -471,6 +493,11 @@ impl App {
             return;
         };
         if !confirmation.after.is_current_after_motion(&self.state) {
+            tracing::debug!(
+                offer_id = %confirmation.offer.id,
+                changed = ?confirmation.after.changed_facts(&self.state),
+                "swap confirmation found another arrangement"
+            );
             if let Err(error) = self.rollback_unconfirmed_swap(&confirmation, None) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,
@@ -494,6 +521,7 @@ impl App {
                 })
             });
         if confirmed {
+            tracing::debug!(offer_id = %confirmation.offer.id, "swap frames confirmed");
             if confirmation.undo {
                 self.swap_undo = None;
             } else {
@@ -508,6 +536,11 @@ impl App {
         } else if self.clock.now() < confirmation.due {
             self.swap_confirmation = Some(confirmation);
         } else {
+            tracing::debug!(
+                offer_id = %confirmation.offer.id,
+                changed = ?confirmation.after.changed_facts(&self.state),
+                "swap confirmation timed out"
+            );
             if let Err(error) = self.rollback_unconfirmed_swap(&confirmation, None) {
                 self.push_feedback(HudNotice::told(
                     Level::Failure,

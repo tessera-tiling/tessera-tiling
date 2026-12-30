@@ -100,11 +100,16 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::AnswerSwap { id, answer } => {
-            match answer {
-                tessera_ui::preferences::SwapAnswer::Apply => session.accept_swap_offer(&id)?,
-                tessera_ui::preferences::SwapAnswer::Dismiss => session.dismiss_swap_offer(&id),
-                tessera_ui::preferences::SwapAnswer::Undo => session.undo_swap_offer(&id)?,
-            }
+            let answered = match answer {
+                tessera_ui::preferences::SwapAnswer::Apply => session.accept_swap_offer(&id),
+                tessera_ui::preferences::SwapAnswer::Dismiss => {
+                    session.dismiss_swap_offer(&id);
+                    Ok(())
+                }
+                tessera_ui::preferences::SwapAnswer::Undo => session.undo_swap_offer(&id),
+            };
+            tracing::debug!(offer_id = %id, ?answer, ?answered, "swap answer handled");
+            answered?;
             Ok(None)
         }
         PreferencesChange::OpenCustomLayoutsFolder => {
