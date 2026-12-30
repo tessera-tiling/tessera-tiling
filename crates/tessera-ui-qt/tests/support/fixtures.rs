@@ -15,7 +15,9 @@ use tessera_ui::preferences::{
     ClickPickOutcome, DiagnosticSummary, OpenWindows, PreferencesChange, PreferencesModel,
     WindowPicker,
 };
+use tessera_ui::preview::artwork::Playback;
 use tessera_ui::toolkit::component::NodeKind as ShellKind;
+use tessera_ui::toolkit::component::PreviewFrame;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
@@ -231,6 +233,36 @@ impl Probe for Root {
 impl Probe for OpenWindow {
     fn root(&self) -> &Root {
         &self.root
+    }
+}
+
+/// Compares what `object` paints with the settled picture the core gives for `frame`.
+pub fn paints(
+    open: &OpenWindow,
+    object: &str,
+    frame: &PreviewFrame,
+    dark: bool,
+) -> Result<(), String> {
+    let (width, height) = (open.number(object, "width"), open.number(object, "height"));
+    let expected = frame
+        .artwork(
+            &open.app().drawn(),
+            dark,
+            false,
+            width,
+            height,
+            Playback::Still,
+        )
+        .and_then(|picture| picture.raster(width.round() as u32, height.round() as u32))
+        .ok_or("the core draws no picture of this size")?;
+    super::picture::paints(open.root, object, &expected)
+}
+
+/// Waits until `object` paints the settled picture of `frame`; the failure says how it differs.
+pub fn assert_paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) {
+    super::until(|| paints(open, object, frame, dark).is_ok());
+    if let Err(difference) = paints(open, object, frame, dark) {
+        panic!("{object} does not paint its picture: {difference}");
     }
 }
 
