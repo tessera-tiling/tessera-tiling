@@ -81,10 +81,11 @@ fn check_geometry() {
     assert!(!follows_scale([153, 36], 96, [153, 36], 192));
 }
 
-/// Whether the arguments ask for a scale probe on a desktop in use (`--own-windows`). Such a
-/// probe opens, reads and moves only its own panel: it sends no input, captures nothing, asks
-/// for no permission and touches no setting; it does take the keyboard when the panel opens.
-/// Every other route keeps the disposable-desktop guard.
+/// Whether the arguments ask for one route on a desktop in use (`--own-windows`): a scale
+/// probe, or the screen reader walk (`--walk`). The route opens, reads, presses and moves only
+/// the windows of this process: it sends no input, captures nothing, asks for no permission and
+/// every change the walk makes ends in the test's own callback. It does take the keyboard while
+/// its window is open. Every other use keeps the disposable-desktop guard.
 #[cfg(target_os = "macos")]
 fn own_windows(args: &[impl AsRef<str>]) -> Result<bool, &'static str> {
     let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
@@ -92,9 +93,15 @@ fn own_windows(args: &[impl AsRef<str>]) -> Result<bool, &'static str> {
         return Ok(false);
     }
     match args[..] {
-        ["--own-windows", "--scale-geometry" | "--scale-change"]
-        | ["--scale-geometry" | "--scale-change", "--own-windows"] => Ok(true),
-        _ => Err("--own-windows takes exactly one of --scale-geometry and --scale-change"),
+        [
+            "--own-windows",
+            "--scale-geometry" | "--scale-change" | "--walk",
+        ]
+        | [
+            "--scale-geometry" | "--scale-change" | "--walk",
+            "--own-windows",
+        ] => Ok(true),
+        _ => Err("--own-windows takes exactly one of --scale-geometry, --scale-change and --walk"),
     }
 }
 
@@ -102,11 +109,13 @@ fn own_windows(args: &[impl AsRef<str>]) -> Result<bool, &'static str> {
 #[cfg(target_os = "macos")]
 fn check_own_windows() {
     assert_eq!(own_windows(&["--own-windows", "--scale-change"]), Ok(true));
+    assert_eq!(own_windows(&["--own-windows", "--walk"]), Ok(true));
+    assert_eq!(own_windows(&["--walk", "--own-windows"]), Ok(true));
     assert_eq!(
         own_windows(&["--scale-geometry", "--own-windows"]),
         Ok(true)
     );
-    for guarded in [&[][..], &["--scale-change"], &["--self-check"]] {
+    for guarded in [&[][..], &["--scale-change"], &["--walk"], &["--self-check"]] {
         assert_eq!(own_windows(guarded), Ok(false));
     }
     for refused in [
@@ -115,6 +124,9 @@ fn check_own_windows() {
         &["--own-windows", "--self-check"],
         &["--own-windows", "--scale-geometry", "--scale-change"],
         &["--own-windows", "--scale-change", "--tab-walk"],
+        &["--own-windows", "--walk", "--scale-change"],
+        &["--own-windows", "--walk", "--tab-walk"],
+        &["--own-windows", "--walk=all"],
         &["--own-windows", "--own-windows"],
     ] {
         assert!(own_windows(refused).is_err(), "{refused:?}");
@@ -373,6 +385,9 @@ fn main() -> ExitCode {
         let code = runtime.run(&[]);
         end_geometry(1, &format!("FAIL scale_geometry: daemon exited ({code})"));
     }
+    // In use by its owner: the walk must not reach the menu bar or anything beside the windows.
+    #[cfg(target_os = "macos")]
+    let client = if own { client.windows_only() } else { client };
     let localizer = Localizer::with_locale("en");
     let steps = steps(&localizer);
     let mut model = PreferencesModel::new(&localizer);
@@ -1610,6 +1625,33 @@ mod platform {
     pub struct AppKit {
         main: MainThreadMarker,
         missing: std::cell::RefCell<std::collections::BTreeSet<String>>,
+        /// Start from the visible windows of this process, not from the application.
+        windows_only: bool,
+    }
+
+    impl AppKit {
+        pub fn windows_only(self) -> Self {
+            Self {
+                windows_only: true,
+                ..self
+            }
+        }
+
+        fn roots(&self) -> Vec<(Retained<AnyObject>, &'static str)> {
+            let app: Retained<AnyObject> = NSApplication::sharedApplication(self.main).into();
+            if !self.windows_only {
+                return vec![(app, "<root>")];
+            }
+            // SAFETY: `NSApplication.windows` takes no argument and returns an array of windows.
+            let windows: Retained<NSArray<AnyObject>> = unsafe { msg_send![&app, windows] };
+            windows
+                .to_vec()
+                .into_iter()
+                // SAFETY: an argument-free read of an `NSWindow`.
+                .filter(|window| unsafe { msg_send![window, isVisible] })
+                .map(|window| (window, "<window>"))
+                .collect()
+        }
     }
 
     pub fn connect() -> Result<AppKit, String> {
@@ -1618,6 +1660,7 @@ mod platform {
         Ok(AppKit {
             main,
             missing: Default::default(),
+            windows_only: false,
         })
     }
 
@@ -1679,8 +1722,7 @@ mod platform {
         type Handle = (Retained<AnyObject>, &'static str);
 
         fn nodes(&self) -> Vec<Found<Self::Handle>> {
-            let app: Retained<AnyObject> = NSApplication::sharedApplication(self.main).into();
-            let mut stack = vec![(app, "<root>")];
+            let mut stack = self.roots();
             let mut out = Vec::new();
             while let Some((object, parent)) = stack.pop() {
                 let children: Option<Retained<NSArray<AnyObject>>> =
