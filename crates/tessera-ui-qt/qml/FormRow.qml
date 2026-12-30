@@ -206,6 +206,8 @@ GridLayout {
 
     // Made only for a row that has something to say: an inline message builds its action bar
     // and its menu with it, a large part of a row's construction, and a page has many rows.
+    // `active` stands before `visible`: the message is made while the Loader is still hidden and
+    // then turns visible, which is what Kirigami animates. One born visible appears at once.
     Loader {
         active: root.statusMessage !== ""
         visible: active
@@ -214,6 +216,7 @@ GridLayout {
         Layout.columnSpan: root.flowing ? 3 : (root.card || root.compactInline) ? 2 : 1
         Layout.fillWidth: true
         sourceComponent: Kirigami.InlineMessage {
+            objectName: root.name + "-message"
             visible: true
             text: root.statusMessage
             type: root.status
