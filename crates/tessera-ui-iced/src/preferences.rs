@@ -27,7 +27,7 @@ use tessera_ui::toolkit::component::{Level, NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::UiEvent;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Direction, Size, Viewport, WindowSpec};
+use tessera_ui::toolkit::layout::{Direction, Size, Viewport, WindowSpec, direction_of};
 use tessera_ui::{Confirmed, IntegrationJob, PreferencesChange};
 use tessera_ui_tables::iced::IcedTable;
 
@@ -224,7 +224,7 @@ impl Host {
         };
         let drawn = self.drawn;
         let design = self.store.context().0;
-        let direction = Direction::Ltr;
+        let direction = direction_of(&localizer);
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,

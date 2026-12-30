@@ -1203,9 +1203,9 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                     let store = MirrorStore::new();
                     store.set_design(design);
                     store.set_direction(rtl);
-                    // A diagram without a symbol is a placeholder, and the box of a search field
-                    // moves with its symbol: both symbols stand on the bare window.
-                    let bare = matches!(kind, NodeKind::Diagram | NodeKind::Search);
+                    // A diagram without a symbol is a placeholder: its symbol stands on the bare
+                    // window.
+                    let bare = kind == NodeKind::Diagram;
                     if !bare {
                         crate::mirror::IcedPeer::new(&blank, &store).update(&blank);
                     }
@@ -1222,11 +1222,9 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                         context.artwork.foreground.2,
                     ];
                     let row = 96 * scale as usize;
-                    let columns = if kind == NodeKind::Search {
-                        expected.width
-                    } else {
-                        row
-                    };
+                    // The symbol of a search field stands in the half of the box the text starts in.
+                    let counts =
+                        |index: usize| kind != NodeKind::Search || (index % row < row / 2) != rtl;
                     // How far each pixel went from its ground to the ink: the alpha it was drawn at.
                     let painted: f64 = actual
                         .as_chunks::<4>()
@@ -1234,7 +1232,7 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                         .iter()
                         .zip(before.as_chunks::<4>().0)
                         .enumerate()
-                        .filter(|(index, _)| index % row < columns)
+                        .filter(|(index, _)| counts(*index))
                         .map(|(_, (pixel, ground))| {
                             let (mut along, mut whole) = (0.0, 0.0);
                             for ((&to, &from), &ink) in pixel.iter().zip(ground).zip(&ink) {

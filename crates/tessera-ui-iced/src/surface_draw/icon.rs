@@ -26,7 +26,9 @@ type Painted = (
 pub(crate) struct NeutralSymbol {
     source: tessera_ui::preview::artwork::SymbolPictureSource,
     design: tessera_ui::Design,
-    rtl: bool,
+    pub(super) rtl: bool,
+    /// The logical width it takes.
+    pub(super) width: f32,
     key: tessera_ui::preview::artwork::SymbolPictureKey,
     cache: std::sync::Arc<std::sync::Mutex<Option<Painted>>>,
 }
@@ -55,22 +57,21 @@ impl NeutralSymbol {
         rtl: bool,
     ) -> Option<Self> {
         let source = tessera_ui::preview::artwork::SymbolPictureSource::of(node);
-        let key = source
-            .picture(
-                &Palette,
-                tessera_ui::toolkit::names::ColorScheme::Light,
-                false,
-                design,
-                rtl,
-                1.0,
-                &tessera_ui_tables::iced::IcedTable,
-            )?
-            .key;
+        let picture = source.picture(
+            &Palette,
+            tessera_ui::toolkit::names::ColorScheme::Light,
+            false,
+            design,
+            rtl,
+            1.0,
+            &tessera_ui_tables::iced::IcedTable,
+        )?;
         Some(Self {
             source,
             design,
             rtl,
-            key,
+            width: picture.size().0 as f32,
+            key: picture.key,
             cache: Default::default(),
         })
     }

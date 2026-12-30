@@ -8,7 +8,7 @@
 //! shortcut: nodes are drawn flat at their frames with stock iced widgets; native-grade
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
-use iced::widget::{button, container, pick_list, row, text, text_input, toggler};
+use iced::widget::{button, container, pick_list, row, stack, text, text_input, toggler};
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::navigation::search_node;
@@ -405,13 +405,29 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
                     side: text_input::Side::Left,
                 });
             }
-            if let Some(symbol) = &item.style.symbol {
-                row![symbol.element(dark, scale), field]
-                    .align_y(iced::Alignment::Center)
-                    .into()
+            let Some(symbol) = &item.style.symbol else {
+                return field.into();
+            };
+            // The symbol stands inside the box, at its start, and the text begins after it.
+            let edge = text_input::DEFAULT_PADDING;
+            let room = edge.left
+                + symbol.width
+                + tessera_ui_tables::iced::IcedTable
+                    .spacing(tessera_ui::toolkit::names::Spacing::Symbol) as f32;
+            let (padding, side) = if symbol.rtl {
+                (edge.right(room), iced::alignment::Horizontal::Right)
             } else {
-                field.into()
-            }
+                (edge.left(room), iced::alignment::Horizontal::Left)
+            };
+            stack![
+                field.padding(padding),
+                container(symbol.element(dark, scale))
+                    .padding(edge)
+                    .align_x(side)
+                    .center_y(Length::Fill)
+                    .width(Length::Fill)
+            ]
+            .into()
         }
         Widget::Button(label) => button(
             row(item

@@ -234,6 +234,11 @@ pub struct SymbolPicture {
 }
 
 impl SymbolPicture {
+    /// The logical width and height the symbol takes.
+    pub const fn size(&self) -> (f64, f64) {
+        self.context.artwork.size
+    }
+
     pub fn raster(&self) -> Option<crate::thumbnail::Thumbnail> {
         let (width, height) = self.pixels?;
         let mut frame = symbol_frame(self.artwork, self.context.artwork)?;
