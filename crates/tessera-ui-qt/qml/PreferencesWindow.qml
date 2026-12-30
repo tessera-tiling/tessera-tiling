@@ -52,23 +52,6 @@ QQC2.ApplicationWindow {
     // viewport and clip the page above the window's edge.
     property real pageTail: ShellActions.pageFoot()
 
-    // The `panel` role of the section at `index`, "" when the section has no panel.
-    function panelOf(index) {
-        const item = sectionRoles.itemAt(index);
-        return item ? item.panel : "";
-    }
-
-    // Whether the panel of the section at `index` is part of its page (no button opens it).
-    function inlinePanelOf(index) {
-        // ShellActions.inlinePanel decides by the Rust `Panel` table.
-        return ShellActions.inlinePanel(panelOf(index));
-    }
-
-    // The catalog id of the rich panel with the role `name`, empty when there is none.
-    function panelTitle(name) {
-        return ShellActions.panelTitle(name);
-    }
-
     // The catalog text of `id` naming `page` as its `page` argument; re-evaluates on a language switch.
     function trForPage(id, page) {
         Bus.revision;
@@ -95,7 +78,7 @@ QQC2.ApplicationWindow {
         window.section = index;
         sidebar.dismissSearch();
         // A rich panel opens when the reader asks for it; About is the page itself.
-        const role = window.panelOf(index);
+        const role = ShellActions.panelRole(index);
         window.panel = ShellActions.inlinePanel(role) ? role : "";
         rows.showSection(index);
         if (anchor !== "") {
@@ -362,19 +345,6 @@ QQC2.ApplicationWindow {
         id: sectionModel
     }
 
-    // One invisible item per section, carrying the `panel` role the window picks the panel by.
-    Repeater {
-        id: sectionRoles
-
-        model: sectionModel
-
-        Item {
-            required property string panel
-
-            visible: false
-        }
-    }
-
     Component {
         id: rulesPanel
 
@@ -446,12 +416,12 @@ QQC2.ApplicationWindow {
         function onRendered() {
             window.pageTail = ShellActions.pageFoot();
             rows.refresh();
-            const previousCount = sectionRoles.count;
+            const previousCount = sectionModel.count;
             sectionModel.refreshNav();
-            if (sectionRoles.count !== previousCount) {
+            if (sectionModel.count !== previousCount) {
                 // Resolve the controller's page against the new rows without dismissing search.
                 window.section = ShellActions.initialSection();
-                const role = window.panelOf(window.section);
+                const role = ShellActions.panelRole(window.section);
                 window.panel = ShellActions.inlinePanel(role) ? role : "";
             }
         }
@@ -493,7 +463,7 @@ QQC2.ApplicationWindow {
         window.readTiling();
         // A window that opens on a section with a rich panel (About, the page itself)
         // shows the panel at once.
-        window.panel = window.panelOf(window.section);
+        window.panel = ShellActions.panelRole(window.section);
     }
 
     // Reads the session's organization state into the switch of the title bar and its line.
@@ -539,7 +509,7 @@ QQC2.ApplicationWindow {
     // A recorder can give focus to one of its internal buttons.
     function recording(item) {
         for (let current = item; current; current = current.parent) {
-            if (current.recording || current.helper?.isRecording)
+            if (current.recording)
                 return true;
         }
         return false;
@@ -729,13 +699,13 @@ QQC2.ApplicationWindow {
                 // The condition repeats the buttons' own: a child's `visible` follows its parent's,
                 // so the row cannot be shown by reading it.
                 PanelButtons {
-                    role: window.panelOf(window.section)
+                    role: ShellActions.panelRole(window.section)
                     Layout.leftMargin: window.pageInset
                     Layout.rightMargin: window.pageInset
                     panel: window.panel
                     panelOpen: window.panelOpen
-                    inline: window.inlinePanelOf(window.section)
-                    title: window.panelTitle(window.panelOf(window.section))
+                    inline: ShellActions.inlinePanel(role)
+                    title: ShellActions.panelTitle(role)
                     onPanelChosen: role => window.panel = role
                 }
 

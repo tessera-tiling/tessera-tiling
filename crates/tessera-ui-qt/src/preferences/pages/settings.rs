@@ -46,7 +46,18 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
     let factory = app.factory();
     let localizer = app.localizer();
     let mcp = McpSectionState::of(&app.model().general);
-    use tessera_ui::toolkit::component::settings::{first_settings_button, settings_group_is_line};
+    use tessera_ui::toolkit::component::settings::{
+        first_settings_button, settings_block, settings_group_is_line,
+    };
+    let blocks: Map<String, Value> = tree
+        .root()
+        .children
+        .iter()
+        .map(|node| {
+            let block = format!("{:?}", settings_block(node)).to_lowercase();
+            (node.id.to_string(), block.into())
+        })
+        .collect();
     let grouping: Map<String, Value> = tree
         .nodes()
         .filter_map(|node| {
@@ -69,6 +80,7 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
         .collect();
     Some(json!({
         "tree": node_json(&factory, tree.root()),
+        "blocks": blocks,
         "grouping": grouping,
         "dialog": app.question_json(),
         "editor": editor_json(app, page),

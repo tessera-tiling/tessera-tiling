@@ -237,14 +237,11 @@ crate::support::qt_tests! {
             // The Rules and Shortcuts pages are their panels, drawn from their trees (the
             // peer factory test realizes every node kind of them): no generic row is drawn.
             if let SectionId::Rules | SectionId::Shortcuts = page.section {
-                let component = if page.section == SectionId::Rules {
-                    tessera_ui_qt::preferences::navigation::Panel::Rules.component()
-                } else {
-                    tessera_ui_qt::preferences::navigation::SHORTCUTS_COMPONENT
-                };
                 assert_eq!(
                     open.panel().as_deref(),
-                    Some(component),
+                    Some(crate::support::fixtures::component(
+                        tessera_ui::preferences::navigation::SectionPanel::of(page.section)
+                    )),
                     "page {page_index} ({:?}) is not its panel",
                     page.section
                 );

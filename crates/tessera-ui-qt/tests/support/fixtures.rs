@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use tessera_ui::toolkit::drawn::DrawnValues;
 
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui::preferences::pages::settings_state::sections;
 use tessera_ui::preferences::pages::shortcuts::command_anchor;
 use tessera_ui::preferences::sections::describe_command_shortcuts;
@@ -22,7 +23,6 @@ use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
 use tessera_ui_qt::platform::shim::{self, Root};
 use tessera_ui_qt::preferences::app::QtApp;
-use tessera_ui_qt::preferences::navigation::Panel;
 use tessera_ui_qt::preferences::pictures::{AboutState, DiagnosticsState, LayoutsGallery};
 use tessera_ui_qt::preferences::shell::{self, NavEntry};
 use tessera_ui_qt::preferences::widgets::{PageRow, rows_of_tree};
@@ -58,6 +58,18 @@ pub const OPEN_PANEL: &str = "open-panel";
 pub const BACK: &str = "panel-back";
 /// The name the window gives the panel it shows.
 pub const PANEL: &str = "panel";
+
+/// The QML type the window loads for `panel`.
+pub const fn component(panel: SectionPanel) -> &'static str {
+    match panel {
+        SectionPanel::Rules => "RulesPagePanel",
+        SectionPanel::Layouts => "LayoutGalleryPanel",
+        SectionPanel::About => "AboutPanel",
+        SectionPanel::Areas => "AreasPanel",
+        SectionPanel::Shortcuts => "ShortcutsPanel",
+        SectionPanel::Settings => "SettingsPanel",
+    }
+}
 
 /// Waits until nothing in the window moves: the page draws its parts at the places of their QML
 /// containers first, and `PanelLayout.qml` moves them a moment later. A test that reads a place
@@ -342,19 +354,6 @@ impl OpenWindow {
             self.about_top(card) - self.number(ABOUT_VIEW, "contentY"),
             self.number(ABOUT_VIEW, "height"),
         )
-    }
-
-    /// The reader chooses `panel`'s section and opens the panel.
-    pub fn open_panel(&self, panel: Panel) {
-        self.choose(panel.section());
-        self.click(
-            OPEN_PANEL,
-            &format!(
-                "the {:?} page offers no way to {}",
-                panel.section(),
-                panel.component()
-            ),
-        );
     }
 }
 

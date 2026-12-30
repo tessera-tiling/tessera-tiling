@@ -14,7 +14,7 @@ This crate must obey `tessera-ui`: it must decide nothing and hold no rule of it
 - `src/lib.rs` and `src/provider.rs`: idempotent QML module initialization (`init()`, `app.tesseratiling.tessera`) and `QtProvider`.
 - `src/runtime.rs`, `src/platform/instance.rs`, and `src/platform/shim.rs` (`cpp/shim.cpp`, `cpp/shim.h`): `QtRuntime` (the application duty traits), single-instance D-Bus session claim (`Instance`), descriptor watches, clipboard integration, and the C++ shim (`src/platform/shim.rs`).
 - `src/platform/bridge.rs`, `src/platform/bridge/`, `src/platform/areas.rs`, `src/platform/layouts.rs`, and `src/platform/settings.rs`: `cxx-qt` `QObject` bridges connecting Rust `tessera-ui` view models to QML properties and invokables.
-- `src/preferences/window.rs`, `src/hud.rs`, `src/preferences/navigation.rs`, `src/preferences/pictures.rs`, `src/peers.rs`, `src/peers/factory.rs`, `src/peers/json.rs`, `src/profile.rs`, `src/preferences/pictures/diagram.rs`, and `src/peers/recorder.rs`: QML window state, `QtHud` overlay (painted from the HUD parts the factory realizes), layout preview rendering, and Qt key chord conversion.
+- `src/preferences/window.rs`, `src/hud.rs`, `src/preferences/pictures.rs`, `src/peers.rs`, `src/peers/factory.rs`, `src/peers/json.rs`, `src/profile.rs`, `src/preferences/pictures/diagram.rs`, and `src/peers/recorder.rs`: QML window state, `QtHud` overlay (painted from the HUD parts the factory realizes), layout preview rendering, and Qt key chord conversion.
 - `qml/`: Qt Quick Controls, Kirigami, and Kirigami Addons views (`PreferencesWindow.qml`, `Sidebar.qml`, `RowDelegate.qml`, `LayoutGalleryPanel.qml`, `AreasPanel.qml`, `RulesPagePanel.qml`, `AboutPanel.qml`, `HudWindow.qml`).
 - Native control rule (`AGENTS.md`, *Before you write your own*): uses native Qt Quick Controls, Kirigami, and Kirigami Addons controls first. Any custom-drawn QML or C++ control requires a `Native-Check` and `Repo-Check` record with an accepted reason.
 
@@ -85,7 +85,6 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`src/platform/about.rs`, `src/platform/areas.rs`, `src/platform/layouts.rs`, `src/platform/rules.rs`, `src/platform/settings.rs`, `src/platform/shortcuts.rs`|Bridge of each page: the `tessera-ui` tree, realized by the Qt peer factory.| They sit beside `bridge.rs`, not under `bridge/`: cxx-qt-build accepts one directory of bridge files.
 |`src/peers/factory.rs`|The Qt/Kirigami realizer of the node model; `PageRowsError`.|
 |`src/preferences/window.rs`|Window state with no Qt type: sections, page trees, search.|
-|`src/preferences/navigation.rs`|The rich panels and the section of each.|
 |`src/hud.rs`|`QtHud`: the frameless HUD card; `hud/card.rs` (frames, style and card content), `hud/layer.rs` (X11 window or layer-shell overlay).|
 |`src/peers/recorder.rs`|Qt key events to the neutral chord grammar.|
 |`qml/PreferencesWindow.qml`|The Preferences window view.|

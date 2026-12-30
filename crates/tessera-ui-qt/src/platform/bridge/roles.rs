@@ -47,7 +47,10 @@ roles! {
     /// A role of the sidebar model, from `Qt::UserRole` up (cxx-qt's `qenum` takes no explicit
     /// values, and the numbers of the roles are Qt's, not an enumeration of ours).
     SectionRole {
-        Group => "group",
+        /// The caption of the group the row opens; empty for every other row.
+        Caption => "caption",
+        /// Whether the line of the untitled last group stands over the row.
+        Separator => "separator",
         Title => "title",
         /// The compact chooser label and the row's accessible name.
         Choice => "choice",
@@ -55,7 +58,6 @@ roles! {
         Icon => "icon",
         Section => "section",
         Anchor => "anchor",
-        Panel => "panel",
         Description => "description",
         Badge => "badge",
         BadgeLook => "badgeLook",
