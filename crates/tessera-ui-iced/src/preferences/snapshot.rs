@@ -1167,7 +1167,8 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                 &tessera_i18n::Localizer::with_locale("en"),
                 Rc::new(DrawnValues::DEFAULT),
             );
-            node.layout.ink = Some(Color::Danger);
+            // Not the ink of a failure: a diagram without a symbol is a placeholder in that ink.
+            node.layout.ink = Some(Color::Success);
             for dark in [false, true] {
                 for scale in [1, 2] {
                     let scheme = if dark {
