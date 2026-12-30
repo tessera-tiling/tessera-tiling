@@ -111,8 +111,19 @@ impl FakeDaemon {
         _actions: Vec<String>,
         _hints: HashMap<String, zbus::OwnedVariant>,
         expire_timeout: i32,
-    ) -> u32 {
+    ) -> zbus::fdo::Result<u32> {
         self.wait_for_the_false_answer("Notify", &header);
+        let refusal = match summary {
+            "swap-rejected" if _hints.contains_key("image-data") => {
+                Some(zbus::fdo::Error::InvalidArgs("image-data".into()))
+            }
+            "swap-failed" => Some(zbus::fdo::Error::Failed("busy".into())),
+            _ => None,
+        };
+        if let Some(refusal) = refusal {
+            let _ = self.arrivals.send(format!("refused {summary}"));
+            return Err(refusal);
+        }
         self.times.lock().expect("times lock").push(expire_timeout);
         if summary == "swap-picture" {
             let image: (i32, i32, i32, bool, i32, i32, Vec<u8>) = zbus::Variant::from(
@@ -162,7 +173,7 @@ impl FakeDaemon {
             assert_eq!(_body, "Content\nOpen Layouts to respond.");
             assert!(_actions.is_empty());
             assert_eq!(expire_timeout, 8000);
-        } else if summary != "via-fake" {
+        } else if !matches!(summary, "via-fake" | "swap-rejected") {
             assert_eq!(
                 _body,
                 if summary == "page" {
@@ -184,7 +195,7 @@ impl FakeDaemon {
         }
         let _ = self.arrivals.send(summary.to_owned());
         self.count += 1;
-        self.count
+        Ok(self.count)
     }
 
     fn close_notification(&self, _id: u32) {}
@@ -537,6 +548,50 @@ fn swap_picture_native_reaches_server_with_or_without_actions() {
                 drop(provider);
                 drop(server);
             }
+        },
+    );
+}
+/// Xfce refuses the picture: the text and its button go once more. Another failure is not sent again.
+#[test]
+fn swap_picture_native_goes_as_text_once_when_the_server_refuses_it() {
+    on_a_private_bus(
+        "swap_picture_native_goes_as_text_once_when_the_server_refuses_it",
+        |address| {
+            use tessera_core::layout::LayoutId;
+            use tessera_ui::hud::HudPictureSource;
+            let (arrival_tx, arrivals) = channel();
+            let mut daemon = fake_daemon(XFCE);
+            daemon.arrivals = arrival_tx;
+            let server = server(address, daemon);
+            let (tx, rx) = channel();
+            let provider = system_notification_provider(&DrawnValues::DEFAULT).with_callback(
+                Arc::new(move |action| {
+                    let _ = tx.send(action);
+                }),
+            );
+            let mut notice = swap_notice("offer");
+            notice.comparison = Some((
+                HudPictureSource::BuiltIn(LayoutId::Tall),
+                HudPictureSource::BuiltIn(LayoutId::Wide),
+            ));
+            provider.try_deliver("swap-rejected", &notice).unwrap();
+            assert_eq!(
+                arrivals.try_iter().collect::<Vec<_>>(),
+                ["refused swap-rejected", "swap-rejected"]
+            );
+            press(&server, 1, "0");
+            assert!(matches!(
+                rx.recv_timeout(ANSWER),
+                Ok(TrayAction::AnswerSwap {
+                    answer: tessera_ui::preferences::SwapAnswer::Apply,
+                    ..
+                })
+            ));
+            assert!(provider.try_deliver("swap-failed", &notice).is_err());
+            assert_eq!(
+                arrivals.try_iter().collect::<Vec<_>>(),
+                ["refused swap-failed"]
+            );
         },
     );
 }
