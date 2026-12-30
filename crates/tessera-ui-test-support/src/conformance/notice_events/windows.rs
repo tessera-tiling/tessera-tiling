@@ -289,16 +289,13 @@ function Add-Type {
             Some(dir),
         );
         let process = listener.child.as_handle().try_clone_to_owned().unwrap();
-        let catch = std::panic::catch_unwind(move || {
-            match listener.wait_ready(Instant::now(), Duration::from_millis(100)) {
-                Err(ReadyError::Timeout) => std::panic::panic_any(ReadyError::Timeout),
+        tessera_backend_test_support::expected_panic::expect_refusal(
+            "control saw ReadyError::Timeout",
+            move || match listener.wait_ready(Instant::now(), Duration::from_millis(100)) {
+                Err(ReadyError::Timeout) => panic!("control saw ReadyError::Timeout"),
                 result => panic!("expected readiness timeout, got {result:?}"),
-            }
-        });
-        assert!(matches!(
-            catch.unwrap_err().downcast_ref(),
-            Some(ReadyError::Timeout)
-        ));
+            },
+        );
         assert!(!path.exists());
         // SAFETY: `process` owns a live handle to the child, even after the listener drops.
         let status = unsafe { WaitForSingleObject(HANDLE(process.as_raw_handle()), 0) };

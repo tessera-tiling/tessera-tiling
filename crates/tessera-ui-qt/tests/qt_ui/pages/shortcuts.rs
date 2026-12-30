@@ -75,6 +75,27 @@ fn press_a_combination(row: &Shortcut) {
 }
 
 crate::support::qt_tests! {
+    fn change_button_focus_is_a_mark_on_its_card() {
+        use crate::support::fixtures::{PinnedAccent, PinnedScheme};
+        use tessera_ui::accent::parse_hex_rgb;
+        use tessera_ui_qt::platform::bridge::{Announcement, announce};
+        let _scheme = PinnedScheme::new(false);
+        let _accent = PinnedAccent::new((0x35, 0x84, 0xe4));
+        let row = focus_main(None);
+        let root = row.open.root;
+        let button = format!("shortcuts-alter-{}", row.key);
+        let recorder = format!("shortcuts-recorder-{}", row.key);
+        assert!(root.emit(&recorder, "forceActiveFocus"));
+        assert!(support::until(|| row.open.text(&button, "visualFocus") == "true"));
+        let raw = [255; 3];
+        announce(Announcement::FreeAccent(Some(raw)));
+        support::settle();
+        let ground = parse_hex_rgb(&row.open.text(&format!("shortcuts-recfield-{}", row.key), "ground")).expect("card ground");
+        let mark = tessera_ui::accent::AccentPaint::new(raw, false, ground).mark();
+        assert_eq!(root.items_painting(&button, mark), Some(1), "the focused Change button does not paint the contrast mark {mark:?}");
+        announce(Announcement::FreeAccent(None));
+    }
+
     fn recording_keeps_legible_text_and_a_distinct_focus_edge() {
         use crate::support::fixtures::{PinnedAccent, PinnedScheme};
         use tessera_ui::accent::parse_hex_rgb;
@@ -85,7 +106,7 @@ crate::support::qt_tests! {
         let _accent = PinnedAccent::new((0x35, 0x84, 0xe4));
         let row = focus_main(None);
         start(&row, &row.key);
-        let parse = |rgba: String| parse_hex_rgb(&rgba).expect("opaque RGB").map(f64::from);
+        let parse = |rgba: String| parse_hex_rgb(&rgba).expect("opaque RGB");
         let field = format!("shortcuts-recfield-{}", row.key);
         let prompt = format!("shortcuts-recprompt-{}", row.key);
         let native_edge = row.open.text(&field, "edge");
@@ -96,8 +117,15 @@ crate::support::qt_tests! {
         let fill = parse(row.open.text(&field, "ground"));
         let edge = parse(row.open.text(&field, "edge"));
         let ink = parse(row.open.text(&prompt, "color"));
-        assert!(contrast_ratio(ink, fill) >= 4.5, "recording prompt fades against its ground");
-        assert!(contrast_ratio(edge, fill) >= 3.0, "focus edge fades against its ground");
+        let root = row.open.root;
+        assert_eq!(root.items_painting(&prompt, ink), Some(1), "the prompt does not paint its ink");
+        assert_eq!(root.items_painting(&field, edge), Some(1), "the recorder does not paint its focus edge");
+        assert_eq!(root.items_painting(&field, fill), Some(1), "the recorder does not paint its ground");
+        let contrast = |foreground: [u8; 3]| contrast_ratio(foreground.map(f64::from), fill.map(f64::from));
+        let (text, focus) = (contrast(ink), contrast(edge));
+        println!("recorder paint: prompt {text:.3}:1, focus {focus:.3}:1");
+        assert!(text >= 4.5, "recording prompt fades against its ground");
+        assert!(focus >= 3.0, "focus edge fades against its ground");
         assert_ne!(ink, edge, "the focus edge has inherited the prompt ink");
         announce(Announcement::FreeAccent(None));
         support::settle();

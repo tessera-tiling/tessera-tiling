@@ -120,9 +120,7 @@ QtObject {
         return freeAccent ? StyleCatalog.accentMark(freeAccent, dark, String(ground)) : accentColor;
     }
     readonly property color tagInk: freeAccent ? StyleCatalog.tagInk(freeAccent, dark,
-        String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar),
-        [Translation.colorWindowBackground, Translation.colorCard, Translation.colorSidebar]
-            .map(ground => String(Qt.tint(ground, selectionColor)))) : Translation.colorLink
+        String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar)) : Translation.colorLink
     // A hairline outline: the theme's own tint, on either scheme.
     function outline(onDark, alpha) {
         return Translation.colorOutline;
@@ -134,7 +132,7 @@ QtObject {
     // draw a translucent icon colour darker and opaque.
     readonly property color mutedText: Translation.colorSecondaryText
     // The selected and hovered fills: the live highlight at the prototype alphas, never a hex.
-    readonly property color selectionColor: Qt.alpha(rawAccent, Translation.opacitySelection)
+    readonly property color selectionColor: Qt.alpha(rawAccent, freeAccent ? StyleCatalog.preferenceTintOpacity() : Translation.opacitySelection)
     readonly property color hoverColor: Qt.alpha(rawAccent, Translation.opacityNavHover)
     // A hairline border: the theme's outline role.
     readonly property color borderColor: outline(dark, Translation.opacityOutline)
@@ -183,62 +181,27 @@ QtObject {
         return 0;
     }
 
-    // The glyph of a symbol the core names beside a node's text (`Symbol`), as the look draws
-    // it; empty for a symbol the look has no glyph for.
-    function symbol(name) {
-        switch (name) {
-        case "brandmark":
-        case "ownapplication":
-            return "app.tesseratiling.Tessera";
-        // The state of a listener or a permission, `⊘` and `✓`.
-        case "level(info)": return "dialog-information-symbolic";
-        case "level(warning)": return "dialog-warning-symbolic";
-        case "level(failure)": return "dialog-error-symbolic";
-        case "level(success)": return "emblem-ok-symbolic";
-        case "statusdenied": return "action-unavailable-symbolic";
-        case "statusgranted": return "object-select-symbolic";
-        case "copy": return "edit-copy-symbolic";
-        // The rule controls: the bridge names a `Symbol` by its lowercased variant name.
-        case "target": return "find-location-symbolic";
-        case "grip": return "handle-sort-symbolic";
-        // The handle where the icon theme has no Breeze `handle-sort` (Adwaita, Yaru).
-        case "gripfallback": return "list-drag-handle-symbolic";
-        case "remove": return "edit-delete-symbolic";
-        case "edit": return "document-edit-symbolic";
-        case "moveearlier": return "go-up-symbolic";
-        case "movelater": return "go-down-symbolic";
-        // The chevron of a fold, as it points while the fold is closed.
-        case "disclosure": return "go-down-symbolic";
-        case "search": return "edit-find-symbolic";
-        case "clear": return "edit-clear-symbolic";
-        // The kinds of `AppGlyph` (the bridge names one `application(<kind>)`): the line glyphs of
-        // `assets/icons`, which every look shares.
-        case "application(browser)": return "tessera-app-browser-symbolic";
-        case "application(terminal)": return "tessera-app-terminal-symbolic";
-        case "application(editor)": return "tessera-app-editor-symbolic";
-        case "application(calculator)": return "tessera-app-calculator-symbolic";
-        case "application(folder)": return "tessera-app-folder-symbolic";
-        case "application(music)": return "tessera-app-music-symbolic";
-        case "application(window)": return "tessera-app-window-symbolic";
-        // The `</>` of a regular expression is the editor's line glyph.
-        case "regex": return "tessera-app-editor-symbolic";
-        // A failed listener, `McpListenerState::Failed`: Breeze's warning glyph.
-        case "warning": return "dialog-warning-symbolic";
-        // A state the session has not read yet (`StatusUnknown`): Breeze information glyph.
-        case "statusunknown": return "dialog-information-symbolic";
-        // A sidebar section (`Symbol::Section`): the same symbolic name the Qt sidebar paints
-        // (`SectionId::icon_name`), from the bundled `assets/icons` set; a contributed section
-        // arrives as `icon:<name>`, an icon its extension registered.
-        case "section(application)": return "app.tesseratiling.Tessera-application-symbolic";
-        case "section(session)": return "app.tesseratiling.Tessera-areas-symbolic";
-        case "section(layouts)": return "app.tesseratiling.Tessera-layouts-symbolic";
-        case "section(rules)": return "app.tesseratiling.Tessera-rules-symbolic";
-        case "section(spacing)": return "app.tesseratiling.Tessera-spacing-symbolic";
-        case "section(shortcuts)": return "app.tesseratiling.Tessera-shortcuts-symbolic";
-        case "section(mouse)": return "app.tesseratiling.Tessera-mouse-symbolic";
-        case "section(about)": return "app.tesseratiling.Tessera-about-symbolic";
-        default: return name?.startsWith("icon:") ? name.slice(5) : "";
-        }
+    // The theme colours the core tints a symbol with, by the name of its role.
+    readonly property string symbolPalette: ["WindowBackground", "Text", "SecondaryText", "Outline",
+        "Separator", "Accent", "Link", "Danger", "OnAccent", "Field", "Card", "Sidebar", "Inset",
+        "OnSelection", "Surface", "Selection", "Hover", "Focus", "DisabledText", "Success",
+        "Warning", "OnDanger", "OverlayAccent"]
+        .map(role => role + "=" + String(Translation["color" + role]).slice(1)).join(",")
+
+    // The neutral raster of a node's `symbolArt` at `scale`, empty for none.
+    function symbolSource(art, dark, scale) {
+        return art ? "image://tessera-symbol/" + [art.key, +dark, +Translation.moreContrast,
+            +(Qt.application.layoutDirection === Qt.RightToLeft), scale, symbolPalette,
+            [Translation.units.grid, Translation.units.small, Translation.units.large, Translation.units.icon,
+             Translation.units.body, Translation.units.caption, Translation.units.mono].join(",")].join("/") : "";
+    }
+
+    // The theme icon of a symbol the core draws no artwork for: an extension's own icon, and
+    // the line glyph of a regular expression.
+    function themedSymbol(name) {
+        if (name === "regex")
+            return "tessera-app-editor-symbolic";
+        return name?.startsWith("icon:") ? name.slice(5) : "";
     }
 
     // The child of `node` the tree calls `name`, `null` when it has none.

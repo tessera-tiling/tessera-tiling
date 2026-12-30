@@ -5,12 +5,23 @@
 //! tested there (`tests/pages_layouts.rs`, `tests/pages_layouts_state.rs`).
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys};
 use tessera_core::layout::LayoutId;
-use tessera_ui::preferences::{ArrangementChoice, PreferencesChange, PreferencesModel};
-use tessera_ui::preview::PreviewColorScheme;
+use tessera_ui::preferences::pages::previews::{
+    layout_spacing_of, sample_preview, spacing_of, thumbnail_preview,
+};
+use tessera_ui::preferences::{
+    ArrangementChoice, PreferencesChange, PreferencesModel, SAMPLE_WINDOWS_DEFAULT,
+};
+use tessera_ui::preview::artwork::Playback;
+use tessera_ui::thumbnail::Thumbnail;
+use tessera_ui::toolkit::component::PreviewFrame;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui_test_support::conformance::compare_artwork_pixels;
 
-use super::common::{GALLERY_URL, IMAGE_READY, gallery_model, open_panel, svg_of};
+use super::common::{
+    GALLERY_URL, IMAGE_READY, apply_layouts_change, gallery_model, open_panel, svg_of,
+};
 
 /// The gallery panel alone in a window of `width` px (`compact` says so, as the Preferences
 /// window does), its texts in `locale`, over `gallery_model`. The probe file lives as long as
@@ -32,13 +43,14 @@ fn gallery_with(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ id: shown; anchors.fill: parent }}\n \
+             LayoutGalleryPanel {{ id: shown; objectName: \"gallery-panel\"; anchors.fill: parent }}\n \
              PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
     let open = OpenWindow::builder()
         .locale(locale)
         .model(model)
+        .follow(apply_layouts_change)
         .open_at(&probe.url);
     (probe, open)
 }
@@ -53,6 +65,44 @@ fn number(panel: &impl Probe, object: &str, property: &str) -> f64 {
         .text(object, property)
         .parse()
         .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
+}
+
+/// Compares what `object` paints with the settled picture the core gives for `frame`.
+fn paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) -> Result<(), String> {
+    let (width, height) = (
+        number(open, object, "width"),
+        number(open, object, "height"),
+    );
+    let (columns, rows) = (width.round() as u32, height.round() as u32);
+    let expected = frame
+        .artwork(
+            &open.app().drawn(),
+            dark,
+            false,
+            width,
+            height,
+            Playback::Still,
+        )
+        .and_then(|picture| picture.raster(columns, rows))
+        .ok_or("the core draws no picture of this size")?;
+    let rgba = open
+        .root
+        .item_rgba(object, columns, rows)
+        .ok_or("the item paints nothing")?;
+    let actual = Thumbnail {
+        width: columns as usize,
+        height: rows as usize,
+        rgba,
+    };
+    compare_artwork_pixels(&actual, &expected)
+}
+
+/// Waits until `object` paints the settled picture of `frame`; the failure says how it differs.
+fn assert_paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) {
+    support::until(|| paints(open, object, frame, dark).is_ok());
+    if let Err(difference) = paints(open, object, frame, dark) {
+        panic!("{object} does not paint its picture: {difference}");
+    }
 }
 
 /// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
@@ -77,6 +127,32 @@ fn main_size_label(locale: &'static str, width: u32) {
 }
 
 crate::support::qt_tests! {
+    fn gallery_artwork_updates_when_contrast_changes() {
+        // A picture is prepared only in a window.
+        let (_probe, open) = gallery_at(1120, false, "en");
+        let (panel, image) = ("gallery-panel", "layout-detail-preview");
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(open.root.set_text(panel, "moreContrast", "false"));
+        assert!(support::until(|| open.text(image, "ready") == "true"));
+        let width = number(&open, image, "width").round() as u32;
+        let height = number(&open, image, "height").round() as u32;
+        let normal = open.root.item_rgba(image, width, height).unwrap();
+        assert!(open.root.set_text(panel, "moreContrast", "true"));
+        assert!(support::until(|| open.root.item_rgba(image, width, height).is_some_and(|pixels| pixels != normal)));
+    }
+
+    fn the_gallery_detail_replays_at_the_loop_boundary() {
+        // A picture is prepared only in a window.
+        let (_probe, open) = gallery_at(1120, false, "en");
+        let picture = "layout-detail-preview";
+        assert!(open.root.set_text(picture, "reducedMotion", "false"));
+        assert!(support::until(|| open.text(picture, "ready") == "true"));
+        let width = number(&open, picture, "width").round() as u32;
+        let height = number(&open, picture, "height").round() as u32;
+        let first = open.root.item_rgba(picture, width, height).unwrap();
+        assert!(support::until(|| open.root.item_rgba(picture, width, height).is_some_and(|frame| frame != first)));
+    }
+
     /// One card for each layout of the cycle, with its number, its name and its picture; the
     /// layouts outside the cycle have none.
     fn the_gallery_draws_one_card_for_each_layout_of_the_cycle_in_its_order() {
@@ -98,10 +174,12 @@ crate::support::qt_tests! {
                 panel.exists(&format!("layout-grip-{key}")),
                 "{key}: the row has a drag grip"
             );
-            assert_eq!(
-                panel.text(&format!("layout-grip-{key}"), "valid"),
-                "true",
-                "{key}: Qt draws the grip's icon"
+            let grip = panel.painted_symbol(&format!("layout-grip-{key}"));
+            let data = serde_json::from_str(&panel.text("layouts-controller", "data"))
+                .expect("the page data");
+            assert!(
+                art_keys(&data, "symbol", "grip").contains(&grip),
+                "{key}: Qt draws the grip's symbol"
             );
             let name = panel.text(&format!("layout-name-{key}"), "text");
             let entry = gallery.entries().iter().find(|e| e.id == *id).unwrap();
@@ -110,19 +188,18 @@ crate::support::qt_tests! {
             let picture = format!("layout-preview-{key}");
             assert_eq!(panel.text(&picture, "status"), IMAGE_READY, "{key}");
             assert!(number(&panel, &picture, "paintedWidth") > 0.0, "{key}");
-            assert_eq!(
-                svg_of(&panel.text(&picture, "source")),
-                gallery.render_preview_for(
-                    *id,
-                    tessera_ui::preview::SAMPLE_WINDOWS,
-                    if dark {
-                        PreviewColorScheme::Dark
-                    } else {
-                        PreviewColorScheme::Light
-                    },
-                ),
-                "{key}: the picture is that layout's preview"
-            );
+            let drawn = tessera_ui_qt::platform::bridge::app().unwrap().drawn();
+            let frame = tessera_ui::preferences::pages::previews::thumbnail_preview(
+                &tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+                key, *id, &drawn, f64::from(drawn.layouts.row_thumbnail_width),
+            ).preview.unwrap();
+            let (width, height) = tessera_ui::preview::extent(&frame, &drawn);
+            let still = frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::Still).unwrap();
+            let first = frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::At(0)).unwrap();
+            let actual = svg_of(&panel.text(&picture, "source"));
+            assert!(actual == still.svg() || (0..first.duration_ms.max(first.loop_ms)).step_by(first.frame_ms.max(1) as usize).any(|time| {
+                frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::At(time)).is_some_and(|sample| sample.svg() == actual)
+            }), "{key}: the picture is that layout's artwork");
         }
         for outside in all.iter().filter(|id| ![all[0], all[1], all[2]].contains(id)) {
             assert!(
@@ -482,47 +559,82 @@ crate::support::qt_tests! {
         assert_eq!(*panel.changes.borrow(), [PreferencesChange::SelectLayout(all[0])]);
     }
 
+    /// Each cell of "Where to use" paints the picture of the layout it holds, and the picture of
+    /// the new layout once the reader chooses another one.
+    fn the_where_table_paints_the_picture_of_the_layout_of_each_cell() {
+        let mut model = gallery_model();
+        model.per_workspace_layouts = false;
+        let all = ids(&model);
+        // A picture is painted only in a window.
+        let (_probe, open) = gallery_with(model, 1120, false, "en");
+        let drawn = open.app().drawn();
+        let dark = open.text("layouts-where", "dark") == "true";
+        let thumbnail = |layout: LayoutId| {
+            thumbnail_preview(
+                &NodeId::root(Surface::Preferences),
+                "cell",
+                layout,
+                &drawn,
+                f64::from(drawn.layouts.cell_thumbnail_width),
+            )
+            .preview
+            .expect("the core has a picture of the layout")
+        };
+        let picture = "layouts-where-picture-tiling.layout-all";
+        assert_paints(&open, picture, &thumbnail(all[1]), dark);
+        assert!(
+            paints(&open, picture, &thumbnail(all[0]), dark).is_err(),
+            "the two layouts have different pictures"
+        );
+        assert!(open.root.activate("layouts-where-tiling.layout-all", 0));
+        assert_paints(&open, picture, &thumbnail(all[0]), dark);
+    }
+
     /// The detail card shows the layout the reader chose, with its preview, its sample stepper,
     /// its name, what it does and the tag that says where it is in use.
     fn the_detail_card_shows_the_layout_its_preview_and_its_description() {
         let mut model = gallery_model();
         model.per_workspace_layouts = false;
         let all = ids(&model);
-        let panel = open_panel(GALLERY_URL, model);
+        // A picture is painted only in a window.
+        let (_probe, open) = gallery_with(model, 1120, false, "en");
         let localizer = tessera_i18n::Localizer::with_locale("en");
-        let gallery = panel.state.layouts();
-        let dark = panel.text("", "dark") == "true";
+        let gallery = open.state.layouts();
+
         // The detail card shows the selected layout (the second).
         let shown = all[1];
         assert_eq!(
-            panel.text("layout-detail-title", "text"),
+            open.text("layout-detail-title", "text"),
             gallery.entries().iter().find(|e| e.id == shown).unwrap().name,
             "the card names the layout it shows"
         );
+        // The layout in the active scheme, with the gap, the edges and the main pane the user set.
+        let picture = "layout-detail-preview";
+        assert!(open.root.set_text(picture, "reducedMotion", "true"));
+        let current = open.held.borrow().clone();
+        let frame = sample_preview(
+            &NodeId::root(Surface::Preferences),
+            shown.key(),
+            shown,
+            &open.app().drawn(),
+            Some(layout_spacing_of(&current)),
+            SAMPLE_WINDOWS_DEFAULT,
+            Some(spacing_of(&current).layout_options()),
+        )
+        .preview
+        .expect("the core has a picture of the layout");
+        assert_paints(&open, picture, &frame, open.text(picture, "dark") == "true");
         assert_eq!(
-            svg_of(&panel.text("layout-detail-preview", "source")),
-            gallery.render_spaced_preview_for(
-                shown,
-                tessera_ui::preview::SAMPLE_WINDOWS,
-                if dark {
-                    PreviewColorScheme::Dark
-                } else {
-                    PreviewColorScheme::Light
-                },
-            ),
-            "the picture is the shown layout's preview with the gap and the edges the user set"
-        );
-        assert_eq!(
-            panel.text("layout-sample-value", "value"),
+            open.text("layout-sample-value", "value"),
             "4",
             "the sample stepper starts at the default"
         );
         assert_eq!(
-            panel.text("layout-detail-description", "text"),
+            open.text("layout-detail-description", "text"),
             tessera_ui::preferences::layout_description(shown, &localizer),
             "the card says what the layout does"
         );
-        assert!(panel.visible("layout-detail-badge"), "the layout in use has a tag");
+        assert_eq!(open.text("layout-detail-badge", "visible"), "true", "the layout in use has a tag");
     }
 
     /// The tag of where the layout is in use stands beside its name in the card, as the

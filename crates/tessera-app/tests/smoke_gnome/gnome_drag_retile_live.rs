@@ -90,12 +90,12 @@ fn fixture_rejects_a_foreign_window() {
     let (mut observer, _) = connect_observer(&socket());
     let id = window_titled(&mut observer, title).window.raw();
     drop(observer);
-    let error = std::panic::catch_unwind(assert_fixture_ready)
-        .expect_err("GNOME fixture accepted a foreign client");
-    assert_eq!(
-        error.downcast_ref::<String>(),
-        Some(&format!("HARNESS: foreign GNOME window {id}"))
+    let expected = format!("HARNESS: foreign GNOME window {id}");
+    let message = tessera_backend_test_support::expected_panic::expect_refusal(
+        &expected,
+        assert_fixture_ready,
     );
+    assert_eq!(message, expected);
 }
 
 fn same(a: Rect, b: Rect) -> bool {
@@ -205,7 +205,7 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     eprintln!(
         "drag-retile fixture: windows {:?}, controller {}, socket {}, dir {}",
         ["tessera-retile-a", "tessera-retile-b"],
-        env!("CARGO_BIN_EXE_tessera"),
+        tessera_app_test_support::harness::cli::cli_test_binary().display(),
         socket().display(),
         dir.display()
     );
@@ -243,7 +243,9 @@ fn exercise(resize: Option<mouse_resize::Case>) {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let _controller = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
@@ -366,7 +368,9 @@ fn a_window_dragged_on_the_second_monitor_swaps_there_and_goes_to_the_first() {
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
     let _controller = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )

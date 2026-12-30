@@ -122,6 +122,20 @@ impl Stage {
             self.dpi,
         )
     }
+    pub(crate) fn swap_text_room(&self, card: &HudCard) -> u32 {
+        tessera_ui::hud::fit_swap_card(card, self.logical, None).text_room
+    }
+
+    pub(crate) fn swap_card(&self, card: &HudCard, height: u32) -> Option<Frame> {
+        let (corner, fitted) =
+            self.window(|work| tessera_ui::hud::fit_swap_card(card, work, Some(height)).card)?;
+        Some(Frame {
+            left: corner.x,
+            top: corner.y,
+            right: corner.x + scale_dpi(fitted.width(), self.dpi),
+            bottom: corner.y + scale_dpi(fitted.height(), self.dpi),
+        })
+    }
 
     /// Where the core puts the card, device pixels on the desktop, for a text block of
     /// `text` (width, height) measured within [`Self::text_room`]. `None` when the core finds

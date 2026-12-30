@@ -9,7 +9,7 @@ use tessera_backend::BackendEvent;
 use tessera_core::WorkspaceId;
 
 fn feedback_after_space_change(config: &str) -> Vec<String> {
-    let mut fx = fixture_with(config, Some(snapshot()));
+    let mut fx = fixture_without_workspaces(config, Some(snapshot()));
     fx.take_feedback();
     let current = WorkspaceId::new(fx.session.state().workspace.raw());
     fx.shared
@@ -42,6 +42,22 @@ fn a_space_change_is_silent_when_the_preference_is_off() {
     assert!(feedback.is_empty(), "{feedback:?}");
 }
 
+/// GNOME adds a workspace by itself, also when a card closes: the workspace in use is the same,
+/// so no card answers it, or each card would call the next one.
+#[test]
+fn an_added_workspace_is_no_space_change() {
+    let mut fx = fixture_with(
+        "layouts:\n  - tall\nenables-layout-hud: true\nenables-layout-hud-on-space-change: true\n",
+        Some(snapshot()),
+    );
+    fx.take_feedback();
+    let current = WorkspaceId::new(fx.session.state().workspace.raw());
+    fx.push_event(BackendEvent::WorkspaceChanged(current));
+    fx.handle(Input::Tick).unwrap();
+    let feedback = fx.take_feedback();
+    assert!(feedback.is_empty(), "{feedback:?}");
+}
+
 /// Reports window 1 (the focused one) in or out of native fullscreen in the inventory.
 fn report_fullscreen(fx: &Fixture, on: bool) {
     let mut inventory = fx.shared.inventory.lock().unwrap();
@@ -59,7 +75,7 @@ fn report_fullscreen(fx: &Fixture, on: bool) {
 /// announces the layout again.
 #[test]
 fn a_space_change_into_and_over_a_native_fullscreen_window_is_silent() {
-    let mut fx = fixture_with(
+    let mut fx = fixture_without_workspaces(
         "layouts:\n  - tall\nenables-layout-hud: true\nenables-layout-hud-on-space-change: true\n",
         Some(snapshot()),
     );

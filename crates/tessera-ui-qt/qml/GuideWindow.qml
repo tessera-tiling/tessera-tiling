@@ -12,9 +12,7 @@ Window {
     readonly property var scene: JSON.parse(payload)
     property string answer: ""
     property string held: "0"
-    // Whether the desktop asks for more contrast: `panel.rs` reads it for each scene. Qt before 6.10
-    // has no such hint and says no.
-    property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
+    property bool moreContrast: Translation.moreContrast
     function modifiers(flags) {
         held = String((flags & Qt.ControlModifier ? 1 : 0) + (flags & Qt.AltModifier ? 2 : 0)
                     + (flags & Qt.ShiftModifier ? 4 : 0) + (flags & Qt.MetaModifier ? 8 : 0))

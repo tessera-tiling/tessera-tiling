@@ -7,7 +7,9 @@ use std::time::Instant;
 use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::events::SessionInvalidation;
-use crate::{HeldDrags, SnapshotCache};
+use crate::{
+    BackendError, BackendEvent, BackendTick, HeldDrags, ObservationFailure, Snapshot, SnapshotCache,
+};
 
 /// Edge detector over an identity the platform keeps while the same window system runs.
 ///
@@ -131,112 +133,38 @@ impl SessionWatch {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Snapshot, WindowId};
-    use tessera_core::WorkspaceId;
-    use tessera_core::geometry::Rect;
-
-    #[test]
-    fn a_changed_identity_is_a_restart_and_the_first_one_is_not() {
-        let mut watch = IdentityWatch::new();
-        assert_eq!(watch.observe(0x40_u64), None);
-        assert_eq!(watch.observe(0x40), None);
-        assert_eq!(
-            watch.observe(0x52),
-            Some(SessionInvalidation::SessionRestarted)
-        );
-        assert_eq!(watch.observe(0x52), None);
-    }
-
-    #[test]
-    fn one_loss_is_announced_and_stands_for_the_next_restart() {
-        let watch = SessionWatch::default();
-        assert_eq!(watch.drained(1), None);
-        assert_eq!(
-            watch.drained(2),
-            Some(SessionInvalidation::SessionRestarted)
-        );
-        assert_eq!(watch.lose(), Some(SessionInvalidation::IntegrationLost));
-        assert_eq!(watch.lose(), None);
-        watch.restore();
-        assert_eq!(watch.drained(3), None);
-        assert_eq!(
-            watch.drained(4),
-            Some(SessionInvalidation::SessionRestarted)
-        );
-        assert_eq!(watch.lose(), Some(SessionInvalidation::IntegrationLost));
-    }
-
-    #[test]
-    fn only_a_refusal_cools_down_at_once() {
-        let now = Instant::now();
-        let after = |failure: DialFailure| {
-            let mut backoff = Backoff::default();
-            failure.record(&mut backoff, now);
-            backoff.next_at()
-        };
-        assert_eq!(after(DialFailure::Refused), Some(now + MAX_COOLDOWN));
-        for transient in [
-            DialFailure::SocketAbsent,
-            DialFailure::Disconnected,
-            DialFailure::Io,
-            DialFailure::Timeout,
-            DialFailure::Contended,
-        ] {
-            assert!(after(transient).is_none_or(|at| at < now + MAX_COOLDOWN));
+/// Runs one tick over a link to a compositor peer that can drop. `relink` brings the link up,
+/// or answers the outage to report, after adding what it owes the application to the events;
+/// `read` reads the inventory; `connected` says whether the link held.
+///
+/// The peer's end can be noticed only after the events were drained, so the read is what finds
+/// the link gone. That is the same loss, handled in this tick (once) and keeping the events,
+/// instead of a snapshot failure the application would count towards giving up.
+pub fn tick_across_loss(
+    cache: &SnapshotCache,
+    mut events: Vec<BackendEvent>,
+    mut relink: impl FnMut(&mut Vec<BackendEvent>) -> Result<(), ObservationFailure>,
+    mut read: impl FnMut() -> Result<Snapshot, BackendError>,
+    connected: impl Fn() -> bool,
+) -> Result<BackendTick, BackendError> {
+    let mut retried = false;
+    loop {
+        if let Err(failure) = relink(&mut events) {
+            return Ok(BackendTick {
+                events,
+                snapshot: None,
+                no_inventory: false,
+                failures: vec![failure],
+            });
         }
-    }
-
-    #[test]
-    fn a_named_accepted_version_is_dialed_once_more() {
-        let mut dials = Vec::new();
-        let mut dial = |first: Result<u32, u32>| {
-            redial_at_accepted_version(
-                first,
-                &[8, 9],
-                |named| Some(*named),
-                |version| {
-                    dials.push(version);
-                    Err(version)
-                },
-            )
-        };
-        assert_eq!(dial(Ok(1)), Ok(1));
-        assert_eq!(dial(Err(7)), Err(7));
-        // The second answer stands, even when it names an accepted version again.
-        assert_eq!(dial(Err(8)), Err(8));
-        assert_eq!(dials, [8]);
-    }
-
-    #[test]
-    fn the_first_loss_of_an_outage_drops_the_held_drags_once() {
-        let suspended = AtomicBool::new(false);
-        let cache = SnapshotCache::new();
-        let mut held = HeldDrags::default();
-        held.hold(WindowId::new(1), ());
-        let screen = Rect::new(0, 0, 1920, 1080).expect("screen");
-        let read = Snapshot {
-            screen,
-            active_window: None,
-            windows: Vec::new(),
-            workspace: WorkspaceId::new(0),
-            workspaces: vec![WorkspaceId::new(0)],
-            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
-            workspace_names: vec![String::new()],
-            workspace_keys: Vec::new(),
-            outputs: Vec::new(),
-        };
-        cache
-            .tick_with(|| Ok(Vec::new()), || Ok(read))
-            .expect("the inventory is read");
-        assert!(!cache.is_empty());
-        assert!(suspend_for_loss(&suspended, &mut held, &cache));
-        assert!(held.windows().is_empty());
-        assert!(cache.is_empty(), "the lost peer's inventory is dropped");
-        held.hold(WindowId::new(2), ());
-        assert!(!suspend_for_loss(&suspended, &mut held, &cache));
-        assert_eq!(held.windows().len(), 1);
+        let tick = cache.tick_with(|| Ok(events), &mut read)?;
+        if retried || tick.snapshot.is_some() || connected() {
+            return Ok(tick);
+        }
+        retried = true;
+        events = tick.events;
     }
 }
+
+#[cfg(test)]
+mod tests;

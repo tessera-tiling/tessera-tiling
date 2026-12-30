@@ -182,10 +182,19 @@ fn above(open: &OpenWindow, first: &str, second: &str) {
 }
 
 crate::support::qt_tests! {
+    fn preferences_window_loads_without_qml_errors() {
+        crate::qml_diagnostics::without_qml_diagnostics(&[("QQmlApplicationEngine", "failed"), ("qrc:/", "Error")], || {
+            let open = OpenWindow::builder().open();
+            assert_eq!(open.text("preferences", "visible"), "true");
+        });
+    }
+
     fn the_broken_file_follows_the_title_before_the_description() {
         let open = broken_file();
         above(&open, "page-header", "feedback");
         above(&open, "feedback", "page-description");
+        assert!(support::until(|| open.text("feedback-mark", "source").starts_with("image://tessera-symbol/")));
+        assert!(open.number("feedback-mark", "width") > 0.0);
     }
 
     fn only_open_is_primary_for_a_broken_file() {
@@ -688,10 +697,15 @@ crate::support::qt_tests! {
         let open = OpenWindow::open();
         let sections = open.state.pages().len();
         assert!(sections >= 8, "only {sections} sections");
+        let mut pictures = std::collections::BTreeSet::new();
         for index in 0..sections {
             let icon = format!("section-{index}-icon");
             assert_eq!(open.text(&icon, "visible"), "true", "{icon} is hidden");
-            assert_eq!(open.text(&icon, "valid"), "true", "Qt cannot draw {icon}");
+            open.painted_symbol(&icon);
+            assert!(
+                pictures.insert(open.symbol(&icon, "source").1.rgba),
+                "{icon} repeats another section's picture"
+            );
             assert!(
                 open.number(&icon, "width") > 0.0 && open.number(&icon, "height") > 0.0,
                 "{icon} has no size"
@@ -729,13 +743,17 @@ crate::support::qt_tests! {
                     "{name} draws a bar"
                 );
                 // Text and icon never take the accent colour.
-                for part in ["title", "icon"] {
-                    assert_ne!(
-                        open.text(&format!("{name}-{part}"), "color"),
-                        accent,
-                        "{name}-{part} is drawn in the accent colour"
-                    );
-                }
+                assert_ne!(
+                    open.text(&format!("{name}-title"), "color"),
+                    accent,
+                    "{name}-title is drawn in the accent colour"
+                );
+                assert!(
+                    !open
+                        .inks(&format!("{name}-icon"))
+                        .contains(&accent.to_ascii_lowercase()[accent.len() - 6..]),
+                    "{name}-icon is drawn in the accent colour"
+                );
             }
         }
     }

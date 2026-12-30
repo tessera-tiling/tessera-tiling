@@ -57,7 +57,11 @@ impl Session {
     }
 
     fn command(&self) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
+        let mut cmd = Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        );
         cmd.env("DISPLAY", &self.display)
             .env_remove("WAYLAND_DISPLAY")
             .env("XDG_CURRENT_DESKTOP", "XFCE")

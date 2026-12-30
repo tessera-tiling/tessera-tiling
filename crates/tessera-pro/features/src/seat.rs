@@ -38,6 +38,12 @@ pub enum SeatStoreError {
     /// The store exists but is locked; the user must unlock it.
     #[error("error-seat-store-locked")]
     Locked,
+    /// The store has not answered yet.
+    #[error("error-seat-store-waiting")]
+    Waiting,
+    /// The store could not be accessed.
+    #[error("error-seat-store-denied")]
+    Denied,
     /// The store failed or is absent.
     #[error("error-access-store-unavailable")]
     Unavailable,
@@ -46,6 +52,13 @@ pub enum SeatStoreError {
 /// Where the seat credential lives: the platform's credential store, or a
 /// file only the user can read.
 pub trait SeatStore: Send + Sync {
+    /// Connects the session wake channel without opening the store.
+    fn set_waker(&self, _waker: Arc<dyn Fn() + Send + Sync>) {}
+    /// Whether an earlier pending read has completed.
+    fn read_ready(&self) -> bool {
+        false
+    }
+
     /// The stored bytes; `None` when nothing was stored yet.
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError>;
     /// Preserve damaged bytes separately before any repair. Fail closed by default.
@@ -193,6 +206,8 @@ fn store_error(error: SeatStoreError) -> AppError {
     AppError::new(match error {
         SeatStoreError::Damaged => pro_ids::ERROR_SEAT_DAMAGED,
         SeatStoreError::Locked => pro_ids::ERROR_SEAT_STORE_LOCKED,
+        SeatStoreError::Waiting => pro_ids::ERROR_SEAT_STORE_WAITING,
+        SeatStoreError::Denied => pro_ids::ERROR_SEAT_STORE_DENIED,
         SeatStoreError::Unavailable => ids::ERROR_ACCESS_STORE_UNAVAILABLE,
     })
 }

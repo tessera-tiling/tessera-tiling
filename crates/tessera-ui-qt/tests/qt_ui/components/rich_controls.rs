@@ -4,7 +4,6 @@
 //! neutral and tested in `tessera-ui/tests/rich_page_state.rs` and
 //! `tessera-ui/tests/shortcut_announcements.rs`.
 
-use crate::support::fixtures::{OpenWindow, Probe};
 use tessera_core::geometry::Insets;
 use tessera_core::layout::LayoutOptions;
 use tessera_i18n::Localizer;
@@ -12,27 +11,18 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preview::{build_scene, render_svg};
 
 crate::support::qt_tests! {
-    /// The picture of the margins takes the colors of the scheme the window is in: the window
-    /// the layout puts first and the one beside it are of one scheme, never of two. The screen
-    /// behind them is `.screen` gradient, which keeps no palette fill.
+
+
     fn the_spacing_picture_takes_the_colors_of_one_scheme() {
-        // The palettes the window draws: the core's, with the accent of the platform theme.
-        let drawn = crate::support::fixtures::themed_drawn();
-        let (palette_dark, palette_light) = (drawn.dark.preview, drawn.light.preview);
-
-        let open = OpenWindow::open();
-        open.show(tessera_ui::SectionId::Spacing);
-        let accent = open.text("appearance-spacing-window-0", "color");
-        let plain = open.text("appearance-spacing-window-1", "color");
-        let light = (palette_light.accent.fill.hex(), palette_light.window.fill.hex());
-        let dark = (palette_dark.accent.fill.hex(), palette_dark.window.fill.hex());
-        let got = (accent.clone(), plain.clone());
-        assert!(
-            got == light || got == dark,
-            "the picture takes one scheme: {accent} and {plain}"
-        );
+        use crate::support::fixtures::{OpenWindow, PinnedScheme};
+        for dark in [false, true] {
+            let _theme = PinnedScheme::new(dark);
+            let open = OpenWindow::open();
+            open.show(tessera_ui::SectionId::Spacing);
+            assert_eq!(open.root.text_of("appearance-spacing-artwork", "schemeDark").as_deref(), Some(if dark { "true" } else { "false" }));
+            super::common::assert_spacing_pixels(&open);
+        }
     }
-
     fn the_preview_in_the_dark_scheme_uses_the_dark_palette_and_the_light_scheme_stays_light() {
         use tessera_ui::preview::SAMPLE_WINDOWS;
         use tessera_ui_qt::preferences::pictures::{LayoutsGallery, layout_preview_url};

@@ -93,6 +93,7 @@ pub(in crate::peers) fn pill_class(look: Look) -> Option<&'static str> {
     Some(match look {
         Look::Tag(TagTone::Muted) => "tessera-pill-muted",
         Look::Tag(TagTone::Brand) => "tessera-pill-brand",
+        Look::Tag(TagTone::Failure) => "tessera-pill-failure",
         Look::Here => "tessera-pill-here",
         Look::Effect => "tessera-pill-effect",
         Look::Code => "tessera-pill-code",
@@ -190,6 +191,16 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             match source {
                 GtkPillColor::Native(role) => GnomeHig.color(role).into(),
                 GtkPillColor::Spec(spec) => GnomeHig::spec_css(spec, dark).into(),
+                GtkPillColor::FailureInk => {
+                    let scheme = if dark {
+                        tessera_ui::toolkit::names::ColorScheme::Dark
+                    } else {
+                        tessera_ui::toolkit::names::ColorScheme::Light
+                    };
+                    let text =
+                        TagTone::failure_ink(&crate::preferences::style::GtkThemePalette, scheme);
+                    format!("#{:02x}{:02x}{:02x}", text.red, text.green, text.blue).into()
+                }
                 GtkPillColor::StrongMutedLight => Cow::Borrowed(SMALL_MUTED_LIGHT),
                 GtkPillColor::Transparent => Cow::Borrowed("transparent"),
             }
@@ -217,10 +228,11 @@ pub(in crate::peers) struct Style {
     pub(super) display: Option<gtk4::gdk::Display>,
     pub(super) provider: gtk4::CssProvider,
     pub(super) loaded: Cell<Option<DrawnValues>>,
+    settings_handlers: RefCell<Option<(gtk4::Settings, Vec<gtk4::glib::SignalHandlerId>)>>,
 }
 
 impl Style {
-    pub(super) fn install() -> Rc<Self> {
+    pub(in crate::peers) fn install() -> Rc<Self> {
         let provider = gtk4::CssProvider::new();
         let display = gtk4::gdk::Display::default();
         if let Some(display) = &display {
@@ -232,11 +244,35 @@ impl Style {
             );
             crate::preferences::style::install_user_accent();
         }
-        Rc::new(Self {
+        let style = Rc::new(Self {
             display,
             provider,
             loaded: Cell::new(None),
-        })
+            settings_handlers: RefCell::new(None),
+        });
+        if style.display.is_some()
+            && let Some(settings) = gtk4::Settings::default()
+        {
+            let mut handlers = Vec::new();
+            for property in ["gtk-theme-name", "gtk-application-prefer-dark-theme"] {
+                let weak = Rc::downgrade(&style);
+                handlers.push(settings.connect_notify_local(Some(property), move |_, _| {
+                    let weak = weak.clone();
+                    gtk4::glib::idle_add_local_once(move || {
+                        if let Some(style) = weak.upgrade()
+                            && let Some(drawn) = style.loaded.take()
+                        {
+                            style.sync(&drawn);
+                        }
+                    });
+                }));
+            }
+            *style.settings_handlers.borrow_mut() = Some((settings, handlers));
+        }
+        style
+    }
+    pub(in crate::peers) fn drawn(&self, fallback: DrawnValues) -> DrawnValues {
+        self.loaded.get().unwrap_or(fallback)
     }
 
     pub(in crate::peers) fn sync(&self, drawn: &DrawnValues) {
@@ -251,6 +287,11 @@ impl Style {
 
 impl Drop for Style {
     fn drop(&mut self) {
+        if let Some((settings, handlers)) = self.settings_handlers.borrow_mut().take() {
+            for handler in handlers {
+                settings.disconnect(handler);
+            }
+        }
         if let Some(display) = &self.display {
             gtk4::style_context_remove_provider_for_display(display, &self.provider);
         }

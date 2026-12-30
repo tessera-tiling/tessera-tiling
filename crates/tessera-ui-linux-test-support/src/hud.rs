@@ -5,6 +5,12 @@ pub mod child;
 pub mod hud_card_capture;
 pub mod hud_first_frame;
 
+fn require_toolkit_route() {
+    if std::env::var("NEXTEST_BINARY_ID").is_ok_and(|id| id == "tessera-ui-gtk-toolkit::hud") {
+        tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Harness {
     pub module: &'static str,

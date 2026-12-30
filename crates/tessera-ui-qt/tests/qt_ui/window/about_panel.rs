@@ -6,8 +6,8 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    OpenWindow, PinnedScheme, Probe, QmlProbe, State, diagnostic_summary, logged_on_stderr,
-    wait_until_still,
+    OpenWindow, PinnedScheme, Probe, QmlProbe, State, art_keys, diagnostic_summary,
+    logged_on_stderr, wait_until_still,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -348,7 +348,8 @@ crate::support::qt_tests! {
         });
         for key in ["compositor", "shortcuts", "reconciliation", "autostart"] {
             let icon = format!("diag-health-{key}-icon");
-            assert_eq!(panel.text(&icon, "valid"), "true", "Qt cannot draw {icon}");
+            let painted = panel.painted_symbol(&icon);
+            assert!(art_keys(&panel.data(), "key", key).contains(&painted), "{icon}");
             assert!(
                 panel.number(&icon, "width") > 0.0 && panel.number(&icon, "height") > 0.0,
                 "{icon} has no size"

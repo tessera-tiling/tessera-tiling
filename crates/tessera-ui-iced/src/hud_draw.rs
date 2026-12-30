@@ -19,13 +19,13 @@ use tessera_ui::preview::{
     TileDashing, hud_card_tile_fill, hud_miniature_badge, hud_tile_letter_size,
     miniature_paint_order,
 };
-use tessera_ui::toolkit::component::{Level, Miniature, MiniaturePiece};
+#[cfg(test)]
+use tessera_ui::toolkit::component::Level;
+use tessera_ui::toolkit::component::{Miniature, MiniaturePiece};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::names::ColorSpec;
-use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
-use crate::picture::FramePainter;
 use crate::shell::HudView;
 use crate::surface_draw::words;
 
@@ -48,13 +48,26 @@ fn measure(content: &str, size: u32, weight: Weight, room: u32) -> TextMeasure {
 /// The card's rectangle in `work`, or `None` when the core says it does not fit.
 pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
     let text = text_size(view, text_room(view, work));
-    let thumbnail = view.thumbnail.is_some();
-    fit_card(&view.card, work, thumbnail, Some((text.width, text.height))).card
+    if view.comparison.is_some() {
+        tessera_ui::hud::fit_swap_card(&view.card, work, Some(text.height)).card
+    } else {
+        fit_card(
+            &view.card,
+            work,
+            view.thumbnail.is_some(),
+            Some((text.width, text.height)),
+        )
+        .card
+    }
 }
 
 /// How wide a line of the card may be in `work`.
 fn text_room(view: &HudView, work: Rect) -> u32 {
-    fit_card(&view.card, work, view.thumbnail.is_some(), None).text_room
+    if view.comparison.is_some() {
+        tessera_ui::hud::fit_swap_card(&view.card, work, None).text_room
+    } else {
+        fit_card(&view.card, work, view.thumbnail.is_some(), None).text_room
+    }
 }
 
 /// The lines and the buttons of the card in lines `room` wide.
@@ -81,9 +94,35 @@ fn text_size(view: &HudView, room: u32) -> TextMeasure {
         .labels
         .iter()
         .fold(width, |w, label| w.max(button_width(label, room)));
+    let comparison = view
+        .comparison
+        .as_ref()
+        .filter(|comparison| comparison.frames.is_some())
+        .and_then(|comparison| {
+            let width = tessera_ui::hud::swap_picture_width(room)?;
+            let picture = (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32;
+            let captions = comparison
+                .captions
+                .iter()
+                .map(|text| {
+                    measure(text, card.detail_font_size, card.detail_font_weight, width).height
+                })
+                .max()
+                .unwrap_or(0);
+            let names = comparison
+                .names
+                .iter()
+                .map(|text| {
+                    measure(text, card.title_font_size, card.title_font_weight, width).height
+                })
+                .max()
+                .unwrap_or(0);
+            Some(picture + captions + names + card.spacing)
+        })
+        .unwrap_or(0);
     TextMeasure {
         width,
-        height: height + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
+        height: height + comparison + view.labels.len() as u32 * (card.spacing + HUD_BUTTON.height),
     }
 }
 
@@ -128,11 +167,19 @@ pub(crate) fn card_element<M: Clone + 'static>(
         lines = match view.sign {
             // shortcut: iced has no indent for one line, so a second line of the title starts
             // under the first word; upgrade when its paragraphs take one.
-            Some(level) => lines.push(
+            Some(_) => lines.push(
                 row![
-                    container(square(card.sign, Sign { level, card, alpha }))
-                        .id(SIGN)
-                        .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
+                    container(
+                        view.sign_picture
+                            .as_ref()
+                            .map(|symbol| symbol.element_with_opacity(true, view.scale, alpha))
+                            .unwrap_or_else(|| iced::widget::Space::new()
+                                .width(card.sign as f32)
+                                .height(card.sign as f32)
+                                .into())
+                    )
+                    .id(SIGN)
+                    .padding(iced::Padding::ZERO.top(sign_top(&card) as f32)),
                     title
                 ]
                 .spacing(card.sign_gap as f32),
@@ -147,6 +194,55 @@ pub(crate) fn card_element<M: Clone + 'static>(
                 .color(color(card.detail, alpha))
                 .font(font(card.detail_font_weight)),
         );
+    }
+    if let Some(comparison) = &view.comparison
+        && let Some(frames) = &comparison.frames
+    {
+        let mut clock = tessera_ui::hud::SwapContentTimeline::new(view.reduced_motion);
+        clock.advance(age);
+        let pair = frames.at(clock.elapsed_ms()).clone();
+        let captions = comparison.captions.clone();
+        let names = comparison.names.clone();
+        let direction = view.direction;
+        lines = lines.push(iced::widget::responsive(move |size| {
+            let width = ((size.width
+                - tessera_ui::hud::SWAP_ARROW_WIDTH as f32
+                - 2.0 * tessera_ui::hud::SWAP_PICTURE_GAP as f32)
+                / 2.0)
+                .max(0.0);
+            let column = |index: usize| {
+                iced::widget::column![
+                    image(pair[index].clone())
+                        .width(width)
+                        .height(width * tessera_ui::hud::SWAP_PICTURE_ASPECT as f32)
+                        .opacity(alpha),
+                    words(captions[index].clone())
+                        .size(card.detail_font_size)
+                        .color(color(card.detail, alpha))
+                        .font(font(card.detail_font_weight)),
+                    words(names[index].clone())
+                        .size(card.title_font_size)
+                        .color(color(card.text, alpha))
+                        .font(font(card.title_font_weight)),
+                ]
+                .width(width)
+            };
+            let order = if direction == TextDirection::Rtl {
+                [1, 0]
+            } else {
+                [0, 1]
+            };
+            row![
+                column(order[0]),
+                container(
+                    words(tessera_ui::hud::swap_arrow(direction)).color(color(card.detail, alpha))
+                )
+                .width(tessera_ui::hud::SWAP_ARROW_WIDTH as f32),
+                column(order[1])
+            ]
+            .spacing(tessera_ui::hud::SWAP_PICTURE_GAP as f32)
+            .into()
+        }));
     }
     // Keep primary and secondary after one text group even as detail comes and goes.
     if !view.labels.is_empty() {
@@ -186,11 +282,20 @@ pub(crate) fn card_element<M: Clone + 'static>(
     }
 
     container(content)
-        .padding(iced::Padding {
-            top: card.padding_top as f32,
-            right: card.padding_right as f32,
-            bottom: card.padding_bottom as f32,
-            left: card.padding_left as f32,
+        .padding(if view.comparison.is_some() {
+            iced::Padding {
+                top: tessera_ui::hud::SWAP_CARD_PADDING_TOP as f32,
+                right: tessera_ui::hud::SWAP_CARD_PADDING_X as f32,
+                bottom: tessera_ui::hud::SWAP_CARD_PADDING_BOTTOM as f32,
+                left: tessera_ui::hud::SWAP_CARD_PADDING_X as f32,
+            }
+        } else {
+            iced::Padding {
+                top: card.padding_top as f32,
+                right: card.padding_right as f32,
+                bottom: card.padding_bottom as f32,
+                left: card.padding_left as f32,
+            }
         })
         .width(Length::Fill)
         .height(Length::Fill)
@@ -316,86 +421,8 @@ pub(crate) const MARK: &str = "hud-mark";
 pub(crate) const SIGN: &str = "hud-sign";
 pub(crate) const PICTURE: &str = "hud-picture";
 
-/// A square of the card that `program` paints.
-fn square<M: 'static>(
-    side: u32,
-    program: impl canvas::Program<M> + 'static,
-) -> Element<'static, M> {
-    canvas::Canvas::new(program)
-        .width(Length::Fixed(side as f32))
-        .height(Length::Fixed(side as f32))
-        .into()
-}
-
-/// The sign of a warning or of a failure, as the core paints it.
-struct Sign {
-    level: Level,
-    card: HudCard,
-    alpha: f32,
-}
-
-impl<Message> canvas::Program<Message> for Sign {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &iced::Theme,
-        bounds: iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry<iced::Renderer>> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let place = RectF {
-            x: 0.0,
-            y: 0.0,
-            width: f64::from(bounds.width),
-            height: f64::from(bounds.height),
-        };
-        let mut painter = FramePainter { frame: &mut frame };
-        paint_level_sign(&mut painter, &self.card, self.level, place, &|spec| {
-            let mut color = spec.resolve(true);
-            color.alpha_percent = (f32::from(color.alpha_percent) * self.alpha) as u8;
-            color
-        });
-        vec![frame.into_geometry()]
-    }
-}
-
-fn button_style(card: &HudCard, status: button::Status, alpha: f32) -> button::Style {
-    let fill = match status {
-        button::Status::Hovered | button::Status::Pressed => HUD_BUTTON.hover,
-        button::Status::Active | button::Status::Disabled => HUD_BUTTON.fill,
-    };
-    button::Style {
-        background: Some(iced::Background::Color(color(fill, alpha))),
-        text_color: color(HUD_BUTTON.text, alpha),
-        border: iced::Border {
-            color: color(card.text, alpha),
-            width: card.border_width as f32,
-            radius: iced::border::Radius::new(HUD_BUTTON.radius as f32),
-        },
-        ..button::Style::default()
-    }
-}
-
-fn card_style(card: &HudCard, alpha: f32) -> container::Style {
-    container::Style {
-        background: Some(iced::Background::Color(color(card.background, alpha))),
-        text_color: Some(color(card.text, alpha)),
-        border: iced::border::Border {
-            color: color(card.text, alpha),
-            width: card.border_width as f32,
-            radius: iced::border::Radius::new(card.radius as f32),
-        },
-        shadow: iced::Shadow {
-            color: color_hud(card.shadow, alpha),
-            offset: iced::Vector::new(0.0, card.shadow_offset_y as f32),
-            blur_radius: card.shadow_blur as f32,
-        },
-        snap: false,
-    }
-}
+mod style;
+use style::{button_style, card_style};
 
 pub(crate) fn font(weight: Weight) -> iced::Font {
     iced::Font {

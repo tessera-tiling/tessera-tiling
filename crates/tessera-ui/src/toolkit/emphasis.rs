@@ -30,6 +30,39 @@ pub const fn level_ink(level: Level) -> Color {
     }
 }
 
+pub const fn banner_mark(symbol: Option<Symbol>) -> Option<Symbol> {
+    match symbol {
+        Some(Symbol::Level(Level::Failure)) => Some(Symbol::Level(Level::Warning)),
+        _ => symbol,
+    }
+}
+
+pub const fn answer_fill(level: Level, fill: Option<Color>) -> Option<Color> {
+    if matches!(level, Level::Failure) && fill.is_some() {
+        Some(Color::Danger)
+    } else {
+        fill
+    }
+}
+
+pub fn banner_icon_frame(frame: Rect, inset: u32, side: u32) -> Rect {
+    Rect {
+        x: frame.x + inset,
+        y: frame.y + frame.height.saturating_sub(side) / 2,
+        width: side,
+        height: side,
+    }
+}
+
+pub fn banner_ink(scheme: &super::drawn::SchemeValues, level: Level) -> super::names::ColorSpec {
+    match level {
+        Level::Failure => scheme.danger,
+        Level::Warning => super::names::ColorSpec::role(Color::Warning),
+        Level::Success => super::names::ColorSpec::role(Color::Success),
+        Level::Info => scheme.accent_soft_ink,
+    }
+}
+
 pub const fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
     match symbol {
         Some(Symbol::Level(level)) => {
@@ -58,6 +91,18 @@ pub const fn status_glyph(level: Level, requested: Symbol) -> (Symbol, Color) {
         _ => Symbol::Level(level),
     };
     (glyph, level_ink(level))
+}
+
+/// `node` as the glyph that leads it draws: a symbol that names no state becomes the glyph of
+/// the node's level, in the ink of that level.
+pub fn leading_glyph(node: &super::factory::ResolvedNode) -> super::factory::ResolvedNode {
+    let mut glyph = node.clone();
+    if let Some(requested) = node.symbol {
+        let (symbol, ink) = status_glyph(node.level, requested);
+        glyph.symbol = Some(symbol);
+        glyph.layout.ink = Some(ink);
+    }
+    glyph
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,6 +169,67 @@ pub fn trailing_row_title(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn banner_level_selects_its_semantic_ink() {
+        use crate::toolkit::names::ColorSpec;
+        let scheme = &DrawnValues::DEFAULT.light;
+        assert_eq!(banner_ink(scheme, Level::Failure), scheme.danger);
+        assert_eq!(
+            banner_ink(scheme, Level::Warning),
+            ColorSpec::role(Color::Warning)
+        );
+        assert_eq!(
+            banner_ink(scheme, Level::Success),
+            ColorSpec::role(Color::Success)
+        );
+        assert_eq!(banner_ink(scheme, Level::Info), scheme.accent_soft_ink);
+    }
+
+    #[test]
+    fn banner_icon_is_inset_and_centred_in_the_band() {
+        let frame = Rect {
+            x: 10,
+            y: 20,
+            width: 200,
+            height: 40,
+        };
+        assert_eq!(
+            banner_icon_frame(frame, 8, 16),
+            Rect {
+                x: 18,
+                y: 32,
+                width: 16,
+                height: 16
+            }
+        );
+        assert_eq!(banner_icon_frame(frame, 0, 60).y, 20);
+    }
+
+    #[test]
+    fn failure_question_marks_only_filled_answers_destructive() {
+        assert_eq!(
+            answer_fill(Level::Failure, Some(Color::Accent)),
+            Some(Color::Danger)
+        );
+        assert_eq!(answer_fill(Level::Failure, None), None);
+        assert_eq!(
+            answer_fill(Level::Info, Some(Color::Accent)),
+            Some(Color::Accent)
+        );
+    }
+
+    #[test]
+    fn failure_banner_uses_the_warning_mark_without_changing_other_symbols() {
+        assert_eq!(
+            banner_mark(Some(Symbol::Level(Level::Failure))),
+            Some(Symbol::Level(Level::Warning))
+        );
+        assert_eq!(
+            banner_mark(Some(Symbol::StatusDenied)),
+            Some(Symbol::StatusDenied)
+        );
+    }
 
     #[test]
     fn information_icon_uses_the_theme_accent() {

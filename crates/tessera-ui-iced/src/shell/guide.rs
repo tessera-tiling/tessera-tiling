@@ -293,6 +293,8 @@ pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Elem
 
 #[cfg(test)]
 mod observation;
+#[cfg(test)]
+pub(crate) use observation::assert_next_panel_accent;
 
 /// The badge of the guide in a window with its clear room.
 pub(crate) fn badge_view<M: 'static>(g: &GuideWindow) -> Element<'static, M> {

@@ -6,9 +6,7 @@
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS};
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::SchemeValues;
-use tessera_ui::toolkit::names::{
-    Color, ColorScheme, ColorSpec, DefaultThemePalette, ThemePalette,
-};
+use tessera_ui::toolkit::names::{Color, ColorScheme, ColorSpec, ThemePalette};
 use tessera_ui_tables::gtk::GnomeHig;
 use tessera_ui_tables::gtk::chrome::{TINT, TINT_LINE, TINT_SIDEBAR};
 
@@ -88,8 +86,6 @@ impl Palette {
         let plain = format!("window.{WINDOW_CLASS}.{XFCE_CLASS}:not(.{SYSTEM_ACCENT_CLASS})");
         format!(
             "\
-{plain} switch:checked, {plain} scale > trough > highlight, {plain} scale > trough > slider \
- {{ background-color: {control}; border-color: {control}; }}
 {plain} *:focus-visible {{ outline-color: {focus}; }}
 {plain} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {plain} .tessera-sidebar .navigation-results button:focus-visible \
@@ -103,8 +99,7 @@ window.{WINDOW_CLASS}.{XFCE_CLASS} flowboxchild.layout-card:selected {{ outline-
 }
 
 /// Semantic color palette backed by GTK's named theme colors when a display is
-/// initialized, falling back to [`tessera_ui::toolkit::names::DefaultThemePalette`]
-/// in headless contexts.
+/// initialized, falling back to the neutral paint resolution without a named color.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GtkThemePalette;
 
@@ -180,7 +175,7 @@ pub struct ProbePalette;
 
 impl ThemePalette for ProbePalette {
     fn color(&self, role: Color, scheme: ColorScheme) -> tessera_ui::hud::HudColor {
-        probe_theme_color(role).unwrap_or_else(|| DefaultThemePalette.color(role, scheme))
+        probe_theme_color(role).unwrap_or_else(|| ColorSpec::role(role).resolve(scheme.is_dark()))
     }
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Product design values shared by UI providers.
 
-use super::component::{Look, Symbol};
+use super::component::Look;
 use super::layout::Weight;
 use super::names::{ControlSize, Measure, Spacing, Text};
 use crate::Platform;
@@ -111,6 +111,7 @@ impl DesignValues {
     pub const XFCE_NAV_BORDER_TOP: f64 = 0.85;
     pub const XFCE_NAV_BORDER_BOTTOM: f64 = 1.12;
     pub const XFCE_KEY_HINT_DARK_INK: f64 = 0.6;
+    pub const RULE_TILE_TINT: super::names::Color = super::names::Color::Success;
     pub const QT_VERDICT_ACCENT_ALPHA: f64 = 0.2;
 
     pub fn drag_grip(width: f64, height: f64) -> ([(f64, f64); 6], f64) {
@@ -129,22 +130,6 @@ impl DesignValues {
             .iter()
             .enumerate()
             .map(move |(index, label)| (index, label.as_str(), index == marked))
-    }
-
-    pub fn iced_action_glyph(symbol: Option<Symbol>) -> Option<&'static str> {
-        Some(match symbol? {
-            Symbol::Section(section) => return section.glyph(),
-            Symbol::Plus => Self::STEPPER_PLUS,
-            Symbol::Copy => "⧉",
-            Symbol::MoveEarlier => "↑",
-            Symbol::MoveLater => "↓",
-            Symbol::Clear => "✕",
-            Symbol::Edit => "✎",
-            Symbol::Remove => Self::STEPPER_MINUS,
-            Symbol::Disclosure => "›",
-            Symbol::Search => "⌕",
-            _ => return None,
-        })
     }
 
     pub const fn qt_stepper_width(compact_control_width: u32) -> u32 {
@@ -322,7 +307,7 @@ impl DesignValues {
             Measure::StateTextChars => 24,
             Measure::FormDialogWidth => 520,
             Measure::FormDialogMinHeight => 648,
-            Measure::WideDialogWidth => 640,
+            Measure::WideDialogWidth | Measure::GalleryDialogWidth => 640,
             Measure::BrandMarkSize => 56,
             Measure::IdentityCardMinHeight => 130,
             Measure::LicenseSummaryMinHeight => 113,

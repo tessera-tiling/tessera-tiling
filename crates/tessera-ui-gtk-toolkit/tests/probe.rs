@@ -341,6 +341,7 @@ fn a_compact_viewport_realizes_the_compact_form() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_page_head_action_ends_the_head_line() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::ColorScheme;
     use tessera_ui::toolkit::component::NodeKind;
     use tessera_ui::toolkit::layout::Align;
@@ -402,9 +403,9 @@ fn the_page_head_action_ends_the_head_line() {
                 checked += 1;
                 if line_end.abs_diff(action_end) > 1 {
                     off.push(format!(
-                        "{:?} at {}: {action} ends at {action_end}, the content of its line at {line_end}",
-                        page.section, page.viewport.size.width
-                    ));
+                    "{:?} at {}: {action} ends at {action_end}, the content of its line at {line_end}",
+                    page.section, page.viewport.size.width
+                ));
                 }
             }
             shown.windows.iter().for_each(gtk4::Window::destroy);

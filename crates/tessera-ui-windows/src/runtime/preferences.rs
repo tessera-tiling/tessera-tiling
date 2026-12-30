@@ -146,7 +146,7 @@ pub(super) fn open_preferences(
     // The diagrams and pictures read `model.drawn`, so the system accent reaches them here.
     preferences.drawn = preferences
         .drawn
-        .with_accent(tessera_ui_platform_windows::system_accent());
+        .with_accent(tessera_ui_platform_windows::preview_accent());
     let windows = open_windows();
     let localizer = tessera_i18n::Localizer::with_locale(preferences.locale);
     if let Err(error) = crate::platform::open(

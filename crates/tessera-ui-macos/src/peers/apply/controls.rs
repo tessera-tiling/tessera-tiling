@@ -8,49 +8,50 @@ impl AppKitPeer {
     /// The control of the node: its state, picture, pop-up items, recorder, chip and row fill.
     pub(in crate::peers) fn apply_controls(&self, node: &ResolvedNode) {
         if let Native::View(view) = &self.native {
+            if let Some(button) = view.downcast_ref::<NSButton>()
+                && node.symbol.is_some()
+                && button.downcast_ref::<AddRowButton>().is_none()
+            {
+                super::super::controls::set_button_symbol(button, node);
+            }
             apply_state(view, node);
+            if node.kind == NodeKind::Diagram
+                && node.diagram.is_some()
+                && let Some(image) = view.downcast_ref::<NSImageView>()
+            {
+                crate::preferences::pictures::show_picture(image, node);
+            }
             if node.kind == NodeKind::Diagram
                 && let Some(stack) = view.downcast_ref::<NSStackView>()
                 && let Some(image) = stack
                     .arrangedSubviews()
                     .iter()
                     .find_map(|child| child.downcast::<NSImageView>().ok())
+                && let Some(picture) = super::super::symbol::image(node, &image)
             {
-                let ink = node.symbol_ink.map(|ink| match ink {
-                    SymbolInk::Brand => super::super::chip::scheme_color(&node.drawn, |_| {
-                        ColorSpec::role(Color::Accent)
-                    }),
-                });
-                image.setContentTintColor(ink.as_deref());
+                image.setContentTintColor(None);
+                image.setImage(Some(&picture));
             }
             // The picture of a preview follows its frame: the spacing the session sets moves it.
             if node.kind == NodeKind::Preview
-                && let Some(frame) = &node.preview
+                && node.preview.is_some()
                 && let Some(image) = view.downcast_ref::<NSImageView>()
             {
-                match &node.miniature {
-                    Some(miniature) => crate::preferences::pictures::show_miniature(
-                        image,
-                        frame,
-                        miniature,
-                        *node.drawn,
-                    ),
-                    None => crate::preferences::pictures::show_preview(image, *frame, *node.drawn),
-                }
+                crate::preferences::pictures::show_picture(image, node);
             }
             // The thumbnail of a layout card: the miniature its node carries, drawn as the
             // notice draws it.
             if node.kind == NodeKind::Preview
                 && node.preview.is_none()
-                && let Some(miniature) = &node.miniature
+                && node.miniature.is_some()
                 && let Some(holder) = view.downcast_ref::<NSStackView>()
                 && let Some(picture) = holder
                     .arrangedSubviews()
                     .iter()
                     .find_map(|view| view.downcast::<NSImageView>().ok())
             {
-                let plan = tessera_ui::preview::tiles::card_thumbnail_plan(miniature, &node.drawn);
-                picture.setImage(Some(&crate::thumbnail::notice(&plan)));
+                view.setAccessibilityElement(false);
+                crate::preferences::pictures::show_picture(&picture, node);
             }
             if node.look == Look::ListFilter {
                 super::super::search::size_filter(view, node);
@@ -150,7 +151,7 @@ impl AppKitPeer {
                 .text
                 .as_deref()
                 .map_or_else(NSString::new, NSString::from_str);
-            row.style(&node.drawn.layouts, node.symbol, &add_text);
+            row.style(&node.drawn.layouts, node, &add_text);
         }
     }
 }

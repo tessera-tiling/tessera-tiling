@@ -178,6 +178,9 @@ pub const PERMISSIONS_PAGE: &str = "permissions";
 /// Scalable SVG application icon shipped with Tessera.
 pub const ICON_SVG: &str = include_str!("../assets/icons/app.tesseratiling.Tessera.svg");
 
+/// Approved edit pencil artwork.
+pub const EDIT_ICON_SVG: &str = include_str!("../assets/icons/edit.svg");
+
 /// Icon name used by the preferences window.
 pub const WINDOW_ICON_NAME: &str = "tessera-window";
 

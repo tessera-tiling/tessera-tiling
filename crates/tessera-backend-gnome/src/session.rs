@@ -128,10 +128,10 @@ impl GnomePlatform {
         redial: &Redialer,
         core: &BridgeSessionCore<GnomeBridgeClient>,
         events: &mut Vec<BackendEvent>,
-    ) -> Link {
+    ) -> Result<(), ObservationFailure> {
         let client = lock_client(&self.client);
         if client.is_connected() {
-            return Link::Live;
+            return Ok(());
         }
         let gone = session_epoch(client.epoch());
         drop(client);
@@ -151,7 +151,7 @@ impl GnomePlatform {
                         epoch
                     ),
                 );
-                Link::Reconnected
+                Ok(())
             }
             Redial::Down { detail, .. } => {
                 drop(client);
@@ -165,7 +165,7 @@ impl GnomePlatform {
                         ),
                     );
                 }
-                Link::Down(ObservationFailure {
+                Err(ObservationFailure {
                     stage: ObservationStage::Integration,
                     detail,
                 })
@@ -177,16 +177,6 @@ impl GnomePlatform {
 /// The extension's epoch as the app's; the peer may assign `0`.
 pub(crate) fn session_epoch(wire: u64) -> SessionEpoch {
     SessionEpoch::from_raw(wire).unwrap_or(SessionEpoch::initial())
-}
-
-/// Where the link to the extension stands once a tick has tried to bring it up.
-enum Link {
-    /// Connected all along.
-    Live,
-    /// Dialed again and handshaken this tick: the old connection's grabs are gone.
-    Reconnected,
-    /// Still gone; the failure to report in place of an observation.
-    Down(ObservationFailure),
 }
 
 #[cfg(test)]

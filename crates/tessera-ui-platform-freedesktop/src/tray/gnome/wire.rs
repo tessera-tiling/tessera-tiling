@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The menu the extension draws: the neutral menu tree flattened into its wire items.
 
+use super::super::pixmap::thumbnail_rgba;
 use super::model::{IndicatorItem, IndicatorPublish};
 use tessera_i18n::Localizer;
-use tessera_ui::thumbnail::layout_thumbnail_rgba;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::tray::{tooltip_text, tray_items};
@@ -43,7 +43,7 @@ pub(super) fn build(
             .root()
             .miniature
             .as_ref()
-            .map(|miniature| layout_thumbnail_rgba(miniature.layout, drawn))
+            .map(|miniature| thumbnail_rgba(miniature.layout, drawn))
             .unwrap_or_default(),
         organizing: icon == TrayIcon::Enabled,
         items,
@@ -76,7 +76,9 @@ fn flatten(
                 enabled: item.enabled,
                 checked: item.checked,
                 shortcut: item.shortcut.as_ref().map(|s| s.display(localizer)),
-                thumbnail_rgba: item.thumbnail_rgba(drawn),
+                thumbnail_rgba: item
+                    .layout
+                    .map_or_else(Vec::new, |layout| thumbnail_rgba(layout, drawn)),
                 attention: item.attention.clone(),
                 accessible_name: item.attention.as_ref().map(|reason| {
                     localizer.text_with_pairs(

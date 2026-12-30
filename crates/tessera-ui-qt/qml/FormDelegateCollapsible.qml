@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FormDelegateCollapsible.qml
 // A section that opens and closes, as fold: its title,
-// a short summary of what is inside aligned right, and a chevron that points down while closed.
+// a short summary of what is inside aligned right, and the chevron of the fold node.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -27,6 +27,8 @@ FormCard.AbstractFormDelegate {
     property string spokenNote: ""
     // What the section holds, in a few words beside the title; empty draws nothing.
     property string summary: ""
+    // The neutral raster of the fold node's chevron.
+    property var art: null
     property bool collapsed: true
     default property alias content: innerContent.data
 
@@ -122,15 +124,10 @@ FormCard.AbstractFormDelegate {
                 Accessible.ignored: true
             }
 
-            Kirigami.Icon {
+            SymbolIcon {
                 objectName: control.objectName + "-chevron"
-                source: Ui.symbol("disclosure")
-                rotation: control.collapsed ? 0 : 180
-                isMask: true
-                color: Ui.textColor
+                art: control.art
                 Accessible.ignored: true
-                implicitWidth: Translation.iconSmall
-                implicitHeight: Translation.iconSmall
             }
         }
 

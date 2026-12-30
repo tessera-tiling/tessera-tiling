@@ -436,3 +436,213 @@ mod key_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod artwork_rendering {
+    use super::*;
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBezierPath, NSColor,
+        NSDeviceRGBColorSpace, NSGraphicsContext,
+    };
+    use tessera_ui::thumbnail::Thumbnail;
+
+    pub(super) fn luminance(rgb: [u8; 3]) -> f64 {
+        let linear = rgb.map(|value| {
+            let s = f64::from(value) / 255.0;
+            if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+
+    pub(super) fn rendered(
+        image: &NSImage,
+        side: u32,
+        pixels: u32,
+        background: [u8; 3],
+        dark: bool,
+    ) -> Thumbnail {
+        use objc2_foundation::{NSPoint, NSRect};
+        // SAFETY: null planes ask AppKit to allocate the specified RGBA image.
+        let bitmap = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(), std::ptr::null_mut(), pixels as isize, pixels as isize,
+                8, 4, true, false, NSDeviceRGBColorSpace, 0, 0,
+            )
+        }.unwrap();
+        let size = NSSize::new(f64::from(side), f64::from(side));
+        bitmap.setSize(size);
+        let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap).unwrap();
+        // SAFETY: these are immutable AppKit constants.
+        let appearance = NSAppearance::appearanceNamed(unsafe {
+            if dark {
+                NSAppearanceNameDarkAqua
+            } else {
+                NSAppearanceNameAqua
+            }
+        })
+        .unwrap();
+        appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+            NSGraphicsContext::saveGraphicsState_class();
+            NSGraphicsContext::setCurrentContext(Some(&context));
+            NSColor::colorWithSRGBRed_green_blue_alpha(
+                f64::from(background[0]) / 255.0,
+                f64::from(background[1]) / 255.0,
+                f64::from(background[2]) / 255.0,
+                1.0,
+            )
+            .setFill();
+            NSBezierPath::fillRect(NSRect::new(NSPoint::new(0.0, 0.0), size));
+            image.drawInRect(NSRect::new(NSPoint::new(0.0, 0.0), size));
+            context.flushGraphics();
+            NSGraphicsContext::restoreGraphicsState_class();
+        }));
+        let mut rgba = Vec::with_capacity((pixels * pixels * 4) as usize);
+        for y in 0..pixels {
+            for x in 0..pixels {
+                let color = bitmap.colorAtX_y(x as isize, y as isize).unwrap();
+                rgba.extend(
+                    [
+                        color.redComponent(),
+                        color.greenComponent(),
+                        color.blueComponent(),
+                        color.alphaComponent(),
+                    ]
+                    .map(|c| (c * 255.0).round() as u8),
+                );
+            }
+        }
+        Thumbnail {
+            width: pixels as usize,
+            height: pixels as usize,
+            rgba,
+        }
+    }
+}
+
+#[cfg(test)]
+mod artwork_tests {
+    use super::artwork_rendering::{luminance, rendered};
+    use super::*;
+    use objc2_app_kit::NSImageRep;
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::thumbnail::Thumbnail;
+    use tessera_ui_test_support::conformance::assert_artwork_pixels;
+
+    #[test]
+    fn menu_bar_images_match_the_neutral_raster_and_contrast_in_both_appearances() {
+        for (icon, state) in [
+            (StatusIcon::TilingOn, TrayIcon::Enabled),
+            (StatusIcon::TilingOff, TrayIcon::Disabled),
+        ] {
+            let image = symbol_image(icon, &NSString::from_str("Tessera")).unwrap();
+            assert!(!image.isTemplate());
+            let side = AppKitTable.metric(Measure::StatusItemSide);
+            for scale in [1, 2] {
+                let pixels = side * scale;
+                let rep = image
+                    .representations()
+                    .iter()
+                    .filter_map(|rep: Retained<NSImageRep>| rep.downcast::<NSBitmapImageRep>().ok())
+                    .find(|rep| {
+                        rep.pixelsWide() == pixels as isize && rep.pixelsHigh() == pixels as isize
+                    })
+                    .expect("scale-specific bitmap representation");
+                let mut rgba = Vec::with_capacity((pixels * pixels * 4) as usize);
+                for y in 0..pixels {
+                    for x in 0..pixels {
+                        let color = rep.colorAtX_y(x as isize, y as isize).unwrap();
+                        rgba.extend(
+                            [
+                                color.redComponent(),
+                                color.greenComponent(),
+                                color.blueComponent(),
+                                color.alphaComponent(),
+                            ]
+                            .map(|c| (c * 255.0).round() as u8),
+                        );
+                    }
+                }
+                let actual = Thumbnail {
+                    width: pixels as usize,
+                    height: pixels as usize,
+                    rgba,
+                };
+                let expected = state
+                    .artwork(side)
+                    .frame(false, None, None, Playback::Still)
+                    .unwrap()
+                    .raster(pixels, pixels)
+                    .unwrap();
+                assert_artwork_pixels(&actual, &expected);
+                let at = |x: usize, y: usize| {
+                    let offset = (y * scale as usize * pixels as usize + x * scale as usize) * 4;
+                    &actual.rgba[offset..offset + 4]
+                };
+                for (x, y) in [(3, 4), (14, 4), (8, 13)] {
+                    assert_eq!(
+                        at(x, y),
+                        [255, 255, 255, 255],
+                        "the full T must remain visible"
+                    );
+                }
+                if matches!(icon, StatusIcon::TilingOn) {
+                    for (x, y, colour) in [
+                        (4, 2, [14, 147, 161, 255]),
+                        (13, 2, [232, 89, 12, 255]),
+                        (4, 15, [224, 69, 123, 255]),
+                        (13, 15, [31, 157, 85, 255]),
+                    ] {
+                        assert_eq!(at(x, y), colour, "active mark colour");
+                    }
+                } else {
+                    for (x, y) in [(4, 2), (13, 2), (4, 15), (13, 15)] {
+                        assert_eq!(at(x, y), [109, 113, 114, 255], "monochrome inactive mark");
+                    }
+                }
+                for (dark, background) in [(false, [255, 255, 255]), (true, [28, 28, 31])] {
+                    let drawn = rendered(&image, side, pixels, background, dark);
+                    let mut composed = expected.clone();
+                    for pixel in composed.rgba.as_chunks_mut::<4>().0 {
+                        let alpha = u16::from(pixel[3]);
+                        for channel in 0..3 {
+                            pixel[channel] = ((u16::from(pixel[channel]) * alpha
+                                + u16::from(background[channel]) * (255 - alpha)
+                                + 127)
+                                / 255) as u8;
+                        }
+                        pixel[3] = 255;
+                    }
+                    assert_artwork_pixels(&drawn, &composed);
+                    let bg = luminance(background);
+                    let width = pixels as usize;
+                    let rgba = actual.rgba.as_chunks::<4>().0;
+                    let mut boundary_pixels = 0;
+                    for (index, pixel) in
+                        rgba.iter().enumerate().filter(|(_, pixel)| pixel[3] == 255)
+                    {
+                        let (x, y) = (index % width, index / width);
+                        let boundary = y.saturating_sub(2)..=(y + 2).min(width - 1);
+                        if !boundary.into_iter().any(|row| {
+                            (x.saturating_sub(2)..=(x + 2).min(width - 1))
+                                .any(|col| rgba[row * width + col][3] == 0)
+                        }) {
+                            continue;
+                        }
+                        let ink = luminance([pixel[0], pixel[1], pixel[2]]);
+                        boundary_pixels += 1;
+                        let contrast = (ink.max(bg) + 0.05) / (ink.min(bg) + 0.05);
+                        assert!(
+                            contrast >= 3.0,
+                            "{icon:?} {scale}x {pixel:?} on {background:?}: {contrast}"
+                        );
+                    }
+                    assert!(boundary_pixels > 0, "the mark must have a visible boundary");
+                }
+            }
+        }
+    }
+}

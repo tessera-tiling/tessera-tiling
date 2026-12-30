@@ -328,57 +328,94 @@ fn hud_stylesheet_keeps_the_card_values() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn hud_thumbnail_follows_the_theme_accent() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::system_appearance::{
+        follow_system_appearance, stop_following_system_appearance,
+    };
     if !display_available("hud_thumbnail_follows_the_theme_accent") {
         return;
     }
     gtk4::test_synced(|| {
-        const FIRST: &str = "\
-@define-color theme_bg_color #102030;
-@define-color theme_fg_color #f0e0d0;
-@define-color theme_selected_bg_color #00aa55;
-";
-        const SECOND: &str = "\
-@define-color theme_bg_color #203040;
-@define-color theme_fg_color #e0f0d0;
-@define-color theme_selected_bg_color #aa0055;
-";
-        let first = ThemeGuard::install(FIRST, gtk4::STYLE_PROVIDER_PRIORITY_USER + 1);
-        let h = HudHarness::new(HUD_CARD, false);
-        h.present_and_settle();
-        assert_rgba_near(
-            h.title.color(),
-            HudColor {
-                red: 0xff,
-                green: 0xff,
-                blue: 0xff,
-                alpha_percent: 100,
-            },
-        );
-        assert_pixel_near(
-            thumbnail_pixels(&DrawnValues::DEFAULT).1,
-            [0x00, 0xaa, 0x55],
-            "the thumbnail reads the theme accent under the first theme",
-        );
-
-        let second = ThemeGuard::install(SECOND, gtk4::STYLE_PROVIDER_PRIORITY_USER + 2);
-        h.window.queue_draw();
-        let context = gtk4::glib::MainContext::default();
-        while context.pending() {
-            context.iteration(false);
+        let previous = tessera_ui::accent::user_accent();
+        tessera_ui::plugin::notify_accent(None);
+        follow_system_appearance(Rc::new(crate::platform::GtkSystemAppearance));
+        let hud = hud_on("theme_accent");
+        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
+        let en = Localizer::with_locale("en");
+        let notice = HudNotice::layout_card(LayoutId::Tall, None, None, &en);
+        let tree = Hud::tree(&notice);
+        let id = tree
+            .nodes()
+            .find(|node| node.miniature.is_some())
+            .expect("the card has a thumbnail")
+            .id
+            .clone();
+        let mut samples = Vec::new();
+        for (css, expected_accent) in [
+            ("@define-color accent_bg_color #00aa55;", [0, 170, 85]),
+            ("@define-color accent_bg_color #aa0055;", [170, 0, 85]),
+        ] {
+            let theme = ThemeGuard::install(css, gtk4::STYLE_PROVIDER_PRIORITY_USER + 2);
+            gtk4::Settings::default()
+                .expect("GTK settings")
+                .notify("gtk-theme-name");
+            pump_until("the theme accent notification", || {
+                tessera_ui::accent::raw_accent_in_force(false) == Some(expected_accent)
+            });
+            hud.show(&tree);
+            let area = hud
+                .realizer
+                .borrow()
+                .factory()
+                .native(&id)
+                .and_then(|widget| widget.downcast::<gtk4::DrawingArea>().ok())
+                .expect("the thumbnail is a drawing area");
+            pump_until("the thumbnail to map", || {
+                area.is_mapped() && area.width() > 0 && area.height() > 0
+            });
+            let (width, height) = (area.width() as u32, area.height() as u32);
+            let dark = crate::preferences::style::is_dark(&area);
+            let drawn =
+                DrawnValues::DEFAULT.for_notice(&crate::preferences::GtkEnvironmentAppearance);
+            let raster = notice
+                .still_artwork(&drawn, dark)
+                .and_then(|frame| frame.raster(width, height))
+                .expect("the neutral thumbnail artwork");
+            let offset = ((height / 2 * width + width / 4) * 4) as usize;
+            let expected: [u8; 3] = raster.rgba[offset..offset + 3].try_into().unwrap();
+            assert_eq!(
+                raster.rgba[offset + 3],
+                255,
+                "the sampled artwork is opaque"
+            );
+            let mut sample = None;
+            pump_until("the thumbnail to paint its accent", || {
+                sample = comparison_pixels(hud.window.window(), &area).map(|pixels| {
+                    [
+                        pixels[offset],
+                        pixels[offset + 1],
+                        pixels[offset + 2],
+                        pixels[offset + 3],
+                    ]
+                });
+                sample.is_some_and(|p| {
+                    p[3] == 255
+                        && p[2].abs_diff(expected[0]) <= 2
+                        && p[1].abs_diff(expected[1]) <= 2
+                        && p[0].abs_diff(expected[2]) <= 2
+                })
+            });
+            samples.push(expected);
+            drop(theme);
         }
-        assert_eq!(
-            h.title.color().red(),
-            1.0,
-            "the card text does not follow the theme"
+        assert_ne!(
+            samples[0], samples[1],
+            "the accents change the same thumbnail cell"
         );
-        assert_pixel_near(
-            thumbnail_pixels(&DrawnValues::DEFAULT).1,
-            [0xaa, 0x00, 0x55],
-            "the thumbnail reads the theme accent under the second theme",
-        );
-
-        drop(second);
-        drop(first);
+        hud.destroy();
+        stop_following_system_appearance();
+        tessera_ui::plugin::notify_accent(previous);
     });
 }
 
@@ -573,7 +610,218 @@ fn gtk_hud_applies_custom_drawn_values_and_alternates_entrance_classes() {
         hud.destroy();
     });
 }
+fn comparison_pixels(window: &gtk4::Window, widget: &gtk4::DrawingArea) -> Option<Vec<u8>> {
+    let (width, height) = (widget.width(), widget.height());
+    let snapshot = gtk4::Snapshot::new();
+    gtk4::gdk::prelude::PaintableExt::snapshot(
+        &gtk4::WidgetPaintable::new(Some(widget)),
+        &snapshot,
+        f64::from(width),
+        f64::from(height),
+    );
+    let node = snapshot.to_node()?;
+    let texture = window
+        .native()
+        .and_then(|native| native.renderer())
+        .unwrap()
+        .render_texture(
+            &node,
+            Some(&gtk4::graphene::Rect::new(
+                0.0,
+                0.0,
+                width as f32,
+                height as f32,
+            )),
+        );
+    let stride = texture.width() as usize * 4;
+    let mut pixels = vec![0; stride * texture.height() as usize];
+    texture.download(&mut pixels, stride);
+    Some(pixels)
+}
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
+    if !display_available("gtk_swap_comparison_animates_and_replacement_cancels_it") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_core::layout::LayoutId;
+        use tessera_ui::toolkit::component::Level;
+        let hud = hud_on("swap_comparison");
+        let settings = gtk4::Settings::default().unwrap();
+        let old = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        hud.place_within(Rect::new(0, 0, 430, 720).unwrap());
+        let mut notice = HudNotice::told(Level::Info, "offer");
+        notice.comparison = Some((
+            tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Tall),
+            tessera_ui::hud::HudPictureSource::BuiltIn(LayoutId::Grid),
+        ));
+        let tree = Hud::tree(&notice);
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_some());
+        pump_until("comparison prepared", || hud.swap_cache.borrow().is_some());
+        let old_dark = hud.swap_cache.borrow().as_ref().unwrap().1;
+        let (now, suggested) = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let now = now.0.upgrade().unwrap();
+        let suggested = suggested.0.upgrade().unwrap();
+        let card = &hud.window.card;
+        let left = now.compute_bounds(card).unwrap();
+        let title_id = tessera_ui::toolkit::hud::HudParts::of(&tree)
+            .unwrap()
+            .title
+            .id
+            .clone();
+        let title = hud
+            .realizer
+            .borrow()
+            .factory()
+            .control_of(&title_id)
+            .unwrap();
+        let title = title.compute_bounds(card).unwrap();
+        assert!(
+            title.y() + title.height() <= left.y(),
+            "title must precede previews"
+        );
+        let right = suggested.compute_bounds(card).unwrap();
+        assert!(card.width() <= 430, "card width {}", card.width());
+        assert!(
+            left.x() >= 0.0 && right.x() + right.width() <= card.width() as f32,
+            "previews must fit: {left:?} {right:?}, card {}",
+            card.width()
+        );
+        assert_eq!(now.width(), suggested.width());
+        let scale = now.scale_factor() as u32;
+        if let Ok(expected) = std::env::var("GDK_SCALE") {
+            assert_eq!(scale, expected.parse::<u32>().unwrap());
+        }
+        pump_until("both pictures painted", || {
+            comparison_pixels(hud.window.window(), &now).is_some()
+                && comparison_pixels(hud.window.window(), &suggested).is_some()
+        });
+        let before_now = comparison_pixels(hud.window.window(), &now).unwrap();
+        let before_suggested = comparison_pixels(hud.window.window(), &suggested).unwrap();
+        assert!(
+            before_now
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
+        assert!(
+            before_suggested
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
+        assert_eq!(
+            hud.swap_cache.borrow().as_ref().unwrap().0,
+            (now.width() as u32 * scale, now.height() as u32 * scale)
+        );
+        pump_until("current picture moves", || {
+            comparison_pixels(hud.window.window(), &now).is_some_and(|pixels| pixels != before_now)
+        });
+        pump_until("suggested picture moves", || {
+            comparison_pixels(hud.window.window(), &suggested)
+                .is_some_and(|pixels| pixels != before_suggested)
+        });
+        pump_until("comparison settles", || hud.swap_tick.borrow().is_none());
+        pump_until("distinct settled pictures", || {
+            comparison_pixels(hud.window.window(), &now)
+                .zip(comparison_pixels(hud.window.window(), &suggested))
+                .is_some_and(|(left, right)| left != right)
+        });
+        hud.show(&tree);
+        pump_until("comparison restarted", || hud.swap_started.get().is_some());
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.swap_failed.set(true);
+        pump_until("failed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
+        crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
+        now.queue_draw();
+        pump_until("comparison theme changed", || {
+            hud.swap_cache
+                .borrow()
+                .as_ref()
+                .is_some_and(|cache| cache.1 != old_dark)
+        });
+        crate::preferences::style::set_provider_dark(hud.window.window(), old_dark);
+        hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
+        assert!(hud.swap_cache.borrow().is_none());
+        assert!(hud.swap_tick.borrow().is_none());
+        hud.show(&tree);
+        assert_eq!(hud.swap_elapsed.get(), 0);
+        assert!(hud.swap_tick.borrow().is_some());
+        hud.driver.hide();
+        pump_until("closed comparison stops", || {
+            hud.swap_tick.borrow().is_none()
+        });
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_some());
+        settings.set_gtk_enable_animations(false);
+        hud.show(&tree);
+        assert!(hud.swap_tick.borrow().is_none());
+        pump_until("reduced comparison prepared", || {
+            hud.swap_cache.borrow().is_some()
+        });
+        let (now, _) = hud
+            .realizer
+            .borrow()
+            .factory()
+            .comparison_targets(&tree)
+            .unwrap();
+        let now = now.0.upgrade().unwrap();
+        hud.swap_cache.borrow_mut().as_mut().unwrap().0 = (1, 1);
+        now.notify("scale-factor");
+        pump_until("scale invalidation", || {
+            hud.swap_cache
+                .borrow()
+                .as_ref()
+                .is_some_and(|cache| cache.0 != (1, 1))
+        });
+        let mut narrow = HudNotice::told(Level::Info, "Swap offer").with_actions(
+            tessera_ui::hud::NoticeAction {
+                label: tessera_ui::toolkit::component::TextRef::verbatim("Apply"),
+                action: tessera_ui::tray::TrayAction::OpenPreferences,
+            },
+            None,
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        narrow.comparison = notice.comparison.clone();
+        let narrow_tree = Hud::tree(&narrow);
+        hud.place_within(Rect::new(0, 0, 140, 720).unwrap());
+        hud.show(&narrow_tree);
+        let id = tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Hud)
+            .child("hud")
+            .child("lines");
+        let factory = hud.realizer.borrow();
+        assert!(
+            !factory
+                .factory()
+                .native(&id.child("comparison"))
+                .unwrap()
+                .is_visible()
+        );
+        assert!(
+            factory
+                .factory()
+                .native(&id.child("primary"))
+                .unwrap()
+                .is_visible()
+        );
+        drop(factory);
+        hud.destroy();
+        settings.set_gtk_enable_animations(old);
+    });
+}
 /// A HUD on its own application, as the composition root builds one.
 fn hud_on(id: &str) -> GtkHud {
     gtk4::init().expect("GTK display required");
@@ -835,6 +1083,7 @@ fn card_speaks_once_on_map_and_again_when_replaced() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_failure_shows_a_sign_before_its_first_word() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::toolkit::component::Level;
     if !display_available("a_failure_shows_a_sign_before_its_first_word") {
         return;
@@ -870,12 +1119,38 @@ fn a_failure_shows_a_sign_before_its_first_word() {
         let second = layout.line_readonly(1).expect("a second line");
         assert_eq!(layout.index_to_pos(second.start_index()).x(), 0);
 
-        let painted = |level| {
-            let want = card.sign_color(level, &hud_color).expect("a sign");
-            let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
-            let (width, height) = (hud.window.card.width(), hud.window.card.height());
+        let sign_color = |level| {
+            let artwork = match level {
+                Level::Failure => "hud-error",
+                Level::Warning => "hud-warning",
+                _ => unreachable!(),
+            };
+            let raster = tessera_ui::preview::artwork::Artwork::Status(artwork)
+                .frame(
+                    crate::preferences::style::is_dark(&sign),
+                    None,
+                    None,
+                    tessera_ui::preview::artwork::Playback::Still,
+                )
+                .and_then(|frame| frame.raster(card.sign, card.sign))
+                .expect("approved HUD sign raster");
+            let pixel = raster
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|pixel| pixel[3] == 255)
+                .max_by_key(|pixel| u16::from(pixel[0]) + u16::from(pixel[1]) + u16::from(pixel[2]))
+                .expect("opaque HUD sign pixels");
+            [pixel[0], pixel[1], pixel[2]]
+        };
+        let failure_color = sign_color(Level::Failure);
+        let warning_color = sign_color(Level::Warning);
+        let painted = |want: [u8; 3]| {
+            let paintable = gtk4::WidgetPaintable::new(Some(&sign));
+            let (width, height) = (sign.width(), sign.height());
             let mut node = None;
-            pump_until("the card to draw", || {
+            pump_until("the sign area to draw", || {
                 let snapshot = gtk4::Snapshot::new();
                 paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
                 node = snapshot.to_node();
@@ -891,17 +1166,18 @@ fn a_failure_shows_a_sign_before_its_first_word() {
                 .0
                 .iter()
                 .filter(|p| {
-                    p[2].abs_diff(want.red) <= 3
-                        && p[1].abs_diff(want.green) <= 3
-                        && p[0].abs_diff(want.blue) <= 3
+                    p[2].abs_diff(want[0]) <= 3
+                        && p[1].abs_diff(want[1]) <= 3
+                        && p[0].abs_diff(want[2]) <= 3
                 })
                 .count()
         };
-        // The entrance fades in: the colour is the card's own once it is over.
-        pump_until("the sign to show its colour", || {
-            painted(Level::Failure) > 60
+        // Counted on the sign area itself: the translucent card composite dilutes the exact
+        // raster colour below the threshold even when the sign paints it in full.
+        pump_until("the sign to show the red of the neutral raster", || {
+            painted(failure_color) > 60
         });
-        assert_eq!(painted(Level::Warning), 0);
+        assert_eq!(painted(warning_color), 0);
 
         let title = show(Level::Info);
         assert!(!title.next_sibling().expect("the area").is_visible());

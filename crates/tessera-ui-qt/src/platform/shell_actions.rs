@@ -12,6 +12,7 @@ use crate::preferences::pictures::DiagnosticsState;
 use crate::preferences::shell;
 use tessera_ui::preferences::PreferencesWindowPolicy;
 
+mod geometry;
 mod row_fitting;
 
 /// The page the window opens on, the panels of its pages and the actions of the session.
@@ -177,6 +178,12 @@ mod qobject {
         #[cxx_name = "activateNotice"]
         fn activate_notice(self: &ShellActions, index: u32);
         #[qinvokable]
+        #[cxx_name = "refreshSwapPicture"]
+        fn refresh_swap_picture(self: &ShellActions, key: &QString);
+        #[qinvokable]
+        #[cxx_name = "forgetSwapPicture"]
+        fn forget_swap_picture(self: &ShellActions, key: &QString);
+        #[qinvokable]
         #[cxx_name = "guideDeactivated"]
         fn guide_deactivated(self: &ShellActions, visible: bool, active: bool) -> bool;
         #[qinvokable]
@@ -264,10 +271,77 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "whereLineColumns"]
         fn where_line_columns(self: &ShellActions, stacked: bool, choices: i32) -> i32;
+        #[qinvokable]
+        #[cxx_name = "windowRowGap"]
+        fn window_row_gap(self: &ShellActions, row_padding: f64, related: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "assignmentTableWidth"]
+        fn assignment_table_width(self: &ShellActions, cell: f64, padding: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "failureBandVisible"]
+        fn failure_band_visible(self: &ShellActions, panel_open: bool, present: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "pageHeaderSeparator"]
+        fn page_header_separator(
+            self: &ShellActions,
+            panel_open: bool,
+            position: f64,
+            origin: f64,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "retryMissingFooter"]
+        fn retry_missing_footer(self: &ShellActions, missing: bool, passes: i32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "checkboxRadius"]
+        fn checkbox_radius(self: &ShellActions, control_radius: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "checkboxMarkSize"]
+        fn checkbox_mark_size(self: &ShellActions, indicator: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "ruleTileSize"]
+        fn rule_tile_size(self: &ShellActions, icon: f64, tight_spacing: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "bannerLineHeading"]
+        fn banner_line_heading(self: &ShellActions, failure: bool, index: i32) -> bool;
+        #[qinvokable]
+        #[cxx_name = "bannerLineMuted"]
+        fn banner_line_muted(self: &ShellActions, failure: bool, index: i32) -> bool;
     }
 }
 
 impl qobject::ShellActions {
+    pub fn window_row_gap(&self, row_padding: f64, related: f64) -> f64 {
+        tessera_ui::toolkit::layout::window_row_gap(row_padding, related)
+    }
+    pub fn assignment_table_width(&self, cell: f64, padding: f64) -> f64 {
+        tessera_ui::toolkit::layout::assignment_table_width(cell, padding)
+    }
+    pub fn failure_band_visible(&self, panel_open: bool, present: bool) -> bool {
+        page_composition::failure_band_visible(panel_open, present)
+    }
+
+    pub fn page_header_separator(&self, panel_open: bool, position: f64, origin: f64) -> bool {
+        page_composition::page_header_separator(panel_open, position, origin)
+    }
+    pub fn retry_missing_footer(&self, missing: bool, passes: i32) -> bool {
+        page_composition::retry_missing_footer(missing, passes)
+    }
+    pub fn checkbox_radius(&self, control_radius: f64) -> f64 {
+        tessera_ui::toolkit::layout::checkbox_geometry(control_radius, 0.0).0
+    }
+    pub fn checkbox_mark_size(&self, indicator: f64) -> f64 {
+        tessera_ui::toolkit::layout::checkbox_geometry(0.0, indicator).1
+    }
+    pub fn rule_tile_size(&self, icon: f64, tight_spacing: f64) -> f64 {
+        tessera_ui::toolkit::layout::rule_tile_size(icon, tight_spacing)
+    }
+    pub fn banner_line_heading(&self, failure: bool, index: i32) -> bool {
+        page_composition::banner_line_style(failure, index).0
+    }
+    pub fn banner_line_muted(&self, failure: bool, index: i32) -> bool {
+        page_composition::banner_line_style(failure, index).1
+    }
+
     pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {
         tessera_ui::toolkit::layout::layout_pass_allowed(entries, distinct_seen)
     }
@@ -350,6 +424,12 @@ impl qobject::ShellActions {
 
     pub fn activate_notice(&self, index: u32) {
         crate::hud::activate_notice(index);
+    }
+    pub fn refresh_swap_picture(&self, key: &QString) {
+        crate::hud::refresh_comparison(Some(&key.to_string()));
+    }
+    pub fn forget_swap_picture(&self, key: &QString) {
+        crate::hud::forget_comparison_key(&key.to_string());
     }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {
@@ -500,67 +580,5 @@ impl qobject::ShellActions {
         if let Some(app) = app() {
             app.post(tessera_ui::preferences::window_controller::WindowInput::Closed);
         }
-    }
-
-    /// Whether the window is in compact form for the given width and threshold: the library
-    /// reports both values and the core answers the form.
-    pub fn is_compact(&self, width: i32, compact_width: i32) -> bool {
-        tessera_ui::toolkit::layout::is_compact_at(
-            u32::try_from(width).unwrap_or(0),
-            u32::try_from(compact_width).unwrap_or(0),
-        )
-    }
-
-    pub fn show_organization_status(&self, compact: bool) -> bool {
-        PreferencesWindowPolicy::show_organization_status(compact, false)
-    }
-
-    pub fn panel_dark(&self, host_dark: bool, lightness: f64) -> bool {
-        tessera_ui::toolkit::appearance::panel_dark(host_dark, lightness)
-    }
-
-    /// The space under the last row of the page shown; the core computes it from its tree.
-    pub fn page_foot(&self) -> i32 {
-        app()
-            .and_then(|app| {
-                let controller = app.controller();
-                let foot = tessera_ui::toolkit::layout::page_foot(controller.page()?.tree().root());
-                i32::try_from(foot).ok()
-            })
-            .unwrap_or_default()
-    }
-
-    /// How many card columns the Areas board lays out at `width`: the core counts them.
-    pub fn board_columns(&self, width: i32, cards: i32) -> i32 {
-        shell::board_columns_at(width, cards)
-    }
-
-    /// How many columns a grid of `cards` cards holds in `width`, tracks of at least `minimum`
-    /// apart by `gap`, at most `max_columns`: the library reports the measures it draws and
-    /// the core counts the columns.
-    pub fn grid_columns(
-        &self,
-        width: i32,
-        gap: i32,
-        minimum: i32,
-        max_columns: u32,
-        cards: i32,
-    ) -> i32 {
-        shell::grid_columns_at(width, gap, minimum, max_columns, cards)
-    }
-
-    /// The cells of the Layouts split as the core declares them, as the JSON `LayoutGalleryPanel.qml`
-    /// reads.
-    pub fn split_cells(&self, stacked: bool) -> QString {
-        QString::from(shell::split_cells_json(stacked).as_str())
-    }
-
-    /// How many columns a line of "Where to use" has: the core counts them.
-    pub fn where_line_columns(&self, stacked: bool, choices: i32) -> i32 {
-        let columns = tessera_ui::toolkit::layout::where_line_columns(
-            stacked,
-            usize::try_from(choices).unwrap_or(0),
-        );
-        i32::try_from(columns).unwrap_or(i32::MAX)
     }
 }

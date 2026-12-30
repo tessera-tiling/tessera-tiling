@@ -109,6 +109,16 @@ pub fn default_button(surface: &TreeNode) -> Option<NodeId> {
     }
 }
 
+/// The prominent button of a destructive question, if any.
+pub fn destructive_button(surface: &TreeNode) -> Option<NodeId> {
+    surface
+        .children
+        .iter()
+        .find(|child| child.prominent)
+        .filter(|_| surface.kind == NodeKind::Question && surface.level == Level::Failure)
+        .map(|child| child.id.clone())
+}
+
 /// The control focused when a secondary surface first opens.
 pub fn initial_focus(surface: &NodeId) -> Option<NodeId> {
     (surface == &super::rule_editor::dialog_id(&window_id()))
@@ -533,7 +543,7 @@ fn gallery(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues, custom: b
         TextRef::new(tessera_i18n::ids::UI_LAYOUTS_ADD_TITLE),
         catalog.into_iter().chain(none).chain(count),
     );
-    gallery.layout.size = SizeRule::Metric(Measure::WideDialogWidth);
+    gallery.layout.size = SizeRule::Metric(Measure::GalleryDialogWidth);
     gallery.layout.buttons_beside = true;
     gallery.layout.scrolls = true;
     gallery

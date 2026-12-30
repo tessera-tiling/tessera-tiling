@@ -29,6 +29,9 @@ use tessera_ui::application::ICED_PANE_TITLE as PANE_TITLE;
 
 pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
+mod comparison;
+pub(crate) use comparison::{HudComparison, SwapSource};
+
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
@@ -41,10 +44,13 @@ pub(crate) struct HudView {
     pub(crate) title: String,
     /// The level whose sign stands before the title.
     pub(crate) sign: Option<Level>,
+    pub(crate) sign_picture: Option<surface_draw::NeutralSymbol>,
+    pub(crate) scale: f32,
     /// The side where reading starts, at which the badge stands.
     pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
+    pub(crate) comparison: Option<HudComparison>,
     pub(crate) card: HudCard,
 }
 
@@ -158,6 +164,7 @@ mod menu;
 pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
+mod panes;
 mod shared;
 mod stepper;
 mod view;
@@ -181,7 +188,7 @@ struct State {
 
 /// The painted windows: one per caller key, so a repaint never leaks a second window.
 #[derive(Default)]
-struct Panes {
+pub(crate) struct Panes {
     scenes: HashMap<u64, Scene>,
     windows: HashMap<window::Id, u64>,
 }
@@ -198,84 +205,11 @@ struct Scene {
     /// The pane key of the window this one is a dialog of.
     parent: Option<u64>,
     size: iced::Size,
+    scale: Option<f32>,
     /// Where the window last reported it stands; unknown until it does.
     origin: Option<iced::Point>,
     /// The cycle row being dragged; a repaint keeps it.
     drag: Option<RowDrag>,
-}
-
-impl Panes {
-    /// Stores the scene; the key's open window, if it has one (a repaint reuses it, with the
-    /// frame it reported).
-    fn show(
-        &mut self,
-        key: u64,
-        parent: Option<u64>,
-        size: iced::Size,
-        dark: bool,
-        items: Vec<Item>,
-    ) -> Option<window::Id> {
-        let open = self.scenes.get(&key).filter(|scene| scene.window.is_some());
-        let window = open.and_then(|scene| scene.window);
-        let origin = open.and_then(|scene| scene.origin);
-        let drag = open.and_then(|scene| scene.drag.clone());
-        let typed = open.and_then(|scene| scene.typed.clone());
-        let size = open.map_or(size, |scene| scene.size);
-        self.scenes.insert(
-            key,
-            Scene {
-                menu: None,
-                focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
-                dark,
-                items,
-                window,
-                parent,
-                size,
-                origin,
-                drag,
-                typed: None,
-            },
-        );
-        self.keep_typed(key, typed);
-        window
-    }
-
-    fn scene_of(&mut self, window: window::Id) -> Option<&mut Scene> {
-        let key = self.windows.get(&window)?;
-        self.scenes.get_mut(key)
-    }
-
-    fn moved(&mut self, window: window::Id, origin: iced::Point) {
-        if let Some(scene) = self.scene_of(window) {
-            scene.origin = Some(origin);
-        }
-    }
-
-    fn resized(&mut self, window: window::Id, size: iced::Size) {
-        if let Some(scene) = self.scene_of(window) {
-            scene.size = size;
-        }
-    }
-
-    fn opened(&mut self, key: u64, window: window::Id) {
-        if let Some(scene) = self.scenes.get_mut(&key) {
-            scene.window = Some(window);
-            self.windows.insert(window, key);
-        }
-    }
-
-    /// Drops the key's scene; the window to close, if one was open.
-    fn close(&mut self, key: u64) -> Option<window::Id> {
-        let window = self.scenes.remove(&key)?.window?;
-        self.windows.remove(&window);
-        Some(window)
-    }
-
-    /// Drops every scene; the windows to close.
-    fn close_all(&mut self) -> Vec<window::Id> {
-        self.scenes.clear();
-        self.windows.drain().map(|(window, _)| window).collect()
-    }
 }
 
 /// Runs the iced daemon until [`Shared::request_quit`], then returns `0`.
@@ -319,6 +253,18 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if let Message::Rescaled(id, scale) = message {
         a11y::adapter::rescale(id, scale);
+        if let Some(slot) = state
+            .windows
+            .get(&id)
+            .and_then(|key| state.slots.get_mut(key))
+            && slot.scale != scale
+        {
+            slot.scale = scale;
+            slot.regenerate();
+        }
+        if let Some(scene) = state.panes.scene_of(id) {
+            scene.scale = Some(scale);
+        }
         return Task::none();
     }
     if let Message::Tick(due) = message
@@ -468,7 +414,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         Message::Escape => Some(PaneEvent::Escape),
         Message::Chord(stroke) => Some(PaneEvent::Chord(*stroke)),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
-        Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
+        Message::Dark(dark) => {
+            for slot in state.slots.values_mut() {
+                if slot.dark != *dark {
+                    slot.dark = *dark;
+                    slot.regenerate();
+                }
+            }
+            Some(PaneEvent::Dark(*dark))
+        }
         _ => None,
     };
     if let Some(event) = reported {
@@ -483,6 +437,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return shape(state, window);
     }
     if let Message::Opened(window) = message {
+        if state.panes.windows.contains_key(&window) {
+            return window::scale_factor(window).map(move |scale| Message::Rescaled(window, scale));
+        }
         if let Some(slot) = state
             .windows
             .get(&window)
@@ -500,6 +457,18 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick(_)) {
+        for scene in state
+            .panes
+            .scenes
+            .values()
+            .filter(|scene| scene.window.is_some() && scene.scale.is_some())
+        {
+            for item in &scene.items {
+                if let surface_draw::Widget::Picture(picture) = &item.widget {
+                    picture.prepare(scene.dark, item.frame.2, item.frame.3, scene.scale.unwrap());
+                }
+            }
+        }
         shared.tick();
         batch.append(&mut shared.take_queue());
     }
@@ -555,6 +524,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             }
         }
     }
+    for slot in state.slots.values_mut() {
+        if let Some(comparison) = &mut slot.view.comparison {
+            comparison.poll();
+        }
+    }
     let now = Instant::now();
     let expired: Vec<u64> = state
         .slots
@@ -572,3 +546,5 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::conformance::assert_next_card_accent;

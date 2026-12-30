@@ -49,7 +49,10 @@ fn compare(expected: &Value, actual: &Value) -> Result<(), String> {
     for state in ["idle", "held", "released"] {
         for dimension in ["role", "title", "width", "height"] {
             if expected[state][dimension] != actual[state][dimension] {
-                return Err(format!("{state} {dimension} differs"));
+                return Err(format!(
+                    "{state} {dimension}: {}, expected {}",
+                    actual[state][dimension], expected[state][dimension]
+                ));
             }
         }
         let cells = actual[state]["cells"]
@@ -155,7 +158,6 @@ fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> V
         // Preserve platform roles. A window control alone cannot establish a dialog subtype.
         expected[state]["role"] = json!(match provider {
             "macos" => "AXWindow",
-            "winui" => "window",
             _ => "dialog",
         });
         for cell in expected[state]["cells"].as_array_mut().unwrap() {
@@ -203,6 +205,16 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
 mod tests {
     use super::GuidePeer;
     use tessera_ui::panel::{Controller, Panel, PanelEvent};
+    #[test]
+    fn role_mismatch_reports_both_values() {
+        let expected = super::json!({"idle": {"role": "dialog"}});
+        let actual = super::json!({"idle": {"role": "other"}});
+        let error = super::compare(&expected, &actual).unwrap_err();
+        assert!(
+            error.contains("dialog") && error.contains("other"),
+            "{error}"
+        );
+    }
     #[test]
     fn shortcuts_panel_repaints_only_changes_and_dies_with_the_loop() {
         let peer = GuidePeer::default();

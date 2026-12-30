@@ -1,4 +1,5 @@
 #include "shim.h"
+#include "artwork_item.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QCoreApplication>
@@ -10,16 +11,21 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QObject>
 #include <QtCore/QSocketNotifier>
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtCore/QTranslator>
 #include <QtCore/QLibraryInfo>
 #include <QtCore/QLocale>
 #include <QtCore/QUrl>
+#include <QtCore/QHash>
+#include <QtCore/QMutex>
+#include <QtCore/QMutexLocker>
 #include <QtCore/QFileInfo>
 #include <QtGui/QClipboard>
 #include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
+#include <QtGui/QImage>
 #include <QtGui/QIconEngine>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QPalette>
@@ -31,6 +37,7 @@
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtQuick/QQuickImageProvider>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 #include <QtGui/QAccessibilityHints>
 #endif
@@ -61,6 +68,40 @@ Arguments &arguments() {
 }
 
 QQmlApplicationEngine *g_engine = nullptr;
+
+QMutex g_swap_mutex;
+QHash<QString, QImage> g_swap_frames;
+
+class SwapImageProvider final : public QQuickImageProvider {
+public:
+    SwapImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override {
+        QMutexLocker locker(&g_swap_mutex);
+        const QImage image = g_swap_frames.value(id);
+        if (size) *size = image.size();
+        return image;
+    }
+};
+
+// The neutral symbol pictures (`symbols.rs`): the core paints, this only copies the pixels.
+extern "C" void tessera_qt_symbol_raster(const char *id, void *context,
+                                         void (*pixels)(void *, const unsigned char *, int, int));
+
+class SymbolImageProvider final : public QQuickImageProvider {
+public:
+    SymbolImageProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override {
+        QImage image;
+        tessera_qt_symbol_raster(
+            id.toUtf8().constData(), &image,
+            [](void *out, const unsigned char *rgba, int width, int height) {
+                *static_cast<QImage *>(out) =
+                    QImage(rgba, width, height, width * 4, QImage::Format_RGBA8888).copy();
+            });
+        if (size) *size = image.size();
+        return image;
+    }
+};
 
 // The roots this file created itself (the engine owns the ones it loaded): they live as long
 // as the process, as every root the shim hands out does.
@@ -261,6 +302,8 @@ private:
 QQmlApplicationEngine *new_engine() {
     register_icons();
     auto *engine = new QQmlApplicationEngine();
+    engine->addImageProvider(QStringLiteral("tessera-swap"), new SwapImageProvider());
+    engine->addImageProvider(QStringLiteral("tessera-symbol"), new SymbolImageProvider());
     auto *context = new KLocalizedQmlContext(engine);
     engine->rootContext()->setContextObject(context);
     QQmlEngine::setContextForObject(context, engine->rootContext());
@@ -565,6 +608,37 @@ int copy_out(const QByteArray &bytes, char *out, int capacity) {
 } // namespace tessera_qt
 
 extern "C" {
+void *tessera_qt_guard_root(void *root) {
+    return new QPointer<QObject>(static_cast<QObject *>(root));
+}
+
+void *tessera_qt_guarded_root(void *guard) {
+    return static_cast<QPointer<QObject> *>(guard)->data();
+}
+
+void tessera_qt_free_root_guard(void *guard) {
+    delete static_cast<QPointer<QObject> *>(guard);
+}
+
+
+int tessera_qt_swap_put(const char *key, const uint8_t *rgba, int width, int height, int length) {
+    if (!key || !rgba || width <= 0 || height <= 0 || static_cast<int64_t>(width) * height * 4 != length) return 0;
+    const QImage source(rgba, width, height, width * 4, QImage::Format_RGBA8888);
+    QImage image = source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull()) return 0;
+    QMutexLocker locker(&g_swap_mutex);
+    g_swap_frames.insert(QString::fromUtf8(key), std::move(image));
+    return 1;
+}
+
+void tessera_qt_swap_clear(const char *prefix) {
+    if (!prefix) return;
+    const QString start = QString::fromUtf8(prefix) + QLatin1Char('/');
+    QMutexLocker locker(&g_swap_mutex);
+    for (auto it = g_swap_frames.begin(); it != g_swap_frames.end();) {
+        if (it.key().startsWith(start)) it = g_swap_frames.erase(it); else ++it;
+    }
+}
 
 void tessera_qt_flush_deferred_deletes(void) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -627,6 +701,7 @@ static QPalette palette_from_color_scheme(const QString &path);
 extern "C" const char *tessera_qt_preferred_scheme(int code, size_t index);
 extern "C" bool tessera_qt_palette_dark(double red, double green, double blue);
 extern "C" bool tessera_qt_keep_palette(int code, bool dark, bool high_contrast);
+extern "C" bool tessera_qt_prefers_high_contrast();
 
 // The `.colors` file of the appearance `code` names (2 Dark, else Light) among KDE's standard
 // scheme directories, beside the scheme the theme started with first. Empty when the
@@ -787,13 +862,7 @@ void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback) {
         theme = QGuiApplication::palette();
         QGuiApplication::setPalette(kept);
     }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-    const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference()
-        == Qt::ContrastPreference::HighContrast;
-#else
-    // Older Qt (Debian 13 has 6.8) does not tell the contrast that the reader asked for.
-    const bool high_contrast = false;
-#endif
+    const bool high_contrast = tessera_qt_prefers_high_contrast();
     theme = palette_of_scheme(code, theme, high_contrast, fallback);
     {
         Painting painting;
@@ -897,6 +966,7 @@ int tessera_qt_watch_palette(tessera_qt_tick tick, tessera_qt_release release, v
 
 int tessera_qt_app_new(const char *const *args, int count, const char *desktop_file_name,
                        const char *fallback_icon_name) {
+    register_tessera_artwork_item();
     if (QCoreApplication::instance() != nullptr) {
         // A host that already has an application (a test) shares it.
         if (QGuiApplication::platformName().isEmpty()) {

@@ -11,6 +11,7 @@ mod room;
 mod support;
 
 mod app_glyph;
+mod artwork_conformance;
 mod gtk_looks_paintable_snapshots;
 mod hud_locale_and_debug;
 mod hud_probe;

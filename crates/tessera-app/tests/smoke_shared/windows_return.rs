@@ -156,11 +156,13 @@ fn kwin_workspace_is_restored_after_panic() {
         })
         .join("kwinrc");
     let before = std::fs::read(&config).unwrap();
-    let result = std::panic::catch_unwind(|| {
-        let _workspace = KwinWorkspace::ensure_two().expect("temporary workspace");
-        panic!("exercise workspace cleanup");
-    });
-    assert!(result.is_err());
+    tessera_backend_test_support::expected_panic::expect_refusal(
+        "exercise workspace cleanup",
+        || {
+            let _workspace = KwinWorkspace::ensure_two().expect("temporary workspace");
+            panic!("exercise workspace cleanup");
+        },
+    );
     assert!(kwin_second().is_empty());
     assert_eq!(std::fs::read(config).unwrap(), before);
 }
@@ -254,7 +256,11 @@ pub fn exercise(display: &str, desktop: &str, side: usize, prepare: impl FnOnce(
     )
     .unwrap();
     prepare();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut cmd = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    );
     cmd.env("DISPLAY", display)
         .env("XDG_CURRENT_DESKTOP", desktop)
         .env("XDG_CONFIG_HOME", dir.path().join("config"))

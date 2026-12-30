@@ -42,6 +42,8 @@ enum Message {
     Escape,
     Blur(window::Id),
     Tick(Instant),
+    Rescaled(window::Id, f32),
+    Dark(bool),
 }
 
 /// One HUD card on screen.
@@ -51,6 +53,18 @@ struct Slot {
     window: window::Id,
     shown: Instant,
     deadline: Option<Instant>,
+    scale: f32,
+    dark: bool,
+}
+
+impl Slot {
+    fn regenerate(&self) {
+        if let (Some(size), Some(comparison)) = (self.size, &self.view.comparison)
+            && let Some(area) = Rect::new(0, 0, size.width as u32, size.height as u32)
+        {
+            comparison.request(&self.view.card, area, self.scale);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -87,7 +101,13 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
             window::events().filter_map(|(id, event)| match event {
                 window::Event::Opened { size, .. } => Some(Message::Sized(id, size)),
                 window::Event::Unfocused => Some(Message::Blur(id)),
+                window::Event::Rescaled(scale) => Some(Message::Rescaled(id, scale)),
                 _ => None,
+            }),
+            iced::system::theme_changes().filter_map(|theme| match theme {
+                iced::theme::Mode::Dark => Some(Message::Dark(true)),
+                iced::theme::Mode::Light => Some(Message::Dark(false)),
+                iced::theme::Mode::None => None,
             }),
         ])
     })
@@ -144,9 +164,33 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             .get(&window)
             .and_then(|id| state.slots.get_mut(id))
     {
-        slot.size = Some(size);
+        if slot.size != Some(size) {
+            slot.size = Some(size);
+            slot.regenerate();
+        }
         crate::a11y::adapter::update_card(window, slot.view.accessibility(pointer_rect(slot)));
         return input_region(slot);
+    }
+    if let Message::Rescaled(window, scale) = message {
+        if let Some(slot) = state
+            .windows
+            .get(&window)
+            .and_then(|id| state.slots.get_mut(id))
+            && slot.scale != scale
+        {
+            slot.scale = scale;
+            slot.regenerate();
+        }
+        return Task::none();
+    }
+    if let Message::Dark(dark) = message {
+        for slot in state.slots.values_mut() {
+            if slot.dark != dark {
+                slot.dark = dark;
+                slot.regenerate();
+            }
+        }
+        return Task::none();
     }
     if let Message::Sized(window, size) = message
         && let Some(g) = state.guide.as_ref().filter(|g| g.id == window)
@@ -285,6 +329,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             }
         }
     }
+    for slot in state.slots.values_mut() {
+        if let Some(comparison) = &mut slot.view.comparison {
+            comparison.poll();
+        }
+    }
     let now = Instant::now();
     let expired: Vec<u64> = state
         .slots
@@ -305,6 +354,7 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
             if let Some(slot) = state.slots.get_mut(&id) {
                 slot.view = *view;
                 slot.shown = now;
+                slot.regenerate();
                 return slot.size.map(|_| input_region(slot));
             }
             Some(Task::done(open_card(state, id, *view, now)))
@@ -335,6 +385,8 @@ fn open_card(state: &mut State, id: u64, view: HudView, shown: Instant) -> Messa
             window,
             shown,
             deadline: None,
+            scale: 1.0,
+            dark: true,
         },
     );
     Message::NewLayerShell {
@@ -377,7 +429,8 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     else {
         return text("").into();
     };
-    let card = slot.view.clone();
+    let mut card = slot.view.clone();
+    card.scale = slot.scale;
     let age = slot.shown.elapsed();
     responsive(move |size| card_in(&card, age, size, window)).into()
 }

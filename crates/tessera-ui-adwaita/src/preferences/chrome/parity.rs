@@ -20,7 +20,6 @@ pub(super) fn sidebar_focus_rule(window: &str) -> String {
          {{ outline-color: {dark}; }}",
     )
 }
-
 /// The libadwaita parity stylesheet: card radius/padding, window list selection tint, rule row & criteria chips, spinner/scale
 /// sizing, AI status banner accent border, flat disclosure rows, and compact nav/header rules.
 /// A card pads by the core's `drawn.card`, the box the layout solver reads: sheet and solved tree cannot disagree.

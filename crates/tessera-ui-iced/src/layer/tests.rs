@@ -76,9 +76,12 @@ fn plain_card() -> HudView {
         said: "Tessera: Layout one".to_string(),
         title: "Layout one".to_string(),
         sign: None,
+        sign_picture: None,
+        scale: 1.0,
         direction: tessera_i18n::TextDirection::Ltr,
         detail: None,
         thumbnail: None,
+        comparison: None,
         card: tessera_ui::hud::HUD_CARD,
     }
 }

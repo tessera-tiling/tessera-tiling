@@ -508,7 +508,6 @@ impl App {
                 SearchPopupUpdate::Hide => prefs.results.hide(),
             }
         }
-        prefs.sidebar.repaint_selection();
         if !prefs.sidebar.shows_rows(&listing.rows) {
             Self::update_listing(prefs, &words, listing);
         }

@@ -206,6 +206,14 @@ impl App {
             return Ok(());
         }
         let plan = self.frames.frame_plan(&self.state);
+        let windows: Vec<_> = self.state.windows.keys().copied().collect();
+        for window in windows {
+            let planned = plan
+                .iter()
+                .find(|placement| placement.window == window)
+                .map(|placement| placement.frame);
+            self.state.cancel_size_measurement(window, planned);
+        }
         for placement in &plan {
             self.state.freeze_natural_size(placement.window);
         }
@@ -244,21 +252,47 @@ impl App {
         }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
+        for &window in &held {
+            self.state.cancel_size_measurement(window, None);
+        }
         for index in 0..self.frames.observed().len() {
             let seen = &self.frames.observed()[index];
             let window = seen.window;
-            if !seen.mapped || seen.fullscreen || held.contains(&window) {
+            if held.contains(&window) {
+                continue;
+            }
+            if !seen.mapped || seen.fullscreen {
+                self.state.defer_size_measurement(window);
+                self.frames.conciliator.cancel_limit_measurement(window);
                 continue;
             }
             let observed = seen.frame;
+            if self.is_provisional(window, observed) {
+                self.state.cancel_size_measurement(window, None);
+                self.frames.conciliator.cancel_limit_measurement(window);
+                continue;
+            }
+            if self
+                .state
+                .window(window)
+                .is_some_and(|w| self.layouts.job_in_flight(w.output()))
+            {
+                self.state.defer_size_measurement(window);
+                self.frames.conciliator.cancel_limit_measurement(window);
+                continue;
+            }
             if let Some(planned) = self.frames.conciliator.planned_frame(window) {
                 self.corroborate_size_limit(window, planned, observed)?;
             }
-            if let Some((original, target)) = self.state.size_measurement_request(window, observed)
+            if let Some((first, target)) = self.state.size_measurement_request(window, observed)
+                && !self.frames.conciliator.measure_frame(
+                    window,
+                    first.requested,
+                    target,
+                    tessera_core::conciliation::MeasurementPurpose::ConfirmLimit(first),
+                )
             {
-                self.frames
-                    .conciliator
-                    .measure_frame(window, original, target);
+                self.state.defer_size_measurement(window);
             }
         }
         if !self.state.policy.tiling_enabled {

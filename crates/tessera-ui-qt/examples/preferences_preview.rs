@@ -90,7 +90,11 @@ pub(crate) mod imp {
         assert_eq!(page, state_page, "{name} is a HUD state for {state_page:?}");
         let localizer = Arc::new(tessera_i18n::Localizer::with_locale(lang));
         let notice =
-            HudNotice::layout_card(LayoutId::Tall, None, with_count.then_some(3), &localizer);
+            if std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings") {
+                tessera_ui_test_support::conformance::ignored_settings_notice(&localizer)
+            } else {
+                HudNotice::layout_card(LayoutId::Tall, None, with_count.then_some(3), &localizer)
+            };
         let hud = QtHud::detached(Duration::from_secs(30), localizer, *drawn);
         hud.place_within(
             Rect::new(0, 0, width as u32, height as u32).expect("preview work area is non-empty"),
@@ -588,9 +592,12 @@ pub(crate) mod imp {
                 tessera_ui::preferences::capture::Shot::FirstStart
             )
         });
-        let root = if first_start {
+        let preview = first_start.then(|| {
             tessera_ui_qt::runtime::open_first_start(services.clone())
                 .expect("the window of the first start opens")
+        });
+        let root = if let Some(preview) = &preview {
+            preview.root()
         } else {
             shim::load_with(
                 PREFERENCES_URL,
@@ -801,6 +808,18 @@ pub(crate) mod imp {
                 );
                 hud_window_shown(&shim::windows())
             };
+            if captured_hud.is_some()
+                && std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings")
+            {
+                assert!(present, "the ignored-settings notice is shown");
+                let image = std::path::Path::new(&path).with_extension("notice.png");
+                assert!(
+                    shim::top_window("hud")
+                        .expect("notice window")
+                        .grab_png(&image),
+                    "notice PNG"
+                );
+            }
             std::fs::write(path, format!("{{\"present\":{present}}}\n"))
                 .expect("the HUD state evidence is written");
         }
@@ -965,6 +984,16 @@ pub(crate) mod imp {
         // Offscreen evidence: the window's own render, no X server and no window manager.
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_GRAB") {
+            if root.text_of("layout-detail-preview", "visible").as_deref() == Some("true") {
+                assert!(
+                    retry(|| root
+                        .text_of("layout-detail-preview", "paintReady")
+                        .as_deref()
+                        == Some("true")),
+                    "the layout preview image loads before capture"
+                );
+                settle();
+            }
             assert!(
                 root.grab_png(std::path::Path::new(&path)),
                 "the window renders"

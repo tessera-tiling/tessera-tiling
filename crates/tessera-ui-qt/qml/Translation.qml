@@ -175,8 +175,12 @@ QtObject {
     readonly property real measureKeyHintRadius: values.measureKeyHintRadius
     readonly property real measureOrigin: values.measureOrigin
     readonly property real opacityHint: values.opacityHint
-    // Qt before 6.10 has no accessibility contrast hint.
-    readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
+    readonly property bool moreContrast: StyleCatalog.highContrast
+    onMoreContrastChanged: StyleCatalog.refreshContrast()
+    Component.onCompleted: {
+        StyleCatalog.watchContrast()
+        StyleCatalog.refreshContrast()
+    }
     // The least share of an outline: a colour scheme of high contrast asks for that of the
     // desktop's own frames.
     readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), [String(colorCard), String(colorInset), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection)))], Kirigami.Theme.frameContrast, moreContrast)
@@ -192,6 +196,9 @@ QtObject {
     function stateText(tone, ground) {
         const under = ground ?? colorWindowBackground;
         return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), String(under))));
+    }
+    function onFill(fill) {
+        return StyleCatalog.onFill(String(fill));
     }
 
     // A colour scheme of high contrast fades secondary text no further than the core allows.

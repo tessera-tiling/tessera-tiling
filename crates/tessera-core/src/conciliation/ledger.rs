@@ -165,7 +165,7 @@ impl StateLedger {
 /// give-up it is released by.
 #[derive(Debug)]
 pub(super) enum Ledger {
-    Frame(FrameLedger),
+    Frame(Box<FrameLedger>),
     State(StateLedger),
 }
 
@@ -190,7 +190,9 @@ impl Ledger {
             })
         };
         match order {
-            Order::Frame(frame) => Self::Frame(FrameLedger::new(frame, generation, rearm)),
+            Order::Frame(frame) => {
+                Self::Frame(Box::new(FrameLedger::new(frame, generation, rearm)))
+            }
             Order::Iconify => state(StateOrder::Iconify),
             Order::Workspace(workspace) => state(StateOrder::Workspace(workspace)),
         }
@@ -234,7 +236,7 @@ impl Ledger {
 
     pub(super) fn requested_frame(&self) -> Option<Rect> {
         match self {
-            Self::Frame(ledger) => Some(ledger.measurement.unwrap_or(ledger.target)),
+            Self::Frame(ledger) => Some(ledger.requested_frame()),
             Self::State(_) => None,
         }
     }

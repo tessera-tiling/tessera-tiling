@@ -748,3 +748,23 @@ fn main_js_reads_the_border_back_after_a_decoration_request() {
     // Nothing to give back: the restore of a window never hidden answers, unchanged.
     assert_eq!(observed(3, 1), (decoration(false, false), true));
 }
+
+#[test]
+fn primary_output_follows_the_neutral_selector() {
+    let mut script = tessera_backend_kwin::package::main_js().to_vec();
+    script.extend_from_slice(
+        b"\nfunction selectPrimaryOutput(order, screens) { return screens[1]; }\n",
+    );
+    let node = node_script::harness_of(&contract_js(), &script, PROTOCOL_VERSION);
+    let runs = run_in(node, vec![scenario("plain", vec![snapshot_command()])]);
+    let KWinResponse::SnapshotPage(page) = &runs[0].responses[0] else {
+        panic!("the snapshot page is the response");
+    };
+    assert_eq!(
+        page.outputs
+            .iter()
+            .map(|output| output.primary)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+}

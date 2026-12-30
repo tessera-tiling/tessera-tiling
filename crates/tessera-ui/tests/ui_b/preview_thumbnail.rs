@@ -12,9 +12,27 @@ const VALUES: DrawnValues = DrawnValues::DEFAULT;
 
 fn initials(tiled: &[&str], floating: &[&str]) -> AreaInitials {
     AreaInitials {
-        tiled: tiled.iter().map(|s| (*s).to_owned()).collect(),
-        floating: floating.iter().map(|s| (*s).to_owned()).collect(),
+        tiled: tiled.iter().map(|s| (*s).into()).collect(),
+        floating: floating.iter().map(|s| (*s).into()).collect(),
     }
+}
+
+#[test]
+fn thumbnail_cells_preserve_window_id_with_duplicate_initials() {
+    use tessera_core::layout::WindowId;
+    let mut source = initials(&["A", "A"], &["A"]);
+    source.tiled[0].window = Some(WindowId::new(10));
+    source.tiled[1].window = Some(WindowId::new(11));
+    source.floating[0].window = Some(WindowId::new(12));
+    let cells = thumbnail_cells(LayoutId::Tall, &source, &VALUES);
+    assert_eq!(
+        cells.iter().map(|cell| cell.window).collect::<Vec<_>>(),
+        [
+            Some(WindowId::new(10)),
+            Some(WindowId::new(11)),
+            Some(WindowId::new(12))
+        ]
+    );
 }
 
 #[test]

@@ -1,46 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The picture beside a Mouse switch: what the option does, drawn as two windows and one
-// gesture. The model hands over what the core painted (`src/diagram.rs`): the strokes, the tint
-// of the drop zone, the solid pointer and the resize handle, in pixels of the picture and in the
-// colour of each scheme, as calls that `PaintedPicture.qml` replays. The QML computes none of them.
-// Screen readers get the sentence of the catalog in place of the picture.
-
 import QtQuick
 import QtQuick.Controls as QQC2
 import app.tesseratiling.tessera
 
-PaintedPicture {
+Item {
     id: diagram
-
-    // The JSON of the picture: the grid, the strokes and the shapes; empty for a switch
-    // without a picture.
     required property string shapes
-    // The catalog sentence that says what the picture shows, in the language of the window.
     required property string description
-
-    // What the core painted: the size of the picture and the calls of each scheme.
+    property bool decorative: false
+    property bool lessMotion: Translation.lessMotion
     readonly property var model: shapes !== "" ? JSON.parse(shapes) : null
     readonly property real gridWidth: model ? model.width : 0
     readonly property real gridHeight: model ? model.height : 0
-    // Whether the window draws a dark theme: the picture takes the calls of that scheme.
     readonly property bool dark: !!(QQC2.ApplicationWindow.window && QQC2.ApplicationWindow.window.dark)
-
-    objectName: "diagram"
-    // The compact window has no room for the picture: it is gone, with its space.
     readonly property bool compact: Ui.compact
-    // The delegate that holds this item as its `trailing` one decides its visibility, so a
-    // switch without a picture is told by its size: none.
     readonly property bool drawn: SettingsPolicy.switchDiagram(model !== null, compact)
-    ops: drawn ? model[dark ? "dark" : "light"] : []
+    readonly property var artwork: model ? model.artwork : null
+    objectName: "diagram"
     visible: drawn
     implicitWidth: drawn ? gridWidth : 0
     implicitHeight: drawn ? gridHeight : 0
     width: implicitWidth
     height: implicitHeight
-
     Accessible.role: Accessible.Graphic
     Accessible.name: description
-    Accessible.ignored: !drawn
+    Accessible.ignored: !drawn || decorative
 
+    ArtworkView {
+        anchors.fill: parent
+        objectName: diagram.objectName + "-artwork"
+        visible: diagram.artwork !== null
+        pictureKey: diagram.artwork
+        dark: diagram.dark
+        contrast: Translation.moreContrast
+        reducedMotion: diagram.lessMotion
+        Accessible.ignored: true
+    }
+    PaintedPicture {
+        anchors.fill: parent
+        visible: diagram.artwork === null
+        ops: diagram.model ? diagram.model[diagram.dark ? "dark" : "light"] : []
+        Accessible.ignored: true
+    }
     Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 }

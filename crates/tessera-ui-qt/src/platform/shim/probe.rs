@@ -9,6 +9,7 @@ use std::time::Duration;
 use tessera_ui::color_scheme::SchemeChoice;
 
 mod announcements;
+mod artwork;
 pub use announcements::{Politeness, record_announcements, take_announcements};
 
 use super::scheme::Appearance;

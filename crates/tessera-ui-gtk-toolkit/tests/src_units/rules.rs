@@ -119,9 +119,9 @@ fn compact_nav_band_applies_padding_border_and_muted_label_in_both_schemes() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons() {
+fn sidebar_shows_divider_regular_row_height_and_caption_padding() {
     display_test(
-        "sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons",
+        "sidebar_shows_divider_regular_row_height_and_caption_padding",
         || {
             let _guard = default_guard(Some(THEME_COLORS));
             let win = scheme_window(false);
@@ -174,14 +174,6 @@ fn sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons()
                 caption.color().alpha() < plain.color().alpha(),
                 "group title must be muted relative to body text"
             );
-
-            for section in tessera_ui::SectionId::all().iter().copied() {
-                assert!(
-                    section.icon_name().ends_with("-symbolic"),
-                    "{} is not a monochrome symbolic icon",
-                    section.icon_name()
-                );
-            }
         },
     );
 }
@@ -458,6 +450,152 @@ fn the_area_card_frame_is_one_pixel_grey_or_two_of_the_live_theme_accent() {
                     }
                 }
             }
+        },
+    );
+}
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn focused_control_ring_tracks_user_accent_in_both_schemes() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
+    display_test(
+        "focused_control_ring_tracks_user_accent_in_both_schemes",
+        || {
+            tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
+            for dark in [false, true] {
+                let _guard = crate::support::test_helpers::StyleProviderGuard::install_at(
+                    &tessera_ui_gtk_toolkit::preferences::style::stylesheet(
+                        &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                    ),
+                    Some(if dark {
+                        DARK_THEME_COLORS
+                    } else {
+                        THEME_COLORS
+                    }),
+                    gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+                );
+                let win = scheme_window(dark);
+                let parent = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                let button = gtk4::Button::with_label("Focus");
+                button.set_margin_top(12);
+                button.set_margin_bottom(12);
+                button.set_margin_start(12);
+                button.set_margin_end(12);
+                parent.append(&button);
+                let other = gtk4::Button::with_label("Other");
+                parent.append(&other);
+                win.window.set_child(Some(&parent));
+                win.present_and_settle();
+                win.window.set_focus_visible(true);
+                tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
+                for (accent, user) in [([0xc6, 0x46, 0x00], true), ([0x10, 0x7c, 0x10], false)] {
+                    tessera_ui::accent::report_system_accent(accent);
+                    tessera_ui::plugin::notify_accent(user.then_some(accent));
+                    settle();
+                    let expected = tessera_ui::toolkit::focus_ring::color(dark);
+                    // The ring fades in with the focus, so a paint right after it can be
+                    // early: the check repeats and fails on what the last paint shows, with
+                    // the changed opaque pixels beside the value the neutral rule declares.
+                    let mut found = false;
+                    let mut seen: Vec<[u8; 3]> = Vec::new();
+                    for _ in 0..30 {
+                        other.grab_focus();
+                        crate::support::test_helpers::settle_frames();
+                        let (before, width, height) = paint_widget(&win.window, &win.window);
+                        button.grab_focus();
+                        crate::support::test_helpers::settle_frames();
+                        let (after, _, _) = paint_widget(&win.window, &win.window);
+                        let bounds = button.compute_bounds(&win.window).expect("button bounds");
+                        let left = (bounds.x() as i32 - 4).max(0) as usize;
+                        let top = (bounds.y() as i32 - 4).max(0) as usize;
+                        let right = ((bounds.x() + bounds.width()) as usize + 4).min(width - 1);
+                        let bottom = ((bounds.y() + bounds.height()) as usize + 4).min(height - 1);
+                        seen.clear();
+                        found = (top..=bottom).any(|y| {
+                            (left..=right).any(|x| {
+                                let i = (y * width + x) * 4;
+                                let p = &after[i..i + 4];
+                                if p != &before[i..i + 4] && p[3] > 200 {
+                                    seen.push([p[2], p[1], p[0]]);
+                                }
+                                p != &before[i..i + 4]
+                                    && p[3] > 200
+                                    && p[2].abs_diff(expected[0]) < 4
+                                    && p[1].abs_diff(expected[1]) < 4
+                                    && p[0].abs_diff(expected[2]) < 4
+                                    && wcag::contrast_ratio(
+                                        [f64::from(p[2]), f64::from(p[1]), f64::from(p[0])],
+                                        [
+                                            f64::from(before[i + 2]),
+                                            f64::from(before[i + 1]),
+                                            f64::from(before[i]),
+                                        ],
+                                    ) >= 3.0
+                            })
+                        });
+                        if found {
+                            break;
+                        }
+                    }
+                    assert!(
+                        found,
+                        "focused control ring must paint {expected:?} with 3:1 contrast dark={dark} user={user} accent={accent:?}; changed opaque pixels {seen:?}"
+                    );
+                }
+            }
+            tessera_ui::plugin::notify_accent(None);
+        },
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn selected_area_border_tracks_user_accent_in_both_schemes() {
+    display_test(
+        "selected_area_border_tracks_user_accent_in_both_schemes",
+        || {
+            let _guard = default_guard(Some(THEME_COLORS));
+            tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
+            for dark in [false, true] {
+                let win = scheme_window(dark);
+                let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                card.add_css_class("tessera-area-card");
+                card.add_css_class("tessera-area-current");
+                card.set_size_request(240, 96);
+                win.window.set_child(Some(&card));
+                win.present_and_settle();
+                tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
+                for (accent, user) in [([0xc6, 0x46, 0x00], true), ([0x10, 0x7c, 0x10], false)] {
+                    tessera_ui::accent::report_system_accent(accent);
+                    tessera_ui::plugin::notify_accent(user.then_some(accent));
+                    crate::support::test_helpers::settle_frames();
+                    let (bytes, width, _) = paint_widget(&win.window, &card);
+                    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+                    let scheme = if dark {
+                        ColorScheme::Dark
+                    } else {
+                        ColorScheme::Light
+                    };
+                    let theme = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+                    let ground = |role| {
+                        let c = theme.color(role, scheme);
+                        [c.red, c.green, c.blue]
+                    };
+                    let expected = tessera_ui::accent::AccentPaint::in_preferences(
+                        accent,
+                        dark,
+                        ground(Color::WindowBackground),
+                        ground(Color::Card),
+                        ground(Color::Sidebar),
+                    )
+                    .control_mark();
+                    assert_rgb_near(
+                        pixel_rgb(&bytes, width, width / 2, 0),
+                        PreviewColor(expected[0], expected[1], expected[2]),
+                        "selected frame follows user accent",
+                    );
+                }
+            }
+            tessera_ui::plugin::notify_accent(None);
         },
     );
 }

@@ -46,7 +46,6 @@ mod imp {
     fn main_thread() -> MainThreadMarker {
         MainThreadMarker::new().expect("the AppKit runtime must be driven from the main thread")
     }
-
     /// `kCoreEventClass` and `kAEQuitApplication` ('aevt', 'quit'): the Apple event that
     /// logout, restart, shutdown, AppleScript `quit` and Activity Monitor's Quit send.
     /// `objc2-core-services` defines them but is not a dependency.
@@ -315,13 +314,13 @@ mod imp {
         }
     }
 
-    pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) {
+    pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) -> Pending {
         let callback = RefCell::new(callback);
-        schedule(interval, true, move |timer| {
+        Pending(schedule(interval, true, move |timer| {
             if !(callback.borrow_mut())() {
                 timer.invalidate();
             }
-        });
+        }))
     }
 
     /// A timer scheduled by [`once_after`]; cancelling it keeps its callback from running.
@@ -499,7 +498,9 @@ mod imp {
 
     pub fn activate() {}
 
-    pub fn every(_interval: Duration, _callback: Box<dyn FnMut() -> bool>) {}
+    pub fn every(_interval: Duration, _callback: Box<dyn FnMut() -> bool>) -> Pending {
+        Pending
+    }
 
     pub struct Pending;
 
@@ -581,8 +582,9 @@ pub fn activate() {
     }
 }
 
-pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) {
-    imp::every(interval, callback);
+/// Runs `callback` repeatedly; the returned handle can cancel it.
+pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) -> Pending {
+    imp::every(interval, callback)
 }
 
 /// Runs `callback` once after `delay`; the returned handle cancels it.

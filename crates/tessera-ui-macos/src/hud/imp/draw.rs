@@ -4,11 +4,10 @@
 use super::*;
 use objc2::AnyThread;
 use objc2_app_kit::{
-    NSAttributedStringNSStringDrawing, NSImageScaling, NSMutableParagraphStyle,
-    NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
+    NSAttributedStringNSStringDrawing, NSBitmapImageRep, NSDeviceRGBColorSpace, NSImageScaling,
+    NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
 };
 use objc2_foundation::NSMutableAttributedString;
-use tessera_ui::toolkit::paint::{RectF, paint_level_sign};
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -20,20 +19,28 @@ pub(super) fn realize(
     realizer
         .realize(tree, drawn, localizer, Placement::Containers)
         .expect("a container places every node of the HUD tree");
-    paint(realizer.factory(), tree, drawn, mtm);
+    paint(realizer.factory(), tree, drawn, localizer, mtm);
 }
 
-/// Gives the parts of the realized card what the generic peers do not: the lines their
-/// drawn text (size, weight, colour) and the thumbnail its picture.
+/// Applies the HUD card's text styling and status sign.
 pub(super) fn paint(
     factory: &AppKitFactory,
     tree: &Tree,
     drawn: &DrawnValues,
+    localizer: &Localizer,
     mtm: MainThreadMarker,
 ) {
     let Some(parts) = HudParts::of(tree) else {
         return;
     };
+    let resolved = tessera_ui::toolkit::realize::resolve_tree(
+        tree,
+        drawn,
+        localizer,
+        Placement::Containers,
+        false,
+    )
+    .expect("the HUD tree resolves");
     for line in std::iter::once(parts.title).chain(parts.detail) {
         let (Some(style), Some(view)) = (line.drawn_text, factory.view_of(&line.id)) else {
             continue;
@@ -46,25 +53,15 @@ pub(super) fn paint(
             )));
             label.setTextColor(Some(&thumbnail::color(text.color)));
             if line.id == parts.title.id {
-                show_sign(label, parts.sign(), &drawn.hud, mtm);
+                show_sign(
+                    label,
+                    parts.sign(),
+                    resolved.iter().find(|node| node.id == line.id),
+                    &drawn.hud,
+                    mtm,
+                );
             }
         }
-    }
-    let Some(node) = parts.thumbnail else {
-        return;
-    };
-    let (Some(miniature), Some(view)) = (&node.miniature, factory.view_of(&node.id)) else {
-        return;
-    };
-    if let Some(holder) = view.downcast_ref::<NSStackView>()
-        && let Some(picture) = holder
-            .arrangedSubviews()
-            .iter()
-            .find_map(|view| view.downcast::<NSImageView>().ok())
-    {
-        // The title names the layout: the picture is decoration, and so is its holder.
-        view.setAccessibilityElement(false);
-        picture.setImage(miniature_image(miniature, drawn).as_deref());
     }
 }
 
@@ -94,7 +91,13 @@ fn pin_over(image: &NSImageView, parent: &NSView, of: &NSView, (x, y): (f64, f64
 
 /// Draws the sign of `level` before the first word of the title: a shape for each level, so the
 /// colour is not the only cue. The text itself stays as it is; only its first line moves aside.
-fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: MainThreadMarker) {
+fn show_sign(
+    title: &NSTextField,
+    level: Option<Level>,
+    node: Option<&ResolvedNode>,
+    card: &HudCard,
+    mtm: MainThreadMarker,
+) {
     for old in title.subviews().iter() {
         if old.downcast_ref::<NSImageView>().is_some() {
             old.removeFromSuperview();
@@ -103,20 +106,10 @@ fn show_sign(title: &NSTextField, level: Option<Level>, card: &HudCard, mtm: Mai
     let Some(level) = level else { return };
     let (card, side) = (*card, f64::from(card.sign));
     let sign = picture(mtm);
-    sign.setImage(Some(&thumbnail::drawn((side, side), false, move |rect| {
-        paint_level_sign(
-            &mut crate::hud::AppKitVectorPainter::new(),
-            &card,
-            level,
-            RectF {
-                x: rect.origin.x,
-                y: rect.origin.y,
-                width: rect.size.width,
-                height: rect.size.height,
-            },
-            &|spec| spec.resolve(true),
-        );
-    })));
+    sign.setImage(
+        node.and_then(|node| crate::peers::symbol::image(node, &sign))
+            .as_deref(),
+    );
     sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
     let line = title.font().map_or(side, |font| {
         font.ascender() - font.descender() + font.leading()
@@ -151,14 +144,62 @@ pub(super) fn picture(mtm: MainThreadMarker) -> Retained<NSImageView> {
     picture
 }
 
-/// The notice's thumbnail of `miniature` as the core plans it for `drawn`; none when the
-/// miniature has no window.
-pub(super) fn miniature_image(
-    miniature: &Miniature,
-    drawn: &DrawnValues,
+/// Converts one prepared straight-alpha frame into a retained native bitmap.
+pub(super) fn prepared_image(
+    frame: tessera_ui::thumbnail::Thumbnail,
+    scale: f64,
 ) -> Option<Retained<NSImage>> {
-    let plan = tessera_ui::preview::tiles::hud_thumbnail_plan(miniature, drawn)?;
-    Some(thumbnail::notice(&plan))
+    let width = isize::try_from(frame.width).ok()?;
+    let height = isize::try_from(frame.height).ok()?;
+    // SAFETY: null planes request an AppKit-owned RGBA buffer; the color space is an immutable AppKit constant.
+    let bitmap = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true, false, NSDeviceRGBColorSpace, 0, 0,
+        )
+    }?;
+    let stride = usize::try_from(bitmap.bytesPerRow()).ok()?;
+    let byte_count = stride.checked_mul(frame.height)?;
+    let destination = bitmap.bitmapData();
+    if destination.is_null() {
+        return None;
+    }
+    // SAFETY: AppKit owns at least bytesPerRow * height writable bytes for the lifetime of bitmap.
+    let rows = unsafe { std::slice::from_raw_parts_mut(destination, byte_count) };
+    for (source, target) in frame
+        .rgba
+        .chunks_exact(frame.width * 4)
+        .zip(rows.chunks_exact_mut(stride))
+    {
+        for (pixel, out) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(target.as_chunks_mut::<4>().0.iter_mut())
+        {
+            let alpha = u16::from(pixel[3]);
+            out[0] = ((u16::from(pixel[0]) * alpha + 127) / 255) as u8;
+            out[1] = ((u16::from(pixel[1]) * alpha + 127) / 255) as u8;
+            out[2] = ((u16::from(pixel[2]) * alpha + 127) / 255) as u8;
+            out[3] = pixel[3];
+        }
+    }
+    let logical = NSSize::new(width as f64 / scale, height as f64 / scale);
+    bitmap.setSize(logical);
+    let image = NSImage::initWithSize(NSImage::alloc(), logical);
+    image.addRepresentation(&bitmap);
+    Some(image)
+}
+
+pub(super) fn comparison_view(
+    factory: &AppKitFactory,
+    node: &tessera_ui::toolkit::component::TreeNode,
+) -> Option<Retained<NSImageView>> {
+    let view = factory.view_of(&node.id)?;
+    let holder = view.downcast_ref::<NSStackView>()?;
+    holder
+        .arrangedSubviews()
+        .iter()
+        .find_map(|view| view.downcast::<NSImageView>().ok())
 }
 
 /// Bounds the wrapping text of `view` at `width` points; zero leaves it unbounded.
@@ -339,5 +380,61 @@ pub(super) fn enter(layer: &CALayer, size: (f64, f64), card: &HudCard) {
         animation.setDuration(duration);
         animation.setTimingFunction(Some(&ease));
         layer.addAnimation_forKey(animation, Some(&NSString::from_str(key)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_signs_match_the_approved_artwork() {
+        use tessera_ui::preview::artwork::Playback;
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let card = DrawnValues::DEFAULT.hud;
+        let side = card.sign;
+        for level in [Level::Warning, Level::Failure] {
+            let frame = level
+                .hud_sign_artwork()
+                .unwrap()
+                .frame(true, None, None, Playback::Still)
+                .unwrap();
+            let expected = frame.raster(side, side).unwrap();
+            let notice = tessera_ui::hud::HudNotice::told(level, "Status".to_owned());
+            let tree = tessera_ui::hud::Hud::tree(&notice);
+            let title = HudParts::of(&tree).unwrap().title;
+            let nodes = tessera_ui::toolkit::realize::resolve_tree(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+                false,
+            )
+            .unwrap();
+            let node = nodes.iter().find(|node| node.id == title.id).unwrap();
+            let view = picture(mtm);
+            let image = crate::peers::symbol::image(node, &view).unwrap();
+            let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+            let mut compared = 0;
+            let mut matched = 0;
+            for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+                if expected[3] == 255 {
+                    compared += 1;
+                    if pixel
+                        .iter()
+                        .zip(expected)
+                        .all(|(a, b)| a.abs_diff(*b) <= 12)
+                    {
+                        matched += 1;
+                    }
+                }
+            }
+            assert!(
+                compared > 0 && matched * 10 >= compared * 8,
+                "{level:?}: {matched}/{compared} matching pixels"
+            );
+        }
     }
 }

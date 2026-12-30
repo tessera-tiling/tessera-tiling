@@ -10,6 +10,9 @@
 //! `DBUS_SESSION_BUS_ADDRESS`.
 #![cfg(target_os = "linux")]
 
+#[path = "smoke_notification/notification_real_desktop.rs"]
+mod notification_real_desktop;
+
 #[path = "support/test_env.rs"]
 mod test_env;
 

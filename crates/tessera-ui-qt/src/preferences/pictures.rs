@@ -5,6 +5,7 @@
 //! states (gallery, rules, diagnostics, About) of `tessera-ui` the bridge drives.
 
 pub mod diagram;
+pub(crate) mod sources;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use tessera_core::layout::LayoutId;

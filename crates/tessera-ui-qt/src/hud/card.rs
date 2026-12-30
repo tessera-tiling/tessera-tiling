@@ -207,8 +207,36 @@ pub fn card_style_json(drawn: &DrawnValues) -> String {
     serde_json::Value::Object(style).to_string()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct CardComparison {
+    pub now: Miniature,
+    pub suggested: Miniature,
+    pub now_caption: String,
+    pub suggested_caption: String,
+    pub now_name: String,
+    pub suggested_name: String,
+    pub now_description: String,
+    pub suggested_description: String,
+}
+
+/// Keeps the picture source available while a card is presented.
+#[derive(Clone)]
+pub struct PictureLease(Rc<RefCell<crate::preferences::pictures::sources::PictureScope>>);
+
+impl std::fmt::Debug for PictureLease {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PictureLease")
+    }
+}
+
+impl PartialEq for PictureLease {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// What the card shows for the tree of a notice, as the strings its QML properties hold.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CardContent {
     /// The line in bold: the node drawn as [`DrawnText::HudTitle`].
     pub title: String,
@@ -218,21 +246,35 @@ pub struct CardContent {
     pub summary: String,
     /// The frames the thumbnail draws ([`miniature_frames_json`]); empty draws none.
     pub frames: String,
+    /// The neutral thumbnail frames for each color scheme.
+    pub artwork: Option<serde_json::Value>,
     /// The calls of the core that paint the sign before the title, as JSON; empty draws none.
     pub sign: String,
+    /// The mark of Tessera on the edge of the card.
+    pub mark: Option<crate::symbols::SymbolArt>,
+    pub comparison: Option<CardComparison>,
+    #[doc(hidden)]
+    pub picture_lease: Option<PictureLease>,
+    #[doc(hidden)]
+    pub sign_lease: Option<crate::symbols::SymbolArt>,
 }
 
 impl CardContent {
     /// The JSON object `HudWindow.present` takes: `message` is the title.
     pub fn json(&self) -> String {
+        self.value().to_string()
+    }
+
+    fn value(&self) -> serde_json::Value {
         serde_json::json!({
             "message": self.title,
             "detail": self.detail,
             "summary": self.summary,
             "frames": self.frames,
+            "artwork": self.artwork,
             "sign": self.sign,
+            "mark": self.mark,
         })
-        .to_string()
     }
 }
 
@@ -246,7 +288,7 @@ pub fn card_content(tree: &Tree, localizer: &Localizer, drawn: &DrawnValues) -> 
     {
         return CardContent::default();
     }
-    card_content_of(realizer.factory(), tree, drawn)
+    card_content_of(realizer.factory(), tree, drawn, localizer)
 }
 
 /// The content of the card, as the peers the factory made hold it: the text of the three parts
@@ -256,28 +298,74 @@ pub(super) fn card_content_of(
     factory: &QtFactory,
     tree: &Tree,
     drawn: &DrawnValues,
+    localizer: &Localizer,
 ) -> CardContent {
     let Some(parts) = HudParts::of(tree) else {
         return CardContent::default();
     };
+    let picture = parts.thumbnail.filter(|_| parts.comparison.is_none());
+    let mut sources = std::collections::HashMap::new();
+    let id = picture.and_then(|node| {
+        let source =
+            crate::preferences::pictures::sources::source_for(node, Rc::new(*drawn), localizer)?;
+        let id = node.id.to_string();
+        sources.insert(id.clone(), source);
+        Some(id)
+    });
+    let artwork = {
+        let mut scope = factory.picture_scope.borrow_mut();
+        scope.replace(sources);
+        id.map(|id| serde_json::to_value(scope.key(&id)).expect("picture key"))
+    };
+    let picture_lease = artwork
+        .as_ref()
+        .map(|_| PictureLease(Rc::clone(&factory.picture_scope)));
     let record = |node: &tessera_ui::toolkit::component::TreeNode| factory.record(&node.id);
     let text = |node: &tessera_ui::toolkit::component::TreeNode| {
         record(node).and_then(|peer| peer.text).unwrap_or_default()
     };
+    let sign_lease = parts.sign().and_then(|_| record(parts.title)?.symbol_art);
     CardContent {
         title: text(parts.title),
         detail: parts.detail.map(text).unwrap_or_default(),
         summary: text(tree.root()),
+        comparison: parts.comparison.and_then(|parts| {
+            Some(CardComparison {
+                now: parts.now.miniature.clone()?,
+                suggested: parts.suggested.miniature.clone()?,
+                now_caption: text(parts.now_caption),
+                suggested_caption: text(parts.suggested_caption),
+                now_name: text(parts.now_name),
+                suggested_name: text(parts.suggested_name),
+                now_description: parts
+                    .now
+                    .accessible_name
+                    .as_ref()
+                    .map(|name| name.resolve(localizer))
+                    .unwrap_or_default(),
+                suggested_description: parts
+                    .suggested
+                    .accessible_name
+                    .as_ref()
+                    .map(|name| name.resolve(localizer))
+                    .unwrap_or_default(),
+            })
+        }),
+        artwork,
+        picture_lease,
         frames: parts
             .thumbnail
+            .filter(|_| parts.comparison.is_none())
             .and_then(record)
             .and_then(|peer| peer.miniature)
             .map(|miniature| miniature_frames_json(drawn, &miniature))
             .unwrap_or_default(),
-        sign: parts
-            .sign()
-            .map(|level| sign_json(&drawn.hud, level))
+        sign: sign_lease
+            .as_ref()
+            .map(|art| serde_json::json!(art).to_string())
             .unwrap_or_default(),
+        sign_lease,
+        mark: parts.mark.and_then(record).and_then(|peer| peer.symbol_art),
     }
 }
 
@@ -324,71 +412,9 @@ fn size_buttons(root: Root, room: u32) {
     }
 }
 
-/// Shows `content` on a card the core fits: the text wraps in the room [`fit_card`] leaves in
-/// the work area, then the card takes the rectangle the core fits around the text Qt laid out
-/// and the window is put where that rectangle sits, its room around it. `area` is the work
-/// area the composition root handed over ([`HudSurface::place_within`]); without one nothing is
-/// shown, as no screen is picked here and the card has no size or place of its own. The badge
-/// stands on the leading side of `direction`, and only the card takes the mouse.
-pub fn show_card(
-    root: Root,
-    content: &CardContent,
-    drawn: &DrawnValues,
-    direction: TextDirection,
-    area: Option<Rect>,
-    milliseconds: i32,
-) {
-    let Some(work) = area else {
-        root.invoke("dismiss");
-        return;
-    };
-    let screens = screens(root);
-    let thumbnail = !content.frames.is_empty();
-    let text_room = fit_card(&drawn.hud, work, thumbnail, None).text_room;
-    set_card_number(root, "textRoom", f64::from(text_room));
-    size_buttons(root, text_room);
-    root.invoke_text("present", &content.json(), milliseconds);
-    let text = measured_text(root, !content.detail.is_empty());
-    let line = read_number(root, "message", "firstLineHeight");
-    set_card_number(root, "signTop", drawn.hud.sign_top(line));
-    // A card the work area cannot hold stays at the size of its wrapped text.
-    let Some(card) = fit_card(&drawn.hud, work, thumbnail, Some(text)).card else {
-        set_fitted(root, false);
-        let side = |property| read_number(root, CARD_OBJECT_NAME, property).ceil() as u32;
-        finish_card(root, &drawn.hud, direction, (side("width"), side("height")));
-        return;
-    };
-    // The lines keep the width Qt measured, so the wrap does not move.
-    set_fitted(root, true);
-    set_card_number(root, "textRoom", f64::from(text.0));
-    set_card_number(root, "fittedWidth", f64::from(card.width()));
-    set_card_number(root, "fittedHeight", f64::from(card.height()));
-    finish_card(root, &drawn.hud, direction, (card.width(), card.height()));
-    let centre = Point::new(
-        work.x().saturating_add_unsigned(work.width() / 2),
-        work.y().saturating_add_unsigned(work.height() / 2),
-    );
-    let index = screens
-        .iter()
-        .position(|screen| screen.contains_point(centre));
-    let origin = index.map_or(work, |index| screens[index]);
-    let room = i64::from(card_room(&drawn.hud));
-    let offset = |card: i32, origin: i32| (i64::from(card) - i64::from(origin) - room).to_string();
-    root.set_text(OBJECT_NAME, "screenIndex", &index.unwrap_or(0).to_string());
-    root.set_text(OBJECT_NAME, "placeLeft", &offset(card.x(), origin.x()));
-    root.set_text(OBJECT_NAME, "placeTop", &offset(card.y(), origin.y()));
-}
-
-/// Puts the badge on a card of `size` and leaves the mouse to the card alone.
-fn finish_card(root: Root, card: &HudCard, direction: TextDirection, size: (u32, u32)) {
-    let badge = Rect::new(0, 0, size.0, size.1).map(|at| badge_json(card, at, direction));
-    root.set_text(CARD_OBJECT_NAME, "badge", &badge.unwrap_or_default());
-    let room = i32::try_from(card_room(card)).unwrap_or_default();
-    if let Some(area) = Rect::new(room, room, size.0, size.1) {
-        root.set_input_area(area);
-    }
-}
-
-pub(super) fn set_card_number(root: Root, property: &str, value: f64) {
-    root.set_text(CARD_OBJECT_NAME, property, &value.to_string());
-}
+mod comparison;
+pub use comparison::{ComparisonWorker, show_card};
+pub(super) use comparison::{forget_comparison, set_card_number, set_comparison_base};
+pub(crate) use comparison::{forget_comparison_key, refresh_comparison};
+#[cfg(feature = "probe")]
+pub use comparison::{gate_comparison_preparation, take_comparison_preparation_threads};

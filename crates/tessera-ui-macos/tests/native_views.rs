@@ -50,6 +50,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/artwork_pixels.rs"]
+mod artwork_pixels;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/push_button_ink.rs"]
 mod push_button_ink;
 
@@ -104,6 +108,10 @@ mod headings_ax;
 #[path = "hud/card_badge.rs"]
 mod card_badge;
 #[cfg(target_os = "macos")]
+#[path = "common/guide_picture.rs"]
+mod guide_picture;
+
+#[cfg(target_os = "macos")]
 #[path = "hud/guide.rs"]
 mod guide;
 #[cfg(target_os = "macos")]
@@ -123,6 +131,10 @@ mod hud_notice_lifecycle;
 #[cfg(target_os = "macos")]
 #[path = "hud/hud_notice_title.rs"]
 mod hud_notice_title;
+
+#[cfg(target_os = "macos")]
+#[path = "hud/new_version_capture.rs"]
+mod new_version_capture;
 
 #[cfg(target_os = "macos")]
 #[path = "window/invisible_windows.rs"]
@@ -499,12 +511,63 @@ fn main() -> std::process::ExitCode {
     common::run_cases(
         "native_views",
         &[
+            "artwork_pixels",
+            #[cfg(debug_assertions)]
+            "appkit_artwork_full_conformance",
+            "artwork_appearance_changes_offscreen",
+            "push_button_ink",
+            "choice_width_from_core",
+            "fold_header_from_core",
+            "hud_icon_unbundled",
+            "hud_notice_title",
+            "layouts_frames_solve",
+            "layouts_matrix_popups",
+            "menu_accelerator",
+            "appkit_main_menu_about_dispatches",
+            "menubar_parity",
+            "native_failure_text",
+            "peer_factory",
+            "peer_factory_controls",
+            "peer_factory_layout",
+            "peer_factory_rows",
+            "peer_factory_shell",
+            "permission",
+            "permission_description_fits",
+            "permission_pill_announces",
+            "permission_segment_accent_input",
+            "appkit_native_accent_sidebar",
+            "preview_dump",
+            "preview_plan",
+            #[cfg(debug_assertions)]
+            "visible_frame_does_not_block_a_full_budget_replacement",
+            #[cfg(debug_assertions)]
+            "closing_during_preparation_returns_the_reservation",
+            "playback_ticks_stop_for_still_and_reduced_motion",
+            "empty_picture_does_not_request_repeated_redraws",
+            "probe",
+            "row_text_gives_way",
+        ],
+        &[
             ("rapid_move_native_conformance", rapid_moves::run),
             (
                 "rule_move_space_with_desktop_focus",
                 rapid_moves::rule_move_space_with_desktop_focus,
             ),
             ("accent_well_click", accent_well_click::run),
+            ("artwork_pixels", artwork_pixels::run),
+            #[cfg(debug_assertions)]
+            (
+                "appkit_artwork_full_conformance",
+                artwork_pixels::appkit_artwork_full_conformance,
+            ),
+            (
+                "artwork_appearance_changes_offscreen",
+                artwork_pixels::artwork_appearance_changes_offscreen,
+            ),
+            (
+                "open_window_repaints_artwork_on_appearance_change",
+                artwork_pixels::open_window_repaints_artwork_on_appearance_change,
+            ),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
             ("areas_portrait_picture", areas_portrait_picture::run),
@@ -531,7 +594,12 @@ fn main() -> std::process::ExitCode {
             ("card_badge", card_badge::run),
             ("hud_notice_title", hud_notice_title::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
+            ("hud_swap_comparison", hud_notice_lifecycle::run_comparison),
             ("hud_notice_press", hud_notice_lifecycle::run_press),
+            (
+                "hud_notice_button_ink",
+                hud_notice_lifecycle::run_button_ink,
+            ),
             ("invisible_windows", invisible_windows::run),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
@@ -604,6 +672,32 @@ fn main() -> std::process::ExitCode {
                 "permission_segment_accent_input",
                 provider_core_values::check_reported_permission_accent,
             ),
+            ("appkit_notice_symbols", || {
+                provider_core_values::page_notice_looks_and_values(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("appkit_notice_contrast", || {
+                provider_core_values::the_hud_shows_and_speaks_what_the_core_built(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("appkit_new_version_capture", new_version_capture::run),
+            ("appkit_native_accent_sidebar", || {
+                let mtm = objc2::MainThreadMarker::new().expect("AppKit main thread");
+                assert!(common::run_case(
+                    mtm,
+                    "appkit_native_accent_sidebar",
+                    || {
+                        provider_core_values::a_custom_accent_fills_the_slider_but_leaves_the_sidebar_native(mtm);
+                    }
+                ));
+            }),
+            ("appkit_live_accent_refresh", || {
+                provider_core_values::a_system_accent_change_repaints_the_open_previews(
+                    objc2::MainThreadMarker::new().expect("AppKit main thread"),
+                );
+            }),
             ("appkit_provider_core_values", || {
                 let name = "appkit_provider_core_values";
                 use tessera_backend_test_support::live_session::{needs_disposable_desktop, unrun};
@@ -671,6 +765,24 @@ fn main() -> std::process::ExitCode {
             ("preview_accent", preview_accent::run),
             ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
+            #[cfg(debug_assertions)]
+            (
+                "visible_frame_does_not_block_a_full_budget_replacement",
+                preview_plan::visible_frame_does_not_block_a_full_budget_replacement,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "closing_during_preparation_returns_the_reservation",
+                preview_plan::closing_during_preparation_returns_the_reservation,
+            ),
+            (
+                "playback_ticks_stop_for_still_and_reduced_motion",
+                preview_plan::playback_ticks_stop_for_still_and_reduced_motion,
+            ),
+            (
+                "empty_picture_does_not_request_repeated_redraws",
+                preview_plan::empty_picture_does_not_request_repeated_redraws,
+            ),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
             ("row_text_gives_way", row_text_gives_way::run),

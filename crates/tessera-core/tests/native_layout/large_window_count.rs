@@ -25,6 +25,30 @@ fn placements(
 ) -> Vec<tessera_core::layout::Placement> {
     compute_layout(layout, area, windows, &options()).expect("layout should handle 100 windows")
 }
+#[test]
+fn uncapped_layout_preserves_reference_frames() {
+    let windows = tiles(WINDOW_COUNT);
+    let area = rect(0, 0, 3840, 2160);
+    let options = options();
+    let zeros = vec![0; windows.len()];
+    for layout in LayoutId::ALL {
+        let request = LayoutRequest::new(layout, area, &windows, &options);
+        let reference = compute_layout_with_floors(request, &[], &[]);
+        if layout == LayoutId::Bsp {
+            assert_eq!(reference, Err(LayoutError::DegenerateGeometry));
+        } else {
+            assert!(reference.is_ok(), "{layout:?}: {reference:?}");
+        }
+        let mut zero_request = request;
+        zero_request.ceiling_widths = &zeros;
+        zero_request.ceiling_heights = &zeros;
+        assert_eq!(
+            compute_layout_with_floors(zero_request, &[], &[]),
+            reference,
+            "{layout:?}"
+        );
+    }
+}
 
 #[test]
 fn tall_layout_places_100_windows_without_recursion_or_stack_overflow() {

@@ -16,7 +16,7 @@ pub use provider::GtkProvider;
 #[test]
 #[ignore = "requires a private GTK display and session bus"]
 fn shortcuts_panel_reads_widgets() {
-    // The installed Tessera may hold the id of the application on the bus of the desktop.
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route(); // The installed Tessera may hold the id of the application on the bus of the desktop.
     tessera_ui_test_support::test_support::test_env::private_session_bus(
         "shortcuts_panel_reads_widgets",
     );

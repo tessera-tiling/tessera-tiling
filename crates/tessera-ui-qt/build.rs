@@ -252,7 +252,7 @@ fn main() {
     // Removing stale exported QML files before cxx-qt-build allows rebuilding cleanly.
     clean_exported_qml_modules("app.tesseratiling.tessera");
 
-    use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+    use cxx_qt_build::{CppFile, CxxQtBuilder, QmlFile, QmlModule};
 
     // The URI is the import namespace of the module inside this application
     // (`import app.tesseratiling.tessera`); the application id (`app.tesseratiling.Tessera`) names the desktop
@@ -282,6 +282,7 @@ fn main() {
             "qml/StatusBand.qml",
             "qml/HudCard.qml",
             "qml/CardBadge.qml",
+            "qml/SymbolIcon.qml",
             "qml/NumberRow.qml",
             "qml/ColorRow.qml",
             "qml/ColorDialogHost.qml",
@@ -295,6 +296,7 @@ fn main() {
             "qml/Toast.qml",
             "qml/OverlaySheet.qml",
             "qml/PaintedPicture.qml",
+            "qml/ArtworkView.qml",
             "qml/RowDiagram.qml",
             "qml/HudWindow.qml",
             "qml/GuideWindow.qml",
@@ -343,6 +345,7 @@ fn main() {
         .qrc("icons.qrc")
         .files([
             "src/platform/bridge.rs",
+            "src/platform/artwork.rs",
             "src/platform/areas.rs",
             "src/platform/layouts.rs",
             "src/platform/rules.rs",
@@ -352,6 +355,8 @@ fn main() {
             "src/platform/about.rs",
         ])
         .cpp_file("cpp/shim.cpp")
+        .cpp_file("cpp/artwork_item.cpp")
+        .cpp_file(CppFile::from("cpp/artwork_item.h").moc(true))
         .cpp_file("cpp/input_area.cpp");
     // The QML test driver is part of the build only for the tests (feature `probe`).
     let builder = if std::env::var_os("CARGO_FEATURE_PROBE").is_some() {

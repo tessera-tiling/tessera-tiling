@@ -15,6 +15,9 @@ use tessera_ui_gtk_toolkit::preferences::{GtkLook, PreferencesServices};
 
 use super::{find_named_as, find_widget, sections_list, wait_until};
 
+mod captions;
+use captions::{check_notice_captions, check_under_control};
+
 /// The window height of every check.
 pub const HEIGHT: i32 = 800;
 
@@ -291,6 +294,7 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
     super::pump_for(std::time::Duration::from_millis(300));
     let strip = banner(window).expect("visible failure banner");
     check_strip(window, &strip, "failure");
+    check_notice_captions(window, &strip, "failure");
     let app = window.application().expect("application");
     let sample = gtk4::ApplicationWindow::builder()
         .application(&app)
@@ -327,6 +331,13 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
             .with_level(level)
             .with_symbol(symbol)
             .with_look(Look::StatusBanner);
+        let node = if kind == NodeKind::Banner && level == Level::Warning {
+            node.with_text(tessera_ui::toolkit::component::TextRef::verbatim(
+                "Notice caption",
+            ))
+        } else {
+            node
+        };
         let resolved = ResolvedNode::of(
             &node,
             None,
@@ -350,7 +361,11 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
         sample.present();
         super::pump_for(std::time::Duration::from_millis(300));
         check_strip(&sample, &strip, key);
+        if kind == NodeKind::Banner && level == Level::Warning {
+            check_notice_captions(&sample, &strip, key);
+        }
     }
+    check_under_control(&sample, &app);
     sample.destroy();
 }
 
@@ -394,8 +409,27 @@ fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
         .all(|(want, got)| (*want as i32 - i32::from(*got)).abs() <= tolerance)
 }
 
-/// Only the failure icon carries the danger colour.
-pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[&str]) {
+/// The failure icon uses the approved neutral error artwork.
+pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow) {
+    use tessera_ui::preview::artwork::{Artwork, Playback};
+    let dark = window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+    let raster = Artwork::Icon("error")
+        .frame(dark, None, None, Playback::Still)
+        .expect("error artwork")
+        .raster(32, 32)
+        .expect("error raster");
+    let red = raster
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .find(|pixel| {
+            pixel[3] == 255
+                && pixel[0] > pixel[1].saturating_add(20)
+                && pixel[0] > pixel[2].saturating_add(20)
+        })
+        .expect("error artwork has opaque red pixels");
+    let danger = [format!("#{:02x}{:02x}{:02x}", red[0], red[1], red[2])];
     let strip = banner(window).expect("the banner shows");
     let banner = strip.first_child().expect("failure icon");
     let width = usize::try_from(banner.width()).expect("the banner has a positive width");

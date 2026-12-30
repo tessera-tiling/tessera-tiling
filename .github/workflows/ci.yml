@@ -13,6 +13,11 @@ on:
         type: number
         required: false
         default: 2
+      native_slices:
+        description: Number of isolated macOS native evidence slices
+        type: number
+        required: false
+        default: 3
 
 permissions:
   contents: read
@@ -26,7 +31,7 @@ env:
 
 # A red check hides no later one: the later steps run with `!cancelled()`, and the job still ends red.
 #
-# The build jobs write the dependency cache on beta pushes. Only macOS and Windows lint restore it read-only.
+# Build and lint jobs save dependency caches only on beta pushes.
 jobs:
   test-slices:
     name: Plan test slices
@@ -35,21 +40,27 @@ jobs:
     outputs:
       tests: ${{ steps.plan.outputs.tests }}
       linux: ${{ steps.plan.outputs.linux }}
+      native: ${{ steps.plan.outputs.native }}
     steps:
       - name: Plan partitions
         id: plan
         env:
           TEST_SLICES: ${{ inputs.test_slices }}
+          NATIVE_SLICES: ${{ inputs.native_slices }}
         run: |
           python3 - <<'PY'
           import json, os
           n = int(os.environ['TEST_SLICES'])
           if not 1 <= n <= 32:
               raise ValueError('test_slices must be between 1 and 32')
+          native_count = int(os.environ['NATIVE_SLICES'])
+          if not 1 <= native_count <= 32:
+              raise ValueError('native_slices must be between 1 and 32')
           tests = [{'part': 'tests', 'slice': f'{i}/{n}', 'first': i == 1} for i in range(1, n + 1)]
           linux = tests + [{'part': 'Qt', 'slice': f'{i}/{n}', 'first': i == 1} for i in range(1, n + 1)]
+          native = [{'slice': f'{i}/{native_count}', 'index': i} for i in range(1, native_count + 1)]
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-              for name, rows in [('tests', tests), ('linux', linux)]:
+              for name, rows in [('tests', tests), ('linux', linux), ('native', native)]:
                   print(f'{name}={json.dumps({"include": rows}, separators=(",", ":"))}', file=output)
           PY
 
@@ -234,7 +245,9 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/setup-rust # zizmor: ignore[self-repository]
         with:
-          cache: "false"
+          cache: "true"
+          cache-key: ci-lint-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Format check
         run: cargo fmt --all --check
       - name: Lint
@@ -257,8 +270,8 @@ jobs:
         with:
           targets: aarch64-apple-darwin
           cache: "true"
-          cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache-key: ci-lint-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Format check
         run: cargo fmt --all --check
       - name: Lint
@@ -286,8 +299,8 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
           cache: "true"
-          cache-key: ci-test-deps-v1
-          cache-save: "false"
+          cache-key: ci-lint-deps-v1
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/beta' }}
       - name: Format check
         shell: powershell
         run: ./.github/scripts/check-rustfmt.ps1
@@ -470,6 +483,8 @@ jobs:
       - name: Native route (tessera-ui-macos custom harness)
         if: ${{ !cancelled() && matrix.first }}
         working-directory: crates/tessera-ui-macos
+        env:
+          TESSERA_DISPOSABLE_DESKTOP: "1"
         run: |
           status=
           for program in native_loop provider_core_values; do
@@ -477,27 +492,49 @@ jobs:
           done
           exit "${status:-0}"
 
+  macos-native-evidence:
+    name: macOS arm64, native evidence ${{ matrix.slice }}
+    runs-on: xcode-27
+    needs: [macos-build, test-slices]
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.test-slices.outputs.native) }}
+    steps:
+      - name: Check out the workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download macOS test build
+        uses: actions/download-artifact@v8
+        with:
+          name: ci-tests-macos
+          path: ${{ runner.temp }}/ci-build
+      - name: Check the build workspace
+        run: |
+          if [ "$(cat "$RUNNER_TEMP/ci-build/workspace.txt")" != "$GITHUB_WORKSPACE" ]; then
+            echo 'The archived tests were built in a different workspace path' >&2
+            exit 1
+          fi
+          chmod 755 "$RUNNER_TEMP/ci-build/native/"*
       - name: Native evidence (disposable macOS desktop)
-        if: ${{ !cancelled() && matrix.first }}
         id: macos-native-evidence
         working-directory: crates/tessera-ui-macos
-        # Evidence, not a gate: the first hosted run took 20 minutes and has reds that no other Mac shows.
-        continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 25
         env:
           TESSERA_DISPOSABLE_DESKTOP: "1"
+          TESSERA_NATIVE_SLICE: ${{ matrix.slice }}
         run: |
           export CARGO_MANIFEST_DIR="$PWD"
           bash "$GITHUB_WORKSPACE/.github/scripts/macos-native-evidence.sh" \
             "$RUNNER_TEMP/ci-build/native/native_views" \
             "$RUNNER_TEMP/ci-build/native/status_menu_preview" \
             "$RUNNER_TEMP/macos-native-evidence"
-
       - name: Upload macOS native evidence
-        if: ${{ !cancelled() && matrix.first && steps.macos-native-evidence.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.macos-native-evidence.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
-          name: macos-native-evidence
+          name: macos-native-evidence-${{ matrix.index }}
           path: ${{ runner.temp }}/macos-native-evidence
           retention-days: 1
           if-no-files-found: error

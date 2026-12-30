@@ -7,7 +7,7 @@ use iced::advanced::{Layout, layout, mouse};
 use iced::{Pixels, Rectangle, Size};
 
 use super::*;
-use crate::surface_draw::{element, theme};
+use crate::surface_draw::theme;
 
 mod agents;
 
@@ -27,6 +27,31 @@ fn render_scaled(
     focus: Option<&NodeId>,
     scale: u32,
 ) -> Vec<u8> {
+    render_scaled_on(
+        items,
+        size,
+        dark,
+        focus,
+        scale,
+        None,
+        std::time::Duration::ZERO,
+    )
+}
+
+fn render_scaled_on(
+    items: &[Item],
+    size: (u32, u32),
+    dark: bool,
+    focus: Option<&NodeId>,
+    scale: u32,
+    background: Option<iced::Color>,
+    elapsed: std::time::Duration,
+) -> Vec<u8> {
+    for item in items {
+        if let crate::surface_draw::Widget::Picture(picture) = &item.widget {
+            picture.prepare_for_snapshot(dark, item.frame.2, item.frame.3, scale as f32, elapsed);
+        }
+    }
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         Pixels(16.0),
@@ -35,8 +60,11 @@ fn render_scaled(
     .expect("tiny-skia draws without a display");
     let theme = theme(dark);
     let bounds = Size::new(size.0 as f32, size.1 as f32);
-    let mut drawn: iced::Element<'_, _> =
-        iced::widget::themer(Some(theme.clone()), element(items, dark, None, focus)).into();
+    let mut drawn: iced::Element<'_, _> = iced::widget::themer(
+        Some(theme.clone()),
+        crate::surface_draw::element_at_scale(items, dark, None, focus, scale as f32),
+    )
+    .into();
     let mut tree = Tree::new(&drawn);
     let node = drawn.as_widget_mut().layout(
         &mut tree,
@@ -73,8 +101,166 @@ fn render_scaled(
     renderer.screenshot(
         iced::Size::new(size.0 * scale, size.1 * scale),
         scale as f32,
-        palette.background,
+        background.unwrap_or(palette.background),
     )
+}
+
+#[derive(Default)]
+struct IcedArtwork {
+    case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
+    store: crate::mirror::MirrorStore,
+    peer: Option<crate::mirror::IcedPeer>,
+    panes: crate::shell::Panes,
+    elapsed: std::time::Duration,
+}
+
+impl tessera_ui_test_support::conformance::RealizedStillArtwork for IcedArtwork {
+    fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+        use tessera_ui::toolkit::peers::Peer;
+        if self
+            .case
+            .as_ref()
+            .is_some_and(|old| old.node.id != case.node.id)
+            && let Some(mut peer) = self.peer.take()
+        {
+            peer.remove();
+        }
+        match &mut self.peer {
+            Some(peer) => peer.update(&case.node),
+            None => self.peer = Some(crate::mirror::IcedPeer::new(&case.node, &self.store)),
+        }
+        let mut items = crate::surface_draw::plan(&self.store, case.node.id.surface());
+        crate::surface_draw::picture_motion(
+            &mut items,
+            case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+        );
+        self.panes.test_show(
+            iced::Size::new(case.size.0 as f32, case.size.1 as f32),
+            case.dark,
+            items,
+        );
+        self.elapsed = std::time::Duration::ZERO;
+        self.case = Some(case.clone());
+    }
+
+    fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+        let case = self.case.as_ref().unwrap();
+        let mut pixels = render_scaled_on(
+            self.panes.test_items(),
+            case.size,
+            case.dark,
+            None,
+            case.scale,
+            Some(iced::Color::TRANSPARENT),
+            self.elapsed,
+        );
+        // tiny-skia returns premultiplied pixels; the shared comparator expects straight alpha.
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            let alpha = u32::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                if let Some(value) = (u32::from(*channel) * 255 + alpha / 2).checked_div(alpha) {
+                    *channel = value.min(255) as u8;
+                }
+            }
+        }
+        tessera_ui::thumbnail::Thumbnail {
+            width: (case.size.0 * case.scale) as usize,
+            height: (case.size.1 * case.scale) as usize,
+            rgba: pixels,
+        }
+    }
+
+    fn decoration_exposed(&self) -> bool {
+        let items = self.panes.test_items();
+        let tree = crate::a11y::tree(items, "", false, None);
+        let id = crate::a11y::node_id(&self.case.as_ref().unwrap().node.id);
+        tree.nodes.iter().any(|(node, _)| *node == id) || items.iter().any(crate::a11y::focusable)
+    }
+
+    fn close(&mut self) {
+        self.panes.test_close();
+        if let Some(mut peer) = self.peer.take() {
+            use tessera_ui::toolkit::peers::Peer;
+            peer.remove();
+        }
+        self.case = None;
+    }
+}
+
+#[test]
+fn iced_still_artwork_1x() {
+    tessera_ui_test_support::conformance::assert_still_artwork_at_scale(
+        &mut IcedArtwork::default(),
+        1,
+    );
+}
+
+#[test]
+fn iced_still_artwork_2x() {
+    tessera_ui_test_support::conformance::assert_still_artwork_at_scale(
+        &mut IcedArtwork::default(),
+        2,
+    );
+}
+
+impl tessera_ui_test_support::conformance::RealizedArtwork for IcedArtwork {
+    fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::show(self, case);
+    }
+    fn advance(&mut self, elapsed_ms: u32) {
+        self.elapsed = std::time::Duration::from_millis(u64::from(elapsed_ms));
+    }
+    fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::capture(self)
+    }
+    fn decoration_exposed(&self) -> bool {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::decoration_exposed(self)
+    }
+    fn close(&mut self) {
+        tessera_ui_test_support::conformance::RealizedStillArtwork::close(self);
+    }
+}
+
+#[test]
+fn iced_artwork_without_smil_or_native_paths() {
+    tessera_ui_test_support::conformance::assert_artwork_conforms(&mut IcedArtwork::default());
+}
+
+#[test]
+fn iced_still_artwork_rejects_shifted_output() {
+    use tessera_ui_test_support::conformance::{
+        RealizedStillArtwork, assert_still_artwork_at_scale,
+    };
+
+    struct Shifted(IcedArtwork);
+    impl RealizedStillArtwork for Shifted {
+        fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+            self.0.show(case);
+            self.0.panes.test_shift(2);
+        }
+        fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+            self.0.capture()
+        }
+        fn decoration_exposed(&self) -> bool {
+            self.0.decoration_exposed()
+        }
+        fn close(&mut self) {
+            self.0.close();
+        }
+    }
+    let error = std::panic::catch_unwind(|| {
+        assert_still_artwork_at_scale(&mut Shifted(IcedArtwork::default()), 1)
+    })
+    .expect_err("the shifted artwork must fail");
+    let message = error
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| error.downcast_ref::<&str>().copied())
+        .unwrap_or("");
+    assert!(
+        message.contains("artwork pixel"),
+        "unexpected failure: {message}"
+    );
 }
 
 /// Writes `pixels` as the PAM file `name` in `$TESSERA_ICED_SNAPSHOT_DIR`, when it is set.
@@ -109,6 +295,180 @@ fn every_section_draws_off_screen() {
             save(&format!("{section:?}-{scheme}"), &pixels, size);
         }
     }
+}
+
+#[test]
+fn iced_picture_matches_neutral_clips_and_gradients() {
+    use crate::mirror::{IcedPeer, MirrorStore};
+    use crate::surface_draw::plan;
+    use tessera_ui::preferences::pages::previews::layout_preview;
+    use tessera_ui::preview::artwork::{PictureContext, Playback};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::peers::Peer;
+    let node = layout_preview(
+        &NodeId::root(Surface::Preferences),
+        "art",
+        tessera_core::layout::LayoutId::Tall,
+        &DrawnValues::DEFAULT,
+    );
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let store = MirrorStore::new();
+    IcedPeer::new(&node, &store).update(&node);
+    let items = plan(&store, Surface::Preferences);
+    let expected = node
+        .picture_artwork(PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: Playback::Still,
+        })
+        .unwrap()
+        .raster(320, 200)
+        .unwrap();
+    let actual = render(&items, (160, 100), false);
+    let mut matched = 0;
+    for y in (5..95).step_by(4) {
+        for x in (5..155).step_by(4) {
+            let expected = &expected.rgba[((y * 2 * 320 + x * 2) * 4)..][..4];
+            let actual = &actual[((y * 160 + x) * 4)..][..4];
+            if expected[3] == 255
+                && expected[..3]
+                    .iter()
+                    .zip(actual)
+                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        matched > 100,
+        "iced must show the neutral pane pixels, got {matched} matches"
+    );
+}
+
+#[test]
+fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
+    use crate::picture::Picture;
+    use tessera_ui::preferences::pages::previews::sample_preview;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    let node = sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "animated",
+        tessera_core::layout::LayoutId::Tall,
+        &DrawnValues::DEFAULT,
+        None,
+        5,
+        Some(tessera_core::layout::LayoutOptions::default()),
+    );
+    let node = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 100,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        Rc::new(DrawnValues::DEFAULT),
+    );
+    let mut picture = Picture::new(&node);
+    picture.set_reduced_motion(false);
+    assert!(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::ZERO)
+            .is_none(),
+        "drawing before preparation must not rasterize a frame"
+    );
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
+    let draw = |handle| {
+        let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
+            crate::surface_draw::FONT,
+            Pixels(16.0),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+        let mut image: iced::Element<'_, ()> =
+            iced::widget::image(handle).width(160).height(100).into();
+        let mut tree = Tree::new(&image);
+        let size = Size::new(160.0, 100.0);
+        let node = image.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        let theme = theme(false);
+        image.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &theme,
+            &Style {
+                text_color: theme.palette().text,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &Rectangle::with_size(size),
+        );
+        renderer.screenshot(iced::Size::new(160, 100), 1.0, theme.palette().background)
+    };
+    let first = draw(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::ZERO)
+            .unwrap(),
+    );
+    let frame = node
+        .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+            dark: false,
+            high_contrast: false,
+            size: (160.0, 100.0),
+            playback: tessera_ui::preview::artwork::Playback::At(0),
+        })
+        .unwrap();
+    assert!(frame.loop_ms > 0);
+    let next_loop = std::time::Duration::from_millis(u64::from(frame.loop_ms));
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, next_loop);
+    let repeated = draw(picture.image_at(false, 160, 100, next_loop).unwrap());
+    assert_eq!(first, repeated, "the next loop starts at the first frame");
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::from_secs(30));
+    let settled = draw(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::from_secs(30))
+            .unwrap(),
+    );
+    assert_ne!(first, settled, "the rendered frame changes during playback");
+    picture.set_reduced_motion(true);
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
+    let reduced = draw(
+        picture
+            .image_at(false, 160, 100, std::time::Duration::ZERO)
+            .unwrap(),
+    );
+    assert_ne!(reduced, first, "reduced motion draws the settled image");
+    let hidden = Picture::new(&node);
+    hidden.cancel();
+    hidden.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
+    assert!(
+        hidden.image(false, 160, 100).is_none(),
+        "a hidden picture must not prepare new frames"
+    );
 }
 
 /// The picture of a portrait monitor stands in the centre of the picture area of its card.
@@ -414,6 +774,44 @@ fn a_label_fits_the_width_it_is_measured_with() {
     assert!(last_word, "the last word wraps");
 }
 
+#[test]
+fn unsupported_control_text_reads_on_the_rendered_preferences_ground() {
+    if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !crate::platform::prefers_high_contrast() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            crate::platform::prefers_high_contrast(),
+            "portal did not report high contrast"
+        );
+    }
+    let size = (270, 42);
+    let item = Item {
+        id: window_id().child("unsupported-control"),
+        frame: (0, 0, size.0, size.1),
+        widget: Widget::Placeholder("Unsupported control: WWW".into()),
+        enabled: true,
+        style: crate::surface_draw::Style::default(),
+        semantics: crate::surface_draw::Semantics::default(),
+    };
+    for dark in [false, true] {
+        let rgba = render(std::slice::from_ref(&item), size, dark);
+        let pixels = rgba.as_chunks::<4>().0;
+        let rgb = |[r, g, b, _]: [u8; 4]| [r, g, b].map(f64::from);
+        let ground = rgb(*pixels.last().expect("unpainted lower right corner"));
+        let best = pixels
+            .iter()
+            .map(|&pixel| tessera_ui::wcag::contrast_ratio(rgb(pixel), ground))
+            .fold(1.0, f64::max);
+        println!("iced unsupported control dark={dark}: {best:.2}:1");
+        assert!(
+            best >= 4.5,
+            "dark={dark}: the fallback text fades into {ground:?}"
+        );
+    }
+}
+
 /// Over a short window the editor is no taller than it: the footer stays at the bottom, and the
 /// form that scrolls paints nothing in its place.
 #[test]
@@ -716,4 +1114,194 @@ fn contributed_page_sheet_paints_save_and_returns_focus() {
     assert_eq!(page.focus_return(), Some(opener));
     assert!(page.tree().nodes().any(|n| n.id == fake_entry_id(&id)
         && n.state == tessera_ui::toolkit::component::NodeState::Text(CARDS[0].into())));
+}
+#[test]
+fn symbol_nodes_paint_the_neutral_colour_and_size() {
+    use tessera_ui::preview::artwork::SymbolPictureContext;
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+    use tessera_ui::toolkit::peers::Peer;
+
+    struct Palette;
+    impl ThemePalette for Palette {
+        fn color(&self, role: Color, scheme: ColorScheme) -> tessera_ui::hud::HudColor {
+            let [red, green, blue, _] =
+                crate::surface_draw::role(role, scheme.is_dark()).into_rgba8();
+            tessera_ui::hud::HudColor {
+                red,
+                green,
+                blue,
+                alpha_percent: 100,
+            }
+        }
+    }
+    for kind in [
+        NodeKind::Diagram,
+        NodeKind::Button,
+        NodeKind::NavItem,
+        NodeKind::Search,
+        NodeKind::Note,
+        NodeKind::Banner,
+        NodeKind::ListRow,
+        NodeKind::Info,
+    ] {
+        for (symbol, design, rtl) in [
+            (Symbol::Copy, tessera_ui::Design::Gnome, false),
+            (Symbol::Grip, tessera_ui::Design::Windows, false),
+            (Symbol::Disclosure, tessera_ui::Design::Kde, true),
+        ] {
+            let tree = TreeNode::new(window_id().child("symbol"), kind).with_symbol(symbol);
+            let mut node = ResolvedNode::of(
+                &tree,
+                None,
+                0,
+                Position::Frame(Rect {
+                    x: 0,
+                    y: 0,
+                    width: 96,
+                    height: 48,
+                }),
+                &tessera_i18n::Localizer::with_locale("en"),
+                Rc::new(DrawnValues::DEFAULT),
+            );
+            // Not the ink of a failure: a diagram without a symbol is a placeholder in that ink.
+            node.layout.ink = Some(Color::Success);
+            for dark in [false, true] {
+                for scale in [1, 2] {
+                    let scheme = if dark {
+                        ColorScheme::Dark
+                    } else {
+                        ColorScheme::Light
+                    };
+                    let context = SymbolPictureContext::of(
+                        &node,
+                        &Palette,
+                        scheme,
+                        false,
+                        design,
+                        rtl,
+                        f64::from(scale),
+                        &IcedTable,
+                    );
+                    let expected = node.symbol_picture(context).unwrap().raster().unwrap();
+                    let store = MirrorStore::new();
+                    store.set_design(design);
+                    store.set_direction(rtl);
+                    crate::mirror::IcedPeer::new(&node, &store).update(&node);
+                    let actual = render_scaled(
+                        &crate::surface_draw::plan(&store, Surface::Preferences),
+                        (96, 48),
+                        dark,
+                        None,
+                        scale,
+                    );
+                    let mut blank = node.clone();
+                    blank.symbol = None;
+                    let store = MirrorStore::new();
+                    store.set_design(design);
+                    store.set_direction(rtl);
+                    // A diagram without a symbol is a placeholder, and the box of a search field
+                    // moves with its symbol: both symbols stand on the bare window.
+                    let bare = matches!(kind, NodeKind::Diagram | NodeKind::Search);
+                    if !bare {
+                        crate::mirror::IcedPeer::new(&blank, &store).update(&blank);
+                    }
+                    let before = render_scaled(
+                        &crate::surface_draw::plan(&store, Surface::Preferences),
+                        (96, 48),
+                        dark,
+                        None,
+                        scale,
+                    );
+                    let ink = [
+                        context.artwork.foreground.0,
+                        context.artwork.foreground.1,
+                        context.artwork.foreground.2,
+                    ];
+                    let row = 96 * scale as usize;
+                    let columns = if kind == NodeKind::Search {
+                        expected.width
+                    } else {
+                        row
+                    };
+                    // How far each pixel went from its ground to the ink: the alpha it was drawn at.
+                    let painted: f64 = actual
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .zip(before.as_chunks::<4>().0)
+                        .enumerate()
+                        .filter(|(index, _)| index % row < columns)
+                        .map(|(_, (pixel, ground))| {
+                            let (mut along, mut whole) = (0.0, 0.0);
+                            for ((&to, &from), &ink) in pixel.iter().zip(ground).zip(&ink) {
+                                let way = f64::from(ink) - f64::from(from);
+                                along += way * (f64::from(to) - f64::from(from));
+                                whole += way * way;
+                            }
+                            along / whole
+                        })
+                        .sum();
+                    let wanted: f64 = expected
+                        .rgba
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|pixel| f64::from(pixel[3]) / 255.0)
+                        .sum();
+                    assert!(
+                        wanted > 0.0 && (painted - wanted).abs() <= wanted * 0.1 + 1.0,
+                        "{kind:?} {symbol:?} dark={dark} scale={scale}: expected {wanted:.1} pixels \
+                         of ink, saw {painted:.1}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn symbol_pixels_follow_design_and_direction() {
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::Rect;
+    use tessera_ui::toolkit::peers::Peer;
+
+    let render_symbol = |symbol, design, rtl| {
+        let tree =
+            TreeNode::new(window_id().child("symbol"), NodeKind::Diagram).with_symbol(symbol);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 32,
+                height: 32,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let store = MirrorStore::new();
+        store.set_design(design);
+        store.set_direction(rtl);
+        crate::mirror::IcedPeer::new(&node, &store).update(&node);
+        render(
+            &crate::surface_draw::plan(&store, Surface::Preferences),
+            (32, 32),
+            false,
+        )
+    };
+    assert_ne!(
+        render_symbol(Symbol::Grip, tessera_ui::Design::Gnome, false),
+        render_symbol(Symbol::Grip, tessera_ui::Design::Windows, false),
+    );
+    assert_ne!(
+        render_symbol(Symbol::Disclosure, tessera_ui::Design::Windows, false),
+        render_symbol(Symbol::Disclosure, tessera_ui::Design::Windows, true),
+    );
 }

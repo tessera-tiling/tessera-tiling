@@ -106,7 +106,12 @@ fn main() -> std::process::ExitCode {
         tessera_ui_test_support::test_support::extension::FAKE_ICONS,
     )
     .expect("nothing registered icons before");
-    support::run_binary("qt_ui", &all)
+    let skipped = support::take_missing_cases();
+    if skipped.is_empty() {
+        support::run_binary("qt_ui", &all)
+    } else {
+        support::run_binary_with_skips("qt_ui", &all, &skipped)
+    }
 }
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]

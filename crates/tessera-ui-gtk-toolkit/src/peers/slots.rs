@@ -3,22 +3,8 @@
 
 use super::*;
 
-/// The place of a node among the children of its container.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Slot {
-    Content,
-    /// Before the title of a row, at the start of its line.
-    BeforeTitle,
-    Header,
-    Middle,
-    Overlay,
-    /// Under the line of a row: the refusal of its control.
-    Below,
-    /// Under the title of a row: its description or note.
-    UnderTitle,
-    /// The line of buttons at the foot of a question.
-    Footer,
-}
+pub(super) use tessera_ui::toolkit::layout::Slot;
+use tessera_ui::toolkit::layout::{SlotContainer, child_slot};
 
 /// The line itself or the label inside the box that caps its wrap width.
 fn text_label(widget: &gtk4::Widget) -> Option<gtk4::Label> {
@@ -133,18 +119,13 @@ impl Slots {
     }
 
     pub(super) fn slot_for(&self, region: Region, kind: NodeKind, before_title: bool) -> Slot {
-        match (self, region) {
-            (Self::Alert { .. }, _) if kind == NodeKind::Button => Slot::Footer,
-            (Self::Row { .. }, _) if kind == NodeKind::Feedback => Slot::Below,
-            (Self::Row { .. }, _) if kind == NodeKind::Note => Slot::UnderTitle,
-            (Self::Row { .. }, _) if before_title => Slot::BeforeTitle,
-            (Self::Shell(_), Region::Header) => Slot::Header,
-            (Self::Shell(_), Region::Sidebar | Region::Content) => Slot::Middle,
-            (Self::Shell(_), Region::Overlay) => Slot::Overlay,
-            // An `Overlay` region floats over the whole window wherever the tree parents it.
-            (_, Region::Overlay) => Slot::Overlay,
-            _ => Slot::Content,
-        }
+        let container = match self {
+            Self::Alert { .. } => SlotContainer::Alert,
+            Self::Row { .. } => SlotContainer::Row,
+            Self::Shell(_) => SlotContainer::Shell,
+            _ => SlotContainer::Ordinary,
+        };
+        child_slot(container, region, kind, before_title)
     }
 
     /// The window's overlay layer, where `Region::Overlay` children float over everything: the

@@ -44,6 +44,7 @@ impl App {
             AppError::backend_operation(error)
         })?;
         for window in self.backend.held_windows() {
+            self.state.cancel_size_measurement(window, None);
             self.frames.conciliator.forget_drag(window);
         }
         self.diagnostics
@@ -180,17 +181,21 @@ impl App {
                 self.drag_origin = None;
                 // This frame is the user's, not an answer: an order still open would read it as
                 // a refusal and learn a size limit from it.
+                self.state.cancel_size_measurement(*window, None);
                 self.frames.conciliator.forget_drag(*window);
             }
             match event {
                 BackendEvent::WindowClicked(window) if !resync_required => {
                     self.state.observe_window_click(*window);
                 }
-                // A backend with no workspace of its own (macOS Spaces) reports a switch as a
-                // change of the one workspace it has: `select_workspace` never runs, so the
+                // `select_workspace` never runs for a switch that names the same workspace, so the
                 // HUD the Space-change preference asks for is owed to the next observation.
                 BackendEvent::WorkspaceChanged(workspace)
-                    if workspace.raw() == self.state.workspace.raw() =>
+                    if workspace.raw() == self.state.workspace.raw()
+                        && self
+                            .backend
+                            .capabilities()
+                            .switch_names_the_same_workspace() =>
                 {
                     self.space_change_announcement_owed = true;
                 }
@@ -279,6 +284,7 @@ impl App {
                 BackendEvent::WindowDragged { window, frame } => {
                     tracing::debug!(event = "WindowDragged", ?window, ?frame);
                     self.note_drag_origin(*window);
+                    self.cancel_swap_for_user_drag(*window);
                 }
                 BackendEvent::WindowResizedByMouse { window, frame }
                     if latest_resizes.get(window) == Some(frame) =>

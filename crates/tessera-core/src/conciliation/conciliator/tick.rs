@@ -42,6 +42,14 @@ impl Tick<'_> {
         let window = key.0;
         let os_managed = matches!(ledger, Ledger::Frame(_)) && seen.is_some_and(|w| w.fullscreen);
         if held.contains(&window) || os_managed {
+            if held.contains(&window)
+                && let Ledger::Frame(frame) = &mut *ledger
+                && frame.measurement.take().is_some()
+            {
+                frame.outcome = None;
+                frame.core.attempts = 0;
+                frame.core.wait = super::super::ledger::Wait::Unsent;
+            }
             ledger.pause(self.now);
             return true;
         }
@@ -58,6 +66,9 @@ impl Tick<'_> {
             });
             return !ledger.one_off() || awaiting;
         };
+        if let Ledger::Frame(frame) = &mut *ledger {
+            frame.finish_measurement(seen.frame);
+        }
         match ledger.standing(seen, self.now) {
             Standing::Satisfied => {
                 ledger.park_rearm();

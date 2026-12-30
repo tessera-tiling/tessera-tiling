@@ -246,14 +246,25 @@ fn accent_comes_from_theme_not_literal() {
 }
 
 #[test]
-fn the_files_are_the_pictures_of_the_scenes() {
+fn the_files_are_the_approved_layout_pictures() {
+    use tessera_ui::preview::artwork::Artwork;
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/layouts");
-    for (layout, scene) in scenes() {
+    for layout in LayoutId::ALL {
         let file = folder.join(format!("{}.svg", layout_preview_slug(layout)));
-        assert!(
-            std::fs::read_to_string(&file).unwrap() == render_svg(&scene, &DrawnValues::DEFAULT),
+        let approved = Artwork::Layout(layout, 160)
+            .source(false)
+            .expect("approved artwork");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            approved,
             "{} is old: run the example generate_layout_svgs",
             file.display()
         );
     }
+    assert_eq!(
+        std::fs::read_to_string(folder.join("fullscreen.svg")).unwrap(),
+        Artwork::Fullscreen
+            .source(false)
+            .expect("approved fullscreen artwork")
+    );
 }

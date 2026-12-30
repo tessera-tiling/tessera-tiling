@@ -35,7 +35,7 @@ fn describe_window(
         info.membership.workspace_or(WorkspaceId::new(0)),
     );
     snapshot.observed.frame = Some(info.frame);
-    snapshot.observed.client = Some(info.frame);
+    snapshot.observed.client = Some(info.client);
     snapshot.observed.identity.instance = metadata.instance.as_str().into();
     snapshot.observed.identity.class = metadata.class.as_str().into();
     snapshot.observed.identity.class_field = tessera_core::IdentityField::AppId;

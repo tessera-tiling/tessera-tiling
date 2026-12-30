@@ -9,7 +9,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSAccessibility, NSBox, NSImageView, NSLayoutConstraint, NSView};
 
 use objc2_core_foundation::{CGRect, CGSize};
-use tessera_ui::toolkit::component::{GroupFrame, Look, MonitorTopology, NodeKind};
+use tessera_ui::toolkit::component::{GroupFrame, Look, NodeKind};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{FoldHeader, TranslationTable};
 use tessera_ui::toolkit::names::Color;
@@ -31,12 +31,8 @@ pub(super) struct TopologyView {
 }
 
 impl TopologyView {
-    pub(super) fn update(&self, topology: &MonitorTopology, aspect: f64) {
-        self.image
-            .setImage(Some(&crate::preferences::pictures::topology_image(
-                topology.clone(),
-                aspect,
-            )));
+    pub(super) fn update(&self, node: &ResolvedNode, aspect: f64) {
+        crate::preferences::pictures::show_picture(&self.image, node);
 
         self.aspect.borrow().setActive(false);
         let constraint = self
@@ -80,7 +76,7 @@ impl AppKitFactory {
             .preview
             .as_ref()
             .map_or_else(|| topology.aspect(), |frame| frame.aspect);
-        let image = objc2_app_kit::NSImageView::new(self.mtm);
+        let image = Retained::into_super(super::picture::PictureView::new(self.mtm));
         image.setImageScaling(objc2_app_kit::NSImageScaling::ScaleProportionallyUpOrDown);
         image.setAccessibilityElement(false);
 
@@ -99,7 +95,7 @@ impl AppKitFactory {
             image,
             aspect: RefCell::new(ratio),
         };
-        owner.update(topology, aspect);
+        owner.update(node, aspect);
 
         self.peer(
             node,
@@ -286,10 +282,8 @@ impl AppKitFactory {
         }
         // A status card leads with the glyph of its level, centred in the room its stack keeps
         // at its start.
-        if node.look == Look::StatusBanner
-            && let Some(symbol) = node.symbol
-        {
-            let glyph = self.level_glyph(node, symbol);
+        if node.look == Look::StatusBanner && node.symbol.is_some() {
+            let glyph = self.level_glyph(node);
             glyph.setTranslatesAutoresizingMaskIntoConstraints(false);
             stack.addSubview(&glyph);
             widgets::activate(&[

@@ -822,6 +822,7 @@ fn a_window_refused_under_a_custom_layout_does_not_flap() {
         frame: given,
     };
     let outcome = tessera_app::EvaluationOutcome {
+        main_window: None,
         placements: vec![placement],
         state: None,
     };
@@ -1219,7 +1220,10 @@ fn the_shrink_neighbors_policy_keeps_the_window_tiled_when_the_floors_fit() {
 
 #[test]
 fn a_layout_that_no_longer_fits_the_learned_floors_applies_the_policy() {
-    let mut fx = fixture("layouts:\n  - column\n  - tall\noverflow-policy: shrink-neighbors\n");
+    let mut fx = fixture_with(
+        "layouts:\n  - column\n  - tall\noverflow-policy: shrink-neighbors\n",
+        Some(narrow_second_output_snapshot()),
+    );
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Column,
     )))
@@ -1237,13 +1241,23 @@ fn a_layout_that_no_longer_fits_the_learned_floors_applies_the_policy() {
     // The output shrinks, so the learned floor no longer fits the area. The
     // layout cannot place the windows without overlapping them, so the policy
     // decides what happens to the window that does not fit.
-    let mut inventory = snapshot();
+    let mut inventory = narrow_second_output_snapshot();
     inventory.outputs[0].frame = Some(rect(0, 0, 500, 800));
-    inventory.windows[0].frame = rect(0, 0, 250, 800);
-    inventory.windows[0].client = rect(0, 0, 250, 800);
+    inventory.windows[0].frame = rect(0, 0, 638, 800);
+    inventory.windows[0].client = rect(0, 0, 638, 800);
     inventory.windows[1].frame = rect(250, 0, 250, 800);
     inventory.windows[1].client = rect(250, 0, 250, 800);
     *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    fx.shared
+        .work_areas
+        .lock()
+        .unwrap()
+        .insert(SCREEN_A, rect(0, 0, 500, 800));
+    fx.shared
+        .work_areas
+        .lock()
+        .unwrap()
+        .insert(SCREEN_B, rect(1000, 0, 600, 800));
     fx.shared
         .events
         .lock()

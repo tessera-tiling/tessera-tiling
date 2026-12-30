@@ -95,7 +95,8 @@ fn check_command(width: i32) {
         command.top >= tabs_bottom && copy.top >= tabs_bottom,
         "{width} DIP: the command and Copy share the tabs' line"
     );
-    let card = card.expect("read the painted JS Studio card edges");
+    let card =
+        card.unwrap_or_else(|reason| panic!("read the painted JS Studio card edges: {reason}"));
     for rect in [command, copy] {
         assert!(
             rect.left >= card.left
@@ -132,12 +133,12 @@ fn visible_frame(window: HWND) -> Option<RECT> {
 }
 
 /// Read the card fill just above the title, then follow it to the four painted edges.
-fn painted_card(frame: RECT, title: RECT) -> Option<RECT> {
+fn painted_card(frame: RECT, title: RECT) -> Result<RECT, String> {
     // SAFETY: the screen DC is released below, and GetPixel accepts these screen coordinates.
     unsafe {
         let dc = GetDC(None);
         if dc.is_invalid() {
-            return None;
+            return Err("screen DC unavailable".to_owned());
         }
         let (x, y) = (title.left - 1, title.top - 1);
         let sample = |x, y| GetPixel(dc, x, y).0;
@@ -153,11 +154,14 @@ fn painted_card(frame: RECT, title: RECT) -> Option<RECT> {
         let top = (frame.top..y).rev().find(|&py| !inside(x, py));
         let bottom = (y + 1..frame.bottom).find(|&py| !inside(x, py));
         ReleaseDC(None, dc);
-        Some(RECT {
-            left: left? + 1,
-            top: top? + 1,
-            right: right?,
-            bottom: bottom?,
+        let missing = format!(
+            "frame={frame:?} title={title:?} sample=({x},{y}) fill={fill:#x} edges left={left:?} right={right:?} top={top:?} bottom={bottom:?}"
+        );
+        Ok(RECT {
+            left: left.ok_or_else(|| missing.clone())? + 1,
+            top: top.ok_or_else(|| missing.clone())? + 1,
+            right: right.ok_or_else(|| missing.clone())?,
+            bottom: bottom.ok_or(missing)?,
         })
     }
 }

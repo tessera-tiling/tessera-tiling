@@ -90,6 +90,7 @@ FormCard.FormCard {
         id: reportToggle
         background: FoldBackground { control: reportToggle }
         objectName: "diag-details"
+        art: help.report?.symbolArt ?? null
         label: Ui.text(help.report)
         // Heard with the fold, not drawn: the summary beside the title says the essential.
         spokenNote: Ui.tr("ui-debug-privacy-warning")
@@ -126,7 +127,10 @@ FormCard.FormCard {
                 readonly property string nodeId: node?.id ?? ""
                 objectName: "diag-copy"
                 readonly property var node: Ui.part(Ui.part(Ui.part(help.report, "body"), "actions"), "copy-report")
-                icon.name: Ui.symbol(node?.symbol ?? "")
+                icon.source: Ui.symbolSource(node?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 text: Ui.text(node)
                 Accessible.name: text
                 Accessible.description: Ui.tr("ui-tooltip-copy-debug-info")
@@ -147,6 +151,7 @@ FormCard.FormCard {
         id: recoveryToggle
         background: FoldBackground { control: recoveryToggle }
         objectName: "diag-recovery"
+        art: help.recovery?.symbolArt ?? null
         label: Ui.text(help.recovery)
         summary: help.recovery ? (help.recovery.summary ?? "") : ""
         // Open or closed is the core's: the fold node says, and a press reports to it.
@@ -199,6 +204,7 @@ FormCard.FormCard {
         id: logToggle
         background: FoldBackground { control: logToggle }
         objectName: "diag-log"
+        art: help.advanced?.symbolArt ?? null
         label: Ui.text(help.advanced)
         summary: help.advanced ? (help.advanced.summary ?? "") : ""
         // Open or closed is the core's: the fold node says, and a press reports to it.
@@ -238,6 +244,7 @@ FormCard.FormCard {
         id: licenseToggle
         background: FoldBackground { control: licenseToggle }
         objectName: "about-license-toggle"
+        art: help.license?.symbolArt ?? null
         label: Ui.text(help.license)
         summary: help.license ? (help.license.summary ?? "") : ""
         // Open or closed is the core's: the fold node says, and a press reports to it.

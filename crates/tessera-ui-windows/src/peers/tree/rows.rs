@@ -407,13 +407,8 @@ impl Painter<'_, '_> {
     pub(super) fn add_row(&self, node: &TreeNode) -> View {
         let values = DrawnValues::for_design(Design::Windows).layouts;
         let mut parts = Vec::new();
-        if let Some(glyph) = glyph(node.symbol) {
-            parts.push(KeyedView::new(
-                "icon",
-                FontIcon::new()
-                    .glyph(glyph)
-                    .foreground(ThemeBrush::AccentText),
-            ));
+        if let Some(image) = self.symbol(node) {
+            parts.push(KeyedView::new("icon", image));
         }
         parts.push(KeyedView::new(
             "text",

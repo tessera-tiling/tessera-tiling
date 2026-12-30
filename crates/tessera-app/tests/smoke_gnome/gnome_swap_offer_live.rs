@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Real GNOME swap-offer checks through the shipped extension and notification service.
+
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use crate::common::test_env;
+use crate::gnome_drag_retile_live::{assert_fixture_ready, scratch};
+use crate::gnome_live::{Client, connect_observer, observed_frames, socket, window_titled};
+use crate::live_harness::{Controller, tessera};
+use tessera_backend::FrameExtents;
+use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
+use tessera_core::geometry::Rect;
+
+#[path = "../smoke_shared/swap_offer.rs"]
+mod scenario;
+
+const NAMES: [&str; 4] = [
+    "swap-evidence-1",
+    "swap-evidence-2",
+    "swap-evidence-3",
+    "swap-evidence-4",
+];
+const CONFIG: &str = "layouts: [tall, wide]\nnew-windows-to-main: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloat-small-windows: false\n";
+
+fn shell(code: &str) -> String {
+    let out = Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.Shell",
+            "--object-path",
+            "/org/gnome/Shell",
+            "--method",
+            "org.gnome.Shell.Eval",
+            code,
+        ])
+        .output()
+        .expect("gdbus is installed");
+    assert!(
+        out.status.success(),
+        "Shell Eval failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let result = String::from_utf8(out.stdout).unwrap();
+    assert!(result.starts_with("(true,"), "Shell refused Eval: {result}");
+    result
+}
+
+fn decode_shell_value(output: &str) -> String {
+    let encoded = output
+        .split('\'')
+        .nth(1)
+        .unwrap_or_else(|| panic!("Shell reply has no quoted value: {output:?}"));
+    serde_json::from_str(encoded)
+        .unwrap_or_else(|error| panic!("Shell reply is not a JSON string: {output:?}: {error}"))
+}
+
+fn shell_value(code: &str) -> String {
+    decode_shell_value(&shell(code))
+}
+
+#[test]
+fn shell_reply_decodes_json_quoted_work_area() {
+    assert_eq!(
+        decode_shell_value("(true, '\"1920,0,1920,1080\"')"),
+        "1920,0,1920,1080"
+    );
+}
+
+fn ensure_clean_shell() {
+    shell(
+        "(() => { for (const item of Object.values(Main.panel.statusArea)) if (item?.menu?.isOpen) item.menu.close(); return true; })()",
+    );
+    assert!(
+        shell("Main.modalCount === 0").contains("'true'"),
+        "GNOME retains a modal grab: {}",
+        shell(
+            "JSON.stringify({mode:Main.actionMode,actors:Main.modalActorFocusStack.map(e=>String(e.actor))})"
+        )
+    );
+}
+
+fn numbers(code: &str) -> Vec<i32> {
+    let raw = shell(code);
+    let decoded = decode_shell_value(&raw);
+    decoded
+        .split(',')
+        .map(|part| {
+            part.parse().unwrap_or_else(|error| {
+                panic!("invalid compositor coordinate in raw Shell reply {raw:?}: {error}")
+            })
+        })
+        .collect()
+}
+
+fn work_area() -> Rect {
+    let value = numbers(
+        "(() => { const r=global.workspace_manager.get_active_workspace().get_work_area_for_monitor(1); return [r.x,r.y,r.width,r.height].join(','); })()",
+    );
+    Rect::new(value[0], value[1], value[2] as u32, value[3] as u32)
+        .expect("second monitor work area")
+}
+
+fn extents(title: &str) -> FrameExtents {
+    let code = format!(
+        "(() => {{ const w=global.get_window_actors().map(a=>a.meta_window).find(w=>w.get_title()==={title:?}); if(!w || typeof w.get_client_content_rect !== 'function') return 'unknown'; const f=w.get_frame_rect(),c=w.get_client_content_rect(); if(!f || !c) return 'unknown'; return [f.x,f.y,f.width,f.height,c.x,c.y,c.width,c.height].join(','); }})()"
+    );
+    let value = shell_value(&code);
+    if value == "unknown" {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "gnome_swap_offer",
+            "frame extents",
+            "the compositor cannot report client content geometry",
+        );
+    }
+    let values: Vec<i32> = value
+        .split(',')
+        .map(|part| part.parse().expect("window rectangle coordinate"))
+        .collect();
+    let frame = Rect::new(values[0], values[1], values[2] as u32, values[3] as u32).unwrap();
+    let client = Rect::new(values[4], values[5], values[6] as u32, values[7] as u32).unwrap();
+    FrameExtents::between(frame, client).expect("client rectangle must lie inside its frame")
+}
+
+struct GnomeDesktop {
+    dir: PathBuf,
+    config: PathBuf,
+    pointer: Pointer,
+    windows: Vec<Client>,
+    ids: Vec<u64>,
+    controller: Option<Controller>,
+}
+
+impl GnomeDesktop {
+    fn new() -> Self {
+        ensure_clean_shell();
+        assert_fixture_ready();
+        let (dir, config) = scratch();
+        let mut pointer = Pointer::start(&dir);
+        pointer.move_to(2880, 540);
+        Self {
+            dir,
+            config,
+            pointer,
+            windows: Vec::new(),
+            ids: Vec::new(),
+            controller: None,
+        }
+    }
+}
+
+impl scenario::Desktop for GnomeDesktop {
+    fn start(&mut self, config: &str) {
+        std::fs::write(self.config.join("tessera/tessera.yml"), config).unwrap();
+        let log = std::fs::File::create(self.dir.join("tessera.log")).unwrap();
+        let binary = tessera_app_test_support::harness::cli::cli_test_binary();
+        self.controller = Some(Controller(
+            tessera(
+                binary.to_str().expect("UTF-8 executable path"),
+                env!("CARGO_TARGET_TMPDIR"),
+                &self.config,
+            )
+            .args(["--autostart", "--tiling-enabled", "--log"])
+            .stdout(Stdio::from(log.try_clone().unwrap()))
+            .stderr(Stdio::from(log))
+            .spawn()
+            .expect("the real application starts"),
+        ));
+    }
+
+    fn open_windows(&mut self, minimum_sizes: &[(u32, u32)]) -> Vec<FrameExtents> {
+        assert!(!minimum_sizes.is_empty() && minimum_sizes.len() <= NAMES.len());
+        for (name, &minimum) in NAMES.iter().zip(minimum_sizes) {
+            self.windows
+                .push(Client::spawn_sized(&[], &self.dir, name, minimum));
+            let (mut observer, _) = connect_observer(&socket());
+            self.ids
+                .push(window_titled(&mut observer, name).window.raw());
+        }
+        NAMES
+            .iter()
+            .take(minimum_sizes.len())
+            .map(|name| extents(name))
+            .collect()
+    }
+
+    fn frames(&mut self) -> Vec<Rect> {
+        observed_frames(&socket(), &self.ids).unwrap_or_default()
+    }
+
+    fn focus_window(&mut self, index: usize) {
+        let frame = self.frames()[index];
+        let x = frame.x() + frame.width() as i32 / 2;
+        let y = frame.y() + frame.height() as i32 / 2;
+        self.pointer.press_at(x, y);
+        self.pointer.release_at(x, y);
+    }
+
+    fn focused_window(&mut self) -> Option<usize> {
+        let name = shell_value("global.display.focus_window?.get_title() || ''");
+        NAMES.iter().position(|candidate| *candidate == name)
+    }
+
+    fn press_shortcut(&mut self, name: &str) {
+        assert_eq!(name, "swap-main");
+        shell(
+            "global.__tesseraSwapBefore = Main.messageTray.getSources().flatMap(s => s.notifications); true",
+        );
+        crate::gnome_multi_output_live::press_swap_main(&self.dir);
+    }
+
+    fn press_button(&mut self, label: &str) {
+        shell("Main.panel.statusArea.dateMenu.menu.open(); true");
+        let code = format!(
+            "(() => {{ let found=''; function walk(o) {{ const n=o.notification; if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(n) && n?.title==='Tessera' && (n.body?.includes('This swap does not fit here') || n.body?.includes('swapped places'))) {{ if(!o.expanded) o.expand(); let b=o._buttonBox.get_children().find(b=>b.label==={label:?}); if(b && b.mapped) {{ let [x,y]=b.get_transformed_position(); let [w,h]=b.get_transformed_size(); found=[Math.round(x+w/2),Math.round(y+h/2)].join(','); }} }} for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let coords = loop {
+            let value = shell_value(&code);
+            if !value.is_empty() {
+                break value
+                    .split(',')
+                    .map(|part| part.parse::<i32>().expect("button coordinate"))
+                    .collect::<Vec<_>>();
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "notification action {label:?} never became visible"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(coords.len(), 2, "the named action must be visible");
+        self.pointer.press_at(coords[0], coords[1]);
+        self.pointer.release_at(coords[0], coords[1]);
+    }
+
+    fn capture(&mut self, case: &str) {
+        let opened = shell(
+            "(() => { Main.panel.statusArea.dateMenu.menu.open(); let hit=false; function walk(o) { if(o.constructor?.name === 'NotificationMessageGroup' && o.source.notifications.some(n => !global.__tesseraSwapBefore.includes(n) && n.title==='Tessera' && n.body?.includes('This swap does not fit here'))) { o.expand(); hit=true; } for(const c of o.get_children?.() || []) walk(c); } walk(Main.panel.statusArea.dateMenu.menu.actor); return hit; })()",
+        );
+        assert!(
+            opened.contains("'true'"),
+            "the offer is not visible in the GNOME tray"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        let expanded = shell(
+            "(() => { let hit=false; function walk(o) { if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(o.notification) && o.notification?.title==='Tessera' && o.notification.body?.includes('This swap does not fit here')) { o.expand(); hit=true; } for(const c of o.get_children?.() || []) walk(c); } walk(Main.panel.statusArea.dateMenu.menu.actor); return hit; })()",
+        );
+        assert!(
+            expanded.contains("'true'"),
+            "the current Tessera notice could not be expanded"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        let path = format!("/tmp/tessera-swap-gnome-{case}.png");
+        let result = Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.Shell.Screenshot",
+                "--object-path",
+                "/org/gnome/Shell/Screenshot",
+                "--method",
+                "org.gnome.Shell.Screenshot.Screenshot",
+                "false",
+                "false",
+                &path,
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success() && String::from_utf8_lossy(&result.stdout).contains("true"),
+            "GNOME screenshot failed: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        eprintln!("capture: {path}");
+    }
+
+    fn notice_text(&mut self) -> String {
+        shell_value(
+            "(() => { let n=Main.messageTray.getSources().flatMap(s=>s.notifications).findLast(n=>!global.__tesseraSwapBefore.includes(n) && n.title==='Tessera' && n.body?.includes('This swap does not fit here')); return n ? n.body.replaceAll(\"'\",'') : ''; })()",
+        )
+    }
+
+    fn button_visible(&mut self, label: &str) -> bool {
+        let code = format!(
+            "(() => {{ let found=false; function walk(o) {{ if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(o.notification) && o.notification?.title==='Tessera' && o.notification.body?.includes('This swap does not fit here')) found ||= o._buttonBox.get_children().some(b=>b.label==={label:?} && b.mapped); for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+        );
+        shell(&code).contains("'true'")
+    }
+
+    fn stop(&mut self) {
+        shell("delete global.__tesseraSwapBefore; true");
+        shell("Main.panel.statusArea.dateMenu.menu.close(); true");
+        self.controller.take();
+        self.windows.clear();
+        self.ids.clear();
+    }
+}
+
+impl Drop for GnomeDesktop {
+    fn drop(&mut self) {
+        scenario::Desktop::stop(self);
+    }
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_shortcut_control() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let _ = scenario::setup(&mut desktop, CONFIG, &[(0, 0); 4], work);
+    scenario::shortcut_control(&mut desktop, work.x());
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_apply_and_undo() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minimum_sizes = scenario::scaled_offer_minima(work, &cycle);
+    let setup = scenario::setup(&mut desktop, CONFIG, &minimum_sizes, work);
+    let expected = scenario::prove_offer(work, &setup.frame_minima, &cycle);
+    let before = scenario::exercise(
+        &mut desktop,
+        "apply",
+        scenario::Decision::Apply,
+        work.x(),
+        &expected,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    scenario::undo(&mut desktop, &before);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_dismiss_keeps_frames() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minima = scenario::scaled_offer_minima(work, &cycle);
+    let setup = scenario::setup(&mut desktop, CONFIG, &minima, work);
+    let expected = scenario::prove_offer(work, &setup.frame_minima, &cycle);
+    scenario::exercise(
+        &mut desktop,
+        "dismiss",
+        scenario::Decision::Dismiss,
+        work.x(),
+        &expected,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_expiry_keeps_frames() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minima = scenario::scaled_offer_minima(work, &cycle);
+    let expected = scenario::prove_offer(work, &minima, &cycle);
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
+    scenario::theme(&mut desktop, "expiry", CONFIG, &minima, work, &name);
+    assert!(
+        scenario::Desktop::button_visible(&mut desktop, "Use this layout and swap"),
+        "expiry check requires an initially visible action"
+    );
+    let lifetime = Duration::from_millis(
+        u64::from(
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                .notice
+                .action_timeout_ms,
+        ) + 1000,
+    );
+    let observed = scenario::expiry(&mut desktop, lifetime);
+    assert_eq!(
+        observed,
+        scenario::ExpiryObservation::NoVisibleButton,
+        "the initially visible action did not disappear after expiry"
+    );
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_no_fit_has_no_suggestion() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minima = scenario::scaled_no_fit_minima(work, &cycle);
+    let setup = scenario::setup(&mut desktop, CONFIG, &minima, work);
+    scenario::prove_no_fit(work, &setup.frame_minima, &cycle, 3);
+    scenario::no_fit(&mut desktop, "no-fit", 3, "No other layout has room");
+}
+
+struct ColorScheme(String);
+impl ColorScheme {
+    fn get() -> Self {
+        let result = Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+            .output()
+            .expect("gsettings");
+        assert!(result.status.success(), "cannot read GNOME color scheme");
+        Self(
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .trim()
+                .trim_matches('\'')
+                .to_owned(),
+        )
+    }
+    fn set(value: &str) {
+        let result = Command::new("gsettings")
+            .args(["set", "org.gnome.desktop.interface", "color-scheme", value])
+            .status()
+            .expect("gsettings");
+        assert!(result.success(), "cannot set GNOME color scheme to {value}");
+    }
+}
+impl Drop for ColorScheme {
+    fn drop(&mut self) {
+        let _ = Command::new("gsettings")
+            .args([
+                "set",
+                "org.gnome.desktop.interface",
+                "color-scheme",
+                &self.0,
+            ])
+            .status();
+    }
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_picture_in_light_and_dark() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _restore = ColorScheme::get();
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minima = scenario::scaled_offer_minima(work, &cycle);
+    let expected = scenario::prove_offer(work, &minima, &cycle);
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
+    for (case, scheme) in [("light", "prefer-light"), ("dark", "prefer-dark")] {
+        ColorScheme::set(scheme);
+        scenario::theme(&mut desktop, case, CONFIG, &minima, work, &name);
+    }
+}

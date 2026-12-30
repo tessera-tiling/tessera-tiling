@@ -254,6 +254,11 @@ pub enum PreferencesChange {
     DismissLayoutSuggestion {
         output: String,
     },
+    /// Accept, dismiss or undo one identified swap offer.
+    AnswerSwap {
+        id: String,
+        answer: SwapAnswer,
+    },
     /// The look of the interface (`ui-style`). The choice is saved and takes effect at
     /// the next start: one provider serves a whole process.
     SetUiStyle(tessera_settings::UiStyle),
@@ -325,6 +330,13 @@ pub enum PreferencesChange {
     SetNotifyNewVersion(bool),
 }
 
+/// Explicit answers to a swap offer or its receipt.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum SwapAnswer {
+    Apply,
+    Dismiss,
+    Undo,
+}
 impl PreferencesChange {
     /// The notice for a failed write: an edit of a list of rules goes back, because it names a rule
     /// by its position and the retry would do it twice. Of the permissions of the agents only the
@@ -378,6 +390,7 @@ impl PreferencesChange {
                 | Self::RegisterShortcuts
                 | Self::OpenLogFolder
                 | Self::ResetLayouts
+                | Self::AnswerSwap { .. }
         )
     }
 
@@ -391,6 +404,7 @@ impl PreferencesChange {
             | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
+            | Self::AnswerSwap { .. }
             | Self::CheckNewVersion
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings

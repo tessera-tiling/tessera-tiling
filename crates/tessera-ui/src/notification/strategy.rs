@@ -28,6 +28,15 @@ pub trait NotificationStrategy {
     }
 }
 
+/// A delivered button is live only until its own deadline and while its generation is current.
+pub fn notice_delivery_current(
+    issued: u64,
+    current: u64,
+    deadline: std::time::Instant,
+    now: std::time::Instant,
+) -> bool {
+    issued == current && now < deadline
+}
 /// The action a press on a native notification's body invokes.
 pub const BODY_ACTION_INDEX: usize = 0;
 
@@ -166,13 +175,13 @@ impl NotificationStrategy for HudNotificationStrategy {
         if self.show_with(|hud| {
             if let (Some(input), Some(callback)) = (hud.input(), &self.callback) {
                 input.bind(callback.clone());
-                hud.show(&Hud::tree(notice));
+                hud.show_for(&Hud::tree(notice), notice.hold_longer);
             } else if notice.actions.is_some() {
                 let mut plain = notice.clone();
                 plain.actions = None;
-                hud.show(&Hud::tree(&plain));
+                hud.show_for(&Hud::tree(&plain), notice.hold_longer);
             } else {
-                hud.show(&Hud::tree(notice));
+                hud.show_for(&Hud::tree(notice), notice.hold_longer);
             }
         }) {
             Ok(())
@@ -186,6 +195,25 @@ impl NotificationStrategy for HudNotificationStrategy {
 mod tests {
     use crate::hud::HudNotice;
 
+    #[test]
+    fn swap_native_lifetime_keeps_ordinary_default() {
+        assert_eq!(
+            crate::notification::native_notice_lifetime(false),
+            std::time::Duration::from_secs(6)
+        );
+        assert_eq!(
+            crate::notification::native_notice_lifetime(true),
+            std::time::Duration::from_secs(8)
+        );
+    }
+    #[test]
+    fn swap_delivery_callback_expires_and_replacement_invalidates_it() {
+        let start = std::time::Instant::now();
+        let deadline = start + std::time::Duration::from_secs(8);
+        assert!(super::notice_delivery_current(7, 7, deadline, start));
+        assert!(!super::notice_delivery_current(7, 8, deadline, start));
+        assert!(!super::notice_delivery_current(7, 7, deadline, deadline));
+    }
     #[test]
     fn offered_actions_require_a_server_answer_but_unsupported_actions_can_downgrade() {
         use super::notice_has_interactive_actions;

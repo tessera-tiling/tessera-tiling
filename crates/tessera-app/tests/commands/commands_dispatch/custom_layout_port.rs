@@ -298,6 +298,7 @@ fn evaluated(fx: &mut Fixture, answers: &LayoutAnswers, monitor: &str, failure: 
             feedback: feedback.to_owned(),
         },
         None => LayoutResult::Done(EvaluationOutcome {
+            main_window: None,
             placements: Vec::new(),
             state: None,
         }),

@@ -9,7 +9,6 @@
 //! action the accelerator was grabbed for, that the Shell's own bindings are reported as
 //! collisions instead of being stolen, and that a released accelerator stops triggering.
 
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
@@ -36,10 +35,14 @@ const ESCAPE: u32 = 0xff1b;
 
 /// Presses the chord inside the Shell; the helper exits non-zero when RemoteDesktop refuses.
 fn press(keysyms: &[u32]) -> Result<(), String> {
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.github/workflows/containers/gnome-session/keypress.py");
     let output = Command::new("python3")
-        .arg(script)
+        .args([
+            "-c",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../.github/workflows/containers/gnome-session/keypress.py"
+            )),
+        ])
         .args(keysyms.iter().map(|k| format!("{k:#x}")))
         .output()
         .map_err(|error| error.to_string())?;

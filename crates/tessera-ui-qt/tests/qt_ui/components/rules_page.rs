@@ -146,11 +146,7 @@ crate::support::qt_tests! {
         let verdict = page.node("/test/verdict").expect("no verdict node");
         let level_color = verdict["levelColor"].as_str().unwrap_or_default();
         assert_eq!(level_color, "success", "the core gives this verdict its semantic role");
-        assert_ne!(
-            page.text("rules-verdict-fill", "color"),
-            page.text("rules-verdict-glyph", "color"),
-            "the verdict box is the accent-soft fill; the success role is on the glyph, not the fill"
-        );
+        page.assert_verdict_glyph();
         let rules = page.rules();
         assert!(!rules.open_window_choices().is_empty());
         // The verdict says what the rules do to the window, and why.
@@ -818,25 +814,25 @@ crate::support::qt_tests! {
         );
     }
 
-    fn a_failure_verdict_keeps_the_accent_soft_fill_and_takes_the_danger_role_on_its_glyph() {
-        let failure_role = match tessera_ui::toolkit::component::Level::Failure {
-            tessera_ui::toolkit::component::Level::Success => "success",
-            _ => "danger",
-        };
-        let source = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/RulesVerdictFailure.qml"))
-            .replace("__LEVEL_COLOR__", failure_role);
-        let probe = QmlProbe::write_file("RulesVerdictFailure.qml", &source);
-        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
-        assert_eq!(
-            open.text("rules-verdict-fill", "color"),
-            open.text("rules-verdict-expected-fill", "color"),
-            "the core fills the verdict box accent-soft at every level"
-        );
-        assert_eq!(
-            open.text("rules-verdict-glyph", "color"),
-            open.text("rules-verdict-expected-level", "color"),
-            "the failure level selects the danger role on the glyph"
-        );
+    /// The level changes neither the box nor the glyph: the box is accent-soft at every level
+    /// and the core inks the glyph itself.
+    fn a_failure_verdict_keeps_the_accent_soft_fill_and_the_ink_of_its_glyph() {
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let fill = page.text("rules-verdict-fill", "color");
+        let mut data = page.data();
+        fn fail(node: &mut serde_json::Value) {
+            if node["id"].as_str().is_some_and(|id| id.ends_with("/test/verdict")) {
+                node["levelColor"] = "danger".into();
+            }
+            for child in node["children"].as_array_mut().into_iter().flatten() {
+                fail(child);
+            }
+        }
+        fail(&mut data["tree"]);
+        page.set("rules-controller", "data", &data.to_string());
+        assert_eq!(page.node("/test/verdict").unwrap()["levelColor"], "danger");
+        assert_eq!(page.text("rules-verdict-fill", "color"), fill);
+        page.assert_verdict_glyph();
     }
 }
 

@@ -133,7 +133,11 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
     std::fs::create_dir(&plugins).unwrap();
     let log_path = dir.path().join("tessera.log");
     let command = || {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_tessera"));
+        let mut command = Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        );
         command
             .env("TESSERA_UI_PLUGIN_DIR", &plugins)
             .env("XDG_CURRENT_DESKTOP", "KDE")

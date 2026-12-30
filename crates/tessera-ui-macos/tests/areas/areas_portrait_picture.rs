@@ -99,6 +99,10 @@ mod native {
 
     fn drawn(view: &NSView) -> Drawn {
         let bounds = view.bounds();
+        assert!(
+            bounds.size.width > 0.0 && bounds.size.height > 0.0,
+            "empty picture bounds: {bounds:?}"
+        );
         let bitmap = view
             .bitmapImageRepForCachingDisplayInRect(bounds)
             .expect("a bitmap for the view");
@@ -145,7 +149,28 @@ mod native {
     }
 
     fn assert_centred(when: &str, window: &NSWindow) -> (f64, [f64; 2]) {
-        let cards = thumbnails(window);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let cards = loop {
+            let cards = thumbnails(window);
+            if cards.len() == 2
+                && cards.iter().all(|view| {
+                    let frame = view.frame().size;
+                    frame.height > 0.0
+                        && view.image().is_some_and(|image| {
+                            let size = image.size();
+                            (size.width - frame.width).abs() <= 1.0
+                                && (size.height - frame.height).abs() <= 1.0
+                        })
+                })
+            {
+                break cards;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{when}: pictures were not prepared"
+            );
+            crate::common::spin();
+        };
         assert_eq!(cards.len(), 2, "{when}: one picture per card");
         let board = check_board(when, window, &cards);
         let aspect = DrawnValues::DEFAULT.areas.thumbnail_aspect;

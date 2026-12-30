@@ -23,11 +23,6 @@ fn brand(dark: bool) -> PreviewColor {
     );
     PreviewColor(c.red, c.green, c.blue)
 }
-/// One channel of a ring ink: the light scheme darkens the accent 30 % toward black.
-fn ink(channel: f32, dark: bool) -> u8 {
-    let scale = if dark { 1.0 } else { 0.7 };
-    (channel * 255.0 * scale).round() as u8
-}
 
 /// Forces the GTK scheme, as the desktop portal does, so the pixel checks below do not depend on
 /// the scheme of the session they run in.
@@ -44,24 +39,10 @@ fn force_scheme(dark: bool) {
     }
 }
 
-/// The ring ink the GTK theme names for the scheme: the focus accent in light, the light ink of
-/// the accent (`accent_fg_color`) in dark, which keeps 3:1 on the dark selected row.
-#[allow(deprecated)]
+/// The focus role resolved by the core in the current scheme.
 fn focus(dark: bool) -> PreviewColor {
-    let window = gtk4::Window::new();
-    let color = window
-        .style_context()
-        .lookup_color(if dark {
-            "accent_fg_color"
-        } else {
-            "accent_color"
-        })
-        .expect("the GTK theme names its focus ink");
-    PreviewColor(
-        ink(color.red(), dark),
-        ink(color.green(), dark),
-        ink(color.blue(), dark),
-    )
+    let [r, g, b] = tessera_ui::toolkit::focus_ring::color(dark);
+    PreviewColor(r, g, b)
 }
 
 /// The soft tint the plain look paints behind a brand mark with.
@@ -352,6 +333,7 @@ fn the_selected_row_is_a_grey_ink_tint_without_a_bar() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn each_look_takes_the_accent_it_declares() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         install_theme_colors();
@@ -381,7 +363,7 @@ fn each_look_takes_the_accent_it_declares() {
             switch.set_active(true);
             sidebar_box.append(&switch);
             settle_frames(&win.window);
-            let (toggle, _, _) = paint("the switch", &win.window, &switch);
+            let (toggle, toggle_width, toggle_height) = paint("the switch", &win.window, &switch);
             let brand_switch = any_pixel_near(&toggle, accent, 6);
 
             let frame = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -407,12 +389,23 @@ fn each_look_takes_the_accent_it_declares() {
                         "the plain look rings a focused row with its text-safe focus token"
                     );
                     assert!(
-                        brand_switch,
-                        "the plain look tints the switch with its brand"
+                        !brand_switch && any_pixel_near(&toggle, control_accent(), 6),
+                        "the plain look tints the switch with the accent the controls take, never \
+                         its brand {accent:?}; control {:?}, system {:?}, raw {:?}, in force {:?}, \
+                         scale {}, bounds {:?}, size {toggle_width}x{toggle_height}, pixels {:?}",
+                        control_accent(),
+                        system_accent(),
+                        tessera_ui::accent::raw_accent_in_force(false),
+                        tessera_ui::accent::accent_in_force(false),
+                        switch.scale_factor(),
+                        switch.compute_bounds(&win.window),
+                        (0..toggle_width)
+                            .map(|x| pixel_rgb(&toggle, toggle_width, x, toggle_height / 2))
+                            .collect::<Vec<_>>()
                     );
                     assert!(
-                        brand_card,
-                        "the plain look rings the current card in its brand"
+                        !brand_card && any_pixel_near(&ringed, control_accent(), 6),
+                        "the plain look rings the current card with the accent the controls take"
                     );
                 }
                 _ => {
@@ -421,7 +414,7 @@ fn each_look_takes_the_accent_it_declares() {
                         "the system-accent look leaves the row ring to the system"
                     );
                     assert!(
-                        !brand_switch && any_pixel_near(&toggle, system_accent(), 6),
+                        !brand_switch && any_pixel_near(&toggle, control_accent(), 6),
                         "the system-accent look leaves the switch to the system"
                     );
                     assert!(
@@ -438,6 +431,14 @@ fn each_look_takes_the_accent_it_declares() {
 /// accent to its provider paints with.
 fn system_accent() -> PreviewColor {
     PreviewColor(210, 44, 118)
+}
+
+/// The accent the interactive controls take: the theme accent painted legible, the value the
+/// shared accent rules resolve a tinted switch or card ring to. The brand stays with the marks.
+fn control_accent() -> PreviewColor {
+    let PreviewColor(r, g, b) = system_accent();
+    let [r, g, b] = tessera_ui::accent::painted_accent([r, g, b], false);
+    PreviewColor(r, g, b)
 }
 
 /// Whether the pixel at `(x, y)` of a BGRA `width`-wide buffer is near `target`. The texture
@@ -548,12 +549,14 @@ fn assert_item_ring(
     panic!("{}", fault.unwrap_or_default());
 }
 
-/// The focus ring of the item, per look: the width of its look's table (every look rings 2 px; they differ in the colour), and only the item draws it —
+/// The focus ring of the item, per look: the width of its look's table (every look rings 2 px
+/// in the neutral focus outline), and only the item draws it —
 /// GTK flags every ancestor of the focused widget `:focus-visible` too. The list item of the
 /// search results is the item the search results name.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_item_ring_width_follows_each_look_and_only_the_item_rings() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let _exclusive = support::exclusive();
         install_theme_colors();
@@ -561,13 +564,10 @@ fn the_item_ring_width_follows_each_look_and_only_the_item_rings() {
         for (name, look) in looks() {
             let win = open(&format!("ring.{name}"), look.clone());
             let win_dark = win.window.has_css_class("tessera-dark");
-            let (ring, expected) = if name == "plain" {
-                (focus(win_dark), 2)
-            } else {
-                // The theme accent, painted legible on the light surfaces.
-                let [r, g, b] = tessera_ui::accent::painted_accent([210, 44, 118], false);
-                (PreviewColor(r, g, b), 2)
-            };
+            // Every look rings its item in the neutral focus outline: the rule that wins
+            // (`accent_sidebar_focus_rules`, above the window stylesheet) paints
+            // `focus_ring::color`, whatever the look's accent.
+            let (ring, expected) = (focus(win_dark), 2);
             let root = win.window.upcast_ref::<gtk4::Widget>();
             let list = sidebar(root);
             let rows = sidebar_rows(&list);
@@ -909,9 +909,26 @@ fn label_paint(accent: [u8; 3], dark: bool) -> tessera_ui::accent::AccentPaint {
 #[ignore = "live session: reads the colours GTK draws"]
 fn accent_labels_follow_a_free_colour_in_both_looks() {
     gtk4::test_synced(|| {
+        use tessera_ui::system_appearance::{
+            follow_system_appearance, stop_following_system_appearance,
+        };
+        use tessera_ui_test_support::adapters::FakeSystemAppearance;
+
         let _exclusive = support::exclusive();
+        let display = gtk4::gdk::Display::default().expect("a display");
+        let theme = gtk4::CssProvider::new();
+        theme.load_from_string("@define-color card_bg_color #e4e9ee; @define-color sidebar_bg_color #dae0e6; @define-color window_bg_color #f4f5f6;");
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &theme,
+            gtk4::STYLE_PROVIDER_PRIORITY_SETTINGS,
+        );
         let previous = tessera_ui::accent::user_accent();
-        for (name, look) in looks() {
+        let blue = [53, 132, 228];
+        let system = FakeSystemAppearance::watching(Some(blue));
+        follow_system_appearance(system);
+        let xfce: Rc<dyn GtkLook> = Rc::new(PlainLook::xfce());
+        for (name, look) in looks().into_iter().chain([("xfce-custom", xfce)]) {
             let win = open(&format!("labels.{name}"), look);
             let root = win.window.upcast_ref::<gtk4::Widget>();
             let host = find_widget(root, &|w| w.has_css_class("tessera-sidebar"))
@@ -924,28 +941,65 @@ fn accent_labels_follow_a_free_colour_in_both_looks() {
             tag.add_css_class("tessera-tag-brand");
             let link = gtk4::Button::with_label("Link");
             link.add_css_class("link");
+            let add = gtk4::Button::with_label("Add layout");
+            add.add_css_class("tessera-add-row");
             host.append(&action);
             host.append(&tag);
             host.append(&link);
-            for pick in [[205, 77, 32], [175, 255, 0], [53, 132, 228]] {
-                tessera_ui::plugin::notify_accent(Some(pick));
+            host.append(&add);
+            for (free, pick) in [
+                (None, blue),
+                (Some([205, 77, 32]), [205, 77, 32]),
+                (Some([175, 255, 0]), [175, 255, 0]),
+                (Some(blue), blue),
+            ] {
+                tessera_ui::plugin::notify_accent(free);
                 settle_frames(&win.window);
                 let dark = win.window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
                 let roles = label_paint(pick, dark);
                 let ([r, g, b], ink) = roles.action(true);
                 let (pixels, _, _) = paint("action", &win.window, &action);
-                assert!(any_pixel_near(&pixels, PreviewColor(r, g, b), 2));
+                assert!(
+                    any_pixel_near(&pixels, PreviewColor(r, g, b), 2),
+                    "{name} {free:?}: primary face did not repaint"
+                );
+                assert!(
+                    any_pixel_near(&pixels, PreviewColor(ink[0], ink[1], ink[2]), 2),
+                    "{name} {free:?}: primary caption did not repaint"
+                );
                 for (color, expected) in [
                     (action.first_child().unwrap().color(), ink),
                     (tag.color(), roles.tag().1),
                     (link.first_child().unwrap().color(), roles.text()),
+                    (add.first_child().unwrap().color(), roles.text()),
                 ] {
                     let actual = [color.red(), color.green(), color.blue()]
                         .map(|c| (c * 255.).round() as u8);
-                    assert_eq!(actual, expected, "{name} {pick:?}");
+                    assert_eq!(actual, expected, "{name} {free:?}");
+                }
+                let (window_pixels, width, _) = paint("preferences", &win.window, root);
+                for (what, widget, ink) in [
+                    ("tag", tag.upcast_ref::<gtk4::Widget>(), roles.tag().1),
+                    ("link", link.upcast_ref::<gtk4::Widget>(), roles.text()),
+                    ("add link", add.upcast_ref::<gtk4::Widget>(), roles.text()),
+                ] {
+                    let bounds = widget.compute_bounds(root).expect("the widget is laid out");
+                    let (x, y) = (
+                        bounds.x().floor() as usize + 5,
+                        (bounds.y() + bounds.height() / 2.0).floor() as usize,
+                    );
+                    let ground = pixel_rgb(&window_pixels, width, x, y);
+                    let ratio =
+                        tessera_ui::wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+                    assert!(
+                        ratio >= 4.5,
+                        "{name} {free:?}: {what} {ink:?} on {ground:?} is {ratio:.2}:1"
+                    );
                 }
             }
         }
+        stop_following_system_appearance();
         tessera_ui::plugin::notify_accent(previous);
+        gtk4::style_context_remove_provider_for_display(&display, &theme);
     });
 }

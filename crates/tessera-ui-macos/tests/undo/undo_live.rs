@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Undo of a setting on the macOS desktop (`tessera_app_test_support::undo_live`). It presses the
-//! controls of its own AppKit window directly. That window is transparent and never activates its
-//! program: no mouse or key event reaches the desktop of the logged-in person.
-//!
-//! The session tiles fake windows, also when this process has the Accessibility trust of its
-//! terminal: the real windows belong to that person. So the window and the file are proven, and the
-//! places of real windows are `UNRUN`. Only with `TESSERA_DISPOSABLE_DESKTOP=1` does it tile two
-//! real windows of an application that it starts.
+//! controls of its own AppKit window directly, and tiles two real windows of an application that it
+//! starts. The runner starts it only on a desktop nobody works on (`TESSERA_DISPOSABLE_DESKTOP=1`).
 
 use std::rc::Rc;
 
@@ -205,20 +200,9 @@ pub fn two_undo_keys() {
 
 pub fn run() {
     let (runtime, page) = start();
-    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1") {
-        let (own, frames) = mac_windows().expect("two windows of the test");
-        let desk = Desk::live().expect("the macOS session");
-        let result = undo_moves_the_windows_back(runtime, &desk, page, frames);
-        drop(own);
-        return assert_eq!(result, Ok(()));
-    }
-    tessera_app_test_support::test_env::skip(
-        "macos_undo_moves_real_windows_back",
-        "the desktop belongs to the logged-in person; fake windows stand in",
-    );
-    let (desk, frames) = Desk::fake();
-    assert_eq!(
-        undo_moves_the_windows_back(runtime, &desk, page, frames),
-        Ok(())
-    );
+    let (own, frames) = mac_windows().expect("two windows of the test");
+    let desk = Desk::live().expect("the macOS session");
+    let result = undo_moves_the_windows_back(runtime, &desk, page, frames);
+    drop(own);
+    assert_eq!(result, Ok(()));
 }

@@ -424,3 +424,42 @@ fn a_window_that_never_corroborates_the_reply_exhausts_its_retry_budget() {
         "unchanged input must not rearm retries"
     );
 }
+
+#[test]
+fn a_window_that_accepts_the_midpoint_returns_to_its_tile_without_repeated_requests() {
+    let area = rect(0, 0, 2000, 800);
+    let windows = vec![
+        window(1, SCREEN_A, rect(0, 0, 1000, 800)),
+        window(SETTINGS, SCREEN_A, rect(1000, 0, 740, 800)),
+    ];
+    let mut fx = fixture_with(
+        "layouts: [column]\nwindow-margins: false\n",
+        Some(single_output_snapshot(area, windows, 1)),
+    );
+    let id = WindowId::new(SETTINGS);
+    fx.shared.max_widths.lock().unwrap().insert(id, 740);
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let clock = fx.manual_clock();
+    fx.handle(Input::Start).unwrap();
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(frames(&fx)[1].width(), 740);
+    fx.shared.max_widths.lock().unwrap().remove(&id);
+    for _ in 0..8 {
+        clock.advance(std::time::Duration::from_secs(1));
+        settle(&mut fx);
+    }
+    assert_eq!(fx.session.state().maximum_ceiling(id).width, 0);
+    assert_eq!(frames(&fx)[1].width(), 1000);
+    fx.shared.take();
+    for _ in 0..5 {
+        clock.advance(std::time::Duration::from_secs(1));
+        settle(&mut fx);
+    }
+    let prefix = format!("geometry:{}:", id.raw());
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|line| line.starts_with(&prefix))
+    );
+}

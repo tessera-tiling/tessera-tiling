@@ -2,17 +2,12 @@
 // moved from pictures/picture.rs: mod tests {
 use std::rc::Rc;
 
-use gtk4::glib;
 use gtk4::prelude::*;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_settings::Settings;
 use tessera_ui::preferences::PreferencesModel;
-use tessera_ui::preferences::pages::previews::picture_plan;
-use tessera_ui::preferences::pages::previews::{
-    sample_preview, spacing_of, spacing_preview, thumbnail_preview,
-};
-use tessera_ui::preview::{PictureClock, extent};
+use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview, thumbnail_preview};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::Position;
 use tessera_ui::toolkit::factory::ResolvedNode;
@@ -57,106 +52,6 @@ fn reduced_motion_disables_animations_even_when_gtk_enables_them() {
     assert!(!animations_allowed(true, Some("reduce")));
     assert!(!animations_allowed(false, None));
     assert!(!animations_allowed(false, Some("no-preference")));
-}
-
-#[test]
-fn tick_is_scheduled_only_for_animated_clocks_with_animations_enabled() {
-    let animated = PictureClock {
-        loop_ms: 1000,
-        settled_ms: 700,
-        frame_ms: 33,
-    };
-    let static_clock = PictureClock {
-        loop_ms: 0,
-        settled_ms: 700,
-        frame_ms: 33,
-    };
-    assert!(tick_allowed(true, Some(animated)));
-    assert!(!tick_allowed(true, Some(static_clock)));
-    assert!(!tick_allowed(true, None));
-    assert!(!tick_allowed(false, Some(animated)));
-    assert!(!tick_allowed(false, None));
-}
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn picture_reads_clock_from_picture_plan_and_resolves_settled_and_animated_times() {
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-        let area = gtk4::DrawingArea::new();
-        let picture = Picture::new(area);
-        let root = NodeId::root(Surface::Preferences);
-        let drawn = DrawnValues::DEFAULT;
-
-        let layout_tree = sample_preview(&root, "tall", LayoutId::Tall, &drawn, None, 4, None);
-        let layout_node = resolve_preview(&layout_tree);
-        let frame = layout_node.preview.as_ref().expect("preview frame");
-        let (width, height) = extent(frame, &drawn);
-        let expected_clock = picture_plan(frame, &drawn, width, height, 0)
-            .expect("picture plan")
-            .clock
-            .expect("layout clock");
-
-        picture.update(&layout_node);
-        assert_eq!(picture.held.borrow().clock, Some(expected_clock));
-
-        {
-            let mut held = picture.held.borrow_mut();
-            held.animations = false;
-            held.time_ms = 120;
-            assert_eq!(held.paint_time_ms(), expected_clock.settled_ms);
-
-            held.animations = true;
-            assert_eq!(held.paint_time_ms(), 120);
-        }
-
-        let model =
-            PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
-        let spacing_tree = spacing_preview(&root, spacing_of(&model), &drawn);
-        let spacing_node = resolve_preview(&spacing_tree);
-        picture.update(&spacing_node);
-        assert_eq!(picture.held.borrow().clock, None);
-        assert_eq!(picture.held.borrow().paint_time_ms(), 0);
-    });
-}
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn picture_schedules_and_stops_timer_from_clock_for_mapped_preview() {
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-        let area = gtk4::DrawingArea::new();
-        let picture = Picture::new(area.clone());
-        let window = gtk4::Window::new();
-        window.set_child(Some(&area));
-        window.present();
-        while glib::MainContext::default().iteration(false) {}
-
-        let root = NodeId::root(Surface::Preferences);
-        let drawn = DrawnValues::DEFAULT;
-        let layout_tree = sample_preview(&root, "tall", LayoutId::Tall, &drawn, None, 4, None);
-        let layout_node = resolve_preview(&layout_tree);
-
-        picture.held.borrow_mut().animations = true;
-        picture.update(&layout_node);
-        assert!(
-            picture.held.borrow().tick.is_some(),
-            "mapped animated preview must schedule a timer"
-        );
-
-        let model =
-            PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
-        let spacing_tree = spacing_preview(&root, spacing_of(&model), &drawn);
-        let spacing_node = resolve_preview(&spacing_tree);
-        picture.update(&spacing_node);
-        assert!(
-            picture.held.borrow().tick.is_none(),
-            "switching to a preview without a clock must stop the timer"
-        );
-
-        window.destroy();
-        while glib::MainContext::default().iteration(false) {}
-    });
 }
 
 #[test]

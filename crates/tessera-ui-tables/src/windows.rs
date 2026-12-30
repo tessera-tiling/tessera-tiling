@@ -43,15 +43,14 @@ impl Win32Translation {
     /// The width of the ring that marks the card of the area the list shows (`RING_OUTLINE`
     /// of the other libraries): the 2 px focus-visual stroke of Fluent, at 96 dpi.
     pub const RING_OUTLINE: u32 = 2;
+    /// The WinUI ContentDialog template's horizontal content inset, in logical pixels.
+    pub const CONTENT_DIALOG_INSET: u32 = 24;
 
     /// A radio button's round glyph (WinUI `RadioButton`): the 20 epx `OuterEllipse`, a 1 px
     /// outline, and the 12 epx `CheckGlyph` of a chosen one (96 dpi).
     pub const RADIO_GLYPH: u32 = 20;
     pub const RADIO_LINE: u32 = 1;
     pub const RADIO_DOT: u32 = 12;
-
-    /// The chevron of an expander header (Fluent `Expander`): a 12 px glyph at 96 dpi.
-    pub const CHEVRON_GLYPH: u32 = 12;
 
     /// The page's 14 px body font at 96 dpi, and the page title: its font at `2em`
     /// (`28 px`), with the height of one of its lines (`36 px`).
@@ -186,7 +185,11 @@ impl Win32Translation {
             // The HUD pair, the same in both themes (0x00BBGGRR).
             (Color::Overlay, _) => 0x001f_1c1c,
             (Color::OnOverlay, _) => 0x00ff_ffff,
-            (Color::OverlayAccent, _) => 0x00c8_d65f,
+            (Color::OverlayAccent, _) => {
+                let raw = tessera_ui::accent::windows_raw_accent(dark);
+                let [r, g, b] = tessera_ui::accent::layout_card_fill(raw);
+                u32::from_le_bytes([r, g, b, 0])
+            }
             (Color::ToastFill, _) => 0x002b_2626,
             (Color::ToastErrorFill, _) => 0x001b_1f5c,
             (Color::ToastOsdFill, _) => 0x0022_2222,
@@ -336,6 +339,7 @@ impl TranslationTable for Win32Translation {
             Measure::EntryMinWidth => 160,
             Measure::SliderNarrowWidth => 150,
             Measure::PopupMaxWidth => 320,
+            Measure::GalleryDialogWidth => 548,
             Measure::CardRadius => 4,
             Measure::GroupTitleBand => self.text(Text::Heading),
             Measure::NavRowHeight => 38,
@@ -361,6 +365,29 @@ impl TranslationTable for Win32Translation {
 
     fn page_head_in_list(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod spacing_tests {
+    use super::{Spacing, TranslationTable, Win32Translation};
+
+    #[test]
+    fn sheet_spacing_is_independent_of_the_native_dialog_inset() {
+        assert_eq!(Win32Translation.spacing(Spacing::Sheet), 8);
+        assert_eq!(Win32Translation::CONTENT_DIALOG_INSET, 24);
+    }
+
+    #[test]
+    fn gallery_fits_native_dialog_without_changing_other_wide_sheets() {
+        use tessera_ui::preferences::pages::dialogs::{add_to_cycle, window_id};
+        use tessera_ui::toolkit::drawn::DrawnValues;
+        use tessera_ui::toolkit::layout::dialog_size;
+        use tessera_ui::toolkit::names::Measure;
+
+        let gallery = add_to_cycle(&window_id(), &[], &DrawnValues::DEFAULT);
+        assert_eq!(dialog_size(&gallery.layout, &Win32Translation).width, 548);
+        assert_eq!(Win32Translation.metric(Measure::WideDialogWidth), 640);
     }
 }
 

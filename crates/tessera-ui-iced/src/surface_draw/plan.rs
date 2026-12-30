@@ -19,7 +19,11 @@ use crate::picture::Picture;
 
 /// The style of `node`, under nodes of the `above` kinds, nearest first: the caption of the
 /// sidebar's list is the sidebar's caption, the shortcut hint of a search field its key cap.
-fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
+fn style_of(
+    node: &ResolvedNode,
+    above: [Option<NodeKind>; 2],
+    context: (tessera_ui::Design, bool),
+) -> Style {
     use tessera_ui::toolkit::component::HeadingLevel;
     let (size, bold) = match node.heading {
         Some(HeadingLevel::One) => (Some(HEADING_ONE), true),
@@ -30,6 +34,9 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
     let (ink, monospace, fill) = tessera_ui::toolkit::component::iced_text_style(node);
     Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
+        symbol: (node.kind != NodeKind::Banner)
+            .then(|| super::icon::NeutralSymbol::new(node, context.0, context.1))
+            .flatten(),
         levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
             .then(|| (node.drawn.levels(), node.prominent)),
         outline: None,
@@ -38,6 +45,8 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         } else {
             None
         },
+        failure_tag: (node.look == Look::Tag(tessera_ui::toolkit::component::TagTone::Failure))
+            .then_some(node.drawn.areas.tag),
         ink,
         size,
         bold,
@@ -80,9 +89,15 @@ impl Style {
     }
 }
 
+fn extension_glyph(symbol: Option<Symbol>) -> Option<&'static str> {
+    match symbol {
+        Some(Symbol::Section(section @ tessera_ui::SectionId::Contributed(_))) => section.glyph(),
+        _ => None,
+    }
+}
+
 fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
-    if let Some(text) = tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(symbol)
-    {
+    if let Some(text) = extension_glyph(symbol) {
         return Some(TabIcon::Glyph(text));
     }
     let Symbol::Section(section) = symbol? else {
@@ -92,8 +107,9 @@ fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
     Some(TabIcon::Svg(icon.svg))
 }
 
-fn widget_of(node: &ResolvedNode) -> Widget {
+fn widget_of(node: &ResolvedNode, context: (tessera_ui::Design, bool)) -> Widget {
     let text = node.text.clone().unwrap_or_default();
+    let approved = super::icon::NeutralSymbol::new(node, context.0, context.1).is_some();
     if let NodeState::Number(number) = &node.state {
         if node.stepper {
             return Widget::Stepper {
@@ -109,19 +125,26 @@ fn widget_of(node: &ResolvedNode) -> Widget {
             spoken: node.value_text.clone(),
         };
     }
-    if let Some(miniature) = &node.miniature {
-        return Widget::Picture(
-            Picture::Miniature(miniature.clone()),
-            std::sync::Arc::new(*node.drawn),
-        );
+    if node.miniature.is_some() {
+        return Widget::Picture(Box::new(Picture::new(node)));
+    }
+    if node.kind == NodeKind::Diagram
+        && node.look != Look::IconTile
+        && node.diagram.is_none()
+        && let Some(symbol) = super::icon::NeutralSymbol::new(node, context.0, context.1)
+    {
+        return Widget::Symbol(Box::new(symbol));
     }
     // An icon with no text and no picture of its own: iced ships no icon font, so a text glyph.
     if node.text.is_none()
         && node.kind == NodeKind::Button
-        && let Some(glyph) =
-            tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
+        && !approved
+        && let Some(glyph) = extension_glyph(node.symbol)
     {
         return Widget::Button(glyph.to_owned());
+    }
+    if node.kind == NodeKind::Diagram && node.look == Look::IconTile && approved {
+        return Widget::IconTile(TabIcon::Glyph(""), node.drawn.icon_tile());
     }
     if node.kind == NodeKind::Diagram
         && node.look == Look::IconTile
@@ -133,12 +156,12 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         return Widget::Label(mark);
     }
     match node.kind {
-        NodeKind::Diagram => node.diagram.clone().map_or(Widget::Container, |geometry| {
-            Widget::Picture(Picture::Diagram(geometry), std::sync::Arc::new(*node.drawn))
-        }),
-        NodeKind::Preview => node.preview.map_or(Widget::Container, |frame| {
-            Widget::Picture(Picture::Preview(frame), std::sync::Arc::new(*node.drawn))
-        }),
+        NodeKind::Diagram if node.diagram.is_some() => {
+            Widget::Picture(Box::new(Picture::new(node)))
+        }
+        NodeKind::Preview if node.preview.is_some() => {
+            Widget::Picture(Box::new(Picture::new(node)))
+        }
         // The board's cards are its children and draw at their own frames.
         NodeKind::AreaBoard => Widget::Container,
         NodeKind::Switch if matches!(node.look, Look::Checkbox | Look::CaptionedCheckbox) => {
@@ -169,7 +192,9 @@ fn widget_of(node: &ResolvedNode) -> Widget {
                 _ if node.kind == NodeKind::Search => String::new(),
                 _ => text,
             },
-            icon: tessera_ui::toolkit::design_values::DesignValues::iced_action_glyph(node.symbol)
+            icon: (!approved)
+                .then(|| extension_glyph(node.symbol))
+                .flatten()
                 .map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
         },
         NodeKind::ShortcutRecorder
@@ -193,7 +218,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         }),
         NodeKind::NavItem => Widget::Tab {
             label: text,
-            icon: tab_icon(node.symbol),
+            icon: (!approved).then(|| tab_icon(node.symbol)).flatten(),
             open: matches!(node.state, NodeState::Checked(true)),
             row: node.drawn.sidebar_item,
         },
@@ -219,10 +244,12 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         | NodeKind::Question
         | NodeKind::Sheet
         | NodeKind::SecondarySurface => Widget::Container,
-        NodeKind::Note if matches!(node.symbol, Some(Symbol::Level(_))) => Widget::Reason {
-            sign: notice_icon(node.symbol).0,
-            text,
-        },
+        NodeKind::Note if !approved && matches!(node.symbol, Some(Symbol::Level(_))) => {
+            Widget::Reason {
+                sign: notice_icon(node.symbol).0,
+                text,
+            }
+        }
         NodeKind::Note
         | NodeKind::Info
         | NodeKind::Feedback
@@ -255,9 +282,9 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 parent.map(|node| node.kind),
                 up(parent).map(|node| node.kind),
             ];
-            let mut widget = widget_of(node);
+            let mut widget = widget_of(node, store.context());
             let mut frame = (frame.x, frame.y, frame.width, frame.height);
-            let mut style = style_of(node, above);
+            let mut style = style_of(node, above, store.context());
             if DrawnValues::iced_on_accent(node, parent.map(|group| group.look)) {
                 style.ink = Some(Color::OnAccent);
             }
@@ -340,15 +367,33 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     .drawn
                     .look_box(node.look)
                     .map_or(0, |values| values.padding_inline);
+                let icon_frame = tessera_ui::toolkit::emphasis::banner_icon_frame(
+                    Rect {
+                        x: frame.0,
+                        y: frame.1,
+                        width: frame.2,
+                        height: frame.3,
+                    },
+                    inset,
+                    side,
+                );
                 Item {
                     id: node.id.child("icon"),
                     frame: (
-                        frame.0 + inset,
-                        frame.1 + frame.3.saturating_sub(side) / 2,
-                        side,
-                        side,
+                        icon_frame.x,
+                        icon_frame.y,
+                        icon_frame.width,
+                        icon_frame.height,
                     ),
-                    widget: Widget::Label(mark.to_owned()),
+                    widget: super::icon::NeutralSymbol::new(
+                        node,
+                        store.context().0,
+                        store.context().1,
+                    )
+                    .map_or_else(
+                        || Widget::Label(mark.to_owned()),
+                        |symbol| Widget::Symbol(Box::new(symbol)),
+                    ),
                     enabled: true,
                     style: Style {
                         ink: Some(ink),
@@ -438,6 +483,9 @@ fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
             &localizer,
             Rc::new(DrawnValues::DEFAULT),
         );
-        assert_eq!(style_of(&resolved, [None, None]).monospace, index == 3);
+        assert_eq!(
+            style_of(&resolved, [None, None], (tessera_ui::Design::Gnome, false)).monospace,
+            index == 3
+        );
     }
 }

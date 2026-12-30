@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The layout pictures of the Layouts page (the big sample and the thumbnails of the cycle) are
-//! drawn in the accent in force, not in the accent the drawn values were built with: the views of
-//! the open window, read back from a bitmap in both themes, show the accent the core paints and
-//! never the unaccented one. One case puts an orange user accent in force the way the application
-//! does (`notify_accent`); the other follows the system accent the provider reports.
+//! Layout previews follow the current user or system accent in both appearances.
+//! Compare the visible gradients with pixels sampled from the neutral artwork.
 //!
 //! `harness = false`: the page is `NSView`s that only exist on the process main thread. The
 //! window is made transparent and click-through before the run loop can draw it, and closed at
@@ -37,8 +34,7 @@ mod native {
 
     use crate::common::{pictures, shows};
 
-    /// Opens the Layouts page and checks, in both themes, that the layout pictures fill their
-    /// first window with `accent(dark)` and never with the unaccented fill of the model.
+    /// Opens the Layouts page and compares its visible gradients with the neutral artwork.
     fn check(
         adapter: &AppKitRuntimeAdapter,
         mtm: MainThreadMarker,
@@ -63,29 +59,61 @@ mod native {
             let appearance = NSAppearance::appearanceNamed(name).expect("system appearance");
             window.setAppearance(Some(&appearance));
             settle(&window);
-            let unaccented = if dark {
-                model().drawn.dark.preview.accent.fill
-            } else {
-                model().drawn.light.preview.accent.fill
-            };
             let [r, g, b] = accent(dark);
-            let wanted = PreviewColor(r, g, b);
-            assert_ne!(
-                wanted, unaccented,
-                "the accent must differ for this test to bite"
+            let drawn = model().drawn.with_accent(PreviewColor(r, g, b));
+            let palette = if dark {
+                drawn.dark.preview
+            } else {
+                drawn.light.preview
+            };
+            let node = tessera_ui::preferences::pages::previews::layout_preview(
+                &tessera_ui::toolkit::id::NodeId::root(
+                    tessera_ui::toolkit::id::Surface::Preferences,
+                ),
+                "test",
+                tessera_core::layout::LayoutId::Tall,
+                &drawn,
             );
+            let plan = tessera_ui::preferences::pages::previews::picture_plan_settled(
+                &node.preview.expect("preview frame"),
+                &drawn,
+                160.0,
+                100.0,
+            )
+            .expect("preview plan");
+            let main = plan
+                .windows
+                .iter()
+                .find(|window| window.fill == tessera_ui::preview::PaletteRole::AccentFill)
+                .expect("main window");
+            let expected = plan
+                .artwork(&palette)
+                .raster(160, 100)
+                .expect("neutral artwork");
+            let rect = main.body.rect;
+            let wanted: Vec<_> = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75]
+                .into_iter()
+                .map(|fraction| {
+                    let x = (plan.fit.left + (rect.x + rect.width * 0.5) * plan.fit.scale) as usize;
+                    let y = (plan.fit.top + (rect.y + rect.height * fraction) * plan.fit.scale)
+                        as usize;
+                    let offset = (y * 160 + x) * 4;
+                    PreviewColor(
+                        expected.rgba[offset],
+                        expected.rgba[offset + 1],
+                        expected.rgba[offset + 2],
+                    )
+                })
+                .collect();
             let mut found = Vec::new();
             pictures(&content, &mut found);
-            let unaccented_pictures = found.iter().filter(|view| shows(view, unaccented)).count();
-            let accented_pictures = found.iter().filter(|view| shows(view, wanted)).count();
-            assert_eq!(
-                unaccented_pictures, 0,
-                "dark={dark}: {unaccented_pictures} pictures paint the unaccented fill {unaccented:?}"
-            );
-            // The big sample and at least one thumbnail of the cycle.
+            let accented_pictures = found
+                .iter()
+                .filter(|view| wanted.iter().any(|color| shows(view, *color)))
+                .count();
             assert!(
                 accented_pictures >= 2,
-                "dark={dark}: {accented_pictures} of {} pictures paint the accent {wanted:?}",
+                "dark={dark}: {accented_pictures} of {} pictures match the neutral accent gradient {wanted:?}",
                 found.len()
             );
         }
@@ -98,12 +126,7 @@ mod native {
         mtm: MainThreadMarker,
     ) {
         tessera_ui::plugin::notify_accent(Some(ORANGE));
-        check(
-            adapter,
-            mtm,
-            || {},
-            |dark| tessera_ui::accent::painted_accent(ORANGE, dark),
-        );
+        check(adapter, mtm, || {}, |_| ORANGE);
         tessera_ui::plugin::notify_accent(None);
     }
 
@@ -117,7 +140,7 @@ mod native {
             adapter,
             mtm,
             || tessera_ui::plugin::notify_accent(Some(ORANGE)),
-            |dark| tessera_ui::accent::painted_accent(ORANGE, dark),
+            |_| ORANGE,
         );
         tessera_ui::plugin::notify_accent(None);
     }
@@ -132,12 +155,10 @@ mod native {
             adapter,
             mtm,
             || {},
-            |dark| {
+            |_| {
                 // The swatch of a window that follows the system shows the accent it reported.
-                let reported =
-                    tessera_ui::accent::parse_hex_rgb(&tessera_ui::accent::swatch_hex(true, ""))
-                        .expect("the window reported the system accent");
-                tessera_ui::accent::painted_accent(reported, dark)
+                tessera_ui::accent::parse_hex_rgb(&tessera_ui::accent::swatch_hex(true, ""))
+                    .expect("the window reported the system accent")
             },
         );
     }

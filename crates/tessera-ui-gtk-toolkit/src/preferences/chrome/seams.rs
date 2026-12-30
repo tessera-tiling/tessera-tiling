@@ -93,7 +93,9 @@ pub trait GtkLook {
         sink: EventSink,
     ) -> Box<dyn TreeRealizer> {
         Box::new(Realizer::new(
-            GtkFactory::new(app, localizer, sink).with_table(LookTable::for_design(self.design())),
+            GtkFactory::new(app, localizer, sink)
+                .with_design(self.design())
+                .with_table(LookTable::for_design(self.design())),
         ))
     }
 }

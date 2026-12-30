@@ -36,13 +36,21 @@ impl GtkFactory {
                     area,
                     size: |_| (0, 0),
                     picture: None,
+                    symbol_node: None,
                 },
                 node,
             );
         }
-        // A diagram with no grid is the glyph its symbol names.
+        let symbol = node
+            .diagram
+            .is_none()
+            .then(|| self.symbol_widget(node))
+            .flatten();
         if node.diagram.is_none()
-            && let Some(glyph) = icon_glyph(node.symbol)
+            && let Some(glyph) = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol))
         {
             let area = gtk4::DrawingArea::builder()
                 .accessible_role(picture_role(node))
@@ -64,8 +72,10 @@ impl GtkFactory {
             }
             root.set_child(Some(&area));
             root.add_overlay(&glyph);
+            root.set_measure_overlay(&glyph, true);
             let mut built = Built::new(&area, TextSink::Name(area.clone().upcast()));
             built.root = root.upcast();
+            built.symbol = symbol;
             let core = self.core(node, built);
             return finished(
                 GtkDiagram {
@@ -83,6 +93,7 @@ impl GtkFactory {
                         }
                     },
                     picture: None,
+                    symbol_node: None,
                 },
                 node,
             );
@@ -98,7 +109,8 @@ impl GtkFactory {
 
     pub(super) fn realize_preview(&mut self, node: &ResolvedNode) -> GtkDiagram {
         if node.id.surface() == TreeSurface::Hud {
-            let paint: Painter = Box::new(hud::thumbnail_painter(*node.drawn));
+            let paint: Painter =
+                Box::new(hud::thumbnail_painter(node.clone(), Rc::clone(&self.style)));
             return self.diagram_of(
                 node,
                 hud::thumbnail(),
@@ -169,8 +181,12 @@ impl GtkFactory {
         }
         // The sign of a reason stands before its first word, in the room the core keeps for it.
         let room = tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, &self.table);
+        let symbol = (room > 0).then(|| self.symbol_widget(node)).flatten();
         if room > 0
-            && let Some(sign) = icon_glyph(node.symbol)
+            && let Some(sign) = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol))
         {
             let side = px(self.table.metric(Measure::IconSide));
             sign.set_size_request(side, side);
@@ -181,6 +197,7 @@ impl GtkFactory {
             line.append(&built.root);
             built.root = line.upcast();
             built.native = Some(label.upcast());
+            built.symbol = symbol;
         }
         self.control(node, built)
     }
@@ -316,7 +333,11 @@ impl GtkFactory {
     }
 
     pub(super) fn realize_banner(&mut self, node: &ResolvedNode) -> GtkControl {
-        self.control(node, banner_strip(node))
+        let symbol = self.symbol_widget(node);
+        let glyph = symbol.as_ref().map(|(area, _)| area.clone().upcast());
+        let mut built = banner_strip(node, glyph);
+        built.symbol = symbol;
+        self.control(node, built)
     }
 
     pub(super) fn realize_table(&mut self, node: &ResolvedNode) -> GtkControl {

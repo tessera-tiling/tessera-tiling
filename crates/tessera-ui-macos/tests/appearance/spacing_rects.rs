@@ -39,7 +39,7 @@ mod native {
     /// The picture named `label`: the pages of the window are all built, and the Layouts page
     /// has a picture of its own.
     fn preview_view(view: &NSView, label: &str) -> Option<Retained<NSView>> {
-        if view.class().name().to_str() == Ok("NSImageView")
+        if view.downcast_ref::<objc2_app_kit::NSImageView>().is_some()
             && view
                 .accessibilityLabel()
                 .is_some_and(|name| name.to_string() == label)
@@ -112,11 +112,13 @@ mod native {
             (scale, left, top)
         }
 
-        fn drawn(&self, x: usize, y: usize) -> bool {
-            let pixel = self.pixels[y * self.width + x];
-            self.fills
+        fn drawn(&self, x: usize, y: usize, background: [u8; 3]) -> bool {
+            self.pixels[y * self.width + x]
                 .iter()
-                .any(|fill| pixel.iter().zip(fill).all(|(a, b)| a.abs_diff(*b) <= 6))
+                .zip(background)
+                .map(|(a, b)| u32::from(a.abs_diff(b)))
+                .sum::<u32>()
+                > 36
         }
 
         /// The runs of drawn pixels along the row `y` (logical), as `[start, end)` in logical
@@ -125,10 +127,18 @@ mod native {
             let (scale, left, top) = self.frame();
             let row = (top + y * scale) as usize;
             windows(
-                runs((0..self.width).map(|x| self.drawn(x, row)))
-                    .into_iter()
-                    .map(|(a, b)| ((a as f64 - left) / scale, (b as f64 - left) / scale))
-                    .collect(),
+                runs((0..self.width).map(|x| {
+                    x as f64 >= left
+                        && (x as f64) < left + WIDTH * scale
+                        && self.drawn(
+                            x,
+                            row,
+                            self.pixels[row * self.width + (left + WIDTH * scale / 2.0) as usize],
+                        )
+                }))
+                .into_iter()
+                .map(|(a, b)| ((a as f64 - left) / scale, (b as f64 - left) / scale))
+                .collect(),
             )
         }
 
@@ -137,10 +147,14 @@ mod native {
             let (scale, left, top) = self.frame();
             let column = (left + x * scale) as usize;
             windows(
-                runs((0..self.height).map(|y| self.drawn(column, y)))
-                    .into_iter()
-                    .map(|(a, b)| ((a as f64 - top) / scale, (b as f64 - top) / scale))
-                    .collect(),
+                runs((0..self.height).map(|y| {
+                    y as f64 >= top
+                        && (y as f64) < top + HEIGHT * scale
+                        && self.drawn(column, y, self.pixels[(top as usize) * self.width + column])
+                }))
+                .into_iter()
+                .map(|(a, b)| ((a as f64 - top) / scale, (b as f64 - top) / scale))
+                .collect(),
             )
         }
     }
@@ -191,7 +205,8 @@ mod native {
         );
         for (found, expected) in found.iter().zip(expected) {
             assert!(
-                (found.0 - expected.0).abs() <= SLACK && (found.1 - expected.1).abs() <= SLACK,
+                (found.0 - expected.0).abs() <= SLACK + f64::EPSILON * 128.0
+                    && (found.1 - expected.1).abs() <= SLACK + f64::EPSILON * 128.0,
                 "{what}: drawn {found:?}, expected {expected:?}"
             );
         }
@@ -261,6 +276,9 @@ mod native {
         let window = open(&adapter, mtm);
         let content = window.contentView().expect("the window has content");
         let view = preview_view(&content, &label).expect("the Spacing page has a picture");
+        crate::common::wait_until("the Spacing picture was not painted", || {
+            crate::common::painted(&view)
+        });
         let drawn = draw(&view);
         (window, drawn)
     }

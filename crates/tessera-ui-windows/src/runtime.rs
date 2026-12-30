@@ -28,6 +28,7 @@ pub struct Win32RuntimeAdapter {
     actions: Rc<tessera_ui::ActionRegistry>,
     errors: tessera_ui_platform_windows::ErrorLog,
     runtime: PlatformRuntime,
+    picture_directory: Option<std::path::PathBuf>,
     #[cfg(windows)]
     opener: Rc<RefCell<Option<Rc<dyn tessera_ui::Opener>>>>,
     /// The pages of the contributed sections, set by the composition root.
@@ -213,7 +214,7 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     let mut preferences = snapshot();
                     preferences.drawn = preferences
                         .drawn
-                        .with_accent(tessera_ui_platform_windows::system_accent());
+                        .with_accent(tessera_ui_platform_windows::preview_accent());
                     preferences
                 })
             };
@@ -441,7 +442,8 @@ impl TrayHost for Win32RuntimeAdapter {
             // The notification shares the tray's icon, so it is the same host.
             Rc::new(
                 tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
-                    tessera_ui_platform_windows::Win32TrayHost::shared(),
+                    tessera_ui_platform_windows::Win32TrayHost::shared()
+                        .with_picture_directory(self.picture_directory.clone()),
                 ))
                 .with_callback(callback),
             )

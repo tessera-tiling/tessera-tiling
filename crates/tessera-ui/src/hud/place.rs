@@ -84,6 +84,55 @@ pub fn fit_card(
     }
 }
 
+/// The swap offer's maximum width and its total horizontal clearance.
+pub const SWAP_CARD_WIDTH: u32 = 520;
+pub const SWAP_CARD_CLEARANCE: u32 = 24;
+pub const SWAP_CARD_PADDING_X: u32 = 32;
+pub const SWAP_CARD_PADDING_TOP: u32 = 34;
+pub const SWAP_CARD_PADDING_BOTTOM: u32 = 28;
+pub const SWAP_PICTURE_GAP: u32 = 16;
+pub const SWAP_ARROW_WIDTH: u32 = 32;
+pub const SWAP_PICTURE_ASPECT: f64 = 0.625;
+pub const SWAP_PICTURE_MIN_WIDTH: u32 = 32;
+
+/// The width of each equal picture when both can be read, otherwise no pictures fit.
+pub const fn swap_picture_width(room: u32) -> Option<u32> {
+    let width = room.saturating_sub(SWAP_ARROW_WIDTH + 2 * SWAP_PICTURE_GAP) / 2;
+    if width < SWAP_PICTURE_MIN_WIDTH {
+        None
+    } else {
+        Some(width)
+    }
+}
+
+/// The directional cue follows the reading direction of the offer.
+pub const fn swap_arrow(direction: tessera_i18n::TextDirection) -> &'static str {
+    match direction {
+        tessera_i18n::TextDirection::Ltr => "→",
+        tessera_i18n::TextDirection::Rtl => "←",
+    }
+}
+
+/// Fits the vertically stacked comparison after its content has been measured.
+pub fn fit_swap_card(card: &HudCard, work: Rect, content_height: Option<u32>) -> HudFit {
+    let width = work
+        .width()
+        .saturating_sub(SWAP_CARD_CLEARANCE)
+        .min(SWAP_CARD_WIDTH);
+    let text_room = width.saturating_sub(2 * SWAP_CARD_PADDING_X);
+    let fitted = content_height
+        .filter(|_| text_room > 0)
+        .and_then(|content| {
+            let height = content.saturating_add(SWAP_CARD_PADDING_TOP + SWAP_CARD_PADDING_BOTTOM);
+            let origin = origin_in(work, width, height, card)?;
+            Rect::new(origin.x, origin.y, width, height)
+        });
+    HudFit {
+        text_room,
+        card: fitted,
+    }
+}
+
 /// An output a library reports to [`hud_screen`]: its rect and the two facts the
 /// core ranks by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

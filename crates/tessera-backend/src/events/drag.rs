@@ -175,12 +175,18 @@ impl DragTracker {
 
     /// `window` changed from `previous` (`None` when never seen) to `frame`, and no request of
     /// the adapter explains it: a candidate for what the pointer drags. A size change of a
-    /// window pressed away from its edges is not (a zoom, an app that resizes itself).
-    pub fn external_change(&mut self, window: WindowId, previous: Option<Rect>, frame: Rect) {
+    /// window pressed away from its edges is not (a zoom, an app that resizes itself). Answers
+    /// whether it is one; an adapter reports a refused change as any other.
+    pub fn external_change(
+        &mut self,
+        window: WindowId,
+        previous: Option<Rect>,
+        frame: Rect,
+    ) -> bool {
         let kept_size =
             previous.is_none_or(|p| p.width() == frame.width() && p.height() == frame.height());
         if !self.could_be_dragged(window) || (!kept_size && self.pressed_inside(window)) {
-            return;
+            return false;
         }
         // A resize followed by a same-size move in one batch is still a resize: a change that
         // altered the size is never forgotten.
@@ -189,6 +195,7 @@ impl DragTracker {
             _ => kept_size,
         };
         self.user_change = Some((window, kept_size));
+        true
     }
 
     /// Advances the drag with the button state read now; a press heard from the mouse-down

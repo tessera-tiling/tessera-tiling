@@ -1191,7 +1191,8 @@ try {
     $manager = [Windows.UI.Notifications.ToastNotificationManager]
     $notifier = $manager::CreateToastNotifier($id)
     # Windows keeps no setting for a new sender before its first notice: the read is null until then.
-    $notifier.Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+    $notifier.Show($toast)
     $shown = [DateTime]::UtcNow
     while ($null -eq ($setting = $notifier.Setting) -and ([DateTime]::UtcNow - $shown).TotalSeconds -lt 2) { Start-Sleep -Milliseconds 50 }
     if ($null -eq $setting) { throw 'Windows gives no setting for the sender after its first notice' }
@@ -1200,7 +1201,10 @@ try {
     [Console]::Out.Flush()
     $null = [Console]::ReadLine()
     $manager::History.Clear($id)
-} finally { Remove-Item $key }
+} finally {
+    try { if ($notifier -and $toast) { $notifier.Hide($toast) } }
+    finally { Remove-Item $key }
+}
 "#]);
     command
 }
@@ -1344,6 +1348,10 @@ fn a_new_fixture_waits_for_the_test_banner() {
         String::from_utf8_lossy(&output.stderr)
     );
     observed.unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        !windows_live::banner_visible(),
+        "the sender leaves no test banner behind"
+    );
     assert!(
         !opened_during_banner,
         "fixture opened during a notification"

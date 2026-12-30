@@ -746,7 +746,7 @@ QQC2.ApplicationWindow {
                     Layout.leftMargin: window.pageInset
                     Layout.rightMargin: window.pageInset
                     Layout.fillWidth: true
-                    visible: window.panel === "" && pageBox.list.contentY > pageBox.list.originY + 1
+                    visible: ShellActions.pageHeaderSeparator(window.panel !== "", pageBox.list.contentY, pageBox.list.originY)
                 }
 
                 // The rows, in a box of their own: the scroll bar sits at its right edge and the

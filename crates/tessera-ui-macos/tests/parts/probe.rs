@@ -400,12 +400,12 @@ mod native {
         let pages = run_case(mtm, "the_probe_changes_every_page", || {
             the_probe_changes_every_page(mtm)
         });
-        let tray = run_case(
+        let tray = crate::common::run_shown_case(
             mtm,
             "the_probe_changes_every_tray_entry",
             the_probe_changes_every_tray_entry,
         );
-        let hud = run_case(mtm, "the_hud_card_draws_the_probe_values", || {
+        let hud = crate::common::run_shown_case(mtm, "the_hud_card_draws_the_probe_values", || {
             the_hud_card_draws_the_probe_values(mtm)
         });
         let table = run_case(mtm, "the_table_gives_a_value_for_every_name", || {

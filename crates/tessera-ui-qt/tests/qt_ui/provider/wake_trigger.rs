@@ -10,6 +10,64 @@ use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim;
 
 crate::support::qt_tests! {
+    fn welcome_artwork_restarts_at_its_loop_duration() {
+        let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::preferences::PreferencesModel::new(&localizer);
+        model.welcome = Some(tessera_ui::preferences::Welcome { start_at_login: Some(true), can_arrange: true, needs_permission: false });
+        let services = tessera_ui_qt::preferences::window::Services::new(model.drawn, Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        let preview = tessera_ui_qt::runtime::open_first_start(services).expect("welcome opens");
+        let page = preview.root();
+        let image = "welcome-after-artwork";
+        assert!(page.set_text(image, "reducedMotion", "false"));
+        assert!(support::until(|| page.text_of(image, "ready").as_deref() == Some("true")));
+        let rect = page.item_rect(image).unwrap();
+        let (width, height) = (rect[2].round() as u32, rect[3].round() as u32);
+        let first = page.item_rgba(image, width, height).unwrap();
+        assert!(support::until(|| page.item_rgba(image, width, height).is_some_and(|pixels| pixels != first)));
+        drop(preview);
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
+    }
+
+    fn welcome_artwork_paints_the_neutral_still() {
+        use tessera_ui::preview::artwork::{Artwork, Diagram, Playback};
+        let _runtime = QtRuntime::new("en", SchemeChoice::System).expect("Qt starts");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::preferences::PreferencesModel::new(&localizer);
+        model.welcome = Some(tessera_ui::preferences::Welcome { start_at_login: Some(true), can_arrange: true, needs_permission: false });
+        let drawn = model.drawn.with_accent_in_force();
+        let services = tessera_ui_qt::preferences::window::Services::new(model.drawn, Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        let preview = tessera_ui_qt::runtime::open_first_start(services).expect("welcome opens");
+        let page = preview.root();
+        let image = "welcome-after-artwork";
+        assert!(page.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| page.text_of(image, "ready").as_deref() == Some("true") && page.text_of(image, "wakePending").as_deref() == Some("false")));
+        let dark = page.text_of(image, "dark").as_deref() == Some("true");
+        let frame = Artwork::Diagram(Diagram::Welcome).frame(dark, Some(tessera_ui::preview::preview_palette(&drawn, dark)), None, Playback::Still).unwrap();
+        support::settle();
+        let rect = page.item_rect(image).unwrap();
+        let (width, height) = (rect[2].round() as u32, rect[3].round() as u32);
+        let expected = frame.raster(width, height).unwrap();
+        let mut colored_matches = 0;
+        for x in [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85] {
+            for y in [0.15, 0.25, 0.35, 0.45, 0.55] {
+                let (px, py) = ((x * f64::from(width)) as usize, (y * f64::from(height)) as usize);
+                let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+                let alpha = u16::from(rgba[3]);
+                let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+                let got = page.item_pixel(image, px as f64, py as f64).unwrap();
+                if want[0] > 240 && want[1..].iter().any(|&v| v < 200) && (0..4).all(|i| got[i].abs_diff(want[i]) <= 12) {
+                    colored_matches += 1;
+                }
+            }
+        }
+        assert!(colored_matches >= 4, "only {colored_matches} artwork pixels matched");
+        drop(preview);
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
+    }
+
     fn a_trigger_runs_on_the_ui_thread_and_after_the_loop_does_nothing() {
         if let Some(reason) = support::unrun_reason() {
             reason.skip("wake_trigger");
@@ -118,6 +176,7 @@ crate::support::qt_tests! {
         }
         assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
         assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));
+        assert_eq!(page.text_of("welcome-title", "font.pixelSize").as_deref(), Some("24"));
         assert_eq!(page.text_of("welcome-notice", "text").as_deref(), Some("Missing"));
         for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
             for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {
@@ -147,11 +206,13 @@ crate::support::qt_tests! {
             Rc::new(move || model.clone()),
             Rc::new(|_| Ok(())),
         );
-        let page = tessera_ui_qt::runtime::open_first_start(services).expect("welcome window");
+        let preview = tessera_ui_qt::runtime::open_first_start(services).expect("welcome window");
+        let page = preview.root();
         support::settle();
         let names = page.accessible_names("welcome-shortcut-0");
         let all = page.accessible_names("welcome-all");
         let cap = page.text_of("welcome-shortcut-0-key-0", "text");
+        drop(preview);
         page.invoke("deleteLater");
         shim::flush_deferred_deletes();
         assert_eq!(names.as_deref(), Some("Cycle layout forward   Alt+Shift+Space"));

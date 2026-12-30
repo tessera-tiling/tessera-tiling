@@ -17,8 +17,6 @@ Rectangle {
     required property var rows
     required property bool panelOpen
     readonly property var band: JSON.parse(message.rows.bands || "[]")[message.place] ?? null
-    readonly property var first: message.band?.buttons[0] ?? null
-    readonly property var second: message.band?.buttons[1] ?? null
     readonly property string name: message.place === 0 ? "feedback" : "feedback-" + message.place
     readonly property string text: message.band?.text ?? ""
     readonly property var metrics: message.rows.drawn ? JSON.parse(message.rows.drawn).notice : null
@@ -30,7 +28,7 @@ Rectangle {
     Layout.rightMargin: inset
     Layout.minimumWidth: 0
     implicitHeight: content.implicitHeight + 2 * (message.metrics?.block ?? 0)
-    visible: !message.panelOpen && message.band !== null
+    visible: ShellActions.failureBandVisible(message.panelOpen, message.band !== null)
     radius: message.metrics?.radius ?? 0
     color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(message.tone, message.metrics?.fill ?? 0))
     border.width: message.metrics?.width ?? 0
@@ -60,10 +58,9 @@ Rectangle {
         width: Math.max(0, parent.width - 2 * (message.metrics?.inlinePad ?? 0))
         spacing: message.metrics?.gap ?? 0
 
-        Kirigami.Icon {
-            source: "dialog-error"
-            color: message.tone
-            isMask: true
+        SymbolIcon {
+            objectName: message.name + "-mark"
+            art: message.band?.symbolArt ?? null
             Accessible.ignored: true
         }
 
@@ -102,22 +99,18 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: message.metrics?.gap ?? 0
 
-                ActionButton {
-                    objectName: message.name + "-retry"
-                    text: message.first?.label ?? ""
-                    visible: text !== ""
-                    primary: message.first?.prominent ?? false
-                    enabled: message.first?.enabled ?? false
-                    onClicked: message.rows.pressBand(message.place, 0)
-                }
-
-                ActionButton {
-                    objectName: message.name + "-second"
-                    text: message.second?.label ?? ""
-                    visible: message.second !== null
-                    primary: message.second?.prominent ?? false
-                    enabled: message.second?.enabled ?? false
-                    onClicked: message.rows.pressBand(message.place, 1)
+                Repeater {
+                    model: message.band?.buttons ?? []
+                    ActionButton {
+                        required property var modelData
+                        required property int index
+                        objectName: message.name + (index === 0 ? "-retry" : "-second")
+                        text: modelData.label
+                        visible: modelData.visible
+                        primary: modelData.prominent
+                        enabled: modelData.enabled
+                        onClicked: message.rows.pressBand(message.place, index)
+                    }
                 }
             }
         }

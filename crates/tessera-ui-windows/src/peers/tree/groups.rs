@@ -21,8 +21,7 @@ impl Painter<'_, '_> {
         let show_title = tessera_ui::toolkit::realize::winui_group_shows_title(node);
         let orientation = match axis {
             Axis::Horizontal
-                if !(show_title && hints.grid.is_some())
-                    && !paint::is_lone_part(node, axis, self.compact) =>
+                if hints.grid.is_none() && !paint::is_lone_part(node, axis, self.compact) =>
             {
                 Orientation::Horizontal
             }
@@ -72,7 +71,7 @@ impl Painter<'_, '_> {
             grid,
             self.compact,
             node.children.len(),
-            drawn.page_padding_compact,
+            self.room.get(),
         );
         match (grid, auto) {
             (_, Some((columns, room))) => {
@@ -109,27 +108,42 @@ impl Painter<'_, '_> {
                     ));
                 }
             }
-            (Some((_, columns)), _) if columns > 1 && node.children.len() > 1 => {
-                let lines = node.children.chunks(columns as usize).enumerate();
-                for (line, chunk) in lines {
-                    let cells: Vec<KeyedView> = chunk
-                        .iter()
-                        .filter(|child| {
-                            shown(child, self.compact)
-                                && !paint::is_consumed_description(child, &node.children)
-                        })
-                        .map(|child| {
-                            KeyedView::new(child.id.to_string(), self.member(child, &node.children))
-                        })
-                        .collect();
-                    views.push(KeyedView::new(
-                        format!("line-{line}"),
-                        StackPanel::new()
-                            .orientation(Orientation::Horizontal)
-                            .spacing(self.gap(node))
-                            .keyed_children(cells),
-                    ));
-                }
+            (Some((minimum, columns)), _) if columns > 1 && node.children.len() > 1 => {
+                let gap = self.gap(node);
+                let gap_units = self.table.spacing(hints.gap.unwrap_or(Spacing::Related));
+                let columns = tessera_ui::toolkit::layout::grid_columns(
+                    self.room.get(),
+                    gap_units,
+                    self.table.metric(minimum),
+                    columns,
+                    node.children.len(),
+                ) as usize;
+                let cells = node
+                    .children
+                    .iter()
+                    .filter(|child| {
+                        shown(child, self.compact)
+                            && !paint::is_consumed_description(child, &node.children)
+                    })
+                    .enumerate()
+                    .map(|(index, child)| {
+                        KeyedView::new(
+                            child.id.to_string(),
+                            Border::new()
+                                .grid_row((index / columns) as i32)
+                                .grid_column((index % columns) as i32)
+                                .content(self.member(child, &node.children)),
+                        )
+                    });
+                views.push(KeyedView::new(
+                    "grid",
+                    Grid::new()
+                        .columns((0..columns).map(|_| GridLength::Star(1.0)))
+                        .rows((0..node.children.len().div_ceil(columns)).map(|_| GridLength::Auto))
+                        .column_spacing(gap)
+                        .row_spacing(gap)
+                        .keyed_children(cells),
+                ));
             }
             _ if hints.wrap && axis == Axis::Horizontal => {
                 // Use core wrap policy; measured text widths remain provider-specific.
