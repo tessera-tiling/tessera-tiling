@@ -365,10 +365,13 @@ impl SwapSearch {
                             candidate.mains.insert(output, main);
                         }
                         Err(error) => {
+                            let session = &candidate.session;
                             tracing::debug!(
                                 ?choice,
                                 ?output,
                                 ?error,
+                                order = ?session.tiled_window_ids(output),
+                                area = ?session.areas.get(&session.area_key(session.workspace, output)),
                                 "swap candidate does not fit"
                             );
                             unfit = true;

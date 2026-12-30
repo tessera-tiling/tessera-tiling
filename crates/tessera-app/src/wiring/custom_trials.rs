@@ -178,6 +178,14 @@ impl App {
                         .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
                         .is_ok())
         }) {
+            tracing::debug!(
+                changed = ?self
+                    .swap_search_outcome
+                    .as_ref()
+                    .and_then(|outcome| outcome.witness.as_ref())
+                    .map(|witness| witness.changed_facts(&self.state)),
+                "swap offer became stale"
+            );
             self.swap_search_outcome = None;
             self.record_preferences_change(tessera_ui::SessionChange::Values);
         }
