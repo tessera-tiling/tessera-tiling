@@ -18,6 +18,7 @@ Item {
     required property var table
     required property var head
     property bool dark: false
+    property bool contrast: false
     required property bool compact
     required property var controller
 
@@ -172,17 +173,19 @@ Item {
                             Accessible.ignored: true
                         }
 
-                        Image {
+                        ArtworkView {
+                            objectName: "layouts-where-picture-" + line.modelData.key + "-" + cell.modelData.key
                             readonly property var picture: Ui.part(cell.modelData, "preview")
                             readonly property string nodeId: picture?.id ?? ""
-                            readonly property var selected: cell.choice?.options[cell.choice.selected]
                             visible: picture !== null
                             Layout.fillWidth: true
                             Layout.maximumWidth: picture?.preview?.capWidth || cell.width
                             Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
-                            fillMode: Image.PreserveAspectFit
-                            retainWhileLoading: true
-                            source: picture && selected ? group.controller.preview(selected.key, group.dark) : ""
+                            pictureKey: picture?.preview?.artwork ?? null
+                            dark: group.dark
+                            contrast: group.contrast
+                            reducedMotion: Translation.lessMotion
+                            Accessible.ignored: true
                         }
 
                         ChoiceBox {
