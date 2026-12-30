@@ -367,6 +367,17 @@ crate::support::qt_tests! {
             centre
         );
     }
+    /// The heading of the list and the title of an empty area take the weight of their nodes.
+    fn the_titles_draw_the_weight_of_their_nodes() {
+        let (root, _) = open(windows(), &[]);
+        click(root, "areas-card-2");
+        for object in ["areas-heading", "areas-empty-text"] {
+            let id = root.text(object, "nodeId");
+            let node = find(root, &id).unwrap_or_else(|| panic!("no node {id}"));
+            assert_eq!(root.text(object, "font.weight"), node["weight"].to_string(), "{object}");
+        }
+    }
+
     fn the_empty_hint_reads_at_aa_contrast_in_both_schemes() {
         let (window, _) = wide_960_window();
         let root = window.root;

@@ -34,10 +34,13 @@ RowLayout {
     KQuickControls.KeySequenceItem {
         id: recorder
         objectName: root.name
-        readonly property bool recording: !!(helper && helper.isRecording)
+        // The core says which row records; KDE's button follows it.
+        readonly property bool recording: root.node?.recording === true
+        // A key is being answered: the answer at the end is all the core hears.
+        property bool answering: false
         readonly property string held: TextCatalog.sequence(root.node?.value ?? "")
-        // KDE keeps the recording in a private helper. Read once: `data` has no change signal.
-        property var helper: null
+        // KDE's button. Read once: `data` has no change signal.
+        property var button: null
         enabled: root.node?.enabled ?? false
         showClearButton: false
         showCancelButton: false
@@ -46,33 +49,64 @@ RowLayout {
         Accessible.name: root.node?.accessibleName ?? Ui.text(root.node)
         Accessible.description: root.subject
 
-        function part(matches) {
-            for (let i = 0; i < data.length; ++i) {
-                if (matches(data[i]))
-                    return data[i];
-            }
-            return null;
-        }
-
         Binding {
-            target: root.buttonText === "" ? null : recorder.recordButton()
+            target: root.buttonText === "" ? null : recorder.button
             property: "objectName"
             value: root.name + "-action"
         }
         Binding {
-            target: root.buttonText === "" ? null : recorder.recordButton()
+            target: root.buttonText === "" ? null : recorder.button
             property: "text"
             value: root.buttonText
             when: !recorder.recording
         }
 
         // KDE's button, which records while it is checked.
-        function recordButton() {
-            return part(item => item.checkable === true);
+        function findButton() {
+            for (let i = 0; i < data.length; ++i) {
+                if (data[i].checkable === true)
+                    return data[i];
+            }
+            return null;
+        }
+
+        onRecordingChanged: {
+            if (!button)
+                return;
+            if (recording) {
+                startCapturing();
+            } else {
+                button.checked = false;
+                keySequence = held;
+            }
+        }
+
+        // A redraw that replaces this control takes its focus too, and the new one has the same
+        // node id. Only a control still in the window after the redraw reports.
+        function report() {
+            if (Window.window && button.checked !== recording)
+                root.controller.toggle(root.nodeId, button.checked);
+        }
+
+        Connections {
+            target: recorder.button
+            // A press or a lost focus; a recording the core started or ended is no input.
+            function onCheckedChanged() {
+                if (!recorder.answering)
+                    Qt.callLater(recorder.report);
+            }
+            // KDE unchecks on a lost `focus` only. A move to a control of another focus scope
+            // takes the active focus and leaves `focus`, so the button would go on recording.
+            // A list or a loader that takes the focus while a page opens has no focus reason.
+            function onActiveFocusChanged() {
+                const button = recorder.button;
+                if (!button.activeFocus && button.Window.activeFocusItem?.focusReason !== undefined)
+                    button.checked = false;
+            }
         }
 
         // This item reads no key: with the focus on KDE's button, Space records again.
-        onActiveFocusChanged: if (activeFocus) recordButton().forceActiveFocus(Qt.TabFocusReason)
+        onActiveFocusChanged: if (activeFocus && button) button.forceActiveFocus(Qt.TabFocusReason)
 
         // The shim hands each key here before KDE's own filter: the core's grammar decides.
         function captureKey(key, modifiers, pressed) {
@@ -82,7 +116,7 @@ RowLayout {
             if (heard.next === "listen")
                 return true;
             // KDE's button gives the focus up when its recording ends.
-            const button = recordButton();
+            answering = true;
             button.checked = false;
             keySequence = held;
             if (heard.next === "leave") {
@@ -91,16 +125,22 @@ RowLayout {
             } else {
                 forceActiveFocus();
             }
+            answering = false;
             // Last: the page draws the row again, and this control can go with the old one.
             if (heard.text !== null)
                 root.controller.edit(root.nodeId, heard.text);
+            else
+                root.controller.toggle(root.nodeId, false);
             return true;
         }
 
         onHeldChanged: if (!recording) keySequence = held
         Component.onCompleted: {
-            helper = part(item => item.isRecording !== undefined);
+            button = findButton();
             keySequence = held;
+            // The row is drawn anew while it records: the core's state stands.
+            if (recording)
+                startCapturing();
         }
     }
 }

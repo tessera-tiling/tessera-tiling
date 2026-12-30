@@ -158,7 +158,7 @@ GridLayout {
         // `Bus.revision` is read so a language switch re-evaluates the catalog text.
         verticalAlignment: Text.AlignVCenter
         font.pointSize: Translation.fontPointSizeBody
-        text: root.stacked || root.card ? root.label : (Bus.revision, TextCatalog.trFormLabel(root.label))
+        text: (Bus.revision, TextCatalog.formLabel(root.label, root.stacked || root.card))
         font.weight: root.stacked ? Font.DemiBold : root.card ? Font.Medium : Font.Normal
         wrapMode: Text.Wrap
         color: root.enabled ? Kirigami.Theme.textColor : Translation.colorDisabledText

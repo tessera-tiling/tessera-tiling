@@ -149,16 +149,14 @@ QQC2.ScrollView {
         for (const node of tree.children) {
             if (node === head || node.name === "restore-help" || node.name === "restore-page")
                 continue;
-            if (node.kind === "Preview") {
-                items.push({ type: "spacing", node: node, group: tree, owner: "" });
-            } else if (node.kind === "Group" && node.frame === "framed" && !node.children.some(child => child.kind === "Card" || child.kind === "ListRow")) {
-                items.push({ type: "integration", node: node, group: tree, owner: "" });
-            } else if ((node.kind === "Group" || node.kind === "Card") && node.name !== "actions" && !holdsForm(node)) {
-                // A block with no form row (a contributed page's panel): drawn node by node.
-                items.push({ type: "tree", node: node, group: tree, owner: "" });
-            } else if (node.kind === "Group" && (node.frame === "framed" || (node.children.some(child => child.kind === "Card") && !node.children.some(child => child.heading || child.headingLevel)))) {
-                // The core declares the frame: a framed group is a titled card under its heading,
-                // an untitled group of a card is the card alone (its heading draws nothing).
+            // The core names the block each child of the page is (`settings_block`).
+            switch (root.model.blocks[node.id]) {
+            case "spacing":
+            case "integration":
+            case "tree":
+                items.push({ type: root.model.blocks[node.id], node: node, group: tree, owner: "" });
+                break;
+            case "titled":
                 items.push({ type: "heading", node: node, group: tree, owner: node.id });
                 node.children.forEach(part => unfold(part).forEach(child => {
                     const item = itemOf(child, node);
@@ -167,19 +165,23 @@ QQC2.ScrollView {
                         items.push(item);
                     }
                 }));
-            } else if (node.kind === "Card") {
+                break;
+            case "card":
                 unfold(node).forEach(child => add(child, tree));
-            } else if (node.kind === "Group" && node.name !== "actions" && Ui.part(node, "tool") === null) {
-                // A bare group has no card of its own: what it holds is drawn in order, as one
-                // block under its heading when it opens with one.
+                break;
+            case "flow": {
+                // Its parts are one block under its heading when it opens with one.
                 const members = spread(node, tree);
                 const owner = members.length > 0 && members[0].type === "heading" ? node.id : "";
                 members.forEach(item => { item.owner = owner; items.push(item); });
-            } else if (node.kind === "Button") {
+                break;
+            }
+            case "button":
                 // The buttons of the page itself are one row of actions, where the first is.
                 if (node.id === root.model.grouping?.[tree.id]?.button)
                     items.push({ type: "actions", node: tree, group: tree, owner: "" });
-            } else {
+                break;
+            default:
                 // A node no block draws (a contributed page's loose control) is drawn by `TreeNodeView`.
                 items.push(itemOf(node, tree) ?? { type: "tree", node: node, group: tree, owner: "" });
             }
@@ -201,14 +203,6 @@ QQC2.ScrollView {
                 Object.assign(item, listed[item.node.id], { listed: true });
         });
         return items;
-    }
-
-    // Whether `node` holds a form row, a fold, a picture of the settings or a tool box anywhere
-    // under it: such a block is drawn by the form cells, any other by `TreeNodeView`.
-    function holdsForm(node) {
-        return ["ListRow", "Fold", "Preview"].includes(node.kind)
-            || Ui.part(node, "tool") !== null
-            || node.children.some(child => holdsForm(child));
     }
 
     // Keep the same delegates for blocks that stay on the page.

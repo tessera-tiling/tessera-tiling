@@ -22,7 +22,7 @@ use super::peer::AppKitPeer;
 use super::window::DialogButton;
 use crate::peers::helpers::child;
 use crate::preferences::widgets::{self};
-use crate::preferences::window::nav_symbol;
+use crate::translation::SfSymbol;
 use tessera_ui_tables::macos::AppKitTable;
 
 /// A button whose title is longer than the room it has shows the head of the title and an
@@ -132,20 +132,11 @@ mod color_tests {
     }
 }
 
-/// The system image of a symbol the core has no picture for: the mark of a regular expression,
-/// and the icon an extension registered for its section.
-pub(super) fn sf_symbol(symbol: Symbol) -> Option<&'static str> {
-    match symbol {
-        Symbol::Regex => Some("chevron.left.forwardslash.chevron.right"),
-        _ => nav_symbol(symbol),
-    }
-}
-
 /// Puts the picture of the symbol of `node` on `button`: before its title, after it for a
 /// disclosure, or alone on an icon button.
 pub(super) fn set_button_symbol(button: &NSButton, node: &ResolvedNode) {
     let Some(image) = super::symbol::image(node, button)
-        .or_else(|| node.symbol.and_then(sf_symbol).and_then(system_symbol))
+        .or_else(|| node.symbol.and_then(SfSymbol::of).and_then(system_symbol))
     else {
         return;
     };
@@ -169,7 +160,7 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
     if node.opens.is_some() {
         // A text link keeps no bezel; a button that opens a section is bordered.
         button.setBordered(node.kind != NodeKind::Link && !node.prominent);
-        button.setImage(system_symbol("chevron.right").as_deref());
+        button.setImage(system_symbol(SfSymbol::LINK).as_deref());
         button.setImagePosition(NSCellImagePosition::ImageTrailing);
         // It is as wide as its title and chevron, above the 250 at which the text column of a
         // row grows into the room: the room stays between them, the button never stretches.
@@ -277,34 +268,6 @@ impl AppKitFactory {
             .constraintGreaterThanOrEqualToConstant(f64::from(node.drawn.button_min_height))
             .setActive(true);
         self.reporting(node, NodeKind::Button, button)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tessera_ui::toolkit::app_glyph::AppGlyph;
-
-    const GLYPHS: [AppGlyph; 7] = [
-        AppGlyph::Browser,
-        AppGlyph::Terminal,
-        AppGlyph::Editor,
-        AppGlyph::Calculator,
-        AppGlyph::Folder,
-        AppGlyph::Music,
-        AppGlyph::Window,
-    ];
-
-    /// Only a symbol the core has no picture for keeps a system image.
-    #[test]
-    fn only_native_owned_symbols_have_a_system_image() {
-        use tessera_ui::preferences::navigation::SectionId;
-        assert_eq!(sf_symbol(Symbol::Section(SectionId::Layouts)), None);
-        for glyph in GLYPHS {
-            assert_eq!(sf_symbol(Symbol::Application(glyph)), None);
-        }
-        let regex = sf_symbol(Symbol::Regex).expect("a name");
-        assert!(system_symbol(regex).is_some(), "{regex} missing");
     }
 }
 

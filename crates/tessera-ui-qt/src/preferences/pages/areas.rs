@@ -51,6 +51,8 @@ pub(crate) fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<Value> {
         "axis": word(&container.axis),
         "align": word(&container.align),
         "gap": container.gap.map(|gap| word(&gap)),
+        // The weight of the node's text, as the CSS number the core declares (`Weight::css`).
+        "weight": child.weight.css(),
         "stack": child.compact == Compact::Stack,
         // The named space before this child, in place of the container gap: the QML puts it above the node.
         "lead": child.lead.map(|lead| word(&lead)),

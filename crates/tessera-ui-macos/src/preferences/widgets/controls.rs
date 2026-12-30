@@ -206,7 +206,8 @@ pub fn push_button(mtm: MainThreadMarker, title: &str, run: impl Fn() + 'static)
 }
 
 /// A template for the control to tint, from the system or the registered SVG.
-pub(crate) fn system_symbol(name: &str) -> Option<Retained<NSImage>> {
+pub(crate) fn system_symbol(symbol: crate::translation::SfSymbol) -> Option<Retained<NSImage>> {
+    let name = symbol.name();
     NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
         .or_else(|| {
             let icon = tessera_ui::extension::registered_icons().icon(name)?;

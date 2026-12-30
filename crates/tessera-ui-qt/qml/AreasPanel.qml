@@ -382,7 +382,7 @@ QQC2.ScrollView {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
                 font.pointSize: Translation.fontPointSizeBody
-                font.weight: Font.DemiBold
+                font.weight: Ui.weight(root.part(root.head, "title"))
                 visible: root.head !== null
                 text: root.part(root.head, "title") ? root.part(root.head, "title").text : ""
                 wrapMode: Text.Wrap
@@ -480,7 +480,7 @@ QQC2.ScrollView {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(root.part(empty.node, "title"))
                         text: root.part(empty.node, "title") ? root.part(empty.node, "title").text : ""
                     }
                     QQC2.Label {
@@ -538,7 +538,7 @@ QQC2.ScrollView {
                     objectName: "areas-selection"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(root.part(root.selection, "count"))
                     text: root.part(root.selection, "count") ? root.part(root.selection, "count").text : ""
                 }
                 ChoiceBox {

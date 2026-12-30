@@ -85,6 +85,27 @@ crate::support::qt_tests! {
         }
     }
 
+    /// The place, the application and the effect of a rule take the weight of their nodes.
+    fn a_rule_row_draws_the_weight_of_its_nodes() {
+        let page = Session::with(&[]).assigned(&[("a", 0), ("b", 1)]).open();
+        for (object, node) in [
+            ("rules-areas-place-0", "/grip/place"),
+            ("rules-areas-app-0", "/words/when/app"),
+            ("rules-areas-effect-0-text", "/words/effect"),
+        ] {
+            let declared = page.node(node).expect("the row has the node")["weight"].to_string();
+            assert_ne!(declared, "400", "{object}: the core gives the node a weight of its own");
+            assert_eq!(page.text(object, "font.weight"), declared, "{object}");
+        }
+    }
+
+    /// New rule draws the symbol of its node.
+    fn the_new_rule_button_draws_the_symbol_of_its_node() {
+        let page = Session::with(&[]).open();
+        let key = page.symbol("rules-new", "icon.source").0;
+        let node = page.text("rules-new", "nodeId");
+        assert!(art_keys(&page.data(), "id", &node).contains(&key));
+    }
 
     /// The fields of the rule editor show their titles beside them: the tree's words name each
     /// field for everyone, not only as the placeholder that goes when the reader types in it.
