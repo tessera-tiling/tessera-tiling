@@ -6,7 +6,7 @@ const FRAMEWORK_FAMILY: PCWSTR = w!("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe
 const PACKAGE_DEPENDENCY_LIFETIME_KIND_PROCESS: i32 = 0;
 
 // Minimum framework version. `tool-reactor-metadata` checks it against the Windows App SDK pin.
-const RUNTIME_VERSION: &str = "2.6.4";
+const RUNTIME_VERSION: &str = "2.7.2";
 
 /// Packs a dotted version into a `PACKAGE_VERSION` value with 16 bits per part.
 fn pack_version(version: &str) -> u64 {

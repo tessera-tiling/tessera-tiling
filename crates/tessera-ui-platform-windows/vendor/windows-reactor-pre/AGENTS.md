@@ -25,6 +25,7 @@ The local `TextBlock::automation_raw` binding sets WinUI `AutomationProperties.A
 ### Working In This Directory
 - Treat as upstream code. Any local change belongs to the patch that the Purpose section describes; keep it small and do not reformat files, so a diff against the upstream release stays readable.
 - `src/generated.rs` and `src/generated_declarations.rs` are produced by upstream's `tool-reactor`; do not hand-edit them, except for the arms of the local patch that the Purpose section names.
+- `RUNTIME_VERSION` in `src/native/bootstrap.rs` is a local change to upstream: it follows the version that `.github/workflows/packages/windows/runtime.lock` pins.
 - Tessera code consumes this crate from `crates/tessera-ui-windows` and `crates/tessera-ui-platform-windows`; those crates, not this one, hold Tessera UI policy.
 
 ## Manual Notes
