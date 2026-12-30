@@ -6,17 +6,14 @@ use tessera_ui_test_support::{assert_eq, assert_ne};
 fn preparing() -> (PicturePlayer, u64) {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let ticket = player
-        .event(
-            0,
-            PictureEvent::Visibility {
-                visible: true,
-                attached: true,
-            },
-        )
-        .prepare
-        .unwrap()
-        .0;
+    let still = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let ticket = past_the_still(&mut player, 0, still).prepare.unwrap().0;
     (player, ticket)
 }
 

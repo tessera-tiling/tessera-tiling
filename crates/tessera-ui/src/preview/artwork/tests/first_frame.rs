@@ -62,10 +62,10 @@ fn first_frame_is_logged_once_with_its_waits_and_a_later_resize_is_reported() {
     let lines = first_frames(|player| {
         player.event(40, input(72));
         player.event(60, input(80));
-        let first = player.event(100, SHOWN);
+        let still = player.event(100, SHOWN);
         assert_eq!(
-            player.event(137, prepared(first)).show,
-            Some(Playback::At(0))
+            player.event(137, prepared_still(&still)).show,
+            Some(Playback::Still)
         );
         let second = player.event(157, PictureEvent::Wake);
         assert!(player.event(160, prepared(second)).show.is_some());
@@ -100,7 +100,8 @@ fn first_frame_time_starts_again_for_a_place_that_was_emptied() {
 fn failed_animated_preparation_and_still_fallback_are_logged() {
     let lines = logged(|player| {
         player.event(0, SHOWN);
-        let first = player.event(10, input(72));
+        let still = player.event(10, input(72));
+        let first = past_the_still(player, 10, still);
         let ticket = first.prepare.expect("animated frame requested").0;
         player.event(11, PictureEvent::Failed { ticket });
     });
@@ -108,17 +109,93 @@ fn failed_animated_preparation_and_still_fallback_are_logged() {
         .iter()
         .filter(|line| line.contains(" diagnostic="))
         .collect();
-    assert_eq!(diagnostic.len(), 3, "{lines:?}");
-    assert!(
-        diagnostic[0].contains("diagnostic=request") && diagnostic[0].contains("playback=At(0)"),
-        "{lines:?}"
+    let expected = [
+        ("request", "Still"),
+        ("request", "At(0)"),
+        ("failed", "At(0)"),
+        ("request", "Still"),
+    ];
+    assert_eq!(diagnostic.len(), expected.len(), "{lines:?}");
+    for (line, (what, playback)) in diagnostic.iter().zip(expected) {
+        assert!(
+            line.contains(&format!("diagnostic={what}"))
+                && line.contains(&format!("playback={playback}")),
+            "{lines:?}"
+        );
+    }
+}
+
+/// A still carries no timing: the player cannot learn from it that its picture moves.
+fn prepared_still(action: &PictureAction) -> PictureEvent {
+    PictureEvent::Prepared {
+        ticket: action.prepare.expect("a still is asked for").0,
+        duration_ms: 0,
+        loop_ms: 0,
+        frame_ms: 20,
+    }
+}
+
+fn asked(action: &PictureAction) -> Option<Playback> {
+    action.prepare.map(|(_, playback)| playback)
+}
+
+#[test]
+fn an_empty_place_shows_its_still_and_then_starts_the_animation() {
+    let mut player = PicturePlayer::default();
+    player.event(0, SHOWN);
+    let still = player.event(10, input(72));
+    assert_eq!(asked(&still), Some(Playback::Still));
+    let shown = player.event(250, prepared_still(&still));
+    assert_eq!(
+        (shown.show, shown.wake_ms),
+        (Some(Playback::Still), Some(0))
     );
-    assert!(
-        diagnostic[1].contains("diagnostic=failed") && diagnostic[1].contains("playback=At(0)"),
-        "{lines:?}"
+    let animation = player.event(251, PictureEvent::Wake);
+    assert_eq!(asked(&animation), Some(Playback::At(0)));
+    // The clock of the animation starts with its own first frame, not with the still.
+    let moving = player.event(400, prepared(animation));
+    assert_eq!(
+        (moving.show, moving.wake_ms),
+        (Some(Playback::At(0)), Some(20))
     );
-    assert!(
-        diagnostic[2].contains("diagnostic=request") && diagnostic[2].contains("playback=Still"),
-        "{lines:?}"
+    let resized = player.event(500, input(80));
+    assert_eq!(
+        asked(&resized),
+        Some(Playback::At(0)),
+        "a place that shows a picture is not empty"
     );
+}
+
+#[test]
+fn with_reduced_motion_the_still_is_the_final_picture() {
+    let mut player = PicturePlayer::default();
+    player.event(0, SHOWN);
+    let still = player.event(
+        10,
+        PictureEvent::Input(Box::new(PictureSpec {
+            reduced_motion: true,
+            ..playback_test_spec()
+        })),
+    );
+    assert_eq!(asked(&still), Some(Playback::Still));
+    let shown = player.event(20, prepared_still(&still));
+    assert_eq!((shown.show, shown.wake_ms), (Some(Playback::Still), None));
+    assert_eq!(
+        player.event(40, PictureEvent::Wake),
+        PictureAction::default()
+    );
+}
+
+#[test]
+fn an_animation_that_fails_after_its_still_is_not_asked_again() {
+    let mut player = PicturePlayer::default();
+    player.event(0, SHOWN);
+    let still = player.event(10, input(72));
+    player.event(20, prepared_still(&still));
+    let animation = player.event(21, PictureEvent::Wake);
+    let ticket = animation.prepare.expect("the animation is asked for").0;
+    let fallback = player.event(30, PictureEvent::Failed { ticket });
+    assert_eq!(asked(&fallback), Some(Playback::Still));
+    let shown = player.event(40, prepared_still(&fallback));
+    assert_eq!((shown.show, shown.wake_ms), (Some(Playback::Still), None));
 }
