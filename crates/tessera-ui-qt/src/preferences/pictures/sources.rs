@@ -121,8 +121,10 @@ impl PictureScope {
 
 impl Drop for PictureScope {
     fn drop(&mut self) {
-        SOURCES.with_borrow_mut(|all| {
-            all.remove(&self.id);
+        // shortcut: at process exit the Qt-owned teardown may destroy the registry
+        // thread-local before this scope drops; skipping that removal loses nothing.
+        let _ = SOURCES.try_with(|all| {
+            all.borrow_mut().remove(&self.id);
         });
     }
 }
