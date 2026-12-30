@@ -54,7 +54,7 @@ crate::support::qt_tests! {
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
         let old = open.root.item_rgba(&image, width, height).expect("the old picture paints");
-        let budget = PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT).expect("the budget is free");
+        let budget = support::wait_for("the picture budget", || PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT));
         let other = format!("{}-diagram", open.row("mouse.swaps-windows"));
         let replacement = open.root.text_of(&other, "shapes").expect("replacement picture key");
         assert!(open.root.set_text(&diagram, "shapes", &replacement));
