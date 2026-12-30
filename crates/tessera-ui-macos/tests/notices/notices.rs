@@ -25,7 +25,7 @@ mod native {
         NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSControl,
         NSImageView, NSPopUpButton, NSSwitch, NSTextField, NSView, NSWindow,
     };
-    use objc2_foundation::{NSSize, NSString};
+    use objc2_foundation::NSSize;
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
