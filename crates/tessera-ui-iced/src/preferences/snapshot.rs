@@ -610,16 +610,48 @@ fn dialog(tree: TreeNode) -> crate::dialogs::Painted {
 }
 
 fn dialog_at(tree: TreeNode, width: Option<u32>) -> crate::dialogs::Painted {
+    dialog_in(tree, width, &tessera_i18n::Localizer::with_locale("de"))
+}
+
+fn dialog_in(
+    tree: TreeNode,
+    width: Option<u32>,
+    localizer: &tessera_i18n::Localizer,
+) -> crate::dialogs::Painted {
     let store = MirrorStore::new();
     crate::dialogs::paint_tree(
         &mut tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(store.clone())),
         &store,
         &super::Tree::new(tree).expect("the dialog builds"),
         &DrawnValues::DEFAULT,
-        &tessera_i18n::Localizer::with_locale("de"),
+        localizer,
         width,
         2000,
     )
+}
+
+/// A dialog runs the way its language does: right to left, its title and its close button stand
+/// at the mirrored places of the left-to-right ones.
+#[test]
+fn a_right_to_left_language_mirrors_the_dialog() {
+    use tessera_i18n::{Localizer, TextDirection};
+    use tessera_ui::preferences::pages::dialogs::sheet;
+    let painted = |direction| {
+        let title = TextRef::verbatim("Tessera");
+        let localizer = Localizer::with_locale("en").with_text_direction(direction);
+        dialog_in(sheet(&window_id(), "short", title, []), None, &localizer)
+    };
+    let (ltr, size) = painted(TextDirection::Ltr);
+    let (rtl, mirrored) = painted(TextDirection::Rtl);
+    assert_eq!(size, mirrored);
+    for name in ["title", "close"] {
+        let frame = |items: &[Item]| {
+            let item = items.iter().find(|item| item.id.name() == Some(name));
+            item.unwrap_or_else(|| panic!("{name} is drawn")).frame
+        };
+        let ((x, y, width, height), other) = (frame(&ltr), frame(&rtl));
+        assert_eq!(other, (size.0 - x - width, y, width, height), "{name}");
+    }
 }
 
 /// The title leads each dialog, whole, and a close button ends the title's line.
