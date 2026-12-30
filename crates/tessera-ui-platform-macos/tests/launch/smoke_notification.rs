@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A swap notice in the real Notification Center. `#[ignore]`: these cases show a banner, so they
+//! A swap notice in the real Notification Center. The `#[ignore]` cases show a banner, so they
 //! run only inside the signed `app.tesseratiling.Smoke` bundle, through
 //! `.github/workflows/packages/macos/smoke-test-runner.sh`. They never ask for a permission: without
-//! it a case panics with `UNRUN` before it posts. They print nothing of other applications.
+//! it, or when the bundle already holds a notice, a case panics with `UNRUN` before it posts. They
+//! print nothing of other applications and remove only their own notice.
 
 use std::path::PathBuf;
 use std::ptr::NonNull;
@@ -27,28 +28,30 @@ use tessera_ui_platform_macos::notification::UserNotificationCenterBackend;
 /// The words of every notice of this file.
 const TEXT: &str = "Tessera notification check";
 
-/// The picture file of every notice of this bundle that Notification Center holds, `None` for a
-/// notice without an attachment. The file is not read: once the system took it, it is the data of
-/// another application, which macOS keeps from this process.
-fn delivered() -> Vec<Option<PathBuf>> {
+/// What `read` takes from each delivered notice of this bundle, `None` when the center does not
+/// answer.
+fn notices<T: Send + 'static>(read: fn(&UNNotification) -> T) -> Option<Vec<T>> {
     let (tx, rx) = mpsc::channel();
     let on_notices = RcBlock::new(move |notices: NonNull<NSArray<UNNotification>>| {
         // SAFETY: the center passes a live array for the duration of the call.
         let notices = unsafe { notices.as_ref() };
-        let pictures: Vec<Option<PathBuf>> = notices
-            .iter()
-            .map(|notice| {
-                let attachments = notice.request().content().attachments();
-                let path = attachments.iter().next()?.URL().path()?;
-                Some(PathBuf::from(path.to_string()))
-            })
-            .collect();
-        let _ = tx.send(pictures);
+        let _ = tx.send(notices.iter().map(|notice| read(&notice)).collect());
     });
     UNUserNotificationCenter::currentNotificationCenter()
         .getDeliveredNotificationsWithCompletionHandler(&on_notices);
-    rx.recv_timeout(Duration::from_secs(5))
-        .expect("Notification Center answers")
+    rx.recv_timeout(Duration::from_secs(5)).ok()
+}
+
+/// The picture file of every notice of this bundle that Notification Center holds, `None` for a
+/// notice without an attachment. The file is not read: once the system took it, it is the data of
+/// another application, which macOS keeps from this process.
+fn delivered() -> Vec<Option<PathBuf>> {
+    notices(|notice| {
+        let attachments = notice.request().content().attachments();
+        let path = attachments.iter().next()?.URL().path()?;
+        Some(PathBuf::from(path.to_string()))
+    })
+    .expect("Notification Center answers")
 }
 
 /// Waits until the delivered notices satisfy `wanted`.
@@ -103,11 +106,71 @@ fn offer(localizer: &Localizer) -> HudNotice {
     offer
 }
 
+/// The identifier of every notice that Tessera posts: a newer one replaces the older. The case of
+/// the file transfer proves that the center holds the notice under it.
+const NOTICE: &str = "tessera.notice";
+
+/// The delivered notices of one bundle.
+trait Notices {
+    /// Their identifiers, `None` when the center does not answer.
+    fn held(&self) -> Option<Vec<String>>;
+    fn remove(&self, identifier: &str);
+}
+
+/// Notification Center, which shows a process only the notices of its own bundle.
+struct System;
+
+impl Notices for System {
+    fn held(&self) -> Option<Vec<String>> {
+        notices(|notice| notice.request().identifier().to_string())
+    }
+    fn remove(&self, identifier: &str) {
+        UNUserNotificationCenter::currentNotificationCenter()
+            .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_slice(&[
+                &*NSString::from_str(identifier),
+            ]));
+    }
+}
+
+/// Removes the notice of the case when it ends, also by a panic: the test process ends before
+/// Tessera's own timer.
+struct Cleanup<N: Notices>(N);
+
+impl<N: Notices> Cleanup<N> {
+    /// Refuses a bundle that already holds notices: the case would replace or remove them.
+    fn claim(center: N) -> Result<Self, String> {
+        match center.held() {
+            Some(held) if held.is_empty() => Ok(Self(center)),
+            Some(held) => Err(format!(
+                "UNRUN: this bundle already holds {} notices, which stay",
+                held.len()
+            )),
+            None => Err("UNRUN: Notification Center does not answer".into()),
+        }
+    }
+}
+
+impl<N: Notices> Drop for Cleanup<N> {
+    fn drop(&mut self) {
+        self.0.remove(NOTICE);
+        // The center removes it later, and the next case refuses a notice that is still there.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while (self.0.held()).is_some_and(|held| held.iter().any(|one| one == NOTICE)) {
+            if Instant::now() >= deadline {
+                eprintln!("the notice of this case is still in Notification Center");
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
 /// Posts through the shipped backend; the receiver gets every action that a notice runs.
 struct Center {
     backend: UserNotificationCenterBackend,
     localizer: Localizer,
     ran: mpsc::Sender<TrayAction>,
+    _cleanup: Cleanup<System>,
 }
 
 impl Center {
@@ -123,11 +186,13 @@ impl Center {
         );
         let (ran, actions) = mpsc::channel();
         let localizer = Localizer::with_locale("en");
+        let cleanup = Cleanup::claim(System).unwrap_or_else(|reason| panic!("{reason}"));
         (
             Self {
                 backend,
                 localizer,
                 ran,
+                _cleanup: cleanup,
             },
             actions,
         )
@@ -144,13 +209,6 @@ impl Center {
                 }),
             )
             .expect("Notification Center accepts the notice");
-    }
-}
-
-impl Drop for Center {
-    /// The test process ends before Tessera's own timer: nothing may stay behind.
-    fn drop(&mut self) {
-        UNUserNotificationCenter::currentNotificationCenter().removeAllDeliveredNotifications();
     }
 }
 
@@ -415,6 +473,7 @@ fn swap_picture_native_moves_to_notification_center_and_expires() {
         |seen: &[Option<PathBuf>]| matches!(seen, [Some(path)] if !path.starts_with(&directory));
     let limit = Duration::from_secs(5);
     let offered = wait_for("the system takes the comparison", limit, taken);
+    assert_eq!(System.held(), Some(vec![NOTICE.to_owned()]));
     let left: Vec<_> = std::fs::read_dir(&directory)
         .expect("the folder of the pictures")
         .map(|entry| entry.unwrap().file_name())
@@ -436,4 +495,49 @@ fn swap_picture_native_moves_to_notification_center_and_expires() {
         <[Option<PathBuf>]>::is_empty,
     );
     assert!(actions.try_recv().is_err(), "nobody pressed the notice");
+}
+
+/// A center in memory; clones share its notices.
+#[derive(Clone, Default)]
+struct Memory(std::rc::Rc<std::cell::RefCell<Vec<String>>>);
+
+impl Memory {
+    fn add(&self, identifier: &str) {
+        self.0.borrow_mut().push(identifier.into());
+    }
+}
+
+impl Notices for Memory {
+    fn held(&self) -> Option<Vec<String>> {
+        Some(self.0.borrow().clone())
+    }
+    fn remove(&self, identifier: &str) {
+        self.0.borrow_mut().retain(|held| held != identifier);
+    }
+}
+
+#[test]
+fn an_earlier_notice_of_the_bundle_stops_the_case_and_stays() {
+    // The earlier notice can have the very identifier that Tessera posts under.
+    for earlier in [NOTICE, "another.check"] {
+        let center = Memory::default();
+        center.add(earlier);
+        let refused = Cleanup::claim(center.clone()).err();
+        assert!(refused.is_some_and(|reason| reason.starts_with("UNRUN")));
+        assert_eq!(center.held().unwrap(), [earlier]);
+    }
+}
+
+#[test]
+fn a_case_that_panics_removes_its_own_notice_and_no_other() {
+    let center = Memory::default();
+    let shared = center.clone();
+    let case = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let _cleanup = Cleanup::claim(shared.clone()).unwrap();
+        shared.add(NOTICE);
+        shared.add("another.check");
+        std::panic::resume_unwind(Box::new("the case failed"));
+    }));
+    assert!(case.is_err());
+    assert_eq!(center.held().unwrap(), ["another.check"]);
 }
