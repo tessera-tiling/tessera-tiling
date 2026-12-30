@@ -891,6 +891,7 @@ mod platform {
         BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
     };
+    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
@@ -900,10 +901,13 @@ mod platform {
         UIA_StatusBarControlTypeId, UIA_TogglePatternId, UIA_WindowControlTypeId,
     };
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowRect, PostMessageW, SendMessageW, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
+        GetWindowRect, PostMessageW, SendMessageW, SetForegroundWindow, WM_DPICHANGED, WM_KEYDOWN,
+        WM_KEYUP,
     };
+    use windows::core::BOOL;
 
     use super::{Client, Found, Role, Step, drive};
 
@@ -1028,16 +1032,59 @@ mod platform {
             .all(|(a, b)| (*a - b).abs() <= 2)
     }
 
-    /// The measurement must see paint that moved: a block 3 rows low is not the reported one.
-    fn check_measure() {
-        let before = [0_u32; 80];
-        let mut after = before;
-        for y in 4..6 {
-            after[y * 8 + 2..y * 8 + 5].fill(1);
+    /// The outline that focusing the control painted. Refuses focus that is elsewhere, pixels
+    /// that still change, and a change that is not an outline.
+    fn focus_paint(
+        focused: bool,
+        before: &[u32],
+        after: [&[u32]; 2],
+        width: usize,
+    ) -> Result<[i32; 4], &'static str> {
+        /// Device pixels: the widest outline at 200 %, with its soft edge.
+        const OUTLINE: i32 = 8;
+        if !focused {
+            return Err("the focus is not on the control");
         }
-        let painted = changed(&before, &after, 8).expect("painted block");
-        assert_eq!(painted, [2, 4, 3, 2]);
-        assert!(!close(painted, [2, 1, 3, 2]));
+        if after[0] != after[1] {
+            return Err("the pixels are still changing");
+        }
+        let painted = changed(before, after[0], width).ok_or("nothing was painted")?;
+        let [left, top, wide, high] = painted;
+        let inside = before.iter().zip(after[0]).enumerate().any(|(at, (a, b))| {
+            let (x, y) = ((at % width) as i32 - left, (at / width) as i32 - top);
+            a != b && x.min(y).min(wide - 1 - x).min(high - 1 - y) >= OUTLINE
+        });
+        if inside {
+            return Err("the change is not an outline");
+        }
+        Ok(painted)
+    }
+
+    /// The judgement must refuse paint that moved, focus elsewhere, pixels that change inside
+    /// the same box, and a filled block.
+    fn check_measure() {
+        const WIDTH: usize = 40;
+        let before = vec![0_u32; WIDTH * 40];
+        let mut outline = before.clone();
+        for y in 4..34 {
+            for x in 2..32 {
+                if y == 4 || y == 33 || x == 2 || x == 31 {
+                    outline[y * WIDTH + x] = 1;
+                }
+            }
+        }
+        let good = [outline.as_slice(); 2];
+        let painted = focus_paint(true, &before, good, WIDTH).expect("outline");
+        assert_eq!(painted, [2, 4, 30, 30]);
+        assert!(!close(painted, [2, 1, 30, 30]));
+        assert!(focus_paint(false, &before, good, WIDTH).is_err());
+        let mut moving = outline.clone();
+        moving[4 * WIDTH + 10] = 2;
+        assert_eq!(changed(&before, &moving, WIDTH), Some(painted));
+        assert!(focus_paint(true, &before, [&outline, &moving], WIDTH).is_err());
+        let mut filled = outline.clone();
+        filled[18 * WIDTH + 16] = 1;
+        assert!(focus_paint(true, &before, [&filled, &filled], WIDTH).is_err());
     }
 
     /// The pixels the screen shows inside `area`.
@@ -1095,30 +1142,53 @@ mod platform {
         }
     }
 
-    /// Toggles the focus ring of the control with Tab and compares the pixels that changed
-    /// with the rectangle UI Automation reports for it.
-    fn painted_matches(
+    /// The window rectangle and its pixels after one dispatch of the daemon.
+    fn frame(
         hwnd: HWND,
-        button: &IUIAutomationElement,
-        window: &IUIAutomationElement,
         dispatch: &super::Dispatch,
-    ) -> Result<String, String> {
-        let deadline = super::Instant::now() + super::STEP;
-        // A resized window repaints late: start from a frame that stands still.
-        let mut frame = None;
-        let (area, before) = loop {
-            if !dispatch.wait(deadline) {
+        deadline: super::Instant,
+    ) -> Result<(RECT, Vec<u32>), String> {
+        if !dispatch.wait(deadline) {
+            return Err("the daemon stopped answering".to_owned());
+        }
+        let mut area = RECT::default();
+        // SAFETY: a live window of this process.
+        unsafe { GetWindowRect(hwnd, &mut area) }.map_err(|error| error.to_string())?;
+        Ok((area, capture(area)?))
+    }
+
+    /// Two equal whole frames in a row: a resized window repaints late.
+    fn settle(
+        hwnd: HWND,
+        dispatch: &super::Dispatch,
+        deadline: super::Instant,
+    ) -> Result<(RECT, Vec<u32>), String> {
+        let mut last = frame(hwnd, dispatch, deadline)?;
+        loop {
+            let next = frame(hwnd, dispatch, deadline)?;
+            if next == last {
+                return Ok(next);
+            }
+            if super::Instant::now() >= deadline {
                 return Err("the window did not stop repainting".to_owned());
             }
-            let mut area = RECT::default();
-            // SAFETY: a live window of this process.
-            unsafe { GetWindowRect(hwnd, &mut area) }.map_err(|error| error.to_string())?;
-            let next = (area, capture(area)?);
-            if frame.as_ref() == Some(&next) {
-                break next;
-            }
-            frame = Some(next);
-        };
+            last = next;
+        }
+    }
+
+    /// Whether the element UI Automation says has the keyboard is this one.
+    fn has_focus(client: &Uia, element: &IUIAutomationElement) -> bool {
+        // SAFETY: COM calls on the thread that created the client.
+        unsafe {
+            client
+                .0
+                .GetFocusedElement()
+                .and_then(|focused| client.0.CompareElements(&focused, element))
+                .is_ok_and(|same| same.as_bool())
+        }
+    }
+
+    fn press_tab(hwnd: HWND) -> Result<(), String> {
         for (message, state) in [(WM_KEYDOWN, 0x000F_0001), (WM_KEYUP, 0xC00F_0001_u32)] {
             // SAFETY: a posted key message carries no pointer.
             unsafe {
@@ -1131,38 +1201,74 @@ mod platform {
             }
             .map_err(|error| error.to_string())?;
         }
-        let mut last = None;
-        let mut seen = String::from("nothing was painted after Tab");
-        loop {
-            if !dispatch.wait(deadline) {
-                return Err(seen);
-            }
-            let painted = changed(&before, &capture(area)?, (area.right - area.left) as usize);
-            // SAFETY: property reads of elements owned by this thread.
-            let rects = unsafe {
-                (
-                    button.CurrentBoundingRectangle(),
-                    window.CurrentBoundingRectangle(),
-                )
-            };
-            let (Ok(rect), Ok(outer)) = rects else {
-                return Err("the elements were lost".to_owned());
-            };
-            let reported = [
-                rect.left - outer.left,
-                rect.top - outer.top,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
-            ];
-            // Two equal reads in a row: the frame is complete.
-            if let Some(painted) = painted.filter(|_| painted == last) {
-                seen = format!("painted {painted:?}, reported {reported:?}");
-                if close(painted, reported) {
-                    return Ok(seen);
-                }
-            }
-            last = painted;
+        Ok(())
+    }
+
+    /// Gives the control the focus with Tab, compares the outline that appears with the
+    /// rectangle UI Automation reports for it, and takes the focus away again.
+    fn painted_matches(
+        client: &Uia,
+        hwnd: HWND,
+        button: &IUIAutomationElement,
+        window: &IUIAutomationElement,
+        dispatch: &super::Dispatch,
+    ) -> Result<String, String> {
+        let deadline = super::Instant::now() + super::STEP;
+        // SAFETY: a live window of this process; a refusal shows as a missing focus below.
+        let _ = unsafe { SetForegroundWindow(hwnd) };
+        let before = settle(hwnd, dispatch, deadline)?;
+        if has_focus(client, button) {
+            return Err("the control had the focus before Tab".to_owned());
         }
+        let width = (before.0.right - before.0.left) as usize;
+        press_tab(hwnd)?;
+        let mut seen = "no frame after Tab";
+        let painted = loop {
+            let (first, second) = match (
+                frame(hwnd, dispatch, deadline),
+                frame(hwnd, dispatch, deadline),
+            ) {
+                (Ok(first), Ok(second)) if super::Instant::now() < deadline => (first, second),
+                _ => return Err(seen.to_owned()),
+            };
+            if first.0 != before.0 || second.0 != before.0 {
+                return Err("the window moved while focusing".to_owned());
+            }
+            let focused = has_focus(client, button);
+            match focus_paint(focused, &before.1, [&first.1, &second.1], width) {
+                // The focus must still be there after the frames were taken.
+                Ok(painted) if has_focus(client, button) => break painted,
+                Ok(_) => seen = "the focus left during the capture",
+                Err(error) => seen = error,
+            }
+        };
+        // SAFETY: property reads of elements owned by this thread.
+        let rects = unsafe {
+            (
+                button.CurrentBoundingRectangle(),
+                window.CurrentBoundingRectangle(),
+            )
+        };
+        let (Ok(rect), Ok(outer)) = rects else {
+            return Err("the elements were lost".to_owned());
+        };
+        let reported = [
+            rect.left - outer.left,
+            rect.top - outer.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+        ];
+        let measured = format!("painted {painted:?}, reported {reported:?}");
+        if !close(painted, reported) {
+            return Err(measured);
+        }
+        press_tab(hwnd)?;
+        while settle(hwnd, dispatch, deadline)? != before || has_focus(client, button) {
+            if super::Instant::now() >= deadline {
+                return Err("the outline stayed after the focus left".to_owned());
+            }
+        }
+        Ok(measured)
     }
 
     /// Sends the open window the notification Windows sends when its monitor goes to 100 %.
@@ -1182,6 +1288,29 @@ mod platform {
             );
         }
         Ok(())
+    }
+
+    /// Prints the effective DPI of every output as this per-monitor aware process sees it.
+    fn report_outputs() {
+        unsafe extern "system" fn output(
+            monitor: HMONITOR,
+            _: HDC,
+            area: *mut RECT,
+            _: LPARAM,
+        ) -> BOOL {
+            let (mut x, mut y) = (0, 0);
+            // SAFETY: the handle and rectangle are the ones the enumeration just gave.
+            unsafe {
+                let dpi = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+                println!(
+                    "scale_geometry: output {:?} effective DPI {x}x{y} {dpi:?}",
+                    *area
+                );
+            }
+            true.into()
+        }
+        // SAFETY: a synchronous enumeration with a callback that keeps nothing.
+        let _ = unsafe { EnumDisplayMonitors(None, None, Some(output), LPARAM(0)) };
     }
 
     /// Measures the control at 200 % and again, on the same elements, after [`notify_96`].
@@ -1207,11 +1336,12 @@ mod platform {
             let message = format!("UNRUN scale_geometry: panel DPI is {dpi}, expected 192");
             return Some((3, message));
         }
+        report_outputs();
         let run = || -> Result<(), String> {
-            let at_200 = painted_matches(hwnd, element, &window, dispatch)?;
+            let at_200 = painted_matches(client, hwnd, element, &window, dispatch)?;
             println!("PASS scale_geometry: Windows DPI 192, {at_200}");
             notify_96(hwnd)?;
-            let at_96 = painted_matches(hwnd, element, &window, dispatch)?;
+            let at_96 = painted_matches(client, hwnd, element, &window, dispatch)?;
             println!("PASS scale_geometry: synthetic WM_DPICHANGED 96, same elements, {at_96}");
             Ok(())
         };
