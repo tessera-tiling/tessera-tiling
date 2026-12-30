@@ -883,28 +883,4 @@ crate::support::qt_tests! {
             );
         }
     }
-
-    /// A command the page shows but does not edit is set in the fixed-width font.
-    fn a_command_row_draws_its_command_in_the_fixed_width_font() {
-        let open = OpenWindow::open();
-        let page = open.show(SectionId::Spacing);
-        let mut checked = 0;
-        for (index, row) in open.state.rows_of(page).iter().enumerate() {
-            if row.kind != NodeKind::Entry || row.enabled {
-                continue;
-            }
-            let name = open.item(page, index);
-            let command = format!("{name}-command");
-            if open.root.type_of(&command).is_none() {
-                continue;
-            }
-            assert_eq!(
-                super::fixed_font::family_of(&open.text(&command, "font")),
-                super::fixed_font::fixed_width_family(),
-                "the command of {name} is not set in the fixed-width font"
-            );
-            checked += 1;
-        }
-        assert!(checked > 0, "the Spacing page draws no command row");
-    }
 }

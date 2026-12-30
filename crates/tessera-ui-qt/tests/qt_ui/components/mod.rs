@@ -6,7 +6,7 @@ mod about;
 mod app_glyph;
 mod common;
 mod dialogs;
-mod fixed_font;
+pub(crate) mod fixed_font;
 mod forms;
 mod gallery;
 mod gallery_bounds;
