@@ -4,6 +4,7 @@
 use super::*;
 use crate::client::bridge::GnomeBridgeClient;
 use crate::error::read_error;
+use tessera_backend::link::tick_across_loss;
 
 impl CompositorPlatform for GnomePlatform {
     type Client = GnomeBridgeClient;
@@ -77,41 +78,16 @@ impl CompositorPlatform for GnomePlatform {
         let Some(redial) = &self.redial else {
             return core.tick();
         };
-        let mut events = core.drain_events()?;
-        // The reader thread can notice the peer's EOF only after `events` ran: the snapshot read
-        // then finds the connection gone. That is the same loss, so it is handled in this tick
-        // (once) instead of surfacing as a snapshot failure of an inventory the app would count.
-        let mut lost_during_read = false;
-        loop {
-            match self.relink(redial, core, &mut events) {
-                Link::Down(failure) => {
-                    return Ok(BackendTick {
-                        events,
-                        snapshot: None,
-                        no_inventory: false,
-                        failures: vec![failure],
-                    });
-                }
-                Link::Reconnected | Link::Live => {}
-            }
-            let mut pending = Some(events);
-            let tick = core.snapshot_cache().tick_with(
-                || Ok(pending.take().unwrap_or_default()),
-                || {
-                    self.outputs_fresh.store(false, Ordering::Release);
-                    core.read_snapshot()
-                },
-            )?;
-            if tick.snapshot.is_none()
-                && !lost_during_read
-                && !lock_client(&self.client).is_connected()
-            {
-                lost_during_read = true;
-                events = tick.events;
-                continue;
-            }
-            return Ok(tick);
-        }
+        tick_across_loss(
+            core.snapshot_cache(),
+            core.drain_events()?,
+            |events| self.relink(redial, core, events),
+            || {
+                self.outputs_fresh.store(false, Ordering::Release);
+                core.read_snapshot()
+            },
+            || lock_client(&self.client).is_connected(),
+        )
     }
 
     fn window_metadata(&self, window: WindowId) -> Option<WindowMetadata> {

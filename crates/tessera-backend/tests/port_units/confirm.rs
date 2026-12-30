@@ -802,3 +802,8 @@ fn a_matching_first_reply_to_a_move_is_available_without_another_signal() {
     assert_eq!(outcomes.len(), 1);
     assert_eq!(outcomes[0].status, GeometryStatus::Applied);
 }
+
+#[test]
+fn x11_property_payload_limit_is_65536_bytes() {
+    assert_eq!(tessera_backend::limits::MAX_PROPERTY_PAYLOAD_BYTES, 65_536);
+}

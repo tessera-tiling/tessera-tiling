@@ -489,6 +489,38 @@ mod session_facts_tests {
         assert!(!kde_wayland.with_desktop(Some("KDEX")).serves_kwin());
         assert!(!kde_wayland.with_desktop(None).serves_kwin());
     }
+
+    #[test]
+    fn aqua_and_xfwm_serving_vary_the_desktop_identity_and_the_display_independently() {
+        // A macOS build with no desktop identity is Aqua even when the neutral predicate
+        // is false; a named foreign desktop is not.
+        let bare = SessionFacts::default().with_session_type(Some("tty"));
+        assert!(!bare.is_macos());
+        assert!(bare.serves_aqua(true));
+        assert!(!bare.serves_aqua(false));
+        assert!(
+            !SessionFacts::default()
+                .with_desktop(Some("KDE"))
+                .serves_aqua(true)
+        );
+        assert!(
+            SessionFacts::default()
+                .with_desktop(Some("macOS"))
+                .serves_aqua(false)
+        );
+
+        // Xfwm4 needs an X11 session and an absent, empty or Xfce desktop identity.
+        let display = SessionFacts::default().with_display(Some(":0"));
+        assert!(display.serves_xfwm());
+        assert!(display.with_desktop(Some("")).serves_xfwm());
+        assert!(display.with_desktop(Some("xfce:ubuntu")).serves_xfwm());
+        assert!(!display.with_desktop(Some("KDE")).serves_xfwm());
+        assert!(
+            !SessionFacts::default()
+                .with_desktop(Some("XFCE"))
+                .serves_xfwm()
+        );
+    }
 }
 
 #[cfg(test)]
