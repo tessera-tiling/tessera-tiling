@@ -61,6 +61,11 @@ fn number(panel: &impl Probe, object: &str, property: &str) -> f64 {
         .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
 }
 
+/// Whether the window holds an item named `object`.
+fn exists(open: &OpenWindow, object: &str) -> bool {
+    open.root.type_of(object).is_some()
+}
+
 /// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
 /// short and the long locale: the slider's label never wraps onto its value beside it or the
 /// slider under it. (`x11::capped_window` draws the 1120 px Preferences window; this pins the
@@ -121,13 +126,13 @@ crate::support::qt_tests! {
         for id in [all[2], all[0], all[1]].iter() {
             let key = id.key();
             let card = format!("layout-card-{key}");
-            assert!(panel.exists(&card), "{key} is in the cycle");
+            assert!(exists(&panel, &card), "{key} is in the cycle");
             assert!(
-                !panel.exists(&format!("layout-ordinal-{key}")),
+                !exists(&panel, &format!("layout-ordinal-{key}")),
                 "{key}: the row shows no position number"
             );
             assert!(
-                panel.exists(&format!("layout-grip-{key}")),
+                exists(&panel, &format!("layout-grip-{key}")),
                 "{key}: the row has a drag grip"
             );
             let grip = panel.painted_symbol(&format!("layout-grip-{key}"));
@@ -157,7 +162,7 @@ crate::support::qt_tests! {
         }
         for outside in all.iter().filter(|id| ![all[0], all[1], all[2]].contains(id)) {
             assert!(
-                !panel.exists(&format!("layout-card-{}", outside.key())),
+                !exists(&panel, &format!("layout-card-{}", outside.key())),
                 "{}: outside the cycle, no card",
                 outside.key()
             );
