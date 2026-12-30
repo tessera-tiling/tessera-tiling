@@ -5,7 +5,7 @@
 //! tested there (`tests/pages_layouts.rs`, `tests/pages_layouts_state.rs`).
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys, assert_paints, paints};
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::pages::previews::{
     layout_spacing_of, sample_preview, spacing_of, thumbnail_preview,
@@ -13,15 +13,9 @@ use tessera_ui::preferences::pages::previews::{
 use tessera_ui::preferences::{
     ArrangementChoice, PreferencesChange, PreferencesModel, SAMPLE_WINDOWS_DEFAULT,
 };
-use tessera_ui::preview::artwork::Playback;
-use tessera_ui::thumbnail::Thumbnail;
-use tessera_ui::toolkit::component::PreviewFrame;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui_test_support::conformance::compare_artwork_pixels;
 
-use super::common::{
-    GALLERY_URL, IMAGE_READY, apply_layouts_change, gallery_model, open_panel, svg_of,
-};
+use super::common::{GALLERY_URL, apply_layouts_change, gallery_model, open_panel};
 
 /// The gallery panel alone in a window of `width` px (`compact` says so, as the Preferences
 /// window does), its texts in `locale`, over `gallery_model`. The probe file lives as long as
@@ -65,44 +59,6 @@ fn number(panel: &impl Probe, object: &str, property: &str) -> f64 {
         .text(object, property)
         .parse()
         .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
-}
-
-/// Compares what `object` paints with the settled picture the core gives for `frame`.
-fn paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) -> Result<(), String> {
-    let (width, height) = (
-        number(open, object, "width"),
-        number(open, object, "height"),
-    );
-    let (columns, rows) = (width.round() as u32, height.round() as u32);
-    let expected = frame
-        .artwork(
-            &open.app().drawn(),
-            dark,
-            false,
-            width,
-            height,
-            Playback::Still,
-        )
-        .and_then(|picture| picture.raster(columns, rows))
-        .ok_or("the core draws no picture of this size")?;
-    let rgba = open
-        .root
-        .item_rgba(object, columns, rows)
-        .ok_or("the item paints nothing")?;
-    let actual = Thumbnail {
-        width: columns as usize,
-        height: rows as usize,
-        rgba,
-    };
-    compare_artwork_pixels(&actual, &expected)
-}
-
-/// Waits until `object` paints the settled picture of `frame`; the failure says how it differs.
-fn assert_paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) {
-    support::until(|| paints(open, object, frame, dark).is_ok());
-    if let Err(difference) = paints(open, object, frame, dark) {
-        panic!("{object} does not paint its picture: {difference}");
-    }
 }
 
 /// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
@@ -159,9 +115,9 @@ crate::support::qt_tests! {
         let mut model = gallery_model();
         let all = ids(&model);
         model.layouts.active_cycle = vec![all[2], all[0], all[1]];
-        let panel = open_panel(GALLERY_URL, model);
+        // A picture is painted only in a window.
+        let (_probe, panel) = gallery_with(model, 1120, false, "en");
         let gallery = panel.state.layouts();
-        let dark = panel.text("", "dark") == "true";
         for id in [all[2], all[0], all[1]].iter() {
             let key = id.key();
             let card = format!("layout-card-{key}");
@@ -186,20 +142,18 @@ crate::support::qt_tests! {
             assert_eq!(name, entry.name);
             assert!(!name.starts_with("ui-layout-"), "{name} is a catalog id");
             let picture = format!("layout-preview-{key}");
-            assert_eq!(panel.text(&picture, "status"), IMAGE_READY, "{key}");
-            assert!(number(&panel, &picture, "paintedWidth") > 0.0, "{key}");
-            let drawn = tessera_ui_qt::platform::bridge::app().unwrap().drawn();
-            let frame = tessera_ui::preferences::pages::previews::thumbnail_preview(
-                &tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
-                key, *id, &drawn, f64::from(drawn.layouts.row_thumbnail_width),
-            ).preview.unwrap();
-            let (width, height) = tessera_ui::preview::extent(&frame, &drawn);
-            let still = frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::Still).unwrap();
-            let first = frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::At(0)).unwrap();
-            let actual = svg_of(&panel.text(&picture, "source"));
-            assert!(actual == still.svg() || (0..first.duration_ms.max(first.loop_ms)).step_by(first.frame_ms.max(1) as usize).any(|time| {
-                frame.artwork(&drawn, dark, false, width, height, tessera_ui::preview::artwork::Playback::At(time)).is_some_and(|sample| sample.svg() == actual)
-            }), "{key}: the picture is that layout's artwork");
+            assert!(panel.root.set_text(&picture, "reducedMotion", "true"), "{key}");
+            let drawn = panel.app().drawn();
+            let frame = thumbnail_preview(
+                &NodeId::root(Surface::Preferences),
+                key,
+                *id,
+                &drawn,
+                f64::from(drawn.layouts.row_thumbnail_width),
+            )
+            .preview
+            .expect("the core has a picture of the layout");
+            assert_paints(&panel, &picture, &frame, panel.text(&picture, "dark") == "true");
         }
         for outside in all.iter().filter(|id| ![all[0], all[1], all[2]].contains(id)) {
             assert!(

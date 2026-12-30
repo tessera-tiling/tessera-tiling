@@ -12,6 +12,7 @@ pub mod colour;
 pub mod diagram;
 pub mod fixtures;
 pub mod input;
+pub mod picture;
 #[path = "rerun.rs"]
 pub mod rerun;
 
