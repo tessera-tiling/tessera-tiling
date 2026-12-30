@@ -201,7 +201,6 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("CARD_SELECT_PAD", "6px"),
     ("CARD_SELECT_ARROW_GAP", "2px"),
     ("SPIN_TEXT_PAD", "12px"),
-    ("STACKED_SUFFIX_GAP", "10px"),
     ("TINT_DISABLED_INK", "0.9"),
     ("KNOB_SIZE", "14px"),
     // Half the knob: the margin of libadwaita is for a larger one and gives this one a negative size.

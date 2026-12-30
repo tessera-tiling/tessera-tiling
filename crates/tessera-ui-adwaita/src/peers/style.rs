@@ -103,7 +103,6 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              border: none; box-shadow: none; border-radius: %CONTROL_RADIUS%; }\n\
              window.tessera-adw spinbutton > text { padding: 0 %SPIN_TEXT_PAD%; }\n\
              window.tessera-adw colorbutton > button.color { padding-left: 0; padding-right: 0; }\n\
-             window.tessera-adw row.tessera-stacked > box.header > box.suffixes { margin-top: %STACKED_SUFFIX_GAP%; }\n\
              window.tessera-adw scale > trough > slider \
              { border: none; box-shadow: none; \
              min-width: %KNOB_SIZE%; min-height: %KNOB_SIZE%; margin: %KNOB_MARGIN%; }\n\
