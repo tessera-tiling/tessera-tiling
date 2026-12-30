@@ -331,6 +331,77 @@ pub fn painted_picture(
     painted.then_some(pixels).flatten()
 }
 
+/// The opaque colours of the neutral picture `preview` declares, drawn at `width` x `height`,
+/// gradients included: what a provider paints.
+pub fn picture_colours(
+    preview: &tessera_ui::toolkit::component::PreviewFrame,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    use tessera_ui::preview::artwork::Playback;
+    let (wide, tall) = (f64::from(width), f64::from(height));
+    preview
+        .artwork(drawn, dark, false, wide, tall, Playback::Still)
+        .and_then(|frame| frame.raster(width, height))
+        .expect("the neutral picture")
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] == 255)
+        .map(|&[red, green, blue, _]| [red, green, blue])
+        .collect()
+}
+
+/// [`picture_colours`] of the small picture of `layout`.
+pub fn neutral_preview_colours(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
+        &NodeId::root(Surface::Preferences),
+        "picture",
+        layout,
+        drawn,
+        f64::from(width),
+    );
+    let preview = node.preview.expect("a thumbnail declares a preview");
+    picture_colours(&preview, drawn, dark, width, height)
+}
+
+/// The colours of that picture that only `accent` gives it: none of them shows under the
+/// opposite accent.
+pub fn neutral_accent_colours(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    accent: [u8; 3],
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    use tessera_ui::preview::PreviewColor;
+    let [red, green, blue] = accent;
+    let colours =
+        |accent| neutral_preview_colours(layout, &drawn.with_accent(accent), dark, width, height);
+    let other = colours(PreviewColor(255 - red, 255 - green, 255 - blue));
+    let mut own = colours(PreviewColor(red, green, blue));
+    own.retain(|&colour| !near_any(&other, colour));
+    own
+}
+
+/// Whether `colour` is one of `colours`, within the rounding of a native raster.
+pub fn near_any(colours: &std::collections::BTreeSet<[u8; 3]>, colour: [u8; 3]) -> bool {
+    colours
+        .iter()
+        .any(|wanted| wanted.iter().zip(colour).all(|(a, b)| a.abs_diff(b) <= 2))
+}
+
 /// Blocks in the main loop until `condition` holds, failing after five seconds.
 pub fn settle_until(what: &str, condition: impl FnMut() -> bool) {
     settle_until_within(what, Duration::from_secs(5), condition);

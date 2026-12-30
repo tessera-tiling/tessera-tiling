@@ -129,6 +129,8 @@ pub struct AccentWindow {
     look: Rc<dyn GtkLook>,
     open: Option<OpenPreferences>,
     runtime: tessera_ui_gtk_toolkit::GtkRuntimeAdapter,
+    /// The raw accent of each tile colour the suite has asked for while it was in force.
+    tiles: std::cell::RefCell<std::collections::BTreeMap<[u8; 3], [u8; 3]>>,
 }
 
 impl AccentWindow {
@@ -141,6 +143,7 @@ impl AccentWindow {
             look,
             open: None,
             runtime,
+            tiles: Default::default(),
         }
     }
 
@@ -254,36 +257,48 @@ impl RealizedAccent for AccentWindow {
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-        self.previews().iter().any(|preview| {
-            let (width, height) = (preview.width().max(1), preview.height().max(1));
-            // A picture is prepared off-thread and repainted after every accent change: the
-            // read waits, bounded, for a painted frame holding the colour, the readiness rule
-            // of the picture cases. A frame painted without it leaves the fault with the
-            // product, and the dump below says what the picture did paint.
-            let mut painted = false;
-            let shown = super::wait_until_within(std::time::Duration::from_secs(5), || {
+        // The suite names an accent by its tile colour; a picture draws the accent's gradient,
+        // so the read compares with the colours the neutral picture gives that accent.
+        if let Some(raw) = tessera_ui::accent::raw_accent_in_force(self.dark())
+            .filter(|&raw| tessera_ui::accent::accent_fill(raw).0 == rgb)
+        {
+            self.tiles.borrow_mut().insert(rgb, raw);
+        }
+        let Some(raw) = self.tiles.borrow().get(&rgb).copied() else {
+            return false;
+        };
+        let previews: Vec<_> = self
+            .previews()
+            .into_iter()
+            .map(|preview| {
+                let (width, height) = (preview.width().max(1), preview.height().max(1));
+                let own = super::neutral_accent_colours(
+                    tessera_core::layout::LayoutId::Tall,
+                    &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+                    raw,
+                    self.dark(),
+                    width.unsigned_abs(),
+                    height.unsigned_abs(),
+                );
+                (preview, width, height, own)
+            })
+            .collect();
+        // A picture is prepared off-thread and repainted after every accent change: the read
+        // waits, bounded, for a painted frame holding the accent, the readiness rule of the
+        // picture cases. A frame painted without it leaves the fault with the product, and the
+        // dump below says what the pictures did paint.
+        let mut painted = Vec::new();
+        let shown = super::wait_until_within(std::time::Duration::from_secs(5), || {
+            painted.clear();
+            previews.iter().any(|(preview, width, height, own)| {
                 let Some((data, _)) = super::painted_picture(
                     preview,
-                    width,
-                    height,
+                    *width,
+                    *height,
                     std::time::Duration::from_millis(100),
                 ) else {
                     return false;
                 };
-                painted = true;
-                data.as_chunks::<4>()
-                    .0
-                    .iter()
-                    .any(|pixel| pixel[3] == 255 && [pixel[2], pixel[1], pixel[0]] == rgb)
-            });
-            if !shown {
-                let (data, _) = super::painted_picture(
-                    preview,
-                    width,
-                    height,
-                    std::time::Duration::from_millis(200),
-                )
-                .unwrap_or((Vec::new(), 0));
                 let mut counts = std::collections::BTreeMap::new();
                 for pixel in data
                     .as_chunks::<4>()
@@ -295,16 +310,27 @@ impl RealizedAccent for AccentWindow {
                         .entry([pixel[2], pixel[1], pixel[0]])
                         .or_insert(0usize) += 1;
                 }
+                let of_accent: usize = counts
+                    .iter()
+                    .filter(|&(&colour, _)| super::near_any(own, colour))
+                    .map(|(_, count)| count)
+                    .sum();
+                // A twentieth of the picture: far more than the blended edges of another
+                // accent, far less than the main pane and its tints.
+                let holds = of_accent > 0 && of_accent * 20 >= counts.values().sum::<usize>();
+                painted.push(counts);
+                holds
+            })
+        });
+        if !shown {
+            for counts in painted {
                 let mut top: Vec<_> = counts.into_iter().collect();
                 top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
                 top.truncate(8);
-                eprintln!(
-                    "{:?}: preview painted {painted}, missing {rgb:?}; top opaque colours {top:?}",
-                    preview.css_name()
-                );
+                eprintln!("preview missing the accent of {rgb:?}; top opaque colours {top:?}");
             }
-            shown
-        })
+        }
+        shown
     }
 
     fn close(&mut self) {
