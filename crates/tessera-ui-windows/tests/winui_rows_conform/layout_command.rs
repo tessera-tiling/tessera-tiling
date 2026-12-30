@@ -10,24 +10,52 @@ use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GetAncestor, GetWindowRect, PostMessageW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowPos, WM_CLOSE, WindowFromPoint,
+};
 
 use crate::common::uia::{self, largest_live_named, named_element, process_window, wait_until};
 
 #[test]
 fn layout_command_has_its_own_line_at_1120() {
-    check_command(1120);
+    check_command(1120, |_| {});
 }
 
 #[test]
 fn layout_command_has_its_own_line_at_430() {
-    check_command(430);
+    check_command(430, |_| {});
 }
 
-fn check_command(width: i32) {
+/// The window may move after it is first measured: the card is read where the window is now.
+#[test]
+fn layout_command_is_read_where_a_moved_window_is() {
+    check_command(430, move_aside);
+}
+
+/// Moves the window right by its own width, so no point of its old frame stays inside it.
+fn move_aside(window: HWND) {
+    let mut bounds = RECT::default();
+    // SAFETY: reads and moves the Preferences window opened by this test.
+    unsafe {
+        GetWindowRect(window, &mut bounds).expect("window bounds");
+        SetWindowPos(
+            window,
+            None,
+            bounds.left + (bounds.right - bounds.left),
+            bounds.top,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+        .expect("the window moves");
+    }
+}
+
+fn check_command(width: i32, after_first_measure: impl FnOnce(HWND)) {
     let _live = uia::live_window();
     let _area = (width == 430).then(crate::common::work_area::narrow_work_area);
     // The window is as wide as asked, or as a narrower work area lets it be.
@@ -49,7 +77,7 @@ fn check_command(width: i32) {
     let wait = Duration::from_secs(15);
     let window = wait_until(wait, process_window).expect("Layouts window appears");
     assert!(uia::bring_to_foreground(window), "show the Layouts window");
-    let frame = wait_until(wait, || {
+    wait_until(wait, || {
         let frame = visible_frame(window)?;
         (uia::dip(window, frame.right - frame.left).round() as i32 == width).then_some(frame)
     })
@@ -59,8 +87,11 @@ fn check_command(width: i32) {
             visible_frame(window)
         )
     });
+    after_first_measure(window);
     let copy_name = localizer.text(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY);
-    let (title, command, copy, tabs_bottom) =
+    // The frame is read with the elements, so the card is scanned in the geometry they have now.
+    let mut outside = None;
+    let (frame, title, command, copy, tabs_bottom) =
         uia::scroll_until(window, wait, |automation, root| {
             // SAFETY: reads bounds of the live window's automation elements.
             unsafe {
@@ -78,12 +109,24 @@ fn check_command(width: i32) {
                             .bottom,
                     );
                 }
-                Ok((title, command, copy, bottom))
+                let frame = visible_frame(window).ok_or_else(|| {
+                    windows::core::Error::from(windows::Win32::Foundation::E_FAIL)
+                })?;
+                if title.left <= frame.left
+                    || title.right > frame.right
+                    || title.top <= frame.top
+                    || title.bottom > frame.bottom
+                {
+                    outside = Some((frame, title));
+                    return Err(windows::Win32::Foundation::E_FAIL.into());
+                }
+                Ok((frame, title, command, copy, bottom))
             }
         })
         .unwrap_or_else(|| {
             panic!(
-                "the {width} DIP command area is visible: {}",
+                "the {width} DIP command area is visible; last title outside its window \
+                 (frame, title): {outside:?}: {}",
                 uia::tree_dump(window)
             )
         });
@@ -95,8 +138,12 @@ fn check_command(width: i32) {
         command.top >= tabs_bottom && copy.top >= tabs_bottom,
         "{width} DIP: the command and Copy share the tabs' line"
     );
-    let card =
-        card.unwrap_or_else(|reason| panic!("read the painted JS Studio card edges: {reason}"));
+    let card = card.unwrap_or_else(|reason| {
+        panic!(
+            "read the painted JS Studio card edges: {reason}; {}",
+            scanned_row(window, title)
+        )
+    });
     for rect in [command, copy] {
         assert!(
             rect.left >= card.left
@@ -105,7 +152,8 @@ fn check_command(width: i32) {
                 && rect.top >= card.top
                 && rect.bottom <= card.bottom
                 && rect.bottom > rect.top,
-            "{width} DIP: {rect:?} is not inside the JS Studio card {card:?}"
+            "{width} DIP: {rect:?} is not inside the JS Studio card {card:?}; {}",
+            scanned_row(window, title)
         );
     }
     // SAFETY: only close the Preferences window opened by this test.
@@ -130,6 +178,28 @@ fn visible_frame(window: HWND) -> Option<RECT> {
     }
     .ok()?;
     Some(bounds)
+}
+
+/// What the card scan saw: the window on top of its sample and the colors of its row, as
+/// `first x:color` runs.
+fn scanned_row(window: HWND, title: RECT) -> String {
+    let (x, y) = (title.left - 1, title.top - 1);
+    // SAFETY: reads the window at a screen point and pixels of the screen DC released below.
+    unsafe {
+        let top = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
+        let dc = GetDC(None);
+        let mut runs = Vec::new();
+        let mut last = None;
+        for px in x - 16..title.right {
+            let pixel = GetPixel(dc, px, y).0;
+            if last != Some(pixel) {
+                runs.push(format!("{px}:{pixel:06x}"));
+                last = Some(pixel);
+            }
+        }
+        ReleaseDC(None, dc);
+        format!("own window on top: {}; row {y}: {runs:?}", top == window)
+    }
 }
 
 /// Read the card fill just above the title, then follow it to the four painted edges.
