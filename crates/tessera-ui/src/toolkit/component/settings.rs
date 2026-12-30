@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The ordering, grouping and reveal policy for the preferences sections.
-use super::{NodeKind, Tree, TreeNode};
+use super::{GroupFrame, NodeKind, Tree, TreeNode};
+use crate::toolkit::names::Text;
 
 pub const AREAS_TAIL: [&str; 2] = ["on-move", "monitor-return"];
 pub const HELP_FOLDS: [&str; 4] = ["report", "recovery", "log", "license"];
@@ -17,6 +18,63 @@ pub const fn reveal_threshold(enabled: bool) -> bool {
 
 pub const fn rule_list_anchor(has_row: bool) -> &'static str {
     if has_row { "-row-0" } else { "-empty-action" }
+}
+
+/// The block a direct child of a settings page is drawn as. The provider picks the native block
+/// of each and never works the kind out from the children.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SettingsBlock {
+    /// The picture of the page's own values.
+    Spacing,
+    /// A framed group that holds no row: the state of an integration.
+    Integration,
+    /// A block with no form row, drawn node by node.
+    Tree,
+    /// A card of rows under the title of its group.
+    Titled,
+    /// A card of rows with no title.
+    Card,
+    /// A bare group: its parts in order, with no card of its own.
+    Flow,
+    /// A button of the page itself.
+    Button,
+    /// A node that is a block by itself.
+    Single,
+}
+
+pub fn settings_block(node: &TreeNode) -> SettingsBlock {
+    fn holds_form(node: &TreeNode) -> bool {
+        matches!(
+            node.kind,
+            NodeKind::ListRow | NodeKind::Fold | NodeKind::Preview
+        ) || has_tool(node)
+            || node.children.iter().any(holds_form)
+    }
+    fn has_tool(node: &TreeNode) -> bool {
+        node.children
+            .iter()
+            .any(|child| child.id.name() == Some("tool"))
+    }
+    let holds = |kind| node.children.iter().any(|child| child.kind == kind);
+    let headed = || {
+        node.children
+            .iter()
+            .any(|child| child.heading.is_some() || child.layout.text == Some(Text::Heading))
+    };
+    let framed = node.frame == GroupFrame::Framed;
+    let actions = node.id.name() == Some("actions");
+    match node.kind {
+        NodeKind::Preview => SettingsBlock::Spacing,
+        NodeKind::Button => SettingsBlock::Button,
+        NodeKind::Group if framed && !holds(NodeKind::Card) && !holds(NodeKind::ListRow) => {
+            SettingsBlock::Integration
+        }
+        NodeKind::Group | NodeKind::Card if !actions && !holds_form(node) => SettingsBlock::Tree,
+        NodeKind::Group if framed || (holds(NodeKind::Card) && !headed()) => SettingsBlock::Titled,
+        NodeKind::Card => SettingsBlock::Card,
+        NodeKind::Group if !actions && !has_tool(node) => SettingsBlock::Flow,
+        _ => SettingsBlock::Single,
+    }
 }
 
 pub fn first_settings_button(node: &TreeNode) -> Option<&TreeNode> {

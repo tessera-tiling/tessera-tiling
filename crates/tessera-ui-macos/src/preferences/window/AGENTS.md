@@ -9,7 +9,7 @@ The Preferences window controller, split by concern.
 ## Key Files
 | File | Description |
 |---|---|
-| `plan.rs` | What the window reads from the shell tree: sidebar rows, pages, glyphs, header. |
+| `plan.rs` | What the window reads from the shell tree: sidebar rows, pages, header. |
 | `imp.rs` | The AppKit half, built only on macOS: the native window, its thread-local `App` and the calls that carry out each `WindowCommand`. |
 | `imp/drive.rs` | How the window carries out the controller's commands, tasks, timers and language. |
 | `imp/question.rs` | The question sheet, focus, the search field, and the texts and lists shown again. |

@@ -389,10 +389,6 @@ Rectangle {
             }
         }
 
-        // The first row of each titled group carries its caption and rule; the untitled last group
-        // has a line instead, when a group comes before it.
-        section.property: "group"
-
         delegate: QQC2.ItemDelegate {
             id: item
 
@@ -403,10 +399,10 @@ Rectangle {
             activeFocusOnTab: false
             width: list.width
 
-            // The caption of the group this row opens; the untitled last group has none.
-            readonly property string group: item.ListView.section
-            readonly property bool opensGroup: item.group !== "" && item.group !== item.ListView.previousSection
-            readonly property bool opensUntitled: item.group === "" && item.ListView.previousSection !== ""
+            // What the core puts over this row (`navigation_rows`): the caption of the group it
+            // opens, or the line that sets the untitled last group apart.
+            readonly property bool opensGroup: item.model.caption !== ""
+            readonly property bool opensUntitled: item.model.separator
             readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? Translation.spacingSidebarSepAbove + Translation.measureSidebarSep + Translation.spacingSidebarSepBelow : 0)
             implicitHeight: Math.max(Translation.values.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
             topPadding: item.captionHeight + item.verticalPadding
@@ -456,12 +452,12 @@ Rectangle {
                 textFormat: Text.PlainText
                 id: caption
 
-                objectName: item.opensGroup ? "group-header-" + item.group : ""
+                objectName: item.opensGroup ? "group-header-" + item.model.caption : ""
                 visible: item.opensGroup
                 y: 0
                 width: item.width
                 height: item.opensGroup ? implicitHeight : 0
-                text: item.group
+                text: item.model.caption
                 font.pointSize: Translation.fontPointSizeNavCaption
                 font.weight: Font.DemiBold
                 // The theme's disabled ink is too faint for a caption on the light sidebar.
@@ -471,7 +467,7 @@ Rectangle {
                 bottomPadding: Translation.values.spacingNavBand
                 // The caption names its group for a screen reader.
                 Accessible.role: Accessible.Heading
-                Accessible.name: item.group
+                Accessible.name: item.model.caption
                 Accessible.ignored: !item.opensGroup
             }
 

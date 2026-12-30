@@ -976,7 +976,7 @@ Item {
                         objectName: row.objectName + "-command"
                         Layout.fillWidth: true
                         text: cell.command ? (cell.command.value ?? "") : (cell.control ? (cell.control.value ?? "") : "")
-                        font.family: "monospace"
+                        font: Translation.fontFixedWidth
                         wrapMode: Text.WrapAnywhere
                         padding: Translation.values.spacingTight
                         background: Rectangle {

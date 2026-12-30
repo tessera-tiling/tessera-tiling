@@ -189,7 +189,6 @@ crate::support::qt_tests! {
         tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
         let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
         let open = OpenWindow::builder().sections(sections).open();
-        assert!(open.root.set_text("preferences", "compactWidth", "680"));
         open.show(SECTION);
         let mut wrong = Vec::new();
         for width in ["1120", "640"] {

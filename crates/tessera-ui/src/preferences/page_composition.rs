@@ -5,6 +5,19 @@ use crate::toolkit::{
     component::{NodeKind, Tree, TreeNode},
     id::NodeId,
 };
+use tessera_i18n::Localizer;
+
+/// The text of a form row's label: beside its control it closes with the punctuation of the
+/// language; as the `title` of a card row or of stacked options it stands alone.
+pub fn form_label(localizer: &Localizer, label: &str, title: bool) -> String {
+    if title {
+        return label.to_owned();
+    }
+    localizer.text_with_pairs(
+        tessera_i18n::ids::UI_FORM_LABEL,
+        &[("label", label.to_owned())],
+    )
+}
 
 pub fn opening_page(
     visible: bool,

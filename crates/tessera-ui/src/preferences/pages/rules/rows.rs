@@ -156,6 +156,11 @@ pub(super) fn copy(
                         NodeKind::Info,
                         crate::preferences::labels::display_ordinal(place).to_string(),
                     )
+                    .with_layout(LayoutSpec {
+                        // `.rule-row .ord { font-weight: 600 }`.
+                        weight: Weight::Semibold,
+                        ..LayoutSpec::of(NodeKind::Info)
+                    })
                     .with_decorative(true),
                 )
         }))
@@ -188,7 +193,12 @@ pub(super) fn copy(
                 )
                 .with_child(
                     verbatim(words.child("effect"), NodeKind::Info, parts.effect)
-                        .with_look(Look::Effect),
+                        .with_look(Look::Effect)
+                        .with_layout(LayoutSpec {
+                            // `.fx { font-weight: 500 }`, as `DrawnValues::rules.effect`.
+                            weight: Weight::Medium,
+                            ..LayoutSpec::of(NodeKind::Info)
+                        }),
                 )
                 .with_children(unmoved),
         )

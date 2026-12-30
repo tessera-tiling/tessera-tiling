@@ -2,9 +2,9 @@
 //! Tests of the native preferences window.
 use super::plan::header_switch;
 #[cfg(target_os = "macos")]
-use super::plan::{Listing, nav_symbol, shell_tree};
+use super::plan::{Listing, shell_tree};
 #[cfg(target_os = "macos")]
-use crate::AppKitUiProvider;
+use crate::{AppKitUiProvider, translation::SfSymbol};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::SECTIONS;
 #[cfg(target_os = "macos")]
@@ -164,14 +164,12 @@ fn a_contributed_section_shows_its_registered_symbol() {
     }
 
     tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake slug is free");
-    assert_eq!(nav_symbol(Symbol::Section(FAKE_SECTION)), None);
+    let symbol = || SfSymbol::of(Symbol::Section(FAKE_SECTION));
+    assert_eq!(symbol(), None);
     tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
-    assert_eq!(
-        nav_symbol(Symbol::Section(FAKE_SECTION)),
-        Some(FAKE_SECTION.icon_name())
-    );
-    let image = crate::preferences::widgets::system_symbol(FAKE_SECTION.icon_name())
-        .expect("registered SVG");
+    let registered = symbol().expect("the section has a registered icon");
+    assert_eq!(registered.name(), FAKE_SECTION.icon_name());
+    let image = crate::preferences::widgets::system_symbol(registered).expect("registered SVG");
     assert!(image.isTemplate());
     assert!(image.size().width > 0.0);
 }

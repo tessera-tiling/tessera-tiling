@@ -371,7 +371,7 @@ QQC2.ScrollView {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(Ui.part(block.empty, "title"))
                         text: Ui.text(Ui.part(block.empty, "title")) || Ui.text(block.empty)
                     }
                     QQC2.Label {
@@ -459,7 +459,7 @@ QQC2.ScrollView {
                         Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : Layout.preferredWidth
                         horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignRight
                         wrapMode: Text.Wrap
-                        text: (Bus.revision, TextCatalog.trFormLabel(Ui.text(small.group)))
+                        text: (Bus.revision, TextCatalog.formLabel(Ui.text(small.group), false))
                         Accessible.ignored: true
                     }
                     RowLayout {
