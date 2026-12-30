@@ -2,7 +2,8 @@
 //! Tour of every preferences page on the live display: the daemon opens the window, then shows each
 //! section for 14 s and prints `TOUR <slug>` once the page has settled. With `TESSERA_TOUR_DIR` set,
 //! each page is captured by window at its opening width (`<slug>.png`) and narrowed to 430 px
-//! (`<slug>-430.png`). Same fixture as `preferences_live`. No harness: winit wants the main thread.
+//! (`<slug>-430.png`). `TESSERA_TOUR_PAGES=<id>,<id>` shows these, in this order.
+//! Same fixture as `preferences_live`. No harness: winit wants the main thread.
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -33,6 +34,7 @@ fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     }
 }
 fn main() -> ExitCode {
+    tessera_ui_test_support::first_frame::print();
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::preferences_tour",
         &["preferences_tour"],
@@ -114,7 +116,15 @@ fn main() -> ExitCode {
         Rc::new(|_| Ok(())),
     );
     let runtime = Rc::new(runtime);
-    for (at, section) in SectionId::all().iter().copied().enumerate() {
+    let sections: Vec<SectionId> = match std::env::var("TESSERA_TOUR_PAGES") {
+        Ok(pages) => pages
+            .split(',')
+            .map(|id| SectionId::from_id(id).expect("TESSERA_TOUR_PAGES names a page"))
+            .collect(),
+        Err(_) => SectionId::all().to_vec(),
+    };
+    let end = Duration::from_secs(4 + 14 * sections.len() as u64);
+    for (at, section) in sections.into_iter().enumerate() {
         let start = Duration::from_secs(2 + 14 * at as u64);
         let action = preferences_page_action(section);
         {
@@ -132,7 +142,7 @@ fn main() -> ExitCode {
         );
     }
     runtime.once_after(
-        Duration::from_secs(4 + 14 * SectionId::all().len() as u64),
+        end,
         Box::new(|| {
             finish_report(tessera_ui_test_support::report::Outcome::Unrun(
                 "capture tool, no assertion",

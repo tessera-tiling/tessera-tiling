@@ -14,7 +14,7 @@
 //!   TESSERA_PREVIEW_SEARCH=<text>      typed in the sidebar search (probe feature)
 //!   TESSERA_PREVIEW_SCROLL=<px>        Rules page scrolled by <px> (probe feature)
 //!   TESSERA_PREVIEW_SWITCH_TO=<page>   page scrolled to its end, then a switch to <page>
-//!                                      (probe feature)
+//!                                      (probe feature); a comma separates several pages
 //!   TESSERA_PREVIEW_DUMP=<file>        visible item tree, tab-separated (probe feature)
 //!   TESSERA_PREVIEW_APPEARANCE=light|dark  drawn with the KDE colour scheme of that appearance
 //!                                      over the platform theme (dark falls back to the dark
@@ -761,10 +761,13 @@ pub(crate) mod imp {
         }
         // A page switch from a page scrolled to its end, then the item tree the switch left.
         #[cfg(feature = "probe")]
-        if let Ok(name) = std::env::var("TESSERA_PREVIEW_SWITCH_TO") {
+        for name in std::env::var("TESSERA_PREVIEW_SWITCH_TO")
+            .iter()
+            .flat_map(|pages| pages.split(','))
+        {
             assert!(root.scroll_to_end(), "the page scrolls to its end");
             settle();
-            let to = self::page(&name);
+            let to = self::page(name);
             let index = sections
                 .iter()
                 .position(|p| *p == to)
@@ -1128,6 +1131,7 @@ pub(crate) mod imp {
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() {
+    tessera_ui_test_support::first_frame::print();
     // The fake extension stands in for any extension: its section joins the core ones.
     imp::main(tessera_ui_test_support::test_support::extension::PreviewExtension::fake());
 }

@@ -21,13 +21,15 @@
 //! it loses the materials and the selection, so it does not show the real window.
 //!
 //! `TESSERA_PREVIEW_SWITCH_TO=<id>` (with `TESSERA_PREVIEW_WID`) scrolls the opened page to its
-//! end, then switches to page `<id>` through the sidebar action before the hand-over.
+//! end, then switches to page `<id>` through the sidebar action before the hand-over; each
+//! further page of a comma list opens five seconds after the one before.
 //! `TESSERA_PREVIEW_DUMP=<file>` writes the view dump of `dump.rs` and
 //! `TESSERA_PREVIEW_PAGE_SCROLL=<file>` the page scroll view's offsets at the hand-over.
 //!
 //! `TESSERA_PREVIEW_WORK_AREA_WIDTH=<px>` stands in
 //! for a narrow work area (the window is as wide as it, 680 or less for the narrow form), and
 //! Reduce Motion is on, so the pictures stand at their settled frame for the shot.
+//! `TESSERA_PREVIEW_MOTION=1` lets them move.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -923,7 +925,9 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     // The shot is one moment: the pictures show their settled frame, not whichever frame of the
     // arrival loop the window server catches (a window still arriving overlaps its neighbours).
-    tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+    tessera_ui_macos::set_reduce_motion_for_test(Some(
+        std::env::var_os("TESSERA_PREVIEW_MOTION").is_none(),
+    ));
     // The language the capture asked for; the model, every window and the exports speak it.
     let tag =
         std::env::var("TESSERA_LANG").unwrap_or_else(|_| tessera_i18n::FALLBACK_LOCALE.to_owned());
@@ -1125,10 +1129,23 @@ pub(crate) fn main(extension: PreviewExtension) {
                         Duration::from_secs(1),
                         Box::new(move || {
                             // A page switch from the opened page scrolled to its end.
-                            if let Some(target) = std::env::var("TESSERA_PREVIEW_SWITCH_TO")
-                                .ok()
-                                .and_then(|id| SectionId::from_id(&id))
-                            {
+                            let targets: Vec<_> = std::env::var("TESSERA_PREVIEW_SWITCH_TO")
+                                .iter()
+                                .flat_map(|ids| ids.split(','))
+                                .filter_map(SectionId::from_id)
+                                .collect();
+                            let mut targets = targets.into_iter();
+                            let first = targets.next();
+                            for (at, target) in targets.enumerate() {
+                                let next = Rc::clone(&later);
+                                later.once_after(
+                                    Duration::from_secs(5 * (at as u64 + 1)),
+                                    Box::new(move || {
+                                        next.activate_action(&preferences_page_action(target));
+                                    }),
+                                );
+                            }
+                            if let Some(target) = first {
                                 if let Some(content) =
                                     window_of(None).ok().and_then(|window| window.contentView())
                                 {

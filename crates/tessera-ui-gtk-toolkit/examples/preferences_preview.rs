@@ -12,7 +12,8 @@
 //!   TESSERA_PREVIEW_MEASURE=<file>     JSON of widget geometry, computed text color and rendered
 //!                                      surface/radius samples; off when unset
 //!   TESSERA_PREVIEW_SWITCH_TO=<page>   scroll the page to its bottom, then open <page> through
-//!                                      its sidebar row before the measure and the grab
+//!                                      its sidebar row before the measure and the grab; a comma
+//!                                      separates several pages
 //!   TESSERA_PREVIEW_STATE=<name>       one state of the shared capture table
 //!                                      (`tessera_ui::preferences::capture`; `list` prints the names)
 //!   TESSERA_PREVIEW_FOCUS=<label>       focus a button or list row whose name contains <label>
@@ -483,8 +484,8 @@ pub(crate) mod imp {
         window.present();
         driver::settle_rounds(20, Duration::from_millis(25));
         eprintln!("capture stage: window mapped={}", window.is_mapped());
-        if let Some(target) = cfg.switch_to() {
-            driver::switch_page(window.upcast_ref(), &target);
+        for target in cfg.switch_to().iter().flat_map(|pages| pages.split(',')) {
+            driver::switch_page(window.upcast_ref(), target);
         }
 
         let mut sheet = false;
@@ -557,6 +558,7 @@ pub(crate) mod imp {
 
 #[cfg(target_os = "linux")]
 fn main() {
+    tessera_ui_test_support::first_frame::print();
     // The fake extension stands in for any extension: its section joins the core ones.
     imp::main(tessera_ui_test_support::test_support::extension::PreviewExtension::fake());
 }
