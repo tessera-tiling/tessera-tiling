@@ -33,6 +33,9 @@ mod hud_button;
 mod icon_probe;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod icon_root;
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod installed_probe;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod locale;
@@ -88,6 +91,7 @@ fn main() -> std::process::ExitCode {
         hud::TESTS.to_vec(),
         hud_button::TESTS.to_vec(),
         icon_probe::TESTS.to_vec(),
+        icon_root::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),
         provider::tests(),
