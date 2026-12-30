@@ -377,10 +377,21 @@ pub mod qobject {
             ink: &QString,
             ground: &QString,
         ) -> f64;
-        /// Black or white `#rrggbb` ink, whichever contrasts more with `fill` (`#rrggbb`).
+        /// The share of the danger colour in the fill of a failure tag.
         #[qinvokable]
-        #[cxx_name = "onFill"]
-        fn on_fill(self: &StyleCatalog, fill: &QString) -> QString;
+        #[cxx_name = "failureTagOpacity"]
+        fn failure_tag_opacity(self: &StyleCatalog) -> f64;
+        /// The ink of a failure tag of the colour `danger` on a card, the window and an inset
+        /// (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "failureTagInk"]
+        fn failure_tag_ink(
+            self: &StyleCatalog,
+            danger: &QString,
+            card: &QString,
+            window: &QString,
+            inset: &QString,
+        ) -> QString;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
         #[qinvokable]

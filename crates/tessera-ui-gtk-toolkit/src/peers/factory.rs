@@ -57,7 +57,7 @@ pub(super) use build::*;
 use glyph::*;
 pub use layout::*;
 pub(in crate::peers) use style::*;
-pub(crate) use style::{nav_badge_class, nav_badge_classes};
+pub(crate) use style::{nav_badge_class, nav_badge_classes, reload_styles};
 
 mod adopt;
 mod control;

@@ -88,30 +88,42 @@ pub enum TagTone {
     Brand,
     /// The muted ink (`.tag`).
     Muted,
-    /// A solid danger fill with contrasting ink (`.tag.err`).
+    /// Danger ink on a tint of the danger colour (`.tag.err`).
     Failure,
 }
 
 impl TagTone {
-    /// The ink of a failure tag.
-    /// The solid fill of a failure tag.
+    /// The fill of a failure tag: the danger colour at 16 %, over the surface under the tag.
     pub const FAILURE_FILL: super::super::names::ColorSpec =
-        super::super::names::ColorSpec::role(Color::Danger);
+        super::super::names::ColorSpec::role(Color::Danger).alpha(16);
 
-    /// Black or white ink, whichever contrasts best with the resolved danger fill.
+    /// The ink of a failure tag on the surfaces a row lies on: a card, the window and an inset.
     #[must_use]
     pub fn failure_ink(
         palette: &dyn super::super::names::ThemePalette,
         scheme: super::super::names::ColorScheme,
     ) -> crate::hud::HudColor {
-        let fill = Self::FAILURE_FILL.resolve_with(palette, scheme);
-        let [red, green, blue] = crate::accent::on_accent([fill.red, fill.green, fill.blue]);
+        let rgb = |role| {
+            let color = palette.color(role, scheme);
+            [color.red, color.green, color.blue]
+        };
+        let grounds = [Color::Card, Color::WindowBackground, Color::Inset].map(rgb);
+        let [red, green, blue] = Self::failure_ink_on(rgb(Color::Danger), grounds);
         crate::hud::HudColor {
             red,
             green,
             blue,
             alpha_percent: 100,
         }
+    }
+
+    /// `danger`, moved toward black or white only as far as it needs to read on
+    /// [`Self::FAILURE_FILL`] over each of `surfaces`.
+    #[must_use]
+    pub fn failure_ink_on(danger: [u8; 3], surfaces: [[u8; 3]; 3]) -> [u8; 3] {
+        let share = f64::from(Self::FAILURE_FILL.alpha) / 100.0;
+        let grounds = surfaces.map(|under| crate::wcag::composite(danger, under, share));
+        crate::wcag::readable(Color::Danger, danger, &grounds, false)
     }
 }
 

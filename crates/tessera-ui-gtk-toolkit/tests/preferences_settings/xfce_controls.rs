@@ -485,6 +485,62 @@ fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
     });
 }
 
+/// The tag of a custom layout that fails, as the window draws it in both themes: the ink reads
+/// on the tint over whatever lies under it, after each switch of the same window.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes() {
+    if !crate::test_env::require_profile(
+        "the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.failure", SectionId::Layouts, 1120);
+        open.session.borrow_mut().layouts.custom_layouts =
+            vec![tessera_ui::preferences::CustomLayoutRow {
+                id: "broken".to_owned(),
+                name: "broken.js".to_owned(),
+                status: tessera_ui::preferences::CustomLayoutStatus::Fails("line 1".to_owned()),
+            }];
+        let page = open.page(SectionId::Layouts);
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        for (theme, dark) in [
+            ("Greybird", false),
+            ("Greybird-dark", true),
+            ("Greybird", false),
+        ] {
+            settings.set_gtk_application_prefer_dark_theme(dark);
+            settings.set_gtk_theme_name(Some(theme));
+            settle_until("the window follows the theme", || {
+                open.window.has_css_class(DARK_CLASS) == dark
+            });
+            pump_frames(&open.window, 3);
+            let tag = mapped_with_class(&page, "tessera-pill-failure").remove(0);
+            let label = tag
+                .downcast_ref::<gtk4::Label>()
+                .expect("the tag is a label");
+            assert_eq!(label.text(), "Error");
+            assert_eq!(tag.accessible_role(), gtk4::AccessibleRole::Label);
+            let ink = tag.color();
+            assert!(ink.alpha() == 1.0, "{theme}: {ink}");
+            let ink = [ink.red(), ink.green(), ink.blue()].map(|v| (255.0 * v).round() as u8);
+            // The page is painted whole: the row may be scrolled out of the window.
+            let bounds = tag.compute_bounds(&page).expect("the tag is laid out");
+            let (pixels, width, _) = paint_box(&open.window, &page);
+            let y = (bounds.y() + bounds.height() / 2.0) as usize;
+            let fill = rgb(&pixels, width, bounds.x() as usize + 3, y);
+            let ground = rgb(&pixels, width, bounds.x() as usize - 3, y);
+            assert_ne!(fill, ground, "{theme}: the tint is not drawn");
+            let ratio = tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from));
+            assert!(ratio >= 4.5, "{theme}: {ink:?} on {fill:?} is {ratio:.2}:1");
+        }
+        settings.set_gtk_application_prefer_dark_theme(false);
+        settings.set_gtk_theme_name(Some("Greybird"));
+    });
+}
+
 /// The ink of the search key and of a muted tag, as the window resolves it in each scheme.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]

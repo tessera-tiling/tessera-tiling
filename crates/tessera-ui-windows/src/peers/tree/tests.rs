@@ -371,7 +371,8 @@ fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
 }
 
 #[test]
-fn a_failure_tag_paints_solid_danger_fill_with_contrasting_ink() {
+fn a_failure_tag_tints_its_ground_and_writes_in_the_ink_of_the_core() {
+    use tessera_ui::toolkit::names::ThemePalette;
     for dark in [false, true] {
         let paint = tag_paint(Look::Tag(TagTone::Failure), dark);
         let palette = super::symbol::Palette(None);
@@ -380,11 +381,12 @@ fn a_failure_tag_paints_solid_danger_fill_with_contrasting_ink() {
         } else {
             ColorScheme::Light
         };
-        let ground = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
+        let danger = palette.color(Role::Danger, scheme);
         let text = TagTone::failure_ink(&palette, scheme);
+        // 16 % of 255.
         assert_eq!(
             paint.fill,
-            Some(Color::rgb(ground.red, ground.green, ground.blue))
+            Some(Color::argb(41, danger.red, danger.green, danger.blue))
         );
         assert_eq!(paint.border_width, 0);
         assert_eq!(paint.ink, Color::rgb(text.red, text.green, text.blue));

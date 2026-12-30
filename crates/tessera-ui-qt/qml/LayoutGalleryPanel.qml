@@ -1741,10 +1741,11 @@ QQC2.ScrollView {
                                 enabled: modelData.enabled
                                 text: Ui.text(modelData)
                                 body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
-                                // The valid status draws the core's tag pill; an error keeps the muted label.
-                                tagPill: statusNode?.tag?.brand ? statusNode.tag : null
+                                // The state is the core's tag; an error stands before it.
+                                tagPill: statusNode?.tag ?? null
+                                tagText: Ui.text(statusNode)
                                 Accessible.name: text
-                                Accessible.description: body
+                                Accessible.description: tagText === body ? body : body + ", " + tagText
                             }
                         }
 

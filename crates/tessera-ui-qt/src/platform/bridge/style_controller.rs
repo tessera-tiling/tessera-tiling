@@ -7,7 +7,7 @@ use cxx_qt_lib::{QString, QStringList};
 use std::rc::Rc;
 
 use tessera_ui::accent::parse_hex_rgb;
-use tessera_ui::toolkit::component::Tree;
+use tessera_ui::toolkit::component::{TagTone, Tree};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{ControlSize, Text};
@@ -200,11 +200,28 @@ impl qobject::StyleCatalog {
             })
     }
 
-    pub fn on_fill(&self, fill: &QString) -> QString {
-        let [r, g, b] = parse_hex_rgb(&fill.to_string())
-            .map(tessera_ui::accent::on_accent)
-            .unwrap_or([255, 255, 255]);
-        QString::from(&format!("#{r:02x}{g:02x}{b:02x}"))
+    pub fn failure_tag_opacity(&self) -> f64 {
+        f64::from(TagTone::FAILURE_FILL.alpha) / 100.0
+    }
+
+    pub fn failure_tag_ink(
+        &self,
+        danger: &QString,
+        card: &QString,
+        window: &QString,
+        inset: &QString,
+    ) -> QString {
+        let ink = rgb(danger)
+            .zip(rgb(card))
+            .zip(rgb(window))
+            .zip(rgb(inset))
+            .map(|(((danger, card), window), inset)| {
+                TagTone::failure_ink_on(danger, [card, window, inset])
+            });
+        ink.map_or_else(
+            || danger.clone(),
+            |ink| QString::from(tessera_ui::accent::to_hex(ink).as_str()),
+        )
     }
 
     pub fn secondary_text_floor(

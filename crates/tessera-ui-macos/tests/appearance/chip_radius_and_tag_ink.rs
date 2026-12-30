@@ -189,7 +189,7 @@ mod native {
         }
     }
 
-    fn failure_tag_reads_on_solid_danger_fill_in_both_appearances() {
+    fn failure_tag_reads_on_its_danger_tint_in_both_appearances() {
         let (_realizer, view) = realize(vec![part(
             "Failed",
             NodeKind::Info,
@@ -199,17 +199,31 @@ mod native {
             .expect("the failure tag has its pill box");
         let fill = drawn(&pill.downcast_ref::<NSBox>().expect("a box").fillColor());
         let ink = drawn(&ink_of(&view, "Failed"));
-        for ([r, g, b, ink_alpha], [bg_r, bg_g, bg_b, fill_alpha]) in ink.into_iter().zip(fill) {
-            assert_eq!(fill_alpha, 100, "failure tag fill must be opaque");
-            assert_eq!(ink_alpha, 100, "failure tag ink must be opaque");
-            let contrast = tessera_ui::wcag::contrast_ratio(
-                [r, g, b].map(f64::from),
-                [bg_r, bg_g, bg_b].map(f64::from),
-            );
-            assert!(
-                contrast >= 4.5,
-                "failure tag [{r},{g},{b}] on [{bg_r},{bg_g},{bg_b}]: {contrast:.2}:1"
-            );
+        for ground in [
+            NSColor::controlBackgroundColor(),
+            NSColor::windowBackgroundColor(),
+        ] {
+            for (
+                ([r, g, b, ink_alpha], [red, green, blue, fill_alpha]),
+                [under_r, under_g, under_b, _],
+            ) in ink.into_iter().zip(fill).zip(drawn(&ground))
+            {
+                assert_eq!(fill_alpha, 16, "the fill is a tint");
+                assert_eq!(ink_alpha, 100, "the ink is opaque");
+                let under = tessera_ui::wcag::composite(
+                    [red, green, blue].map(|v| v as u8),
+                    [under_r, under_g, under_b].map(|v| v as u8),
+                    0.16,
+                );
+                let contrast = tessera_ui::wcag::contrast_ratio(
+                    [r, g, b].map(f64::from),
+                    under.map(f64::from),
+                );
+                assert!(
+                    contrast >= 4.5,
+                    "failure tag [{r},{g},{b}] on {under:?}: {contrast:.2}:1"
+                );
+            }
         }
     }
 
@@ -257,8 +271,14 @@ mod native {
         assert_eq!(radii, [control, control], "the two monitors");
     }
 
-    pub fn main() {
-        let cases: [(&str, fn()); 6] = [
+    pub fn monitor() {
+        a_monitor_of_the_map_rounds_as_a_control();
+        println!("test a_monitor_of_the_map_rounds_as_a_control ... ok");
+    }
+
+    /// The sub-cases that only realize views and read their colours.
+    pub fn windowless() {
+        let cases: [(&str, fn()); 5] = [
             (
                 "a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system",
                 a_muted_tag_uses_prototype_ink_and_a_note_follows_the_system,
@@ -272,16 +292,12 @@ mod native {
                 failure_note_reads_on_the_window_in_each_appearance,
             ),
             (
-                "failure_tag_reads_on_solid_danger_fill_in_both_appearances",
-                failure_tag_reads_on_solid_danger_fill_in_both_appearances,
+                "failure_tag_reads_on_its_danger_tint_in_both_appearances",
+                failure_tag_reads_on_its_danger_tint_in_both_appearances,
             ),
             (
                 "a_key_cap_is_a_veil_over_a_dark_card",
                 a_key_cap_is_a_veil_over_a_dark_card,
-            ),
-            (
-                "a_monitor_of_the_map_rounds_as_a_control",
-                a_monitor_of_the_map_rounds_as_a_control,
             ),
         ];
         for (name, case) in cases {
@@ -293,5 +309,10 @@ mod native {
 
 #[cfg(target_os = "macos")]
 pub fn run() {
-    native::main();
+    native::monitor();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_windowless() {
+    native::windowless();
 }
