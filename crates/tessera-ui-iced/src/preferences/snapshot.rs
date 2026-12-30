@@ -1201,7 +1201,10 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
             );
             // Not the ink of a failure: a diagram without a symbol is a placeholder in that ink.
             node.layout.ink = Some(Color::Success);
-            for dark in [false, true] {
+            for (dark, high_contrast) in
+                [(false, false), (true, false), (false, true), (true, true)]
+            {
+                crate::surface_draw::HIGH_CONTRAST.set(high_contrast);
                 for scale in [1, 2] {
                     let scheme = if dark {
                         ColorScheme::Dark
@@ -1212,7 +1215,7 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                         &node,
                         &Palette,
                         scheme,
-                        false,
+                        high_contrast,
                         design,
                         rtl,
                         f64::from(scale),
@@ -1284,7 +1287,7 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                         .sum();
                     assert!(
                         wanted > 0.0 && (painted - wanted).abs() <= wanted * 0.1 + 1.0,
-                        "{kind:?} {symbol:?} dark={dark} scale={scale}: expected {wanted:.1} pixels \
+                        "{kind:?} {symbol:?} dark={dark} high_contrast={high_contrast} scale={scale}: expected {wanted:.1} pixels \
                          of ink, saw {painted:.1}"
                     );
                 }
@@ -1334,4 +1337,99 @@ fn symbol_pixels_follow_design_and_direction() {
         render_symbol(Symbol::Disclosure, tessera_ui::Design::Windows, false),
         render_symbol(Symbol::Disclosure, tessera_ui::Design::Windows, true),
     );
+}
+
+/// The boxes of the widgets that hold no other widget, in the order iced laid them out.
+fn leaves(layout: Layout<'_>, found: &mut Vec<Rectangle>) {
+    let mut children = layout.children().peekable();
+    if children.peek().is_none() {
+        found.push(layout.bounds());
+    }
+    for child in children {
+        leaves(child, found);
+    }
+}
+
+fn marked_items(node: &tessera_ui::toolkit::factory::ResolvedNode, rtl: bool) -> Vec<Item> {
+    use tessera_ui::toolkit::peers::Peer as _;
+    let store = MirrorStore::new();
+    store.set_design(tessera_ui::Design::Gnome);
+    store.set_direction(rtl);
+    crate::mirror::IcedPeer::new(node, &store).update(node);
+    crate::surface_draw::plan(&store, tessera_ui::toolkit::id::Surface::Preferences)
+}
+
+#[test]
+fn a_symbol_leads_its_words_and_adds_nothing_for_assistive_technology() {
+    use tessera_ui::toolkit::component::Symbol;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::Rect;
+
+    for kind in [
+        NodeKind::Button,
+        NodeKind::NavItem,
+        NodeKind::Note,
+        NodeKind::Info,
+        NodeKind::ListRow,
+    ] {
+        let tree = TreeNode::new(window_id().child("symbol"), kind)
+            .with_symbol(Symbol::Copy)
+            .with_text(TextRef::verbatim("Copy"));
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 240,
+                height: 48,
+            }),
+            &tessera_i18n::Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let mut blank = node.clone();
+        blank.symbol = None;
+        for rtl in [false, true] {
+            let items = marked_items(&node, rtl);
+            let semantics = |items: &[Item]| {
+                items
+                    .iter()
+                    .map(|item| item.semantics.clone())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                semantics(&items),
+                semantics(&marked_items(&blank, rtl)),
+                "{kind:?} rtl={rtl}"
+            );
+
+            let renderer = iced::futures::executor::block_on(iced::Renderer::new(
+                crate::surface_draw::FONT,
+                Pixels(16.0),
+                Some("tiny-skia"),
+            ))
+            .unwrap();
+            let mut drawn = crate::surface_draw::element_at_scale(&items, false, None, None, 1.0);
+            let mut state = Tree::new(&drawn);
+            let laid = drawn.as_widget_mut().layout(
+                &mut state,
+                &renderer,
+                &layout::Limits::new(Size::ZERO, Size::new(240.0, 48.0)),
+            );
+            let mut boxes = Vec::new();
+            leaves(Layout::new(&laid), &mut boxes);
+            // The symbol is square; the words are not.
+            let symbol = boxes
+                .iter()
+                .find(|b| b.width > 0.0 && b.width == b.height)
+                .unwrap_or_else(|| panic!("{kind:?}: no symbol in {boxes:?}"));
+            let words = boxes
+                .iter()
+                .find(|b| b.width > 0.0 && b.width != b.height && b.width < 120.0)
+                .unwrap_or_else(|| panic!("{kind:?}: no words in {boxes:?}"));
+            assert_eq!(symbol.x > words.x, rtl, "{kind:?} rtl={rtl}: {boxes:?}");
+            assert_eq!(symbol.x > 120.0, rtl, "{kind:?} rtl={rtl}: {boxes:?}");
+        }
+    }
 }

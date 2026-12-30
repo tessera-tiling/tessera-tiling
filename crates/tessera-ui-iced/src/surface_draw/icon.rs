@@ -26,11 +26,25 @@ type Painted = (
 pub(crate) struct NeutralSymbol {
     source: tessera_ui::preview::artwork::SymbolPictureSource,
     design: tessera_ui::Design,
-    pub(super) rtl: bool,
+    rtl: bool,
     /// The logical width it takes.
     pub(super) width: f32,
     key: tessera_ui::preview::artwork::SymbolPictureKey,
     cache: std::sync::Arc<std::sync::Mutex<Option<Painted>>>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Stands for the session's contrast setting, which a test cannot change.
+    pub(crate) static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn high_contrast() -> bool {
+    #[cfg(test)]
+    if HIGH_CONTRAST.get() {
+        return true;
+    }
+    crate::platform::prefers_high_contrast()
 }
 
 struct Palette;
@@ -94,7 +108,7 @@ impl NeutralSymbol {
         let Some(picture) = self.source.picture(
             &Palette,
             scheme,
-            crate::platform::prefers_high_contrast(),
+            high_contrast(),
             self.design,
             self.rtl,
             f64::from(scale),
