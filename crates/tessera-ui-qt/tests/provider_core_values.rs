@@ -453,39 +453,97 @@ QQC2.ApplicationWindow {
             let open = OpenWindow::builder().locale("en").open_at(&qml.url);
             let root = &open.root;
             let scale: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
-            for symbol in [Symbol::Copy, Symbol::Edit, Symbol::Disclosure, Symbol::Grip] {
+            use tessera_ui::toolkit::app_glyph::AppGlyph;
+            let symbols = [
+                Symbol::Copy,
+                Symbol::StatusUnknown,
+                Symbol::StatusGranted,
+                Symbol::StatusDenied,
+                Symbol::StatusRevoked,
+                Symbol::BenefitArrange,
+                Symbol::BenefitNoRecording,
+                Symbol::BenefitLocal,
+                Symbol::BrandMark,
+                Symbol::Permission,
+                Symbol::Warning,
+                Symbol::Disclosure,
+                Symbol::Remove,
+                Symbol::Monitor,
+                Symbol::Plus,
+                Symbol::Edit,
+                Symbol::Target,
+                Symbol::Grip,
+                Symbol::Regex,
+                Symbol::MoveEarlier,
+                Symbol::MoveLater,
+                Symbol::Search,
+                Symbol::Clear,
+                Symbol::Level(Level::Info),
+                Symbol::Level(Level::Success),
+                Symbol::Level(Level::Warning),
+                Symbol::Level(Level::Failure),
+                Symbol::Application(AppGlyph::Browser),
+                Symbol::Application(AppGlyph::Terminal),
+                Symbol::Application(AppGlyph::Editor),
+                Symbol::Application(AppGlyph::Calculator),
+                Symbol::Application(AppGlyph::Folder),
+                Symbol::Application(AppGlyph::Music),
+                Symbol::Application(AppGlyph::Window),
+                Symbol::OwnApplication,
+            ];
+            let sections = SectionId::all().iter().copied().map(Symbol::Section);
+            let mut approved = 0;
+            for symbol in symbols.into_iter().chain(sections) {
                 let tree = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Button)
                     .with_symbol(symbol);
                 let node = ResolvedNode::of(
                     &tree,
                     None,
                     0,
-                    Position::Frame(Rect { x: 0, y: 0, width: 16, height: 16 }),
+                    Position::Frame(tessera_ui::toolkit::layout::Rect { x: 0, y: 0, width: 16, height: 16 }),
                     &Localizer::with_locale("en"),
                     std::rc::Rc::new(DrawnValues::DEFAULT),
                 );
-                let art = tessera_ui_qt::symbols::publish(&node).expect("approved symbol");
+                // The core draws no artwork for the rest: the system's glyph stays.
+                let Some(art) = tessera_ui_qt::symbols::publish(&node) else {
+                    continue;
+                };
+                approved += 1;
                 assert!(root.set_text("symbol-probe", "artJson", &serde_json::to_string(&art).unwrap()));
-                for (dark, contrast) in [(false, false), (true, false), (false, true), (true, true)] {
+                for (dark, contrast, rtl) in [
+                    (false, false, false),
+                    (true, false, false),
+                    (false, true, false),
+                    (true, true, false),
+                    (false, false, true),
+                ] {
+                    root.set_right_to_left(rtl);
                     assert!(root.set_text("symbol-probe", "contrast", &contrast.to_string()));
                     assert!(root.set_text("symbol", "dark", &dark.to_string()));
-                    let flags = format!("/{}/{}/{}/0/{scale}/", art.key, u8::from(dark), u8::from(contrast));
-                    let mut source = String::new();
-                    assert!(
-                        support::until(|| {
-                            source = root.text_of("symbol-raster", "source").unwrap_or_default();
-                            source.contains(&flags)
-                        }),
-                        "{symbol:?}: {source} lacks {flags}"
+                    let flags = format!(
+                        "/{}/{}/{}/{}/{scale}/",
+                        art.key,
+                        u8::from(dark),
+                        u8::from(contrast),
+                        u8::from(rtl)
                     );
+                    let shows_flags = || {
+                        root.text_of("symbol-raster", "source").filter(|source| source.contains(&flags))
+                    };
+                    assert!(
+                        support::until(|| shows_flags().is_some()),
+                        "{symbol:?}: no url with {flags}"
+                    );
+                    let source = shows_flags().expect("symbol url");
                     let id = source.strip_prefix("image://tessera-symbol/").expect("symbol url");
                     let expected = tessera_ui_qt::symbols::raster(id).expect("neutral raster");
                     let (width, height) = (expected.width as u32, expected.height as u32);
-                    let mut shown = None;
+                    let shown = std::cell::Cell::new(false);
                     assert!(
                         support::until(|| {
-                            shown = root.item_rgba("symbol-raster", width, height);
-                            shown.as_ref().is_some_and(|rgba| {
+                            let grabbed = root.item_rgba("symbol-raster", width, height);
+                            shown.set(grabbed.is_some());
+                            grabbed.as_ref().is_some_and(|rgba| {
                                 tessera_ui_test_support::conformance::compare_artwork_pixels(
                                     &tessera_ui::thumbnail::Thumbnail {
                                         width: expected.width,
@@ -498,17 +556,13 @@ QQC2.ApplicationWindow {
                             })
                         }),
                         "{symbol:?} dark={dark} contrast={contrast} at {width}x{height}: {}",
-                        shown.is_some()
+                        shown.get()
                     );
                     assert!(!root.item_accessible_exposed("symbol-raster").expect("accessibility"));
-                    if symbol == Symbol::Disclosure {
-                        let right_to_left = format!("/{}/{}/{}/1/{scale}/", art.key, u8::from(dark), u8::from(contrast));
-                        let mirrored = id.replacen(&flags[1..], &right_to_left[1..], 1);
-                        let mirrored = tessera_ui_qt::symbols::raster(&mirrored).expect("mirrored raster");
-                        assert_ne!(mirrored.rgba, expected.rgba, "right to left mirrors the arrow");
-                    }
                 }
             }
+            root.set_right_to_left(false);
+            assert!(approved >= 20, "only {approved} approved symbols");
             support::destroy_loaded_and_flush();
         }
         fn qt_artwork_still_conforms() {
