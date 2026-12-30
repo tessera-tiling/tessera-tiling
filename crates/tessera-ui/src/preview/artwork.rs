@@ -29,7 +29,10 @@ pub use work::{
 };
 mod plates;
 pub use motion::{PASS_MS, Playback, comparison_miniatures, swap_frames};
-pub use node::{ArtworkContext, PictureContext, PictureSource};
+pub use node::{
+    ArtworkContext, PictureContext, PictureSource, SymbolPicture, SymbolPictureContext,
+    SymbolPictureKey, SymbolPictureSource,
+};
 #[cfg(test)]
 mod tests;
 

@@ -150,6 +150,56 @@ fn a_page_patched_through_each_transition_holds_what_a_fresh_one_holds() {
     });
 }
 
+#[test]
+fn symbol_rasters_follow_neutral_appearance_and_scale_for_each_peer_kind() {
+    use tessera_ui::toolkit::component::{NodeKind, Symbol};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
+
+    for kind in [
+        NodeKind::NavItem,
+        NodeKind::Button,
+        NodeKind::Chip,
+        NodeKind::Diagram,
+    ] {
+        let tree =
+            TreeNode::new(NodeId::root(Surface::Preferences), kind).with_symbol(Symbol::Copy);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 16,
+                height: 16,
+            }),
+            &Localizer::with_locale("en"),
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+        );
+        let render = |scheme, scale| {
+            QtFactory::symbol_raster(
+                &node,
+                &DefaultThemePalette,
+                scheme,
+                false,
+                false,
+                scale,
+                &QtTable::REFERENCE,
+            )
+            .expect("approved symbol renders")
+        };
+        let light = render(ColorScheme::Light, 1.0);
+        let dark = render(ColorScheme::Dark, 1.0);
+        let double = render(ColorScheme::Light, 2.0);
+        assert_eq!((light.width, light.height), (16, 16));
+        assert_eq!((double.width, double.height), (32, 32));
+        assert!(light.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert_ne!(light.rgba, dark.rgba);
+    }
+}
+
 /// The theme remains in QML. The dimensions come from the registered Rust table.
 #[test]
 fn qt_registers_the_table_and_binds_every_colour() {

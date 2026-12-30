@@ -265,3 +265,20 @@ fn losing_sync_announces_the_end_once_and_selects_activate() {
         assert_eq!(host.iter().filter(|command| **command == ended).count(), 1);
     }
 }
+
+#[test]
+fn sync_folder_buttons_wrap_and_do_not_stack() {
+    let (window, _, _) = sync_window();
+    let page = window.page().unwrap();
+    let tree = page.tree();
+    let buttons = tree
+        .get(&tessera_pro::preferences::sync::folder_buttons(&page_id(
+            &content(),
+        )))
+        .expect("the folder buttons group is on the page");
+    assert_eq!(
+        buttons.layout.compact,
+        tessera_ui::toolkit::layout::Compact::Wrap,
+        "folder buttons must wrap, not stack, in compact form"
+    );
+}

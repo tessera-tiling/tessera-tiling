@@ -172,4 +172,21 @@ mod tests {
         drop(report);
         std::fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn runner_fails_when_report_cannot_be_opened() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "runner::tests::single_case::runner_fixture",
+                "--nocapture",
+            ])
+            .env("TESSERA_RUNNER_FIXTURE", "pass")
+            .env("TESSERA_TEST_REPORT", std::env::temp_dir())
+            .env_remove("TESSERA_RUNNER_CHILD")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("cannot write test report plan"));
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("case result: ok"));
+    }
 }

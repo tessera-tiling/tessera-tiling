@@ -80,7 +80,7 @@ pub enum Symbol {
     OwnApplication,
 }
 
-/// The colour of a [`Look::Tag`]: the brand for what is in place, the muted ink for the rest.
+/// The colour of a [`Look::Tag`]: brand, muted, or failure.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum TagTone {
     /// The brand colour on its outline and its text (`.tag.brand`).
@@ -88,6 +88,31 @@ pub enum TagTone {
     Brand,
     /// The muted ink (`.tag`).
     Muted,
+    /// A solid danger fill with contrasting ink (`.tag.err`).
+    Failure,
+}
+
+impl TagTone {
+    /// The ink of a failure tag.
+    /// The solid fill of a failure tag.
+    pub const FAILURE_FILL: super::super::names::ColorSpec =
+        super::super::names::ColorSpec::role(Color::Danger);
+
+    /// Black or white ink, whichever contrasts best with the resolved danger fill.
+    #[must_use]
+    pub fn failure_ink(
+        palette: &dyn super::super::names::ThemePalette,
+        scheme: super::super::names::ColorScheme,
+    ) -> crate::hud::HudColor {
+        let fill = Self::FAILURE_FILL.resolve_with(palette, scheme);
+        let [red, green, blue] = crate::accent::on_accent([fill.red, fill.green, fill.blue]);
+        crate::hud::HudColor {
+            red,
+            green,
+            blue,
+            alpha_percent: 100,
+        }
+    }
 }
 
 /// How a node is drawn beyond what its kind says: the class of the part. The core

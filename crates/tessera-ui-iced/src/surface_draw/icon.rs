@@ -14,6 +14,123 @@ pub(crate) enum TabIcon {
     Svg(&'static [u8]),
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct NeutralSymbol {
+    source: tessera_ui::preview::artwork::SymbolPictureSource,
+    design: tessera_ui::Design,
+    rtl: bool,
+    key: tessera_ui::preview::artwork::SymbolPictureKey,
+    cache: std::sync::Arc<
+        std::sync::Mutex<
+            Option<(
+                tessera_ui::preview::artwork::SymbolPictureKey,
+                iced::widget::image::Handle,
+                f32,
+                f32,
+            )>,
+        >,
+    >,
+}
+
+struct Palette;
+impl tessera_ui::toolkit::names::ThemePalette for Palette {
+    fn color(
+        &self,
+        role: tessera_ui::toolkit::names::Color,
+        scheme: tessera_ui::toolkit::names::ColorScheme,
+    ) -> tessera_ui::hud::HudColor {
+        let [red, green, blue, _] = super::role(role, scheme.is_dark()).into_rgba8();
+        tessera_ui::hud::HudColor {
+            red,
+            green,
+            blue,
+            alpha_percent: 100,
+        }
+    }
+}
+
+impl NeutralSymbol {
+    pub(crate) fn new(
+        node: &tessera_ui::toolkit::factory::ResolvedNode,
+        design: tessera_ui::Design,
+        rtl: bool,
+    ) -> Option<Self> {
+        let source = tessera_ui::preview::artwork::SymbolPictureSource::of(node);
+        let key = source
+            .picture(
+                &Palette,
+                tessera_ui::toolkit::names::ColorScheme::Light,
+                false,
+                design,
+                rtl,
+                1.0,
+                &tessera_ui_tables::iced::IcedTable,
+            )?
+            .key;
+        Some(Self {
+            source,
+            design,
+            rtl,
+            key,
+            cache: Default::default(),
+        })
+    }
+
+    pub(crate) fn element<M: 'static>(&self, dark: bool, scale: f32) -> Element<'static, M> {
+        self.element_with_opacity(dark, scale, 1.0)
+    }
+
+    pub(crate) fn element_with_opacity<M: 'static>(
+        &self,
+        dark: bool,
+        scale: f32,
+        opacity: f32,
+    ) -> Element<'static, M> {
+        let scheme = if dark {
+            tessera_ui::toolkit::names::ColorScheme::Dark
+        } else {
+            tessera_ui::toolkit::names::ColorScheme::Light
+        };
+        let Some(picture) = self.source.picture(
+            &Palette,
+            scheme,
+            crate::platform::prefers_high_contrast(),
+            self.design,
+            self.rtl,
+            f64::from(scale),
+            &tessera_ui_tables::iced::IcedTable,
+        ) else {
+            return iced::widget::Space::new().into();
+        };
+        let mut cache = self.cache.lock().unwrap();
+        if cache.as_ref().is_none_or(|(key, ..)| *key != picture.key) {
+            let Some(pixels) = picture.raster() else {
+                return iced::widget::Space::new().into();
+            };
+            let width = pixels.width as f32 / scale;
+            let height = pixels.height as f32 / scale;
+            let image = iced::widget::image::Handle::from_rgba(
+                pixels.width as u32,
+                pixels.height as u32,
+                pixels.rgba,
+            );
+            *cache = Some((picture.key, image, width, height));
+        }
+        let (_, image, width, height) = cache.as_ref().unwrap();
+        iced::widget::image(image.clone())
+            .width(*width)
+            .height(*height)
+            .opacity(opacity)
+            .into()
+    }
+}
+
+impl PartialEq for NeutralSymbol {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
 /// The side of the grid that the shipped icons are drawn on.
 const GRID: f32 = 24.0;
 /// The straight pieces of one arc: under a tenth of a pixel from the curve at the size of an icon.

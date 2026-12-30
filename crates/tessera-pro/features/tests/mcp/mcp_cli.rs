@@ -51,7 +51,7 @@ fn bridge(
     output: Captured,
 ) -> Result<(), AppError> {
     tessera_pro::mcp_cli::bridge::run_with(
-        config,
+        || config.to_owned(),
         &crate::mcp_wire::endpoint(runtime),
         &license(),
         || Ok(access.state()),
@@ -69,7 +69,7 @@ fn disabled_mcp_fails_before_runtime_socket_access() {
     std::fs::write(&config, "mcp-enabled: false\n").unwrap();
 
     let error = tessera_pro::mcp_cli::bridge::run_with(
-        &config,
+        || config.clone(),
         &crate::mcp_wire::endpoint(directory.path()),
         &license(),
         || Ok(licensed().state()),
@@ -81,6 +81,74 @@ fn disabled_mcp_fails_before_runtime_socket_access() {
     .unwrap_err();
 
     assert_eq!(error.message_id(), tessera_i18n::ids::CLI_MCP_DISABLED);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_running_bridge_reads_the_configuration_after_it_moves() {
+    let directory = tempfile::tempdir().unwrap();
+    let former = enabled_config(directory.path());
+    let current = directory.path().join("current/tessera.yml");
+    let socket = crate::mcp_wire::endpoint(directory.path());
+    let listener = tessera_mcp::ipc::bind(&socket).unwrap();
+    let (closed, connection_closed) = std::sync::mpsc::channel();
+    let daemon = std::thread::spawn(move || {
+        for id in [1, 2] {
+            let (stream, _) = listener.accept().unwrap();
+            BufReader::new(&stream)
+                .read_line(&mut String::new())
+                .unwrap();
+            writeln!(
+                &stream,
+                "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{}}}}"
+            )
+            .unwrap();
+            drop(stream);
+            closed.send(()).unwrap();
+        }
+    });
+    let (mut agent, stdin) = std::os::unix::net::UnixStream::pair().unwrap();
+    let (stdout, answers) = std::os::unix::net::UnixStream::pair().unwrap();
+    let served_former = former.clone();
+    let served_current = current.clone();
+    let runtime = directory.path().to_owned();
+    let bridge = std::thread::spawn(move || {
+        tessera_pro::mcp_cli::bridge::run_with(
+            || {
+                if served_current.exists() {
+                    served_current.clone()
+                } else {
+                    served_former.clone()
+                }
+            },
+            &crate::mcp_wire::endpoint(&runtime),
+            &license(),
+            || Ok(licensed().state()),
+            || {},
+            &Localizer::with_locale("en"),
+            stdin,
+            stdout,
+        )
+    });
+    let mut answers = BufReader::new(answers).lines();
+    let mut ask = |id: u32| {
+        writeln!(
+            agent,
+            "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"ping\"}}"
+        )
+        .unwrap();
+        let line = answers.next().expect("an answer").unwrap();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()
+    };
+
+    assert_eq!(ask(1)["id"], 1);
+    connection_closed.recv().unwrap();
+    std::fs::create_dir_all(current.parent().unwrap()).unwrap();
+    std::fs::rename(&former, &current).unwrap();
+    assert_eq!(ask(2)["result"], serde_json::json!({}));
+    drop(agent);
+    assert_eq!(bridge.join().unwrap(), Ok(()));
+    daemon.join().unwrap();
 }
 
 #[test]
@@ -237,7 +305,7 @@ fn a_bridge_the_daemon_closed_says_why_it_cannot_come_back_and_returns_later() {
     let runtime = directory.path().to_owned();
     let bridge = std::thread::spawn(move || {
         tessera_pro::mcp_cli::bridge::run_with(
-            &served,
+            || served.clone(),
             &crate::mcp_wire::endpoint(&runtime),
             &license(),
             || Ok(licensed().state()),
@@ -411,7 +479,7 @@ fn three_requests_followed_by_eof_deliver_three_answers_and_success() {
         .collect::<String>();
     let mut output = Vec::new();
     tessera_pro::mcp_cli::bridge::run_with(
-        &enabled_config(dir.path()),
+        || enabled_config(dir.path()),
         &crate::mcp_wire::endpoint(dir.path()),
         &license(),
         || Ok(licensed().state()),

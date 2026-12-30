@@ -140,7 +140,10 @@ Kirigami.PromptDialog {
             readonly property string nodeId: modelData.id
             objectName: prompt.actionPrefix + "-" + modelData.name
             text: Ui.text(modelData)
-            icon.name: Ui.symbol(modelData.symbol)
+            icon.source: Ui.symbolSource(modelData.symbolArt, Ui.dark, Screen.devicePixelRatio)
+            icon.color: "transparent"
+            icon.width: Translation.iconSmall
+            icon.height: Translation.iconSmall
             onTriggered: prompt.answered(modelData.name)
         }
         onObjectAdded: prompt.rebuild()

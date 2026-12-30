@@ -86,8 +86,6 @@ impl Palette {
         let plain = format!("window.{WINDOW_CLASS}.{XFCE_CLASS}:not(.{SYSTEM_ACCENT_CLASS})");
         format!(
             "\
-{plain} switch:checked, {plain} scale > trough > highlight, {plain} scale > trough > slider \
- {{ background-color: {control}; border-color: {control}; }}
 {plain} *:focus-visible {{ outline-color: {focus}; }}
 {plain} .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {plain} .tessera-sidebar .navigation-results button:focus-visible \

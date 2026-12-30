@@ -18,7 +18,6 @@ use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::shortcuts::keycap_titles_on;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
     GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TreeNode,
 };
@@ -55,7 +54,9 @@ mod picture;
 mod rows;
 mod stepper;
 mod surfaces;
+mod symbol;
 mod window_row;
+pub(crate) use symbol::{symbol_data, symbol_image};
 
 mod look;
 mod measure;
@@ -143,6 +144,7 @@ pub(crate) fn render_inspectable(
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
         shared: shared_minima(node, compact),
+        resolved: resolved_nodes(node, localizer, compact),
         root: node,
     }
     .node(node)
@@ -176,6 +178,7 @@ pub(crate) fn render_with_focus(
         room: Cell::new(room),
         expose_ids: false,
         shared: shared_minima(node, compact),
+        resolved: resolved_nodes(node, localizer, compact),
         root: node,
     }
     .node(node)
@@ -250,9 +253,35 @@ struct Painter<'a, 'ctx> {
     shared: std::collections::HashMap<NodeId, u32>,
     /// The node the drawing starts at: the notes that describe a control are under it.
     root: &'a TreeNode,
+    resolved: std::collections::HashMap<NodeId, tessera_ui::toolkit::factory::ResolvedNode>,
+}
+
+pub(crate) fn resolved_nodes(
+    node: &TreeNode,
+    localizer: &Localizer,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, tessera_ui::toolkit::factory::ResolvedNode> {
+    let Ok(tree) = tessera_ui::toolkit::component::Tree::new(node.clone()) else {
+        return Default::default();
+    };
+    tessera_ui::toolkit::realize::resolve_tree(
+        &tree,
+        &DrawnValues::for_design(Design::Windows),
+        localizer,
+        tessera_ui::toolkit::realize::Placement::Containers,
+        compact,
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|node| (node.id.clone(), node))
+    .collect()
 }
 
 impl Painter<'_, '_> {
+    fn symbol(&self, node: &TreeNode) -> Option<Image> {
+        symbol_image(self.resolved.get(&node.id)?, self.localizer)
+    }
+
     /// The container the core resolves for `node` in the form the window is in.
     fn container_hint(&self, node: &TreeNode) -> ContainerHint {
         container_hints(
@@ -457,14 +486,21 @@ impl Painter<'_, '_> {
             }
             // The row is a card already: a group of options in it brings no second frame.
             NodeKind::ListRow => self.in_card_group(node),
-            NodeKind::Diagram if node.look == Look::IconTile => monitors::icon_tile(node.symbol),
+            NodeKind::Diagram if node.look == Look::IconTile => self.icon_tile(node),
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }
-            // The About mark is the icon the executable embeds, in the size the core names.
-            NodeKind::Diagram if matches!(node.symbol, Some(Symbol::OwnApplication)) => {
-                self.brand_mark(node)
-            }
+            NodeKind::Diagram if node.symbol.is_some() => match self.symbol(node) {
+                Some(image) if node.children.is_empty() => image.into(),
+                Some(image) => StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(self.gap(node))
+                    .keyed_children(
+                        std::iter::once(KeyedView::new("symbol", image)).chain(self.children(node)),
+                    )
+                    .into(),
+                None => self.group(node),
+            },
             NodeKind::Preview | NodeKind::Diagram => picture(
                 node,
                 &self.spoken(node),

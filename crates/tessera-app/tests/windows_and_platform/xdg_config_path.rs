@@ -195,7 +195,7 @@ fn a_linked_file_stays_a_link(#[values("absolute", "relative", "kept-here.yml")]
     write(&target, "linked");
     link_file(&link, &former.join("tessera.yml")).expect("link");
 
-    assert!(matches!(start(&dirs), Ok(ConfigMigration::Moved(_))));
+    assert!(matches!(start(&dirs), Ok(ConfigMigration::Linked(_))));
 
     assert!(dirs.config_file().is_symlink());
     assert_eq!(read(&dirs.config_file()), "linked");

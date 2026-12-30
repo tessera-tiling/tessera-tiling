@@ -118,6 +118,7 @@ error-app-config-save = 設定ファイルを保存できませんでした
 error-app-config-save-open = 保存できませんでした。変更は今は有効で、Tessera が再試行します。その前に設定を再読み込みすると、変更は失われます。
 log-info-app-config-defaults = 設定ファイルが見つかりませんでした。組み込みのデフォルトを使用します
 log-info-app-config-migrated = 設定を { $from } から { $to } へ移動しました
+log-info-app-config-linked = 設定を { $from } から { $to } にリンクしました
 log-warning-app-config-duplicate = 設定が { $former } と { $current } の両方にあります。{ $current } のものを使います
 log-warning-app-language-override = 要求された言語はサポートされていません。英語を使用します
 error-app-backend = ウィンドウ管理のバックエンドを初期化できませんでした

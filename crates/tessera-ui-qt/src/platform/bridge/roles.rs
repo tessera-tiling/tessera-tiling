@@ -59,6 +59,7 @@ roles! {
         Description => "description",
         Badge => "badge",
         BadgeLook => "badgeLook",
+        SymbolArt => "symbolArt",
     }
 }
 

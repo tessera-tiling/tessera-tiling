@@ -22,6 +22,12 @@ use super::layout::{
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
+mod surface;
+
+#[cfg(test)]
+mod selected_fill_tests;
+#[cfg(test)]
+mod surface_tests;
 
 pub struct ChoiceDisplay<'a> {
     pub placeholder: Option<&'a str>,
@@ -381,6 +387,16 @@ fn folded_tables(tree: &Tree, framed: impl Fn(&NodeId) -> bool) -> Vec<&NodeId> 
         .collect()
 }
 
+/// Resolves a tree for an adapter without creating toolkit peers.
+pub fn resolve_tree(
+    tree: &Tree,
+    drawn: &DrawnValues,
+    localizer: &Localizer,
+    placement: Placement<'_>,
+    compact: bool,
+) -> Result<Vec<ResolvedNode>, RealizeError> {
+    resolve(tree, &Rc::new(*drawn), localizer, placement, compact, &[])
+}
 /// Every node of `tree` in tree order, with its text resolved and its place worked out.
 fn resolve(
     tree: &Tree,
@@ -410,9 +426,17 @@ fn resolve(
         }
     };
     let mut resolved = Vec::new();
-    let mut pending: Vec<(&TreeNode, Option<&NodeId>, usize)> = vec![(tree.root(), None, 0)];
+    let mut pending = vec![(
+        tree.root(),
+        None,
+        0,
+        (
+            super::names::ColorSpec::role(super::names::Color::WindowBackground),
+            Vec::new(),
+        ),
+    )];
     let mut parents: HashMap<&NodeId, &NodeId> = HashMap::new();
-    while let Some((node, parent, index)) = pending.pop() {
+    while let Some((node, parent, index, inherited_surface)) = pending.pop() {
         let compact = compact_at(&node.id);
         let position = match placement {
             Placement::Containers => Position::Container(container_hints(node, compact, drawn)),
@@ -424,7 +448,7 @@ fn resolve(
         };
         let mut resolved_node = ResolvedNode::of(
             node,
-            parent.cloned(),
+            parent.map(|p: &NodeId| p.clone()),
             index,
             position,
             localizer,
@@ -472,6 +496,10 @@ fn resolve(
             }
         }
         resolved_node.ground = ground_of(tree, node, &parents);
+        let (surface_color, surface_tints) =
+            surface::painted_surface(node, drawn, inherited_surface);
+        resolved_node.surface_color = surface_color;
+        resolved_node.surface_tints.clone_from(&surface_tints);
         resolved.push(resolved_node);
         let body = body_shown(node);
         let children: Vec<&TreeNode> = node
@@ -484,7 +512,14 @@ fn resolve(
                 .into_iter()
                 .enumerate()
                 .rev()
-                .map(|(place, child)| (child, Some(&node.id), place)),
+                .map(|(place, child)| {
+                    (
+                        child,
+                        Some(&node.id),
+                        place,
+                        (surface_color, surface_tints.clone()),
+                    )
+                }),
         );
     }
     Ok(resolved)

@@ -212,7 +212,7 @@ impl NavigationShell {
             }
         });
 
-        render_sections(&shell.list, &localizer, shell.active.get());
+        render_sections(&shell.list, &localizer, shell.active.get(), shell.design);
         // Enter, Space and a click all reach the row through `row-activated`.
         // Result rows are not activatable: their button opens them.
         shell.list.connect_row_activated({
@@ -300,7 +300,7 @@ impl NavigationShell {
             return;
         }
         self.index.replace(next);
-        render_sections(&self.list, words, self.active.get());
+        render_sections(&self.list, words, self.active.get(), self.design);
         self.offer_only(|section| section.offered(model));
         if !self.state.borrow().is_blank() {
             self.search.emit_by_name::<()>("search-changed", &[]);

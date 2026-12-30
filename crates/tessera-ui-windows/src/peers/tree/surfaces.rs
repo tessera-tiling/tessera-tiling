@@ -2,6 +2,7 @@
 //! Dialogs, sheets, cards and folds.
 
 use super::*;
+use tessera_ui::toolkit::names::ColorSpec;
 
 impl Painter<'_, '_> {
     /// A dialog: the title at the start of its line and its close button at the end, then the
@@ -167,7 +168,17 @@ impl Painter<'_, '_> {
             let content = self.in_card_group(node);
             self.on_card.set(under);
             self.in_area_card.set(outer);
-            content
+            match self.symbol(node) {
+                Some(image) => StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(f64::from(drawn.banner_icon_gap))
+                    .keyed_children([
+                        KeyedView::new("symbol", image),
+                        KeyedView::new("content", content),
+                    ])
+                    .into(),
+                None => content,
+            }
         });
         let pressable = node.look.pressable_card();
         let card = if tessera_ui::toolkit::event::reorder::accepts_window_drop(node) {
@@ -209,21 +220,25 @@ impl Painter<'_, '_> {
 
     pub(super) fn fold(&self, node: &TreeNode) -> View {
         let open = super::super::toggle_state(node.kind, false, &node.state).unwrap_or_default();
+        let chevron = self.resolved.get(&node.id).and_then(|resolved| {
+            let mut resolved = resolved.clone();
+            if open {
+                // A checked toggle fills with the accent, so that is the arrow's surface.
+                resolved.surface_color = ColorSpec::role(Role::Accent);
+            }
+            symbol_image(&resolved, self.localizer)
+        });
+        let title = KeyedView::new("title", TextBlock::new().text(self.text(node)));
         let header = self
             .toggle_button(node, open, node.id.child("toggle"))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(self.gap(node))
-                    .keyed_children([
-                        KeyedView::new("title", TextBlock::new().text(self.text(node))),
-                        KeyedView::new(
-                            "chevron",
-                            FontIcon::new()
-                                .glyph(fold_chevron(open))
-                                .font_size(fold_chevron_size()),
-                        ),
-                    ]),
+                    .keyed_children(
+                        std::iter::once(title)
+                            .chain(chevron.map(|image| KeyedView::new("chevron", image))),
+                    ),
             );
         let mut views = vec![KeyedView::new("header", header)];
         if open {
