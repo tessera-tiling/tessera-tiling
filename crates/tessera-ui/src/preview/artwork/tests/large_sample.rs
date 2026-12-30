@@ -96,3 +96,62 @@ fn the_sample_picture_plays_at_every_size_whose_frame_fits() {
         .collect();
     assert!(still.is_empty(), "these sizes stand still: {still:#?}");
 }
+
+/// The player asks for one frame at a time, so a whole loop never needs more than the frame on
+/// screen and the one that replaces it.
+#[test]
+fn a_whole_loop_keeps_the_shown_frame_and_one_more_alive() {
+    let spec = sample(320);
+    let frame_bytes = spec.frame_bytes.expect("the size is valid");
+    let first = spec
+        .source
+        .artwork(PictureContext {
+            playback: Playback::At(0),
+            ..spec.context
+        })
+        .expect("the sample has a first frame");
+    let mut player = PicturePlayer::default();
+    player.event(0, PictureEvent::Input(Box::new(spec)));
+    let mut action = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let (mut now, mut waiting) = (0u128, Vec::new());
+    let (mut shown, mut most) = (0usize, 0usize);
+    while now <= u128::from(first.loop_ms) {
+        if let Some((ticket, _)) = action.prepare {
+            waiting.push(ticket);
+        }
+        most = most.max(waiting.len() + usize::from(shown > 0));
+        action = if let Some(ticket) = waiting.pop() {
+            let next = player.event(
+                now,
+                PictureEvent::Prepared {
+                    ticket,
+                    duration_ms: first.duration_ms,
+                    loop_ms: first.loop_ms,
+                    frame_ms: first.frame_ms,
+                },
+            );
+            shown += usize::from(next.show.is_some());
+            next
+        } else {
+            now += u128::from(action.wake_ms.expect("a playing picture asks to be woken"));
+            player.event(now, PictureEvent::Wake)
+        };
+    }
+    let loop_frames = (first.loop_ms.saturating_sub(1) / first.frame_ms + 1) as usize;
+    println!(
+        "loop {} ms, {loop_frames} frames, {shown} shown, at most {most} alive, {} bytes at 320 px",
+        first.loop_ms,
+        most * frame_bytes
+    );
+    assert!(
+        shown >= loop_frames,
+        "{shown} of {loop_frames} frames were shown"
+    );
+    assert_eq!(most, 2, "the frame on screen and its replacement");
+}
