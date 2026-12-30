@@ -226,7 +226,6 @@ crate::support::qt_tests! {
             .model(model)
             .open();
         assert!(open.root.set_text("preferences", "fixedWidth", "960"));
-        assert!(open.root.set_text("preferences", "compactWidth", "680"));
         assert!(open.root.set_text("preferences", "openHeight", "780"));
         open.show(tessera_ui::SectionId::Layouts);
         assert_gallery_bounds(&open, &cards, false, "960x780");

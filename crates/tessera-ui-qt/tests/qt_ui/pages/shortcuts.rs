@@ -7,7 +7,10 @@ use crate::support;
 use crate::support::fixtures::{ALT, CONTROL, KEY_ESCAPE, KEY_U, OpenWindow, Probe, Shortcut};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
+use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::sections::{ShortcutFilter, describe_shortcuts};
+use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui_qt::platform::shim::{self, Politeness};
 
 fn focus_main(refuse: Option<&'static str>) -> Shortcut {
@@ -191,6 +194,36 @@ crate::support::qt_tests! {
         press_a_combination(&row);
         assert!(row.open.sent().is_empty(), "a cancelled recording sent {:?}", row.open.sent());
         assert_eq!(row.text("recorder", "keySequence"), held);
+    }
+
+    /// The core marks the row that records: the row shows it and KDE's recorder listens, with
+    /// no press on the row.
+    fn the_row_the_core_marks_as_recording_shows_it_and_listens() {
+        let row = focus_main(None);
+        let app = row.open.app();
+        let node = app
+            .controller()
+            .page()
+            .expect("the Shortcuts page is open")
+            .tree()
+            .nodes()
+            .find(|node| {
+                node.kind == NodeKind::ShortcutRecorder
+                    && node.id.to_string().contains(&format!("row:{}/", row.key))
+            })
+            .expect("the row has a recorder")
+            .id
+            .clone();
+        app.post(WindowInput::Edit(node, Edit::Toggle(true)));
+        let recorder = row.part("recorder");
+        assert!(
+            support::until(|| row.open.text(&recorder, "recording") == "true"),
+            "the row does not show the recording the core started"
+        );
+        assert_eq!(row.open.text(&format!("shortcuts-recfield-{}", row.key), "visible"), "true");
+        press_a_combination(&row);
+        assert_eq!(row.open.sent().len(), 1, "KDE's recorder does not listen");
+        assert_eq!(row.open.text(&recorder, "recording"), "false");
     }
 
     /// One row records at a time: Change on another row ends the first recording.

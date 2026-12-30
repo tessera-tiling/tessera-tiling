@@ -22,17 +22,6 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
 use tessera_ui::view_model::{PreferencesDraft, PreferencesPage};
 
-/// The image name of the icon bundle an extension registered for its section; `None` for every
-/// other symbol, which the core's own picture draws.
-pub(crate) fn nav_symbol(symbol: Symbol) -> Option<&'static str> {
-    let Symbol::Section(section @ SectionId::Contributed(_)) = symbol else {
-        return None;
-    };
-    tessera_ui::extension::registered_icons()
-        .icon(section.icon_name())
-        .map(|icon| icon.sf_symbol.unwrap_or(icon.name))
-}
-
 /// One section page of the window.
 #[derive(Clone, Debug)]
 pub struct SidebarSection {

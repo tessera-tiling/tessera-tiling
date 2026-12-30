@@ -17,7 +17,6 @@ The Preferences window on the Rust side: state with no Qt type, the rich panels 
 | `shell.rs` | Sidebar, search, header and the board and grid column counts |
 | `toast.rs` | The toast node and style the core gives a change |
 | `window.rs` | Sections, page trees and search |
-| `navigation.rs` | The rich panels (rules editor, layout gallery, diagnostics) and the section of each |
 | `app/driver.rs` | Posts input to the controller, redraws the page, follows the live session and runs integration jobs, clipboard and native commands |
 | `app/notices.rs` | Page notice and head, order hint, feedback band with its retry button, and the question JSON |
 | `pictures/diagram.rs` | Picture beside a Mouse switch: the core paints onto a `VectorPainter`, this records it as text |

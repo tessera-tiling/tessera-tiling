@@ -95,6 +95,36 @@ fn main() -> std::process::ExitCode {
         assert_eq!(open.root.text_of(&name, "text").as_deref(), Some("desk"));
         assert!(is(&name, "activeFocus"), "the focus left the name");
     }
+    fn sync_folder_buttons_share_a_line_at_430px() {
+        use tessera_pro::preferences::sync;
+        let extension = tessera_pro_preview::for_capture_page("sync");
+        let mut model = areas_common::model();
+        (extension.reference)(&mut model);
+        let open = support::fixtures::OpenWindow::builder()
+            .model(model)
+            .sections(extension.sections)
+            .windows(areas_common::windows())
+            .open();
+        open.show(sync::SECTION);
+        assert!(open.root.set_text("preferences", "compactWidth", "680"));
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        // A button of a settings row is named by the anchor of the row and its own name.
+        let [choose, disable] = ["choose", "disable-sync"].map(|name| {
+            let object = format!("settings-row-path-{name}");
+            open.root
+                .item_rect(&object)
+                .unwrap_or_else(|| panic!("missing {object}"))
+        });
+        assert!(
+            choose[2] > 0.0
+                && disable[2] > 0.0
+                && (choose[1] - disable[1]).abs() < 1.0
+                && choose[0] + choose[2] <= disable[0]
+                && disable[0] + disable[2] <= 430.0,
+            "folder buttons are not side by side: {choose:?}, {disable:?}"
+        );
+    }
     support::run_binary(
         "qt_declared_nodes",
         &[
@@ -105,6 +135,10 @@ fn main() -> std::process::ExitCode {
             (
                 "typing_a_profile_name_keeps_the_focus_in_its_field",
                 typing_a_profile_name_keeps_the_focus_in_its_field,
+            ),
+            (
+                "sync_folder_buttons_share_a_line_at_430px",
+                sync_folder_buttons_share_a_line_at_430px,
             ),
         ],
     )

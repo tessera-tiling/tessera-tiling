@@ -167,6 +167,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,
         "shortcutAction": node.shortcut_action,
+        // Whether the recorder listens now: the core holds it, QML and KDE's button follow it.
+        "recording": node.recording,
         "accessibleName": record.accessible_name,
         "description": record.description,
         "checked": match record.state {
@@ -249,6 +251,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
             child.compact,
             Compact::Stack | Compact::Wrap
         ),
+        // Its parts still share a line when they fit; `Stack` never does.
+        "flows": child.compact == Compact::Wrap,
         // A note whose text is a heading (the title a page opens with): QML draws it as one.
         "heading": child.text == Some(tessera_ui::toolkit::names::Text::Heading),
         // A text the core sets at the brand size (`Text::Brand`).

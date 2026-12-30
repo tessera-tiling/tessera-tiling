@@ -787,6 +787,11 @@ crate::support::qt_tests! {
             page.visible("rules-regex"),
             "the editor shows the expression and keeps it"
         );
+        assert_eq!(
+            super::fixed_font::family_of(&page.text("rules-regex-pattern", "font")),
+            super::fixed_font::fixed_width_family(),
+            "the hand-written expression is set in the fixed-width font"
+        );
     }
 
     /// The rule that decides the verdict: the page draws the way from the window to the

@@ -19,7 +19,7 @@ crate::support::qt_tests! {
             let _theme = PinnedScheme::new(dark);
             let open = OpenWindow::open();
             open.show(tessera_ui::SectionId::Spacing);
-            assert_eq!(open.root.text_of("appearance-spacing-artwork", "schemeDark").as_deref(), Some(if dark { "true" } else { "false" }));
+            assert_eq!(open.root.text_of("appearance-spacing-artwork", "dark").as_deref(), Some(if dark { "true" } else { "false" }));
             super::common::assert_spacing_pixels(&open);
         }
     }

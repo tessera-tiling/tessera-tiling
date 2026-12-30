@@ -49,14 +49,14 @@ impl qobject::SectionsModel {
             return QVariant::default();
         };
         match role {
-            SectionRole::Group => variant(&entry.group),
+            SectionRole::Caption => variant(&entry.caption),
+            SectionRole::Separator => QVariant::from(&entry.separator),
             SectionRole::Title => variant(&entry.title),
             SectionRole::Choice => variant(&entry.choice),
             SectionRole::Subtitle => variant(&entry.subtitle),
             SectionRole::Icon => variant(&entry.icon),
             SectionRole::Section => QVariant::from(&entry.section),
             SectionRole::Anchor => variant(&entry.anchor),
-            SectionRole::Panel => variant(&entry.panel),
             SectionRole::Description => variant(&entry.description),
             SectionRole::Badge => variant(&entry.badge),
             SectionRole::BadgeLook => variant(&entry.badge_look),
@@ -88,7 +88,8 @@ impl qobject::SectionsModel {
                     .into_iter()
                     .enumerate()
                     .map(|(position, page)| Entry {
-                        group: page.group,
+                        caption: page.caption,
+                        separator: page.separator,
                         title: page.title,
                         choice: page.choice,
                         subtitle: page.description,
@@ -96,7 +97,6 @@ impl qobject::SectionsModel {
                         symbol_art: art_of(&marks, Symbol::Section(page.section)),
                         section: i32::try_from(position).unwrap_or(0),
                         anchor: String::new(),
-                        panel: crate::preferences::navigation::panel_role(page.section).to_owned(),
                         description: String::new(),
                         badge: page.badge,
                         badge_look: badge_look(&drawn, page.badge_level, &page.badge_spoken),
@@ -180,7 +180,6 @@ impl qobject::SectionsModel {
             app()
                 .map(|app| {
                     let words = app.localizer();
-                    let sections = app.sections();
                     app.search(self.rust().search.query())
                         .into_iter()
                         .map(|hit| {
@@ -192,7 +191,8 @@ impl qobject::SectionsModel {
                                     hit.section,
                                 );
                             Entry {
-                                group: String::new(),
+                                caption: String::new(),
+                                separator: false,
                                 subtitle: hit.section_title,
                                 description,
                                 title: hit.label.clone(),
@@ -201,12 +201,6 @@ impl qobject::SectionsModel {
                                 symbol_art: None,
                                 section: i32::try_from(hit.page).unwrap_or(0),
                                 anchor: hit.anchor,
-                                panel: sections
-                                    .get(hit.page)
-                                    .map_or("", |section| {
-                                        crate::preferences::navigation::panel_role(*section)
-                                    })
-                                    .to_owned(),
                                 badge: String::new(),
                                 badge_look: String::new(),
                             }

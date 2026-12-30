@@ -95,60 +95,52 @@ where
 
 /// Recovers literal textual key names (such as `n`, `y`, `yes`, `no`, `on`, `off`)
 /// that YAML 1.1 parsers coerce into booleans, restoring them as [`RawValue::String`].
+/// The text is walked again only while such a key is left to restore.
 fn recover_literal_keys(text: &str, raw: &mut BTreeMap<String, RawValue>) {
     use serde_saphyr::granit_parser::{Event, Parser};
 
-    enum Container {
-        Mapping(Option<String>),
-        Sequence,
-    }
-
-    let mut stack = Vec::new();
-
-    let parser = Parser::new_from_str(text);
-    for next in parser {
-        let (ev, _span) = match next {
-            Ok(pair) => pair,
-            Err(_) => return,
+    let mut coerced: BTreeMap<&str, &mut RawValue> = raw
+        .iter_mut()
+        .filter(|(command, _)| is_binding_key(command))
+        .filter_map(|(command, value)| match value {
+            RawValue::Mapping(map) => Some((command.as_str(), map.get_mut("key")?)),
+            _ => None,
+        })
+        .filter(|(_, key)| matches!(key, RawValue::Bool(_)))
+        .collect();
+    // The key that waits for its value in each open collection.
+    let mut pending: Vec<Option<String>> = Vec::new();
+    let mut events = Parser::new_from_str(text);
+    while !coerced.is_empty()
+        && let Some(Ok((event, _))) = events.next()
+    {
+        // The text of the node that fills the next slot; a collection or an alias has none.
+        let node = match event {
+            Event::MappingStart { .. } | Event::SequenceStart { .. } => {
+                pending.push(None);
+                continue;
+            }
+            Event::MappingEnd { .. } | Event::SequenceEnd { .. } => {
+                pending.pop();
+                None
+            }
+            Event::Scalar { value, .. } => Some(value),
+            // Skipping an alias would read every later key and value one node off.
+            Event::Alias { .. } => None,
+            _ => continue,
         };
-
-        match ev {
-            Event::MappingStart { .. } => {
-                stack.push(Container::Mapping(None));
-            }
-            Event::MappingEnd { .. } => {
-                stack.pop();
-                if let Some(Container::Mapping(parent_key)) = stack.last_mut() {
-                    parent_key.take();
-                }
-            }
-            Event::SequenceStart { .. } => {
-                stack.push(Container::Sequence);
-            }
-            Event::SequenceEnd { .. } => {
-                stack.pop();
-                if let Some(Container::Mapping(parent_key)) = stack.last_mut() {
-                    parent_key.take();
-                }
-            }
-            Event::Scalar { value: val, .. } => {
-                if let Some(Container::Mapping(current_key)) = stack.last_mut() {
-                    if let Some(key) = current_key.take() {
-                        if key == "key"
-                            && stack.len() == 2
-                            && let Container::Mapping(Some(top_cmd)) = &stack[0]
-                            && is_binding_key(top_cmd)
-                            && let Some(RawValue::Mapping(map)) = raw.get_mut(top_cmd)
-                            && let Some(RawValue::Bool(_)) = map.get("key")
-                        {
-                            map.insert("key".into(), RawValue::String(val.into_owned()));
-                        }
-                    } else {
-                        *current_key = Some(val.into_owned());
+        if let Some(key) = pending.last_mut() {
+            match (key.take(), node) {
+                (None, node) => *key = Some(node.unwrap_or_default().into_owned()),
+                (Some(field), Some(value)) if field == "key" => {
+                    if let [Some(command), _] = pending.as_slice()
+                        && let Some(literal) = coerced.remove(command.as_str())
+                    {
+                        *literal = RawValue::String(value.into_owned());
                     }
                 }
+                _ => {}
             }
-            _ => {}
         }
     }
 }

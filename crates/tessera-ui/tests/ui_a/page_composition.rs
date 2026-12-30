@@ -214,6 +214,120 @@ fn settings_groups_keep_actions_at_the_first_button_and_only_fold_compatible_row
 }
 
 #[test]
+fn a_settings_page_child_is_drawn_as_the_block_its_shape_declares() {
+    use tessera_ui::toolkit::component::settings::{SettingsBlock, settings_block};
+    use tessera_ui::toolkit::component::{GroupFrame, HeadingLevel};
+    let root = window().child("page");
+    let part = |name, kind| TreeNode::new(root.child(name), kind);
+    let row = || part("row", NodeKind::ListRow);
+    let framed = |mut node: TreeNode| {
+        node.frame = GroupFrame::Framed;
+        node
+    };
+    let group = |name| part(name, NodeKind::Group);
+    let card = || part("card", NodeKind::Card);
+    let heading = part("title", NodeKind::Info).with_heading(HeadingLevel::Two);
+    let switch = || part("switch", NodeKind::Switch);
+    for (what, node, block) in [
+        (
+            "a picture",
+            part("p", NodeKind::Preview),
+            SettingsBlock::Spacing,
+        ),
+        (
+            "a framed group with no row",
+            framed(group("g")).with_child(switch()),
+            SettingsBlock::Integration,
+        ),
+        (
+            "a group with no form row",
+            group("g").with_child(switch()),
+            SettingsBlock::Tree,
+        ),
+        (
+            "a card with no form row",
+            card().with_child(switch()),
+            SettingsBlock::Tree,
+        ),
+        (
+            "a framed group of rows",
+            framed(group("g")).with_child(row()),
+            SettingsBlock::Titled,
+        ),
+        (
+            "an untitled group of a card",
+            group("g").with_child(card().with_child(row())),
+            SettingsBlock::Titled,
+        ),
+        (
+            "a card of rows",
+            card().with_child(row()),
+            SettingsBlock::Card,
+        ),
+        (
+            "a group with a heading of its own",
+            group("g").with_children([heading, card().with_child(row())]),
+            SettingsBlock::Flow,
+        ),
+        (
+            "the actions of the page",
+            group("actions").with_child(switch()),
+            SettingsBlock::Single,
+        ),
+        (
+            "a group of tools",
+            group("g").with_child(group("tool")),
+            SettingsBlock::Single,
+        ),
+        (
+            "a button of the page",
+            part("b", NodeKind::Button),
+            SettingsBlock::Button,
+        ),
+        ("a loose row", row(), SettingsBlock::Single),
+    ] {
+        assert_eq!(settings_block(&node), block, "{what}");
+    }
+}
+
+#[test]
+fn a_form_label_closes_with_the_punctuation_of_its_language_unless_it_is_a_title() {
+    let label = |locale, title| {
+        composition::form_label(
+            &tessera_i18n::Localizer::with_locale(locale),
+            "Margin",
+            title,
+        )
+    };
+    assert_eq!(label("en", false), "Margin:");
+    assert_eq!(label("fr", false), "Margin\u{a0}:");
+    assert_eq!(label("ja", false), "Margin：");
+    assert_eq!(label("fr", true), "Margin");
+}
+
+#[test]
+fn every_section_has_one_panel_and_only_rules_and_layouts_name_a_title() {
+    use tessera_ui::preferences::navigation::SectionPanel;
+    for (section, role, title) in [
+        (Application, "settings", None),
+        (Session, "areas", None),
+        (Layouts, "layouts", Some("ui-section-layouts-available")),
+        (Rules, "rules", Some("ui-label-rules-list")),
+        (Spacing, "settings", None),
+        (Shortcuts, "shortcuts", None),
+        (Mouse, "settings", None),
+        (About, "about", None),
+    ] {
+        let panel = SectionPanel::of(section);
+        assert_eq!(panel.role(), role, "{section:?}");
+        assert_eq!(panel.title_id().map(|id| id.as_str()), title, "{section:?}");
+        assert!(panel.inline(), "{section:?}");
+        assert_eq!(SectionPanel::by_role(role), Some(panel));
+    }
+    assert_eq!(SectionPanel::by_role(""), None);
+}
+
+#[test]
 fn settings_folder_selection_ignores_empty_and_rejected_paths() {
     use std::path::PathBuf;
     use tessera_ui::preferences::window_controller::FolderChoice;
