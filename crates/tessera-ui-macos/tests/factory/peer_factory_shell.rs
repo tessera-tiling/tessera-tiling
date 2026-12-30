@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The AppKit factory realizes the shell of the preferences window: the sidebar and header hints,
-//! the knob of a full-span number, a wrapping row turning by its width, and the parts of a
-//! titled row trailing it.
+//! the icon of a contributed section, the knob of a full-span number, a wrapping row turning by
+//! its width, and the parts of a titled row trailing it.
 //!
 #![doc = include_str!("harness.md")]
 #![allow(unsafe_code)]
@@ -221,11 +221,66 @@ mod native {
         );
     }
 
+    /// The sidebar row of a contributed section draws the icon its extension registered, and
+    /// the gear of the system while the extension registered none. This case runs first: a
+    /// process registers its sections once.
+    fn a_contributed_row_draws_its_registered_icon_or_the_gear(mtm: MainThreadMarker) {
+        use objc2::AnyThread;
+        use objc2_foundation::NSData;
+        use tessera_ui_test_support::test_support::extension::{
+            FAKE_ICONS, FAKE_SECTION, FAKE_SECTIONS,
+        };
+
+        let drawn = || {
+            let (realizer, _window, _split) = realized_shell(mtm);
+            let table = record(&realizer, &list_id()).object.expect("a table");
+            let table = table.downcast_ref::<NSTableView>().expect("an NSTableView");
+            let icons: Vec<_> = (0..table.numberOfRows())
+                .filter_map(|row| {
+                    let view = table.viewAtColumn_row_makeIfNecessary(0, row, true)?;
+                    let cell = view.downcast::<NSTableCellView>().ok()?;
+                    // SAFETY: reading the image view of a cell is always valid.
+                    unsafe { cell.imageView() }
+                })
+                .collect();
+            assert_eq!(icons.len(), SectionId::all().len(), "an icon per section");
+            let row = SectionId::all()
+                .iter()
+                .position(|section| *section == FAKE_SECTION)
+                .expect("the section is registered");
+            let image = icons[row].image().expect("the row has a picture");
+            assert!(image.isTemplate(), "the control tints the icon");
+            image.TIFFRepresentation().expect("a picture").to_vec()
+        };
+
+        tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake slug is free");
+        let gear = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str("gearshape"),
+            None,
+        )
+        .and_then(|image| image.TIFFRepresentation())
+        .expect("the system has the gear");
+        assert!(drawn() == gear.to_vec(), "no icon registered: the gear");
+
+        tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
+        let own = NSImage::initWithData(
+            NSImage::alloc(),
+            &NSData::with_bytes(FAKE_ICONS.icons[0].svg),
+        )
+        .and_then(|image| image.TIFFRepresentation())
+        .expect("the fake icon is a picture");
+        assert!(drawn() == own.to_vec(), "the registered icon");
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 4] = [
+        let cases: [Case; 5] = [
+            (
+                "a_contributed_row_draws_its_registered_icon_or_the_gear",
+                a_contributed_row_draws_its_registered_icon_or_the_gear,
+            ),
             (
                 "a_wrapping_row_turns_by_its_width",
                 a_wrapping_row_turns_by_its_width,
