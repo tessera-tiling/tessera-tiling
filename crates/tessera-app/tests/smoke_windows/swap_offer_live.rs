@@ -196,8 +196,7 @@ struct WindowsDesktop {
 impl Drop for WindowsDesktop {
     fn drop(&mut self) {
         // The folder goes with the run, so a failed case says how far Tessera got. It prints only
-        // counts, known relayout causes, levels, modules, codes and panic places: a message can
-        // name a window, a path or a user.
+        // levels, modules, codes and panic places: a message can name a window, a path or a user.
         if !std::thread::panicking() {
             return;
         }
@@ -206,25 +205,8 @@ impl Drop for WindowsDesktop {
         };
         let mut seen = BTreeMap::<String, usize>::new();
         for line in String::from_utf8_lossy(&log).lines() {
-            let counts: Vec<_> = line
-                .split_whitespace()
-                .filter(|word| {
-                    word.split_once('=').is_some_and(|(key, value)| {
-                        matches!(key, "held" | "admitted" | "placements")
-                            && (value.parse::<usize>().is_ok() || value.parse::<bool>().is_ok())
-                    })
-                })
-                .collect();
-            let causes: Vec<_> = ["relayout=", "causes="]
-                .iter()
-                .filter_map(|key| line.split_once(key))
-                .flat_map(|(_, rest)| rest.split(|c: char| !(c.is_ascii_lowercase() || c == '-')))
-                .filter(|word| CAUSES.contains(word))
-                .collect();
             let mut words = line.split_whitespace().skip(1);
-            let field = if !counts.is_empty() || !causes.is_empty() {
-                format!("plan {} {}", counts.join(" "), causes.join(" "))
-            } else if let Some((_, place)) = line.split_once("panicked at ") {
+            let field = if let Some((_, place)) = line.split_once("panicked at ") {
                 format!("panic {place}")
             } else if let (Some(level), Some(target)) = (words.next(), words.next())
                 && target.starts_with("tessera")
@@ -243,28 +225,6 @@ impl Drop for WindowsDesktop {
         }
     }
 }
-
-/// The names of the relayout causes in the log.
-const CAUSES: [&str; 18] = [
-    "window-topology",
-    "output-geometry",
-    "workspace-changed",
-    "workspace-layout",
-    "snapshot",
-    "backend-reopened",
-    "start",
-    "config-reload",
-    "profile-switch",
-    "reset-layouts",
-    "preferences",
-    "window-limit",
-    "screen-padding",
-    "custom-layout",
-    "reevaluate-windows",
-    "overflow",
-    "conciliation-released",
-    "iconify-withdrawn",
-];
 
 impl WindowsDesktop {
     fn new() -> Self {

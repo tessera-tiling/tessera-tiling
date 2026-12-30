@@ -21,12 +21,6 @@ impl App {
         placements: Vec<tessera_core::layout::Placement>,
         script: Option<&str>,
     ) -> Result<(), EffectFailure> {
-        // Counts only: why a re-tile planned nothing is otherwise invisible.
-        tracing::debug!(
-            held = self.monitors.held(),
-            admitted = self.state.windows.len(),
-            placements = placements.len(),
-        );
         if self.monitors.held() {
             self.frames.owe(RelayoutCause::OutputGeometry);
             return Ok(());
@@ -125,7 +119,6 @@ impl App {
     /// Queues a retile of every output in scope.
     pub(in crate::wiring) fn push_retile_all(&mut self, cause: RelayoutCause) {
         if self.monitors.held() {
-            tracing::debug!(held = true, relayout = cause.as_str());
             self.frames.owe(cause);
             return;
         }
