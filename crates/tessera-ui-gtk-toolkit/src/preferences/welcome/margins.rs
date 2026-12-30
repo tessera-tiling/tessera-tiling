@@ -193,6 +193,16 @@ fn welcome_uses_the_preferences_text_and_keycap_styles() {
             at(cap.x() - 3.0, middle),
             "the key cap has a face of its own"
         );
+        // One card around the shortcuts, not a card inside a card.
+        let cards = std::iter::successors(keycap.parent(), |widget| widget.parent())
+            .filter(|widget| {
+                widget.css_classes().iter().any(|class| {
+                    class.starts_with("tessera-card") || class == "card" || class == "boxed-list"
+                })
+            })
+            .map(|widget| widget.css_classes())
+            .collect::<Vec<_>>();
+        assert_eq!(cards.len(), 1, "one card around the shortcuts: {cards:?}");
         assert!(title.is_visible());
         window.destroy();
     });
