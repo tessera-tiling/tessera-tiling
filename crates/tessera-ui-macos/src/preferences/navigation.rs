@@ -5,7 +5,7 @@
 //! flat button per hit (the label on the left, its page in grey on the right) or, when
 //! nothing matches, the sentence that says where to look.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -74,7 +74,7 @@ fn pad(name: Spacing) -> f64 {
 
 pub struct PanelIvars {
     /// What Escape does while the list has the keyboard.
-    escape: Box<dyn Fn()>,
+    escape: Rc<dyn Fn()>,
 }
 
 define_class!(
@@ -108,18 +108,16 @@ pub struct Item {
     pub run: Rc<dyn Fn()>,
 }
 
-/// The list, built once and filled for each query.
+/// The list, built when it is first needed and filled for each query. Its panel is a window of
+/// its own, which costs the opening of the preferences window when built with it.
 pub struct Results {
-    panel: Retained<ResultsWindow>,
-    column: Retained<NSStackView>,
-    width: Retained<NSLayoutConstraint>,
+    built: OnceCell<List>,
+    mtm: MainThreadMarker,
+    escape: Rc<dyn Fn()>,
     buttons: RefCell<Vec<Button>>,
     runs: RefCell<Vec<Rc<dyn Fn()>>>,
     /// The observations that take the list away when the window or the app loses the keys.
     watching: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
-    /// The peers of the nodes the core declares live in the popup (the count, the message): the
-    /// realizer tells VoiceOver each change of their text.
-    live: RefCell<Realizer<AppKitFactory>>,
     /// The node the live ones hang under and the colours they are drawn in.
     popup: NodeId,
     drawn: DrawnValues,
@@ -127,19 +125,25 @@ pub struct Results {
     empty_language: Localizer,
 }
 
-impl Results {
-    /// The list for the popup node `popup`; `localizer` is the language the live nodes of the
-    /// popup are first drawn in.
-    pub fn new(
+/// The panel of the list and what stands in it.
+struct List {
+    panel: Retained<ResultsWindow>,
+    column: Retained<NSStackView>,
+    width: Retained<NSLayoutConstraint>,
+    /// The peers of the nodes the core declares live in the popup (the count, the message): the
+    /// realizer tells VoiceOver each change of their text.
+    live: RefCell<Realizer<AppKitFactory>>,
+}
+
+impl List {
+    fn new(
         mtm: MainThreadMarker,
-        popup: NodeId,
-        escape: impl Fn() + 'static,
+        popup: &NodeId,
+        escape: Rc<dyn Fn()>,
         drawn: DrawnValues,
         localizer: &Localizer,
     ) -> Self {
-        let this = ResultsWindow::alloc(mtm).set_ivars(PanelIvars {
-            escape: Box::new(escape),
-        });
+        let this = ResultsWindow::alloc(mtm).set_ivars(PanelIvars { escape });
         let rect = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0));
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
         // SAFETY: `initWithContentRect:styleMask:backing:defer:` is valid for a freshly
@@ -180,7 +184,7 @@ impl Results {
         let sink: EventSink = Rc::new(|_| {});
         let mut live = Realizer::new(AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), sink));
         // The popup, empty, is the first draw: the live node that comes next is a change.
-        Self::bring(&mut live, &popup, Vec::new(), &drawn, localizer);
+        Results::bring(&mut live, popup, Vec::new(), &drawn, localizer);
         // The views of the live nodes stand in the panel, clipped to no size: VoiceOver finds
         // them in the window the list is in, and nothing of them is drawn.
         let host = view(mtm);
@@ -190,21 +194,57 @@ impl Results {
             layer.setMasksToBounds(true);
         }
         surface.addSubview(&host);
-        if let Some(popup_view) = live.factory().view_of(&popup) {
+        if let Some(popup_view) = live.factory().view_of(popup) {
             host.addSubview(&popup_view);
         }
         Self {
             panel,
             column,
             width,
+            live: RefCell::new(live),
+        }
+    }
+}
+
+impl Results {
+    /// The list for the popup node `popup`; `localizer` is the language the live nodes of the
+    /// popup are first drawn in.
+    pub fn new(
+        mtm: MainThreadMarker,
+        popup: NodeId,
+        escape: impl Fn() + 'static,
+        drawn: DrawnValues,
+        localizer: &Localizer,
+    ) -> Self {
+        Self {
+            built: OnceCell::new(),
+            mtm,
+            escape: Rc::new(escape),
             buttons: RefCell::default(),
             runs: RefCell::default(),
             watching: RefCell::default(),
-            live: RefCell::new(live),
             popup,
             drawn,
             empty_language: Localizer::with_locale(localizer.locale()),
         }
+    }
+
+    /// The panel, built now if no query has needed it yet.
+    fn list(&self) -> &List {
+        self.built.get_or_init(|| {
+            List::new(
+                self.mtm,
+                &self.popup,
+                Rc::clone(&self.escape),
+                self.drawn,
+                &self.empty_language,
+            )
+        })
+    }
+
+    /// The panel, when it is on the screen.
+    fn shown(&self) -> Option<&List> {
+        self.built.get().filter(|list| list.panel.isVisible())
     }
 
     /// Brings `live` to the popup node holding `nodes`.
@@ -222,8 +262,11 @@ impl Results {
 
     /// Forgets what the list said, so the same result shown again is told again.
     fn forget(&self) {
+        let Some(list) = self.built.get() else {
+            return;
+        };
         Self::bring(
-            &mut self.live.borrow_mut(),
+            &mut list.live.borrow_mut(),
             &self.popup,
             Vec::new(),
             &self.drawn,
@@ -234,8 +277,11 @@ impl Results {
     /// Tells what the core declares live in the popup, `nodes` (none while the list is away): a
     /// change of their text is told once, as the realizer does for every live node.
     pub fn tell(&self, nodes: Vec<TreeNode>, localizer: &Localizer) {
+        if nodes.is_empty() && self.built.get().is_none() {
+            return;
+        }
         Self::bring(
-            &mut self.live.borrow_mut(),
+            &mut self.list().live.borrow_mut(),
             &self.popup,
             nodes,
             &self.drawn,
@@ -277,9 +323,10 @@ impl Results {
         let Some(window) = anchor.window() else {
             return;
         };
-        clear(&self.column);
+        let list = self.list();
+        clear(&list.column);
         let (mut buttons, mut runs) = (Vec::new(), Vec::new());
-        build(&self.column, &mut buttons, &mut runs);
+        build(&list.column, &mut buttons, &mut runs);
         *self.buttons.borrow_mut() = buttons;
         *self.runs.borrow_mut() = runs;
         let field = window.convertRectToScreen(anchor.convertRect_toView(anchor.bounds(), None));
@@ -291,14 +338,14 @@ impl Results {
         };
         // The width first: the column wraps to it, and its height is the list's.
         let (_, size) = hung_rect(hang, from, 1, &AppKitTable);
-        self.width
+        list.width
             .setConstant(f64::from(size.width) - 2.0 * tight());
-        self.column.layoutSubtreeIfNeeded();
-        let height = whole(self.column.fittingSize().height + 2.0 * tight());
+        list.column.layoutSubtreeIfNeeded();
+        let height = whole(list.column.fittingSize().height + 2.0 * tight());
         let (corner, size) = hung_rect(hang, from, height, &AppKitTable);
         // The core's corner has y growing downwards, as `screen_rect` gave it; AppKit's origin
         // is the bottom left.
-        self.panel.setFrame_display(
+        list.panel.setFrame_display(
             CGRect::new(
                 CGPoint::new(
                     f64::from(corner.x),
@@ -308,18 +355,20 @@ impl Results {
             ),
             true,
         );
-        if self.panel.parentWindow().is_none() {
+        if list.panel.parentWindow().is_none() {
             // SAFETY: the panel is a live window that is not a child of any other.
-            unsafe { window.addChildWindow_ordered(&self.panel, NSWindowOrderingMode::Above) };
+            unsafe { window.addChildWindow_ordered(&list.panel, NSWindowOrderingMode::Above) };
         }
         if self.watching.borrow().is_empty() {
-            *self.watching.borrow_mut() = watch(&self.panel, &window);
+            *self.watching.borrow_mut() = watch(&list.panel, &window);
         }
     }
 
     /// Takes the list away. What it said is forgotten: the same result, shown again, is told.
     pub fn hide(&self) {
-        take_away(&self.panel);
+        if let Some(list) = self.built.get() {
+            take_away(&list.panel);
+        }
         // Nothing is told while the list goes away: no node, so the realizer has no change.
         self.forget();
     }
@@ -328,9 +377,7 @@ impl Results {
     /// Returned, not run, so the caller runs it with nothing of its own borrowed. The hits
     /// stay after [`Results::hide`]: opening one hides the list while its action runs.
     pub fn first_run(&self) -> Option<Rc<dyn Fn()>> {
-        if !self.panel.isVisible() {
-            return None;
-        }
+        self.shown()?;
         result_to_open(&self.runs.borrow(), None).cloned()
     }
 
@@ -341,20 +388,25 @@ impl Results {
         let Some(first) = buttons.first() else {
             return false;
         };
-        if !self.panel.isVisible() || !self.panel.makeFirstResponder(Some(first.view())) {
+        let Some(list) = self.shown() else {
+            return false;
+        };
+        if !list.panel.makeFirstResponder(Some(first.view())) {
             return false;
         }
-        self.panel.makeKeyAndOrderFront(None);
+        list.panel.makeKeyAndOrderFront(None);
         true
     }
 
     /// Whether the list has the keyboard.
     pub fn has_keys(&self) -> bool {
-        self.panel.isKeyWindow()
+        self.built
+            .get()
+            .is_some_and(|list| list.panel.isKeyWindow())
     }
 
     pub(crate) fn visible(&self) -> bool {
-        self.panel.isVisible()
+        self.shown().is_some()
     }
 }
 
@@ -362,7 +414,9 @@ impl Drop for Results {
     fn drop(&mut self) {
         // A rebuild in place keeps the window: the list must not stay a child of it, showing
         // hits whose actions belong to the page that is dropped.
-        take_away(&self.panel);
+        if let Some(list) = self.built.get() {
+            take_away(&list.panel);
+        }
         for observer in self.watching.get_mut().iter() {
             // SAFETY: `observer` came from `addObserverForName:...` on the default center.
             unsafe {
