@@ -4,8 +4,6 @@
 //! `.github/workflows/packages/macos/smoke-test-runner.sh`. They never ask for a permission: without
 //! it a case panics with `UNRUN` before it posts.
 
-#![cfg(target_os = "macos")]
-
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::sync::{Arc, mpsc};

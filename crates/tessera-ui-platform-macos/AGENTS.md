@@ -55,7 +55,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 
 - Unit and contract tests run on any macOS host without a window: `cargo nextest run --locked -p tessera-ui-platform-macos`.
 - The live `launchctl` test (`smoke_launch_service`) is `#[ignore]`; it uses its own label and a temporary HOME.
-- The live notification test (`smoke_notification`) is `#[ignore]` and runs only in the signed Smoke bundle: `CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$PWD/.github/workflows/packages/macos/smoke-test-runner.sh cargo nextest run --locked --profile tier4 --run-ignored only -p tessera-ui-platform-macos --test smoke_notification`.
+- The live notification cases (`swap_picture_*` in the same target) are `#[ignore]` and run only in the signed Smoke bundle: `CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER=$PWD/.github/workflows/packages/macos/smoke-test-runner.sh cargo nextest run --locked --profile tier4 --run-ignored only -p tessera-ui-platform-macos --test smoke_launch_service swap_picture`.
 - The main-thread AppKit tests of the status item live in `tessera-ui-macos` (Tier 4) and follow the macOS Accessibility rule of the root `AGENTS.md`.
 - Cross-target lint: `cargo clippy --target aarch64-apple-darwin -p tessera-ui-platform-macos -- -D warnings`
 
