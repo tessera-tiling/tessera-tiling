@@ -111,6 +111,72 @@ impl Xfce {
             app_generation: 0,
         }
     }
+
+    /// Presses the button `named` (`button`) or the text that contains it (`body`).
+    fn press_in_notice(&mut self, named: &str, mode: &str) {
+        require_unambiguous_notice(false);
+        let script = r#"import gi,sys,time
+gi.require_version('Atspi','2.0')
+from gi.repository import Atspi
+Atspi.init()
+def walk(n):
+ yield n
+ for i in range(n.get_child_count()):
+  c=n.get_child_at_index(i)
+  if c: yield from walk(c)
+def wanted(n):
+ name,role=n.get_name() or '',n.get_role_name()
+ if sys.argv[2]=='body': return sys.argv[1] in name and role=='label'
+ return name==sys.argv[1] and role in ('push button','button')
+for _ in range(100):
+ d=Atspi.get_desktop(0)
+ matches=[]
+ for i in range(d.get_child_count()):
+  a=d.get_child_at_index(i)
+  if a and a.get_name()=='xfce4-notifyd':
+   for j in range(a.get_child_count()):
+    frame=a.get_child_at_index(j)
+    if not frame: continue
+    nodes=[n for n in walk(frame) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
+    names=[n.get_name() or '' for n in nodes]
+    if 'Tessera' in names and any(('This swap does not fit here' in s and ('Suggested layout:' in s or 'No other layout has room' in s)) or 'swapped places' in s for s in names): matches.append(nodes)
+ if len(matches)>1: sys.exit(4)
+ if len(matches)==1:
+  for n in matches[0]:
+   if wanted(n):
+    r=n.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
+    if r.width > 0 and r.height > 0:
+     print(r.x+r.width//2, r.y+r.height//2); sys.exit(0)
+ time.sleep(.1)
+sys.exit('visible part of the notification not found: '+sys.argv[1])"#;
+        let output = Command::new("/usr/bin/python3")
+            .args(["-c", script, named, mode])
+            .output()
+            .unwrap();
+        if output.status.code() == Some(4) {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "xfce_swap_offer",
+                "notification",
+                "aviso igual já presente",
+            );
+        }
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let coordinates = String::from_utf8(output.stdout).unwrap();
+        let mut coordinates = coordinates.split_whitespace();
+        let x = coordinates.next().expect("x coordinate");
+        let y = coordinates.next().expect("y coordinate");
+        assert!(
+            Command::new("xdotool")
+                .args(["mousemove", x, y, "click", "1"])
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
 }
 impl Drop for Xfce {
     fn drop(&mut self) {
@@ -271,64 +337,10 @@ impl swap_offer::Desktop for Xfce {
         );
     }
     fn press_button(&mut self, label: &str) {
-        require_unambiguous_notice(false);
-        let script = r#"import gi,sys,time
-gi.require_version('Atspi','2.0')
-from gi.repository import Atspi
-Atspi.init()
-def walk(n):
- yield n
- for i in range(n.get_child_count()):
-  c=n.get_child_at_index(i)
-  if c: yield from walk(c)
-for _ in range(100):
- d=Atspi.get_desktop(0)
- matches=[]
- for i in range(d.get_child_count()):
-  a=d.get_child_at_index(i)
-  if a and a.get_name()=='xfce4-notifyd':
-   for j in range(a.get_child_count()):
-    frame=a.get_child_at_index(j)
-    if not frame: continue
-    nodes=[n for n in walk(frame) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
-    names=[n.get_name() or '' for n in nodes]
-    if 'Tessera' in names and any(('This swap does not fit here' in s and ('Suggested layout:' in s or 'No other layout has room' in s)) or 'swapped places' in s for s in names): matches.append(nodes)
- if len(matches)>1: sys.exit(4)
- if len(matches)==1:
-  for n in matches[0]:
-   if n.get_name()==sys.argv[1] and n.get_role_name() in ('push button','button'):
-    r=n.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
-    if r.width > 0 and r.height > 0:
-     print(r.x+r.width//2, r.y+r.height//2); sys.exit(0)
- time.sleep(.1)
-sys.exit('visible notification button not found: '+sys.argv[1])"#;
-        let output = Command::new("/usr/bin/python3")
-            .args(["-c", script, label])
-            .output()
-            .unwrap();
-        if output.status.code() == Some(4) {
-            tessera_backend_test_support::live_session::exit_unrun(
-                "xfce_swap_offer",
-                "notification",
-                "aviso igual já presente",
-            );
-        }
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let coordinates = String::from_utf8(output.stdout).unwrap();
-        let mut coordinates = coordinates.split_whitespace();
-        let x = coordinates.next().expect("button x coordinate");
-        let y = coordinates.next().expect("button y coordinate");
-        assert!(
-            Command::new("xdotool")
-                .args(["mousemove", x, y, "click", "1"])
-                .status()
-                .unwrap()
-                .success()
-        );
+        self.press_in_notice(label, "button");
+    }
+    fn press_body(&mut self) {
+        self.press_in_notice("This swap does not fit here", "body");
     }
     fn capture(&mut self, case: &str) {
         let _ = swap_offer::Desktop::notice_text(self);
@@ -422,6 +434,42 @@ print(0)"#;
 const CONFIG: &str = "layouts: [tall, wide]\nnew-windows-to-main: false\nwindow-margins: true\nwindow-margin-size: 5\nfloat-small-windows: false\nnotification-style: system\ntiling-enabled: true\n";
 #[test]
 #[ignore = "requires disposable real Xfce desktop"]
+fn swap_offer_uses_gtk_hud() {
+    let _turn = common::x11_session::display_turn();
+    let mut desktop = Xfce::new();
+    let work = Rect::new(2048, 0, 2048, 1152).unwrap();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let sizes = swap_offer::scaled_offer_minima(work, &cycle);
+    let config = CONFIG.replace("notification-style: system", "notification-style: hud");
+    let setup = swap_offer::setup(&mut desktop, &config, &sizes, work);
+    let expected = swap_offer::prove_offer(work, &setup.frame_minima, &cycle);
+    let log = std::fs::read_to_string(format!(
+        "/tmp/tessera-xfce-swap-app-{}-{}.log",
+        std::process::id(),
+        desktop.app_generation
+    ))
+    .unwrap();
+    assert!(
+        log.contains("the user interface uses the gtk provider"),
+        "GTK was not selected: {log}"
+    );
+    let pid = desktop.app.as_ref().unwrap().id();
+    swap_offer::hud_offer(&mut desktop, pid, &expected, || {
+        assert!(
+            Command::new("import")
+                .args(["-window", "root", "/tmp/tessera-swap-xfce-gtk-hud.png"])
+                .status()
+                .unwrap()
+                .success()
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
 fn shortcut_control_and_swap_offer() {
     let _turn = common::x11_session::display_turn();
     let _theme = NotifyTheme::save();
@@ -473,6 +521,26 @@ fn dismiss_keeps_the_arrangement() {
         &expected,
         &tessera_i18n::Localizer::with_locale("en"),
     );
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn a_press_on_the_text_keeps_the_arrangement() {
+    let _turn = common::x11_session::display_turn();
+    let _theme = NotifyTheme::save();
+    NotifyTheme::set("Greybird");
+    let mut desktop = Xfce::new();
+    let work = Rect::new(2048, 0, 2048, 1152).unwrap();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minimums = swap_offer::scaled_offer_minima(work, &cycle);
+    let expected = swap_offer::prove_offer(work, &minimums, &cycle);
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
+    swap_offer::theme(&mut desktop, "body", CONFIG, &minimums, work, &name);
+    swap_offer::body_press(&mut desktop);
 }
 
 #[test]

@@ -1362,6 +1362,106 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     }
 }
 
+impl LiveHud {
+    /// The card and every element of `kinds` that stands inside it, by name, in logical pixels
+    /// from the corner of the card.
+    fn placed(
+        &self,
+        kinds: &[windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID],
+    ) -> (
+        tessera_core::geometry::Rect,
+        Vec<(String, tessera_core::geometry::Rect)>,
+    ) {
+        use tessera_core::geometry::Rect;
+        let window = self.window.expect("the card is shown");
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let frame = root.CurrentBoundingRectangle()?;
+                let rect = |at: windows::Win32::Foundation::RECT| {
+                    let [left, top, right, bottom] = [
+                        at.left - frame.left,
+                        at.top - frame.top,
+                        at.right - frame.left,
+                        at.bottom - frame.top,
+                    ]
+                    .map(|side| common::uia::dip(window, side).round() as i32);
+                    Rect::new(left, top, (right - left) as u32, (bottom - top) as u32)
+                };
+                let card = rect(frame).expect("the card has a size");
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut inside = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if !kinds.contains(&element.CurrentControlType()?) {
+                        continue;
+                    }
+                    if let Some(at) = rect(element.CurrentBoundingRectangle()?)
+                        && card.intersection(at) == Some(at)
+                    {
+                        inside.push((element.CurrentName()?.display().to_string(), at));
+                    }
+                }
+                Ok((card, inside))
+            }
+        })
+        .expect("the live card")
+    }
+}
+
+impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
+    /// The same announcement in another work area keeps its window title, so the card is read only
+    /// once it has the width the core gives it there.
+    fn show_in(&mut self, area: tessera_core::geometry::Rect, tree: &Tree) {
+        use tessera_ui::HudSurface as _;
+        let input = self.surface.input().expect("a card input");
+        input.bind(std::sync::Arc::new(|_| {}));
+        let screen = common::work_area::primary_work_area();
+        let area = tessera_core::geometry::Rect::new(
+            screen.x(),
+            screen.y(),
+            area.width(),
+            area.height().min(screen.height()),
+        );
+        self.surface.place_within(area.expect("a work area"));
+        tessera_ui_test_support::conformance::RealizedHud::show(self, tree);
+        let room = area.expect("a work area").width();
+        let wide = room
+            .saturating_sub(tessera_ui::hud::SWAP_CARD_CLEARANCE)
+            .min(tessera_ui::hud::SWAP_CARD_WIDTH);
+        wait_until(APPEAR, || {
+            (self.placed(&[]).0.width().abs_diff(wide) <= 1).then_some(())
+        })
+        .expect("the card takes the width of its work area");
+    }
+    fn whole_texts(&self) -> Vec<String> {
+        use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+        let (_, inside) = self.placed(&[UIA_TextControlTypeId, UIA_ButtonControlTypeId]);
+        inside.into_iter().map(|(name, _)| name).collect()
+    }
+    fn spoken(&self) -> String {
+        tessera_ui_test_support::conformance::RealizedHud::accessible_text(self)
+    }
+    fn picture_names(&self) -> Vec<String> {
+        use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
+        let (_, inside) = self.placed(&[UIA_ImageControlTypeId]);
+        inside.into_iter().map(|(name, _)| name).collect()
+    }
+    fn card_and_button(
+        &self,
+        label: &str,
+    ) -> (tessera_core::geometry::Rect, tessera_core::geometry::Rect) {
+        use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+        let (card, buttons) = self.placed(&[UIA_ButtonControlTypeId]);
+        let button = buttons.into_iter().find(|(name, _)| name == label);
+        (card, button.expect("the button with the label").1)
+    }
+    fn close(&mut self) {
+        tessera_ui::HudSurface::destroy(&self.surface);
+    }
+}
+
 /// The shared check of the press on a notice card, with a real click. The window in use stays the
 /// foreground window.
 fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
@@ -1458,6 +1558,21 @@ fn the_live_hud_shows_the_core_card() {
     }
     assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
+}
+
+/// The swap offer stays whole in every shipped language at 430 and 1120.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    let _window = common::uia::live_window();
+    tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+        let localizer = std::sync::Arc::new(Localizer::with_locale(locale));
+        LiveHud {
+            surface: live_hud(&localizer),
+            localizer,
+            window: None,
+        }
+    });
 }
 
 #[test]

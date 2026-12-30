@@ -282,6 +282,28 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
             }
         ]))
     );
+    notices.say(Level::Info, TextRef::verbatim("delivered notice"));
+    assert!(notices.toast().is_some());
+    notices.expire();
+    assert!(
+        notices.toast().is_none(),
+        "expiry retires the delivered notice only"
+    );
+    assert_eq!(
+        notices.swap_bands_under(&parent).len(),
+        2,
+        "expiry keeps the current offer and its Undo in the Layouts band"
+    );
+    assert_eq!(notices.on_event(&old, Edit::Press), None);
+    assert_eq!(
+        notices.on_event(&dismiss, Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::AnswerSwap {
+                id: "new".into(),
+                answer: SwapAnswer::Dismiss
+            }
+        ]))
+    );
     let undo_button = parent
         .keyed("banner", "swap-undo")
         .keyed("offer", "prior")

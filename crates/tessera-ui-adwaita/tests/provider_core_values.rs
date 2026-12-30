@@ -230,6 +230,23 @@ fn the_hud_shows_what_the_core_declares() {
     });
 }
 
+/// The swap offer stays whole in every shipped language at 430 and 1120.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    const TEST: &str = "swap_offer_provider_shows_the_whole_offer_in_every_language";
+    live(TEST, || {
+        if !tessera_ui_linux_test_support::adwaita::libadwaita_or_unrun(TEST) {
+            return;
+        }
+        let app =
+            tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
+        tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+            LiveHud::new(&app, &Localizer::with_locale(locale))
+        });
+    });
+}
+
 /// The HUD window's opacity follows the core timeline frame by frame.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]

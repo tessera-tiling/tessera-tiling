@@ -5,8 +5,40 @@ use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 
 #[path = "notify_monitor.rs"]
-mod notify_monitor;
-use notify_monitor::{NotificationMonitor, PictureEvidence};
+pub mod notify_monitor;
+use notify_monitor::{NotificationMonitor, NotifyEvidence, PictureEvidence, PictureShape};
+
+/// The picture of a swap notice on a Linux service: one layout of 160 × 112 in RGBA.
+const NOTICE_PICTURE: PictureShape = PictureShape {
+    numbers: [160, 112, 640, 8, 4],
+    alpha: true,
+    bytes: 160 * 112 * 4,
+};
+
+/// Reads the notices the application posts from the moment it was made.
+pub trait NoticeWatch {
+    /// The first notice not yet read whose body contains `text`.
+    fn wait_for(&self, text: &str) -> NotifyEvidence;
+    /// How many notices not yet read have `text` in their body.
+    fn count(&self, text: &str) -> usize;
+}
+
+impl NoticeWatch for NotificationMonitor {
+    fn wait_for(&self, text: &str) -> NotifyEvidence {
+        Self::wait_for(self, text)
+    }
+
+    fn count(&self, text: &str) -> usize {
+        Self::count(self, text)
+    }
+}
+
+/// The notice a picture belongs to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PictureOf {
+    Offer,
+    Receipt,
+}
 
 /// A disposable live desktop. Implementations must stop only the processes they started.
 pub trait Desktop {
@@ -24,6 +56,8 @@ pub trait Desktop {
     fn press_shortcut(&mut self, name: &str);
     /// Presses the named button on the visible notification.
     fn press_button(&mut self, label: &str);
+    /// Presses the text of the visible notification, not one of its buttons.
+    fn press_body(&mut self);
     /// Captures the visible session for the named case.
     fn capture(&mut self, case: &str);
     /// Reads the text of the visible offer from the desktop notification.
@@ -32,6 +66,15 @@ pub trait Desktop {
     fn button_visible(&mut self, label: &str) -> bool;
     /// Stops the application and windows started by this fixture.
     fn stop(&mut self);
+    /// Watches the notices posted from now on; the session bus of Linux unless the desktop has
+    /// another service.
+    fn watch_notices(&mut self, test: &str) -> Box<dyn NoticeWatch> {
+        Box::new(start_monitor(test))
+    }
+    /// The shape of the picture this desktop's service is sent.
+    fn picture_shape(&self, _of: PictureOf) -> PictureShape {
+        NOTICE_PICTURE
+    }
 }
 
 fn tall_session(work: Rect, minimum_sizes: &[(u32, u32)]) -> tessera_core::model::Session {
@@ -340,7 +383,7 @@ fn scaled_xfce_fixture_is_proven_by_the_neutral_solver() {
 }
 
 /// The user's response to the offer.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Decision {
     Apply,
     Dismiss,
@@ -433,6 +476,134 @@ pub fn shortcut_control(desktop: &mut impl Desktop, output_left: i32) {
     }
 }
 
+/// Finds the card of the real controller through AT-SPI and presses `label` when one is given.
+fn hud_card(pid: u32, says: &str, label: Option<&str>) {
+    let probe = r#"import gi, sys, time
+gi.require_version('Atspi', '2.0')
+from gi.repository import Atspi
+Atspi.init()
+def walk(node):
+    if not node: return
+    yield node
+    for i in range(node.get_child_count()):
+        yield from walk(node.get_child_at_index(i))
+deadline = time.monotonic() + 8
+while time.monotonic() < deadline:
+    root = Atspi.get_desktop(0)
+    for i in range(root.get_child_count()):
+        app = root.get_child_at_index(i)
+        if not app or app.get_process_id() != int(sys.argv[1]): continue
+        visible = [n for n in walk(app) if n.get_state_set().contains(Atspi.StateType.SHOWING)]
+        if not any(sys.argv[2] in (n.get_name() or '') for n in visible): continue
+        if len(sys.argv) == 3: sys.exit(0)
+        for n in visible:
+            if n.get_name() == sys.argv[3] and n.get_role_name() in ('button', 'push button'):
+                if not n.do_action(0): raise SystemExit('the button refused the press')
+                sys.exit(0)
+    time.sleep(.1)
+raise SystemExit('the controller did not show its accessible swap HUD: ' + ' / '.join(sys.argv[2:]))"#;
+    let result = std::process::Command::new("/usr/bin/python3")
+        .args(["-c", probe, &pid.to_string(), says])
+        .args(label)
+        .output()
+        .expect("start the HUD accessibility probe");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+fn wait_for_frames(desktop: &mut impl Desktop, expected: &[Rect], what: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let actual = desktop.frames();
+        if actual == expected {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what} did not reach {expected:?}: {actual:?}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Shows the HUD of the real controller, captures it, accepts the offer and takes it back. The
+/// card never takes the focus and nothing goes to the notification service.
+pub fn hud_offer(
+    desktop: &mut impl Desktop,
+    pid: u32,
+    expected: &ExpectedOffer,
+    capture: impl FnOnce(),
+) {
+    let before = desktop.frames();
+    focus_fourth(desktop);
+    let monitor = desktop.watch_notices("swap_hud");
+    desktop.press_shortcut("swap-main");
+    hud_card(pid, "This swap does not fit here", None);
+    capture();
+    assert_eq!(
+        desktop.frames(),
+        before,
+        "the offer moved a window without consent"
+    );
+    assert_eq!(desktop.focused_window(), Some(3), "the HUD took the focus");
+    hud_card(
+        pid,
+        "This swap does not fit here",
+        Some("Use this layout and swap"),
+    );
+    wait_for_frames(desktop, &expected.frames, "the accepted offer");
+    assert_eq!(
+        desktop.focused_window(),
+        Some(3),
+        "the press on the HUD moved the focus"
+    );
+    hud_card(pid, "swapped places", Some("Undo"));
+    wait_for_frames(desktop, &before, "Undo");
+    assert_eq!(
+        monitor.count("swap"),
+        0,
+        "the HUD channel also posted a system notification"
+    );
+}
+
+fn start_monitor(test: &str) -> NotificationMonitor {
+    NotificationMonitor::start().unwrap_or_else(|| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            test,
+            "notification monitor",
+            "the session bus did not allow monitoring",
+        )
+    })
+}
+
+/// A swap notice carries the picture of the core and only the buttons it names: no `default`
+/// action, so a press on its text does nothing.
+fn assert_sent(test: &str, sent: &NotifyEvidence, picture: PictureShape, labels: &[&str]) {
+    match sent.picture {
+        PictureEvidence::Data(shape) => {
+            assert_eq!(shape, picture, "{test}: the picture has another shape")
+        }
+        PictureEvidence::Present | PictureEvidence::Absent => {
+            panic!("{test}: the notice did not send its image data")
+        }
+        PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
+            test,
+            "notification call",
+            "the image hint could not be observed",
+        ),
+    }
+    let (keys, shown): (Vec<_>, Vec<_>) = sent
+        .actions
+        .chunks(2)
+        .map(|pair| (pair[0].as_str(), pair.get(1).map_or("", String::as_str)))
+        .unzip();
+    assert_eq!(shown, labels, "{test}: the buttons of the notice");
+    assert!(!keys.contains(&"default"), "{test}: {keys:?}");
+}
+
 /// Focuses window 4, presses `swap-main` and checks the compositor frames around the explicit action.
 pub fn exercise(
     desktop: &mut impl Desktop,
@@ -452,13 +623,7 @@ pub fn exercise(
         "windows are on the wrong output: {before:?}"
     );
     focus_fourth(desktop);
-    let monitor = NotificationMonitor::start().unwrap_or_else(|| {
-        tessera_backend_test_support::live_session::exit_unrun(
-            "swap_offer",
-            "notification monitor",
-            "the session bus did not allow monitoring",
-        )
-    });
+    let monitor = desktop.watch_notices("swap_offer");
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
     let text = desktop.notice_text();
@@ -468,68 +633,63 @@ pub fn exercise(
         "notice did not name the suggested layout {expected_name:?}: {text:?}"
     );
     let sent = monitor.wait_for(&expected_name);
-    match sent.picture {
-        PictureEvidence::Present => {}
-        PictureEvidence::Absent => panic!("the offer did not send an image hint"),
-        PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
-            "swap_offer",
-            "notification call",
-            "the image hint could not be observed",
-        ),
-    }
     let apply = localizer.text("ui-swap-offer-apply");
     let dismiss = localizer.text("ui-swap-offer-dismiss");
-    assert!(
-        sent.actions.contains(&apply) && sent.actions.contains(&dismiss),
-        "the actual Notify call did not carry both actions: {:?}",
-        sent.actions
+    assert_sent(
+        "swap_offer",
+        &sent,
+        desktop.picture_shape(PictureOf::Offer),
+        &[&apply, &dismiss],
     );
     assert_eq!(
         desktop.frames(),
         before,
         "the swap moved a window before consent"
     );
-    desktop.press_button(match decision {
-        Decision::Apply => "Use this layout and swap",
-        Decision::Dismiss => "Dismiss",
-    });
-    let deadline = Instant::now() + Duration::from_secs(10);
+    assert_eq!(
+        monitor.count(&expected_name),
+        0,
+        "the offer was posted more than once"
+    );
     match decision {
-        Decision::Apply => loop {
-            let after = desktop.frames();
-            if after == expected.frames {
-                eprintln!("{case}: before {before:?}, after {after:?}");
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "accepted offer did not reach the neutral plan {:?}: {after:?}",
-                expected.frames
+        Decision::Apply => {
+            desktop.press_button(&apply);
+            wait_for_frames(desktop, &expected.frames, "the accepted offer");
+            let undo = localizer.text("ui-swap-offer-undo");
+            let receipt = monitor.wait_for("swapped places");
+            assert_sent(
+                "swap_receipt",
+                &receipt,
+                desktop.picture_shape(PictureOf::Receipt),
+                &[&undo],
             );
-            std::thread::sleep(Duration::from_millis(100));
-        },
+        }
         Decision::Dismiss => {
+            desktop.press_button(&dismiss);
             std::thread::sleep(Duration::from_secs(1));
-            let after = desktop.frames();
-            assert_eq!(after, before, "dismissal moved a window");
-            eprintln!("{case}: frames unchanged: {after:?}");
+            assert_eq!(desktop.frames(), before, "dismissal moved a window");
         }
     }
+    eprintln!("{case}: before {before:?}, after {:?}", desktop.frames());
     before
 }
 
 /// Presses Undo and waits for the compositor to show the original frames.
 pub fn undo(desktop: &mut impl Desktop, original: &[Rect]) {
     desktop.press_button("Undo");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let actual = desktop.frames();
-        if actual == original {
-            return;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "Undo did not restore the original frames: {actual:?}"
+    wait_for_frames(desktop, original, "Undo");
+}
+
+/// Presses the text of the visible offer: a swap is accepted by its button alone.
+pub fn body_press(desktop: &mut impl Desktop) {
+    let before = desktop.frames();
+    desktop.press_body();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        assert_eq!(
+            desktop.frames(),
+            before,
+            "a press on the text moved a window"
         );
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -573,13 +733,7 @@ pub fn no_fit(desktop: &mut impl Desktop, case: &str, focus_index: usize, expect
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    let monitor = NotificationMonitor::start().unwrap_or_else(|| {
-        tessera_backend_test_support::live_session::exit_unrun(
-            "swap_no_fit",
-            "notification monitor",
-            "the session bus did not allow monitoring",
-        )
-    });
+    let monitor = desktop.watch_notices("swap_no_fit");
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
     let text = desktop.notice_text();
@@ -590,7 +744,9 @@ pub fn no_fit(desktop: &mut impl Desktop, case: &str, focus_index: usize, expect
     let sent = monitor.wait_for(expected_text);
     match sent.picture {
         PictureEvidence::Absent => {}
-        PictureEvidence::Present => panic!("no-fit Notify call contains an image hint"),
+        PictureEvidence::Present | PictureEvidence::Data(_) => {
+            panic!("no-fit Notify call contains an image hint")
+        }
         PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
             "swap_no_fit",
             "notification call",
@@ -625,23 +781,14 @@ pub fn theme(
     desktop.stop();
     setup(desktop, config, minimum_sizes, work);
     focus_fourth(desktop);
-    let monitor = NotificationMonitor::start().unwrap_or_else(|| {
-        tessera_backend_test_support::live_session::exit_unrun(
-            "swap_theme",
-            "notification monitor",
-            "the session bus did not allow monitoring",
-        )
-    });
+    let monitor = desktop.watch_notices("swap_theme");
     desktop.press_shortcut("swap-main");
     desktop.capture(case);
     let sent = monitor.wait_for(expected_name);
-    match sent.picture {
-        PictureEvidence::Present => {}
-        PictureEvidence::Absent => panic!("theme offer did not send an image hint"),
-        PictureEvidence::Unobservable => tessera_backend_test_support::live_session::exit_unrun(
-            "swap_theme",
-            "notification call",
-            "the image hint could not be observed",
-        ),
-    }
+    assert_sent(
+        "swap_theme",
+        &sent,
+        desktop.picture_shape(PictureOf::Offer),
+        &["Use this layout and swap", "Dismiss"],
+    );
 }

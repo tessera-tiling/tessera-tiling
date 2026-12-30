@@ -269,7 +269,7 @@ Kirigami.ShadowedRectangle {
                         Accessible.role: Accessible.Graphic
                         Accessible.name: card.comparison?.nowDescription ?? ""
                     }
-                    Text { text: card.comparison?.nowCaption ?? ""; color: card.detailColor }
+                    Text { objectName: card.namePrefix + "comparison-now-caption"; text: card.comparison?.nowCaption ?? ""; color: card.detailColor; width: parent.width; wrapMode: Text.Wrap }
                     Text { objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
                 }
                 Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
@@ -288,7 +288,7 @@ Kirigami.ShadowedRectangle {
                         Accessible.role: Accessible.Graphic
                         Accessible.name: card.comparison?.suggestedDescription ?? ""
                     }
-                    Text { text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor }
+                    Text { objectName: card.namePrefix + "comparison-suggested-caption"; text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor; width: parent.width; wrapMode: Text.Wrap }
                     Text { objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
                 }
             }

@@ -47,10 +47,11 @@ mod values {
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
     use tessera_ui_test_support::conformance::{
         AccessibleFacts, DrawnBadge, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
-        RealizedCycleRow, RealizedHud, ReasonRow, ReasonStep, RecorderOutcome, ShownReason,
-        assert_accent_refresh_conforms, assert_cycle_rows_conform, assert_disabled_reason_conforms,
-        assert_hud_conforms, assert_hud_plays_timeline, assert_keyboard_conforms,
-        assert_provider_repeats_no_core_value, assert_recorder_follows_core, contributed_page_tree,
+        RealizedCycleRow, RealizedHud, RealizedOffer, ReasonRow, ReasonStep, RecorderOutcome,
+        ShownReason, assert_accent_refresh_conforms, assert_cycle_rows_conform,
+        assert_disabled_reason_conforms, assert_hud_conforms, assert_hud_plays_timeline,
+        assert_keyboard_conforms, assert_provider_repeats_no_core_value,
+        assert_recorder_follows_core, assert_swap_offer_conforms, contributed_page_tree,
         control_and_rule_form_tree, layout_suggestion_page_tree,
     };
     fn matches_pixel(
@@ -831,6 +832,11 @@ Window {
         assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
     }
 
+    /// The swap offer stays whole in every shipped language at 430 and 1120.
+    fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+        assert_swap_offer_conforms(LiveHud::new);
+    }
+
     /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
     fn the_hud_window_plays_the_core_timeline() {
         plays_the_timeline_of(DrawnValues::DEFAULT);
@@ -1316,6 +1322,70 @@ Window {
         }
         fn drawn_badge(&self) -> DrawnBadge {
             support::badge::drawn(Self::window())
+        }
+    }
+
+    impl RealizedOffer for LiveHud {
+        fn show_in(&mut self, area: Rect, tree: &Tree) {
+            let input = self.hud.input().expect("a card input");
+            input.bind(std::sync::Arc::new(|_| {}));
+            self.hud.place_within(area);
+            RealizedHud::show(self, tree);
+        }
+        fn whole_texts(&self) -> Vec<String> {
+            let window = Self::window();
+            [
+                "message",
+                "detail",
+                "comparison-now-caption",
+                "comparison-now-name",
+                "comparison-suggested-caption",
+                "comparison-suggested-name",
+                "hudButton0Label",
+                "hudButton1Label",
+            ]
+            .into_iter()
+            .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
+            .filter(|item| window.text_of(item, "truncated").as_deref() == Some("false"))
+            .filter(|item| {
+                window.number(item, "contentWidth") <= window.number(item, "width") + 1.0
+                    && window.number(item, "contentHeight") <= window.number(item, "height") + 1.0
+            })
+            .filter_map(|item| window.text_of(item, "text"))
+            .collect()
+        }
+        fn spoken(&self) -> String {
+            self.accessible_text()
+        }
+        fn picture_names(&self) -> Vec<String> {
+            let window = Self::window();
+            ["comparison-now", "comparison-suggested"]
+                .into_iter()
+                .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
+                .filter_map(|item| window.accessible_name(item))
+                .collect()
+        }
+        fn card_and_button(&self, label: &str) -> (Rect, Rect) {
+            let window = Self::window();
+            let place = |item: &str| {
+                let [x, y, width, height] = window.item_rect(item).expect("a drawn item");
+                let whole = |side: f64| side.round() as i32;
+                Rect::new(
+                    whole(x),
+                    whole(y),
+                    whole(width) as u32,
+                    whole(height) as u32,
+                )
+                .expect("an item has a size")
+            };
+            let button = ["hudButton0", "hudButton1"]
+                .into_iter()
+                .find(|name| window.text_of(name, "text").as_deref() == Some(label))
+                .expect("the button with the label");
+            (place("card"), place(button))
+        }
+        fn close(&mut self) {
+            self.hud.destroy();
         }
     }
 

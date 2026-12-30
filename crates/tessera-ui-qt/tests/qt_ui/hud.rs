@@ -372,6 +372,8 @@ crate::support::qt_tests! {
 
         assert!(threads.len() >= 2, "the still and animation were prepared");
         assert!(threads.into_iter().all(|thread| thread != qt_thread), "the Qt thread prepared artwork");
+        assert!(support::until(|| root.number("card", "comparisonIndex") == 75.0), "the two passes end on the still");
+        assert!(tessera_ui_qt::hud::take_comparison_preparation_threads().is_empty(), "playing the passes prepared artwork again");
     }
 
     fn swap_picture_keeps_the_old_image_until_the_new_scale_is_ready() {
