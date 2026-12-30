@@ -5,6 +5,7 @@ use crate::toolkit::factory::{Position, ResolvedNode};
 use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::Rect;
 use tessera_core::layout::LayoutId;
+use tessera_ui_test_support::assert_eq;
 
 /// The sample picture of the Layouts page, `width` physical pixels wide.
 fn sample(width: u32) -> PictureSpec {
