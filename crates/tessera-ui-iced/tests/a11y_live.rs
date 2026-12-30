@@ -241,8 +241,11 @@ fn main() -> ExitCode {
         let model = PreferencesModel::new(&localizer);
         let panel =
             tessera_ui::panel::Panel::build(&model, &localizer, 2, 3, "tall", [10, 132, 255]);
-        let button = panel
-            .scene(&[])
+        let scene = panel.scene(&[]);
+        // The shell moves the parts down for the badge where the window has no see-through part.
+        #[cfg(target_os = "windows")]
+        let scene = scene.without_clear_window(tessera_ui::Platform::Windows);
+        let button = scene
             .cells
             .into_iter()
             .find(|cell| cell.edit)
