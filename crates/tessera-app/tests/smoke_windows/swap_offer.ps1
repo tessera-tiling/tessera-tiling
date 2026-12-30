@@ -16,6 +16,7 @@ public static class Native {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT value, int size);
 
     // The frame a person sees: Windows adds an invisible border to the window rectangle.
@@ -142,13 +143,14 @@ function Answer($Request) {
             for ($i = 1; $i -le $Request.sizes.Count; $i++) {
                 $size = $Request.sizes[$i - 1]
                 $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Dir', "`"$Dir`"", '-Window', $i, '-MinimumWidth', $size[0], '-MinimumHeight', $size[1])
-                $script:windows += Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList $arguments
+                # Not hidden: the start state of a process also hides the first window it shows.
+                $script:windows += Start-Process powershell.exe -PassThru -ArgumentList $arguments
                 $ready = Join-Path $Dir "window-$i.ready"
                 if (-not (Within 20 { (Get-Item $ready -ErrorAction SilentlyContinue).Length -gt 0 })) { throw "fixture window $i did not open" }
                 $script:handles += [IntPtr][long](Get-Content $ready)
                 Start-Sleep -Milliseconds 500
             }
-            return $true
+            return @($script:handles | Where-Object { [Native]::IsWindowVisible($_) }).Count
         }
         'frames' { return @($script:handles | ForEach-Object { , [Native]::Frame($_) }) }
         'focus' {

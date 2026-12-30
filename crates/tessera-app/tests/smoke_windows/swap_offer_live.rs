@@ -341,7 +341,8 @@ impl Desktop for WindowsDesktop {
     }
 
     fn open_windows(&mut self, minimum_sizes: &[(u32, u32)]) -> Vec<FrameExtents> {
-        self.ask(&json!({ "op": "open", "sizes": minimum_sizes }));
+        let visible = self.ask(&json!({ "op": "open", "sizes": minimum_sizes }));
+        eprintln!("fixtures visible={visible} of={}", minimum_sizes.len());
         // The driver already sets the minimum of the visible frame.
         vec![FrameExtents::new(0, 0, 0, 0); minimum_sizes.len()]
     }
