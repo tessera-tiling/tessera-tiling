@@ -241,11 +241,8 @@ fn main() -> ExitCode {
         let model = PreferencesModel::new(&localizer);
         let panel =
             tessera_ui::panel::Panel::build(&model, &localizer, 2, 3, "tall", [10, 132, 255]);
-        let scene = panel.scene(&[]);
-        // The shell moves the parts down for the badge where the window has no see-through part.
-        #[cfg(target_os = "windows")]
-        let scene = scene.without_clear_window(tessera_ui::Platform::Windows);
-        let button = scene
+        let button = panel
+            .scene(&[])
             .cells
             .into_iter()
             .find(|cell| cell.edit)
@@ -889,6 +886,11 @@ mod platform {
     use std::rc::Rc;
 
     use tessera_ui_iced::IcedRuntime;
+    use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
+    };
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
@@ -896,6 +898,11 @@ mod platform {
         CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
         IUIAutomationTogglePattern, TreeScope_Children, TreeScope_Descendants, UIA_InvokePatternId,
         UIA_StatusBarControlTypeId, UIA_TogglePatternId, UIA_WindowControlTypeId,
+    };
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, PostMessageW, SendMessageW, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
     };
 
     use super::{Client, Found, Role, Step, drive};
@@ -995,17 +1002,164 @@ mod platform {
         }
     }
 
-    /// Sends the open window the notification Windows sends when its monitor goes to 100 %,
-    /// then waits for the same elements, with no reopen, to report the logical rectangle.
-    fn rescaled_to_96(
-        hwnd: windows::Win32::Foundation::HWND,
+    /// Window-relative `[x, y, width, height]` of the pixels that differ between two captures
+    /// of one window: what the change painted, taken from the screen and from nothing else.
+    fn changed(before: &[u32], after: &[u32], width: usize) -> Option<[i32; 4]> {
+        let mut found: Option<[usize; 4]> = None;
+        for (at, _) in before
+            .iter()
+            .zip(after)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+        {
+            let (x, y) = (at % width, at / width);
+            let [left, top, right, bottom] = found.unwrap_or([x, y, x, y]);
+            found = Some([left.min(x), top.min(y), right.max(x), bottom.max(y)]);
+        }
+        found.map(|[left, top, right, bottom]| {
+            [left, top, right - left + 1, bottom - top + 1].map(|value| value as i32)
+        })
+    }
+
+    fn close(painted: [i32; 4], reported: [i32; 4]) -> bool {
+        painted
+            .iter()
+            .zip(reported)
+            .all(|(a, b)| (*a - b).abs() <= 2)
+    }
+
+    /// The measurement must see paint that moved: a block 3 rows low is not the reported one.
+    fn check_measure() {
+        let before = [0_u32; 80];
+        let mut after = before;
+        for y in 4..6 {
+            after[y * 8 + 2..y * 8 + 5].fill(1);
+        }
+        let painted = changed(&before, &after, 8).expect("painted block");
+        assert_eq!(painted, [2, 4, 3, 2]);
+        assert!(!close(painted, [2, 1, 3, 2]));
+    }
+
+    /// The pixels the screen shows inside `area`.
+    fn capture(area: RECT) -> Result<Vec<u32>, String> {
+        let (width, height) = (area.right - area.left, area.bottom - area.top);
+        let mut pixels = vec![0_u32; usize::try_from(width * height).map_err(|e| e.to_string())?];
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // SAFETY: the GDI objects live and die here; `pixels` holds `height` rows of `width`.
+        let lines = unsafe {
+            let screen = GetDC(None);
+            let memory = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, width, height);
+            let old = SelectObject(memory, bitmap.into());
+            let copied = BitBlt(
+                memory,
+                0,
+                0,
+                width,
+                height,
+                Some(screen),
+                area.left,
+                area.top,
+                SRCCOPY,
+            );
+            SelectObject(memory, old);
+            let lines = copied.map(|()| {
+                GetDIBits(
+                    memory,
+                    bitmap,
+                    0,
+                    height as u32,
+                    Some(pixels.as_mut_ptr().cast()),
+                    &mut info,
+                    DIB_RGB_COLORS,
+                )
+            });
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(memory);
+            ReleaseDC(None, screen);
+            lines
+        };
+        match lines {
+            Ok(lines) if lines == height => Ok(pixels),
+            other => Err(format!("screen capture failed: {other:?}")),
+        }
+    }
+
+    /// Toggles the focus ring of the control with Tab and compares the pixels that changed
+    /// with the rectangle UI Automation reports for it.
+    fn painted_matches(
+        hwnd: HWND,
         button: &IUIAutomationElement,
         window: &IUIAutomationElement,
-        logical: [i32; 4],
         dispatch: &super::Dispatch,
-    ) -> Result<(), String> {
-        use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SendMessageW, WM_DPICHANGED};
+    ) -> Result<String, String> {
+        // SAFETY: a live window of this process.
+        let area = unsafe {
+            let mut area = RECT::default();
+            GetWindowRect(hwnd, &mut area).map_err(|error| error.to_string())?;
+            area
+        };
+        let before = capture(area)?;
+        for (message, state) in [(WM_KEYDOWN, 0x000F_0001), (WM_KEYUP, 0xC00F_0001_u32)] {
+            // SAFETY: a posted key message carries no pointer.
+            unsafe {
+                PostMessageW(
+                    Some(hwnd),
+                    message,
+                    WPARAM(VK_TAB.0.into()),
+                    LPARAM(state as isize),
+                )
+            }
+            .map_err(|error| error.to_string())?;
+        }
+        let deadline = super::Instant::now() + super::STEP;
+        let mut last = None;
+        let mut seen = String::from("nothing was painted after Tab");
+        loop {
+            if !dispatch.wait(deadline) {
+                return Err(seen);
+            }
+            let painted = changed(&before, &capture(area)?, (area.right - area.left) as usize);
+            // SAFETY: property reads of elements owned by this thread.
+            let rects = unsafe {
+                (
+                    button.CurrentBoundingRectangle(),
+                    window.CurrentBoundingRectangle(),
+                )
+            };
+            let (Ok(rect), Ok(outer)) = rects else {
+                return Err("the elements were lost".to_owned());
+            };
+            let reported = [
+                rect.left - outer.left,
+                rect.top - outer.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+            ];
+            // Two equal reads in a row: the frame is complete.
+            if let Some(painted) = painted.filter(|_| painted == last) {
+                seen = format!("painted {painted:?}, reported {reported:?}");
+                if close(painted, reported) {
+                    return Ok(seen);
+                }
+            }
+            last = painted;
+        }
+    }
+
+    /// Sends the open window the notification Windows sends when its monitor goes to 100 %.
+    /// The system DPI does not change: this is not a real transition.
+    fn notify_96(hwnd: HWND) -> Result<(), String> {
         let mut suggested = RECT::default();
         // SAFETY: a live window of this process; `suggested` outlives the synchronous send.
         unsafe {
@@ -1019,31 +1173,44 @@ mod platform {
                 Some(LPARAM(&raw const suggested as isize)),
             );
         }
-        let deadline = super::Instant::now() + super::STEP;
-        loop {
-            // SAFETY: property reads of elements owned by this thread.
-            let rects = unsafe {
-                (
-                    button.CurrentBoundingRectangle(),
-                    window.CurrentBoundingRectangle(),
-                )
-            };
-            let (Ok(rect), Ok(outer)) = rects else {
-                return Err("the elements were lost after the scale change".to_owned());
-            };
-            let actual = [
-                rect.left - outer.left,
-                rect.top - outer.top,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
-            ];
-            if actual.iter().zip(logical).all(|(a, b)| (*a - b).abs() <= 2) {
-                return Ok(());
+        Ok(())
+    }
+
+    /// Measures the control at 200 % and again, on the same elements, after [`notify_96`].
+    fn measure(
+        client: &Uia,
+        element: &IUIAutomationElement,
+        dispatch: &super::Dispatch,
+    ) -> Option<(i32, String)> {
+        // SAFETY: all UIA and DPI calls run on this COM thread against owned interfaces.
+        let (hwnd, window, dpi) = unsafe {
+            let walker = client.0.RawViewWalker().ok()?;
+            let mut window = element.clone();
+            loop {
+                if let Ok(hwnd) = window.CurrentNativeWindowHandle()
+                    && !hwnd.0.is_null()
+                {
+                    break (hwnd, window, GetDpiForWindow(hwnd));
+                }
+                window = walker.GetParentElement(&window).ok()?;
             }
-            if !dispatch.wait(deadline) {
-                return Err(format!("after the change {actual:?}, painted {logical:?}"));
-            }
+        };
+        if dpi != 192 {
+            let message = format!("UNRUN scale_geometry: panel DPI is {dpi}, expected 192");
+            return Some((3, message));
         }
+        let run = || -> Result<(), String> {
+            let at_200 = painted_matches(hwnd, element, &window, dispatch)?;
+            println!("PASS scale_geometry: Windows DPI 192, {at_200}");
+            notify_96(hwnd)?;
+            let at_96 = painted_matches(hwnd, element, &window, dispatch)?;
+            println!("PASS scale_geometry: synthetic WM_DPICHANGED 96, same elements, {at_96}");
+            Ok(())
+        };
+        Some(match run() {
+            Ok(()) => (0, "PASS scale_geometry: Windows".to_owned()),
+            Err(error) => (1, format!("FAIL scale_geometry: {error}")),
+        })
     }
 
     pub fn start_geometry(
@@ -1051,6 +1218,7 @@ mod platform {
         _: Pending,
         expected: tessera_ui::panel::Cell,
     ) {
+        check_measure();
         let dispatch = super::Dispatch::new(runtime);
         std::thread::spawn(move || {
             let client = match uia() {
@@ -1058,84 +1226,20 @@ mod platform {
                 Err(reason) => super::end_geometry(3, &format!("UNRUN scale_geometry: {reason}")),
             };
             let deadline = super::Instant::now() + super::STEP;
-            let mut last = None;
             loop {
-                for found in client
+                let button = client
                     .nodes()
                     .into_iter()
-                    .filter(|node| node.name == expected.name)
+                    .find(|node| node.name == expected.name);
+                if let Some((code, message)) =
+                    button.and_then(|found| measure(&client, &found.handle, &dispatch))
                 {
-                    // SAFETY: all UIA and DPI calls run on this COM thread against owned interfaces.
-                    let verdict = unsafe {
-                        let walker = client.0.RawViewWalker();
-                        let Ok(walker) = walker else { continue };
-                        let mut window = found.handle.clone();
-                        loop {
-                            if let Ok(handle) = window.CurrentNativeWindowHandle()
-                                && !handle.0.is_null()
-                            {
-                                let dpi = windows::Win32::UI::HiDpi::GetDpiForWindow(handle);
-                                if dpi != 192 {
-                                    break Some((
-                                        3,
-                                        format!(
-                                            "UNRUN scale_geometry: panel DPI is {dpi}, expected 192"
-                                        ),
-                                    ));
-                                }
-                                let (Ok(rect), Ok(outer)) = (
-                                    found.handle.CurrentBoundingRectangle(),
-                                    window.CurrentBoundingRectangle(),
-                                ) else {
-                                    break None;
-                                };
-                                let actual = [
-                                    rect.left - outer.left,
-                                    rect.top - outer.top,
-                                    rect.right - rect.left,
-                                    rect.bottom - rect.top,
-                                ];
-                                let want = [
-                                    expected.x * 2,
-                                    expected.y * 2,
-                                    expected.width * 2,
-                                    expected.height * 2,
-                                ];
-                                if actual.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2) {
-                                    println!(
-                                        "PASS scale_geometry: Windows 200% bounds match the painted control"
-                                    );
-                                    let logical = want.map(|value| value / 2);
-                                    break Some(match rescaled_to_96(handle, &found.handle, &window, logical, &dispatch) {
-                                        Ok(()) => (0, "PASS scale_geometry: the active reader sees the bounds at scale 1".to_owned()),
-                                        Err(error) => (1, format!("FAIL scale_geometry: {error}")),
-                                    });
-                                }
-                                break Some((
-                                    1,
-                                    format!(
-                                        "FAIL scale_geometry: Windows actual {actual:?}, painted {want:?}"
-                                    ),
-                                ));
-                            }
-                            match walker.GetParentElement(&window) {
-                                Ok(parent) => window = parent,
-                                Err(_) => break None,
-                            }
-                        }
-                    };
-                    if let Some((code, message)) = verdict {
-                        if code == 1 {
-                            last = Some(message);
-                        } else {
-                            super::end_geometry(code, &message);
-                        }
-                    }
+                    super::end_geometry(code, &message);
                 }
                 if !dispatch.wait(deadline) {
                     super::end_geometry(
                         1,
-                        &last.unwrap_or_else(|| "FAIL scale_geometry: the panel button was not available to UI Automation".to_owned()),
+                        "FAIL scale_geometry: the panel button was not available to UI Automation",
                     );
                 }
             }
