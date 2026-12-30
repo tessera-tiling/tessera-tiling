@@ -117,6 +117,18 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
             "a tag is not a pill: radius {reach}, ends at {start} and {end} px, arc at {arc}"
         );
 
+        // The failure tag: a 16 % tint of the danger colour under opaque reddish ink.
+        pill.remove_css_class("tessera-pill-muted");
+        pill.add_css_class("tessera-pill-failure");
+        settle();
+        let ink = pill.color();
+        assert!(
+            ink.alpha() == 1.0 && ink.red() > ink.green() && ink.red() > ink.blue(),
+            "{ink}"
+        );
+        let tint = alpha_at(&pill, 3, pill_height / 2);
+        assert!((40..=42).contains(&tint), "the fill is a tint: {tint}");
+
         let map = shown(&window, SectionId::Session, "tessera-mon-nodes")
             .into_iter()
             .next()
