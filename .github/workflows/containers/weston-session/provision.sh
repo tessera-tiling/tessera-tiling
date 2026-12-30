@@ -18,7 +18,7 @@ printf '%s\n' 'Server = https://archive.archlinux.org/repos/2026/11/04/$repo/os/
 # tessera-ui-qt, whose cxx-qt dependency panics at build time without a Qt 6 installation.
 pacman -Syyuu --noconfirm --disable-sandbox \
     weston gcc pkgconf gtk4 libadwaita adwaita-icon-theme hicolor-icon-theme ttf-dejavu mesa librsvg \
-    dbus glib2 dconf at-spi2-core procps-ng git python nodejs dunst libnotify \
+    wayland-utils dbus glib2 dconf at-spi2-core procps-ng git python nodejs dunst libnotify \
     qt6-base qt6-declarative qt6-svg ki18n kirigami kirigami-addons kdeclarative layer-shell-qt cmake
 pacman -Scc --noconfirm
 useradd --create-home --uid 1000 tessera
