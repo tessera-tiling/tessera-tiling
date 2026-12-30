@@ -362,6 +362,7 @@ impl WindowController {
         terms: SessionTerms,
         localizer: Rc<Localizer>,
     ) -> Self {
+        crate::preview::artwork::load_artwork_fonts();
         Self {
             shell: ShellState::default(),
             phase: WindowPhase::default(),

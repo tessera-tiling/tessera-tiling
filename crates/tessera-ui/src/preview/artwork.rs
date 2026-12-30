@@ -291,6 +291,21 @@ fn artwork_fonts() -> &'static usvg::FontdbResolver {
     });
     &FONTS
 }
+
+/// Scans the system fonts ahead of the pictures, once, off the picture worker: the scan takes
+/// hundreds of milliseconds, and the first picture with a letter would hold every one behind it.
+pub(crate) fn load_artwork_fonts() {
+    static LOAD: std::sync::Once = std::sync::Once::new();
+    LOAD.call_once(|| {
+        std::thread::spawn(|| {
+            Frame::raster_svg(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><text font-family="sans-serif" font-size="1">a</text></svg>"#,
+                1,
+                1,
+            )
+        });
+    });
+}
 /// A complete, script-free image for the current instant.
 #[derive(Debug, Clone)]
 pub struct Frame {
