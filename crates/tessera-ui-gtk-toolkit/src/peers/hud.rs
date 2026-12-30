@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk4::prelude::*;
-use tessera_ui::hud::{BADGE, HudCard, HudPlacement, HudSurface};
+use tessera_ui::hud::{BADGE, HUD_SCHEME, HudCard, HudPlacement, HudSurface};
 use tessera_ui::toolkit::component::{Level, Miniature, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
@@ -273,14 +273,12 @@ pub(super) fn thumbnail_painter(
     let cache = std::cell::RefCell::new(
         None::<(
             Miniature,
-            bool,
             (u32, u32),
             DrawnValues,
             tessera_ui::preview::artwork::PaintedFrame,
         )>,
     );
     move |area, cr, width, height, miniature| {
-        let dark = crate::preferences::style::is_dark(area);
         let drawn = style.drawn(*initial.drawn);
         let scale = area.scale_factor().max(1) as u32;
         let size = (
@@ -288,17 +286,14 @@ pub(super) fn thumbnail_painter(
             (height.round() as u32).saturating_mul(scale),
         );
         let mut current = cache.borrow_mut();
-        if current
-            .as_ref()
-            .is_none_or(|(mini, scheme, previous, values, _)| {
-                mini != miniature || *scheme != dark || *previous != size || *values != drawn
-            })
-        {
+        if current.as_ref().is_none_or(|(mini, previous, values, _)| {
+            mini != miniature || *previous != size || *values != drawn
+        }) {
             let mut node = initial.clone();
             node.miniature = Some(miniature.clone());
             node.drawn = Rc::new(drawn);
             let context = tessera_ui::preview::artwork::PictureContext {
-                dark,
+                dark: HUD_SCHEME.is_dark(),
                 high_contrast: false,
                 size: (width, height),
                 playback: tessera_ui::preview::artwork::Playback::Still,
@@ -306,9 +301,9 @@ pub(super) fn thumbnail_painter(
             *current = node
                 .picture_artwork(context)
                 .and_then(|frame| frame.paint(size.0, size.1))
-                .map(|frame| (miniature.clone(), dark, size, drawn, frame));
+                .map(|frame| (miniature.clone(), size, drawn, frame));
         }
-        if let Some((_, _, _, _, frame)) = current.as_ref() {
+        if let Some((_, _, _, frame)) = current.as_ref() {
             crate::preferences::pictures::draw_artwork(cr, frame, width, height);
         }
     }
