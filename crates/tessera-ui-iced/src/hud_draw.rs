@@ -155,8 +155,18 @@ pub(crate) fn card_element<M: Clone + 'static>(
     age: Duration,
     press: impl Fn(usize) -> M,
 ) -> Element<'static, M> {
+    card_element_at(view, age, card_alpha(view, age), press)
+}
+
+/// [`card_element`] with the fade given apart from the age of the content, so that a playback
+/// test reads the pictures of any instant at full opacity.
+pub(crate) fn card_element_at<M: Clone + 'static>(
+    view: &HudView,
+    age: Duration,
+    alpha: f32,
+    press: impl Fn(usize) -> M,
+) -> Element<'static, M> {
     let card = view.card;
-    let alpha = card_alpha(view, age);
 
     let mut lines = iced::widget::Column::new().spacing(card.spacing as f32);
     if !view.title.is_empty() {
@@ -210,12 +220,17 @@ pub(crate) fn card_element<M: Clone + 'static>(
                 - 2.0 * tessera_ui::hud::SWAP_PICTURE_GAP as f32)
                 / 2.0)
                 .max(0.0);
+            #[cfg(test)]
+            let width = crate::shell::pinned_picture().map_or(width, |pinned| pinned as f32);
             let column = |index: usize| {
                 iced::widget::column![
-                    image(pair[index].clone())
-                        .width(width)
-                        .height(width * tessera_ui::hud::SWAP_PICTURE_ASPECT as f32)
-                        .opacity(alpha),
+                    iced::widget::container(
+                        image(pair[index].clone())
+                            .width(width)
+                            .height(width * tessera_ui::hud::SWAP_PICTURE_ASPECT as f32)
+                            .opacity(alpha)
+                    )
+                    .id(SWAP_PICTURES[index]),
                     words(captions[index].clone())
                         .size(card.detail_font_size)
                         .color(color(card.detail, alpha))
@@ -420,6 +435,8 @@ pub(crate) const CARD: &str = "hud-card";
 pub(crate) const MARK: &str = "hud-mark";
 pub(crate) const SIGN: &str = "hud-sign";
 pub(crate) const PICTURE: &str = "hud-picture";
+/// The two pictures of a swap offer, the current arrangement first.
+pub(crate) const SWAP_PICTURES: [&str; 2] = ["hud-swap-now", "hud-swap-suggested"];
 
 mod style;
 use style::{button_style, card_style};

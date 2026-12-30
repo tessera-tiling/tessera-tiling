@@ -6,6 +6,7 @@ use tessera_ui::toolkit::component::Level;
 
 #[cfg(test)]
 pub(crate) mod conformance;
+mod swap_playback;
 
 #[test]
 fn card_motion_tracks_each_show() {

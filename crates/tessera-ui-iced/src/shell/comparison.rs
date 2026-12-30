@@ -27,6 +27,17 @@ pub(crate) struct SwapSource {
     pub(crate) pending: Arc<std::sync::Mutex<Option<FrameReceiver>>>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The logical picture width a playback test fixes in place of the room of the card.
+    pub(crate) static PINNED_PICTURE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn pinned_picture() -> Option<u32> {
+    PINNED_PICTURE.get()
+}
+
 impl SwapSource {
     fn request(&self, width: u32, scale: f32) {
         let source = self.clone();
@@ -62,7 +73,10 @@ impl HudComparison {
     pub(crate) fn request(&self, card: &HudCard, area: Rect, scale: f32) {
         if let Some(source) = &self.source {
             let room = tessera_ui::hud::fit_swap_card(card, area, None).text_room;
-            if let Some(width) = tessera_ui::hud::swap_picture_width(room) {
+            let width = tessera_ui::hud::swap_picture_width(room);
+            #[cfg(test)]
+            let width = pinned_picture().or(width);
+            if let Some(width) = width {
                 source.request(width, scale);
             }
         }

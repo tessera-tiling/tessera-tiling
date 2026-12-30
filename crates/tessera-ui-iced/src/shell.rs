@@ -31,6 +31,8 @@ pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
 mod comparison;
 pub(crate) use comparison::{HudComparison, SwapSource};
+#[cfg(test)]
+pub(crate) use comparison::{PINNED_PICTURE, pinned_picture};
 
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
