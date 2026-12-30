@@ -37,6 +37,69 @@ fn alpha_at(widget: &gtk4::Widget, x: usize, y: usize) -> u8 {
     support::painted_pixels(widget)[(y * width + x) * 4 + 3]
 }
 
+/// The tag of a custom layout that fails, as the window draws it in both schemes: the ink reads
+/// on the tint over whatever lies under it.
+#[test]
+#[ignore = "needs x11-bare: the tag is painted on a GTK display"]
+fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
+    const TEST: &str = "the_failure_tag_reads_on_what_lies_under_it_in_both_schemes";
+    if !support::test_env::require_profile(TEST, &["x11-bare", "x11", "all"])
+        || !support::libadwaita_or_unrun(TEST)
+    {
+        return;
+    }
+    support::synced(|| {
+        let (adw, look, app) = style_session("AdwControls", "Failure");
+        let mut model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
+            id: "broken".to_owned(),
+            name: "broken.js".to_owned(),
+            status: tessera_ui::preferences::CustomLayoutStatus::Fails("line 1".to_owned()),
+        }];
+        apply_and_check(&adw, "Greybird", ColorScheme::Light);
+        let window = support::open_preferences(&app, look).model(model).open();
+        window.set_default_size(1120, 800);
+        assert!(wait_until(|| window.is_mapped() && window.width() > 0));
+
+        for (theme, scheme) in [
+            ("Greybird", ColorScheme::Light),
+            ("Greybird-dark", ColorScheme::Dark),
+        ] {
+            apply_and_check(&adw, theme, scheme);
+            settle();
+            let tag = shown(&window, SectionId::Layouts, "tessera-pill-failure").remove(0);
+            let label = tag
+                .downcast_ref::<gtk4::Label>()
+                .expect("the tag is a label");
+            assert_eq!(label.text(), "Error");
+            assert_eq!(tag.accessible_role(), gtk4::AccessibleRole::Label);
+            let ink = tag.color();
+            assert!(ink.alpha() == 1.0, "{theme}: {ink}");
+            let ink = [ink.red(), ink.green(), ink.blue()].map(|v| (255.0 * v).round() as u8);
+            let bounds = tag.compute_bounds(&window).expect("the tag is laid out");
+            let root = window.upcast_ref::<gtk4::Widget>();
+            let pixels = support::painted_pixels(root);
+            let width = root.compute_bounds(root).expect("window bounds").width() as usize;
+            let y = (bounds.y() + bounds.height() / 2.0) as usize;
+            let rgb = |x: usize| {
+                let at = (y * width + x) * 4;
+                [pixels[at + 2], pixels[at + 1], pixels[at]]
+            };
+            let fill = rgb(bounds.x() as usize + 3);
+            assert_ne!(
+                fill,
+                rgb(bounds.x() as usize - 3),
+                "{theme}: the tint is not drawn"
+            );
+            let ratio = tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from));
+            assert!(ratio >= 4.5, "{theme}: {ink:?} on {fill:?} is {ratio:.2}:1");
+        }
+    });
+}
+
 #[test]
 #[ignore = "needs x11-bare: the controls are painted on a GTK display"]
 fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
@@ -116,18 +179,6 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
             start >= arc && end >= arc,
             "a tag is not a pill: radius {reach}, ends at {start} and {end} px, arc at {arc}"
         );
-
-        // The failure tag: a 16 % tint of the danger colour under opaque reddish ink.
-        pill.remove_css_class("tessera-pill-muted");
-        pill.add_css_class("tessera-pill-failure");
-        settle();
-        let ink = pill.color();
-        assert!(
-            ink.alpha() == 1.0 && ink.red() > ink.green() && ink.red() > ink.blue(),
-            "{ink}"
-        );
-        let tint = alpha_at(&pill, 3, pill_height / 2);
-        assert!((40..=42).contains(&tint), "the fill is a tint: {tint}");
 
         let map = shown(&window, SectionId::Session, "tessera-mon-nodes")
             .into_iter()
