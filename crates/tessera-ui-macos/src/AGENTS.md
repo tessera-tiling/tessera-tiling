@@ -13,6 +13,7 @@ The provider's source: entry points in `lib.rs`, the provider (`provider.rs`) an
 | `provider.rs` | `AppKitUiProvider`, `AppKitProviderFactory`, `APPKIT_PROVIDER_ID`: the provider id, the probe and the application it opens. |
 | `runtime.rs` | `AppKitRuntimeAdapter`: the run loop, actions, clipboard, timers, and the Preferences, HUD and tray hosts. |
 | `profile.rs` | `AppKitProfile`: which native component realizes each kind of node. |
+| `translation.rs` | `SfSymbol`: the SF Symbol of each part the system draws. No other module names one. |
 | `error.rs` | `PrefsError` (`thiserror`), wrapping `NativeError` of `tessera-ui-platform-macos`. |
 | `announce.rs` | VoiceOver announcements and the `set_announcement_tap` listener port. |
 | `clipboard.rs` | `NSPasteboard` writes. |
