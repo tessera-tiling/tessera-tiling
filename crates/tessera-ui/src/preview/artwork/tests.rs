@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod approved_pixels;
 mod budget_contract;
+mod hud_sign;
 mod live_paint;
 mod review_contract;
 
