@@ -116,6 +116,14 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &xfce_button_rules()
         + &xfce_segmented_rules()
         + &level_rules(drawn)
+        // After the library's own key cap: a face that the core declares for the dark scheme.
+        + &drawn.keycap.dark_face.map_or_else(String::new, |face| {
+            format!(
+                "window.{WINDOW_CLASS}.{DARK_CLASS} .keycap {{ background-color: alpha({}, {:.2}); }}\n",
+                GnomeHig.color(face.role),
+                f64::from(face.alpha) / 100.0
+            )
+        })
         + &[".navigation-sidebar row", ".navigation-results button"]
             .map(|target| {
                 format!("window.{WINDOW_CLASS} .tessera-sidebar {target} {{ transition: none; }}\n")
