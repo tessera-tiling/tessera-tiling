@@ -27,6 +27,8 @@ mod narrow_winui;
 mod rapid_moves;
 #[path = "smoke_winui/surface_hud_stacking.rs"]
 mod surface_hud_stacking;
+#[path = "smoke_winui/swap_playback.rs"]
+mod swap_playback;
 #[path = "smoke_winui/tray_accent_capture.rs"]
 mod tray_accent_capture;
 #[path = "smoke_winui/tray_explorer_restart.rs"]
