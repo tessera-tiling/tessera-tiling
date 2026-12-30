@@ -188,11 +188,14 @@ impl App {
                 BackendEvent::WindowClicked(window) if !resync_required => {
                     self.state.observe_window_click(*window);
                 }
-                // A backend with no workspace of its own (macOS Spaces) reports a switch as a
-                // change of the one workspace it has: `select_workspace` never runs, so the
+                // `select_workspace` never runs for a switch that names the same workspace, so the
                 // HUD the Space-change preference asks for is owed to the next observation.
                 BackendEvent::WorkspaceChanged(workspace)
-                    if workspace.raw() == self.state.workspace.raw() =>
+                    if workspace.raw() == self.state.workspace.raw()
+                        && self
+                            .backend
+                            .capabilities()
+                            .switch_names_the_same_workspace() =>
                 {
                     self.space_change_announcement_owed = true;
                 }
