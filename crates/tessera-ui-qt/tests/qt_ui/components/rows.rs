@@ -267,6 +267,11 @@ Window {
 
         assert!(open.root.set_text(&field, "value", "25"));
         assert!(open.root.emit(&field, "valueModified"));
+        let message = format!("{name}-message");
+        assert!(
+            support::until(|| open.root.text_of(&message, "animating").as_deref() == Some("true")),
+            "the reason appears with its animation"
+        );
         support::settle();
         // The tree carries the refusal under the row, and the row draws it under its control.
         assert!(
