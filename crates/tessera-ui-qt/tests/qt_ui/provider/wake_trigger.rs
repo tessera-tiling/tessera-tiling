@@ -165,7 +165,8 @@ crate::support::qt_tests! {
             ["welcome-mark", "welcome-shortcuts", "welcome-all", "welcome-login", "welcome-later", "welcome-main"].map(rect);
         let found = [
             mark[0],
-            note[1] - rows[1] - rows[3],
+            // The line of all shortcuts stands in the fixed part, one gap over the login choice.
+            login[1] - note[1] - note[3],
             login[0],
             main[0] - later[0] - later[2],
             size("width") - main[0] - main[2],
