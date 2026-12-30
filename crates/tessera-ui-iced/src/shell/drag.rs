@@ -37,11 +37,7 @@ pub(super) fn route(state: &mut State, message: &Message, shared: &Shared) -> bo
         }
         Message::Released(window) => {
             if let Some((node, onto)) = state.panes.release(*window) {
-                shared
-                    .events
-                    .lock()
-                    .expect("events")
-                    .push_back(PaneEvent::Drop { node, onto });
+                shared.report(PaneEvent::Drop { node, onto });
             }
         }
         Message::Escape => return state.panes.cancel_drag(),

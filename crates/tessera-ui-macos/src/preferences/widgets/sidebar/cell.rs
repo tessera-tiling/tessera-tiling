@@ -209,8 +209,10 @@ pub(crate) fn sidebar_cell(
     };
     let icon = NSImageView::new(mtm);
     let image = crate::peers::symbol::image(node, &icon).or_else(|| {
-        let name = node.symbol.and_then(crate::preferences::window::nav_symbol);
-        crate::preferences::widgets::system_symbol(name.unwrap_or("gearshape"))
+        let symbol = node.symbol.and_then(crate::translation::SfSymbol::of);
+        crate::preferences::widgets::system_symbol(
+            symbol.unwrap_or(crate::translation::SfSymbol::SECTION),
+        )
     });
     icon.setImage(image.as_deref());
     icon.setTranslatesAutoresizingMaskIntoConstraints(false);

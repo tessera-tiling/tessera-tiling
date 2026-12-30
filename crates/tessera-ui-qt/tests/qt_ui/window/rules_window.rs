@@ -15,6 +15,7 @@ use tessera_settings::FloatingBundle;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::{OpenWindows, RulesState, WorkspaceAssignmentRow};
 use tessera_ui::toolkit::design_values::DesignValues;
+use tessera_ui::toolkit::layout::WindowSpec;
 use tessera_ui::toolkit::names::Spacing;
 use tessera_ui_test_support::conformance::{SWEPT_WIDTHS, SessionState, swept_session};
 
@@ -101,9 +102,13 @@ fn assert_radio_options_are_grouped(open: &OpenWindow, section: SectionId) {
     assert!(seen > 0, "{section:?} has no radio option to measure");
 }
 
+/// The widest compact window, and a narrow one.
+fn compact_widths() -> [String; 2] {
+    [WindowSpec::PREFERENCES.compact_width(), 430].map(|width| width.to_string())
+}
+
 fn set_width(open: &OpenWindow, width: &str) {
     assert!(open.root.set_text("preferences", "fixedWidth", width));
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     support::settle();
 }
 
@@ -334,8 +339,8 @@ crate::support::qt_tests! {
             open.root.text_of("panel-back", "visible").as_deref(),
             Some("true")
         );
-        for width in ["680", "430"] {
-            set_width(&open, width);
+        for width in compact_widths() {
+            set_width(&open, &width);
             assert_eq!(
                 open.root
                     .count_buttons("", &open.state.text("ui-rules-new")),
@@ -356,8 +361,8 @@ crate::support::qt_tests! {
     fn the_scrolled_rules_content_does_not_sit_under_the_page_header() {
         let open = with_exception();
         open.show(SectionId::Rules);
-        for width in ["680", "430"] {
-            set_width(&open, width);
+        for width in compact_widths() {
+            set_width(&open, &width);
             let host_top = open.number("panel-host", "y");
             let header_bottom = open.number("page-header-rule", "y")
                 + open.number("page-header-rule", "height");

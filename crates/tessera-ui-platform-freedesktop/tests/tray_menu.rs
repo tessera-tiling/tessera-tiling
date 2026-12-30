@@ -23,7 +23,7 @@ fn map(items: &[TrayMenuItem]) -> Vec<MenuItem<Probe>> {
 }
 
 fn radio_group(submenu: TrayMenuItem) -> ksni::menu::RadioGroup<Probe> {
-    let MenuItem::SubMenu(submenu) = map(&[submenu]).remove(0) else {
+    let MenuItem::Submenu(submenu) = map(&[submenu]).remove(0) else {
         panic!("a single-choice group is a submenu");
     };
     match submenu.submenu.into_iter().next() {
@@ -49,7 +49,7 @@ fn a_greyed_submenu_keeps_the_entries_the_tree_gives_it() {
     let tree = tray_menu(&model);
     let menu = map(&tray_items(&tree, &localizer));
 
-    let MenuItem::SubMenu(layouts) = &menu[3] else {
+    let MenuItem::Submenu(layouts) = &menu[3] else {
         panic!("the layouts stay a submenu");
     };
     assert!(!layouts.enabled, "the tree greys the submenu");
@@ -68,7 +68,7 @@ fn the_layout_submenu_keeps_its_single_choice_mark() {
         &localizer,
     );
     let menu = map(&items);
-    let MenuItem::SubMenu(layouts) = &menu[3] else {
+    let MenuItem::Submenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
@@ -129,7 +129,7 @@ fn the_choices_group_where_the_tree_places_them() {
     for choice in &mut submenu.choices {
         *choice += 1;
     }
-    let MenuItem::SubMenu(mapped) = map(&[submenu]).remove(0) else {
+    let MenuItem::Submenu(mapped) = map(&[submenu]).remove(0) else {
         panic!("a submenu stays a submenu");
     };
 

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe, art_keys};
+use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe, art_keys, component};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_settings::NotificationStyle;
 use tessera_ui::SectionId;
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui::preferences::{AboutField, PreferencesChange};
 use tessera_ui::view_model::UiModel;
-use tessera_ui_qt::preferences::navigation::Panel;
 
 use super::navigation_common::{builder, open};
 
@@ -177,7 +177,7 @@ crate::support::qt_tests! {
     fn the_layouts_page_draws_its_rows_in_its_panel_in_one_scroll() {
         let open = open();
         open.choose(SectionId::Layouts);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Layouts.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Layouts)));
         assert_ne!(
             open.root.text_of(OPEN_PANEL, "visible").as_deref(),
             Some("true")

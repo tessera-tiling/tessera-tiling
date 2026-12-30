@@ -24,7 +24,7 @@ use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::{Level, NodeKind};
+use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -795,13 +795,14 @@ impl LayoutsWindow<'_> {
             .expect("the next layout card");
         common::make_invisible(&card);
         common::settle(&card);
-        let mut pictures = Vec::new();
-        common::pictures(&card.contentView().expect("card content"), &mut pictures);
+        let content = card.contentView().expect("card content");
         let expected = hud_picture(raw);
-        assert!(
-            pictures.iter().any(|view| picture_matches(view, &expected)),
-            "the next layout card paints the current accent"
-        );
+        let mut pictures = Vec::new();
+        common::wait_until("the next layout card paints the current accent", || {
+            pictures.clear();
+            common::pictures(&content, &mut pictures);
+            pictures.iter().any(|view| picture_matches(view, &expected))
+        });
         if let Some(previous) = self
             .previous_hud
             .replace(Some(raw))
@@ -832,6 +833,7 @@ impl RealizedAccent for LayoutsWindow<'_> {
         common::spin();
         if let Some(window) = &self.window {
             common::settle(window);
+            common::wait_for_pictures(&window.contentView().expect("window content"));
         }
         self.assert_next_panel_and_card();
     }

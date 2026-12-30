@@ -555,6 +555,11 @@ impl Install {
         true
     }
 
+    /// Whether an installation runs, so [`Self::poll`] has a result to wait for.
+    pub const fn is_running(&self) -> bool {
+        self.job.is_some()
+    }
+
     pub fn poll(&mut self) -> bool {
         let Some(result) = self.job.as_ref().and_then(IntegrationJob::poll) else {
             return false;

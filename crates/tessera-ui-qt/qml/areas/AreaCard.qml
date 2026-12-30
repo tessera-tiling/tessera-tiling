@@ -191,7 +191,7 @@ QQC2.ItemDelegate {
                 // The name stays on its line; the card speaks it whole.
                 elide: Text.ElideRight
                 font.pointSize: Translation.fontPointSizeBody
-                font.weight: Font.DemiBold
+                font.weight: Ui.weight(card.head)
                 lineHeightMode: Text.FixedHeight
                 lineHeight: Ui.groupTitleLine
                 color: Ui.textColor

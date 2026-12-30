@@ -284,13 +284,16 @@ mod native {
         let page = window.contentView().expect("the window has content");
         let preview = || {
             let preview_name = declared_picture_name(adapter);
-            let image = find(&page, &|view| {
+            let view = find(&page, &|view| {
                 view.downcast_ref::<NSImageView>().is_some()
                     && text_of(view.accessibilityLabel()) == preview_name
             })
             .and_then(|view| view.downcast::<NSImageView>().ok())
-            .and_then(|view| view.image())
-            .expect("the realized preview has an image");
+            .expect("the realized page has a preview");
+            crate::common::wait_until("the realized preview was not painted", || {
+                crate::common::painted(&view)
+            });
+            let image = view.image().expect("the realized preview has an image");
             // SAFETY: null leaves the image's natural size and supplies no external context.
             let pixels = unsafe {
                 image.CGImageForProposedRect_context_hints(std::ptr::null_mut(), None, None)
@@ -347,9 +350,9 @@ mod native {
             Some(Margins { top: 9, ..equal(4) }),
             "a side saves with the other three"
         );
-        assert!(
-            !before.isEqualToData(&preview()),
-            "editing the top padding redraws the preview of the same Spacing page"
+        crate::common::wait_until(
+            "editing the top padding redraws the preview of the same Spacing page",
+            || !before.isEqualToData(&preview()),
         );
         window.close();
     }

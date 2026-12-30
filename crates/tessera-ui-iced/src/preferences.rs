@@ -87,6 +87,8 @@ pub(crate) struct Services {
     pub(crate) paint_dialog: Rc<dyn Fn(Option<dialogs::Painted>, bool)>,
     /// Runs the callback after the duration, so timers don't end in the host while it is borrowed.
     pub(crate) after: Box<dyn Fn(std::time::Duration, After)>,
+    /// Starts a turn of the loop, in which the host answers what waits in its inbox.
+    pub(crate) wake: Rc<dyn Fn()>,
 }
 
 /// What `Services::after` runs when the duration elapses.
@@ -116,7 +118,11 @@ pub(crate) struct Host {
     sheet_shown: bool,
     dialog_width: Option<u32>,
     inbox: Inbox,
+    /// Puts an input in the inbox from a callback that runs outside the host.
+    post: Rc<dyn Fn(WindowInput)>,
     job: Option<IntegrationJob>,
+    /// A timer runs for the next look at the running integration change.
+    looking: Rc<Cell<bool>>,
 }
 
 impl Host {
@@ -133,7 +139,11 @@ impl Host {
         let inbox = Inbox::default();
         let post: Rc<dyn Fn(WindowInput)> = {
             let inbox = Rc::clone(&inbox);
-            Rc::new(move |input| inbox.borrow_mut().push_back(input))
+            let wake = Rc::clone(&services.wake);
+            Rc::new(move |input| {
+                inbox.borrow_mut().push_back(input);
+                wake();
+            })
         };
         let pages = PageSet::<crate::profile::IcedProfile>::new(
             session.clone(),
@@ -146,7 +156,7 @@ impl Host {
             session.spoken(),
         )
         .with_pages(Box::new(pages))
-        .with_inbox(post);
+        .with_inbox(Rc::clone(&post));
         let sheet_store = MirrorStore::new();
         Self {
             welcome: Default::default(),
@@ -168,7 +178,9 @@ impl Host {
             sheet_shown: false,
             dialog_width: None,
             inbox,
+            post,
             job: None,
+            looking: Rc::default(),
             session,
         }
     }
@@ -406,7 +418,7 @@ impl Host {
         self.redraw();
     }
 
-    /// The periodic tick: a running integration change, and anything a callback asked since.
+    /// A turn of the loop: a running integration change, and anything a callback asked since.
     pub(crate) fn tick(&mut self) {
         if self.welcome.active && self.welcome.install.poll() {
             self.redraw();
@@ -417,7 +429,23 @@ impl Host {
                 .borrow_mut()
                 .push_back(WindowInput::IntegrationEnded(result));
         }
-        self.settle();
+        // Settling paints an open sheet again, and each paint asks for a turn.
+        if !self.inbox.borrow().is_empty() {
+            self.settle();
+        }
+        self.look_again();
+    }
+
+    /// Has the loop come back while an integration change runs: its worker reports to nobody.
+    fn look_again(&self) {
+        let installs = self.welcome.active && self.welcome.install.is_running();
+        if (installs || self.job.is_some()) && !self.looking.replace(true) {
+            let looking = Rc::clone(&self.looking);
+            (self.services.after)(
+                tessera_ui::integration::INTEGRATION_POLL_INTERVAL,
+                Box::new(move || looking.set(false)),
+            );
+        }
     }
 
     /// The reader closed the window: the page goes, the next open builds a fresh one.
@@ -448,7 +476,8 @@ impl Host {
     /// The session changed outside the window: the controller has the page read it again.
     pub(crate) fn session_changed(&mut self) {
         if self.welcome.active {
-            return self.redraw();
+            self.redraw();
+            return self.sync_sheet();
         }
         self.handle_input(WindowInput::ModelChanged);
     }
@@ -543,7 +572,7 @@ impl WindowHost for Host {
                     .push_back(WindowInput::PageTargetOpened(id, result));
             }
             WindowCommand::ChooseFolder(id, initial) => {
-                crate::folder::choose(id, initial, &self.inbox);
+                crate::folder::choose(id, initial, &self.post);
             }
             WindowCommand::Focus(node) => (self.services.focus)(node),
             WindowCommand::Announce(_)
@@ -562,7 +591,9 @@ pub(crate) fn listen_for_accent_changes(host: &Shared) {
     let weak = Rc::downgrade(host);
     tessera_ui::plugin::connect_accent_changed(move |_| {
         if let Some(host) = weak.upgrade() {
-            host.borrow_mut().redraw();
+            let mut host = host.borrow_mut();
+            host.redraw();
+            host.sync_sheet();
         }
     });
 }

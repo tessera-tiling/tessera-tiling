@@ -2,59 +2,44 @@
 //! The owner-bound directory chooser of the iced host: one existing local directory,
 //! cancellation or failure. The main thread owns the dialogs; the host only forwards.
 
-use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use tessera_ui::preferences::window_controller::{FolderChoice, FolderChoiceId, WindowInput};
 
-/// Opens the native directory chooser for `id` and reports [`WindowInput::FolderChosen`].
+/// Opens the native directory chooser for `id` and hands [`WindowInput::FolderChosen`] to `post`.
 /// The completion may arrive after this returns; the controller drops a stale one itself.
-pub(crate) fn choose(
-    id: FolderChoiceId,
-    initial: Option<PathBuf>,
-    inbox: &Rc<RefCell<VecDeque<WindowInput>>>,
-) {
+pub(crate) fn choose(id: FolderChoiceId, initial: Option<PathBuf>, post: &Rc<dyn Fn(WindowInput)>) {
     #[cfg(target_os = "macos")]
     {
-        choose_macos(id, initial, inbox);
+        choose_macos(id, initial, post);
     }
     #[cfg(windows)]
     {
         let choice = choose_windows(initial);
-        inbox
-            .borrow_mut()
-            .push_back(WindowInput::FolderChosen(id, choice));
+        post(WindowInput::FolderChosen(id, choice));
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
         // The Linux portal chooser is owned by the Linux peer; fail closed here so no
         // invented path is ever reported.
         let _ = initial;
-        inbox
-            .borrow_mut()
-            .push_back(WindowInput::FolderChosen(id, FolderChoice::Failed));
+        post(WindowInput::FolderChosen(id, FolderChoice::Failed));
     }
 }
 
 /// The AppKit sheet over the iced pane window; posts the outcome when it closes.
 #[cfg(target_os = "macos")]
-fn choose_macos(
-    id: FolderChoiceId,
-    initial: Option<PathBuf>,
-    inbox: &Rc<RefCell<VecDeque<WindowInput>>>,
-) {
+fn choose_macos(id: FolderChoiceId, initial: Option<PathBuf>, post: &Rc<dyn Fn(WindowInput)>) {
     use block2::RcBlock;
     use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
 
-    let post = move |inbox: &Rc<RefCell<VecDeque<WindowInput>>>, choice: FolderChoice| {
-        inbox
-            .borrow_mut()
-            .push_back(WindowInput::FolderChosen(id, choice));
+    let post = {
+        let post = Rc::clone(post);
+        move |choice| post(WindowInput::FolderChosen(id, choice))
     };
     let Some(mtm) = objc2::MainThreadMarker::new() else {
-        post(inbox, FolderChoice::Failed);
+        post(FolderChoice::Failed);
         return;
     };
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
@@ -64,7 +49,7 @@ fn choose_macos(
         .iter()
         .find(|window| window.title().to_string() == tessera_ui::application::ICED_PANE_TITLE);
     let Some(owner) = owner else {
-        post(inbox, FolderChoice::Failed);
+        post(FolderChoice::Failed);
         return;
     };
     let panel = NSOpenPanel::openPanel(mtm);
@@ -75,7 +60,6 @@ fn choose_macos(
     if let Some(url) = initial.as_deref().and_then(directory_url) {
         panel.setDirectoryURL(Some(&url));
     }
-    let inbox = Rc::clone(inbox);
     // `held` keeps the sheet alive until its completion runs.
     let held = objc2::rc::Retained::clone(&panel);
     let block = RcBlock::new(move |response| {
@@ -86,7 +70,7 @@ fn choose_macos(
         } else {
             FolderChoice::Failed
         };
-        post(&inbox, choice);
+        post(choice);
     });
     panel.beginSheetModalForWindow_completionHandler(&owner, &block);
 }

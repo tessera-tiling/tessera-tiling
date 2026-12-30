@@ -23,10 +23,12 @@ Parts of the daemon loop (`../shell.rs`).
 | `guide/observation.rs` | Records the layout and renderer calls of the guide for the tests |
 | `menu.rs` | The menu of a drop-down and its keyboard preview |
 | `pane.rs` | Carries out the commands of a pane window |
+| `turns.rs` | What starts a turn of the loop: a post from any thread, and the one timer armed |
+| `tests/turns.rs` | Every work that waits starts a turn by itself, and an idle daemon sleeps |
 | `welcome.rs` | The focus order of the Welcome window |
 
 ## For AI Agents
-- Timer, wake and command latency is bounded by the 30 ms `TICK`.
+- The loop has no periodic tick. Work from outside a turn posts through `LoopWaker`; work with a time goes into `events::due`. Work that does neither never runs: add its case to `tests/turns.rs`.
 - `cargo nextest run --locked -p tessera-ui-iced shell`.
 
 ## Manual Notes

@@ -117,6 +117,18 @@ impl SectionContribution for Section {
                 .with_accessible_name(words("Windows"))],
         );
         tool.layout.compact = Compact::Stack;
+        let row = group.child("card").keyed("row", "agent");
+        let command = form_row(
+            row.clone(),
+            [
+                TreeNode::new(row.child("copy").child("title"), NodeKind::Info)
+                    .with_text(words("Agent")),
+            ],
+            [TreeNode::new(row.child("command"), NodeKind::Info)
+                .with_look(Look::Command)
+                .with_text(words("tessera mcp"))
+                .with_state(NodeState::Text("tessera mcp".to_owned()))],
+        );
         let list = page.child("profiles");
         let profiles = list.child("card");
         let mut lines = Vec::new();
@@ -133,7 +145,7 @@ impl SectionContribution for Section {
             .with_child(group_card(
                 group,
                 Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
-                vec![tool],
+                vec![tool, command],
             ))
             .with_child(card_at(card, rows).with_look(Look::RowList))
             .with_child(
@@ -156,7 +168,6 @@ fn words(text: &str) -> TextRef {
 }
 
 fn resize(open: &OpenWindow, width: &str) {
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(open.root.set_text("preferences", "fixedWidth", width));
     support::settle();
 }
@@ -185,6 +196,23 @@ crate::support::qt_tests! {
                 assert_eq!(open.text(name, "position"), "only");
             }
         }
+    }
+
+    /// A command the page shows but does not edit is set in the fixed-width font.
+    fn a_command_row_draws_its_command_in_the_fixed_width_font() {
+        use crate::components::fixed_font::{family_of, fixed_width_family};
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::a_command_row_draws_its_command_in_the_fixed_width_font");
+            assert!(rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]).success());
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        let command = "settings-row-agent-command";
+        assert_eq!(open.text(command, "text"), "tessera mcp");
+        assert_eq!(family_of(&open.text(command, "font")), fixed_width_family());
     }
 
     fn mouse_link_and_arrow_fit_the_row() {

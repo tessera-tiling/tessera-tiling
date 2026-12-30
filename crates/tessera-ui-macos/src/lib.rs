@@ -36,6 +36,8 @@ pub mod preferences;
 pub mod profile;
 mod provider;
 mod runtime;
+#[cfg(target_os = "macos")]
+mod translation;
 /// The layout thumbnails drawn in the status menu.
 #[cfg(target_os = "macos")]
 pub use platform::thumbnail;
@@ -61,7 +63,9 @@ pub use preferences::widgets::motion::set_reduce_motion_for_test;
 /// Tells a harness when a window of the preferences was ordered front, and in which state, and
 /// lets it choose the Dock-free policy for shown windows.
 #[cfg(target_os = "macos")]
-pub use preferences::widgets::{FrontOrdered, set_front_tap, set_shown_window_policy};
+pub use preferences::widgets::{
+    FrontOrdered, set_front_tap, set_shown_window_policy, set_unseen_windows_for_test,
+};
 #[cfg(target_os = "macos")]
 pub use preferences::window::{MacHarness, ShellFacts, mark_stale_for_test, shell_for_test};
 #[cfg(target_os = "macos")]

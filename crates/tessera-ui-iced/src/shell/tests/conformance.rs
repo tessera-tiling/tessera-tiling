@@ -88,11 +88,7 @@ impl RealizedHud for Realized {
     }
     fn show(&mut self, tree: &Tree) {
         self.surface.show(tree);
-        let _ = update(
-            &mut self.state,
-            Message::Tick(std::time::Instant::now()),
-            &self.runtime.shared,
-        );
+        let _ = update(&mut self.state, Message::Tick, &self.runtime.shared);
         let (_, size) = card_window::frame(self.slot()).expect("the card fits");
         let window = self.slot().window.expect("the card has a window");
         self.parts = parts(&self.state, window, &self.renderer, size);
@@ -241,11 +237,7 @@ fn swap_offer_provider_plays_prepared_frames_and_replays() {
         let deadline = Instant::now() + Duration::from_secs(5);
         while finish_pictures(&hud.state) {
             assert!(Instant::now() < deadline, "the pictures never arrived");
-            let _ = update(
-                &mut hud.state,
-                Message::Tick(Instant::now()),
-                &hud.runtime.shared,
-            );
+            let _ = update(&mut hud.state, Message::Tick, &hud.runtime.shared);
         }
     };
     let held = |hud: &Realized| {
@@ -254,10 +246,8 @@ fn swap_offer_provider_plays_prepared_frames_and_replays() {
     };
     shown(&mut hud);
     let first = held(&hud);
-    let start = Instant::now();
     for elapsed in [600, 2_450, 3_050, 4_900, 6_000] {
-        let now = start + Duration::from_millis(elapsed);
-        let _ = update(&mut hud.state, Message::Tick(now), &hud.runtime.shared);
+        let _ = update(&mut hud.state, Message::Tick, &hud.runtime.shared);
         assert!(
             !pending(&hud),
             "the tick at {elapsed} ms asked for pictures"
@@ -284,7 +274,7 @@ fn swap_pictures_change_when_the_work_area_narrows() {
     ));
     surface.show(&Hud::tree(&notice));
     let mut state = State::default();
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let before = state
         .slots
         .values()
@@ -300,12 +290,12 @@ fn swap_pictures_change_when_the_work_area_narrows() {
         .at(0)[0]
         .clone();
     surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     assert!(
         finish_pictures(&state),
         "the narrower card asks for pictures"
     );
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let after = &state
         .slots
         .values()
@@ -341,9 +331,9 @@ fn pending_swap() -> (
     ));
     surface.show(&Hud::tree(&notice));
     let mut state = State::default();
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let source = state
         .slots
         .values()
@@ -371,9 +361,9 @@ fn late_swap_frames_do_not_replace_a_new_card() {
     let (sender, receiver) = std::sync::mpsc::channel();
     *source.pending.lock().unwrap() = Some(receiver);
     surface.show(&Hud::tree(&HudNotice::told(Level::Info, "Replacement")));
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     sender.send(frames).unwrap();
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let slot = state.slots.values().next().unwrap();
     assert_eq!(slot.view.title, "Replacement");
     assert!(slot.view.comparison.is_none());
@@ -385,10 +375,10 @@ fn late_swap_frames_do_not_reopen_an_expired_card() {
     let (sender, receiver) = std::sync::mpsc::channel();
     *source.pending.lock().unwrap() = Some(receiver);
     surface.set_timeout(Duration::ZERO);
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     assert!(state.slots.is_empty());
     sender.send(frames).unwrap();
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     assert!(state.slots.is_empty());
 }
 #[test]
@@ -431,7 +421,7 @@ fn scale_change_keeps_the_previous_picture_until_new_frames_arrive() {
     let (sender, receiver) = std::sync::mpsc::channel();
     sender.send(frames).unwrap();
     *source.pending.lock().unwrap() = Some(receiver);
-    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let after = &state
         .slots
         .values()
@@ -490,11 +480,7 @@ fn the_card_keeps_its_place_on_the_screen() {
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
     surface.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
-    let _ = update(
-        &mut state,
-        Message::Tick(std::time::Instant::now()),
-        &runtime.shared,
-    );
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let slot = state.slots.values().next().expect("one card");
     let (origin, _) = card_window::frame(slot).expect("fits");
     let own = card_window::own_rect(slot).expect("fits");
@@ -532,11 +518,7 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
     surface.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
-    let _ = update(
-        &mut state,
-        Message::Tick(std::time::Instant::now()),
-        &runtime.shared,
-    );
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
     let slot = state.slots.values_mut().next().expect("one card");
     slot.view.direction = TextDirection::Rtl;
     let slot = state.slots.values().next().expect("one card");
@@ -549,11 +531,7 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
 
     let open: Vec<_> = slot.badge.into_iter().chain(slot.window).collect();
     surface.destroy();
-    let task = update(
-        &mut state,
-        Message::Tick(std::time::Instant::now()),
-        &runtime.shared,
-    );
+    let task = update(&mut state, Message::Tick, &runtime.shared);
     let actions = iced_runtime::task::into_stream(task).expect("a task");
     let closed = actions.filter_map(async |action| match action {
         iced_runtime::Action::Window(iced_runtime::window::Action::Close(id)) => Some(id),

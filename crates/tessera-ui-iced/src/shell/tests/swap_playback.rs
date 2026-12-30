@@ -32,11 +32,7 @@ struct Card {
 
 impl Card {
     fn tick(&mut self) {
-        let _ = update(
-            &mut self.state,
-            Message::Tick(Instant::now()),
-            &self.runtime.shared,
-        );
+        let _ = update(&mut self.state, Message::Tick, &self.runtime.shared);
     }
 
     /// Waits for the worker of the card and lets the next tick take its frames.

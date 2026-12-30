@@ -128,7 +128,7 @@ fn shown_image(factory: &AppKitFactory) -> Retained<NSImage> {
     let view = object
         .and_then(|object| object.downcast_ref::<NSImageView>())
         .expect("an image view");
-    view.image().expect("the node has a picture")
+    crate::common::paint_offscreen(view)
 }
 
 /// A named case that runs on the main thread.

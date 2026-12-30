@@ -25,6 +25,7 @@ mod announce;
 mod appearance;
 mod x11;
 pub use announce::*;
+pub(crate) use appearance::theme_accent_of;
 pub use appearance::*;
 pub(crate) use x11::*;
 
