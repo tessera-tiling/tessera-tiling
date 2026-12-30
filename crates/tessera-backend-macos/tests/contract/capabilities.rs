@@ -108,6 +108,25 @@ fn unavailable_operations_declare_their_macos_reason() {
     );
 }
 
+/// A rule's monitor destination is served through public Accessibility frame writes, only
+/// while trusted. Its named-workspace destination is never served: there is no public API.
+#[test]
+fn a_rule_destination_offers_the_monitor_only_while_trusted_and_never_the_workspace() {
+    use tessera_backend::RuleDestinationCapability;
+    for trusted in [false, true] {
+        let client = Arc::new(MockAxClient::new());
+        client.set_trusted(trusted);
+        assert_eq!(
+            RuleDestinationCapability::from_report(&opened_report(&client)),
+            RuleDestinationCapability {
+                monitor: trusted,
+                workspace: false,
+            },
+            "trusted: {trusted}"
+        );
+    }
+}
+
 /// A window that appeared after the session started and never moved is still a candidate
 /// for the pointer drag: the snapshot read for its `WindowAppeared` seeds its last frame.
 #[test]

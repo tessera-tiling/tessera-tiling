@@ -626,7 +626,7 @@ mod native {
             .downcast_ref::<NSStackView>()
             .expect("monitor topology children");
         assert_eq!(child_stack.arrangedSubviews().len(), 2);
-        let first_image = picture.image().expect("rendered monitor topology");
+        let first_image = crate::common::paint_offscreen(picture);
         let first_pixels = tessera_ui_test_support::macos::thumbnail::pixels(&first_image);
 
         realize(
@@ -681,6 +681,11 @@ mod native {
             .downcast_ref::<NSStackView>()
             .expect("monitor topology children");
         assert_eq!(child_stack.arrangedSubviews().len(), 3);
+        crate::common::wait_until("changed proportional boundary is redrawn", || {
+            picture.image().is_some_and(|image| {
+                tessera_ui_test_support::macos::thumbnail::pixels(&image) != first_pixels
+            })
+        });
         let updated_image = picture.image().expect("updated monitor topology");
         let size = updated_image.size();
         assert_eq!(size.width, 1000.0);
