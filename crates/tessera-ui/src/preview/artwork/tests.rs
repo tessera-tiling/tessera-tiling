@@ -2,6 +2,7 @@
 mod approved_pixels;
 mod budget_contract;
 mod hud_sign;
+mod large_sample;
 mod live_paint;
 mod review_contract;
 mod symbol_context;
@@ -580,15 +581,14 @@ fn playback_waits_for_a_budget_notification() {
     );
 }
 
+/// A picture whose frames are too large to play still shows its settled frame, and rests there.
 #[test]
-fn animation_that_exceeds_budget_uses_the_final_still() {
+fn animation_whose_frame_exceeds_the_limit_uses_the_final_still() {
     let mut spec = playback_test_spec();
-    spec.pixels = (4096, 4096);
-    spec.still_bytes = picture_preparation_bytes(4096, 4096, false);
-    spec.frame_bytes = spec.still_bytes;
+    spec.frame_bytes = Some(PREPARED_BYTES_LIMIT + 1);
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(spec)));
-    let ticket = player
+    let (ticket, playback) = player
         .event(
             0,
             PictureEvent::Visibility {
@@ -597,8 +597,8 @@ fn animation_that_exceeds_budget_uses_the_final_still() {
             },
         )
         .prepare
-        .unwrap()
-        .0;
+        .unwrap();
+    assert_eq!(playback, Playback::Still);
     let action = player.event(
         1,
         PictureEvent::Prepared {
@@ -608,8 +608,8 @@ fn animation_that_exceeds_budget_uses_the_final_still() {
             frame_ms: 20,
         },
     );
-    assert_eq!(action.prepare.unwrap().1, Playback::Still);
-    assert!(action.show.is_none());
+    assert_eq!(action.show, Some(Playback::Still));
+    assert!(action.wake_ms.is_none());
 }
 
 #[test]

@@ -829,7 +829,7 @@ fn gtk_empty_artwork_stops_drawing_after_its_first_draw() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
+fn gtk_large_artwork_plays_when_one_frame_fits_the_limit() {
     use tessera_ui::preferences::diagram::RowDiagram;
 
     gtk4::test_synced(|| {
@@ -841,6 +841,7 @@ fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
         let scale = surface.window.scale_factor() as u32;
         let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
         case.size = (1280, 960);
+        case.motion = tessera_ui_test_support::conformance::ArtworkMotion::Normal;
         let frame = PictureSource::of(&case.node)
             .artwork(PictureContext {
                 dark: false,
@@ -861,13 +862,15 @@ fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
         .unwrap();
         assert!(
             bytes * count as usize > tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT,
-            "animation must exceed the budget"
+            "all frames together must exceed the limit"
         );
         assert!(
             bytes <= tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT,
-            "still must fit the budget"
+            "one frame must fit the limit"
         );
         surface.peer = Some(surface.factory.diagram(&case.node));
+        // The player takes its start time from the first frame, so freeze the clock before it.
+        surface.peer.as_ref().unwrap().set_picture_time_for_test(0);
         surface.area = surface.factory.native(&case.node.id);
         surface.case = Some(case.clone());
         let area = surface.area.as_ref().expect("diagram widget");
@@ -887,7 +890,51 @@ fn gtk_artwork_shows_the_still_when_animation_exceeds_the_budget() {
             "window and picture allocation"
         );
         surface.show(&case);
-        surface.assert_still(&case);
+        let first = surface.capture();
+        let middle = frame.duration_ms / 2 / frame.frame_ms.max(1) * frame.frame_ms.max(1);
+        tessera_ui_test_support::conformance::RealizedArtwork::advance(&mut surface, middle);
+        let moved = surface.capture();
+        assert!(
+            tessera_ui_test_support::conformance::compare_artwork_pixels(&moved, &first).is_err(),
+            "large picture did not leave its first frame"
+        );
+        surface.close();
+        settings.set_gtk_enable_animations(old_motion);
+    });
+}
+
+/// The test above pins the clock. This one leaves it alone: the player's own wake-ups must move
+/// the same large diagram, which plays once.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gtk_large_artwork_moves_on_the_real_clock() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let old_motion = settings.is_gtk_enable_animations();
+        settings.set_gtk_enable_animations(true);
+        let mut surface = picture_surface();
+        let scale = surface.window.scale_factor() as u32;
+        let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
+        case.size = (1280, 960);
+        case.motion = tessera_ui_test_support::conformance::ArtworkMotion::Normal;
+        surface.peer = Some(surface.factory.diagram(&case.node));
+        surface.area = surface.factory.native(&case.node.id);
+        let area = surface.area.as_ref().expect("diagram widget");
+        area.set_size_request(1280, 960);
+        surface.window.set_child(Some(area));
+        surface.window.present();
+        surface.peer.as_mut().unwrap().update(&case.node);
+        surface.case = Some(case);
+        crate::support::settle_until("first large frame", || surface.pixels(scale).is_some());
+        let first = surface.capture();
+        crate::support::settle_until("large GTK picture moves", || {
+            surface.pixels(scale).is_some_and(|now| {
+                tessera_ui_test_support::conformance::compare_artwork_pixels(&now, &first).is_err()
+            })
+        });
         surface.close();
         settings.set_gtk_enable_animations(old_motion);
     });
