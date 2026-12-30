@@ -292,7 +292,7 @@ crate::support::qt_tests! {
             panel.text("diag-open-shortcuts", "text"),
             english("ui-button-debug-open-shortcuts")
         );
-        assert_button_beside_conflicts(&panel, "680 px");
+        assert_button_beside_conflicts(&panel, "the page alone");
         // The session group names the layout in use and the monitors.
         assert!(panel.visible("diag-layout"));
         assert_eq!(
@@ -325,8 +325,9 @@ crate::support::qt_tests! {
     /// The About page with a conflict in a window of each width, kept as evidence when
     /// `TESSERA_QML_SCREENSHOT_DIR` is set: the warnings, the button in the conflicts row.
     fn the_conflicts_row_has_its_button_at_both_widths() {
-        for width in [430, 680] {
-            let compact = width < 600;
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        for width in [430, spec.compact_width() + 1] {
+            let compact = spec.is_compact(width);
             let probe = QmlProbe::write_file(
                 "AboutWide.qml",
                 &format!(

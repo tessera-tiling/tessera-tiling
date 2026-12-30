@@ -189,7 +189,6 @@ crate::support::qt_tests! {
         // The narrow row: a window so narrow that the row, about 200 px, cannot hold the keys
         // and the menu on one line.
         assert!(shortcut.open.root.set_text("preferences", "fixedWidth", "240"));
-        assert!(shortcut.open.root.set_text("preferences", "compactWidth", "680"));
         support::settle();
         assert!(
             support::until(

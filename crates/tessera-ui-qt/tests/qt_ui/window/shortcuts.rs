@@ -59,10 +59,9 @@ fn open_with_a_collision() -> (
     (open, described)
 }
 
-/// Compact width: the window at 430 px, under the 680 px breakpoint.
+/// Compact width: the window at 430 px, under the breakpoint of the core.
 fn compact_430(open: &OpenWindow) {
     assert!(open.root.set_text("preferences", "fixedWidth", "430"));
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(
         support::until(|| open.text("preferences", "compact") == "true"),
         "the window did not take the compact layout"

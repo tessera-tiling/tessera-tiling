@@ -156,7 +156,6 @@ fn words(text: &str) -> TextRef {
 }
 
 fn resize(open: &OpenWindow, width: &str) {
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(open.root.set_text("preferences", "fixedWidth", width));
     support::settle();
 }

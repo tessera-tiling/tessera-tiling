@@ -272,7 +272,6 @@ crate::support::qt_tests! {
         tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
         let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section(""))];
         let open = OpenWindow::builder().sections(sections).open();
-        assert!(open.root.set_text("preferences", "compactWidth", "680"));
         open.show(SECTION);
         support::settle();
         // The name and the refusal of each row.
