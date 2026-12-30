@@ -83,6 +83,8 @@ impl QtApp {
         let notices = controller.notices();
         let words = self.localizer.borrow().clone();
         let tree = controller.finished_page();
+        let renderer = self.renderer.borrow();
+        let factory = renderer.factory();
         let said = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(&words));
         let band = |band: &TreeNode, before_description| {
             let lines: Vec<_> = band
@@ -107,6 +109,7 @@ impl QtApp {
                     .join("\n"),
                 lines,
                 before_description,
+                symbol_art: factory.record(&band.id).and_then(|peer| peer.symbol_art),
                 buttons: band
                     .children
                     .iter()

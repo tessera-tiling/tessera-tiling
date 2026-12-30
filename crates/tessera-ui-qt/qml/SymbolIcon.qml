@@ -20,6 +20,7 @@ Item {
 
     Image {
         id: image
+        objectName: root.objectName ? root.objectName + "-raster" : ""
         anchors.fill: parent
         source: root.art ? root.source : ""
         fillMode: Image.PreserveAspectFit

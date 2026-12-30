@@ -5,7 +5,7 @@
 //! tested there (`tests/pages_layouts.rs`, `tests/pages_layouts_state.rs`).
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys};
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::{ArrangementChoice, PreferencesChange, PreferencesModel};
 use tessera_ui::preview::PreviewColorScheme;
@@ -122,10 +122,12 @@ crate::support::qt_tests! {
                 panel.exists(&format!("layout-grip-{key}")),
                 "{key}: the row has a drag grip"
             );
-            assert_eq!(
-                panel.text(&format!("layout-grip-{key}"), "valid"),
-                "true",
-                "{key}: Qt draws the grip's icon"
+            let grip = panel.painted_symbol(&format!("layout-grip-{key}"));
+            let data = serde_json::from_str(&panel.text("layouts-controller", "data"))
+                .expect("the page data");
+            assert!(
+                art_keys(&data, "symbol", "grip").contains(&grip),
+                "{key}: Qt draws the grip's symbol"
             );
             let name = panel.text(&format!("layout-name-{key}"), "text");
             let entry = gallery.entries().iter().find(|e| e.id == *id).unwrap();

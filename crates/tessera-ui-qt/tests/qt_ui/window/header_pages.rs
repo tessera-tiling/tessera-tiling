@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe};
+use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe, art_keys};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_settings::NotificationStyle;
@@ -318,7 +318,9 @@ crate::support::qt_tests! {
         assert!(support::until(|| open.text("layouts-sheet", "visible") == "true"));
         let close = "preferences/window/sheet:add-to-cycle/close";
         assert_eq!(open.text(close, "visible"), "true");
-        assert_eq!(open.text(close, "icon.name"), "window-close-symbolic", "the close control shows a dismiss cross, not the clear glyph");
+        let key = open.symbol(close, "icon.source").0;
+        let data = serde_json::from_str(&open.text("layouts-controller", "data")).expect("the page data");
+        assert!(art_keys(&data, "id", close).contains(&key), "the close control draws its node's symbol");
         assert!(
             open.number(close, "y") + open.number(close, "height")
                 <= open.number("sheet-header", "height"),

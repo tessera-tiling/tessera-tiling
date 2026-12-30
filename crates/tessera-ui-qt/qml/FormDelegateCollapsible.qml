@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FormDelegateCollapsible.qml
 // A section that opens and closes, as fold: its title,
-// a short summary of what is inside aligned right, and the neutral chevron, down while closed.
+// a short summary of what is inside aligned right, and the chevron of the fold node.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -127,8 +127,6 @@ FormCard.AbstractFormDelegate {
             SymbolIcon {
                 objectName: control.objectName + "-chevron"
                 art: control.art
-                // The neutral chevron points to the reading end: down while closed, up while open.
-                rotation: (control.collapsed ? 90 : -90) * (control.mirrored ? -1 : 1)
                 Accessible.ignored: true
             }
         }

@@ -421,6 +421,7 @@ impl qobject::RowsModel {
                     "text": band.text,
                     "lines": band.lines,
                     "beforeDescription": band.before_description,
+                    "symbolArt": band.symbol_art,
                     "buttons": buttons.collect::<Vec<_>>(),
                 })
             })

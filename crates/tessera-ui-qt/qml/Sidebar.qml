@@ -497,6 +497,8 @@ Rectangle {
                     visible: source !== ""
                     art: item.model.symbolArt !== "" ? JSON.parse(item.model.symbolArt) : null
                     symbol: item.model.icon !== "" ? "icon:" + item.model.icon : ""
+                    // The core inks its own artwork; an extension's icon has none and is muted here.
+                    opacity: art ? 1 : Ui.mutedText.a
                     Layout.alignment: Qt.AlignVCenter
                 }
 
