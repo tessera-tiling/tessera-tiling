@@ -30,7 +30,7 @@ impl OfferCardCase {
             &self.after,
             &self.drawn,
             (self.size.0 * self.scale, self.size.1 * self.scale),
-            self.dark,
+            tessera_ui::hud::HUD_SCHEME.is_dark(),
             self.motion != ArtworkMotion::Normal,
         )
         .expect("the offer frames prepare")

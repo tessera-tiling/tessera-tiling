@@ -640,6 +640,14 @@ void tessera_qt_swap_clear(const char *prefix) {
     }
 }
 
+// The prepared frame sets the image provider still holds; playback tests read it.
+int tessera_qt_swap_sets(void) {
+    QMutexLocker locker(&g_swap_mutex);
+    QSet<QString> sets;
+    for (auto it = g_swap_frames.cbegin(); it != g_swap_frames.cend(); ++it) sets.insert(it.key().section(QLatin1Char('/'), 0, 0));
+    return sets.size();
+}
+
 void tessera_qt_flush_deferred_deletes(void) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }

@@ -71,7 +71,6 @@ const ENTRANCE: [&str; 2] = ["tessera-hud-in-0", "tessera-hud-in-1"];
 pub struct ComparisonPin {
     pub size: (u32, u32),
     pub scale: u32,
-    pub dark: bool,
     pub drawn: DrawnValues,
 }
 
@@ -304,12 +303,9 @@ impl GtkHud {
                 if width <= 0 || height <= 0 {
                     return;
                 }
-                let (size, dark, values) = match pin.get() {
-                    Some(pin) => (
-                        (pin.size.0 * pin.scale, pin.size.1 * pin.scale),
-                        pin.dark,
-                        pin.drawn,
-                    ),
+                let dark = tessera_ui::hud::HUD_SCHEME.is_dark();
+                let (size, values) = match pin.get() {
+                    Some(pin) => ((pin.size.0 * pin.scale, pin.size.1 * pin.scale), pin.drawn),
                     None => {
                         let scale = area.scale_factor().max(1) as u32;
                         (
@@ -317,7 +313,6 @@ impl GtkHud {
                                 (width as u32).saturating_mul(scale),
                                 (height as u32).saturating_mul(scale),
                             ),
-                            crate::preferences::style::is_dark(area),
                             drawn.for_notice(&GtkEnvironmentAppearance),
                         )
                     }

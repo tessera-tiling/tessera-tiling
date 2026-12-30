@@ -64,10 +64,13 @@ impl RealizedOfferCard for Card {
             (case.size.0 * case.scale) as i32,
             (case.size.1 * case.scale) as i32,
         );
+        // A light desktop: the HUD is dark whatever the desktop is, so this is the regression.
+        gtk4::Settings::default()
+            .expect("settings")
+            .set_gtk_application_prefer_dark_theme(false);
         self.hud.pin_comparison(ComparisonPin {
             size: case.size,
             scale: case.scale,
-            dark: case.dark,
             drawn: case.drawn,
         });
         let mut notice = HudNotice::told(Level::Info, "swap offer");
