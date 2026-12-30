@@ -1155,3 +1155,72 @@ fn an_inventory_refresh_does_not_replace_the_held_resize_frame() {
     drop(session);
     thread.join().expect("the scripted server");
 }
+
+#[test]
+fn a_frame_change_outside_the_press_target_requests_inventory_refresh() {
+    use std::collections::HashMap;
+    use x11rb::protocol::xproto::ConfigureNotifyEvent;
+
+    let first = 0x0060_0011_u32;
+    let second = 0x0060_0021_u32;
+    let mut script = Script::default();
+    script_desktops(&mut script, &[first, second]);
+    let (session, _clock, _server, thread) = clocked_session(script);
+    let (first_id, first_info) = observed(first);
+    let (second_id, second_info) = observed(second);
+    let first_frame = first_info.frame;
+    let second_frame = second_info.frame;
+    session
+        .inner
+        .borrow_mut()
+        .observed
+        .insert(first_id, first_info);
+    session
+        .inner
+        .borrow_mut()
+        .observed
+        .insert(second_id, second_info);
+    session
+        .inner
+        .borrow_mut()
+        .frames
+        .insert(first_id, first_frame);
+    session
+        .inner
+        .borrow_mut()
+        .frames
+        .insert(second_id, second_frame);
+    session.inner.borrow_mut().drag.press(
+        Some((first_frame.x() + 50, first_frame.y() + 50)),
+        &HashMap::from([(first_id, first_frame)]),
+    );
+    let changed = tessera_core::geometry::Rect::new(
+        second_frame.x() + 20,
+        second_frame.y(),
+        second_frame.width(),
+        second_frame.height(),
+    )
+    .unwrap();
+    let event = ConfigureNotifyEvent {
+        response_type: 22,
+        sequence: 0,
+        event: ROOT,
+        window: second + 1,
+        above_sibling: 0,
+        x: changed.x() as i16,
+        y: changed.y() as i16,
+        width: changed.width() as u16,
+        height: changed.height() as u16,
+        border_width: 0,
+        override_redirect: false,
+    };
+    let mut drain = tessera_backend_x11::session_internals::EventDrain {
+        button_mask: 1 << 8,
+        ..Default::default()
+    };
+    session.handle_configure_notify(second_id, &event, &mut drain);
+    assert!(drain.refresh);
+    assert_eq!(session.inner.borrow().drag.held_window(), None);
+    drop(session);
+    thread.join().expect("the scripted server");
+}
