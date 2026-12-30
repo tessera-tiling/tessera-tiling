@@ -111,7 +111,12 @@ objc2-app-kit = { workspace = true, features = [
   "NSApplication",
   "NSResponder",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSString"] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSString",
+  "NSGeometry",
+  "objc2-core-foundation",
+] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 windows = { workspace = true, features = [
@@ -120,6 +125,7 @@ windows = { workspace = true, features = [
   "Win32_UI_Accessibility",
   "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 
 # winit wants the main thread, which libtest does not give: the live HUD check is its own main.
