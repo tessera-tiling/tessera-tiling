@@ -81,6 +81,8 @@ pub struct PicturePlayer {
     generation: u64,
     timing: Option<(u32, u32, u32)>,
     started: Option<u128>,
+    /// The still in preparation fills an empty place, and its animation is asked for after it.
+    still_first: bool,
     /// When a picture was first asked for in a place that shows none yet.
     created: Option<u128>,
     visible_since: Option<u128>,
@@ -109,6 +111,7 @@ impl Default for PicturePlayer {
             generation: 0,
             timing: None,
             started: None,
+            still_first: false,
             created: None,
             visible_since: None,
             asked: 0,
@@ -162,23 +165,24 @@ impl PicturePlayer {
         };
         self.timing = None;
         self.started = None;
+        self.still_first = false;
         let mut action = if self.visible
             && self.attached
             && self.spec.is_some()
             && !matches!(self.phase, Phase::Unavailable)
         {
-            self.prepare(
-                if self.reduced
-                    || self.occluded
-                    || self
-                        .frame_bytes()
-                        .is_none_or(|bytes| bytes > super::PREPARED_BYTES_LIMIT)
-                {
-                    Playback::Still
-                } else {
-                    Playback::At(0)
-                },
-            )
+            let animates = !self.reduced
+                && !self.occluded
+                && self
+                    .frame_bytes()
+                    .is_some_and(|bytes| bytes <= super::PREPARED_BYTES_LIMIT);
+            // A place that shows nothing gets its still first, the same for every toolkit.
+            self.still_first = animates && self.displayed.is_none();
+            self.prepare(if animates && !self.still_first {
+                Playback::At(0)
+            } else {
+                Playback::Still
+            })
         } else {
             PictureAction::default()
         };
@@ -409,8 +413,13 @@ impl PicturePlayer {
                 }
                 self.timing = Some((duration_ms, loop_ms, frame_ms.max(1)));
                 self.displayed = self.spec.as_ref().map(|spec| spec.source.clone());
-                let started = *self.started.get_or_insert(now_ms);
-                let wake_ms =
+                let wake_ms = if std::mem::take(&mut self.still_first) {
+                    // The still is up: the animation is asked for on the next turn and its
+                    // clock starts with its own first frame.
+                    self.phase = Phase::Waiting { deadline: now_ms };
+                    Some(0)
+                } else {
+                    let started = *self.started.get_or_insert(now_ms);
                     if matches!(playback, Playback::Still) || (duration_ms == 0 && loop_ms == 0) {
                         self.phase = Phase::Idle;
                         None
@@ -426,7 +435,8 @@ impl PicturePlayer {
                             deadline: now_ms.saturating_add(delay),
                         };
                         Some(delay as u64)
-                    };
+                    }
+                };
                 if let Some(created) = self.created.take() {
                     let seen = self.visible_since.unwrap_or(created).max(created);
                     tracing::debug!(
@@ -451,13 +461,15 @@ impl PicturePlayer {
                 },
                 Phase::Retry { playback, deadline } if now_ms >= deadline => self.prepare(playback),
                 Phase::Waiting { deadline } if now_ms >= deadline => {
+                    let Some(started) = self.started else {
+                        return self.prepare(Playback::At(0));
+                    };
                     let (duration, loop_ms, frame_ms) = self.timing.expect("waiting has timing");
-                    let elapsed = now_ms.saturating_sub(self.started.expect("waiting has a start"));
                     self.prepare(Playback::scheduled(
                         duration,
                         loop_ms,
                         frame_ms,
-                        elapsed,
+                        now_ms.saturating_sub(started),
                         self.reduced,
                     ))
                 }

@@ -66,14 +66,14 @@ fn the_sample_picture_plays_at_every_size_whose_frame_fits() {
                 .expect("the sample has a first frame");
             let mut player = PicturePlayer::default();
             player.event(0, PictureEvent::Input(Box::new(spec)));
-            let (ticket, playback) = player
-                .event(
-                    0,
-                    PictureEvent::Visibility {
-                        visible: true,
-                        attached: true,
-                    },
-                )
+            let still = player.event(
+                0,
+                PictureEvent::Visibility {
+                    visible: true,
+                    attached: true,
+                },
+            );
+            let (ticket, playback) = past_the_still(&mut player, 0, still)
                 .prepare
                 .expect("a visible picture is prepared");
             assert_eq!(playback, Playback::At(0), "{width} px starts its loop");
