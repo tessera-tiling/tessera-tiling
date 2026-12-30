@@ -903,12 +903,16 @@ fn gtk_large_artwork_plays_when_one_frame_fits_the_limit() {
     });
 }
 
-/// The test above pins one frame on a frozen clock. This one leaves the clock alone and proves
-/// that the wake-ups still deliver frames after the first loop of the large picture.
+/// The test above pins a diagram on a frozen clock. This one plays the looping sample picture of
+/// the Layouts page on the real clock and sees it move after its first loop.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gtk_large_artwork_keeps_moving_past_its_loop() {
-    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_core::layout::{LayoutId, LayoutOptions};
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::Rect;
 
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display");
@@ -917,17 +921,43 @@ fn gtk_large_artwork_keeps_moving_past_its_loop() {
         settings.set_gtk_enable_animations(true);
         let mut surface = picture_surface();
         let scale = surface.window.scale_factor() as u32;
-        let mut case = diagram_case(RowDiagram::SwapOnDrag, scale);
-        case.size = (1280, 960);
-        case.motion = tessera_ui_test_support::conformance::ArtworkMotion::Normal;
-        surface.peer = Some(surface.factory.diagram(&case.node));
-        surface.area = surface.factory.native(&case.node.id);
-        let area = surface.area.as_ref().expect("diagram widget");
+        let node = tessera_ui::preferences::pages::previews::sample_preview(
+            &NodeId::root(Surface::Preferences),
+            "picture",
+            LayoutId::Tall,
+            &DrawnValues::DEFAULT,
+            None,
+            5,
+            Some(LayoutOptions::default()),
+        );
+        let node = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 1280,
+                height: 960,
+            }),
+            &Localizer::with_locale("en"),
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        surface.peer = Some(surface.factory.preview(&node));
+        surface.area = surface.factory.native(&node.id);
+        let area = surface.area.as_ref().expect("picture widget");
         area.set_size_request(1280, 960);
         surface.window.set_child(Some(area));
         surface.window.present();
-        surface.peer.as_mut().unwrap().update(&case.node);
-        surface.case = Some(case);
+        surface.peer.as_mut().unwrap().update(&node);
+        surface.case = Some(ArtworkCase {
+            node,
+            dark: false,
+            size: (1280, 960),
+            scale,
+            motion: tessera_ui_test_support::conformance::ArtworkMotion::Normal,
+            fallback: false,
+        });
         // The sample loop is 6150 ms.
         crate::support::spin(std::time::Duration::from_secs(7));
         let later = surface.capture();
