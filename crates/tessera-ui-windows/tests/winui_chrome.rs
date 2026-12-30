@@ -288,7 +288,7 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
     let row = drawn
         .look_box(tessera_ui::toolkit::component::Look::ReadRow)
         .expect("a read row has a box");
-    let card = f64::from(height) + f64::from(2 * (row.padding_block + drawn.card.border_width));
+    let card = height + f64::from(2 * (row.padding_block + drawn.card.border_width));
     let gap = tessera_ui::toolkit::layout::LayoutSpec::of(
         tessera_ui::toolkit::component::NodeKind::Group,
     )
