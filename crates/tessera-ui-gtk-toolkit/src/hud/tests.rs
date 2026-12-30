@@ -671,6 +671,13 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
             .unwrap();
         let now = now.0.upgrade().unwrap();
         let suggested = suggested.0.upgrade().unwrap();
+        for picture in [&now, &suggested] {
+            assert_eq!(picture.accessible_role(), gtk4::AccessibleRole::Img);
+            assert!(
+                gtk4::test_accessible_has_property(picture, gtk4::AccessibleProperty::Label),
+                "a screen reader hears which arrangement the picture shows"
+            );
+        }
         let card = &hud.window.card;
         let left = now.compute_bounds(card).unwrap();
         let title_id = tessera_ui::toolkit::hud::HudParts::of(&tree)

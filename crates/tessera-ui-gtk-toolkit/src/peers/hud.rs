@@ -133,11 +133,20 @@ pub(super) fn line(node: &ResolvedNode) -> gtk4::Label {
 
 /// The area the layout thumbnail is drawn in: a picture with no meaning of its own, beside the
 /// text that names the layout.
-pub(super) fn thumbnail() -> gtk4::DrawingArea {
-    gtk4::DrawingArea::builder()
+/// A picture the core names is an image to a screen reader; an unnamed one only decorates.
+pub(super) fn thumbnail(name: Option<&str>) -> gtk4::DrawingArea {
+    let area = gtk4::DrawingArea::builder()
         .valign(gtk4::Align::Center)
-        .accessible_role(gtk4::AccessibleRole::Presentation)
-        .build()
+        .accessible_role(if name.is_some() {
+            gtk4::AccessibleRole::Img
+        } else {
+            gtk4::AccessibleRole::Presentation
+        })
+        .build();
+    if let Some(name) = name {
+        crate::preferences::widgets::name_control(&area, name);
+    }
+    area
 }
 
 /// The size of the thumbnail: the drawn card's.

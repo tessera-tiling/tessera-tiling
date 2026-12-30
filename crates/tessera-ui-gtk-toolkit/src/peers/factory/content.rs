@@ -113,7 +113,7 @@ impl GtkFactory {
                 Box::new(hud::thumbnail_painter(node.clone(), Rc::clone(&self.style)));
             return self.diagram_of(
                 node,
-                hud::thumbnail(),
+                hud::thumbnail(node.accessible_name.as_deref()),
                 TextSink::Kept,
                 hud::thumbnail_size,
                 Some(paint),
