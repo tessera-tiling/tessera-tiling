@@ -420,4 +420,4 @@ impl HudSurface for HudWindow {
 }
 
 mod realized;
-pub use realized::{Realized, notice_title_for_test};
+pub use realized::{ComparisonProbe, Realized, notice_title_for_test};

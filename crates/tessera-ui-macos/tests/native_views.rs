@@ -50,6 +50,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appkit/swap_playback.rs"]
+mod swap_playback;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/artwork_pixels.rs"]
 mod artwork_pixels;
 
@@ -517,6 +521,7 @@ fn main() -> std::process::ExitCode {
                 rapid_moves::rule_move_space_with_desktop_focus,
             ),
             ("accent_well_click", accent_well_click::run),
+            ("swap_playback", swap_playback::run),
             ("artwork_pixels", artwork_pixels::run),
             #[cfg(debug_assertions)]
             (
