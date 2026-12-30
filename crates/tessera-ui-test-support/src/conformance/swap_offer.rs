@@ -2,8 +2,8 @@
 //! Playback contract for the two pictures of an offer card.
 
 use tessera_core::layout::LayoutId;
+use tessera_ui::preview::PreviewColor;
 use tessera_ui::preview::artwork::{PASS_MS, PreparedSwap};
-use tessera_ui::preview::{PreviewColor, miniature_cells, thumbnail_plan};
 use tessera_ui::thumbnail::Thumbnail;
 use tessera_ui::toolkit::component::Miniature;
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -25,27 +25,12 @@ pub struct OfferCardCase {
 impl OfferCardCase {
     /// The independently prepared reference, not the provider's displayed pixels.
     pub fn prepared(&self) -> PreparedSwap {
-        let plan = |mini: &Miniature| {
-            thumbnail_plan(
-                &miniature_cells(mini),
-                mini.hidden,
-                &self.drawn,
-                f64::from(self.size.0),
-                f64::from(self.size.1),
-                mini.picture_aspect,
-            )
-            .expect("the offer miniature has a plan")
-        };
-        let palette = if self.dark {
-            &self.drawn.dark.preview
-        } else {
-            &self.drawn.light.preview
-        };
-        PreparedSwap::new(
-            &plan(&self.before),
-            &plan(&self.after),
-            palette,
+        PreparedSwap::for_hud(
+            &self.before,
+            &self.after,
+            &self.drawn,
             (self.size.0 * self.scale, self.size.1 * self.scale),
+            self.dark,
             self.motion != ArtworkMotion::Normal,
         )
         .expect("the offer frames prepare")

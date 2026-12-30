@@ -280,6 +280,16 @@ fn configure_font_fallbacks(db: &mut usvg::fontdb::Database) {
     }
 }
 
+static RASTERIZATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// SVG parses and rasterizations this process has done; each one is both. Playback tests
+/// read it to prove that presenting a prepared frame does no such work.
+#[doc(hidden)]
+#[must_use]
+pub fn rasterizations() -> u64 {
+    RASTERIZATIONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn artwork_fonts() -> &'static usvg::FontdbResolver {
     static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
         usvg::FontdbResolver::new(|| {
@@ -334,6 +344,7 @@ impl Frame {
 
     /// Rasterizes an already sampled artwork SVG with the same renderer as a frame.
     pub fn raster_svg(svg: &str, width: u32, height: u32) -> Option<Thumbnail> {
+        RASTERIZATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let resolvers = usvg::Resolvers {
             font: artwork_fonts(),
             ..Default::default()

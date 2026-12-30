@@ -24,6 +24,7 @@ mod hud_device_pixels;
 mod hud_focus;
 mod hud_native_window_size;
 mod hud_smoke;
+mod hud_swap_playback;
 mod hud_text_room;
 mod hud_workarea;
 
