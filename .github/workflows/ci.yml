@@ -483,6 +483,8 @@ jobs:
       - name: Native route (tessera-ui-macos custom harness)
         if: ${{ !cancelled() && matrix.first }}
         working-directory: crates/tessera-ui-macos
+        env:
+          TESSERA_DISPOSABLE_DESKTOP: "1"
         run: |
           status=
           for program in native_loop provider_core_values; do

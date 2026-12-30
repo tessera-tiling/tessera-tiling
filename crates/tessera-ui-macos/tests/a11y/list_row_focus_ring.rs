@@ -225,6 +225,7 @@ mod native {
             SectionId::Layouts,
             mtm,
         );
+        crate::common::take_focus(&window);
         settle(&window);
         for dark in [false, true] {
             window.setAppearance(
