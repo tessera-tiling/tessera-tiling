@@ -42,13 +42,30 @@ ApplicationWindow {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         spacing: Translation.values.spacingTight
-        PaintedPicture {
+        Item {
+            id: picture
             readonly property var drawing: figureItem.figure?.picture ?? null
+            readonly property var artwork: drawing?.artwork ?? null
             Layout.fillWidth: true
             Layout.preferredHeight: drawing ? width * drawing.height / drawing.width : 0
-            zoom: drawing ? width / drawing.width : 1
-            ops: drawing ? (figureItem.dark ? drawing.dark : drawing.light) : []
             Accessible.ignored: true
+            ArtworkView {
+                objectName: figureItem.objectName + "-artwork"
+                anchors.fill: parent
+                visible: picture.artwork !== null
+                pictureKey: picture.artwork
+                dark: figureItem.dark
+                contrast: Translation.moreContrast
+                reducedMotion: Translation.lessMotion
+                Accessible.ignored: true
+            }
+            PaintedPicture {
+                anchors.fill: parent
+                visible: picture.artwork === null
+                zoom: picture.drawing ? width / picture.drawing.width : 1
+                ops: picture.drawing ? (figureItem.dark ? picture.drawing.dark : picture.drawing.light) : []
+                Accessible.ignored: true
+            }
         }
         Label {
             objectName: figureItem.objectName + "-caption"
@@ -91,11 +108,9 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Translation.values.spacingRow
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "welcome-mark"
-                    source: Ui.symbol(welcome.head.symbol ?? "")
-                    implicitWidth: Ui.measure(welcome.head.size)
-                    implicitHeight: implicitWidth
+                    art: welcome.head.symbolArt ?? null
                     Accessible.ignored: true
                 }
                 ColumnLayout {
@@ -189,6 +204,7 @@ ApplicationWindow {
                     text: notice.lines?.title ?? ""
                     detail: notice.lines?.detail ?? ""
                     symbol: notice.lines?.symbol ?? ""
+                    art: notice.lines?.symbolArt ?? null
                 }
             }
         }

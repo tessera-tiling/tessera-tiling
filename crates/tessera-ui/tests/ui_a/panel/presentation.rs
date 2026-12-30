@@ -130,8 +130,23 @@ fn every_accent_is_seen_and_read_on_the_panel(#[case] accent: [u8; 3]) {
     };
     let mut guide = panel("en");
     guide.paint_with(accent);
-    let keys = tessera_ui::accent::accent_fill(guide.accent);
-    assert_eq!((guide.fill, guide.ink), keys, "one pair for the keys");
+    let keys = tessera_ui::accent::accent_fill(accent);
+    let ground = guide.scene(&[]).cells[0].fill.unwrap();
+    if ratio(keys.0, ground) >= 3.0 {
+        assert_eq!(
+            (guide.fill, guide.ink),
+            keys,
+            "readable key face keeps its accent"
+        );
+    } else {
+        let fill =
+            tessera_ui::accent::legible_accent(keys.0, &[ground], tessera_ui::ColorScheme::Dark);
+        assert_eq!(
+            (guide.fill, guide.ink),
+            (fill, tessera_ui::accent::on_accent(fill)),
+            "the key uses the least adjustment"
+        );
+    }
     for held in [Default::default(), guide.bands[0].chord] {
         let lit = held != Default::default();
         guide.held = held;

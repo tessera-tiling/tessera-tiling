@@ -127,6 +127,9 @@ impl Question {
                 self.answer(&escape_target);
                 return;
             };
+            if let Some(viewport) = body.parent().and_downcast::<gtk4::Viewport>() {
+                viewport.set_child(gtk4::Widget::NONE);
+            }
             body.set_visible(true);
             let title = root_node
                 .text

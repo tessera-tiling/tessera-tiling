@@ -107,10 +107,12 @@ pub mod qobject {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        #[qproperty(bool, high_contrast, cxx_name = "highContrast")]
         type StyleCatalog = super::StyleCatalogRust;
     }
 
     impl cxx_qt::Threading for Bus {}
+    impl cxx_qt::Threading for StyleCatalog {}
 
     unsafe extern "RustQt" {
         #[inherit]
@@ -191,6 +193,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchLabel"]
         fn search_label(self: &SectionsModel) -> QString;
+        /// The neutral raster of the search field mark as JSON; empty for none.
+        #[qinvokable]
+        #[cxx_name = "searchArt"]
+        fn search_art(self: &SectionsModel) -> QString;
         /// The placeholder of the search field, from the shell tree.
         #[qinvokable]
         #[cxx_name = "searchPlaceholder"]
@@ -283,6 +289,12 @@ pub mod qobject {
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
         #[qinvokable]
+        #[cxx_name = "watchContrast"]
+        fn watch_contrast(self: Pin<&mut StyleCatalog>);
+        #[qinvokable]
+        #[cxx_name = "refreshContrast"]
+        fn refresh_contrast(self: &StyleCatalog);
+        #[qinvokable]
         #[cxx_name = "styleValues"]
         fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
@@ -316,6 +328,9 @@ pub mod qobject {
         #[cxx_name = "keyHintInk"]
         fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         #[qinvokable]
+        #[cxx_name = "preferenceTintOpacity"]
+        fn preference_tint_opacity(self: &StyleCatalog) -> f64;
+        #[qinvokable]
         #[cxx_name = "tagInk"]
         fn tag_ink(
             self: &StyleCatalog,
@@ -324,7 +339,6 @@ pub mod qobject {
             window: &QString,
             card: &QString,
             sidebar: &QString,
-            tints: &QStringList,
         ) -> QString;
         /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
         /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
@@ -363,6 +377,10 @@ pub mod qobject {
             ink: &QString,
             ground: &QString,
         ) -> f64;
+        /// Black or white `#rrggbb` ink, whichever contrasts more with `fill` (`#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "onFill"]
+        fn on_fill(self: &StyleCatalog, fill: &QString) -> QString;
         /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
         /// from the upper or the lower end of the box.
         #[qinvokable]
@@ -443,6 +461,8 @@ struct Entry {
     badge: String,
     /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
     badge_look: String,
+    /// The neutral raster of the section mark as JSON (`symbols.rs`); empty for none.
+    symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 pub struct SectionsModelRust {
@@ -451,6 +471,7 @@ pub struct SectionsModelRust {
     search_hint_visible: bool,
     search_has_query: bool,
     entries: Vec<Entry>,
+    search_art: RefCell<Option<crate::symbols::SymbolArt>>,
 }
 
 impl Default for SectionsModelRust {
@@ -464,6 +485,7 @@ impl Default for SectionsModelRust {
             search_hint_visible,
             search_has_query,
             entries: Vec::new(),
+            search_art: RefCell::new(None),
         }
     }
 }
@@ -481,6 +503,7 @@ pub struct RowsModelRust {
     rows: Vec<crate::preferences::widgets::PageRow>,
     /// The tree those rows were read from.
     tree: Option<tessera_ui::toolkit::component::Tree>,
+    picture_scope: crate::preferences::pictures::sources::PictureScope,
 }
 
 #[derive(Default)]

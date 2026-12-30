@@ -15,6 +15,109 @@ use tessera_ui::view_model::UiModel;
 use tessera_ui_qt::platform::bridge;
 use tessera_ui_qt::platform::shim::Root;
 use tessera_ui_qt::preferences::window::Services;
+pub(super) fn assert_spacing_pixels(open: &OpenWindow) {
+    use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let image = "appearance-spacing-artwork";
+    assert!(support::until(|| open
+        .root
+        .text_of(image, "settled")
+        .as_deref()
+        == Some("true")));
+    assert!(support::until(|| open
+        .root
+        .text_of(image, "status")
+        .as_deref()
+        == Some("Ready")));
+    let drawn = open.app().drawn();
+    let dark = open.text(image, "schemeDark") == "true";
+    let node = spacing_preview(
+        &NodeId::root(Surface::Preferences),
+        spacing_of(&UiModel::for_locale("en").preferences),
+        &drawn,
+    );
+    let frame = node.preview.unwrap();
+    let (w, h) = tessera_ui::preview::extent(&frame, &drawn);
+    let width = open.number(image, "width").round() as u32;
+    let height = open.number(image, "height").round() as u32;
+    let expected = frame
+        .artwork(&drawn, dark, false, w, h, Playback::Still)
+        .unwrap()
+        .raster(width, height)
+        .unwrap();
+    let plan = tessera_ui::preferences::pages::previews::picture_plan_settled(&frame, &drawn, w, h)
+        .expect("spacing plan");
+    assert_eq!(
+        plan.windows.len(),
+        3,
+        "the spacing picture contains three windows"
+    );
+    let uniform = |x: usize, y: usize| {
+        if x == 0 || y == 0 || x + 1 >= expected.width || y + 1 >= expected.height {
+            return false;
+        }
+        let pixel = |x: usize, y: usize| &expected.rgba[(y * expected.width + x) * 4..][..4];
+        let center = pixel(x, y);
+        (y - 1..=y + 1).all(|yy| {
+            (x - 1..=x + 1).all(|xx| (0..4).all(|i| pixel(xx, yy)[i].abs_diff(center[i]) <= 8))
+        })
+    };
+    let mut positions = Vec::new();
+    for window in &plan.windows {
+        let rect = window.body.rect;
+        let x = |v: f64| ((plan.fit.left + v * plan.fit.scale) / w * f64::from(width)) as usize;
+        let y = |v: f64| ((plan.fit.top + v * plan.fit.scale) / h * f64::from(height)) as usize;
+        let target = (x(rect.x + rect.width * 0.5), y(rect.y + rect.height * 0.5));
+        let (px, py) = (y(rect.y)..y(rect.y + rect.height))
+            .flat_map(|py| (x(rect.x)..x(rect.x + rect.width)).map(move |px| (px, py)))
+            .filter(|&(px, py)| {
+                uniform(px, py) && expected.rgba[(py * expected.width + px) * 4 + 3] > 240
+            })
+            .min_by_key(|&(px, py)| px.abs_diff(target.0).pow(2) + py.abs_diff(target.1).pow(2))
+            .expect("uniform window interior");
+        positions.push((px as f64 / f64::from(width), py as f64 / f64::from(height)));
+    }
+    let gap = (1..100)
+        .flat_map(|y| (1..100).map(move |x| (f64::from(x) / 100.0, f64::from(y) / 100.0)))
+        .find(|&(x, y)| {
+            uniform(
+                (x * f64::from(width)) as usize,
+                (y * f64::from(height)) as usize,
+            ) && plan.windows.iter().all(|window| {
+                let rect = window.body.rect;
+                let (px, py) = (x * w, y * h);
+                let left = plan.fit.left + rect.x * plan.fit.scale;
+                let top = plan.fit.top + rect.y * plan.fit.scale;
+                px < left - 2.0
+                    || px > left + rect.width * plan.fit.scale + 2.0
+                    || py < top - 2.0
+                    || py > top + rect.height * plan.fit.scale + 2.0
+            })
+        })
+        .expect("a gap between or around windows");
+    positions.push(gap);
+    for &(x, y) in &positions {
+        let px = (x * f64::from(width)) as usize;
+        let py = (y * f64::from(height)) as usize;
+        let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+        let alpha = u16::from(rgba[3]);
+        let want = [
+            rgba[3],
+            (u16::from(rgba[0]) * alpha / 255) as u8,
+            (u16::from(rgba[1]) * alpha / 255) as u8,
+            (u16::from(rgba[2]) * alpha / 255) as u8,
+        ];
+        let got = open
+            .root
+            .item_pixel(image, px as f64, py as f64)
+            .expect("spacing artwork paints");
+        assert!(
+            (0..4).all(|i| got[i].abs_diff(want[i]) <= 12),
+            "({px}, {py}): {got:?} != {want:?}"
+        );
+    }
+}
 
 /// An open window of `app`, not placed on any area.
 pub(super) fn opening(app: &str, instance: &str, title: Option<&str>) -> OpenWindowRow {
@@ -291,6 +394,30 @@ impl Rules {
         }
         let data = self.data();
         walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
+    }
+
+    /// The verdict's glyph is the picture of its node, in the brand ink the core declares for
+    /// it, and not the colour of the box.
+    pub(super) fn assert_verdict_glyph(&self) {
+        let key = self.painted_symbol("rules-verdict-glyph");
+        let node = self
+            .node("/test/verdict/glyph")
+            .expect("the verdict glyph node");
+        assert_eq!(node["symbolArt"]["key"].as_u64(), Some(key));
+        let dark = self.text("rules-verdict-glyph", "dark") == "true";
+        let brand = tessera_ui::brand::brand(dark).brand;
+        let art = self.symbol("rules-verdict-glyph", "source").1;
+        assert!(
+            art.rgba
+                .as_chunks::<4>()
+                .0
+                .contains(&[brand.0, brand.1, brand.2, 255]),
+            "the glyph is not painted in the brand ink"
+        );
+        assert_ne!(
+            self.text("rules-verdict-fill", "color").to_lowercase(),
+            brand.hex().to_lowercase()
+        );
     }
 
     /// The text of the node ending `suffix`, as the peer realized it.

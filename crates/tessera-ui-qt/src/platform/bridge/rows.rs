@@ -92,6 +92,14 @@ impl qobject::RowsModel {
                         .unwrap_or_default()
                 })
             }
+            RowRole::Swatch => variant(
+                control
+                    .and_then(|node| match &node.state {
+                        NodeState::Text(text) => tessera_ui::toolkit::component::color_swatch(text),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+            ),
             RowRole::Options => {
                 let radios = radios_of(control);
                 let options: QStringList = if radios.is_empty() {
@@ -137,6 +145,7 @@ impl qobject::RowsModel {
                     .map(|tag| {
                         let mut pill = tag_json(&drawn);
                         pill["muted"] = (tag.look == Look::Tag(TagTone::Muted)).into();
+                        pill["failure"] = (tag.look == Look::Tag(TagTone::Failure)).into();
                         pill["text"] = text_of(Some(tag), &localizer).into();
                         pill.to_string()
                     })
@@ -171,9 +180,14 @@ impl qobject::RowsModel {
             RowRole::BoxWidth => variant(&self.box_width(row).unwrap_or_default()),
             RowRole::DiagramShapes => variant(
                 &node
-                    .and_then(|node| node.diagram.as_ref())
-                    .map(|geometry| {
-                        crate::preferences::pictures::diagram::shapes_json(&drawn, geometry)
+                    .and_then(|row| row.children.iter().find(|child| child.diagram.is_some()))
+                    .map(|picture| {
+                        let key = self.picture_scope.key(&picture.id.to_string());
+                        crate::preferences::pictures::diagram::shapes_json(
+                            &drawn,
+                            picture.diagram.as_ref().expect("diagram child"),
+                            Some(serde_json::to_value(key).expect("picture key")),
+                        )
                     })
                     .unwrap_or_default(),
             ),
@@ -335,6 +349,25 @@ impl qobject::RowsModel {
     /// changed; another shape resets the model.
     fn refresh_all(mut self: Pin<&mut Self>) {
         let (tree, rows) = shown_rows();
+        let mut sources = std::collections::HashMap::new();
+        if let (Some(tree), Some(app)) = (&tree, app()) {
+            let localizer = app.localizer();
+            let drawn = Rc::new(app.drawn());
+            for row in &rows {
+                if let Some(node) = tree.get(&row.node) {
+                    for picture in std::iter::once(node).chain(&node.children) {
+                        if let Some(source) = crate::preferences::pictures::sources::source_for(
+                            picture,
+                            Rc::clone(&drawn),
+                            &localizer,
+                        ) {
+                            sources.insert(picture.id.to_string(), source);
+                        }
+                    }
+                }
+            }
+        }
+        self.as_mut().rust_mut().picture_scope.replace(sources);
         if rows.len() == self.rows.len()
             && rows
                 .iter()
@@ -381,13 +414,14 @@ impl qobject::RowsModel {
             .bands
             .iter()
             .map(|band| {
-                let buttons = band.buttons.iter().map(|button| {
-                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent })
+                let buttons = tessera_ui::preferences::page_composition::failure_actions(&band.buttons).iter().enumerate().map(|(index, button)| {
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent, "visible": tessera_ui::preferences::page_composition::failure_action_visible(index, &button.label) })
                 });
                 serde_json::json!({
                     "text": band.text,
                     "lines": band.lines,
                     "beforeDescription": band.before_description,
+                    "symbolArt": band.symbol_art,
                     "buttons": buttons.collect::<Vec<_>>(),
                 })
             })

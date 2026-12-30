@@ -25,7 +25,11 @@ pub fn run(display: &str, desktop: &str, prepare: impl Fn()) {
     std::fs::create_dir(&plugins).unwrap();
     exercise(
         || {
-            let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
+            let mut cmd = Command::new(
+                tessera_app_test_support::harness::cli::cli_test_binary()
+                    .to_str()
+                    .expect("UTF-8 executable path"),
+            );
             cmd.env("DISPLAY", display)
                 .env("XDG_CURRENT_DESKTOP", desktop)
                 .env("XDG_CONFIG_HOME", dir.path().join("config"))

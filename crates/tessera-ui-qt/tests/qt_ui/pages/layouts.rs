@@ -453,12 +453,17 @@ crate::support::qt_tests! {
         assert_eq!(window.text(count, "value"), "3");
 
         let before = card.saved();
-        let picture = window.text("layout-detail-preview", "source");
+        let image = "layout-detail-preview";
+        assert!(window.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| window.text(image, "ready") == "true"));
+        let width = window.number(image, "width").round() as u32;
+        let height = window.number(image, "height").round() as u32;
+        let picture = window.root.item_rgba(image, width, height).expect("the picture paints");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
         support::settle();
         assert_eq!(window.text("layout-sample-value", "value"), "2");
-        assert_ne!(window.text("layout-detail-preview", "source"), picture);
+        assert!(support::until(|| window.root.item_rgba(image, width, height).is_some_and(|pixels| pixels != picture)), "the picture reflects the sample count");
 
         assert_eq!(card.saved(), before);
         let step = "layout-knob-layouts.resize-interval";
@@ -873,21 +878,25 @@ crate::support::qt_tests! {
     /// tells it to keep it: without that, the picture is gone for a moment at every change.
     fn the_big_picture_stays_while_the_next_one_loads() {
         let window = OpenWindow::open();
-        // Wide and high enough to have the big picture inside the window.
         assert!(window.root.set_text("preferences", "minHeight", "780"));
         assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
         window.show(SectionId::Layouts);
-        let drawn = window.app().model().drawn.with_accent_in_force();
-        let scheme = if window.text("preferences", "dark") == "true" { drawn.dark } else { drawn.light };
-        let fill = scheme.preview.accent.fill;
-        let painted = || window.root.items_painting("layout-detail-preview", [fill.0, fill.1, fill.2]);
-        assert!(support::until(|| painted() == Some(1)), "the big picture is drawn: {fill:?} at {:?}", window.root.item_rect("layout-detail-preview"));
+        let image = "layout-detail-preview";
+        assert!(window.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| window.text(image, "ready") == "true"));
+        let width = window.number(image, "width").round() as u32;
+        let height = window.number(image, "height").round() as u32;
+        let painted = || window.root.item_rgba(image, width, height);
+        let before = painted().expect("the big picture paints");
 
+        let budget = tessera_ui::preview::artwork::PictureBudget::shared()
+            .reserve(tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT)
+            .expect("reserve the preparation budget");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
-        assert_eq!(window.text("layout-detail-preview", "status"), "Loading", "the next picture is not there yet");
-        assert_eq!(painted(), Some(1), "the old picture is still drawn");
-        assert!(support::until(|| window.text("layout-detail-preview", "status") == "Ready"));
-        assert_eq!(painted(), Some(1), "the next picture is drawn");
+        support::settle();
+        assert_eq!(painted().as_ref(), Some(&before), "the old image remains visible while preparation waits");
+        drop(budget);
+        assert!(support::until(|| painted().is_some_and(|p| p != before)), "the replacement image paints");
     }
 }

@@ -71,6 +71,8 @@ impl SeatFollower {
         let mut request = self.request.clone();
         if let ProStatus::Free(FreeReason::Refused(id)) = access.status()
             && (id == pro_ids::ERROR_SEAT_STORE_LOCKED.as_str()
+                || id == pro_ids::ERROR_SEAT_STORE_WAITING.as_str()
+                || id == pro_ids::ERROR_SEAT_STORE_DENIED.as_str()
                 || id == ids::ERROR_ACCESS_STORE_UNAVAILABLE.as_str())
         {
             self.read_failed = true;
@@ -185,6 +187,7 @@ impl SeatFollower {
                 seat.retry_read.next_at().unwrap_or(now)
             };
             if now < due
+                && !seats.store.read_ready()
                 && FeatureAccess::read(host.access())
                     .valid_until()
                     .is_none_or(|end| seats.clock.now() < end)

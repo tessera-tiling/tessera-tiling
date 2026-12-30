@@ -18,6 +18,7 @@ pub enum IcedButtonPaint {
 pub enum GtkPillColor {
     Native(Color),
     Spec(ColorSpec),
+    FailureInk,
     StrongMutedLight,
     Transparent,
 }
@@ -36,6 +37,7 @@ pub enum WinTagSkin {
     Roles(Color, Color),
     AccentOutline,
     AccentTint,
+    Failure,
     Badge(Level),
     ContrastWindow,
 }
@@ -47,9 +49,10 @@ pub struct WinTagPaint {
 }
 
 impl DrawnValues {
-    pub const GTK_PILL_LOOKS: [Look; 6] = [
+    pub const GTK_PILL_LOOKS: [Look; 7] = [
         Look::Tag(TagTone::Muted),
         Look::Tag(TagTone::Brand),
+        Look::Tag(TagTone::Failure),
         Look::Here,
         Look::Effect,
         Look::Code,
@@ -57,7 +60,7 @@ impl DrawnValues {
     ];
 
     pub fn gtk_pill_paint(&self, look: Look, dark: bool) -> Option<GtkPillPaint> {
-        use GtkPillColor::{Native, Spec, StrongMutedLight, Transparent};
+        use GtkPillColor::{FailureInk, Native, Spec, StrongMutedLight, Transparent};
         let scheme = if dark { &self.dark } else { &self.light };
         let accent = Spec(ColorSpec::role(Color::Accent));
         let sep = Native(Color::Separator);
@@ -74,6 +77,12 @@ impl DrawnValues {
                 },
             ),
             Look::Tag(TagTone::Brand) => (self.areas.tag, accent, Transparent, accent),
+            Look::Tag(TagTone::Failure) => (
+                self.areas.tag,
+                Transparent,
+                Native(TagTone::FAILURE_FILL.role),
+                FailureInk,
+            ),
             Look::Here => (self.areas.here, accent, Transparent, accent),
             Look::Effect => (self.rules.effect, accent, Spec(scheme.accent_soft), accent),
             Look::Code => (self.rules.code, sep, Spec(scheme.field), text),
@@ -98,13 +107,14 @@ impl DrawnValues {
                 Roles(Color::Separator, Color::SecondaryText),
             ),
             Look::Tag(TagTone::Brand) => (self.areas.tag, AccentOutline),
+            Look::Tag(TagTone::Failure) => (self.areas.tag, Failure),
             Look::NavBadge(level) => (self.nav_badge.pill, Badge(level)),
             Look::Effect => (self.areas.tag, AccentTint),
             _ => (self.areas.here, AccentOutline),
         };
         let (skin, border_width) = if high_contrast {
             (ContrastWindow, values.border_width.max(1))
-        } else if matches!(skin, AccentTint | Badge(_)) {
+        } else if matches!(skin, AccentTint | Badge(_) | Failure) {
             (skin, 0)
         } else {
             (skin, values.border_width)
@@ -140,7 +150,7 @@ impl DrawnValues {
         match level {
             Level::Warning => Some((Color::Warning, true)),
             Level::Success => Some((Color::Success, false)),
-            Level::Failure if dark => Some((Color::Danger, true)),
+            Level::Failure => Some((Color::Danger, dark)),
             _ => None,
         }
     }

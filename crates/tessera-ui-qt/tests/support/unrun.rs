@@ -17,11 +17,27 @@ pub static TOOL_SKIPPED: AtomicUsize = AtomicUsize::new(0);
 
 /// Tests that skipped themselves in this process.
 pub static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    pub(crate) static REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+// Host-based cases set this state; the runtime binary only reads it.
+
+pub fn take_reason() -> Option<String> {
+    REASON.with_borrow_mut(Option::take)
+}
 
 /// Why a case cannot run: a missing tool or module, or a profile it does not belong to.
 pub enum Unrun {
     Tool(String),
     Profile(String),
+}
+impl Unrun {
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::Tool(reason) | Self::Profile(reason) => reason,
+        }
+    }
 }
 
 impl Unrun {

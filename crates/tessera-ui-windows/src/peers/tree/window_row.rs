@@ -26,8 +26,8 @@ impl Painter<'_, '_> {
             .keyed_children(controls.children.iter().map(|child| {
                 KeyedView::new(child.id.to_string(), self.named(child, self.part(child)))
             }));
-        if self.compact {
-            return StackPanel::new()
+        match tessera_ui::toolkit::layout::window_row_form(self.compact) {
+            tessera_ui::toolkit::layout::WindowRowForm::StackedWithIndent => StackPanel::new()
                 .spacing(self.gap(node))
                 .keyed_children([
                     KeyedView::new("says", said),
@@ -38,34 +38,38 @@ impl Painter<'_, '_> {
                             .content(offers),
                     ),
                 ])
-                .into();
+                .into(),
+            tessera_ui::toolkit::layout::WindowRowForm::Inline => Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .column_spacing(self.gap(node))
+                .keyed_children([
+                    KeyedView::new("says", Border::new().grid_column(0).content(said)),
+                    KeyedView::new(
+                        "controls",
+                        Border::new()
+                            .grid_column(1)
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .content(offers),
+                    ),
+                ])
+                .into(),
         }
-        Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .column_spacing(self.gap(node))
-            .keyed_children([
-                KeyedView::new("says", Border::new().grid_column(0).content(said)),
-                KeyedView::new(
-                    "controls",
-                    Border::new()
-                        .grid_column(1)
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .content(offers),
-                ),
-            ])
-            .into()
     }
 
     fn window_description(&self, says: &TreeNode) -> View {
         let mut parts = says.children.as_slice();
         let gap = self.gap(says);
         // Many translated status tags can exhaust even a line without the move controls.
-        let tags = if self.compact
-            && paint::needs_stack(self.room.get(), self.fixed_width(says), gap as u32)
-            && let Some(first) = parts
-                .iter()
-                .position(|part| matches!(part.look, Look::Tag(_)))
-        {
+        let tags = if let Some(first) = tessera_ui::toolkit::layout::window_tag_wrap_start(
+            says,
+            self.compact,
+            tessera_ui::toolkit::layout::RowMeasure {
+                room: self.room.get(),
+                gap: gap as u32,
+                min_text: Win32Translation.metric(Measure::MinTextWidth),
+            },
+            || self.fixed_width(says),
+        ) {
             let mut tags = says.clone();
             tags.children = tags.children.split_off(first);
             tags.layout = LayoutSpec {

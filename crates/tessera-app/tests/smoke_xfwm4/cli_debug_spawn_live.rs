@@ -14,7 +14,11 @@ use tessera_app::message_ids;
 use tessera_i18n::Localizer;
 
 fn tessera(args: &[&str], envs: &[(&str, &str)]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut command = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    );
     command
         .args(args)
         .env_remove("RUST_LOG")

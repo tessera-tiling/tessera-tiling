@@ -226,6 +226,22 @@ crate::support::qt_tests! {
         assert_eq!(page.rule_rows().len(), 1, "the rule is listed");
     }
 
+    fn a_saved_rule_reopens_with_its_fields_and_escape_closes_it() {
+        let page = Session::with(&[]).open();
+        page.click("rules-new");
+        page.set("rules-app", "text", "org.mozilla.firefox");
+        page.set("rules-float", "checked", "true");
+        page.click("rules-save");
+        assert!(!page.visible("rules-editor"));
+
+        page.click("rules-exceptions-edit-0");
+        assert!(page.visible("rules-editor"), "the saved rule opens");
+        assert!(page.visible("rules-app"), "the application field is visible");
+        assert_eq!(page.text("rules-app", "text"), "org.mozilla.firefox");
+        assert_eq!(page.text("rules-float", "checked"), "true");
+        assert!(page.root.press_key("", KEY_ESCAPE, 0, ""));
+        assert!(support::until(|| !page.visible("rules-editor")), "Escape closes the editor");
+    }
     fn a_refused_save_keeps_the_editor_open_and_says_why() {
         let page = Session::with(&[]).refusing("no rules today").open();
         page.click("rules-new");

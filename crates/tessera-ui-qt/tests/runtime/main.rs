@@ -31,6 +31,29 @@ mod undo_input;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
     if let Some(reason) = support::unrun_reason() {
+        if std::env::var_os("TESSERA_TEST_REPORT").is_some() {
+            let tests: Vec<(&str, fn())> = if std::env::var("TESSERA_TEST_ENV")
+                .is_ok_and(|env| env.starts_with("kwin-wayland:"))
+            {
+                [
+                    undo::TESTS,
+                    undo_input::TESTS,
+                    count::TESTS,
+                    hud_click::TESTS,
+                    sheet_accessibility::TESTS,
+                ]
+                .concat()
+            } else {
+                [
+                    reload::TESTS,
+                    tray_open_page::TESTS,
+                    language::TESTS,
+                    accent::TESTS,
+                ]
+                .concat()
+            };
+            support::report_unrun_with_skips("runtime", &tests, &[], reason.reason());
+        }
         return reason.report("runtime");
     }
     // `undo` opens the session of the desktop, which only this live session has. It starts a Qt
@@ -54,9 +77,21 @@ fn main() -> std::process::ExitCode {
             sheet_accessibility::TESTS,
         ]
         .concat();
-        return support::run(&live, None);
+        return support::run_with_skips("runtime", &live, &[], None);
     }
     if reload::qt_failed() {
+        support::report_unrun_with_skips(
+            "runtime",
+            &[
+                reload::TESTS,
+                tray_open_page::TESTS,
+                language::TESTS,
+                accent::TESTS,
+            ]
+            .concat(),
+            &[],
+            "Qt could not start on the offscreen platform",
+        );
         return support::unrun::unrun("runtime", "Qt could not start on the offscreen platform");
     }
     // The reload tests expect no window open yet; the tray tests open one.
@@ -67,7 +102,7 @@ fn main() -> std::process::ExitCode {
         accent::TESTS,
     ]
     .concat();
-    support::run(&all, None)
+    support::run_with_skips("runtime", &all, &[], None)
 }
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]

@@ -6,7 +6,7 @@
 
 use crate::WinUiTranslation;
 use crate::preferences::paint::{self, MonitorPaint, PlacedMonitor};
-use crate::preferences::svg::{BadgeLabel, badge_label, diagram_svg, miniature_svg, preview_svg};
+use crate::preferences::svg::BadgeLabel;
 use crate::preferences::window::{Message, PreferencesWindow};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -18,7 +18,6 @@ use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::shortcuts::keycap_titles_on;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
     GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TreeNode,
 };
@@ -51,15 +50,21 @@ mod controls;
 mod groups;
 mod labels;
 mod monitors;
+mod picture;
 mod rows;
 mod stepper;
 mod surfaces;
+mod symbol;
+mod toasts;
 mod window_row;
+pub(crate) use symbol::{symbol_data, symbol_image};
+pub(crate) use toasts::take_toasts;
 
 mod look;
 mod measure;
 pub(crate) use look::*;
 use measure::*;
+pub(crate) use picture::picture_window_message;
 pub(crate) use stepper::Typing;
 
 fn exclusive_choice(node: &TreeNode, levels: bool) -> Option<bool> {
@@ -141,6 +146,7 @@ pub(crate) fn render_inspectable(
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
         shared: shared_minima(node, compact),
+        resolved: resolved_nodes(node, localizer, compact),
         root: node,
     }
     .node(node)
@@ -174,32 +180,10 @@ pub(crate) fn render_with_focus(
         room: Cell::new(room),
         expose_ids: false,
         shared: shared_minima(node, compact),
+        resolved: resolved_nodes(node, localizer, compact),
         root: node,
     }
     .node(node)
-}
-
-/// Takes the toasts out of `node` and its descendants: an overlay floats over the window, so
-/// the page that holds it does not draw it in its flow.
-pub(crate) fn take_toasts(node: &mut TreeNode) -> Vec<TreeNode> {
-    let (toasts, rest) = std::mem::take(&mut node.children)
-        .into_iter()
-        .partition(|child| {
-            child.kind == NodeKind::Toast
-                && child_hints(
-                    child,
-                    false,
-                    &WinUiTranslation::default(),
-                    &DrawnValues::for_design(Design::Windows),
-                )
-                .overlay
-        });
-    node.children = rest;
-    let mut toasts: Vec<TreeNode> = toasts;
-    for child in &mut node.children {
-        toasts.extend(take_toasts(child));
-    }
-    toasts
 }
 
 /// The size of the node's own text, in device pixels: its role's share of the page body font
@@ -248,9 +232,35 @@ struct Painter<'a, 'ctx> {
     shared: std::collections::HashMap<NodeId, u32>,
     /// The node the drawing starts at: the notes that describe a control are under it.
     root: &'a TreeNode,
+    resolved: std::collections::HashMap<NodeId, tessera_ui::toolkit::factory::ResolvedNode>,
+}
+
+pub(crate) fn resolved_nodes(
+    node: &TreeNode,
+    localizer: &Localizer,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, tessera_ui::toolkit::factory::ResolvedNode> {
+    let Ok(tree) = tessera_ui::toolkit::component::Tree::new(node.clone()) else {
+        return Default::default();
+    };
+    tessera_ui::toolkit::realize::resolve_tree(
+        &tree,
+        &DrawnValues::for_design(Design::Windows),
+        localizer,
+        tessera_ui::toolkit::realize::Placement::Containers,
+        compact,
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|node| (node.id.clone(), node))
+    .collect()
 }
 
 impl Painter<'_, '_> {
+    fn symbol(&self, node: &TreeNode) -> Option<Image> {
+        symbol_image(self.resolved.get(&node.id)?, self.localizer)
+    }
+
     /// The container the core resolves for `node` in the form the window is in.
     fn container_hint(&self, node: &TreeNode) -> ContainerHint {
         container_hints(
@@ -455,18 +465,29 @@ impl Painter<'_, '_> {
             }
             // The row is a card already: a group of options in it brings no second frame.
             NodeKind::ListRow => self.in_card_group(node),
-            NodeKind::Diagram if node.look == Look::IconTile => monitors::icon_tile(node.symbol),
+            NodeKind::Diagram if node.look == Look::IconTile => self.icon_tile(node),
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }
-            // The About mark is the icon the executable embeds, in the size the core names.
-            NodeKind::Diagram if matches!(node.symbol, Some(Symbol::OwnApplication)) => {
-                self.brand_mark(node)
-            }
-            NodeKind::Preview | NodeKind::Diagram => {
-                picture(node, &self.spoken(node), self.expose_ids)
-                    .unwrap_or_else(|| self.group(node))
-            }
+            NodeKind::Diagram if node.symbol.is_some() => match self.symbol(node) {
+                Some(image) if node.children.is_empty() => image.into(),
+                Some(image) => StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(self.gap(node))
+                    .keyed_children(
+                        std::iter::once(KeyedView::new("symbol", image)).chain(self.children(node)),
+                    )
+                    .into(),
+                None => self.group(node),
+            },
+            NodeKind::Preview | NodeKind::Diagram => picture(
+                node,
+                &self.spoken(node),
+                self.expose_ids,
+                self.localizer,
+                self.compact,
+            )
+            .unwrap_or_else(|| self.group(node)),
             _ => self.group(node),
         }
     }

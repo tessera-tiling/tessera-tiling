@@ -96,8 +96,10 @@ QQC2.Dialog {
                 text: modelData.text
                 // The core's `Clear` on the sheet's close button is a dismiss `×`; Breeze draws
                 // `edit-clear` (the symbol `Ui.symbol` gives it, for a search field) as `⌫`.
-                icon.name: modelData.name === "close" ? "window-close-symbolic" : Ui.symbol(modelData.symbol)
-                icon.color: Ui.textColor
+                icon.source: Ui.symbolSource(modelData.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 Accessible.name: modelData.accessibleName || text
                 // The button Enter presses is the one the core names for the sheet.
                 primary: modelData.id === sheet.node.defaultButton

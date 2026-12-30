@@ -216,16 +216,13 @@ pub(crate) fn system_symbol(name: &str) -> Option<Retained<NSImage>> {
         })
 }
 
-/// `control` with the SF Symbol `name` before its title, a few points apart (the symbol's own
-/// image hugs the title; leaves about 8 pt).
-pub fn symbol_before_title(control: &NSButton, name: &str) {
-    let symbol = system_symbol(name);
-    control.setImage(symbol.map(|symbol| gapped(&symbol)).as_deref());
+/// `control` with `symbol` before its title, a few points apart (the image alone hugs the title).
+pub fn symbol_before_title(control: &NSButton, symbol: &NSImage) {
+    control.setImage(Some(&gapped(symbol)));
     control.setImagePosition(NSCellImagePosition::ImageLeft);
 }
 
-/// `symbol` drawn in a canvas `Spacing::Symbol` wider on the trailing side; still a template, so
-/// the button tints it.
+/// `symbol` drawn in a canvas `Spacing::Symbol` wider on the trailing side; a template stays one.
 fn gapped(symbol: &NSImage) -> Retained<NSImage> {
     let size = symbol.size();
     let drawn = symbol.retain();
@@ -242,7 +239,7 @@ fn gapped(symbol: &NSImage) -> Retained<NSImage> {
         false,
         &draw,
     );
-    image.setTemplate(true);
+    image.setTemplate(symbol.isTemplate());
     image
 }
 

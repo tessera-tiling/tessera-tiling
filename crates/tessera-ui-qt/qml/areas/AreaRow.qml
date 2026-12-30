@@ -38,8 +38,9 @@ Rectangle {
     readonly property var appTitle: part(modelData, "title")
     readonly property var mode: part(modelData, "mode")
     // The tags after the mode (`.win-tags`): the main pane, pinned, scratchpad and zoomed marks the window has.
-    readonly property var marks: ["pane", "sticky", "scratchpad", "zoomed"].map(name => part(modelData, name)).filter(node => node !== null)
+    readonly property var marks: modelData.marksStart === null ? [] : (part(modelData, "says")?.children.slice(modelData.marksStart) ?? [])
     readonly property var move: part(modelData, "move")
+    readonly property var gripNode: part(modelData, "grip")
     readonly property var rule: part(modelData, "rule")
     objectName: "areas-row-bg-" + modelData.key
     Layout.fillWidth: true
@@ -78,7 +79,7 @@ Rectangle {
         columns: stacked ? 2 : 3
         // The pill, the choice and the rule button keep a gap wide enough that the text column
         // never runs under them.
-        columnSpacing: Math.max(Ui.space(line.modelData.gap), Translation.values.spacingRelated)
+        columnSpacing: ShellActions.windowRowGap(Ui.space(line.modelData.gap), Translation.values.spacingRelated)
         rowSpacing: columnSpacing
         RowLayout {
             Layout.fillWidth: true
@@ -89,16 +90,15 @@ Rectangle {
             Item {
                 implicitWidth: Translation.iconSmall
                 implicitHeight: Translation.iconSmall
-                visible: line.move !== null
-                Kirigami.Icon {
+                visible: line.gripNode !== null
+                SymbolIcon {
                     id: grip
                     objectName: "areas-grip-" + line.modelData.key
-                    source: "handle-sort-symbolic"
-                    isMask: true
-                    color: Ui.textColor
+                    art: line.gripNode?.symbolArt ?? null
+                    symbol: line.gripNode?.symbol ?? ""
                     opacity: Ui.mutedText.a
-                    width: parent.width
-                    height: parent.height
+                    width: implicitWidth
+                    height: implicitHeight
                     Accessible.ignored: true
                     // The drag is driven here, not bound: the move happens only on `Drag.drop()`.
                     Drag.source: line
@@ -143,7 +143,7 @@ Rectangle {
                 indicator: Rectangle {
                     implicitWidth: Translation.iconSmall
                     implicitHeight: Translation.iconSmall
-                    radius: Translation.measureControlRadius / 2
+                    radius: ShellActions.checkboxRadius(Translation.measureControlRadius)
                     color: pick.checked ? (Ui.freeAccent ? pick.palette.highlight : Translation.colorAccent) : "transparent"
                     border.width: Translation.values.measureCardBorder
                     border.color: pick.checked ? color : Ui.mutedText
@@ -160,7 +160,7 @@ Rectangle {
                     Kirigami.Icon {
                         objectName: pick.objectName + "-check"
                         anchors.centerIn: parent
-                        width: parent.width - 2
+                        width: ShellActions.checkboxMarkSize(parent.width)
                         height: width
                         source: "checkmark-symbolic"
                         isMask: true
@@ -182,15 +182,12 @@ Rectangle {
                 Layout.preferredHeight: Translation.values.measureAppTileSize
                 radius: Translation.measureControlRadius
                 color: line.scheme ? line.scheme.window.fill : "transparent"
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "areas-window-icon-" + line.modelData.key
                     anchors.centerIn: parent
-                    width: Translation.iconSmall
-                    height: Translation.iconSmall
-                    source: line.iconNode ? Ui.symbol(line.iconNode.symbol) : ""
-                    isMask: true
-                    color: line.scheme ? line.scheme.accent.fill : Ui.textColor
                     Accessible.ignored: true
+                    art: line.iconNode?.symbolArt ?? null
+                    symbol: line.iconNode?.symbol ?? ""
                 }
             }
             ColumnLayout {
@@ -273,14 +270,13 @@ Rectangle {
             readonly property string ruleLabel: line.rule ? (line.rule.accessibleName || Ui.text(line.rule)) : ""
             // `sliders` glyph (the rules section's own, bundled), drawn in the ink of the page: the style's own
             // tool-button icon takes the theme ink, which the white row leaves unreadable.
-            icon.name: "app.tesseratiling.Tessera-rules-symbolic"
+            icon.source: Ui.symbolSource(line.rule?.symbolArt, Ui.dark, Screen.devicePixelRatio)
             display: QQC2.AbstractButton.IconOnly
-            contentItem: Kirigami.Icon {
-                source: parent.icon.name
-                isMask: true
-                color: Ui.textColor
-                implicitWidth: Translation.iconRegular
-                implicitHeight: Translation.iconRegular
+            contentItem: Item {
+                SymbolIcon {
+                    anchors.centerIn: parent
+                    art: line.rule?.symbolArt ?? null
+                }
             }
             Accessible.name: ruleLabel
             QQC2.ToolTip.text: ruleLabel

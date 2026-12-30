@@ -1,3 +1,5 @@
+# Before using dpkg-buildpackage directly, synchronize the recipes to Cargo.toml:
+# python3 .github/workflows/packages/release_version.py "$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 # Copy or symlink .github/workflows/packages/debian to ./debian at the source root before running
 # dpkg-buildpackage. Replace the Maintainer placeholder with a real identity.
 # cargo and rustc >= 1.101 are declared below; distros that do not carry that version need them provisioned (e.g. rustup) on PATH.

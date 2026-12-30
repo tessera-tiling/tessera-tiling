@@ -5,7 +5,7 @@ use std::time::Instant;
 use crate::geometry::Rect;
 use crate::layout::{Placement, WindowId};
 
-use super::frame_ledger::FrameLedger;
+use super::frame_ledger::{FrameLedger, FrameMeasurement};
 use super::gate::Gate;
 use super::ledger::{Ledger, Slot, Wait};
 use super::order::{ObservedWindow, Order, StateOrder};
@@ -209,7 +209,7 @@ impl LayoutConciliator {
     /// confirmation cannot extend a replacement order's wait.
     pub fn hold_frame_until(&mut self, window: WindowId, requested: Rect, deadline: Instant) {
         if let Some(frame) = self.frame_ledger(window)
-            && frame.measurement.unwrap_or(frame.target) == requested
+            && frame.requested_frame() == requested
         {
             frame.hold_until(deadline);
         }
@@ -229,19 +229,50 @@ impl LayoutConciliator {
     }
 
     /// Gives one settled measurement attempt without changing the layout plan.
-    pub fn measure_frame(&mut self, window: WindowId, original: Rect, target: Rect) -> bool {
+    pub fn measure_frame(
+        &mut self,
+        window: WindowId,
+        original: Rect,
+        target: Rect,
+        purpose: super::frame_ledger::MeasurementPurpose,
+    ) -> bool {
         let budget = self.policy.max_attempts;
+        let last_sent = self.last_sent.get(&window).copied().flatten();
         let Some(frame) = self.frame_ledger(window) else {
             return false;
         };
-        if budget == 0 || frame.target != original || frame.one_off || frame.measurement.is_some() {
+        let active = frame.measurement.is_some_and(|measurement| {
+            !matches!(
+                measurement.purpose,
+                super::frame_ledger::MeasurementPurpose::RecheckHeight
+            ) || last_sent != Some(measurement.target)
+                || !matches!(frame.core.wait, Wait::Unsent | Wait::Over)
+        });
+        if budget == 0 || frame.target != original || frame.one_off || active {
             return false;
         }
-        frame.measurement = (target != original).then_some(target);
+        frame.measurement = (target != original).then_some(FrameMeasurement { target, purpose });
         frame.core.attempts = budget - 1;
         frame.outcome = None;
         frame.core.wait = Wait::Unsent;
         true
+    }
+
+    /// Cancels a limit probe without changing the planned frame order.
+    pub fn cancel_limit_measurement(&mut self, window: WindowId) {
+        let Some(frame) = self.frame_ledger(window) else {
+            return;
+        };
+        let Some(FrameMeasurement {
+            purpose: super::frame_ledger::MeasurementPurpose::ConfirmLimit(first),
+            ..
+        }) = frame.measurement
+        else {
+            return;
+        };
+        frame.measurement = None;
+        frame.outcome = Some(first);
+        frame.core.wait = Wait::Over;
     }
 
     /// The planned frame that owns a current geometry measurement.

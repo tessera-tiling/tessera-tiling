@@ -326,6 +326,10 @@ fn windows_overrides() {
                 ],
             ),
             (
+                "Fluent — Fit the WinUI ContentDialog width limit",
+                &["Measure::GalleryDialogWidth"],
+            ),
+            (
                 "Fluent — Match the native card corners and icon sizes",
                 &["Measure::CardRadius", "Measure::BrandMarkSize"],
             ),

@@ -37,7 +37,7 @@ pub mod tray_internals {
 
 pub use desktop_entry::{DesktopEntry, DesktopEntryError};
 pub use notification::{SystemNotificationBackend, system_notification_provider};
-pub use settings::prefers_high_contrast;
+pub use settings::{prefers_high_contrast, watch_high_contrast};
 pub use tray::{
     FreedesktopTrayHost, SniTrayBackend, gnome, gnome_indicator_tray, running_in_flatpak_sandbox,
     sni_tray_provider,

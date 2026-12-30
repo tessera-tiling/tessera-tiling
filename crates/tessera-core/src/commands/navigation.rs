@@ -242,13 +242,33 @@ pub(super) fn swap_windows(
     if !state.is_window_tiled(one) || !state.is_window_tiled(two) {
         return Ok(Vec::new());
     }
+    let mut effects = trade_outputs(state, from, to, left, right)?;
+    let mut outputs = state.tiled_outputs();
+    outputs.retain(|output| [from, to].contains(output));
+    for output in &outputs {
+        require_room(state, *output)
+            .map_err(|error| error.exchange(state, *output, &[left, right]))?;
+    }
+    effects.extend(frame_effects(state, &outputs)?);
+    Ok(effects)
+}
+
+pub(super) fn trade_outputs(
+    state: &mut Session,
+    from: OutputId,
+    to: OutputId,
+    left: WindowId,
+    right: WindowId,
+) -> Result<Vec<Effect>, CoreError> {
     state.sync_bsp_trees();
     let workspace = state.workspace;
     let trades = [(from, left, right), (to, right, left)];
     let ranks = trades.map(|(output, leaves, arrives)| {
-        let members = state.area_members(workspace, output).into_iter();
-        let traded = members.map(|id| if id == leaves { arrives } else { id });
-        traded.collect::<Vec<_>>()
+        state
+            .area_members(workspace, output)
+            .into_iter()
+            .map(|id| if id == leaves { arrives } else { id })
+            .collect::<Vec<_>>()
     });
     let mut effects = Vec::new();
     for ((output, leaves, arrives), rank) in trades.into_iter().zip(ranks) {
@@ -266,13 +286,6 @@ pub(super) fn swap_windows(
             output,
         });
     }
-    let mut outputs = state.tiled_outputs();
-    outputs.retain(|output| [from, to].contains(output));
-    for output in &outputs {
-        require_room(state, *output)
-            .map_err(|error| error.exchange(state, *output, &[left, right]))?;
-    }
-    effects.extend(frame_effects(state, &outputs)?);
     Ok(effects)
 }
 

@@ -7,6 +7,11 @@
 
 mod common;
 
+#[path = "smoke_winui/artwork_conformance.rs"]
+mod artwork_conformance;
+#[path = "smoke_winui/artwork_playback.rs"]
+mod artwork_playback;
+
 #[path = "smoke_winui/count_live.rs"]
 mod count_live;
 #[path = "smoke_winui/hud_area.rs"]

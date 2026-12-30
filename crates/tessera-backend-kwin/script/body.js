@@ -166,7 +166,7 @@ function snapshotPage(pageIndex, withKeys) {
         page_index: pageIndex,
         total_pages: total,
         windows: slice.map(function (w) {
-            return { id: wireId(w), window_type: windowType(w), frame: rect(w.frameGeometry), client_rect: null,
+            return { id: wireId(w), window_type: windowType(w), frame: rect(w.frameGeometry), client_rect: rect(w.clientGeometry),
                 workspaces: workspacesOf(w), state: stateOf(w), title: w.caption || null,
                 app_id: w.resourceClass ? w.resourceClass.toString() : null,
                 parent: parentOf(w),
@@ -670,12 +670,15 @@ function emit(event, payload) {
 // Reports the frame changes of a window the daemon knows; a closed window is no longer in `ids`,
 // so a signal it still sends neither reports nor registers it again.
 function watchFrame(w) {
-    w.frameGeometryChanged.connect(function () {
+    const changed = function () {
         const id = ids.get(w.internalId.toString());
         if (id !== undefined) {
             emit('window_frame_changed', { window_id: id, frame: rect(w.frameGeometry) });
         }
-    });
+    };
+    w.frameGeometryChanged.connect(changed);
+    if (w.clientGeometryChanged) w.clientGeometryChanged.connect(changed);
+    if (w.decorationChanged) w.decorationChanged.connect(changed);
 }
 
 // KWin may clear both flags before the finish signal. Keep the grab kind until release.

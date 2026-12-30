@@ -39,7 +39,9 @@ const fn row_in(radius: f64, to_end: f64) -> InBox {
 
 /// The looks of the HUD and of the notices, as the QML reads them.
 #[derive(Default)]
-pub struct StyleCatalogRust {}
+pub struct StyleCatalogRust {
+    pub(super) high_contrast: bool,
+}
 
 /// The brand tag ink on the window, card, and sidebar of a live Qt palette.
 pub(crate) fn tag_text_ink(
@@ -55,6 +57,19 @@ fn rgb(color: &QString) -> Option<[u8; 3]> {
 }
 
 impl qobject::StyleCatalog {
+    pub fn watch_contrast(mut self: std::pin::Pin<&mut Self>) {
+        use cxx_qt::Threading;
+        let thread = self.qt_thread();
+        let current = tessera_ui_platform_freedesktop::watch_high_contrast(move |high| {
+            let _ = thread.queue(move |mut catalog| catalog.as_mut().set_high_contrast(high));
+        });
+        self.as_mut().set_high_contrast(current);
+    }
+
+    pub fn refresh_contrast(&self) {
+        crate::platform::shim::refresh_scheme();
+    }
+
     pub fn body_points(&self) -> f64 {
         QtTable::BODY_POINTS
     }
@@ -93,6 +108,7 @@ impl qobject::StyleCatalog {
         values["measureRecordDash"] = serde_json::json!(DesignValues::QT_RECORDER_DASH);
         values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
         values["opacityVerdictAccent"] = DesignValues::QT_VERDICT_ACCENT_ALPHA.into();
+        values["ruleTileTint"] = format!("color{:?}", DesignValues::RULE_TILE_TINT).into();
         let body = QtTable::BODY_POINTS;
         let points = |permille| body * (f64::from(permille) / 1000.0);
         let (toast_points, toast_line_height) = DesignValues::qt_toast_type(body);
@@ -125,6 +141,10 @@ impl qobject::StyleCatalog {
         QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
     }
 
+    pub fn preference_tint_opacity(&self) -> f64 {
+        f64::from(tessera_ui::accent::PREFERENCES_ACCENT_TINT_PERCENT) / 100.0
+    }
+
     /// The free-colour tag ink against the plain and tinted window, card, and sidebar grounds.
     pub fn tag_ink(
         &self,
@@ -133,7 +153,6 @@ impl qobject::StyleCatalog {
         window: &QString,
         card: &QString,
         sidebar: &QString,
-        tints: &QStringList,
     ) -> QString {
         use tessera_ui::toolkit::names::Color;
         let rgb = |color: &QString, role: Color| {
@@ -145,23 +164,7 @@ impl qobject::StyleCatalog {
             rgb(card, Color::Card),
             rgb(sidebar, Color::Sidebar),
         ];
-        let mut tint_grounds = grounds;
-        for (ground, tint) in tint_grounds
-            .iter_mut()
-            .zip(tints.iter().filter_map(self::rgb))
-        {
-            *ground = tint;
-        }
-        let scheme = if dark {
-            tessera_ui::ColorScheme::Dark
-        } else {
-            tessera_ui::ColorScheme::Light
-        };
-        let ink = tessera_ui::accent::legible_text(
-            tag_text_ink(raw, dark, grounds),
-            &tint_grounds,
-            scheme,
-        );
+        let ink = tag_text_ink(raw, dark, grounds);
         QString::from(tessera_ui::accent::to_hex(ink).as_str())
     }
 
@@ -195,6 +198,13 @@ impl qobject::StyleCatalog {
             .map_or(0.0, |((state, ink), ground)| {
                 tessera_ui::wcag::state_text_share(state, ink, &[ground])
             })
+    }
+
+    pub fn on_fill(&self, fill: &QString) -> QString {
+        let [r, g, b] = parse_hex_rgb(&fill.to_string())
+            .map(tessera_ui::accent::on_accent)
+            .unwrap_or([255, 255, 255]);
+        QString::from(&format!("#{r:02x}{g:02x}{b:02x}"))
     }
 
     pub fn secondary_text_floor(

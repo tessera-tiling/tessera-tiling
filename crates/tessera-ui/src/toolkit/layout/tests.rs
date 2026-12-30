@@ -4,6 +4,88 @@ use crate::toolkit::component::{NodeKind, TreeNode};
 use crate::toolkit::id::Surface;
 use crate::toolkit::names::{ControlSize, Measure, Spacing, Text};
 
+#[test]
+fn window_row_gap_keeps_the_larger_native_spacing() {
+    assert_eq!(window_row_gap(4.0, 12.0), 12.0);
+    assert_eq!(window_row_gap(18.0, 12.0), 18.0);
+}
+
+#[test]
+fn assignment_table_width_matches_two_cycle_cells_and_their_padding() {
+    assert_eq!(assignment_table_width(120.0, 8.0), 248.0);
+    assert_eq!(assignment_table_width(0.0, 6.0), 6.0);
+}
+
+#[test]
+fn window_tags_wrap_only_when_compact_and_names_run_out_of_room() {
+    use crate::toolkit::component::TagTone;
+    let id = NodeId::root(Surface::Preferences);
+    let says = TreeNode::new(id.clone(), NodeKind::Group)
+        .with_child(TreeNode::new(id.child("name"), NodeKind::Info))
+        .with_child(
+            TreeNode::new(id.child("mode"), NodeKind::Info).with_look(Look::Tag(TagTone::Muted)),
+        );
+    let measure = || RowMeasure {
+        room: 100,
+        gap: 10,
+        min_text: 50,
+    };
+    assert_eq!(
+        window_tag_wrap_start(&says, true, measure(), || 60),
+        Some(1)
+    );
+    assert_eq!(window_tag_wrap_start(&says, true, measure(), || 20), None);
+    assert_eq!(
+        window_tag_wrap_start(&says, false, measure(), || panic!(
+            "wide row measures no compact split"
+        )),
+        None
+    );
+}
+
+#[test]
+fn feedback_and_question_actions_go_to_their_declared_slots() {
+    assert_eq!(
+        child_slot(
+            SlotContainer::Alert,
+            Region::Content,
+            NodeKind::Button,
+            false
+        ),
+        Slot::Footer
+    );
+    assert_eq!(
+        child_slot(
+            SlotContainer::Row,
+            Region::Content,
+            NodeKind::Feedback,
+            false
+        ),
+        Slot::Below
+    );
+    assert_eq!(
+        child_slot(SlotContainer::Row, Region::Content, NodeKind::Note, false),
+        Slot::UnderTitle
+    );
+    assert_eq!(
+        child_slot(SlotContainer::Row, Region::Content, NodeKind::Info, true),
+        Slot::BeforeTitle
+    );
+    assert_eq!(
+        child_slot(SlotContainer::Shell, Region::Overlay, NodeKind::Info, false),
+        Slot::Overlay
+    );
+    assert_eq!(
+        child_slot(
+            SlotContainer::Ordinary,
+            Region::Content,
+            NodeKind::Info,
+            false
+        ),
+        Slot::Content
+    );
+}
+
 /// The table supplies Section, Related, Row, Heading, Tight and ListRowGap spacing; every control
 /// size and text role; and GroupTitleBand, ParagraphMaxWidth, MinTextWidth and RadioTitleInset
 /// metrics. Other names resolve to zero.
@@ -158,11 +240,7 @@ fn the_words_of_a_reason_stand_after_the_sign_of_its_severity() {
         room.get()
     };
     let plain = words_in(None);
-    assert_eq!(
-        words_in(Some(Symbol::Warning)),
-        plain,
-        "no severity, no sign"
-    );
+    assert_eq!(words_in(Some(Symbol::Warning)) + sign, plain);
     assert_eq!(words_in(Some(Symbol::Level(Level::Failure))) + sign, plain);
 }
 
@@ -2319,4 +2397,10 @@ fn answer_lines_include_padding_and_lead_and_keep_each_line_at_the_end() {
             .collect();
         assert_eq!(ids, [id.child("cancel"), id.child("confirm")]);
     }
+}
+
+#[test]
+fn checkbox_and_rule_tile_geometry_come_from_neutral_layout() {
+    assert_eq!(super::checkbox_geometry(9.0, 16.5), (4.5, 14.5));
+    assert_eq!(super::rule_tile_size(24.0, 3.5), 31.0);
 }

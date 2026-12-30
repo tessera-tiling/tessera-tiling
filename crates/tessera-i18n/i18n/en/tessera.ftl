@@ -120,6 +120,7 @@ error-app-config-save = the configuration file could not be saved
 error-app-config-save-open = Could not save. The change applies now, and Tessera tries again. Reloading the configuration before then drops the change.
 log-info-app-config-defaults = no configuration file was found. Using built-in defaults
 log-info-app-config-migrated = configuration moved from { $from } to { $to }
+log-info-app-config-linked = configuration linked from { $from } to { $to }
 log-warning-app-config-duplicate = configuration found in { $former } and in { $current }: keeping the one in { $current }
 log-warning-app-language-override = the requested language is not supported. Using English
 error-app-backend = the window-management backend could not be initialized
@@ -2145,3 +2146,28 @@ ui-welcome-unavailable = Start at login is unavailable.
 ui-welcome-installed = Integration installed
 ui-welcome-relogin = Log out and in again to turn it on. Then open Tessera to arrange your windows.
 ui-welcome-open = Open the welcome
+ui-swap-offer-title = This swap does not fit here
+ui-swap-conflict-column = { $first } and { $second } do not fit in the same column.
+ui-swap-conflict-row = { $first } and { $second } do not fit in the same row.
+ui-swap-conflict-one-column = The { $app } windows do not fit in the same column.
+ui-swap-conflict-one-row = The { $app } windows do not fit in the same row.
+ui-swap-conflict-anonymous = An application
+ui-swap-conflict-single = { $app } does not fit in its assigned space.
+ui-swap-conflict-unknown = These windows do not fit together here.
+ui-swap-offer-fits = In this other layout, they do.
+ui-swap-offer-outside = This layout is not in your cycle.
+ui-swap-offer-incomplete = Tessera could not finish checking other layouts.
+ui-swap-offer-no-fit = { $count ->
+    [one] No other layout has room for the window.
+   *[other] No other layout has room for the { $count } windows.
+    }
+ui-swap-offer-apply = Use this layout and swap
+ui-swap-offer-dismiss = Dismiss
+ui-swap-offer-undo = Undo
+ui-swap-offer-receipt = { $first } and { $second } swapped places.
+ui-swap-offer-receipt-one = The { $app } windows swapped places.
+ui-swap-offer-now = Now
+ui-swap-offer-suggested = Suggested
+ui-swap-offer-description-now = Current layout: { $layout }.
+ui-swap-offer-description-suggested = Suggested layout: { $layout }.
+ui-swap-offer-open-layouts = Open Layouts to respond.

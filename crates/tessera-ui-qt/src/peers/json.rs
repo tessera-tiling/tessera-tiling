@@ -24,10 +24,42 @@ pub use picture::*;
 /// order. `id` is the whole node id; `name` and `key` are its last segment, split at the
 /// colon of a keyed one. A node whose peer is gone is left out.
 pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Value> {
+    fn collect(
+        factory: &QtFactory,
+        node: &TreeNode,
+        localizer: &tessera_i18n::Localizer,
+        sources: &mut std::collections::HashMap<
+            String,
+            tessera_ui::preview::artwork::PictureSource,
+        >,
+    ) {
+        if let Some(record) = factory.record(&node.id)
+            && let Some(source) =
+                crate::preferences::pictures::sources::source_for(node, record.drawn, localizer)
+        {
+            sources.insert(node.id.to_string(), source);
+        }
+        for child in &node.children {
+            collect(factory, child, localizer, sources);
+        }
+    }
+    let mut sources = std::collections::HashMap::new();
+    collect(
+        factory,
+        node,
+        &tessera_i18n::Localizer::with_locale("en"),
+        &mut sources,
+    );
+    factory.picture_scope.borrow_mut().replace(sources);
+    node_json_inner(factory, node)
+}
+
+fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Value> {
     use serde_json::json;
 
     let record = factory.record(&node.id)?;
     let id = node.id.to_string();
+    let picture_key = factory.picture_scope.borrow().key(&id);
     let last = id.rsplit('/').next().unwrap_or_default();
     let (name, key) = match last.split_once(':') {
         Some((name, key)) => (name.to_owned(), Some(key.to_owned())),
@@ -67,6 +99,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                 "width": record.drawn.hud.thumbnail_width,
                 "height": record.drawn.hud.thumbnail_height(),
                 "frames": crate::hud::miniature_frames_json(&record.drawn, miniature),
+                "artwork": picture_key,
             })
         })
         .or_else(|| {
@@ -77,6 +110,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
                     "frames": frame
                         .layout
                         .map(|layout| crate::hud::layout_frames_json(&record.drawn, layout)),
+                    "artwork": picture_key,
                     "spacing": frame.spacing.map(spacing_json),
                     "picturePlanSettled": settled_plan_json.clone(),
                 })
@@ -86,6 +120,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "id": id,
         // The button Enter presses on a dialog, question or sheet, as the core declares it.
         "defaultButton": dialogs::default_button(node)
+            .map(|button| button.to_string()),
+        "destructiveButton": dialogs::destructive_button(node)
             .map(|button| button.to_string()),
         // How the group is framed and how the surface acts as a window, as the core declares
         // them: QML realizes both and decides neither.
@@ -118,6 +154,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
             Look::Tag(tone) => {
                 let mut tag = tag_json(&record.drawn);
                 tag["brand"] = json!(tessera_ui::toolkit::component::draws_tag_pill(tone));
+                tag["failure"] = json!(tone == tessera_ui::toolkit::component::TagTone::Failure);
                 tag["textInk"] = json!(child.ink == Some(Color::Text));
                 Some(tag)
             }
@@ -125,6 +162,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         },
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
+        "decorative": node.decorative,
         "text": record.text,
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,
@@ -137,6 +175,10 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         },
         "value": match &record.state {
             NodeState::Text(text) => Some(text.clone()),
+            _ => None,
+        },
+        "swatch": match &record.state {
+            NodeState::Text(text) if node.kind == Kind::Color => tessera_ui::toolkit::component::color_swatch(text),
             _ => None,
         },
         "number": match &record.state {
@@ -158,6 +200,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "selected": record.selected,
         "enabled": record.enabled,
         "readOnlyCommand": tessera_ui::toolkit::component::qt_read_only_command(node.kind, node.look, record.enabled),
+        "visibleWide": tessera_ui::toolkit::layout::shown(node, false),
+        "visibleCompact": tessera_ui::toolkit::layout::shown(node, true),
         "failure": record.level == Level::Failure,
         // The level the node reports (info, success, warning, failure): a card draws its mark and status in it.
         "level": word(&record.level),
@@ -197,7 +241,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "diagram": record
             .diagram
             .as_ref()
-            .map(|geometry| crate::preferences::pictures::diagram::shapes_json(&record.drawn, geometry)),
+            .map(|geometry| crate::preferences::pictures::diagram::shapes_json(&record.drawn, geometry, Some(serde_json::to_value(&picture_key).expect("picture key")))),
         // What a preview draws: the miniature the core declared, else the tiles of its layout.
         "preview": preview_json_val,
         // A `Wrap` row also puts its last child on a line of its own in the compact form.
@@ -229,13 +273,14 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         // The symbol a node shows beside its text: the name, for the QML to map to its own
         // glyph (`Ui.symbol`); a contributed section's own icon name, behind `icon:`.
         "symbol": node.symbol.map(symbol_word),
+        "symbolArt": record.symbol_art,
         // Whether the text of the node is the user's own: they may select it and copy it.
         "selectable": node.selectable,
         "children": node
             .children
             .iter()
             .filter_map(|child| {
-                let mut json = node_json(factory, child)?;
+                let mut json = node_json_inner(factory, child)?;
                 // FormControl renders muted text beside the copy through its Note label.
                 // The Info nodes inside the copy keep their normal text delegates.
                 let kind = tessera_ui::toolkit::layout::form_child_kind(node.look, child.look, child.kind);
@@ -422,11 +467,6 @@ pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "paddingInline": drawn.button_padding_inline,
             "gap": drawn.button_gap,
             "iconSize": drawn.button_icon_size,
-            "linkChevron": {
-                "grid": tessera_ui::toolkit::design_values::DesignValues::GLYPH_GRID,
-                "stroke": tessera_ui::toolkit::design_values::DesignValues::GLYPH_STROKE_ON_GRID,
-                "points": tessera_ui::toolkit::design_values::DesignValues::LINK_CHEVRON,
-            },
             "fontSize": drawn.button_font_size,
         },
         // The picture of the margins: the canvas the windows stand on and the panel strip.

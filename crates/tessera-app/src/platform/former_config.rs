@@ -152,12 +152,9 @@ fn move_former(dirs: &super::PlatformDirs) -> Result<(), AppError> {
     let localizer = crate::resolve_locale_from_env().localizer();
     let from = crate::paths::path_for_log(former);
     let to = crate::paths::path_for_log(&dirs.config);
-    if let ConfigMigration::Moved(_) = moved {
+    if let Some(message) = migration_log_message(&moved) {
         let pairs = [("from", from.clone()), ("to", to.clone())];
-        tracing::info!(
-            "{}",
-            localizer.text_with_pairs(message_ids::CONFIG_MIGRATED, &pairs)
-        );
+        tracing::info!("{}", localizer.text_with_pairs(message, &pairs));
     }
     if moved == ConfigMigration::KeptCurrent || layout_kept_in_both(former, &dirs.config) {
         let warning = tessera_ui::hud::HudNotice::two_configurations(from, to, &localizer);
@@ -166,6 +163,14 @@ fn move_former(dirs: &super::PlatformDirs) -> Result<(), AppError> {
         let _ = DUPLICATE.set(warning);
     }
     Ok(())
+}
+
+fn migration_log_message(migration: &ConfigMigration) -> Option<tessera_i18n::Message> {
+    match migration {
+        ConfigMigration::Moved(_) => Some(message_ids::CONFIG_MIGRATED),
+        ConfigMigration::Linked(_) => Some(message_ids::CONFIG_LINKED),
+        ConfigMigration::NotNeeded | ConfigMigration::KeptCurrent => None,
+    }
 }
 
 #[cfg(test)]
@@ -248,5 +253,15 @@ mod tests {
             });
             assert_eq!(logged.as_deref(), Some("failure"));
         }
+    }
+
+    #[test]
+    fn a_linked_configuration_uses_linked_log_text() {
+        let message = super::migration_log_message(&super::ConfigMigration::Linked(vec![]))
+            .expect("a linked configuration is logged");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let text =
+            localizer.text_with_pairs(message, &[("from", "old".into()), ("to", "new".into())]);
+        assert_eq!(text, "configuration linked from old to new");
     }
 }

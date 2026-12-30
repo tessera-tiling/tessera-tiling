@@ -48,7 +48,7 @@ impl WinUiPeer {
             drawn_svg: None,
             drawn_monitors: Vec::new(),
         };
-        peer.apply_node(node, tessera_ui_platform_windows::system_accent());
+        peer.apply_node(node, tessera_ui_platform_windows::preview_accent());
         peer
     }
 
@@ -99,13 +99,22 @@ impl WinUiPeer {
         let drawn = (*node.drawn).with_accent(accent);
         let scheme =
             tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme();
-        self.drawn_svg = if let Some(miniature) = &node.miniature {
+        self.drawn_svg = if node.miniature.is_some() {
             let (width, height) = tessera_ui::preview::window_miniature_size(
                 node.position,
                 node.preview.as_ref(),
                 &WinUiTranslation::default(),
             );
-            crate::preferences::svg::miniature_svg(miniature, &drawn, scheme, width, height)
+            let mut resolved = node.clone();
+            resolved.drawn = std::rc::Rc::new(drawn);
+            resolved
+                .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: scheme == tessera_ui::toolkit::names::ColorScheme::Dark,
+                    high_contrast: false,
+                    size: (width, height),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .map(|frame| frame.into_svg())
         } else if let Some(frame) = &node.preview {
             let width = frame.cap_width.unwrap_or_else(|| {
                 f64::from(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth))
@@ -115,9 +124,16 @@ impl WinUiPeer {
         } else if let Some(geometry) = &node.diagram {
             let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
             let height = width * f64::from(geometry.height) / f64::from(geometry.width);
-            Some(crate::preferences::svg::diagram_svg(
-                geometry, &drawn, scheme, width, height,
-            ))
+            let mut resolved = node.clone();
+            resolved.drawn = std::rc::Rc::new(drawn);
+            resolved
+                .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: scheme == tessera_ui::toolkit::names::ColorScheme::Dark,
+                    high_contrast: false,
+                    size: (width, height),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .map(|frame| frame.into_svg())
         } else {
             None
         };
@@ -137,7 +153,7 @@ impl WinUiPeer {
 
 impl Peer for WinUiPeer {
     fn update(&mut self, node: &ResolvedNode) {
-        self.apply_node(node, tessera_ui_platform_windows::system_accent());
+        self.apply_node(node, tessera_ui_platform_windows::preview_accent());
     }
 
     fn move_to(&mut self, _index: usize) {}

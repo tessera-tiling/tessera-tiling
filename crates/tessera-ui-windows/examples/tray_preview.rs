@@ -21,7 +21,7 @@ fn main() {
     use tessera_i18n::Localizer;
     use tessera_ui::hud::{Hud, HudMessage, HudNotice};
     use tessera_ui::preferences::problems::{self, Problem};
-    use tessera_ui::preferences::{DebugPaneModel, FileWarning, PreferencesModel, UnusedReason};
+    use tessera_ui::preferences::{DebugPaneModel, PreferencesModel};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::tray::{tray_items, tray_menu};
     use tessera_ui::{Design, HudSurface, TrayHost, TrayLayoutPlace, TrayMenuModel, TrayShortcut};
@@ -48,16 +48,9 @@ fn main() {
         };
         let notice = match state.as_str() {
             "notice-plain" => HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer),
-            "notice-warning" => problem(
-                |debug| {
-                    debug.file_warnings.push(FileWarning {
-                        name: "window-margns".into(),
-                        kind: UnusedReason::Unknown,
-                        ..Default::default()
-                    });
-                },
-                Problem::Settings,
-            ),
+            "notice-warning" => {
+                tessera_ui_test_support::conformance::ignored_settings_notice(&localizer)
+            }
             "notice-failure" => problem(|debug| debug.window_sizes_unsaved = true, Problem::Save),
             _ => {
                 let windows = (state == "notice-count").then_some(6);

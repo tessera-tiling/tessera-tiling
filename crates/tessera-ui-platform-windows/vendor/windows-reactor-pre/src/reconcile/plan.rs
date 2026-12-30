@@ -70,6 +70,7 @@ impl Planner<'_> {
             exit_transition: declaration.exit_transition,
             window_title_bar: declaration.window_title_bar,
             automation_raw: declaration.automation_raw,
+            automation_is_dialog: declaration.automation_is_dialog,
             attachments: None,
             properties: declaration.properties.clone(),
             baselines: Vec::new(),
@@ -93,6 +94,12 @@ impl Planner<'_> {
         if declaration.automation_raw {
             self.mutations
                 .push(Mutation::SetAutomationRaw { object, raw: true });
+        }
+        if declaration.automation_is_dialog {
+            self.mutations.push(Mutation::SetAutomationIsDialog {
+                object,
+                is_dialog: true,
+            });
         }
         let set = properties_before_relations(declaration.kind, declaration.properties.as_slice());
         if !set.is_empty() {
@@ -142,6 +149,7 @@ impl Planner<'_> {
             exit_transition: declaration.exit_transition,
             window_title_bar: declaration.window_title_bar,
             automation_raw: declaration.automation_raw,
+            automation_is_dialog: declaration.automation_is_dialog,
             attachments: None,
             properties: declaration.properties.clone(),
             baselines: Vec::new(),
@@ -174,6 +182,12 @@ impl Planner<'_> {
         if declaration.automation_raw {
             self.mutations
                 .push(Mutation::SetAutomationRaw { object, raw: true });
+        }
+        if declaration.automation_is_dialog {
+            self.mutations.push(Mutation::SetAutomationIsDialog {
+                object,
+                is_dialog: true,
+            });
         }
         let set = properties_before_relations(declaration.kind, declaration.properties.as_slice());
         if !set.is_empty() {
@@ -246,6 +260,15 @@ impl Planner<'_> {
             self.mutations.push(Mutation::SetAutomationRaw {
                 object,
                 raw: declaration.automation_raw,
+            });
+        }
+        if self.retained.get(object).unwrap().automation_is_dialog
+            != declaration.automation_is_dialog
+        {
+            self.retained.get_mut(object).automation_is_dialog = declaration.automation_is_dialog;
+            self.mutations.push(Mutation::SetAutomationIsDialog {
+                object,
+                is_dialog: declaration.automation_is_dialog,
             });
         }
         let previous_title_bar = self.retained.get(object).unwrap().window_title_bar;

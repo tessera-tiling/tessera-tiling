@@ -7,6 +7,7 @@
 
 #[allow(unused_imports)]
 use crate::common;
+#[cfg(feature = "ui-plugins")]
 use crate::ui_plugin;
 use common::test_env;
 use common::x11_session;
@@ -31,7 +32,11 @@ impl Drop for Process {
 }
 
 fn command(display: &str, home: &Path, runtime: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_tessera-official"));
+    let executable = std::env::var_os("NEXTEST_BIN_EXE_tessera-official")
+        .or_else(|| std::env::var_os("CARGO_BIN_EXE_tessera-official"))
+        .expect("the test runner supplies the official binary path");
+    let mut command = Command::new(executable);
+    #[cfg(feature = "ui-plugins")]
     ui_plugin::provide(&mut command, env!("CARGO_TARGET_TMPDIR"));
     command
         .env("DISPLAY", display)

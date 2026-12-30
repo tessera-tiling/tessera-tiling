@@ -27,6 +27,58 @@ fn page_and_text_roles_differ_between_schemes() {
     }
 }
 
+#[rstest::rstest]
+#[case::default_light(ColorScheme::Light, None)]
+#[case::default_dark(ColorScheme::Dark, None)]
+#[case::breeze_light(ColorScheme::Light, Some(([218, 68, 83], [239, 240, 241])))]
+#[case::breeze_dark(ColorScheme::Dark, Some(([218, 68, 83], [32, 35, 38])))]
+fn failure_tag_ink_contrasts_with_its_solid_fill(
+    #[case] scheme: ColorScheme,
+    #[case] theme: Option<([u8; 3], [u8; 3])>,
+) {
+    use tessera_ui::hud::HudColor;
+    use tessera_ui::toolkit::component::TagTone;
+    use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
+
+    struct Palette(Option<([u8; 3], [u8; 3])>);
+    impl ThemePalette for Palette {
+        fn color(&self, role: Color, scheme: ColorScheme) -> HudColor {
+            let rgb = self.0.and_then(|(danger, card)| match role {
+                Color::Danger => Some(danger),
+                Color::Card => Some(card),
+                _ => None,
+            });
+            match rgb {
+                Some([red, green, blue]) => HudColor {
+                    red,
+                    green,
+                    blue,
+                    alpha_percent: 100,
+                },
+                None => DefaultThemePalette.color(role, scheme),
+            }
+        }
+    }
+
+    let palette = Palette(theme);
+    let ink = TagTone::failure_ink(&palette, scheme);
+    let fill = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
+    assert_eq!(fill.alpha_percent, 100);
+    let danger = palette.color(Color::Danger, scheme);
+    assert_eq!(
+        [fill.red, fill.green, fill.blue],
+        [danger.red, danger.green, danger.blue]
+    );
+    let ratio = contrast_ratio(
+        [ink.red, ink.green, ink.blue].map(f64::from),
+        [fill.red, fill.green, fill.blue].map(f64::from),
+    );
+    assert!(
+        ratio >= AA_NORMAL_TEXT_RATIO,
+        "{scheme:?} {theme:?}: {ratio:.2}:1"
+    );
+}
+
 /// The warning colour paints marks (the glyph of a banner or a status card), so it holds the 3:1
 /// of a graphical object on every surface of its scheme and on the band of a warning, which mixes
 /// a share of the same colour into the card.

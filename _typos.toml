@@ -113,3 +113,5 @@ Writeable = "Writeable"
 [default.extend-identifiers]
 # Intentional unknown-key fixture in window rule tests (must stay as written).
 wm_clas = "wm_clas"
+# Qt meta-object macro.
+Q_INVOKABLE = "Q_INVOKABLE"

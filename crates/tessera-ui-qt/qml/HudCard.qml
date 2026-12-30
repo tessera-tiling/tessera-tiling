@@ -23,11 +23,17 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
+    property var artwork: null
+    property var comparison: null
+    property int comparisonIndex: 0
+    onComparisonChanged: comparisonIndex = 0
     // Where the card model places the image (`CardBadge.qml`).
     property string badge: ""
     // The sign before the title of a warning or a failure, as the calls of the core that paint it
     // (`Ui.replay`); empty draws none.
     property string sign: ""
+    // The neutral raster of the mark node.
+    property var mark: null
     // Where the core puts it for the lines Qt laid out.
     property real signTop: 0
     // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
@@ -91,6 +97,7 @@ Kirigami.ShadowedRectangle {
     function layoutNow() {
         titleText.forceLayout();
         detailText.forceLayout();
+        comparisonRow.forceLayout();
         actions.forceLayout();
         lines.forceLayout();
         row.forceLayout();
@@ -126,12 +133,24 @@ Kirigami.ShadowedRectangle {
             anchors.verticalCenter: parent.verticalCenter
             // Decorative: the name beside it already says which layout.
             Accessible.ignored: true
+            ArtworkView {
+                objectName: card.namePrefix + "thumbnail-artwork"
+                anchors.fill: parent
+                visible: card.artwork !== null
+                pictureKey: card.artwork
+                dark: true
+                contrast: Translation.moreContrast
+                reducedMotion: Translation.lessMotion
+                Accessible.ignored: true
+            }
             readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,
                                                 card.tileFill, card.tileBorder, card.tileBorderWidth]
             onPaintInputsChanged: requestPaint()
+            Connections { target: card; function onArtworkChanged() { thumbnail.requestPaint() } }
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
+                if (card.artwork !== null) return;
                 if (frames === "") {
                     return;
                 }
@@ -192,26 +211,19 @@ Kirigami.ShadowedRectangle {
                     }
                 }
 
-                Canvas {
+                SymbolIcon {
                     id: signArea
 
                     objectName: card.namePrefix + "sign"
-                    readonly property string ops: card.sign
-
-                    visible: ops !== ""
+                    visible: card.sign !== ""
+                    art: visible ? JSON.parse(card.sign) : null
+                    // The HUD is always the dark card.
+                    dark: true
                     y: Math.round(card.signTop)
                     width: card.signSize
                     height: card.signSize
                     // Decorative: the text a screen reader hears names the level.
                     Accessible.ignored: true
-                    onOpsChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        if (ops !== "") {
-                            Ui.replay(ctx, JSON.parse(ops));
-                        }
-                    }
                 }
             }
 
@@ -229,6 +241,51 @@ Kirigami.ShadowedRectangle {
                 font.weight: card.detailWeight
                 // The alert above already says the whole line.
                 Accessible.ignored: true
+            }
+            Row {
+                id: comparisonRow
+                objectName: card.namePrefix + "comparison-row"
+                visible: card.comparison !== null
+                layoutDirection: card.comparison?.rtl ? Qt.RightToLeft : Qt.LeftToRight
+                width: Math.max(0, card.textRoom)
+                spacing: card.comparison?.gap ?? 0
+                Column {
+                    objectName: card.namePrefix + "comparison-now-column"
+                    width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
+                    Image {
+                        objectName: card.namePrefix + "comparison-now"
+                        readonly property bool imageReady: status === Image.Ready
+                        cache: false
+                        retainWhileLoading: true
+                        width: parent.width
+                        height: width * (card.comparison?.aspect ?? 0)
+                        source: card.comparison?.id ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/0" : ""
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: card.comparison?.nowDescription ?? ""
+                    }
+                    Text { text: card.comparison?.nowCaption ?? ""; color: card.detailColor }
+                    Text { objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
+                }
+                Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
+                Column {
+                    objectName: card.namePrefix + "comparison-suggested-column"
+                    width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
+                    Image {
+                        objectName: card.namePrefix + "comparison-suggested"
+                        readonly property bool imageReady: status === Image.Ready
+                        cache: false
+                        retainWhileLoading: true
+                        width: parent.width
+                        height: width * (card.comparison?.aspect ?? 0)
+                        source: card.comparison?.id ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/1" : ""
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: card.comparison?.suggestedDescription ?? ""
+                    }
+                    Text { text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor }
+                    Text { objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
+                }
             }
             Column {
                 id: actions
@@ -284,5 +341,6 @@ Kirigami.ShadowedRectangle {
     CardBadge {
         objectName: card.namePrefix + "badge"
         badge: card.badge
+        art: card.mark
     }
 }

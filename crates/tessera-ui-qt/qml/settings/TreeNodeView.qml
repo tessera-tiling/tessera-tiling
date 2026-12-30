@@ -60,7 +60,7 @@ Item {
             case "Number": return numberPart;
             case "Entry": return entryPart;
             case "Color": return colorPart;
-            case "Diagram": return view.node.diagram ? picturePart : (view.node.iconTile ? iconTilePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null));
+            case "Diagram": return view.node.diagram ? picturePart : (view.node.iconTile ? iconTilePart : (view.node.symbolArt || Ui.themedSymbol(view.node.symbol) !== "" ? glyphPart : null));
             default: return null;
             }
         }
@@ -138,8 +138,9 @@ Item {
                 objectName: view.node.id
                 values: view.node.tag
                 text: view.label
-                tone: values.brand ? Ui.tagInk : Ui.mutedText
-                ink: values.textInk ? Ui.textColor : tone
+                fill: values.failure ? Kirigami.Theme.negativeTextColor : "transparent"
+                tone: values.failure ? Kirigami.Theme.negativeTextColor : values.brand ? Ui.tagInk : Ui.mutedText
+                ink: values.failure ? Translation.onFill(Kirigami.Theme.negativeTextColor) : values.textInk ? Ui.textColor : tone
                 Accessible.ignored: false
                 Accessible.name: text
                 Accessible.role: view.node.live === "polite" ? Accessible.StatusBar : view.node.live === "assertive" ? Accessible.AlertMessage : Accessible.StaticText
@@ -276,6 +277,7 @@ Item {
             label: view.label
             enabled: view.node.enabled
             value: view.node.value ?? ""
+            swatchValue: view.node.swatch ?? ""
             Accessible.name: label
             onPicked: hex => view.controller.edit(view.node.id, hex)
             onEscaped: view.controller.escape()
@@ -287,7 +289,7 @@ Item {
 
         Rectangle {
             readonly property var tile: view.node.iconTile
-            readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1
+            readonly property bool moreContrast: Translation.moreContrast
             objectName: view.node.id
             implicitWidth: tile.side
             implicitHeight: tile.side
@@ -297,15 +299,11 @@ Item {
             border.color: Translation.colorText
             Accessible.ignored: true
 
-            Kirigami.Icon {
+            SymbolIcon {
                 anchors.centerIn: parent
-                width: Translation.iconSmall
-                height: width
-                source: Ui.symbol(view.node.symbol)
-                isMask: true
-                color: parent.moreContrast ? Translation.colorText
-                    : Qt.tint(Translation.colorAccent, Qt.alpha(Translation.colorText, parent.tile.textShare / 100))
                 Accessible.ignored: true
+                art: view.node?.symbolArt ?? null
+                symbol: view.node?.symbol ?? ""
             }
         }
     }
@@ -313,12 +311,11 @@ Item {
     Component {
         id: glyphPart
 
-        Kirigami.Icon {
+        SymbolIcon {
             objectName: view.node.id
-            implicitWidth: Translation.iconSmall
-            implicitHeight: Translation.iconSmall
-            source: Ui.symbol(view.node.symbol)
             Accessible.ignored: true
+            art: view.node?.symbolArt ?? null
+            symbol: view.node?.symbol ?? ""
         }
     }
 
@@ -328,6 +325,7 @@ Item {
         RowDiagram {
             objectName: view.node.id
             shapes: view.node.diagram
+            decorative: view.node.decorative ?? false
             description: ""
         }
     }

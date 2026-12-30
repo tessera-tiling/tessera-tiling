@@ -2,6 +2,8 @@
 //! Shared test support for UI models and providers.
 
 pub use pretty_assertions::{assert_eq, assert_ne};
+pub use tessera_backend_test_support::expected_panic::expect_refusal;
+pub use tessera_backend_test_support::report;
 #[cfg(windows)]
 pub use tessera_backend_test_support::windows_live;
 pub mod adapters;
@@ -9,5 +11,15 @@ pub mod conformance;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod test_support;
+
+#[cfg(target_os = "macos")]
+pub fn press_notice_button(label: &str) -> Option<bool> {
+    macos::press_own_button(label)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn press_notice_button(_: &str) -> Option<bool> {
+    None
+}
 
 use tessera_ui::*;

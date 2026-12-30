@@ -213,13 +213,10 @@ QQC2.ScrollView {
                         width: Math.min(implicitWidth, parent.width)
                         height: Math.max(implicitHeight, swapButton.height)
                         spacing: Translation.values.spacingTight
-                        Kirigami.Icon {
-                            source: Ui.symbol(row.duplicate ? row.duplicate.symbol : "")
-                            isMask: true
-                            color: Kirigami.Theme.neutralTextColor // state-color: non-text
-                            Layout.preferredWidth: Translation.iconSmall
-                            Layout.preferredHeight: Translation.iconSmall
+                        SymbolIcon {
                             Accessible.ignored: true
+                            art: row.duplicate?.symbolArt ?? null
+                            symbol: row.duplicate?.symbol ?? ""
                         }
                         QQC2.Label {
                             textFormat: Text.PlainText
@@ -437,7 +434,7 @@ QQC2.ScrollView {
                             radius: Translation.measureControlRadius
                             color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
                             border.width: alterButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
-                            border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+                            border.color: alterButton.visualFocus ? Ui.accentMark(color) : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
                         Accessible.description: recorder.desiredSequence
@@ -714,6 +711,7 @@ QQC2.ScrollView {
         FormDelegateCollapsible {
             readonly property string nodeId: root.bases?.id ?? ""
             readonly property bool placesItself: true
+            art: root.bases?.symbolArt ?? null
             objectName: "shortcuts-bases"
             Layout.fillWidth: true
             visible: root.bases !== null

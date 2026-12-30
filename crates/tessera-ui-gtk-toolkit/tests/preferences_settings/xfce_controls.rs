@@ -282,6 +282,7 @@ fn spacing_preview_at_both_widths_on_xfce() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     if !crate::test_env::require_profile(
         "the_xfce_spacing_preview_has_one_frame_and_fits_the_column",
         &["x11-bare", "x11", "all"],
@@ -331,14 +332,61 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                     "narrow: the preview is not the column wide ({chain:?})"
                 );
             }
-            let (bytes, w, h) = paint(&open.window, &picture);
+            let mut painted = None;
+            settle_until("the spacing picture is painted", || {
+                let frame = paint(&open.window, &picture);
+                let mut pixels = frame.0.as_chunks::<4>().0.iter();
+                let Some(first) = pixels.next() else {
+                    return false;
+                };
+                if !pixels.any(|pixel| pixel != first) {
+                    return false;
+                }
+                painted = Some(frame);
+                true
+            });
+            let (bytes, w, h) = painted.expect("the spacing picture painted");
             let (mid_y, inner) = (h / 2, rgb(&bytes, w, 6, h / 2));
             let edge = rgb(&bytes, w, 0, mid_y);
             let second = rgb(&bytes, w, 1, mid_y);
-            let distance: u16 = (0..3).map(|c| u16::from(edge[c].abs_diff(inner[c]))).sum();
+            // The frame the core draws is the neutral artwork's: the picture keeps its edge
+            // and nothing around it adds a second one. The resolved value comes from the
+            // neutral raster, which this picture reproduces exactly.
+            let neutral = {
+                use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+                use tessera_ui::preview::artwork::Playback;
+                use tessera_ui::toolkit::drawn::DrawnValues;
+                use tessera_ui::toolkit::id::{NodeId, Surface};
+                let drawn = DrawnValues::DEFAULT.with_accent_in_force();
+                spacing_preview(
+                    &NodeId::root(Surface::Preferences),
+                    spacing_of(&open.model),
+                    &drawn,
+                )
+                .preview
+                .and_then(|frame| {
+                    frame.artwork(&drawn, false, false, w as f64, h as f64, Playback::Still)
+                })
+                .and_then(|frame| frame.raster(w as u32, h as u32))
+                .map(|raster| {
+                    [0, 1, 6].map(|x| {
+                        let at = (mid_y * w + x) * 4;
+                        let rgba = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
+                        [rgba[0], rgba[1], rgba[2]]
+                    })
+                })
+                .expect("the neutral spacing raster")
+            };
+            let (want_edge, want_second, want_inner) = (neutral[0], neutral[1], neutral[2]);
             assert!(
-                distance >= 12,
-                "{label}: no 1 px border: edge {edge:?}, inside {inner:?} ({chain:?})"
+                near(edge, want_edge, 3)
+                    && near(second, want_second, 3)
+                    && near(inner, want_inner, 3),
+                "{label}: the frame is the neutral artwork's: edge {edge:?} vs {want_edge:?}, \
+                 second {second:?} vs {want_second:?}, inside {inner:?} vs {want_inner:?}; \
+                 texture {w}x{h}, scale {}, bounds {:?} ({chain:?})",
+                picture.scale_factor(),
+                picture.compute_bounds(&open.window),
             );
             assert!(
                 near(second, inner, 3),
@@ -465,6 +513,122 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
         open.window.remove_css_class(DARK_CLASS);
         pump_frames(&open.window, 3);
         assert_eq!(share(&tag), 100, "the text ink in the light scheme");
+    });
+}
+
+#[test]
+#[ignore = "live session: compare real Greybird paint"]
+fn the_xfce_primary_label_reads_on_its_live_face_in_both_schemes() {
+    if !crate::test_env::require_profile(
+        "the_xfce_primary_label_reads_on_its_live_face_in_both_schemes",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.primary.pair", SectionId::Rules, 1120);
+        let action = mapped_with_class(&open.page(SectionId::Rules), "suggested-action").remove(0);
+        let native = gtk4::Button::with_label("Add rule");
+        native.add_css_class("suggested-action");
+        let reference = gtk4::ApplicationWindow::builder()
+            .application(
+                open.window
+                    .application()
+                    .as_ref()
+                    .expect("the GTK application"),
+            )
+            .child(&native)
+            .build();
+        reference.present();
+        action.set_sensitive(true);
+        let pair = |window, button: &gtk4::Widget| {
+            let (pixels, width, height) = paint_box(window, button);
+            let fill = rgb(&pixels, width, 4, height / 2);
+            let label = descendants(button)
+                .into_iter()
+                .find_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .expect("the button has a caption");
+            let ink = label.color();
+            let channels =
+                [ink.red(), ink.green(), ink.blue()].map(|value| (255.0 * value).round() as u8);
+            let ratio =
+                tessera_ui::wcag::contrast_ratio(channels.map(f64::from), fill.map(f64::from));
+            (fill, channels, ratio)
+        };
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let previous_dark = settings.is_gtk_application_prefer_dark_theme();
+        let mut ratios = [0.0; 2];
+        for (index, dark) in [false, true].into_iter().enumerate() {
+            settings.set_gtk_application_prefer_dark_theme(dark);
+            settings.set_gtk_theme_name(Some("Default"));
+            settings.set_gtk_theme_name(Some("Greybird"));
+            pump_frames(&open.window, 30);
+            pump_frames(&reference, 3);
+            let native_pair = pair(&reference, native.upcast_ref());
+            let app_pair = pair(&open.window, &action);
+            use std::io::Write as _;
+            writeln!(
+                std::io::stdout().lock(),
+                "Greybird dark={dark}: native {native_pair:?}; Tessera {app_pair:?}"
+            )
+            .expect("write Greybird comparison");
+            ratios[index] = app_pair.2;
+        }
+        settings.set_gtk_application_prefer_dark_theme(previous_dark);
+        reference.close();
+        assert!(
+            ratios.into_iter().all(|ratio| ratio >= 4.5),
+            "primary caption contrast in light and dark: {ratios:?}"
+        );
+    });
+}
+#[test]
+#[ignore = "live session: reads the focus edge in Greybird dark"]
+fn the_xfce_layout_row_focus_ring_reads_on_its_dark_ground() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
+    if !crate::test_env::require_profile(
+        "the_xfce_layout_row_focus_ring_reads_on_its_dark_ground",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.cycle.focus", SectionId::Layouts, 1120);
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        settings.set_gtk_application_prefer_dark_theme(true);
+        settings.set_gtk_theme_name(Some("Default"));
+        settings.set_gtk_theme_name(Some("Greybird"));
+        let previous = tessera_ui::accent::user_accent();
+        tessera_ui::plugin::notify_accent(Some([0x7b, 0x3f, 0xb3]));
+        let page = open.page(SectionId::Layouts);
+        settle_until("a layout row is mapped", || {
+            !mapped_with_class(&page, "tessera-cycle-row").is_empty()
+        });
+        let row = mapped_with_class(&page, "tessera-cycle-row").remove(0);
+        assert!(row.grab_focus());
+        open.window.set_focus_visible(true);
+        pump_frames(&open.window, 30);
+        assert!(open.window.has_css_class(DARK_CLASS) && row.has_visible_focus());
+        let expected = tessera_ui::toolkit::focus_ring::color(true);
+        let bounds = row.compute_bounds(&open.window).expect("row is laid out");
+        let (x, y) = (
+            bounds.x().floor() as usize,
+            (bounds.y() + bounds.height() / 2.0).floor() as usize,
+        );
+        let (pixels, w, _) = paint(&open.window, open.window.upcast_ref());
+        let edge = rgb(&pixels, w, x + 1, y);
+        let ground = rgb(&pixels, w, x + 7, y);
+        settings.set_gtk_application_prefer_dark_theme(false);
+        tessera_ui::plugin::notify_accent(previous);
+        assert!(
+            near(edge, expected, 3),
+            "row edge {edge:?} is not the accent ring {expected:?}"
+        );
+        let ratio = tessera_ui::wcag::contrast_ratio(edge.map(f64::from), ground.map(f64::from));
+        assert!(
+            ratio >= 3.0,
+            "row edge {edge:?} on {ground:?}: {ratio:.2}:1"
+        );
     });
 }
 

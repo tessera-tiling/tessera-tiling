@@ -76,6 +76,10 @@ pub struct TreeNode {
     /// line, a separator and a submenu that only opens. A library maps a click to it and keeps
     /// no table of ids.
     pub action: Option<crate::tray::TrayAction>,
+    /// A notification needing the longer reading time, including when it has no buttons.
+    pub notice_hold_longer: bool,
+    /// The still picture carried by a native notification.
+    pub notice_picture: Option<crate::notification::NoticePicture>,
     /// The children that are the options of a single choice, in order: exactly one is checked,
     /// or none when the value chosen is not among them, and choosing one replaces the earlier
     /// choice. Empty for a node whose children are no choice. The tree declares the members
@@ -148,6 +152,21 @@ pub struct TreeNode {
 }
 
 impl TreeNode {
+    /// Index of the first mark in a window row's description group.
+    pub fn window_marks_start(&self) -> Option<usize> {
+        if self.look != Look::WindowRow {
+            return None;
+        }
+        let says = self
+            .children
+            .iter()
+            .find(|child| child.id.name() == Some("says"))?;
+        says.children
+            .iter()
+            .position(|child| child.id.name() == Some("mode"))
+            .map(|index| index + 1)
+    }
+
     /// Resolve the design's switch-row sizing before the provider places the row.
     pub fn resolve_switch_row_size(&mut self, drawn: &crate::toolkit::drawn::DrawnValues) {
         use crate::toolkit::layout::SizeRule;
@@ -206,6 +225,8 @@ impl TreeNode {
             summary: None,
             selectable: false,
             action: None,
+            notice_hold_longer: false,
+            notice_picture: None,
             choices: Vec::new(),
             described_by: Vec::new(),
             description: None,
@@ -538,6 +559,34 @@ mod whole_measurement_tests {
     use crate::toolkit::drawn::DrawnValues;
     use crate::toolkit::layout::SizeRule;
     use crate::toolkit::names::Measure;
+
+    #[test]
+    fn window_marks_follow_the_mode_in_declared_order() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let says = id.child("says");
+        let row = TreeNode::new(id, NodeKind::ListRow)
+            .with_look(Look::WindowRow)
+            .with_child(
+                TreeNode::new(says.clone(), NodeKind::Group)
+                    .with_child(TreeNode::new(says.child("copy"), NodeKind::Group))
+                    .with_child(TreeNode::new(says.child("mode"), NodeKind::Info))
+                    .with_child(TreeNode::new(says.child("zoomed"), NodeKind::Info))
+                    .with_child(TreeNode::new(says.child("sticky"), NodeKind::Info)),
+            );
+        assert_eq!(row.window_marks_start(), Some(2));
+        let marks = &row.children[0].children[row.window_marks_start().unwrap()..];
+        assert_eq!(
+            marks
+                .iter()
+                .map(|mark| mark.id.name().unwrap())
+                .collect::<Vec<_>>(),
+            ["zoomed", "sticky"]
+        );
+        assert_eq!(
+            TreeNode::new(says, NodeKind::Group).window_marks_start(),
+            None
+        );
+    }
 
     #[test]
     fn whole_row_uses_its_design_size_and_preserves_explicit_rules() {

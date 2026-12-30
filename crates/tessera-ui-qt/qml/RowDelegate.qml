@@ -109,6 +109,7 @@ DelegateChooser {
 
                 FormDelegateCollapsible {
                     objectName: "row-" + heading.rowPosition
+                    art: heading.fold.symbolArt ?? null
                     label: heading.rowTitle
                     summary: heading.fold.summary ?? ""
                     selfToggle: false
@@ -353,6 +354,7 @@ DelegateChooser {
             required property string rowTitle
             required property string rowDescription
             required property string rowValue
+            required property string rowSwatch
             required property string rowError
             required property bool rowActive
             required property string rowDisabledReason
@@ -374,6 +376,7 @@ DelegateChooser {
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             value: rowValue
+            swatchValue: rowSwatch
             onEscaped: chooser.sendEscape(control)
 
             // The pick reaches the core as the text `#rrggbb`, like any edit of a text.

@@ -10,7 +10,6 @@
 
 use crate::common;
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -104,14 +103,14 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
             section_order,
         };
         let mut window = host.inner.controller();
-        let failed = catch_unwind(AssertUnwindSafe(|| {
+        let expected = if toast_lifetime {
+            "step `saved toast` failed: toast lifetime"
+        } else {
+            "step `open` failed: sidebar order"
+        };
+        tessera_ui_test_support::expect_refusal(expected, || {
             assert_window_conforms(&mut window, &mut host);
-        }))
-        .is_err();
-        assert!(
-            failed,
-            "the kit missed a window that restates its toast lifetime ({toast_lifetime}) or its section order ({section_order})"
-        );
+        });
         common::close_all(MainThreadMarker::new().expect("the runner owns the main thread"));
     }
 }

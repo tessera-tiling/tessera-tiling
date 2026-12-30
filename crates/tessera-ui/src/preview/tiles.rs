@@ -123,6 +123,7 @@ pub fn thumbnail_miniature(layout: LayoutId, windows: u64) -> Miniature {
     let pieces: Vec<MiniaturePiece> = hud_tiles_for(layout, windows)
         .into_iter()
         .map(|(rect, main)| MiniaturePiece {
+            window: None,
             rect,
             letter: String::new(),
             main,

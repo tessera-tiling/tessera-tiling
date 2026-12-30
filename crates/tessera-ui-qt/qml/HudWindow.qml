@@ -17,13 +17,27 @@ Window {
     // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels,
     // and `sign` what the core paints before the title.
     property var shown: ({ message: "", detail: "", summary: "", frames: "", sign: "" })
+    property string updatedArtwork: ""
+    onUpdatedArtworkChanged: {
+        if (updatedArtwork !== "")
+            shown = Object.assign({}, shown, { artwork: JSON.parse(updatedArtwork) });
+    }
 
     // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
     // timeline of the core moves the card, this window never does.
     property bool lessMotion: Translation.lessMotion
-    // Whether the desktop asks for more contrast, read by `hud.rs` in the same way. Qt before 6.10
-    // has no such hint and says no.
-    property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
+    property bool moreContrast: Translation.moreContrast
+    property real deviceScale: Screen.devicePixelRatio
+    property string swapCacheKey: ""
+    Component.onDestruction: if (swapCacheKey !== "") ShellActions.forgetSwapPicture(swapCacheKey)
+    onVisibleChanged: if (!visible && swapCacheKey !== "") {
+        const key = swapCacheKey;
+        swapCacheKey = "";
+        ShellActions.forgetSwapPicture(key);
+    }
+    onDeviceScaleChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
+    onMoreContrastChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
+    onLessMotionChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     // Where the core puts the card: the window's offset from the top-left corner of the screen
     // it appears on, set by `hud.rs` for each announcement (the layer-shell overlay reads it,
     // `HudLayer.qml`), and the index of that screen in `screenRects`.
@@ -44,6 +58,7 @@ Window {
 
     // Shows `content` (the JSON object `shown` holds); the card goes away after `milliseconds`.
     function present(content, milliseconds) {
+        updatedArtwork = "";
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
@@ -55,6 +70,18 @@ Window {
             hideTimer.interval = milliseconds;
             hideTimer.start();
         }
+    }
+
+    function refreshSwapPicture(content, index) {
+        const next = Object.assign({}, shown);
+        next.comparison = JSON.parse(content);
+        shown = next;
+        card.comparisonIndex = index;
+    }
+    function clearSwapPicture() {
+        const next = Object.assign({}, shown);
+        next.comparison = null;
+        shown = next;
     }
 
     // Takes the card away at once.
@@ -100,7 +127,10 @@ Window {
         detail: hud.shown.detail
         summary: hud.shown.summary
         frames: hud.shown.frames
+        artwork: hud.shown.artwork ?? null
+        comparison: hud.shown.comparison ?? null
         sign: hud.shown.sign
+        mark: hud.shown.mark ?? null
         announces: hud.speak
         labels: JSON.parse(hud.buttonLabels)
         onActivated: index => ShellActions.activateNotice(index)

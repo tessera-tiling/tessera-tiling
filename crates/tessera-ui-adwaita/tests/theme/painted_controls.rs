@@ -169,6 +169,17 @@ fn failure_icon_contrast_in_both_schemes() {
                 apply_and_check(&adw, theme, scheme);
                 assert_icon_contrast(&window);
             }
+            let _contrast = std::mem::DropGuard::new((), |()| {
+                tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(false);
+            });
+            for (theme, scheme) in [
+                ("Greybird", ColorScheme::Light),
+                ("Greybird-dark", ColorScheme::Dark),
+            ] {
+                apply_and_check(&adw, theme, scheme);
+                tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(true);
+                assert_icon_contrast(&window);
+            }
         }));
         manager.set_property_from_value("color-scheme", &original);
         if let Err(payload) = result {

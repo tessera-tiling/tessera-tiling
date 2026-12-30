@@ -20,6 +20,16 @@ use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, PreferencesModel, Tim
 use tessera_ui_iced::IcedRuntime;
 use tessera_ui_iced::runtime::IcedRenderer;
 
+static REPORT: std::sync::Mutex<Option<(tessera_ui_test_support::report::Report, Instant)>> =
+    std::sync::Mutex::new(None);
+
+fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
+    if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
+        report
+            .case("a11y_live", outcome, started.elapsed())
+            .expect("write test report");
+    }
+}
 /// How long one step may wait for the tree to answer.
 const STEP: Duration = Duration::from_secs(20);
 /// How often a waiting step reads the tree again.
@@ -146,11 +156,17 @@ fn drive<C: Client>(client: &C, steps: &[Step], dispatch: &Dispatch) -> i32 {
 
 fn pass<C: Client>(client: &C) -> i32 {
     client.finish();
+    #[cfg(not(target_os = "linux"))]
+    finish_report(tessera_ui_test_support::report::Outcome::Passed);
     println!("PASS a11y_live: dialog and toast reached through the accessibility API");
     0
 }
 
 fn fail<C: Client>(client: &C, step: &Step) -> i32 {
+    finish_report(tessera_ui_test_support::report::Outcome::Failed(&format!(
+        "{} not reached",
+        step.describe()
+    )));
     let seen: Vec<_> = client
         .nodes()
         .into_iter()
@@ -165,6 +181,18 @@ fn fail<C: Client>(client: &C, step: &Step) -> i32 {
 }
 
 fn main() -> ExitCode {
+    *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::a11y_live",
+        &["a11y_live"],
+    )
+    .expect("open test report")
+    .map(|report| (report, Instant::now()));
+    #[cfg(target_os = "macos")]
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "needs TESSERA_DISPOSABLE_DESKTOP=1",
+        ));
+    }
     #[cfg(target_os = "macos")]
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("a11y_live");
     let (_running, done) = std::sync::mpsc::channel::<()>();
@@ -175,12 +203,16 @@ fn main() -> ExitCode {
         ) {
             return;
         }
+        finish_report(tessera_ui_test_support::report::Outcome::Failed(
+            "the check did not finish in time",
+        ));
         println!("FAIL a11y_live: the check did not finish in time");
         std::process::exit(1);
     });
     let client = match platform::connect() {
         Ok(client) => client,
         Err(reason) => {
+            finish_report(tessera_ui_test_support::report::Outcome::Unrun(&reason));
             println!("UNRUN a11y_live: {reason}");
             return ExitCode::from(3);
         }
@@ -251,6 +283,9 @@ fn main() -> ExitCode {
     {
         platform::start(&runtime, client, steps);
         let code = runtime.run(&[]);
+        finish_report(tessera_ui_test_support::report::Outcome::Failed(
+            "daemon exited before the check",
+        ));
         println!("FAIL a11y_live: the daemon exited ({code})");
         ExitCode::FAILURE
     }
@@ -442,6 +477,9 @@ mod platform {
         if !std::env::var("TESSERA_TEST_ENV")
             .is_ok_and(|profile| profile.starts_with("wayland-scale2:"))
         {
+            super::finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+                "requires the private wayland-scale2 session",
+            ));
             eprintln!("UNRUN scale_geometry: requires the private wayland-scale2 session");
             client.finish();
             return ExitCode::from(3);
@@ -503,6 +541,9 @@ mod platform {
             })();
             client.finish();
             if let Err(error) = result {
+                super::finish_report(tessera_ui_test_support::report::Outcome::Failed(&format!(
+                    "scale_geometry: {error}"
+                )));
                 eprintln!("FAIL scale_geometry: {error}");
                 1
             } else {
@@ -719,6 +760,9 @@ mod platform {
             let result = self.walk_tabs(pages, dispatch);
             self.finish();
             if let Err(error) = result {
+                super::finish_report(tessera_ui_test_support::report::Outcome::Failed(&format!(
+                    "tab walk: {error}"
+                )));
                 eprintln!("FAIL tab walk: {error}");
                 return 1;
             }
@@ -773,6 +817,9 @@ mod platform {
         );
         let code = runtime.run(&[]);
         if code != 0 || !worker.is_finished() {
+            super::finish_report(tessera_ui_test_support::report::Outcome::Failed(
+                "unexpected daemon exit",
+            ));
             eprintln!("FAIL a11y_live: unexpected daemon exit ({code})");
             return ExitCode::FAILURE;
         }
@@ -780,9 +827,13 @@ mod platform {
             Rc::into_inner(worker).map(|worker| worker.join()),
             Some(Ok(0))
         ) {
+            super::finish_report(tessera_ui_test_support::report::Outcome::Passed);
             println!("PASS a11y_live: daemon returned after client finished");
             ExitCode::SUCCESS
         } else {
+            super::finish_report(tessera_ui_test_support::report::Outcome::Failed(
+                "accessibility worker failed",
+            ));
             ExitCode::FAILURE
         }
     }
@@ -906,6 +957,7 @@ mod platform {
         std::thread::spawn(move || match uia() {
             Ok(client) => std::process::exit(drive(&client, &steps, &dispatch)),
             Err(reason) => {
+                super::finish_report(tessera_ui_test_support::report::Outcome::Unrun(&reason));
                 println!("UNRUN a11y_live: {reason}");
                 std::process::exit(3);
             }

@@ -26,7 +26,9 @@ pub type LayoutAnswers = Arc<Mutex<Vec<(OutputId, LayoutResult)>>>;
 pub struct FakeCustomLayouts {
     scripts: BTreeMap<String, String>,
     layouts: BTreeMap<String, ActiveCustomLayout>,
-    in_flight: Vec<(OutputId, ActiveCustomLayout)>,
+    in_flight: Vec<(OutputId, ActiveCustomLayout, Vec<String>)>,
+    trials: Vec<(u64, OutputId, ActiveCustomLayout, Vec<String>)>,
+    trial_answers: LayoutAnswers,
     answers: LayoutAnswers,
     waking: bool,
     /// Scripts that are discovered and cannot be read.
@@ -61,6 +63,12 @@ impl FakeCustomLayouts {
             answers: Arc::clone(answers),
             ..self
         }
+    }
+
+    /// Supplies answers for isolated candidate evaluations, separate from live jobs.
+    pub fn trial_answered_by(mut self, answers: &LayoutAnswers) -> Self {
+        self.trial_answers = Arc::clone(answers);
+        self
     }
 
     /// Answers the load checks only after an evaluation finished.
@@ -121,6 +129,7 @@ impl CustomLayoutPort for FakeCustomLayouts {
     fn set_waker(&mut self, _waker: LayoutWaker) {
         self.waking = true;
         self.in_flight.clear();
+        self.trials.clear();
     }
 
     fn has_waker(&self) -> bool {
@@ -133,14 +142,17 @@ impl CustomLayoutPort for FakeCustomLayouts {
 
     fn clear_pending(&mut self) {
         self.in_flight.clear();
+        self.trials.clear();
     }
 
     fn pending_jobs(&self) -> usize {
-        self.in_flight.len()
+        self.in_flight.len() + self.trials.len()
     }
 
     fn job_in_flight(&self, output: OutputId) -> bool {
-        self.in_flight.iter().any(|(running, _)| *running == output)
+        self.in_flight
+            .iter()
+            .any(|(running, _, _)| *running == output)
     }
 
     fn has_stateful_job(&self, _key: &str) -> bool {
@@ -155,19 +167,73 @@ impl CustomLayoutPort for FakeCustomLayouts {
 
     fn defer(&mut self, _key: &str, _output: Option<OutputId>, _effect: Effect) {}
 
-    fn window_ids(&self, _session: &Session, _output: OutputId) -> Result<Vec<String>, AppError> {
-        Ok(Vec::new())
+    fn window_ids(&self, session: &Session, output: OutputId) -> Result<Vec<String>, AppError> {
+        Ok(session
+            .tiled_window_ids(output)
+            .iter()
+            .map(|id| id.raw().to_string())
+            .collect())
     }
 
     fn start_geometry(
         &mut self,
         layout: ActiveCustomLayout,
         output: OutputId,
-        _session: &Session,
+        session: &Session,
         _deliver: bool,
     ) -> Result<(), AppError> {
-        self.in_flight.push((output, layout));
+        self.in_flight
+            .push((output, layout, self.window_ids(session, output)?));
         Ok(())
+    }
+
+    fn start_swap_trial(
+        &mut self,
+        generation: u64,
+        layout: ActiveCustomLayout,
+        output: OutputId,
+        session: &Session,
+    ) -> Result<(), AppError> {
+        let ids = session
+            .tiled_window_ids(output)
+            .iter()
+            .map(|window| window.raw().to_string())
+            .collect();
+        self.trials.push((generation, output, layout, ids));
+        Ok(())
+    }
+
+    fn next_swap_trial(&mut self, _localizer: &Localizer) -> Option<(u64, FinishedLayoutJob)> {
+        let mut answers = self.trial_answers.lock().unwrap();
+        let (trial, answer) =
+            self.trials
+                .iter()
+                .enumerate()
+                .find_map(|(trial, (_, output, _, _))| {
+                    answers
+                        .iter()
+                        .position(|(answered, _)| answered == output)
+                        .map(|answer| (trial, answer))
+                })?;
+        let (output, result) = answers.remove(answer);
+        let (generation, _, layout, window_ids) = self.trials.remove(trial);
+        Some((
+            generation,
+            FinishedLayoutJob {
+                output,
+                layout,
+                window_ids,
+                carries_state: false,
+                retile_again: false,
+                last_try: true,
+                deferred_commands: Vec::new(),
+                result,
+            },
+        ))
+    }
+
+    fn clear_swap_trials(&mut self) {
+        self.trials.clear();
     }
 
     fn start_command(
@@ -177,7 +243,8 @@ impl CustomLayoutPort for FakeCustomLayouts {
         _command: &str,
         _session: &Session,
     ) -> Result<(), AppError> {
-        self.in_flight.push((output, layout));
+        self.in_flight
+            .push((output, layout, self.window_ids(_session, output)?));
         Ok(())
     }
 
@@ -187,23 +254,23 @@ impl CustomLayoutPort for FakeCustomLayouts {
         _localizer: &Localizer,
     ) -> Option<FinishedLayoutJob> {
         let mut answers = self.answers.lock().unwrap();
-        let (job, answer) = self
-            .in_flight
-            .iter()
-            .enumerate()
-            .find_map(|(job, (output, _))| {
-                let answer = answers
-                    .iter()
-                    .position(|(answered, _)| answered == output)?;
-                Some((job, answer))
-            })?;
+        let (job, answer) =
+            self.in_flight
+                .iter()
+                .enumerate()
+                .find_map(|(job, (output, _, _))| {
+                    let answer = answers
+                        .iter()
+                        .position(|(answered, _)| answered == output)?;
+                    Some((job, answer))
+                })?;
         let (output, result) = answers.remove(answer);
-        let (_, layout) = self.in_flight.remove(job);
+        let (_, layout, window_ids) = self.in_flight.remove(job);
         self.checks_wait = false;
         Some(FinishedLayoutJob {
             output,
             layout,
-            window_ids: Vec::new(),
+            window_ids,
             carries_state: false,
             retile_again: false,
             last_try: true,

@@ -48,6 +48,48 @@ fn compute(
 }
 
 #[test]
+fn uncapped_layout_preserves_reference_frames() {
+    let area = tessera_core::geometry::Rect::new(10, 20, 2000, 800).unwrap();
+    let tiles = [
+        WindowTile {
+            window: WindowId::new(0),
+        },
+        WindowTile {
+            window: WindowId::new(1),
+        },
+    ];
+    let options = options_for(1, 0.5);
+    let request = LayoutRequest::new(LayoutId::Column, area, &tiles, &options);
+    let expected = vec![
+        Placement {
+            window: tiles[0].window,
+            frame: tessera_core::geometry::Rect::new(10, 20, 1000, 800).unwrap(),
+        },
+        Placement {
+            window: tiles[1].window,
+            frame: tessera_core::geometry::Rect::new(1010, 20, 1000, 800).unwrap(),
+        },
+    ];
+    assert_eq!(
+        compute_layout_with_floors(request, &[], &[]).unwrap(),
+        expected
+    );
+    assert_eq!(
+        compute(LayoutId::Column, area, 1, 0.5, 0, &[UNLIMITED, UNLIMITED]).unwrap(),
+        expected
+    );
+    let capped = compute(LayoutId::Column, area, 1, 0.5, 0, &[FIXED_WIDTH, UNLIMITED]).unwrap();
+    assert_eq!(
+        capped[0].frame,
+        tessera_core::geometry::Rect::new(10, 20, 800, 800).unwrap()
+    );
+    assert_eq!(
+        capped[1].frame,
+        tessera_core::geometry::Rect::new(810, 20, 1200, 800).unwrap()
+    );
+}
+
+#[test]
 fn a_column_ceiling_caps_the_slot_and_gives_the_leftover_to_the_neighbour() {
     // Two columns on 2000px: the first window refuses to grow past 800, the
     // second is unlimited. Without a ceiling the first keeps a 1000px slot and

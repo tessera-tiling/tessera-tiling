@@ -881,6 +881,48 @@ int tessera_qt_item_pixel(void *root, const char *object_name, double x, double 
     return 1;
 }
 
+int tessera_qt_item_accessible_exposed(void *root, const char *name) {
+    auto *target = find(root, name);
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(root));
+    if (!target || !window) return -1;
+    auto *accessible = QAccessible::queryAccessibleInterface(window);
+    if (!accessible) return -1;
+    QSet<QAccessibleInterface *> seen;
+    std::vector<QAccessibleInterface *> pending{accessible};
+    while (!pending.empty()) {
+        auto *item = pending.back();
+        pending.pop_back();
+        if (!item || seen.contains(item)) continue;
+        seen.insert(item);
+        if (item->object() == target) return 1;
+        for (int i = 0; i < item->childCount(); ++i) pending.push_back(item->child(i));
+    }
+    return 0;
+}
+
+double tessera_qt_item_scale(void *root, const char *name) {
+    auto *item = qobject_cast<QQuickItem *>(find(root, name));
+    return item && item->window() ? item->window()->effectiveDevicePixelRatio() : 0;
+}
+
+int tessera_qt_item_rgba(void *root, const char *name, int width, int height, unsigned char *out) {
+    auto *item = qobject_cast<QQuickItem *>(find(root, name));
+    if (!item || !item->window() || !out || width <= 0 || height <= 0) return 0;
+    const auto scale = item->window()->effectiveDevicePixelRatio();
+    if (width != qRound(item->width() * scale) || height != qRound(item->height() * scale)) return 0;
+    const auto grab = item->grabToImage(QSize(qRound(item->width()), qRound(item->height())));
+    if (!grab) return 0;
+    QEventLoop loop;
+    QObject::connect(grab.data(), &QQuickItemGrabResult::ready, &loop, &QEventLoop::quit);
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    const auto image = grab->image().convertToFormat(QImage::Format_RGBA8888);
+    if (image.isNull() || image.width() != width || image.height() != height) return 0;
+    for (int y = 0; y < height; ++y)
+        std::copy_n(image.constScanLine(y), width * 4, out + y * width * 4);
+    return 1;
+}
+
 // The visible items below `item` whose object name starts with `prefix`, depth first.
 static void items_named(QQuickItem *item, const QString &prefix, std::vector<QQuickItem *> &out) {
     if (!item) {

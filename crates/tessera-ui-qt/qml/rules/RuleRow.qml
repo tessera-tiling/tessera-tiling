@@ -115,29 +115,31 @@ Item {
         property color tone: Ui.textColor
         property bool tinted: false
         // The glyph the core's symbol of the chip maps to; a chip without one draws its text.
-        property string glyph: ""
+        property var art: null
+        property string symbol: ""
+        readonly property bool marked: !!art || Ui.themedSymbol(symbol) !== ""
         readonly property var chip: line.drawn ? line.drawn.chip : null
         radius: StyleCatalog.rulePillRadius(height)
         color: tinted ? Qt.alpha(tone, Translation.values.opacityPillOutline) : "transparent"
-        border.width: StyleCatalog.rulePillBorder(tinted, glyph !== "", chip ? chip.borderWidth : 0)
+        border.width: StyleCatalog.rulePillBorder(tinted, marked, chip ? chip.borderWidth : 0)
         border.color: Qt.alpha(tone, Translation.opacityDescription)
-            implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
-            implicitHeight: glyph !== "" ? Translation.iconSmall : pillLabel.implicitHeight + 2 * (chip ? chip.paddingBlock : 0)
+            implicitWidth: marked ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
+            implicitHeight: marked ? Translation.iconSmall : pillLabel.implicitHeight + 2 * (chip ? chip.paddingBlock : 0)
         Accessible.ignored: true
 
-        Kirigami.Icon {
-            visible: pill.glyph !== ""
+        SymbolIcon {
+            visible: pill.marked
             anchors.fill: parent
-            source: pill.glyph
-            isMask: true
-            color: Ui.textColor
+            art: pill.art
+            symbol: pill.symbol
+            themedColor: Ui.textColor
             opacity: Ui.mutedText.a
             Accessible.ignored: true
         }
         QQC2.Label {
             textFormat: Text.PlainText
             id: pillLabel
-            visible: pill.glyph === ""
+            visible: !pill.marked
             anchors.centerIn: parent
             font.pointSize: pill.tinted ? Translation.fontPointSizeEffect : Translation.fontPointSizeTag
             font.weight: Font.Medium
@@ -202,17 +204,11 @@ Item {
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.iconSmall
                     Layout.preferredHeight: Translation.iconSmall
-                    Kirigami.Icon {
+                    SymbolIcon {
                         id: grip
                         objectName: line.base + "grip-" + line.index
                         // Sized, not anchored: the drag moves the grip and resets it home after.
-                        width: parent.width
-                        height: parent.height
-                        source: Ui.symbol(line.gripNode ? line.gripNode.symbol : "")
                         // A theme without the Breeze handle draws the freedesktop one, not a blank.
-                        fallback: Ui.symbol("gripfallback")
-                        isMask: true
-                        color: Ui.textColor
                         opacity: Translation.opacityDescription
                         Accessible.ignored: true
                         // The drag is driven here, not bound: the move happens only on Drag.drop().
@@ -235,6 +231,10 @@ Item {
                                 }
                             }
                         }
+                        width: parent.width
+                        height: parent.height
+                        art: line.gripNode?.symbolArt ?? null
+                        symbol: line.gripNode?.symbol ?? ""
                     }
                 }
                 QQC2.Label {
@@ -252,22 +252,19 @@ Item {
                 Rectangle {
                     objectName: line.base + "tile-" + line.index
                     visible: line.iconNode !== null
-                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.values.spacingTight
-                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
+                    Layout.preferredWidth: ShellActions.ruleTileSize(Translation.iconLarge, Translation.values.spacingTight)
+                    Layout.preferredHeight: ShellActions.ruleTileSize(Translation.iconLarge, Translation.values.spacingTight)
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline) // state-color: non-text
+                    color: Qt.alpha(Translation[Translation.values.ruleTileTint], Translation.values.opacityPillOutline) // state-color: non-text
                     Accessible.ignored: true
 
-                    Kirigami.Icon {
+                    SymbolIcon {
                         objectName: line.base + "icon-" + line.index
                         anchors.centerIn: parent
-                        source: line.iconNode ? Ui.symbol(line.iconNode.symbol) : ""
-                        isMask: true
-                        color: Ui.accentColor
-                        width: Translation.iconSmall
-                        height: Translation.iconSmall
                         Accessible.ignored: true
+                        art: line.iconNode?.symbolArt ?? null
+                        symbol: line.iconNode?.symbol ?? ""
                     }
                 }
                 Flow {
@@ -321,7 +318,8 @@ Item {
                             required property var modelData
                             objectName: line.base + "chip-" + (modelData.key || "regex") + "-" + line.index
                             text: Ui.text(modelData) || modelData.accessibleName || ""
-                            glyph: Ui.symbol(modelData.symbol ?? "")
+                            art: modelData.symbolArt ?? null
+                            symbol: modelData.symbol ?? ""
                         }
                     }
                     QQC2.Label {
@@ -357,13 +355,10 @@ Item {
                         visible: line.shadowedNode !== null
                         width: parent.width
                         spacing: Translation.values.spacingTight
-                        Kirigami.Icon {
-                            width: Translation.iconSmall
-                            height: Translation.iconSmall
-                            source: Ui.symbol(line.shadowedNode ? line.shadowedNode.symbol : "")
-                            isMask: true
-                            color: Kirigami.Theme.neutralTextColor // state-color: non-text
+                        SymbolIcon {
                             Accessible.ignored: true
+                            art: line.shadowedNode?.symbolArt ?? null
+                            symbol: line.shadowedNode?.symbol ?? ""
                         }
                         QQC2.Label {
                             objectName: line.base + "shadowed-" + line.index
@@ -391,9 +386,10 @@ Item {
                 Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.earlier ? line.earlier.enabled : false
                 readonly property string readerName: line.earlier && line.earlier.accessibleName ? line.earlier.accessibleName : text
-                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
-                icon.name: Ui.symbol(line.earlier ? line.earlier.symbol : "")
-                icon.color: Qt.alpha(Ui.textColor, inkAlpha)
+                icon.source: Ui.symbolSource(line.earlier?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.earlier)
                 Accessible.name: readerName
@@ -409,9 +405,10 @@ Item {
                 Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.later ? line.later.enabled : false
                 readonly property string readerName: line.later && line.later.accessibleName ? line.later.accessibleName : text
-                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
-                icon.name: Ui.symbol(line.later ? line.later.symbol : "")
-                icon.color: Qt.alpha(Ui.textColor, inkAlpha)
+                icon.source: Ui.symbolSource(line.later?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.later)
                 Accessible.name: readerName
@@ -457,8 +454,10 @@ Item {
                 Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string editLabel: Ui.text(line.editButton)
                 readonly property string readerName: line.editButton && line.editButton.accessibleName ? line.editButton.accessibleName : editLabel
-                icon.name: Ui.symbol(line.editButton ? line.editButton.symbol : "")
-                icon.color: Kirigami.Theme.textColor
+                icon.source: Ui.symbolSource(line.editButton?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: editLabel
                 Accessible.name: readerName
@@ -478,8 +477,10 @@ Item {
                 readonly property string readerName: line.removeButton && line.removeButton.accessibleName ? line.removeButton.accessibleName : removeLabel
                 readonly property string accessibleLabel: Accessible.name
                 readonly property color inkColor: Ui.mutedText
-                icon.name: Ui.symbol(line.removeButton ? line.removeButton.symbol : "")
-                icon.color: inkColor
+                icon.source: Ui.symbolSource(line.removeButton?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: removeLabel
                 Accessible.name: readerName

@@ -2,6 +2,7 @@
 //! Dialogs, sheets, cards and folds.
 
 use super::*;
+use tessera_ui::toolkit::names::ColorSpec;
 
 impl Painter<'_, '_> {
     /// A dialog: the title at the start of its line and its close button at the end, then the
@@ -89,15 +90,7 @@ impl Painter<'_, '_> {
             .child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY);
         let mut body = node.clone();
         body.children.retain(|child| child.id != close);
-        let mut header = vec![KeyedView::new(
-            "title",
-            self.heading_text(
-                node,
-                Win32Translation::FONT_PIXELS,
-                DrawnValues::for_design(Design::Windows).page_heading_weight,
-            )
-            .vertical_alignment(VerticalAlignment::Center),
-        )];
+        let mut header = Vec::new();
         if let Some(button) = node.children.iter().find(|child| child.id == close) {
             header.push(KeyedView::new(
                 "close",
@@ -110,12 +103,22 @@ impl Painter<'_, '_> {
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .keyed_children(header),
         );
+        let outer_room = self.room.get();
+        let width = tessera_ui::toolkit::layout::dialog_size(&node.layout, &self.table).width;
+        let padding = Win32Translation::CONTENT_DIALOG_INSET;
+        let width = if width == 0 {
+            outer_room
+        } else {
+            outer_room.min(width)
+        };
+        self.room.set(width.saturating_sub(2 * padding));
         let body = KeyedView::new(
             "body",
             ScrollViewer::new()
                 .grid_row(1)
                 .content(self.in_card_group(&body)),
         );
+        self.room.set(outer_room);
         let grid = Grid::new()
             .rows([GridLength::Auto, GridLength::Star(1.0)])
             .row_spacing(spacing(&self.table, self.container_hint(node).title_gap))
@@ -165,7 +168,17 @@ impl Painter<'_, '_> {
             let content = self.in_card_group(node);
             self.on_card.set(under);
             self.in_area_card.set(outer);
-            content
+            match self.symbol(node) {
+                Some(image) => StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(f64::from(drawn.banner_icon_gap))
+                    .keyed_children([
+                        KeyedView::new("symbol", image),
+                        KeyedView::new("content", content),
+                    ])
+                    .into(),
+                None => content,
+            }
         });
         let pressable = node.look.pressable_card();
         let card = if tessera_ui::toolkit::event::reorder::accepts_window_drop(node) {
@@ -187,6 +200,14 @@ impl Painter<'_, '_> {
                 .automation_name(self.spoken(node))
                 .on_click(self.unit(&node.id, Edit::Press))
                 .content(card);
+            let button = if node.look == Look::CatalogCard {
+                button
+                    .vertical_alignment(VerticalAlignment::Stretch)
+                    .horizontal_content_alignment(HorizontalAlignment::Stretch)
+                    .vertical_content_alignment(VerticalAlignment::Stretch)
+            } else {
+                button
+            };
             return match &self.focus_button {
                 Some((target, reference)) if *target == node.id => {
                     button.element_ref(*reference).into()
@@ -199,21 +220,25 @@ impl Painter<'_, '_> {
 
     pub(super) fn fold(&self, node: &TreeNode) -> View {
         let open = super::super::toggle_state(node.kind, false, &node.state).unwrap_or_default();
+        let chevron = self.resolved.get(&node.id).and_then(|resolved| {
+            let mut resolved = resolved.clone();
+            if open {
+                // A checked toggle fills with the accent, so that is the arrow's surface.
+                resolved.surface_color = ColorSpec::role(Role::Accent);
+            }
+            symbol_image(&resolved, self.localizer)
+        });
+        let title = KeyedView::new("title", TextBlock::new().text(self.text(node)));
         let header = self
             .toggle_button(node, open, node.id.child("toggle"))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(self.gap(node))
-                    .keyed_children([
-                        KeyedView::new("title", TextBlock::new().text(self.text(node))),
-                        KeyedView::new(
-                            "chevron",
-                            FontIcon::new()
-                                .glyph(fold_chevron(open))
-                                .font_size(fold_chevron_size()),
-                        ),
-                    ]),
+                    .keyed_children(
+                        std::iter::once(title)
+                            .chain(chevron.map(|image| KeyedView::new("chevron", image))),
+                    ),
             );
         let mut views = vec![KeyedView::new("header", header)];
         if open {

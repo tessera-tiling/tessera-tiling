@@ -48,8 +48,14 @@ run = "cargo nextest run --profile tier2 --workspace --all-targets -E '(binary(~
 run = "cargo nextest run --profile tier3 --workspace --all-targets --locked"
 
 [tasks."build:cross-linux-image"]
-description = "Build the shared Linux x86-64 image for Cross and Nextest."
-run = "docker build --platform linux/amd64 -f .github/workflows/containers/test-debian-trixie/Containerfile -t tessera/test-debian-trixie:local ."
+description = "Build the shared Linux x86-64 image on a Linux host."
+run = '''
+if [ "$(uname -s)" != Linux ]; then
+  echo "Build the Linux test image on the native Linux host, not on the Mac." >&2
+  exit 3
+fi
+docker build --platform linux/amd64 -f .github/workflows/containers/test-debian-trixie/Containerfile -t tessera/test-debian-trixie:local .
+'''
 
 [tasks."check:cross-linux"]
 description = "Check Linux x86-64 tests with cross-rs; pass -p to select packages."

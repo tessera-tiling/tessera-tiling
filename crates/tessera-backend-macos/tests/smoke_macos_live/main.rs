@@ -9,6 +9,8 @@
 #[path = "../common/mod.rs"]
 mod common;
 #[cfg(target_os = "macos")]
+mod macos_active_window_live;
+#[cfg(target_os = "macos")]
 mod macos_displays_live;
 #[cfg(target_os = "macos")]
 mod macos_fullscreen_live;
@@ -22,8 +24,10 @@ mod macos_screen_windows_live;
 #[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {
     tessera_backend_test_support::runner::run_cases(
+        "tessera-backend-macos",
         "macos_live",
         &[
+            ("macos_active_window_live", macos_active_window_live::run),
             ("macos_displays_live", macos_displays_live::run),
             ("macos_fullscreen_live", macos_fullscreen_live::run),
             ("macos_input_source_live", macos_input_source_live::run),

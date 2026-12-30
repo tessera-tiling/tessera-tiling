@@ -113,6 +113,7 @@ error-app-config-save = não foi possível salvar o arquivo de configuração
 error-app-config-save-open = Não foi possível salvar. A alteração vale agora, e o Tessera tenta de novo. Recarregar a configuração antes disso descarta a alteração.
 log-info-app-config-defaults = nenhum arquivo de configuração foi encontrado. Usando os padrões internos
 log-info-app-config-migrated = configuração movida de { $from } para { $to }
+log-info-app-config-linked = configuração vinculada de { $from } para { $to }
 log-warning-app-config-duplicate = configuração encontrada em { $former } e em { $current }: mantida a de { $current }
 log-warning-app-language-override = o idioma solicitado não é suportado. Usando inglês
 error-app-backend = não foi possível inicializar o backend de gerenciamento de janelas
@@ -2146,3 +2147,28 @@ ui-welcome-unavailable = O início automático não está disponível.
 ui-welcome-installed = Integração instalada
 ui-welcome-relogin = Saia da sessão e entre de novo para ativar. Depois, abra o Tessera para organizar as janelas.
 ui-welcome-open = Abrir as boas-vindas
+ui-swap-offer-title = Esta troca não cabe aqui
+ui-swap-conflict-column = { $first } e { $second } não cabem na mesma coluna.
+ui-swap-conflict-row = { $first } e { $second } não cabem na mesma linha.
+ui-swap-conflict-one-column = As janelas de { $app } não cabem na mesma coluna.
+ui-swap-conflict-one-row = As janelas de { $app } não cabem na mesma linha.
+ui-swap-conflict-anonymous = Um aplicativo
+ui-swap-conflict-single = { $app } não cabe no espaço atribuído.
+ui-swap-conflict-unknown = Estas janelas não cabem juntas aqui.
+ui-swap-offer-fits = Neste outro layout, cabem.
+ui-swap-offer-outside = Este layout não está no seu ciclo.
+ui-swap-offer-incomplete = O Tessera não conseguiu terminar de verificar os outros layouts.
+ui-swap-offer-no-fit = { $count ->
+    [one] Nenhum outro layout tem espaço para a janela.
+   *[other] Nenhum outro layout tem espaço para as { $count } janelas.
+    }
+ui-swap-offer-apply = Usar este layout e trocar
+ui-swap-offer-dismiss = Dispensar
+ui-swap-offer-undo = Desfazer
+ui-swap-offer-receipt = { $first } e { $second } trocaram de lugar.
+ui-swap-offer-receipt-one = As janelas de { $app } trocaram de lugar.
+ui-swap-offer-now = Agora
+ui-swap-offer-suggested = Sugerido
+ui-swap-offer-description-now = Layout atual: { $layout }.
+ui-swap-offer-description-suggested = Layout sugerido: { $layout }.
+ui-swap-offer-open-layouts = Abra Layouts para responder.

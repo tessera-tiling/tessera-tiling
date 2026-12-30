@@ -118,6 +118,7 @@ error-app-config-save = не удалось сохранить файл конф
 error-app-config-save-open = Не удалось сохранить. Изменение действует сейчас, и Tessera повторит попытку. Если перезагрузить конфигурацию раньше, изменение пропадёт.
 log-info-app-config-defaults = файл конфигурации не найден. Используются встроенные значения по умолчанию
 log-info-app-config-migrated = конфигурация перемещена из { $from } в { $to }
+log-info-app-config-linked = конфигурация связана из { $from } в { $to }
 log-warning-app-config-duplicate = конфигурация найдена в { $former } и в { $current }: используется файл из { $current }
 log-warning-app-language-override = запрошенный язык не поддерживается. Используется английский
 error-app-backend = не удалось инициализировать бэкенд управления окнами
@@ -2192,3 +2193,30 @@ ui-welcome-unavailable = Автозапуск недоступен.
 ui-welcome-installed = Интеграция установлена
 ui-welcome-relogin = Выйдите из системы и войдите снова для активации. Затем откройте Tessera, чтобы упорядочить окна.
 ui-welcome-open = Открыть приветствие
+ui-swap-offer-title = Здесь нельзя поменять эти окна местами
+ui-swap-conflict-column = { $first } и { $second } не помещаются в одном столбце.
+ui-swap-conflict-row = { $first } и { $second } не помещаются в одной строке.
+ui-swap-conflict-one-column = Окна { $app } не помещаются в одном столбце.
+ui-swap-conflict-one-row = Окна { $app } не помещаются в одной строке.
+ui-swap-conflict-anonymous = Приложение
+ui-swap-conflict-single = { $app } не помещается в выделенном пространстве.
+ui-swap-conflict-unknown = Эти окна не помещаются здесь вместе.
+ui-swap-offer-fits = В другом расположении они поместятся.
+ui-swap-offer-outside = Этого расположения нет в вашем цикле.
+ui-swap-offer-incomplete = Tessera не удалось завершить проверку других расположений.
+ui-swap-offer-no-fit = { $count ->
+    [one] Ни в одном другом расположении нет места для { $count } окна.
+    [few] Ни в одном другом расположении нет места для { $count } окон.
+    [many] Ни в одном другом расположении нет места для { $count } окон.
+   *[other] Ни в одном другом расположении нет места для { $count } окна.
+    }
+ui-swap-offer-apply = Использовать это расположение и поменять местами
+ui-swap-offer-dismiss = Отклонить
+ui-swap-offer-undo = Отменить
+ui-swap-offer-receipt = { $first } и { $second } поменялись местами.
+ui-swap-offer-receipt-one = Окна { $app } поменялись местами.
+ui-swap-offer-now = Сейчас
+ui-swap-offer-suggested = Предлагается
+ui-swap-offer-description-now = Текущее расположение: { $layout }.
+ui-swap-offer-description-suggested = Предлагаемое расположение: { $layout }.
+ui-swap-offer-open-layouts = Откройте раздел «Расположения», чтобы ответить.

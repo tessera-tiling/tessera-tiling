@@ -88,9 +88,13 @@ impl AreasState {
                 .get(&window.window)
                 .map_or(NO_INITIAL, String::as_str)
                 .to_owned();
+            let initial = super::model::AreaInitial {
+                window: Some(window.window),
+                letter,
+            };
             match window.state {
-                PlacementState::Tiled => initials.tiled.push(letter),
-                PlacementState::Floating => initials.floating.push(letter),
+                PlacementState::Tiled => initials.tiled.push(initial),
+                PlacementState::Floating => initials.floating.push(initial),
                 // A full-screen window is in a Space of its own, not on the card's desktop.
                 PlacementState::FullScreen => {}
             }

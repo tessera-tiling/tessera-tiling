@@ -30,6 +30,11 @@ tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
 x11rb.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { workspace = true, features = [
+  "NSRunningApplication",
+  "libc",
+] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop"] }
 tessera-backend-macos = { workspace = true, features = ["test-doubles"] }
 
 [lints]

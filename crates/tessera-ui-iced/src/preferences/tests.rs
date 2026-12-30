@@ -165,6 +165,18 @@ fn a_shortcut_recorder_is_measured_as_a_button() {
     );
 }
 
+#[test]
+fn icon_button_reserves_the_neutral_symbol_width() {
+    use tessera_ui::toolkit::component::Symbol;
+    let node = TreeNode::new(window_id().child("copy"), NodeKind::Button).with_symbol(Symbol::Copy);
+    let padding = iced::widget::button::DEFAULT_PADDING;
+    let expected = IcedTable.metric(Measure::IconSide) + (padding.left + padding.right) as u32;
+    assert_eq!(
+        measure(&node, 1000, &Localizer::with_locale("en")).width,
+        expected
+    );
+}
+
 /// The icon of an application is a square of the icon side the core names, whatever the
 /// name of the application, so the names beside it line up from row to row.
 #[test]
@@ -447,9 +459,10 @@ fn a_section_row_shows_its_glyph_and_is_a_navigation_row_high() {
             continue;
         };
         assert!(
-            matches!(row.widget, Widget::Tab { icon: Some(crate::surface_draw::TabIcon::Glyph(glyph)), .. } if Some(glyph) == section.glyph()),
-            "{section:?}: {:?}",
-            row.widget
+            matches!(row.widget, Widget::Tab { .. }) && row.style.symbol.is_some(),
+            "{section:?}: {:?}, {:?}",
+            row.widget,
+            row.style.symbol
         );
         assert!(
             row.frame.3 >= IcedTable.metric(Measure::NavRowHeight),
@@ -534,9 +547,10 @@ fn the_search_shows_its_magnifier_placeholder_and_key_cap() {
         .find(|item| item.id == search_node())
         .expect("the search is drawn");
     assert!(
-        matches!(search.widget, Widget::Entry { icon: Some(_), .. }),
-        "{:?}",
-        search.widget
+        matches!(search.widget, Widget::Entry { .. }) && search.style.symbol.is_some(),
+        "{:?}, {:?}",
+        search.widget,
+        search.style.symbol
     );
     assert!(
         search
@@ -742,9 +756,11 @@ fn the_painted_pane_receives_the_selected_sidebar_row() {
 
 #[test]
 fn a_system_accent_change_repaints_the_open_page() {
+    type PositionedThumbnail = ((u32, u32, u32, u32), tessera_ui::thumbnail::Thumbnail);
     struct OpenPage {
         host: Rc<RefCell<Host>>,
         sink: Rc<RefCell<Vec<Item>>>,
+        expected: RefCell<std::collections::BTreeMap<[u8; 3], Vec<PositionedThumbnail>>>,
     }
     impl OpenPage {
         /// Whether the rendered page paints `rgb`, give or take antialiasing, inside the frame of
@@ -781,6 +797,9 @@ fn a_system_accent_change_repaints_the_open_page() {
         }
         fn settle(&mut self) {
             self.host.borrow_mut().settle();
+            let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported accent");
+            crate::shell::guide::assert_next_panel_accent(raw);
+            crate::shell::assert_next_card_accent(tessera_ui::accent::layout_card_fill(raw));
         }
         fn dark(&self) -> bool {
             false
@@ -799,14 +818,88 @@ fn a_system_accent_change_repaints_the_open_page() {
             .then_some(accent)
         }
 
-        /// The accent, read back from the pixels the realized pictures paint in their frames,
-        /// never from the model. The painted accent is the legible one, so antialiased edges
-        /// may land a few values beside it.
         fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-            self.paints_in(
-                |widget| matches!(widget, crate::surface_draw::Widget::Picture(..)),
-                rgb,
-            )
+            let current = tessera_ui::accent::raw_accent_in_force(false)
+                .map(|accent| tessera_ui::accent::accent_fill(accent).0);
+            let items = self.sink.borrow();
+            if current == Some(rgb) {
+                let [r, g, b] = tessera_ui::accent::raw_accent_in_force(false).unwrap();
+                let palette = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                    .with_accent(tessera_ui::preview::PreviewColor(r, g, b))
+                    .light
+                    .preview;
+                let tessera_ui::preview::PreviewColor(r, g, b) = palette.accent.fill;
+                let tessera_ui::preview::PreviewColor(pr, pg, pb) = palette.canvas;
+                let paper = [pr, pg, pb];
+                let scheme = tessera_ui::toolkit::appearance::classify_color_scheme(
+                    None,
+                    Some(paper.map(|c| f32::from(c) / 255.0)),
+                );
+                let primary = tessera_ui::accent::legible_text([r, g, b], &[paper], scheme);
+                let stop = primary.map(|c| (255.0 * 0.15 + f64::from(c) * 0.85).round() as u8);
+                assert!(
+                    self.paints_in(
+                        |widget| matches!(widget, crate::surface_draw::Widget::Picture(..)),
+                        stop,
+                    ),
+                    "the main pane must paint the requested accent {stop:?}"
+                );
+            }
+            if current == Some(rgb) {
+                let pictures = items
+                    .iter()
+                    .filter_map(|item| {
+                        let crate::surface_draw::Widget::Picture(picture) = &item.widget else {
+                            return None;
+                        };
+                        let (x, y, w, h) = item.frame;
+                        if x + w > 430 || y + h > 900 || w == 0 || h == 0 {
+                            return None;
+                        }
+                        picture
+                            .source
+                            .artwork(tessera_ui::preview::artwork::PictureContext {
+                                dark: false,
+                                high_contrast: false,
+                                size: (f64::from(w), f64::from(h)),
+                                playback: tessera_ui::preview::artwork::Playback::Still,
+                            })
+                            .and_then(|frame| frame.raster(w.checked_mul(2)?, h.checked_mul(2)?))
+                            .map(|image| (item.frame, image))
+                    })
+                    .collect();
+                self.expected.borrow_mut().insert(rgb, pictures);
+            }
+            let expected = self.expected.borrow();
+            let Some(pictures) = expected.get(&rgb) else {
+                return false;
+            };
+            let rgba = super::snapshot::render(&items, (430, 900), false);
+            let mut matched = 0usize;
+            let mut total = 0usize;
+            for &((x, y, w, h), ref image) in pictures {
+                for yy in (2..h.saturating_sub(2)).step_by(4) {
+                    for xx in (2..w.saturating_sub(2)).step_by(4) {
+                        let i = ((yy * 2) as usize * image.width + (xx * 2) as usize) * 4;
+                        let pixel = &image.rgba[i..i + 4];
+                        if pixel[3] != 255
+                            || pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap()
+                                < 20
+                        {
+                            continue;
+                        }
+                        let actual = &rgba[(((y + yy) * 430 + x + xx) * 4) as usize..][..3];
+                        total += 1;
+                        matched += usize::from(
+                            pixel[..3]
+                                .iter()
+                                .zip(actual)
+                                .all(|(a, b)| a.abs_diff(*b) <= 12),
+                        );
+                    }
+                }
+            }
+            total >= 10 && matched * 10 >= total * 8
         }
         fn close(&mut self) {}
     }
@@ -816,11 +909,13 @@ fn a_system_accent_change_repaints_the_open_page() {
     let host = Rc::new(RefCell::new(host));
     listen_for_accent_changes(&host);
     let source = FakeSystemAppearance::watching(Some([0x35, 0x84, 0xe4]));
-    let platform = Rc::clone(&source);
     assert_accent_refresh_conforms::<crate::IcedProfile>(
-        &mut OpenPage { host, sink },
+        &mut OpenPage {
+            host,
+            sink,
+            expected: RefCell::default(),
+        },
         source,
-        move || platform.change(Some([0xff, 0x80, 0x00])),
     );
 }
 

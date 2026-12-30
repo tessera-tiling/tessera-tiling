@@ -13,7 +13,6 @@ pub mod pages {
 
     pub mod about;
     pub mod areas;
-    pub mod layouts;
     pub mod settings;
 }
 pub mod pictures;

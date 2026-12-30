@@ -60,8 +60,20 @@ impl GtkRuntimeAdapter {
     /// Provider-facing: a provider outside this crate opens its runtime here
     /// with its own look.
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
+        Self::with_application(look, crate::platform::new_gtk_application())
+    }
+
+    /// The runtime of a test fixture: an application of its own, never the desktop's name, so
+    /// a running Tessera daemon on the session bus cannot make the fixture remote and skip its
+    /// startup.
+    #[must_use]
+    pub fn new_isolated(look: Rc<dyn GtkLook>) -> Self {
+        Self::with_application(look, crate::platform::new_isolated_gtk_application())
+    }
+
+    fn with_application(look: Rc<dyn GtkLook>, app: gtk4::Application) -> Self {
         Self {
-            app: crate::platform::new_gtk_application(),
+            app,
             look,
             startup_failed: Rc::default(),
             opener: RefCell::new(Rc::new(UnsupportedOpener)),

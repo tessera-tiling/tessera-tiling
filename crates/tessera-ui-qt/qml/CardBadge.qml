@@ -4,6 +4,7 @@
 // A screen reader hears the name in the text of the card.
 import QtQuick
 import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
 
 Image {
     id: image
@@ -17,7 +18,11 @@ Image {
     y: place.y ?? 0
     width: place.size ?? 0
     height: width
-    source: "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg"
+    // The neutral raster of the mark node, at the size of this place; a window with no such node
+    // shows the application icon.
+    property var art: null
+    source: art ? (place.size ? Ui.symbolSource(art, true, Screen.devicePixelRatio) : "")
+                : "qrc:/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg"
     sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
     Accessible.ignored: true
 

@@ -17,9 +17,7 @@ use tessera_ui::toolkit::component::NodeState;
 
 use crate::peers::json::{drawn_json, node_json};
 use crate::platform::bridge;
-use crate::preferences::pages::layouts::*;
 use crate::preferences::pages::settings::find;
-use crate::preferences::pictures::{layout_detail_preview_url, layout_preview_url};
 
 #[derive(Default)]
 pub struct LayoutsControllerRust {
@@ -100,15 +98,6 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "markerAtTop"]
         fn marker_at_top(self: &LayoutsController, target: i32, source: i32) -> bool;
-        /// The picture of the layout `key` as a data URI, drawn with the main pane as the
-        /// session holds it, in the `dark` or the light colors; `""` when it has none.
-        #[qinvokable]
-        fn preview(self: &LayoutsController, key: &QString, dark: bool) -> QString;
-        /// The picture of the layout `key` for the detail pane: like `preview`, with the gap and
-        /// the screen edges the user set.
-        #[qinvokable]
-        #[cxx_name = "detailPreview"]
-        fn detail_preview(self: &LayoutsController, key: &QString, dark: bool) -> QString;
     }
 }
 
@@ -275,13 +264,5 @@ impl qobject::LayoutsController {
             app.post(WindowInput::Drop { node, onto });
         }
         self.render();
-    }
-
-    fn preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, false, layout_preview_url)
-    }
-
-    fn detail_preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, true, layout_detail_preview_url)
     }
 }

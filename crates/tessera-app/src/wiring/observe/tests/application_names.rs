@@ -113,3 +113,45 @@ fn window_names_follow_identity_and_window_lifetime() {
     observe(&mut translator, &metadata);
     assert_eq!(NAMES.load(Ordering::SeqCst), before + 1);
 }
+
+#[test]
+fn decoration_extents_are_applied_to_client_size_limits() {
+    use tessera_backend::{FrameExtents, MaximumClientSize, MinimumClientSize, WindowMetadata};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    let session = crate::wiring::session_helpers::scripted_session(
+        path,
+        &tessera_app_test_support::ISOLATED_FACTORY,
+    );
+    let frame = Rect::new(10, 20, 711, 506).unwrap();
+    let mut info = tessera_app_test_support::native_drag::window_info(WindowId::new(7), frame);
+    let metadata = WindowMetadata {
+        minimum_size: Some(MinimumClientSize {
+            width: 711,
+            height: 478,
+        }),
+        maximum_size: Some(MaximumClientSize {
+            width: 0,
+            height: 500,
+        }),
+        ..Default::default()
+    };
+    for (extents, min_height, max_height) in [
+        (FrameExtents::new(0, 0, 28, 0), 506, 528),
+        (FrameExtents::default(), 478, 500),
+    ] {
+        info.extents = Some(extents);
+        let observed = ObservationTranslator::default().translate_window(
+            &session.backend,
+            &info,
+            OutputId::new(0),
+            None,
+            Some(&metadata),
+        );
+        assert_eq!(observed.minimum_size.unwrap().height, min_height);
+        let maximum = observed.maximum_size.unwrap();
+        assert_eq!(maximum.height, max_height);
+        assert_eq!(maximum.width, 0);
+    }
+}

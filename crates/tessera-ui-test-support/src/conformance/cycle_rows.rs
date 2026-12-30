@@ -4,8 +4,6 @@
 //! every layout and for the selected row, and no row shows its place as a number column (the
 //! grip and the row's accessible name carry the order).
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::pages::previews::thumbnail_preview;
@@ -31,15 +29,14 @@ pub fn assert_cycle_rows_conform(model: &PreferencesModel, rows: &[RealizedCycle
 
     let mut wider = rows.to_vec();
     wider[0].picture[0] += 4.0;
-    assert!(
-        catch_unwind(AssertUnwindSafe(|| cycle_rows_match(model, &wider))).is_err(),
-        "the cycle row check accepted a picture of another size"
-    );
+    tessera_backend_test_support::expected_panic::expect_refusal("draws its picture", || {
+        cycle_rows_match(model, &wider)
+    });
     let mut numbered = rows.to_vec();
     numbered[0].shown.insert(0, "1".to_owned());
-    assert!(
-        catch_unwind(AssertUnwindSafe(|| cycle_rows_match(model, &numbered))).is_err(),
-        "the cycle row check accepted a number column"
+    tessera_backend_test_support::expected_panic::expect_refusal(
+        "shows its place as a number",
+        || cycle_rows_match(model, &numbered),
     );
 }
 

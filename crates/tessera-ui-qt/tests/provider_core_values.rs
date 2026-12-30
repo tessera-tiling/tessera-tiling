@@ -53,8 +53,390 @@ mod values {
         assert_provider_repeats_no_core_value, assert_recorder_follows_core, contributed_page_tree,
         control_and_rule_form_tree, layout_suggestion_page_tree,
     };
+    fn matches_pixel(
+        root: shim::Root,
+        image: &str,
+        expected: &tessera_ui::thumbnail::Thumbnail,
+        x: usize,
+        y: usize,
+    ) -> bool {
+        let Some(actual) = root.item_pixel(image, x as f64, y as f64) else {
+            return false;
+        };
+        let Some(pixel) = expected
+            .rgba
+            .get((y * expected.width + x) * 4..(y * expected.width + x) * 4 + 4)
+        else {
+            return false;
+        };
+        let alpha = u16::from(pixel[3]);
+        let wanted = [
+            pixel[3],
+            (u16::from(pixel[0]) * alpha / 255) as u8,
+            (u16::from(pixel[1]) * alpha / 255) as u8,
+            (u16::from(pixel[2]) * alpha / 255) as u8,
+        ];
+        (0..4).all(|i| actual[i].abs_diff(wanted[i]) <= 12)
+    }
+
+    fn stable_interior(
+        image: &tessera_ui::thumbnail::Thumbnail,
+        bounds: (usize, usize, usize, usize),
+        target: (usize, usize),
+    ) -> Option<(usize, usize)> {
+        let (left, top, right, bottom) = bounds;
+        let pixel = |x: usize, y: usize| &image.rgba[(y * image.width + x) * 4..][..4];
+        (top.max(1)..bottom.min(image.height.saturating_sub(1)))
+            .flat_map(|y| {
+                (left.max(1)..right.min(image.width.saturating_sub(1))).map(move |x| (x, y))
+            })
+            .filter(|&(x, y)| {
+                let center = pixel(x, y);
+                center[3] > 240
+                    && (y - 1..=y + 1).all(|yy| {
+                        (x - 1..=x + 1)
+                            .all(|xx| (0..4).all(|i| pixel(xx, yy)[i].abs_diff(center[i]) <= 8))
+                    })
+            })
+            .min_by_key(|&(x, y)| x.abs_diff(target.0).pow(2) + y.abs_diff(target.1).pow(2))
+    }
+
+    fn hud_main_point(
+        width: f64,
+        height: f64,
+        drawn: &DrawnValues,
+        image: &tessera_ui::thumbnail::Thumbnail,
+    ) -> (usize, usize) {
+        let (main, _) = tessera_ui::preview::tiles::hud_tiles(tessera_core::layout::LayoutId::Tall)
+            .into_iter()
+            .find(|(_, main)| *main)
+            .expect("main pane");
+        let area = drawn.preview.area;
+        let x = |value: f64| (value / f64::from(area.width()) * width) as usize;
+        let y = |value: f64| (value / f64::from(area.height()) * height) as usize;
+        stable_interior(
+            image,
+            (
+                x(main.x),
+                y(main.y),
+                x(main.x + main.width),
+                y(main.y + main.height),
+            ),
+            (x(main.x + main.width * 0.5), y(main.y + main.height * 0.5)),
+        )
+        .expect("uniform main pane")
+    }
+
+    fn hud_frame(drawn: &DrawnValues, width: f64, height: f64) -> tessera_ui::thumbnail::Thumbnail {
+        tessera_ui::preview::artwork::Artwork::Layout(
+            tessera_core::layout::LayoutId::Tall,
+            drawn.hud.thumbnail_width,
+        )
+        .frame(
+            true,
+            Some(&drawn.dark.preview),
+            None,
+            tessera_ui::preview::artwork::Playback::Still,
+        )
+        .expect("HUD artwork")
+        .raster(width.round() as u32, height.round() as u32)
+        .expect("HUD raster")
+    }
+
+    struct QtArtwork {
+        open: OpenWindow,
+        factory: QtFactory,
+        peer: Option<tessera_ui_qt::peers::QtPeer>,
+        case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
+    }
+
+    impl tessera_ui_test_support::conformance::RealizedStillArtwork for QtArtwork {
+        fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::ToolkitFactory;
+            use tessera_ui::toolkit::peers::Peer;
+            let node = TreeNode::new(case.node.id.clone(), NodeKind::Diagram)
+                .with_diagram(case.node.diagram.clone().expect("diagram case"))
+                .with_decorative(case.node.decorative);
+            if self.peer.is_none() {
+                self.peer = Some(self.factory.diagram(&case.node));
+            }
+            self.peer.as_mut().unwrap().update(&case.node);
+            let json = node_json(&self.factory, &node).expect("realized diagram JSON");
+            assert!(
+                self.open
+                    .root
+                    .set_text("artwork-probe", "dark", &case.dark.to_string())
+            );
+            assert!(
+                self.open
+                    .root
+                    .set_text("artwork-probe", "dataJson", &json.to_string())
+            );
+            support::settle();
+            assert!(
+                self.open
+                    .root
+                    .set_text(&case.node.id.to_string(), "lessMotion", "true")
+            );
+            support::settle();
+            let image = format!("{}-artwork", case.node.id);
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+                .artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: case.dark,
+                    high_contrast: false,
+                    size: (f64::from(case.size.0), f64::from(case.size.1)),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .unwrap()
+                .raster(width, height)
+                .unwrap();
+            assert!(support::until(|| {
+                if self.open.root.text_of(&image, "ready").as_deref() != Some("true") {
+                    return false;
+                }
+                self.open
+                    .root
+                    .item_rgba(&case.node.id.to_string(), width, height)
+                    .is_some_and(|rgba| {
+                        let actual = tessera_ui::thumbnail::Thumbnail {
+                            width: width as usize,
+                            height: height as usize,
+                            rgba,
+                        };
+                        tessera_ui_test_support::conformance::compare_artwork_pixels(
+                            &actual, &expected,
+                        )
+                        .is_ok()
+                    })
+            }));
+            self.case = Some(case.clone());
+        }
+
+        fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+            let case = self.case.as_ref().unwrap();
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let rgba = self
+                .open
+                .root
+                .item_rgba(&case.node.id.to_string(), width, height)
+                .expect("Qt picture at display scale");
+            tessera_ui::thumbnail::Thumbnail {
+                width: width as usize,
+                height: height as usize,
+                rgba,
+            }
+        }
+
+        fn decoration_exposed(&self) -> bool {
+            let name = self.case.as_ref().unwrap().node.id.to_string();
+            self.open
+                .root
+                .item_accessible_exposed(&name)
+                .expect("Qt accessibility tree")
+                || self.open.root.text_of(&name, "activeFocusOnTab").as_deref() == Some("true")
+        }
+
+        fn close(&mut self) {
+            support::destroy_loaded_and_flush();
+        }
+    }
+
+    struct QtPlaybackArtwork {
+        open: OpenWindow,
+        factory: QtFactory,
+        peer: Option<tessera_ui_qt::peers::QtPeer>,
+        case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
+        started: std::time::Instant,
+    }
+
+    impl tessera_ui_test_support::conformance::RealizedArtwork for QtPlaybackArtwork {
+        fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::ToolkitFactory;
+            use tessera_ui::toolkit::peers::Peer;
+            let diagram = case.node.diagram.is_some();
+            let mut node = TreeNode::new(
+                case.node.id.clone(),
+                if diagram {
+                    NodeKind::Diagram
+                } else {
+                    NodeKind::Preview
+                },
+            )
+            .with_decorative(case.node.decorative);
+            if let Some(geometry) = &case.node.diagram {
+                node = node.with_diagram(geometry.clone());
+            }
+            if let Some(miniature) = &case.node.miniature {
+                node = node.with_miniature(miniature.clone());
+            }
+            if self
+                .case
+                .as_ref()
+                .is_none_or(|old| old.node.id != case.node.id)
+            {
+                self.peer = Some(if diagram {
+                    self.factory.diagram(&case.node)
+                } else {
+                    self.factory.preview(&case.node)
+                });
+            }
+            self.peer.as_mut().unwrap().update(&case.node);
+            let json = node_json(&self.factory, &node).expect("realized picture JSON");
+            let root = &self.open.root;
+            assert!(root.set_text("artwork-probe", "dark", &case.dark.to_string()));
+            assert!(
+                root.set_text(
+                    "artwork-probe",
+                    "reduced",
+                    &(case.motion != tessera_ui_test_support::conformance::ArtworkMotion::Normal)
+                        .to_string()
+                )
+            );
+            assert!(root.set_text("artwork-probe", "pictureWidth", &case.size.0.to_string()));
+            assert!(root.set_text("artwork-probe", "pictureHeight", &case.size.1.to_string()));
+            assert!(root.set_text("artwork-probe", "dataJson", &json.to_string()));
+            let playback =
+                if case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal {
+                    tessera_ui::preview::artwork::Playback::At(0)
+                } else {
+                    tessera_ui::preview::artwork::Playback::Still
+                };
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+                .artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: case.dark,
+                    high_contrast: false,
+                    size: (f64::from(case.size.0), f64::from(case.size.1)),
+                    playback,
+                })
+                .unwrap()
+                .raster(width, height)
+                .unwrap();
+            assert!(
+                support::until(|| {
+                    root.text_of("picture", "ready").as_deref() == Some("true")
+                        && root
+                            .item_rgba("picture", width, height)
+                            .is_some_and(|rgba| {
+                                let actual = tessera_ui::thumbnail::Thumbnail {
+                                    width: width as usize,
+                                    height: height as usize,
+                                    rgba,
+                                };
+                                tessera_ui_test_support::conformance::compare_artwork_pixels(
+                                    &actual, &expected,
+                                )
+                                .is_ok()
+                            })
+                }),
+                "the displayed picture did not reach its initial frame"
+            );
+            self.case = Some(case.clone());
+            self.started = std::time::Instant::now();
+        }
+
+        fn advance(&mut self, elapsed_ms: u32) {
+            let deadline = self.started + std::time::Duration::from_millis(u64::from(elapsed_ms));
+            while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+                if remaining.is_zero() {
+                    break;
+                }
+                shim::process_events(remaining.min(std::time::Duration::from_millis(5)));
+            }
+        }
+
+        fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
+            let case = self.case.as_ref().unwrap();
+            let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
+            let rgba = self
+                .open
+                .root
+                .item_rgba("picture", width, height)
+                .expect("displayed Qt picture");
+            tessera_ui::thumbnail::Thumbnail {
+                width: width as usize,
+                height: height as usize,
+                rgba,
+            }
+        }
+
+        fn decoration_exposed(&self) -> bool {
+            self.open
+                .root
+                .item_accessible_exposed("picture")
+                .expect("Qt accessibility tree")
+                || self
+                    .open
+                    .root
+                    .text_of("picture", "activeFocusOnTab")
+                    .as_deref()
+                    == Some("true")
+        }
+
+        fn close(&mut self) {
+            support::destroy_loaded_and_flush();
+        }
+    }
 
     support::qt_tests! {
+        fn qt_artwork_animation_conforms() {
+            let qml = QmlProbe::write_file("ArtworkPlayback.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "artwork-probe"
+    width: 180; height: 120; visible: true
+    property bool dark: false
+    property bool reduced: false
+    property int pictureWidth: 72
+    property int pictureHeight: 48
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
+    Item { objectName: "scale-probe" }
+    ArtworkView {
+        objectName: "picture"
+        width: probe.pictureWidth; height: probe.pictureHeight
+        pictureKey: probe.node?.diagram ? JSON.parse(probe.node.diagram).artwork : probe.node?.preview?.artwork ?? null
+        dark: probe.dark
+        reducedMotion: probe.reduced
+        Accessible.ignored: true
+    }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let mut surface = QtPlaybackArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None, started: std::time::Instant::now() };
+            let scale = surface.open.root.item_scale("scale-probe");
+            let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            assert_eq!(scale, f64::from(expected), "Qt window scale");
+            tessera_ui_test_support::conformance::assert_artwork_conforms_at_scale(&mut surface, expected);
+        }
+
+        fn qt_artwork_still_conforms() {
+            let qml = QmlProbe::write_file("Artwork.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "artwork-probe"
+    width: 180; height: 120; visible: true
+    property bool dark: false
+    property string dataJson: "null"
+    Item { objectName: "scale-probe" }
+    TreeNodeView { node: JSON.parse(probe.dataJson) }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let mut surface = QtArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None };
+            let scale = surface.open.root.item_scale("scale-probe");
+            let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            assert_eq!(scale, f64::from(expected), "Qt window scale");
+            tessera_ui_test_support::conformance::assert_still_artwork_at_scale(&mut surface, expected);
+        }
+
         fn undo_notice_keyboard_and_long_question() {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }
@@ -145,6 +527,12 @@ QQC2.ApplicationWindow {
             support::settle();
             let free_tag = tag();
             let tint = ink("paint", "tint");
+            let raw: [u8; 3] = [0x35, 0x84, 0xe4];
+            let card = ink("paint", "color");
+            let expected: [u8; 3] = std::array::from_fn(|i| {
+                ((u16::from(card[i]) * 84 + u16::from(raw[i]) * 16 + 50) / 100) as u8
+            });
+            assert!(tint.into_iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1), "{dark}: drew {tint:?} instead of the 16% tint {expected:?}");
             assert!(contrast_ratio(free_tag.map(f64::from), tint.map(f64::from)) >= 4.5, "{dark}: the free tag {free_tag:?} fades into its tint {tint:?}");
             assert_eq!(open.root.items_painting("tinted-row-tag", free_tag), Some(1), "{dark}: the free tag ink is not painted");
             // Kirigami's software renderer does not apply the icon mask tint.
@@ -363,11 +751,8 @@ Window {
     /// A change of the platform accent repaints the open layout previews through the core.
     fn a_system_accent_change_repaints_the_open_previews() {
         let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
-        let platform = std::rc::Rc::clone(&source);
         let mut window = LayoutsWindow::new();
-        assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source, move || {
-            platform.change(Some(SECOND_ACCENT));
-        });
+        assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source);
     }
 
     fn a_visible_notice_repaints_without_a_layout_change() {
@@ -377,19 +762,18 @@ Window {
         let en = Localizer::with_locale("en");
         notify_accent(Some([53, 132, 228]));
         hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
-        // The mark of Tessera stands on the corner of the picture and is named after it too.
-        let painted = |color: tessera_ui::preview::PreviewColor| {
-            LiveHud::window()
-                .items_painting("thumbnail", [color.0, color.1, color.2])
-                .is_some_and(|pictures| pictures > 0)
-        };
-        let gallery = || DrawnValues::DEFAULT.with_accent_in_force().dark.preview.accent.fill;
-        let before = gallery();
-        assert!(support::until(|| painted(before)));
+        let root = LiveHud::window();
+        let image = "thumbnail-artwork";
+        let width: f64 = root.text_of(image, "width").unwrap().parse().unwrap();
+        let height: f64 = root.text_of(image, "height").unwrap().parse().unwrap();
+        let appearance = tessera_ui_qt::platform::QtEnvironmentAppearance::new(None, None, false, false);
+        let drawn = DrawnValues::DEFAULT.for_notice(&appearance);
+        let before = hud_frame(&drawn, width, height);
+        let (x, y) = hud_main_point(width, height, &drawn, &before);
+        assert!(support::until(|| matches_pixel(root, image, &before, x, y)), "the main pane paints the initial accent");
         notify_accent(Some([255, 128, 0]));
-        let after = gallery();
-        assert_ne!(before, after);
-        assert!(support::until(|| painted(after) && !painted(before)));
+        let after = hud_frame(&DrawnValues::DEFAULT.for_notice(&appearance), width, height);
+        assert!(support::until(|| matches_pixel(root, image, &after, x, y) && !matches_pixel(root, image, &before, x, y)), "the main pane paints the new accent and not the old one");
         notify_accent(None);
     }
 
@@ -864,7 +1248,7 @@ Window {
     impl LiveHud {
         fn new(locale: &str) -> Self {
             let hud = QtHud::detached(
-                std::time::Duration::from_secs(5),
+                std::time::Duration::from_secs(60),
                 std::sync::Arc::new(Localizer::with_locale(locale)),
                 DrawnValues::DEFAULT,
             );
@@ -938,7 +1322,6 @@ Window {
     /// Two platform accents the accent suite switches between: legible in both schemes and far
     /// from the brand teal, the Breeze blue and each other.
     const FIRST_ACCENT: [u8; 3] = [0x1c, 0x71, 0xd8];
-    const SECOND_ACCENT: [u8; 3] = [0xc6, 0x46, 0x00];
 
     /// The object names of the layout previews of the Layouts page.
     const PREVIEWS: &str = "layout-preview-";
@@ -948,6 +1331,7 @@ Window {
     struct LayoutsWindow {
         runtime: QtRuntime,
         window: Option<shim::Root>,
+        accents: std::cell::RefCell<Vec<([u8; 3], [u8; 3])>>,
     }
 
     impl LayoutsWindow {
@@ -965,11 +1349,86 @@ Window {
             Self {
                 runtime,
                 window: None,
+                accents: std::cell::RefCell::new(Vec::new()),
             }
         }
 
         fn root(&self) -> shim::Root {
             self.window.expect("the window is open")
+        }
+
+        fn assert_next_panel_and_card(&self) {
+            use tessera_ui::HudHost;
+            use tessera_ui_test_support::conformance::guide::fixture;
+            let raw = tessera_ui::accent::raw_accent_in_force(true).expect("raw accent in force");
+
+            let area = Rect::new(0, 0, 1120, 780).expect("work area");
+            let mut guide = self.runtime.create_panel().expect("Qt guide");
+            let mut panel = fixture("dark");
+            assert_eq!(guide.accent(), Some(raw));
+            panel.paint_with(raw);
+            let face = panel.fill;
+            guide.place_within(area);
+            guide.show(&panel);
+            let root = shim::top_window("guide").expect("shown guide");
+            assert!(
+                support::until(|| root
+                    .items_painting("guide-canvas", face)
+                    .is_some_and(|count| count > 0)),
+                "the next shortcuts panel must paint {face:?}"
+            );
+            guide.close();
+
+            let en = std::sync::Arc::new(Localizer::with_locale("en"));
+            let notice = Hud::tree(&HudNotice::layout_card(
+                tessera_core::layout::LayoutId::Tall,
+                None,
+                None,
+                &en,
+            ));
+            let hud = QtHud::detached(HUD_TIMEOUT, en, DrawnValues::DEFAULT);
+            hud.place_within(area);
+            hud.show(&notice);
+            let root = shim::top_window("hud").expect("the next layout card");
+            let face = tessera_ui::accent::layout_card_fill(raw);
+            let wanted = tessera_ui::accent::to_hex(face);
+            assert_eq!(
+                root.text_of("card", "mainTile").as_deref(),
+                Some(wanted.as_str()),
+                "the next layout card must hand its thumbnail the new colour"
+            );
+            let image = "thumbnail-artwork";
+            let width: f64 = root.text_of(image, "width").unwrap().parse().unwrap();
+            let height: f64 = root.text_of(image, "height").unwrap().parse().unwrap();
+            let drawn = DrawnValues::DEFAULT.for_notice(
+                &tessera_ui_qt::platform::QtEnvironmentAppearance::new(None, None, false, false),
+            );
+            let expected = hud_frame(&drawn, width, height);
+            let (x, y) = hud_main_point(width, height, &drawn, &expected);
+            assert!(
+                support::until(|| matches_pixel(root, image, &expected, x, y)),
+                "the main pane paints the current accent"
+            );
+            if let Some(previous) = self
+                .accents
+                .borrow()
+                .iter()
+                .rev()
+                .map(|(_, value)| *value)
+                .find(|value| *value != raw)
+            {
+                let [r, g, b] = tessera_ui::accent::layout_card_fill(previous);
+                let mut old = drawn;
+                old.dark.preview.accent.fill = tessera_ui::preview::PreviewColor(r, g, b);
+                let old = hud_frame(&old, width, height);
+                assert!(
+                    !matches_pixel(root, image, &old, x, y),
+                    "the main pane must not retain the previous accent"
+                );
+            }
+            hud.destroy();
+            root.invoke("deleteLater");
+            shim::flush_deferred_deletes();
         }
     }
 
@@ -991,6 +1450,7 @@ Window {
         fn settle(&mut self) {
             support::settle();
             support::settle();
+            self.assert_next_panel_and_card();
         }
         fn dark(&self) -> bool {
             self.root().text_of("preferences", "dark").as_deref() == Some("true")
@@ -1001,16 +1461,126 @@ Window {
             if part != tessera_ui::accent::AccentPart::Number {
                 return None;
             }
-            let accent = tessera_ui::accent::accent_in_force(self.dark())?;
+            let accent = tessera_ui::accent::user_accent()?;
             let slider = "layout-knob-session.main-pane-ratio-slider";
-            (self.root().items_painting(slider, accent)? > 0).then_some(accent)
+            let ground =
+                tessera_ui::accent::parse_hex_rgb(&self.root().text_of(slider, "markGround")?)?;
+            let mark = tessera_ui::accent::AccentPaint::new(accent, self.dark(), ground).mark();
+            (self.root().items_painting(slider, mark)? > 0).then_some(mark)
+        }
+
+        fn system_part_is_native(&self, part: tessera_ui::accent::AccentPart) -> bool {
+            part == tessera_ui::accent::AccentPart::Number
+        }
+
+        fn expected_part_accent(
+            &self,
+            part: tessera_ui::accent::AccentPart,
+            mark: [u8; 3],
+        ) -> [u8; 3] {
+            if part != tessera_ui::accent::AccentPart::Number {
+                return mark;
+            }
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            let ground = self
+                .root()
+                .text_of(slider, "markGround")
+                .expect("slider ground");
+            let ground = tessera_ui::accent::parse_hex_rgb(&ground).expect("slider ground RGB");
+            let raw =
+                tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
+            tessera_ui::accent::AccentPaint::new(raw, self.dark(), ground).mark()
         }
 
         fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-            self.root()
-                .items_painting(PREVIEWS, rgb)
-                .expect("the previews render")
-                > 0
+            use tessera_ui::preview::PreviewColor;
+            use tessera_ui::preview::artwork::Playback;
+            use tessera_ui::toolkit::id::{NodeId, Surface};
+            let current =
+                tessera_ui::accent::raw_accent_in_force(self.dark()).expect("accent in force");
+            let mut accents = self.accents.borrow_mut();
+            let in_force = tessera_ui::accent::accent_fill(current).0 == rgb;
+            if in_force && !accents.iter().any(|(key, _)| *key == rgb) {
+                accents.push((rgb, current));
+            }
+            let Some(raw) = accents
+                .iter()
+                .find_map(|(key, value)| (*key == rgb).then_some(*value))
+            else {
+                return false;
+            };
+            drop(accents);
+            let Some(app) = tessera_ui_qt::platform::bridge::app() else {
+                return false;
+            };
+            let drawn = app
+                .drawn()
+                .with_accent(PreviewColor(raw[0], raw[1], raw[2]));
+            let name = "layout-preview-tall";
+            let root = self.root();
+            let Some(width) = root
+                .text_of(name, "width")
+                .and_then(|v| v.parse::<f64>().ok())
+            else {
+                return false;
+            };
+            let Some(height) = root
+                .text_of(name, "height")
+                .and_then(|v| v.parse::<f64>().ok())
+            else {
+                return false;
+            };
+            let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
+                &NodeId::root(Surface::Preferences),
+                "tall",
+                tessera_core::layout::LayoutId::Tall,
+                &drawn,
+                width,
+            );
+            let Some(preview) = node.preview else {
+                return false;
+            };
+            let (w, h) = tessera_ui::preview::extent(&preview, &drawn);
+            let Some(expected) = preview
+                .artwork(&drawn, self.dark(), false, w, h, Playback::Still)
+                .and_then(|frame| frame.raster(width.round() as u32, height.round() as u32))
+            else {
+                return false;
+            };
+            let Some(plan) = tessera_ui::preferences::pages::previews::picture_plan_settled(
+                &preview, &drawn, w, h,
+            ) else {
+                return false;
+            };
+            let Some(main) = plan
+                .windows
+                .iter()
+                .find(|window| window.fill == tessera_ui::preview::PaletteRole::AccentFill)
+            else {
+                return false;
+            };
+            let rect = main.body.rect;
+            let x = |value: f64| ((plan.fit.left + value * plan.fit.scale) / w * width) as usize;
+            let y = |value: f64| ((plan.fit.top + value * plan.fit.scale) / h * height) as usize;
+            let bounds = (
+                x(rect.x),
+                y(rect.y),
+                x(rect.x + rect.width),
+                y(rect.y + rect.height),
+            );
+            let painted = || {
+                [0.35, 0.5, 0.65].into_iter().all(|part| {
+                    let target = (x(rect.x + rect.width * part), y(rect.y + rect.height * 0.5));
+                    stable_interior(&expected, bounds, target)
+                        .is_some_and(|(x, y)| matches_pixel(root, name, &expected, x, y))
+                })
+            };
+            // The accent in force may still be on its way to the picture; an older one may not.
+            if in_force {
+                support::until(painted)
+            } else {
+                painted()
+            }
         }
         fn close(&mut self) {
             if let Some(window) = self.window.take() {

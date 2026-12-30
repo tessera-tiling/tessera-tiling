@@ -101,25 +101,26 @@ mod tests {
 
     /// Reads `CF_UNICODETEXT` back through the same Win32 calls a consumer makes,
     /// closing the clipboard before any assertion can fail.
-    fn read_back(owner: HWND) -> Option<String> {
+    fn read_back(owner: HWND) -> Result<String, String> {
         // SAFETY: the clipboard opens for this thread and every handle below is
         // valid for the duration of this block: the block the clipboard owns is
         // locked only to copy its NUL-terminated UTF-16 out, and the clipboard is
         // closed before the block is unlocked result is returned.
         unsafe {
-            OpenClipboard(Some(owner)).ok()?;
+            open_clipboard(owner).map_err(|error| format!("OpenClipboard: {error}"))?;
             let handle = match GetClipboardData(CF_UNICODETEXT) {
                 Ok(handle) => handle,
-                Err(_) => {
+                Err(error) => {
                     let _ = CloseClipboard();
-                    return None;
+                    return Err(format!("GetClipboardData: {error}"));
                 }
             };
             let block = HGLOBAL(handle.0);
             let locked = GlobalLock(block);
             if locked.is_null() {
+                let error = std::io::Error::last_os_error();
                 let _ = CloseClipboard();
-                return None;
+                return Err(format!("GlobalLock: {error}"));
             }
             let mut length = 0;
             while *locked.cast::<u16>().add(length) != 0 {
@@ -128,7 +129,7 @@ mod tests {
             let text = String::from_utf16(std::slice::from_raw_parts(locked.cast::<u16>(), length));
             let _ = GlobalUnlock(block);
             let _ = CloseClipboard();
-            text.ok()
+            text.map_err(|error| format!("UTF-16 decoding: {error}"))
         }
     }
 
@@ -143,7 +144,7 @@ mod tests {
         copy_text(owner, sent).expect("the clipboard takes the text");
         assert_eq!(
             read_back(owner).as_deref(),
-            Some(sent),
+            Ok(sent),
             "the clipboard hands the text back"
         );
     }
@@ -169,9 +170,16 @@ mod tests {
             held.recv().expect("the holder reports"),
             "the holder opens the clipboard"
         );
+        // SAFETY: owner is this thread's live window and the holder has the clipboard open.
+        let expected = unsafe { OpenClipboard(Some(owner)) }
+            .unwrap_err()
+            .to_string();
+        let read_error = read_back(owner).unwrap_err();
         let refused = copy_text(owner, "locked");
         release.send(()).expect("the holder waits for the release");
         holder.join().expect("the holder ends");
+        assert!(read_error.contains("OpenClipboard"), "{read_error}");
+        assert!(read_error.contains(&expected), "{read_error}");
         let error = refused.expect_err("a held clipboard refuses the copy");
         let localizer = tessera_i18n::Localizer::with_locale("pt-BR");
         assert!(!error.text(&localizer).is_empty(), "{error:?}");

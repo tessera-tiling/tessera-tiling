@@ -18,6 +18,7 @@ Item {
     required property var table
     required property var head
     property bool dark: false
+    property bool contrast: false
     required property bool compact
     required property var controller
 
@@ -75,7 +76,7 @@ Item {
         Layout.fillWidth: true
         // The table stops at the width of the cycle above it: its rows pair each area with its
         // choice instead of stretching the choice to the far edge of the window.
-        Layout.maximumWidth: JSON.parse(ShellActions.splitCells(false)).maxWidth * 2 + Translation.values.spacingControlPadH
+        Layout.maximumWidth: ShellActions.assignmentTableWidth(JSON.parse(ShellActions.splitCells(false)).maxWidth, Translation.values.spacingControlPadH)
         spacing: Translation.values.spacingTight
         // One width for the area column and for each monitor column: the header and every row
         // take it, so a monitor's name stands over its choices.
@@ -90,7 +91,7 @@ Item {
             id: headRow
             objectName: "layouts-where-head"
             Layout.fillWidth: true
-            visible: group.head !== null && !group.compact
+            visible: group.head !== null && (group.compact ? group.head.visibleCompact : group.head.visibleWide)
             spacing: Translation.values.spacingTight
             readonly property var columns: Ui.parts(group.head, "column")
 
@@ -165,24 +166,27 @@ Item {
                             readonly property string nodeId: cell.monitor?.id ?? ""
                             objectName: "layouts-where-monitor-" + line.modelData.key + "-" + cell.modelData.key
                             Layout.fillWidth: true
-                            visible: group.compact && cell.monitor !== null
+                            visible: cell.monitor !== null && (group.compact ? cell.monitor.visibleCompact : cell.monitor.visibleWide)
                             text: Ui.text(cell.monitor)
                             font: Kirigami.Theme.smallFont
                             color: Ui.mutedText
                             Accessible.ignored: true
                         }
 
-                        Image {
+                        ArtworkView {
+                            objectName: "layouts-where-picture-" + line.modelData.key + "-" + cell.modelData.key
                             readonly property var picture: Ui.part(cell.modelData, "preview")
                             readonly property string nodeId: picture?.id ?? ""
-                            readonly property var selected: cell.choice?.options[cell.choice.selected]
                             visible: picture !== null
                             Layout.fillWidth: true
                             Layout.maximumWidth: picture?.preview?.capWidth || cell.width
-                            Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
-                            fillMode: Image.PreserveAspectFit
-                            retainWhileLoading: true
-                            source: picture && selected ? group.controller.preview(selected.key, group.dark) : ""
+                            // A height between two pixels would blur the whole picture.
+                            Layout.preferredHeight: Math.round(width * (picture?.preview?.aspect ?? 0))
+                            pictureKey: picture?.preview?.artwork ?? null
+                            dark: group.dark
+                            contrast: group.contrast
+                            reducedMotion: Translation.lessMotion
+                            Accessible.ignored: true
                         }
 
                         ChoiceBox {

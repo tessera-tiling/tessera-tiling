@@ -128,6 +128,7 @@ pub struct UiEnvironment {
     privilege: Option<(bool, u32)>,
     /// The home directory a refusal collapses to `~`.
     home: Option<PathBuf>,
+    picture_directory: Option<PathBuf>,
 }
 
 impl UiEnvironment {
@@ -144,6 +145,7 @@ impl UiEnvironment {
             adwaita_library: env("TESSERA_LIBADWAITA_PATH"),
             privilege: None,
             home: None,
+            picture_directory: None,
         }
     }
 
@@ -154,6 +156,10 @@ impl UiEnvironment {
                 session: SessionEnvironment::from_process(),
                 forced: ui_override_from(|name| std::env::var(name).ok()),
                 adwaita_library: std::env::var("TESSERA_LIBADWAITA_PATH").ok(),
+                picture_directory: super::dirs()
+                    .ok()
+                    .and_then(|dirs| dirs.runtime_dir().ok())
+                    .map(|path| path.join("notice-pictures")),
                 ..UiEnvironment::default()
             };
             #[cfg(unix)]
@@ -195,7 +201,8 @@ impl UiEnvironment {
             .with_qt_platform(session.qt_platform.as_deref())
             .with_locale(self.locale.unwrap_or(tessera_i18n::FALLBACK_LOCALE))
             .with_scheme(self.scheme)
-            .with_adwaita_library(self.adwaita_library.as_deref());
+            .with_adwaita_library(self.adwaita_library.as_deref())
+            .with_picture_directory(self.picture_directory.as_deref());
         match self.privilege {
             Some((elevated, user)) => facts.with_trust(ProcessTrust {
                 elevated,

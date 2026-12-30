@@ -33,7 +33,12 @@ pub fn dump_hud(
         .application()
         .expect("the preview belongs to an application");
     let localizer = tessera_i18n::Localizer::with_locale(lang);
-    let notice = HudNotice::layout_card(LayoutId::Tall, None, count.then_some(3), &localizer);
+    let ignored = std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings");
+    let notice = if ignored {
+        tessera_ui_test_support::conformance::ignored_settings_notice(&localizer)
+    } else {
+        HudNotice::layout_card(LayoutId::Tall, None, count.then_some(3), &localizer)
+    };
     let hud = GtkHud::with_options(
         &app,
         DrawnValues::for_design(design),
@@ -47,6 +52,25 @@ pub fn dump_hud(
     super::preferences_state_driver::settle_rounds(10, Duration::from_millis(50));
     let card = hud.window();
     let present = card.is_mapped() && card.width() > 0 && card.height() > 0;
+    if ignored {
+        assert!(present, "the ignored-settings notice is mapped");
+        let widget: &gtk4::Widget = card.upcast_ref();
+        let snapshot = gtk4::Snapshot::new();
+        gtk4::WidgetPaintable::new(Some(widget)).snapshot(
+            &snapshot,
+            f64::from(card.width()),
+            f64::from(card.height()),
+        );
+        let node = snapshot.to_node().expect("the notice has a render node");
+        let renderer = card
+            .native()
+            .and_then(|native| native.renderer())
+            .expect("notice renderer");
+        let texture = renderer.render_texture(&node, None);
+        texture
+            .save_to_png(path.with_extension("notice.png"))
+            .expect("notice PNG");
+    }
     std::fs::write(
         path.with_extension("state.json"),
         format!(r#"{{"present":{present}}}"#),

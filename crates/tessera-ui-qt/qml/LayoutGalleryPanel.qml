@@ -20,6 +20,13 @@ import app.tesseratiling.tessera
 
 QQC2.ScrollView {
     id: root
+    component ArtworkImage: ArtworkView {
+        property var picture
+        pictureKey: picture?.preview?.artwork ?? null
+        dark: root.dark
+        contrast: root.moreContrast
+        reducedMotion: Translation.lessMotion
+    }
 
     component LayoutRows: Item {
         required property var modelData
@@ -178,28 +185,6 @@ QQC2.ScrollView {
         });
     }
 
-    // The picture of the layout `key`; the arguments make the binding draw it again with every
-    // new tree and every change of the theme.
-    function previewSource(key, tree, dark) {
-        return layouts.preview(key, dark);
-    }
-
-    // The big picture of the detail pane: the same, with the gap and the screen edges the user set.
-    function detailPreviewSource(key, tree, dark) {
-        return layouts.detailPreview(key, dark);
-    }
-
-    // The glyph of a symbol the core names beside a node's text, as this look draws it; empty
-    // for a symbol this look has no glyph for.
-    function iconFor(symbol) {
-        switch (symbol) {
-        case "plus": return "list-add-symbolic";
-        case "moveearlier": return "go-up-symbolic";
-        case "movelater": return "go-down-symbolic";
-        case "remove": return "user-trash-symbolic";
-        default: return "";
-        }
-    }
 
     // The fill and the focus ring of a row of the cycle, both parallel to the corners of its box.
     component CycleRowGround: Rectangle {
@@ -516,13 +501,9 @@ QQC2.ScrollView {
                                 contentItem: ColumnLayout {
                                     spacing: Translation.values.spacingTight
 
-                                    Image {
+                                    ArtworkImage {
                                         readonly property string nodeId: card.picture?.id ?? ""
-                                        source: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
-                                        fillMode: Image.PreserveAspectFit
-                                        retainWhileLoading: true
-                                        // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                        sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                                        picture: card.picture
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: width * (card.picture && card.picture.preview ? card.picture.preview.aspect : 0)
                                         Accessible.ignored: true
@@ -601,13 +582,10 @@ QQC2.ScrollView {
             visible: !!picture
             implicitWidth: picture?.preview?.capWidth ?? 0
             implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
-            Image {
+            ArtworkImage {
                 anchors.fill: parent
                 objectName: bandItem.objectName + "-preview"
-                source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
-                fillMode: Image.PreserveAspectFit
-                retainWhileLoading: true
-                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                picture: bandPicture.picture
                 Accessible.ignored: true
             }
         }
@@ -624,8 +602,8 @@ QQC2.ScrollView {
                     readonly property string nodeId: modelData.id
                     Layout.fillWidth: true
                     text: Ui.text(modelData)
-                    font.weight: !bandItem.failed && index === 0 ? Font.DemiBold : Font.Normal
-                    color: bandItem.failed || index === 0 ? Kirigami.Theme.textColor : Ui.mutedText
+                    font.weight: ShellActions.bannerLineHeading(bandItem.failed, index) ? Font.DemiBold : Font.Normal
+                    color: ShellActions.bannerLineMuted(bandItem.failed, index) ? Ui.mutedText : Kirigami.Theme.textColor
                     wrapMode: Text.Wrap
                     Accessible.ignored: true
                 }
@@ -863,18 +841,12 @@ QQC2.ScrollView {
                                         Layout.preferredWidth: Translation.iconSmall
                                         Layout.preferredHeight: Translation.iconSmall
                                         Layout.alignment: Qt.AlignVCenter
-                                        Kirigami.Icon {
+                                        SymbolIcon {
                                             id: grip
 
                                             objectName: "layout-grip-" + row.modelData.key
                                             // Sized, not anchored: the drag moves the grip and resets it home after.
-                                            width: parent.width
-                                            height: parent.height
-                                            source: Ui.symbol(row.gripNode ? row.gripNode.symbol : "")
                                             // A theme without the Breeze handle draws the freedesktop one, not a blank.
-                                            fallback: Ui.symbol("gripfallback")
-                                            isMask: true
-                                            color: Ui.textColor
                                             opacity: Translation.opacityDescription
                                             Accessible.ignored: true
                                             // The drag is driven here, not bound: the move happens only on Drag.drop().
@@ -900,6 +872,10 @@ QQC2.ScrollView {
                                                     }
                                                 }
                                             }
+                                            width: parent.width
+                                            height: parent.height
+                                            art: row.gripNode?.symbolArt ?? null
+                                            symbol: row.gripNode?.symbol ?? ""
                                         }
                                     }
 
@@ -909,7 +885,7 @@ QQC2.ScrollView {
                                         visible: row.picture !== null
                                         implicitWidth: thumb.reserve
                                         implicitHeight: implicitWidth * (row.picture?.preview?.aspect ?? 0)
-                                        Image {
+                                        ArtworkImage {
                                             anchors.fill: parent
                                             id: thumb
 
@@ -923,11 +899,7 @@ QQC2.ScrollView {
                                             readonly property var badge: plan ? plan.badge : null
                                             readonly property real ratio: width / reserve
                                             readonly property real unit: plan ? plan.fit.scale * ratio : 0
-                                            fillMode: Image.PreserveAspectFit
-                                            retainWhileLoading: true
-                                            // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-                                            source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
+                                            picture: row.picture
                                             Accessible.ignored: true
 
                                             HiddenBadge {
@@ -1012,12 +984,9 @@ QQC2.ScrollView {
                             contentItem: RowLayout {
                                 spacing: Translation.values.spacingRelated
 
-                                Kirigami.Icon {
-                                    source: root.iconFor(root.add ? root.add.symbol : "")
-                                    color: Kirigami.Theme.linkColor
-                                    isMask: true
-                                    implicitWidth: Translation.iconSmall
-                                    implicitHeight: Translation.iconSmall
+                                SymbolIcon {
+                                    art: root.add?.symbolArt ?? null
+                                    symbol: root.add?.symbol ?? ""
                                 }
 
                                 QQC2.Label {
@@ -1132,14 +1101,11 @@ QQC2.ScrollView {
                             visible: detail.picture !== null
                             implicitWidth: detail.picture?.preview?.capWidth || detail.availableWidth
                             implicitHeight: implicitWidth * (detail.picture?.preview?.aspect ?? 0)
-                            Image {
+                            ArtworkImage {
                                 anchors.fill: parent
                                 objectName: "layout-detail-preview"
-                                fillMode: Image.PreserveAspectFit
-                                retainWhileLoading: true
-                                // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
-                                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-                                source: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
+                                readonly property bool paintReady: ready
+                                picture: detail.picture
                                 Accessible.ignored: true
                             }
                         }
@@ -1346,13 +1312,10 @@ QQC2.ScrollView {
                                             Accessible.role: Accessible.AlertMessage
                                             Accessible.name: Ui.text(refusal)
 
-                                            Kirigami.Icon {
+                                            SymbolIcon {
                                                 Layout.alignment: Qt.AlignTop
-                                                implicitWidth: Translation.iconSmall
-                                                implicitHeight: Translation.iconSmall
-                                                source: "dialog-error-symbolic"
-                                                color: Kirigami.Theme.negativeTextColor // state-color: non-text
-                                                isMask: true
+                                                art: parent.refusal?.symbolArt ?? null
+                                                symbol: parent.refusal?.symbol ?? ""
                                                 Accessible.ignored: true
                                             }
                                             QQC2.Label {
@@ -1440,7 +1403,8 @@ QQC2.ScrollView {
 
                                     RatioSlider {
                                         objectName: "layout-knob-session.main-pane-ratio-slider"
-                                        fill: Ui.freeAccent ? Ui.accentMark(Ui.surfaceBackground) : root.pictureStroke
+                                        readonly property color markGround: Ui.surfaceBackground
+                                        fill: Ui.freeAccent ? Ui.accentMark(markGround) : root.pictureStroke
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         enabled: modelData.enabled
@@ -1594,13 +1558,10 @@ QQC2.ScrollView {
                                     contentItem: RowLayout {
                                         spacing: Translation.values.spacingTight
 
-                                        Kirigami.Icon {
+                                        SymbolIcon {
                                             objectName: parent.parent.objectName + "-icon"
-                                            source: root.iconFor(modelData.symbol ?? "")
-                                            isMask: true
-                                            color: enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
-                                            implicitWidth: Translation.iconSmall
-                                            implicitHeight: Translation.iconSmall
+                                            art: modelData?.symbolArt ?? null
+                                            symbol: modelData?.symbol ?? ""
                                         }
 
                                         QQC2.Label {
@@ -1665,6 +1626,7 @@ QQC2.ScrollView {
         // "Where to use": the switches, then the table of the areas and the monitors.
         WhereToUse {
             dark: root.dark
+            contrast: root.moreContrast
             where: root.where
             table: root.table
             head: root.head
@@ -1899,7 +1861,10 @@ QQC2.ScrollView {
                                         readonly property string nodeId: cliRow.copy?.id ?? ""
                                         objectName: "layouts-cli-copy"
                                         visible: cliRow.copy !== null
-                                        icon.name: cliRow.copy ? Ui.symbol(cliRow.copy.symbol) : ""
+                                        icon.source: Ui.symbolSource(cliRow.copy?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                                        icon.color: "transparent"
+                                        icon.width: Translation.iconSmall
+                                        icon.height: Translation.iconSmall
                                         text: Ui.text(cliRow.copy)
                                         Accessible.name: text
                                         onClicked: root.press(cliRow.copy.id)

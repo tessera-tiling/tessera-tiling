@@ -2,6 +2,8 @@
 # TESSERA_SOURCE_DIR, no tarball. The CI makepkg job copies it to a directory as `PKGBUILD`.
 # It exists next to PKGBUILD.bin, which installs the released binaries and compiles nothing;
 # use this one to build from a working tree.
+# From the source root, synchronize the recipes before copying this file:
+# python3 .github/workflows/packages/release_version.py "$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 # Copy it as `PKGBUILD` into a writable directory and run, as an unprivileged user:
 # TESSERA_SOURCE_DIR=/absolute/path/to/tessera makepkg --nodeps
 # Provision rust, cargo, python, pkgconf and gtk4, and Cargo's cache beforehand.

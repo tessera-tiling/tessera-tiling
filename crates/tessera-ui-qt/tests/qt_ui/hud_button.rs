@@ -3,11 +3,12 @@
 
 use crate::support;
 use crate::support::fixtures::{PinnedScheme, Probe};
+use crate::support::show_card;
 use tessera_core::geometry::Rect;
 use tessera_i18n::TextDirection;
 use tessera_ui::hud::{HUD_BUTTON, fit_card};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui_qt::hud::{CardContent, HUD_URL, load, qml_color, show_card};
+use tessera_ui_qt::hud::{CardContent, HUD_URL, load, qml_color};
 use tessera_ui_qt::palette;
 
 crate::support::qt_tests! {

@@ -123,6 +123,7 @@ pub(super) enum Message {
     },
     /// Show this HUD card.
     Hud(HudInput),
+    RefreshHud(HudInput, std::sync::Arc<std::sync::atomic::AtomicU64>, u64),
     /// Take the HUD card down.
     HideHud,
     /// The tray is gone: end the run.
@@ -169,6 +170,18 @@ pub(crate) fn show_hud(card: HudShow) -> bool {
         return false;
     }
     send_when_up(Message::Hud(HudInput(Some(std::sync::Arc::new(card)))))
+}
+
+pub(crate) fn refresh_hud(
+    card: HudShow,
+    generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    revision: u64,
+) {
+    send(Message::RefreshHud(
+        HudInput(Some(std::sync::Arc::new(card))),
+        generation,
+        revision,
+    ));
 }
 
 /// Takes the HUD card down.
@@ -242,6 +255,9 @@ static DRAWN: Mutex<DrawnValues> = Mutex::new(DrawnValues::DEFAULT);
 pub fn set_drawn(drawn: DrawnValues) {
     *lock(&DRAWN) = drawn;
 }
+pub(crate) fn drawn() -> DrawnValues {
+    *lock(&DRAWN)
+}
 
 /// The `file:` URI of the thumbnail of `layout`, written once per look and scale under the temp
 /// directory: the flyout item takes an image by URI.
@@ -313,6 +329,20 @@ impl Application for ShellApp {
                 self.hud = Some(card);
                 context.show_window(HUD);
                 context.show_window(HUD_BADGE);
+            }
+            Message::RefreshHud(card, generation, revision) => {
+                let current = self.hud.as_ref().and_then(|input| input.0.as_ref());
+                let replacement = card.0.as_ref();
+                if generation.load(std::sync::atomic::Ordering::Acquire) == revision
+                    && current.zip(replacement).is_some_and(|(old, new)| {
+                        old.seq == new.seq
+                            && new
+                                .deadline
+                                .is_none_or(|deadline| deadline > std::time::Instant::now())
+                    })
+                {
+                    self.hud = Some(card);
+                }
             }
             Message::HideHud => self.hud = None,
             Message::Exit => context.exit(),

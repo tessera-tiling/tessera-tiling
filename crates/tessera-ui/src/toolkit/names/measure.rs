@@ -53,6 +53,8 @@ pub enum Measure {
     FormDialogMinHeight,
     /// The width a wide sheet opens with.
     WideDialogWidth,
+    /// The width the layout gallery opens with.
+    GalleryDialogWidth,
     /// The inset of a compact layout.
     CompactInset,
     /// The corner radius of a card.
@@ -203,6 +205,7 @@ impl Measure {
             | Self::PopupMaxWidth
             | Self::FormDialogWidth
             | Self::WideDialogWidth
+            | Self::GalleryDialogWidth
             | Self::CardMinWidth
             | Self::AreaCardMinWidth
             | Self::MonitorNameMinWidth
@@ -348,5 +351,6 @@ impl Measure {
         Self::NumberBoxWidth,
         Self::DescribedRowHeight,
         Self::LicenseFeatureMinHeight,
+        Self::GalleryDialogWidth,
     ];
 }

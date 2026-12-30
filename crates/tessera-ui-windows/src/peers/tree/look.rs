@@ -5,49 +5,11 @@ use super::*;
 use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::PreferencesWindowPolicy;
+use tessera_ui::toolkit::component::TagTone;
 use tessera_ui::toolkit::drawn::WinTagSkin;
 use tessera_ui::toolkit::names::ColorSpec;
 use tessera_ui_tables::windows::ContrastTheme;
 use windows_reactor::CaptionButtonColors;
-
-/// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
-pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
-    Some(match symbol? {
-        Symbol::Section(section) => crate::preferences::pages::nav_glyph(section),
-        Symbol::Plus => "\u{E710}",
-        Symbol::Copy => "\u{E8C8}",
-        Symbol::MoveEarlier => "\u{E70E}",
-        Symbol::MoveLater => "\u{E70D}",
-        Symbol::Clear => "\u{E711}",
-        Symbol::Edit => "\u{E70F}",
-        Symbol::Remove => "\u{E74D}",
-        Symbol::Disclosure => "\u{E76C}",
-        Symbol::Level(Level::Info) => "\u{E946}",
-        Symbol::Level(Level::Success) => "\u{E73E}",
-        Symbol::Level(Level::Warning) => "\u{E7BA}",
-        Symbol::Level(Level::Failure) => "\u{EA39}",
-        Symbol::Application(kind) => match kind {
-            AppGlyph::Browser => "\u{E774}",
-            AppGlyph::Terminal => "\u{E756}",
-            AppGlyph::Editor => "\u{E70F}",
-            AppGlyph::Calculator => "\u{E8EF}",
-            AppGlyph::Folder => "\u{E8B7}",
-            AppGlyph::Music => "\u{E8D6}",
-            AppGlyph::Window => "\u{E8A7}",
-        },
-        _ => return None,
-    })
-}
-
-/// The chevron of a fold header: down while its body stays shut, up once open.
-pub(super) const fn fold_chevron(open: bool) -> &'static str {
-    if open { "\u{E70E}" } else { "\u{E70D}" }
-}
-
-/// The size of that chevron: the expander glyph of the WinUI table, thinner than the title.
-pub(super) fn fold_chevron_size() -> f64 {
-    f64::from(Win32Translation::CHEVRON_GLYPH)
-}
 
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
@@ -185,15 +147,6 @@ pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
     })
 }
 
-/// The ink of a text or a glyph in the accent. A highlight is a ground, so in a contrast theme
-/// the ink is that of the window.
-pub(super) fn accent_ink() -> Color {
-    theme::contrast().map_or_else(
-        || native_color(accent_paint(is_dark(), Role::WindowBackground).text()),
-        |contrast| rgb(contrast.window_text),
-    )
-}
-
 fn native_color([r, g, b]: [u8; 3]) -> Color {
     Color::rgb(r, g, b)
 }
@@ -244,21 +197,18 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
     Color::rgb(color.0, color.1, color.2)
 }
 
-/// The layout mark in the title bar (`.brand-mark`): a layout glyph in the system accent, never
-/// the brand teal, so a change of the user's accent recolors it.
-pub(super) fn title_bar_mark(ink: Color) -> (&'static str, Color) {
-    ("\u{E80A}", ink)
-}
-
-/// The title bar's layout mark, drawn in the live system accent.
-pub(crate) fn title_bar_mark_icon() -> FontIcon {
-    let (glyph, ink) = title_bar_mark(accent_ink());
-    FontIcon::new()
-        .glyph(glyph)
-        .font_size(f64::from(
+/// The approved compact Tessera mark in the title bar.
+pub(crate) fn title_bar_mark_icon() -> Image {
+    Image::new()
+        .source_data(EncodedImage::new(
+            include_bytes!("../../../../tessera-ui/assets/menubar/tessera-menubar-18.png").to_vec(),
+        ))
+        .width(f64::from(
             tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
         ))
-        .foreground(ink)
+        .height(f64::from(
+            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
+        ))
         .margin(Thickness::new(
             tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
             0.0,
@@ -331,6 +281,22 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let plan = drawn.windows_tag_paint(look, contrast.is_some());
     let (outline, ink, fill) = match plan.skin {
         WinTagSkin::Roles(outline, ink) => (role(outline), role(ink), None),
+        WinTagSkin::Failure => {
+            let palette = super::symbol::Palette(contrast);
+            let scheme = if dark {
+                ColorScheme::Dark
+            } else {
+                ColorScheme::Light
+            };
+            let ground = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
+            let text = TagTone::failure_ink(&palette, scheme);
+            let ground = Color::rgb(ground.red, ground.green, ground.blue);
+            (
+                ground,
+                Color::rgb(text.red, text.green, text.blue),
+                Some(ground),
+            )
+        }
         WinTagSkin::AccentOutline => {
             let ink = native_color(accent_paint(dark, Role::Card).text());
             (ink, ink, None)
@@ -394,42 +360,92 @@ pub(super) fn preview_width(
         .unwrap_or_else(|| f64::from(Win32Translation.metric(Measure::PageColumnMaxWidth)))
 }
 
-pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
-    let drawn = DrawnValues::DEFAULT.with_accent(accent());
+pub(super) fn picture(
+    node: &TreeNode,
+    name: &str,
+    expose_ids: bool,
+    localizer: &Localizer,
+    compact: bool,
+) -> Option<View> {
     let scheme = picture_scheme();
-    let mut badge = None;
-    let (svg, width) = if let Some(frame) = &node.preview {
+    let raw = theme::contrast().map_or_else(
+        || {
+            let [r, g, b] = accent_bytes(scheme == ColorScheme::Dark);
+            tessera_ui::preview::PreviewColor(r, g, b)
+        },
+        |contrast| preview(contrast.highlight),
+    );
+    let drawn = DrawnValues::DEFAULT.with_accent(raw);
+    let (width, height) = if let Some(frame) = &node.preview {
         let width = preview_width(node, frame);
-        let height = width * frame.aspect;
-        let svg = match &node.miniature {
-            Some(miniature) => miniature_svg(miniature, &drawn, scheme, width, height)?,
-            None => {
-                badge = badge_label(frame, &drawn, scheme, width, height);
-                preview_svg(frame, &drawn, scheme, width, height)?
-            }
-        };
-        (svg, width)
+        (width, width * frame.aspect)
     } else {
         let geometry = node.diagram.as_ref()?;
         let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
-        let height = width * f64::from(geometry.height) / f64::from(geometry.width);
-        (diagram_svg(geometry, &drawn, scheme, width, height), width)
+        (
+            width,
+            width * f64::from(geometry.height) / f64::from(geometry.width),
+        )
     };
-    let image = Image::new()
-        .source_svg(EncodedImage::new(svg.into_bytes()))
-        // The picture keeps its aspect and gives way to a narrower column.
-        // Its node wrapper carries the id; a second id here would twin it.
-        .max_width(width)
-        .stretch(Stretch::Uniform);
-    // A reader hears the picture's name from the image on the live page. Under a test paint
-    // the node wrapper already carries the name, so the image stays bare to keep one name.
-    let named = !name.is_empty() && !expose_ids;
-    let image = if named {
-        image.automation_name(name)
+    picture_with(
+        node,
+        if expose_ids { "" } else { name },
+        localizer,
+        compact,
+        drawn,
+        tessera_ui::preview::artwork::PictureContext {
+            dark: scheme == ColorScheme::Dark,
+            high_contrast: theme::contrast().is_some(),
+            size: (width, height),
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        },
+        super::picture::reduced_motion(),
+    )
+}
+
+pub(crate) fn picture_with(
+    node: &TreeNode,
+    name: &str,
+    localizer: &Localizer,
+    compact: bool,
+    drawn: DrawnValues,
+    context: tessera_ui::preview::artwork::PictureContext,
+    reduced: bool,
+) -> Option<View> {
+    let (width, height) = context.size;
+    let mut resolved = tessera_ui::toolkit::factory::ResolvedNode::of(
+        node,
+        None,
+        0,
+        tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
+            x: 0,
+            y: 0,
+            width: width.round() as u32,
+            height: height.round() as u32,
+        }),
+        localizer,
+        Rc::new(drawn),
+    );
+    resolved.compact = compact;
+
+    let picture = View::component::<super::picture::Picture>(super::picture::PictureInput {
+        node: node.clone(),
+        resolved: Rc::new(resolved),
+        context,
+        name: name.to_owned(),
+        reduced,
+    });
+    if node.miniature.is_some() {
+        Some(
+            windows_reactor::Viewbox::new()
+                .stretch(Stretch::Uniform)
+                .max_width(width)
+                .content(picture)
+                .into(),
+        )
     } else {
-        image
-    };
-    Some(badged(image, badge))
+        Some(picture)
+    }
 }
 
 /// `image` with the label of its badge over it: `SvgImageSource` draws no text.

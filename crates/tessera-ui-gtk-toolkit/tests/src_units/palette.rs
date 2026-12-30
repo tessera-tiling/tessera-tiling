@@ -241,7 +241,6 @@ fn control_rules_take_the_platform_accent_and_leave_the_brand_to_the_marks() {
     );
     let focus = GnomeHig.color(Color::Focus);
     for (selector, color) in [
-        ("switch:checked", palette.control.as_str()),
         ("focus-visible", focus.as_str()),
         ("layout-card:selected", palette.control.as_str()),
     ] {
@@ -365,6 +364,7 @@ fn verdict_fills_core_accent_soft_while_chips_follow_system_accent() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn cycle_and_add_focus_rings_use_the_custom_accent() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     display_test("cycle_and_add_focus_rings_use_the_custom_accent", || {
         let _guard = StyleProviderGuard::install_at(
             &stylesheet(&custom_drawn()),

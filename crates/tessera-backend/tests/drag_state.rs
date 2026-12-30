@@ -552,3 +552,27 @@ fn only_a_matching_release_ends_a_resize_and_a_lost_session_forgets_it() {
         BackendEvent::WindowFrameChanged { window: id, frame }
     );
 }
+
+#[test]
+fn active_drag_suppresses_inventory_frame_change_events() {
+    use tessera_backend::events::drag::emit_frame_change;
+
+    assert!(emit_frame_change(false));
+    assert!(!emit_frame_change(true));
+}
+
+#[test]
+fn reports_when_a_change_can_start_drag_tracking() {
+    let id = window(1);
+    let outside = window(2);
+    let before = rect(100, 100, 200, 200);
+    let outside_before = rect(400, 400, 200, 200);
+    let moved = rect(120, 100, 200, 200);
+    let mut tracker = DragTracker::default();
+    tracker.press(
+        Some((150, 150)),
+        &frames(&[(1, before), (2, outside_before)]),
+    );
+    assert!(tracker.external_change(id, Some(before), moved));
+    assert!(!tracker.external_change(outside, Some(before), moved));
+}

@@ -105,6 +105,7 @@ impl Peer for AppKitPeer {
             self.join_radio_group();
         }
         let mut scene = self.scene.borrow_mut();
+        scene.made.retain(|record| record.id != self.id);
         scene.slots.remove(&self.id);
         scene.views.remove(&self.id);
         scene.parents.remove(&self.id);

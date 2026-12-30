@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<path transform="translate(0 0) scale(1 1)" fill="#0E93A1" d="M1 8V4Q1 1 4 1H8V8Z"/><path transform="translate(16 0) scale(-1 1)" fill="#E8590C" d="M1 8V4Q1 1 4 1H8V8Z"/><path transform="translate(0 16) scale(1 -1)" fill="#E0457B" d="M1 8V4Q1 1 4 1H8V8Z"/><path transform="translate(16 16) scale(-1 -1)" fill="#1F9D55" d="M1 8V4Q1 1 4 1H8V8Z"/><path fill="#fff" d="M3 4H13V7H10V12H6V7H3Z"/>
+</svg>

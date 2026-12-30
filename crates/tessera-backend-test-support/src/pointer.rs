@@ -16,7 +16,7 @@ struct Helper {
 impl Helper {
     fn start(device: &str) -> Self {
         let mut child = Command::new("python3")
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ei_input.py"))
+            .args(["-c", include_str!("ei_input.py")])
             .arg(device)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

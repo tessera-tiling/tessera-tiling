@@ -132,6 +132,234 @@ fn the_card_window_conforms() {
     };
     assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("de"));
 }
+#[test]
+fn swap_pictures_change_when_the_work_area_narrows() {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+
+    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    surface.show(&Hud::tree(&notice));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let before = state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .frames
+        .as_ref()
+        .unwrap()
+        .at(0)[0]
+        .clone();
+    surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let source = state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .source
+        .as_ref()
+        .unwrap();
+    let mut pending = source.pending.lock().unwrap();
+    let receiver = pending.take().unwrap();
+    drop(pending);
+    let result = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("preview worker finished");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(result).unwrap();
+    *source.pending.lock().unwrap() = Some(receiver);
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let after = &state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .frames
+        .as_ref()
+        .unwrap()
+        .at(0)[0];
+    assert_ne!(
+        &before, after,
+        "the picture must be regenerated for the narrower card"
+    );
+}
+fn pending_swap() -> (
+    crate::IcedRuntime,
+    Box<dyn tessera_ui::HudSurface>,
+    State,
+    super::super::SwapSource,
+    Option<tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>>,
+) {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
+    let mut notice = HudNotice::told(Level::Info, "First");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    surface.show(&Hud::tree(&notice));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let source = state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .source
+        .clone()
+        .unwrap();
+    state.slots.values().next().unwrap().regenerate();
+    let receiver = source.pending.lock().unwrap().take().unwrap();
+    let frames = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("preview worker finished");
+    (runtime, surface, state, source, frames)
+}
+
+#[test]
+fn late_swap_frames_do_not_replace_a_new_card() {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let (runtime, surface, mut state, source, frames) = pending_swap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *source.pending.lock().unwrap() = Some(receiver);
+    surface.show(&Hud::tree(&HudNotice::told(Level::Info, "Replacement")));
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    sender.send(frames).unwrap();
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let slot = state.slots.values().next().unwrap();
+    assert_eq!(slot.view.title, "Replacement");
+    assert!(slot.view.comparison.is_none());
+}
+
+#[test]
+fn late_swap_frames_do_not_reopen_an_expired_card() {
+    let (runtime, surface, mut state, source, frames) = pending_swap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *source.pending.lock().unwrap() = Some(receiver);
+    surface.set_timeout(Duration::ZERO);
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    assert!(state.slots.is_empty());
+    sender.send(frames).unwrap();
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    assert!(state.slots.is_empty());
+}
+#[test]
+fn scale_change_keeps_the_previous_picture_until_new_frames_arrive() {
+    let (runtime, _surface, mut state, source, _) = pending_swap();
+    let slot = state.slots.values().next().unwrap();
+    let room = tessera_ui::hud::fit_swap_card(&slot.view.card, slot.area.unwrap(), None).text_room;
+    let expected_width = 2 * tessera_ui::hud::swap_picture_width(room).unwrap();
+    let window = slot.window.unwrap();
+    let before = slot
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .frames
+        .as_ref()
+        .unwrap()
+        .at(0)[0]
+        .clone();
+    let _ = update(&mut state, Message::Rescaled(window, 2.0), &runtime.shared);
+    let comparison = state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap();
+    assert_eq!(comparison.frames.as_ref().unwrap().at(0)[0], before);
+    let receiver = source
+        .pending
+        .lock()
+        .unwrap()
+        .take()
+        .expect("scale starts a preview worker");
+    let frames = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("preview worker finished");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(frames).unwrap();
+    *source.pending.lock().unwrap() = Some(receiver);
+    let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
+    let after = &state
+        .slots
+        .values()
+        .next()
+        .unwrap()
+        .view
+        .comparison
+        .as_ref()
+        .unwrap()
+        .frames
+        .as_ref()
+        .unwrap()
+        .at(0)[0];
+    let iced::widget::image::Handle::Rgba { width, .. } = after else {
+        panic!("prepared pixels")
+    };
+    assert_eq!(*width, expected_width);
+}
+#[test]
+fn theme_change_refreshes_pictures_in_the_hud_scheme() {
+    let (runtime, _surface, mut state, source, _) = pending_swap();
+    let slot = state.slots.values().next().unwrap();
+    let room = tessera_ui::hud::fit_swap_card(&slot.view.card, slot.area.unwrap(), None).text_room;
+    let width = tessera_ui::hud::swap_picture_width(room).unwrap();
+    let height = (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32;
+    let expected = tessera_ui::preview::artwork::PreparedSwap::for_hud(
+        &source.pictures[0],
+        &source.pictures[1],
+        &source.drawn,
+        (width, height),
+        tessera_ui::hud::HUD_SCHEME.is_dark(),
+        source.reduced_motion,
+    )
+    .unwrap();
+    let _ = update(&mut state, Message::Dark(false), &runtime.shared);
+    let receiver = source
+        .pending
+        .lock()
+        .unwrap()
+        .take()
+        .expect("theme starts a preview worker");
+    let frames = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("preview worker finished")
+        .unwrap();
+    let iced::widget::image::Handle::Rgba { pixels, .. } = &frames.at(0)[0] else {
+        panic!("prepared pixels")
+    };
+    assert_eq!(pixels.as_ref(), expected.at(0)[0].pixels.rgba.as_slice());
+}
 
 /// The room of the window lies outside the card: the card stands where the core fits it.
 #[test]
@@ -213,6 +441,76 @@ fn the_badge_follows_the_direction_and_the_end_of_its_card() {
     assert_eq!(closed, open, "the badge closes first");
 }
 
+fn paint_notice(
+    tree: &Tree,
+    scheme: tessera_ui::ColorScheme,
+    locale: &str,
+) -> (Vec<u8>, Parts, u32) {
+    let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), locale);
+    surface.input().expect("card input").bind(Arc::new(|_| {}));
+    let mut hud = Realized {
+        runtime,
+        surface,
+        renderer: software(),
+        state: State::default(),
+        parts: Parts::default(),
+        around: Default::default(),
+    };
+    hud.show(tree);
+    let slot = hud.state.slots.values_mut().next().expect("a card");
+    slot.shown = Instant::now()
+        .checked_sub(Duration::from_secs(5))
+        .expect("past the fade");
+    let (_, size) = card_window::frame(slot).expect("fits");
+    let mut view = view(&hud.state, slot_window(&hud.state));
+    let mut tree = iced::advanced::widget::Tree::new(&view);
+    let limits = layout::Limits::new(iced::Size::ZERO, size);
+    let node = view
+        .as_widget_mut()
+        .layout(&mut tree, &hud.renderer, &limits);
+    let layout = Layout::new(&node);
+    let style = iced::advanced::renderer::Style {
+        text_color: iced::Color::WHITE,
+    };
+    let (theme, ground) = if scheme.is_dark() {
+        (iced::Theme::Dark, iced::Color::BLACK)
+    } else {
+        (iced::Theme::Light, iced::Color::WHITE)
+    };
+    view.as_widget().draw(
+        &tree,
+        &mut hud.renderer,
+        &theme,
+        &style,
+        layout,
+        iced::mouse::Cursor::Unavailable,
+        &layout.bounds(),
+    );
+    let (width, height) = (size.width as u32, size.height as u32);
+    let pixels = hud
+        .renderer
+        .screenshot(iced::Size::new(width, height), 1.0, ground);
+    (pixels, hud.parts, width)
+}
+
+pub(crate) fn assert_next_card_accent(face: [u8; 3]) {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let en = tessera_i18n::Localizer::with_locale("en");
+    let notice = HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en);
+    let (pixels, parts, width) =
+        paint_notice(&Hud::tree(&notice), tessera_ui::hud::HUD_SCHEME, "en");
+    let picture = parts.of(PICTURE).expect("layout thumbnail");
+    let pixels = pixels.as_chunks::<4>().0;
+    let x = picture.x() as usize;
+    let y = picture.y() as usize;
+    let mut sample = (y..y + picture.height() as usize).flat_map(|y| {
+        (x..x + picture.width() as usize).map(move |x| pixels[y * width as usize + x])
+    });
+    assert!(
+        sample.any(|pixel| pixel[..3].iter().zip(face).all(|(a, b)| a.abs_diff(b) <= 2)),
+        "the next layout thumbnail must paint {face:?}"
+    );
+}
 /// The thumbnail draws the windows of its layout wherever the card stands in its window.
 #[test]
 fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
@@ -236,66 +534,13 @@ fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
     let tree = Hud::tree(&notice);
     assert_painted_hud_contrast(|scheme, accent| {
         tessera_ui::plugin::notify_accent(Some(accent));
-        let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), "de");
-        surface
-            .input()
-            .expect("card input")
-            .bind(std::sync::Arc::new(|_| {}));
-        let mut hud = Realized {
-            runtime,
-            surface,
-            renderer: software(),
-            state: State::default(),
-            parts: Parts::default(),
-            around: Default::default(),
-        };
-        hud.show(&tree);
-        let slot = hud.state.slots.values_mut().next().expect("a card");
-        // Past the fade.
-        slot.shown = Instant::now()
-            .checked_sub(Duration::from_secs(5))
-            .expect("an earlier time");
-        let (_, size) = card_window::frame(slot).expect("fits");
-        let mut view = view(&hud.state, slot_window(&hud.state));
-        let mut tree = iced::advanced::widget::Tree::new(&view);
-        let limits = layout::Limits::new(iced::Size::ZERO, size);
-        let node = view
-            .as_widget_mut()
-            .layout(&mut tree, &hud.renderer, &limits);
-        let layout = Layout::new(&node);
-        let style = iced::advanced::renderer::Style {
-            text_color: iced::Color::WHITE,
-        };
-        view.as_widget().draw(
-            &tree,
-            &mut hud.renderer,
-            if scheme.is_dark() {
-                &iced::Theme::Dark
-            } else {
-                &iced::Theme::Light
-            },
-            &style,
-            layout,
-            iced::mouse::Cursor::Unavailable,
-            &layout.bounds(),
-        );
-        let (width, height) = (size.width as u32, size.height as u32);
-        let pixels = hud.renderer.screenshot(
-            iced::Size::new(width, height),
-            1.0,
-            if scheme.is_dark() {
-                iced::Color::BLACK
-            } else {
-                iced::Color::WHITE
-            },
-        );
-        let picture = hud.parts.of(PICTURE).expect("the thumbnail");
+        let (pixels, parts, width) = paint_notice(&tree, scheme, "de");
+        let picture = parts.of(PICTURE).expect("the thumbnail");
         let at = |x: usize, y: usize| {
             let i = 4 * (y * width as usize + x);
             [pixels[i], pixels[i + 1], pixels[i + 2]]
         };
-        let label = hud
-            .parts
+        let label = parts
             .texts
             .iter()
             .find(|(label, _)| label == "Öffnen")

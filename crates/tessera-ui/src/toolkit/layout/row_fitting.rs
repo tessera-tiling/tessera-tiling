@@ -126,6 +126,21 @@ pub struct RowMeasure {
     pub min_text: u32,
 }
 
+pub fn window_tag_wrap_start(
+    says: &TreeNode,
+    compact: bool,
+    measured: RowMeasure,
+    fixed: impl FnOnce() -> u32,
+) -> Option<usize> {
+    if compact && row_needs_stack(measured.room, fixed(), measured.gap, measured.min_text) {
+        says.children
+            .iter()
+            .position(|part| matches!(part.look, Look::Tag(_)))
+    } else {
+        None
+    }
+}
+
 pub fn responsive_row_stacks(
     compact: bool,
     look: Look,
@@ -153,14 +168,19 @@ pub fn compact_auto_grid(
     rule: Option<(Measure, u32)>,
     compact: bool,
     children: usize,
-    side_pad: u32,
+    room: u32,
 ) -> Option<(usize, u32)> {
     (matches!(rule, Some((_, u32::MAX))) && compact && children > 1).then(|| {
+        let viewport = Viewport {
+            size: Size {
+                width: room,
+                height: 0,
+            },
+            compact,
+        };
         (
-            2,
-            WindowSpec::PREFERENCES
-                .tight_width()
-                .saturating_sub(2 * side_pad),
+            crate::preferences::pages::areas::board_layout(viewport, children).columns,
+            room,
         )
     })
 }
@@ -169,4 +189,26 @@ pub fn titleless_control(node: &TreeNode, in_area_card: bool) -> bool {
     node.kind == NodeKind::TextField
         || node.kind == NodeKind::Choice
             && (in_area_card || node.id == crate::preferences::pages::nav::selector_id())
+}
+
+pub fn checkbox_geometry(control_radius: f64, indicator: f64) -> (f64, f64) {
+    (control_radius / 2.0, indicator - 2.0)
+}
+
+pub fn rule_tile_size(icon: f64, tight_spacing: f64) -> f64 {
+    icon + 2.0 * tight_spacing
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WindowRowForm {
+    Inline,
+    StackedWithIndent,
+}
+
+pub const fn window_row_form(compact: bool) -> WindowRowForm {
+    if compact {
+        WindowRowForm::StackedWithIndent
+    } else {
+        WindowRowForm::Inline
+    }
 }

@@ -335,10 +335,12 @@ impl App {
             if let Some(original) = self.frames.conciliator.planned_frame(window)
                 && let Some(target) = self.state.full_height_recheck(window)
             {
-                checking_height |= self
-                    .frames
-                    .conciliator
-                    .measure_frame(window, original, target);
+                checking_height |= self.frames.conciliator.measure_frame(
+                    window,
+                    original,
+                    target,
+                    tessera_core::conciliation::MeasurementPurpose::RecheckHeight,
+                );
             }
         }
         if checking_height {

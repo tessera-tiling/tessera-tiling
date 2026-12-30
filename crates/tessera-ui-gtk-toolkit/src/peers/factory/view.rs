@@ -50,6 +50,15 @@ impl tessera_ui::toolkit::factory::ResponsiveFactory for GtkFactory {
 }
 
 impl GtkFactory {
+    pub(crate) fn comparison_targets(&self, tree: &Tree) -> Option<(Shown, Shown)> {
+        let comparison = tessera_ui::toolkit::hud::HudParts::of(tree)?.comparison?;
+        let shown = self.miniatures.borrow();
+        Some((
+            shown.get(&comparison.now.id)?.clone(),
+            shown.get(&comparison.suggested.id)?.clone(),
+        ))
+    }
+
     /// Draws on every preview the miniature its node of `tree` carries: the realization leaves
     /// the picture out of the resolved node, so a caller shows it after each `realize`.
     pub fn show_miniatures(&self, tree: &Tree) {
@@ -214,21 +223,6 @@ impl GtkFactory {
             if let Some(wrap) = wrap.upgrade() {
                 lay_out_board(&wrap, read);
             }
-        }
-    }
-
-    /// The symbolic icon name of `glyph`: the one fixed table of the GTK looks: monochrome line
-    /// glyphs shipped in the icon bundle of this crate.
-    #[must_use]
-    pub fn symbolic_app_glyph(glyph: AppGlyph) -> &'static str {
-        match glyph {
-            AppGlyph::Browser => "tessera-app-browser-symbolic",
-            AppGlyph::Terminal => "tessera-app-terminal-symbolic",
-            AppGlyph::Editor => "tessera-app-editor-symbolic",
-            AppGlyph::Calculator => "tessera-app-calculator-symbolic",
-            AppGlyph::Folder => "tessera-app-folder-symbolic",
-            AppGlyph::Music => "tessera-app-music-symbolic",
-            AppGlyph::Window => "tessera-app-window-symbolic",
         }
     }
 }
