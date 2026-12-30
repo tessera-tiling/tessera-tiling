@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(windows)]
 //! The tag of a custom layout that fails, as WinUI paints it in each scheme.
-
-mod common;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use common::uia::{
+use crate::common::uia::{
     Printed, bring_to_foreground, pixel_index, process_window, scroll_until, wait_until,
 };
 use tessera_i18n::Localizer;
@@ -52,7 +49,7 @@ fn the_failure_tag_reads_on_its_tint_in_the_dark_scheme() {
 }
 
 fn failure_tag_reads(choice: SchemeChoice) {
-    let _live = common::uia::live_window();
+    let _live = crate::common::uia::live_window();
     let _scheme = platform::notice_test_scheme(choice);
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
