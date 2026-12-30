@@ -281,6 +281,17 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
         "row height {height} DIP includes vertical padding"
     );
     assert!(second.top >= first.bottom, "shortcut rows do not overlap");
+    let least =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows)
+            .look_box(tessera_ui::toolkit::component::Look::ReadRow)
+            .expect("a read row has a box")
+            .min_height
+            .expect("a read row has a least height");
+    let pitch = common::uia::dip(window, second.top - first.top);
+    assert!(
+        pitch <= f64::from(least) + 10.0,
+        "rows repeat every {pitch} DIP, over the core row of {least}"
+    );
 }
 
 #[test]
