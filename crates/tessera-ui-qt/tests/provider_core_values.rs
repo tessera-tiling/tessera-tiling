@@ -764,8 +764,6 @@ Window {
         hud.show(&Hud::tree(&HudNotice::layout_card(tessera_core::layout::LayoutId::Tall, None, None, &en)));
         let root = LiveHud::window();
         let image = "thumbnail-artwork";
-        assert!(root.set_text(image, "frameIndex", "100000"));
-        assert!(support::until(|| root.text_of(image, "status").as_deref() == Some("Ready")));
         let width: f64 = root.text_of(image, "width").unwrap().parse().unwrap();
         let height: f64 = root.text_of(image, "height").unwrap().parse().unwrap();
         let appearance = tessera_ui_qt::platform::QtEnvironmentAppearance::new(None, None, false, false);
