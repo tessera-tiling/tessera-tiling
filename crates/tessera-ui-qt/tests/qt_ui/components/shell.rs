@@ -743,13 +743,17 @@ crate::support::qt_tests! {
                     "{name} draws a bar"
                 );
                 // Text and icon never take the accent colour.
-                for part in ["title", "icon"] {
-                    assert_ne!(
-                        open.text(&format!("{name}-{part}"), "color"),
-                        accent,
-                        "{name}-{part} is drawn in the accent colour"
-                    );
-                }
+                assert_ne!(
+                    open.text(&format!("{name}-title"), "color"),
+                    accent,
+                    "{name}-title is drawn in the accent colour"
+                );
+                assert!(
+                    !open
+                        .inks(&format!("{name}-icon"))
+                        .contains(&accent.to_ascii_lowercase()[accent.len() - 6..]),
+                    "{name}-icon is drawn in the accent colour"
+                );
             }
         }
     }

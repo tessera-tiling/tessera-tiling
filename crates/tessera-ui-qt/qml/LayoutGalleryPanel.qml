@@ -872,7 +872,8 @@ QQC2.ScrollView {
                                                     }
                                                 }
                                             }
-                                            anchors.centerIn: parent
+                                            width: parent.width
+                                            height: parent.height
                                             art: row.gripNode?.symbolArt ?? null
                                             symbol: row.gripNode?.symbol ?? ""
                                         }
