@@ -118,7 +118,7 @@ scalar_settings!(document);
 /// Reads the typed and the generic view of a document from one parse. The typed parse runs only
 /// when a value does not convert: it accepts text spelled like another type (`yes` as a layout
 /// name) and names the source line of a wrong value.
-pub(super) fn parse_views(
+fn parse_views(
     text: &str,
     path: &Path,
 ) -> Result<(WireConfig, BTreeMap<String, RawValue>), ConfigError> {
@@ -262,4 +262,110 @@ fn apply_floating_template(
         config.extra.insert("floating".into(), template);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{WireConfig, parse_document, parse_raw, parse_views};
+
+    /// Reading both views from one parse gives what a typed parse and a generic parse of the
+    /// same text give, in the values and in the error, for every spelling YAML allows.
+    #[test]
+    fn one_parse_gives_the_views_of_two() {
+        const SPELLINGS: [&str; 45] = [
+            "",
+            "~",
+            "null",
+            "\"\"",
+            "yes",
+            "Yes",
+            "no",
+            "on",
+            "off",
+            "y",
+            "n",
+            "TRUE",
+            "\"yes\"",
+            "'off'",
+            "8",
+            "+8",
+            "-8",
+            "-0",
+            "8.0",
+            "8.5",
+            "1_0",
+            "1e1",
+            "010",
+            "0o10",
+            "0x10",
+            "\"8\"",
+            "'8'",
+            "4294967296",
+            "18446744073709551616",
+            ".nan",
+            ".inf",
+            "1e999",
+            "2026-12-29",
+            "tall",
+            "\"tall\"",
+            "!!str yes",
+            "!!bool \"yes\"",
+            "!!int \"8\"",
+            "!!float 8",
+            "!!binary dGFsbA==",
+            "! yes",
+            "!tall 8",
+            "&a yes",
+            "[]",
+            "{}",
+        ];
+        const PLACES: [&str; 17] = [
+            "window-margins: @\n",
+            "window-margin-size: @\n",
+            "small-window-size: @\n",
+            "layouts: @\n",
+            "layouts: [tall, @]\n",
+            "floating: @\n",
+            "floating: [@]\n",
+            "floating: [{id: @}]\n",
+            "floating: [{id: App, window-titles: @}]\n",
+            "floating: [{id: App, window-titles: [@]}]\n",
+            "floating: [{id: App, sticky: @, role: @}]\n",
+            "floating: [{id: App, float-placement: {x_percent: @, y_percent: 0, width_percent: 50, height_percent: 50}}]\n",
+            "toggle-float: {mod: mod1, key: @}\n",
+            "future: @\nwindow-margins: true\n",
+            "x-value: &v @\nwindow-margin-size: *v\nwindow-margins: *v\nlayouts: [*v]\n",
+            "x-base: &b {window-margins: @, window-margin-size: @}\n<<: *b\nwindow-margins: true\n",
+            "window-margin-size: @\nwindow-margin-size: @\n",
+        ];
+        const DOCUMENTS: [&str; 10] = [
+            "",
+            "# only a comment\n",
+            "~\n",
+            "[]\n",
+            "text\n",
+            "window-margins: ]\n",
+            "window-margins: true\n---\nwindow-margins: false\n",
+            "window-margin-size: bad\nfuture: 1\nfuture: 2\n",
+            "floating: [{id: App, open-in-main: yes, open_in_main: no}]\n",
+            "yes: 1\n8: 2\nwindow-margins: *missing\n",
+        ];
+
+        let path = Path::new("config.yml");
+        let spelled = PLACES
+            .iter()
+            .flat_map(|place| SPELLINGS.map(|spelling| place.replace('@', spelling)));
+        for yaml in spelled.chain(DOCUMENTS.map(str::to_owned)) {
+            let two_parses = parse_document::<WireConfig>(&yaml, path)
+                .and_then(|wire| Ok((wire, parse_raw(&yaml, path)?)));
+
+            assert_eq!(
+                format!("{:?}", parse_views(&yaml, path)),
+                format!("{two_parses:?}"),
+                "{yaml}"
+            );
+        }
+    }
 }
