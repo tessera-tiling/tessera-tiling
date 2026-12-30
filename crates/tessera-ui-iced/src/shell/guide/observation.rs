@@ -161,11 +161,7 @@ pub(crate) fn assert_next_panel_accent(raw: [u8; 3]) {
     let face = panel.fill;
     guide.show(&panel);
     let mut state = State::default();
-    let _ = update(
-        &mut state,
-        Message::Tick(std::time::Instant::now()),
-        &shared,
-    );
+    let _ = update(&mut state, Message::Tick, &shared);
     let native = state.guide.as_ref().expect("the shortcuts panel is shown");
     let painted = observe(native, &panel.scene(&[]), &Theme::Dark);
     assert!(

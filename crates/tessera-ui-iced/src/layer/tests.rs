@@ -100,6 +100,28 @@ fn show_opens_one_surface_per_card_and_destroy_closes_it() {
     assert!(state.slots.is_empty() && state.windows.is_empty());
 }
 
+/// The timer of this host takes a card away and stands still between its fade and its end.
+#[test]
+fn a_card_arms_the_timer_that_takes_it_away() {
+    let shared = Shared::new();
+    let mut state = State::default();
+    assert_eq!(due(&state, &shared), None, "nothing is on the screen");
+    let _ = apply(&mut state, HudCommand::Show(7, Box::new(plain_card())));
+    let _ = apply(
+        &mut state,
+        HudCommand::SetTimeout(7, Duration::from_secs(8)),
+    );
+    let slot = state.slots.get_mut(&7).expect("the card");
+    let end = slot.deadline;
+    let fades = due(&state, &shared).expect("the fade needs frames").at;
+    assert!(Some(fades) < end);
+    let slot = state.slots.get_mut(&7).expect("the card");
+    slot.shown = Instant::now()
+        .checked_sub(Duration::from_secs(5))
+        .expect("past the fade");
+    assert_eq!(due(&state, &shared).map(|timer| timer.at), end);
+}
+
 /// A window command is reported, never dropped without a word.
 #[test]
 fn a_window_command_is_reported_as_refused() {
@@ -141,7 +163,7 @@ fn a_closed_card_cannot_activate_the_guide() {
                 data: None,
             },
         );
-        let tick = Message::Tick(Instant::now());
+        let tick = Message::Tick;
         assert_eq!(update(&mut state, tick, &shared).units(), actions);
     }
 }
