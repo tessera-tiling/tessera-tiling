@@ -93,7 +93,7 @@ GridLayout {
                         Layout.fillWidth: true
                         text: Ui.text(card.title)
                         font.pointSize: Translation.fontPointSizeHealthTitle
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(card.title)
                         wrapMode: Text.Wrap
                         Accessible.ignored: true
                     }

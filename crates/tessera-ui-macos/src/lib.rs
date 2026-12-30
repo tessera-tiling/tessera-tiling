@@ -33,6 +33,8 @@ pub mod preferences;
 pub mod profile;
 mod provider;
 mod runtime;
+#[cfg(target_os = "macos")]
+mod translation;
 /// The layout thumbnails drawn in the status menu.
 #[cfg(target_os = "macos")]
 pub use platform::thumbnail;

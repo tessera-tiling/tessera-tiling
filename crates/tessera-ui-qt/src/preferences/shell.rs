@@ -5,6 +5,7 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
+use tessera_ui::preferences::navigation::{NavRow, navigation_rows};
 use tessera_ui::preferences::pages::shell::{ShellOptions, section_badges, shell_with};
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
@@ -57,6 +58,10 @@ pub struct NavEntry {
     pub section: SectionId,
     /// The navigation group the row is listed under.
     pub group: String,
+    /// The caption the core puts over the row; empty when the row opens no titled group.
+    pub caption: String,
+    /// Whether the core puts the line of the untitled last group over the row.
+    pub separator: bool,
     pub title: String,
     /// The compact chooser label and the row's accessible name: the title, like the shell
     /// tree's compact choice.
@@ -113,14 +118,28 @@ pub fn section_icon(section: SectionId) -> String {
 #[must_use]
 pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
     let badges = section_badges(model);
-    sections(model)
+    let (mut caption, mut separator) = (String::new(), false);
+    navigation_rows(&sections(model))
         .into_iter()
-        .map(|section| {
+        .filter_map(|row| {
+            let section = match row {
+                NavRow::Caption(group) => {
+                    caption = group.title(localizer);
+                    return None;
+                }
+                NavRow::Separator => {
+                    separator = true;
+                    return None;
+                }
+                NavRow::Item(section) => section,
+            };
             let title = section.title(localizer);
             let choice = title.clone();
-            NavEntry {
+            Some(NavEntry {
                 section,
                 group: section.group().title(localizer),
+                caption: std::mem::take(&mut caption),
+                separator: std::mem::take(&mut separator),
                 title,
                 choice,
                 description: localizer.text(page_description_id(section, model).as_str()),
@@ -132,7 +151,7 @@ pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
                 badge_spoken: badges
                     .get(&section)
                     .map_or_else(String::new, |badge| badge.spoken.resolve(localizer)),
-            }
+            })
         })
         .collect()
 }

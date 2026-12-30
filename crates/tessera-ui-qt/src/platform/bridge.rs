@@ -280,10 +280,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "trForPage"]
         fn tr_for_page(self: &TextCatalog, id: &QString, page: &QString) -> QString;
-        /// A form row's label with the punctuation its language closes it with (`ui-form-label`).
+        /// The text the core gives the label of a form row, or of a `title` that stands alone.
         #[qinvokable]
-        #[cxx_name = "trFormLabel"]
-        fn tr_form_label(self: &TextCatalog, label: &QString) -> QString;
+        #[cxx_name = "formLabel"]
+        fn form_label(self: &TextCatalog, label: &QString, title: bool) -> QString;
         /// How many answers a search found, as the catalog words it (`3 results`).
         #[qinvokable]
         #[cxx_name = "searchCountText"]
@@ -447,7 +447,8 @@ pub mod qobject {
 
 /// One row of the sidebar.
 struct Entry {
-    group: String,
+    caption: String,
+    separator: bool,
     title: String,
     /// The compact chooser label and the row's accessible name.
     choice: String,
@@ -455,7 +456,6 @@ struct Entry {
     icon: String,
     section: i32,
     anchor: String,
-    panel: String,
     description: String,
     /// The count a row carries at its end ("1" conflict); empty for none.
     badge: String,

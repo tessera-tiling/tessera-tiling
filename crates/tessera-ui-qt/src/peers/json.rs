@@ -167,6 +167,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,
         "shortcutAction": node.shortcut_action,
+        // Whether the recorder listens now: the core holds it, QML and KDE's button follow it.
+        "recording": node.recording,
         "accessibleName": record.accessible_name,
         "description": record.description,
         "checked": match record.state {

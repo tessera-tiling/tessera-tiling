@@ -567,6 +567,11 @@ crate::support::qt_tests! {
             gallery.entries().iter().find(|e| e.id == shown).unwrap().name,
             "the card names the layout it shows"
         );
+        assert_eq!(
+            open.text("layout-detail-title", "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Heading.css().to_string(),
+            "the name takes the weight of its node"
+        );
         // The layout in the active scheme, with the gap, the edges and the main pane the user set.
         let picture = "layout-detail-preview";
         assert!(open.root.set_text(picture, "reducedMotion", "true"));

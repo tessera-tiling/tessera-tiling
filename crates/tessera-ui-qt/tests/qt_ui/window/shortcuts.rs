@@ -59,10 +59,9 @@ fn open_with_a_collision() -> (
     (open, described)
 }
 
-/// Compact width: the window at 430 px, under the 680 px breakpoint.
+/// Compact width: the window at 430 px, under the breakpoint of the core.
 fn compact_430(open: &OpenWindow) {
     assert!(open.root.set_text("preferences", "fixedWidth", "430"));
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(
         support::until(|| open.text("preferences", "compact") == "true"),
         "the window did not take the compact layout"
@@ -499,6 +498,14 @@ crate::support::qt_tests! {
             open.number("shortcuts-bases", "y") > open.number("shortcuts-list", "y"),
             "the base combinations come after the commands"
         );
+        open.click("shortcuts-bases", "open the base combinations");
+        let title = "shortcuts-combination-title-1";
+        assert!(support::until(|| open.root.type_of(title).is_some()));
+        assert_eq!(
+            open.text(title, "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Medium.css().to_string(),
+            "a combination takes the weight of its row"
+        );
     }
 
     /// The filter opens on Main (six rows), All lists every command, and it offers one chip for
@@ -585,6 +592,11 @@ crate::support::qt_tests! {
         assert_eq!(
             open.text("shortcuts-empty-title", "text"),
             localizer.text("ui-shortcuts-empty-title")
+        );
+        assert_eq!(
+            open.text("shortcuts-empty-title", "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Bold.css().to_string(),
+            "the title takes the weight of its node"
         );
         assert_eq!(
             open.text("shortcuts-empty-hint", "text"),
