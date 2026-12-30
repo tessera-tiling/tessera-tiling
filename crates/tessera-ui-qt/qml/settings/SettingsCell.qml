@@ -86,44 +86,65 @@ Item {
 
     Component {
         id: levelsPart
-        ColumnLayout {
+        Item {
+            id: levelsRow
             readonly property bool flow: false
-            QQC2.Button {
-                id: subject
-                flat: true
-                text: Ui.text(cell.heading)
-                readonly property bool flush: cell.heading?.flushButton === true
-                Binding on leftPadding { when: subject.flush; value: 0 }
-                Binding on rightPadding { when: subject.flush; value: 0 }
-                Binding on topPadding { when: subject.flush; value: 0 }
-                Binding on bottomPadding { when: subject.flush; value: 0 }
-                // The KDE style draws the text in the background, so there is no contentItem to measure.
-                TextMetrics { id: subjectText; font: subject.font; text: subject.text }
-                Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
-                onClicked: cell.controller.press(cell.heading.id)
-            }
-            QQC2.Label {
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: Ui.text(cell.description)
-            }
-            Flow {
-                Layout.fillWidth: true
-                Repeater {
-                    model: Ui.part(cell.node, "level").children
-                    ActionButton {
-                        required property var modelData
-                        // `Ui.redraw` gives the focus back by this name.
-                        objectName: modelData.id
-                        text: Ui.text(modelData)
-                        checked: modelData.checked === true
-                        checkable: true
-                        Accessible.name: Ui.text(cell.heading) + " " + text
-                        // Qt clears the mark on a press; the page decides which level is chosen.
-                        onClicked: {
-                            checked = Qt.binding(() => modelData.checked === true);
-                            cell.controller.press(modelData.id);
+            readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
+            readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
+            implicitHeight: Math.max(levelsLine.implicitHeight + 2 * padBlock, Ui.measure(cell.node.minHeight))
+            GridLayout {
+                id: levelsLine
+                readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, false)
+                columns: across ? 2 : 1
+                x: levelsRow.padInline
+                y: (levelsRow.implicitHeight - implicitHeight) / 2
+                width: levelsRow.width - 2 * levelsRow.padInline
+                columnSpacing: Ui.space(cell.node.gap)
+                rowSpacing: Ui.space(cell.node.gap)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.space(cell.formCopy.gap)
+                    QQC2.Button {
+                        id: subject
+                        objectName: cell.heading?.id ?? ""
+                        flat: true
+                        text: Ui.text(cell.heading)
+                        readonly property bool flush: cell.heading?.flushButton === true
+                        Binding on leftPadding { when: subject.flush; value: 0 }
+                        Binding on rightPadding { when: subject.flush; value: 0 }
+                        Binding on topPadding { when: subject.flush; value: 0 }
+                        Binding on bottomPadding { when: subject.flush; value: 0 }
+                        // The KDE style draws the text in the background, so there is no contentItem to measure.
+                        TextMetrics { id: subjectText; font: subject.font; text: subject.text }
+                        Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
+                        onClicked: cell.controller.press(cell.heading.id)
+                    }
+                    QQC2.Label {
+                        objectName: cell.description?.id ?? ""
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: Ui.text(cell.description)
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: !levelsLine.across
+                    Layout.alignment: Ui.alignment(cell.node, levelsLine.across)
+                    Repeater {
+                        model: Ui.part(cell.node, "level").children
+                        ActionButton {
+                            required property var modelData
+                            // `Ui.redraw` gives the focus back by this name.
+                            objectName: modelData.id
+                            text: Ui.text(modelData)
+                            checked: modelData.checked === true
+                            checkable: true
+                            Accessible.name: Ui.text(cell.heading) + " " + text
+                            // Qt clears the mark on a press; the page decides which level is chosen.
+                            onClicked: {
+                                checked = Qt.binding(() => modelData.checked === true);
+                                cell.controller.press(modelData.id);
+                            }
                         }
                     }
                 }

@@ -228,8 +228,18 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
     let levels = TreeNode::new(row, NodeKind::ListRow)
         .with_child(
             TreeNode::new(copy.clone(), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    size: SizeRule::Fill,
+                    gap: Some(Spacing::RowDescription),
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
                 .with_child(
-                    TreeNode::new(copy.child("title"), NodeKind::Info)
+                    TreeNode::new(copy.child("title"), NodeKind::Button)
+                        .with_layout(LayoutSpec {
+                            flush: true,
+                            ..LayoutSpec::of(NodeKind::Button)
+                        })
+                        .with_look(Look::Borderless)
                         .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
                 )
                 .with_child(
@@ -240,7 +250,11 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
         .with_child(
             TreeNode::new(levels.clone(), NodeKind::Group)
                 .with_look(Look::Levels)
-                .with_children([level("see", !may_change), level("change", may_change)]),
+                .with_children([
+                    level("none", false),
+                    level("see", !may_change),
+                    level("change", may_change),
+                ]),
         );
     let list = page.child("list");
     let lines = LINES.map(|key| {
@@ -643,6 +657,41 @@ QQC2.ApplicationWindow {{
             let [_, _, width, height] = open.root.item_rect(&name).expect("the card is laid out");
             let pixel = open.root.item_pixel(&name, width - 8.0, height / 2.0).expect("the card is drawn");
             assert_eq!(pixel[0], 255, "{group} paints an opaque card face");
+        }
+    }
+
+    fn agent_permission_choices_follow_the_row_width() {
+        if !in_the_child("agent_permission_choices_follow_the_row_width") {
+            return;
+        }
+        let open = open("1120", "1080");
+        let card = object(&["access", "card"]);
+        let row = page().child("access").child("card").keyed("row", "levels");
+        let title = row.child("copy").child("title").to_string();
+        let description = row.child("copy").child("description").to_string();
+        // The German words of the levels.
+        let choices = [("none", "Nichts"), ("see", "Sehen"), ("change", "Ändern")]
+            .map(|(key, text)| (row.child("level").keyed("level", key).to_string(), text));
+        for (width, wide) in [("1120", true), ("430", false)] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            for (choice, text) in &choices {
+                assert!(open.root.set_text(choice, "text", text));
+            }
+            support::settle();
+            let [x, _, w, _] = open.root.item_rect(&card).expect("card is drawn");
+            let [title_x, _, title_w, _] = open.root.item_rect(&title).expect("title is drawn");
+            let [_, description_y, _, description_h] = open.root.item_rect(&description).expect("description is drawn");
+            assert!(title_x >= x + 12.0, "{width}: title is outside the card padding");
+            for (choice, text) in &choices {
+                let [choice_x, choice_y, choice_w, _] = open.root.item_rect(choice).expect("choice is drawn");
+                assert!(choice_x >= x + 12.0 && choice_x + choice_w <= x + w - 12.0, "{width}: {text} is outside the card padding");
+                if wide {
+                    assert!(choice_x >= title_x + title_w && choice_y < description_y + description_h, "{width}: {text} is not beside the copy");
+                } else {
+                    assert!(choice_y >= description_y + description_h, "{width}: {text} is not below the copy");
+                }
+            }
         }
     }
 
