@@ -62,6 +62,10 @@ const ALT: i32 = 0x0800_0000;
 thread_local! {
     /// What the reader did to the nodes of the page, as the page heard it.
     static HEARD: RefCell<Vec<(String, Edit)>> = const { RefCell::new(Vec::new()) };
+    /// The recordings the reader started and stopped.
+    static TOGGLES: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+    /// Whether the page opens with the session row recording.
+    static OPENS_RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The key of the row with the shortcut in its controls, and of the one with it under the name.
@@ -82,9 +86,18 @@ fn line_id(content: &NodeId, key: &str) -> NodeId {
 }
 
 /// The page while the row `holder` holds `held`; empty for no shortcut.
-fn tree(content: &NodeId, model: &PreferencesModel, holder: &str, held: &str) -> Tree {
+fn tree(
+    content: &NodeId,
+    model: &PreferencesModel,
+    holder: &str,
+    held: &str,
+    recording: Option<&str>,
+) -> Tree {
     let page = content.child("recorded-row");
-    let rows = ROWS.map(|key| session(content, key, if key == holder { held } else { "" }));
+    let rows = ROWS.map(|key| {
+        let held = if key == holder { held } else { "" };
+        session(content, key, held, recording == Some(key))
+    });
     let root = TreeNode::new(page.clone(), NodeKind::Group).with_child(group_card(
         page.child("sessions"),
         Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
@@ -93,7 +106,7 @@ fn tree(content: &NodeId, model: &PreferencesModel, holder: &str, held: &str) ->
     Tree::new(shell::headed(root, SECTION, model, None)).expect("the page is a tree")
 }
 
-fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
+fn session(content: &NodeId, key: &str, held: &str, recording: bool) -> TreeNode {
     let card = content
         .child("recorded-row")
         .child("sessions")
@@ -119,13 +132,15 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
     let mut recorder = TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
         .with_text(words("Change"))
         .with_accessible_name(words("Change"))
+        .with_recording(recording)
         .with_state(NodeState::Text(held.to_owned()));
     if saved {
         recorder = recorder.with_shortcut_action(words("Change"));
         recorder.description = Some(words("Ctrl+F9"));
     }
     let line = across(controls.clone())
-        .with_children(saved.then(|| {
+        // As the core does: the caps leave while the row records, so the line is drawn anew.
+        .with_children((saved && !recording).then(|| {
             TreeNode::new(controls.child("keys"), NodeKind::Info).with_text(words("Ctrl+F9"))
         }))
         .with_child(recorder)
@@ -154,6 +169,8 @@ struct Page {
     content: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     tree: Tree,
+    holder: &'static str,
+    held: String,
 }
 
 impl PreferencesPage for Page {
@@ -164,16 +181,24 @@ impl PreferencesPage for Page {
         &self.tree
     }
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
-        let held = match &input {
-            Edit::Text(keys) => keys.clone(),
-            _ => String::new(),
-        };
         let holder = ROWS.into_iter().find(|key| {
             node.to_string()
                 .starts_with(&line_id(&self.content, key).to_string())
         })?;
-        HEARD.with_borrow_mut(|heard| heard.push((node.to_string(), input)));
-        self.tree = tree(&self.content, &(self.snapshot)(), holder, &held);
+        let recording = (input == Edit::Toggle(true)).then_some(holder);
+        // A toggle only moves the recording; an edit moves the shortcut.
+        if let Edit::Toggle(on) = input {
+            TOGGLES.with_borrow_mut(|toggles| toggles.push(on));
+        } else {
+            self.holder = holder;
+            self.held = match &input {
+                Edit::Text(keys) => keys.clone(),
+                _ => String::new(),
+            };
+            HEARD.with_borrow_mut(|heard| heard.push((node.to_string(), input)));
+        }
+        let model = (self.snapshot)();
+        self.tree = tree(&self.content, &model, self.holder, &self.held, recording);
         Some(vec![PageEffect::Realize])
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
@@ -197,7 +222,15 @@ impl SectionContribution for Section {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(Page {
-            tree: tree(&content, &snapshot(), "session", self.0),
+            tree: tree(
+                &content,
+                &snapshot(),
+                "session",
+                self.0,
+                OPENS_RECORDING.get().then_some("session"),
+            ),
+            holder: "session",
+            held: self.0.to_owned(),
             content,
             snapshot,
         }))
@@ -257,6 +290,57 @@ crate::support::qt_tests! {
         assert!(open.root.item_rect("settings-row-session-remove").is_some());
         // The name and the refusal of each row, and the keys of the saved one.
         assert_texts_carry_their_node_id(&open, 5);
+    }
+
+    /// The recording the core declares is the one KDE's button shows, with no press.
+    fn a_form_row_the_core_marks_as_recording_listens() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::a_form_row_the_core_marks_as_recording_listens");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]);
+            assert!(status.success(), "{name}: {status}");
+            return;
+        }
+        OPENS_RECORDING.set(true);
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section("<Control>F9"))];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        let button = "settings-row-session-recorder-action";
+        assert!(support::until(|| open.text(button, "checked") == "true"));
+    }
+
+    /// The redraw that starts a recording replaces the control and stops nothing; a focus that
+    /// leaves the new control stops it.
+    fn a_replaced_recorder_stops_nothing_and_a_blur_stops_the_recording() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::a_replaced_recorder_stops_nothing_and_a_blur_stops_the_recording");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]);
+            assert!(status.success(), "{name}: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section("<Control>F9"))];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        support::settle();
+        let button = "settings-row-session-recorder-action";
+        // A property only this object holds: a control drawn anew does not have it. Qt answers
+        // `false` for a property the type does not declare, and keeps it all the same.
+        let (control, mark) = ("settings-row-session-recorder", "firstControl");
+        open.root.set_text(control, mark, "yes");
+        assert_eq!(open.root.text_of(control, mark).as_deref(), Some("yes"));
+        assert!(open.root.set_text(button, "checked", "true"));
+        support::settle();
+        assert!(open.root.item_rect("settings-row-session-keys").is_none(), "the line is drawn anew");
+        assert_eq!(open.root.text_of(control, mark), None, "the recorder is replaced");
+        assert_eq!(TOGGLES.with_borrow(Vec::clone), [true]);
+        assert_eq!(open.text(button, "checked"), "true");
+
+        assert!(open.root.emit("settings-row-session-open", "forceActiveFocus"));
+        assert!(support::until(|| open.text(button, "checked") == "false"));
+        // The control reports once the redraw is over.
+        support::settle();
+        assert_eq!(TOGGLES.with_borrow(Vec::clone), [true, false]);
     }
 
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
