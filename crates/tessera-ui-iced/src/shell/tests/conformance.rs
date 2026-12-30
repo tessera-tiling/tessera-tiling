@@ -197,6 +197,25 @@ fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
     assert_swap_offer_conforms(Realized::new);
 }
 
+/// Waits for the pictures the worker of the card prepares and hands them back for the next tick.
+/// Tells whether any were asked for.
+fn finish_pictures(state: &State) -> bool {
+    let slot = state.slots.values().next().expect("a card shows");
+    let comparison = slot.view.comparison.as_ref().expect("an offer");
+    let source = comparison.source.as_ref().expect("the pictures");
+    let taken = source.pending.lock().unwrap().take();
+    let Some(receiver) = taken else {
+        return false;
+    };
+    let result = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("preview worker finished");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(result).unwrap();
+    *source.pending.lock().unwrap() = Some(receiver);
+    true
+}
+
 /// The card plays the two passes from the frames it holds: no tick prepares a picture again, and
 /// the same offer shown anew retires them.
 #[test]
@@ -220,9 +239,8 @@ fn swap_offer_provider_plays_prepared_frames_and_replays() {
     let shown = |hud: &mut Realized| {
         RealizedHud::show(hud, &tree);
         let deadline = Instant::now() + Duration::from_secs(5);
-        while pending(hud) {
+        while finish_pictures(&hud.state) {
             assert!(Instant::now() < deadline, "the pictures never arrived");
-            std::thread::sleep(Duration::from_millis(10));
             let _ = update(
                 &mut hud.state,
                 Message::Tick(Instant::now()),
@@ -283,27 +301,10 @@ fn swap_pictures_change_when_the_work_area_narrows() {
         .clone();
     surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
     let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
-    let source = state
-        .slots
-        .values()
-        .next()
-        .unwrap()
-        .view
-        .comparison
-        .as_ref()
-        .unwrap()
-        .source
-        .as_ref()
-        .unwrap();
-    let mut pending = source.pending.lock().unwrap();
-    let receiver = pending.take().unwrap();
-    drop(pending);
-    let result = receiver
-        .recv_timeout(Duration::from_secs(5))
-        .expect("preview worker finished");
-    let (sender, receiver) = std::sync::mpsc::channel();
-    sender.send(result).unwrap();
-    *source.pending.lock().unwrap() = Some(receiver);
+    assert!(
+        finish_pictures(&state),
+        "the narrower card asks for pictures"
+    );
     let _ = update(&mut state, Message::Tick(Instant::now()), &runtime.shared);
     let after = &state
         .slots

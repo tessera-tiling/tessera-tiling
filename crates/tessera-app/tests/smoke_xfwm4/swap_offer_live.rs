@@ -45,8 +45,26 @@ print(count)"#;
         .expect("Xfce notice count")
 }
 
+/// Whether no swap notice is left. The one an earlier case sent stays for its time after that
+/// application ended.
+fn no_notice_left() -> bool {
+    let until = Instant::now() + Duration::from_secs(12);
+    while swap_notice_count() > 0 {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    true
+}
+
 fn require_unambiguous_notice(before: bool) {
-    if swap_notice_count() > (if before { 0 } else { 1 }) {
+    let clear = if before {
+        no_notice_left()
+    } else {
+        swap_notice_count() <= 1
+    };
+    if !clear {
         tessera_backend_test_support::live_session::exit_unrun(
             "xfce_swap_offer",
             "notification",
@@ -188,7 +206,11 @@ impl swap_offer::Desktop for Xfce {
         eprintln!("application log: {log_path}");
         let log = std::fs::File::create(log_path).unwrap();
         self.app = Some(
-            Command::new(common::cli::cli_test_binary())
+            // `UNRUN` ends this process with no drop: the application ends with it, or it would
+            // manage the windows of the next case.
+            Command::new("setpriv")
+                .args(["--pdeathsig", "KILL"])
+                .arg(common::cli::cli_test_binary())
                 .args(["--autostart", "--tiling-enabled", "--log"])
                 .env(
                     "TESSERA_UI_PLUGIN_DIR",
@@ -569,7 +591,12 @@ fn no_fit_notice_has_no_picture_or_actions() {
     );
 }
 
-struct NotifyTheme(String);
+/// The notification theme of the session, given back when the test process ends: `UNRUN` ends it
+/// with no drop, so a shell that waits for the end of its input does it.
+struct NotifyTheme {
+    original: String,
+    restorer: Child,
+}
 impl NotifyTheme {
     fn current() -> String {
         let output = Command::new("xfconf-query")
@@ -580,7 +607,19 @@ impl NotifyTheme {
         String::from_utf8(output.stdout).unwrap().trim().to_owned()
     }
     fn save() -> Self {
-        Self(Self::current())
+        let original = Self::current();
+        let restorer = Command::new("sh")
+            .args([
+                "-c",
+                "cat; exec xfconf-query -c xfce4-notifyd -p /theme -s \"$0\"",
+                &original,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the shell that restores the theme");
+        Self { original, restorer }
     }
     fn set(name: &str) {
         assert!(
@@ -595,11 +634,12 @@ impl NotifyTheme {
 }
 impl Drop for NotifyTheme {
     fn drop(&mut self) {
-        let result = Command::new("xfconf-query")
-            .args(["-c", "xfce4-notifyd", "-p", "/theme", "-s", &self.0])
-            .status();
-        if !result.is_ok_and(|status| status.success()) {
-            eprintln!("failed to restore notification theme to {:?}", self.0);
+        drop(self.restorer.stdin.take());
+        if !self.restorer.wait().is_ok_and(|status| status.success()) {
+            eprintln!(
+                "failed to restore notification theme to {:?}",
+                self.original
+            );
         }
     }
 }
@@ -607,7 +647,7 @@ impl Drop for NotifyTheme {
 fn theme_case(theme: &str, case: &str) {
     let _turn = common::x11_session::display_turn();
     let original = NotifyTheme::save();
-    let original_name = original.0.clone();
+    let original_name = original.original.clone();
     NotifyTheme::set(theme);
     let mut desktop = Xfce::new();
     let work = Rect::new(2048, 0, 2048, 1152).unwrap();
