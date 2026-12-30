@@ -2,7 +2,7 @@
 //! A swap notice in the real Notification Center. `#[ignore]`: these cases show a banner, so they
 //! run only inside the signed `app.tesseratiling.Smoke` bundle, through
 //! `.github/workflows/packages/macos/smoke-test-runner.sh`. They never ask for a permission: without
-//! it a case panics with `UNRUN` before it posts.
+//! it a case panics with `UNRUN` before it posts. They print nothing of other applications.
 
 use std::path::PathBuf;
 use std::ptr::NonNull;
@@ -24,35 +24,23 @@ use tessera_ui::tray::TrayAction;
 use tessera_ui::{NativeNotificationBackend, NotificationAccess};
 use tessera_ui_platform_macos::notification::UserNotificationCenterBackend;
 
-/// The file and the size in pixels of the picture of a delivered notice.
-type Picture = Option<(PathBuf, (u32, u32))>;
-
 /// The words of every notice of this file.
 const TEXT: &str = "Tessera notification check";
 
-/// The picture of every notice of this bundle that Notification Center holds.
-fn delivered() -> Vec<Picture> {
+/// The picture file of every notice of this bundle that Notification Center holds, `None` for a
+/// notice without an attachment. The file is not read: once the system took it, it is the data of
+/// another application, which macOS keeps from this process.
+fn delivered() -> Vec<Option<PathBuf>> {
     let (tx, rx) = mpsc::channel();
     let on_notices = RcBlock::new(move |notices: NonNull<NSArray<UNNotification>>| {
         // SAFETY: the center passes a live array for the duration of the call.
         let notices = unsafe { notices.as_ref() };
-        let pictures: Vec<Picture> = notices
+        let pictures: Vec<Option<PathBuf>> = notices
             .iter()
             .map(|notice| {
                 let attachments = notice.request().content().attachments();
-                let url = attachments.iter().next()?.URL();
-                // SAFETY: the URL is live, and the access ends below.
-                let scoped = unsafe { url.startAccessingSecurityScopedResource() };
-                let path = PathBuf::from(url.path()?.to_string());
-                let bytes = std::fs::read(&path);
-                if scoped {
-                    // SAFETY: balances the successful start above.
-                    unsafe { url.stopAccessingSecurityScopedResource() };
-                }
-                let picture = png::Decoder::new(std::io::Cursor::new(bytes.ok()?))
-                    .read_info()
-                    .ok()?;
-                Some((path, picture.info().size()))
+                let path = attachments.iter().next()?.URL().path()?;
+                Some(PathBuf::from(path.to_string()))
             })
             .collect();
         let _ = tx.send(pictures);
@@ -64,14 +52,21 @@ fn delivered() -> Vec<Picture> {
 }
 
 /// Waits until the delivered notices satisfy `wanted`.
-fn wait_for(limit: Duration, wanted: impl Fn(&[Picture]) -> bool) -> Vec<Picture> {
+fn wait_for(
+    what: &str,
+    limit: Duration,
+    wanted: impl Fn(&[Option<PathBuf>]) -> bool,
+) -> Vec<Option<PathBuf>> {
     let deadline = Instant::now() + limit;
     loop {
         let seen = delivered();
         if wanted(&seen) {
             return seen;
         }
-        assert!(Instant::now() < deadline, "the notices stayed at {seen:?}");
+        assert!(
+            Instant::now() < deadline,
+            "{what}: the notices stayed at {seen:?} (`None` is a notice without a picture)"
+        );
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -203,12 +198,23 @@ fn members(array: CFRetained<CFArray>) -> Vec<CFRetained<CFType>> {
     array.iter().collect()
 }
 
+fn text(element: &AXUIElement, name: &str) -> String {
+    attribute(element, name)
+        .and_then(|value| value.downcast_ref::<CFString>().map(ToString::to_string))
+        .unwrap_or_default()
+}
+
+fn elements(element: &AXUIElement, name: &str) -> Vec<CFRetained<AXUIElement>> {
+    attribute(element, name)
+        .and_then(|value| value.downcast::<CFArray>().ok())
+        .map(members)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|member| member.downcast::<AXUIElement>().ok())
+        .collect()
+}
+
 fn collect(element: CFRetained<AXUIElement>, drawn: &mut Vec<Drawn>) {
-    let text = |name| {
-        attribute(&element, name)
-            .and_then(|value| value.downcast_ref::<CFString>().map(ToString::to_string))
-            .unwrap_or_default()
-    };
     let size = attribute(&element, "AXSize").and_then(|value| {
         let mut size = CGSize::default();
         // SAFETY: the value of `AXSize` is an `AXValue`; `size` has the layout that the kind names
@@ -226,52 +232,110 @@ fn collect(element: CFRetained<AXUIElement>, drawn: &mut Vec<Drawn>) {
         .iter()
         .filter_map(|name| name.downcast_ref::<CFString>().map(ToString::to_string))
         .collect();
-    let children = attribute(&element, "AXChildren")
-        .and_then(|value| value.downcast::<CFArray>().ok())
-        .map(members)
-        .unwrap_or_default();
+    let children = elements(&element, "AXChildren");
     drawn.push(Drawn {
-        role: text("AXRole"),
-        words: ["AXTitle", "AXDescription", "AXValue"].map(text).join(" "),
+        role: text(&element, "AXRole"),
+        words: ["AXTitle", "AXDescription", "AXValue"]
+            .map(|name| text(&element, name))
+            .join(" "),
         size,
         actions,
         element,
     });
     for child in children {
-        if let Ok(child) = child.downcast::<AXUIElement>() {
-            collect(child, drawn);
-        }
+        collect(child, drawn);
     }
 }
 
-/// Everything Notification Center draws now.
-fn surface() -> Vec<Drawn> {
+/// What the search for the banner met, without a word of another application.
+#[derive(Default)]
+struct Search {
+    banner: Vec<Drawn>,
+    /// Notices that are not ours.
+    others: usize,
+    /// Where our words stand if no notice holds them: the roles from the window down.
+    stray: Option<String>,
+}
+
+fn search(element: CFRetained<AXUIElement>, path: &str, found: &mut Search) {
+    let subrole = text(&element, "AXSubrole");
+    let path = format!("{path} > {}/{subrole}", text(&element, "AXRole"));
+    if subrole.starts_with("AXNotificationCenter") {
+        let mut drawn = Vec::new();
+        collect(element, &mut drawn);
+        if drawn.iter().any(|one| one.words.contains(TEXT)) {
+            found.banner = drawn;
+        } else {
+            found.others += 1;
+        }
+        return;
+    }
+    if ["AXTitle", "AXDescription", "AXValue"]
+        .iter()
+        .any(|name| text(&element, name).contains(TEXT))
+    {
+        found.stray = Some(path.clone());
+    }
+    for child in elements(&element, "AXChildren") {
+        search(child, &path, found);
+    }
+}
+
+/// Tessera's notice as Notification Center draws it now. Only its windows are searched: its menu
+/// bar names files of the person.
+fn banner() -> Search {
     let id = NSString::from_str("com.apple.notificationcenterui");
-    let mut drawn = Vec::new();
+    let mut found = Search::default();
     for app in NSRunningApplication::runningApplicationsWithBundleIdentifier(&id) {
         // SAFETY: a valid pid.
         let root = unsafe { AXUIElement::new_application(app.processIdentifier()) };
         // SAFETY: a live element and a positive timeout.
         let _ = unsafe { root.set_messaging_timeout(1.0) };
-        collect(root, &mut drawn);
+        for window in elements(&root, "AXWindows") {
+            search(window, "", &mut found);
+        }
     }
-    drawn
+    found
 }
 
-/// Waits for the first thing that `find` picks from what Notification Center draws.
+/// Waits for the first thing that `find` picks from Tessera's notice.
 fn look<T>(what: &str, find: impl Fn(&[Drawn]) -> Option<T>) -> T {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
-        let drawn = surface();
-        if let Some(found) = find(&drawn) {
-            return found;
+        let found = banner();
+        if let Some(picked) = find(&found.banner) {
+            return picked;
         }
         if Instant::now() >= deadline {
-            let all: Vec<String> = drawn.iter().map(ToString::to_string).collect();
-            panic!("{what} is not there; it draws:\n{}", all.join("\n"));
+            assert!(
+                !found.banner.is_empty() || !held_back_by_focus(),
+                "UNRUN: a Focus mode is on, so macOS put the notice in the history without a banner"
+            );
+            let all: Vec<String> = found.banner.iter().map(ToString::to_string).collect();
+            panic!(
+                "{what} is not there; {} other notices, our words at {:?}, our notice:\n{}",
+                found.others,
+                found.stray,
+                all.join("\n")
+            );
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Whether macOS wrote in its log that a Focus mode held back a notice of this bundle just now. No
+/// public call answers that without one more permission. An unknown answer is a plain failure.
+fn held_back_by_focus() -> bool {
+    std::process::Command::new("/usr/bin/log")
+        .args(["show", "--last", "20s", "--info", "--style", "compact"])
+        .args([
+            "--predicate",
+            "subsystem == \"com.apple.donotdisturb\" AND eventMessage CONTAINS \"app.tesseratiling.Smoke\"",
+        ])
+        .output()
+        .is_ok_and(|out| {
+            String::from_utf8_lossy(&out.stdout).contains("interruptionSuppression: delay_delivery")
+        })
 }
 
 /// Width over height of the picture as Tessera sends it.
@@ -296,13 +360,8 @@ fn swap_picture_live_expansion_shows_the_whole_comparison_and_applies_nothing() 
     let root = tempfile::tempdir().unwrap();
     let (center, actions) = Center::new(root.path().join("pictures"));
     center.post(offer(&center.localizer));
-    look("the banner", |drawn| {
-        drawn
-            .iter()
-            .any(|one| one.words.contains(TEXT))
-            .then_some(())
-    });
-    let compact = surface();
+    look("the banner", |drawn| (!drawn.is_empty()).then_some(()));
+    let compact = banner().banner;
     for one in &compact {
         println!("compact: {one}");
     }
@@ -325,7 +384,7 @@ fn swap_picture_live_expansion_shows_the_whole_comparison_and_applies_nothing() 
     look("the whole comparison after the expansion", |drawn| {
         drawn.iter().any(whole_comparison).then_some(())
     });
-    for one in surface() {
+    for one in banner().banner {
         println!("expanded: {one}");
     }
     assert!(
@@ -341,24 +400,29 @@ fn swap_picture_native_moves_to_notification_center_and_expires() {
     let directory = root.path().join("pictures");
     let (center, actions) = Center::new(directory.clone());
     center.post(offer(&center.localizer));
-    let seen = wait_for(Duration::from_secs(5), |seen| {
-        matches!(seen, [Some((_, (364, 180)))])
-    });
-    let (path, _) = seen[0].as_ref().unwrap();
-    assert!(
-        !path.starts_with(&directory),
-        "the service still reads Tessera's own file: {path:?}"
-    );
+    let taken =
+        |seen: &[Option<PathBuf>]| matches!(seen, [Some(path)] if !path.starts_with(&directory));
+    let limit = Duration::from_secs(5);
+    let offered = wait_for("the system takes the comparison", limit, taken);
+    let left: Vec<_> = std::fs::read_dir(&directory)
+        .expect("the folder of the pictures")
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "Tessera still holds a picture: {left:?}");
 
     center.post(
         swap_notice(Level::Success, SwapAnswer::Undo, &center.localizer)
             .with_applied_picture(picture_of("wide")),
     );
-    wait_for(Duration::from_secs(5), |seen| {
-        matches!(seen, [Some((_, (160, 112)))])
+    wait_for("the receipt replaces the offer", limit, |seen| {
+        taken(seen) && seen != offered
     });
 
     let lifetime = tessera_ui::notification::native_notice_lifetime(true);
-    wait_for(lifetime + Duration::from_secs(5), <[Picture]>::is_empty);
+    wait_for(
+        "the receipt expires",
+        lifetime + limit,
+        <[Option<PathBuf>]>::is_empty,
+    );
     assert!(actions.try_recv().is_err(), "nobody pressed the notice");
 }
