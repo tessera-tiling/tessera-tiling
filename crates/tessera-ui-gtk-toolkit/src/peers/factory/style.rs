@@ -3,6 +3,7 @@
 
 use super::*;
 use std::borrow::Cow;
+use std::rc::Weak;
 use tessera_ui::toolkit::drawn::GtkPillColor;
 use tessera_ui_tables::gtk::SMALL_MUTED_LIGHT;
 
@@ -223,6 +224,21 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     css
 }
 
+thread_local! {
+    /// The live stylesheets, for a change of scheme that no GTK setting reports.
+    static STYLES: RefCell<Vec<Weak<Style>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Loads every live stylesheet again: an ink resolved from the theme's colours is only right
+/// for the scheme those colours were read in, and libadwaita changes it without a GTK setting.
+pub(crate) fn reload_styles() {
+    let live: Vec<_> =
+        STYLES.with_borrow(|styles| styles.iter().filter_map(Weak::upgrade).collect());
+    for style in live {
+        style.reload();
+    }
+}
+
 /// The stylesheet of the drawn content, on the display for as long as the factory lives and
 /// loaded again when the drawn values change.
 pub(in crate::peers) struct Style {
@@ -251,6 +267,10 @@ impl Style {
             loaded: Cell::new(None),
             settings_handlers: RefCell::new(None),
         });
+        STYLES.with_borrow_mut(|styles| {
+            styles.retain(|live| live.strong_count() > 0);
+            styles.push(Rc::downgrade(&style));
+        });
         if style.display.is_some()
             && let Some(settings) = gtk4::Settings::default()
         {
@@ -260,10 +280,8 @@ impl Style {
                 handlers.push(settings.connect_notify_local(Some(property), move |_, _| {
                     let weak = weak.clone();
                     gtk4::glib::idle_add_local_once(move || {
-                        if let Some(style) = weak.upgrade()
-                            && let Some(drawn) = style.loaded.take()
-                        {
-                            style.sync(&drawn);
+                        if let Some(style) = weak.upgrade() {
+                            style.reload();
                         }
                     });
                 }));
@@ -274,6 +292,12 @@ impl Style {
     }
     pub(in crate::peers) fn drawn(&self, fallback: DrawnValues) -> DrawnValues {
         self.loaded.get().unwrap_or(fallback)
+    }
+
+    fn reload(&self) {
+        if let Some(drawn) = self.loaded.take() {
+            self.sync(&drawn);
+        }
     }
 
     pub(in crate::peers) fn sync(&self, drawn: &DrawnValues) {
