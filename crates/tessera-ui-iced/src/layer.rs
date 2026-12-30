@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::widget::{responsive, text};
-use iced::{Color, Element, Subscription, Task, time, window};
+use iced::{Color, Element, Subscription, Task, window};
 use iced_layershell::build_pattern::daemon;
 use iced_layershell::reexport::{
     Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
@@ -26,7 +26,7 @@ use iced_layershell::to_layer_message;
 use tessera_core::geometry::Rect;
 
 use crate::hud_draw;
-use crate::shell::{HudCommand, HudView, Queued, Shared, TICK};
+use crate::shell::{HudCommand, HudView, Queued, Shared, turns};
 
 /// The layer-shell namespace compositors list the overlay under.
 const NAMESPACE: &str = "tessera-hud";
@@ -41,7 +41,7 @@ enum Message {
     ChangeKeys,
     Escape,
     Blur(window::Id),
-    Tick(Instant),
+    Tick,
     Rescaled(window::Id, f32),
     Dark(bool),
 }
@@ -83,9 +83,9 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         move |state: &mut State, message: Message| update(state, message, &update_shared),
         view,
     )
-    .subscription(|_state: &State| -> Subscription<Message> {
+    .subscription(move |state: &State| -> Subscription<Message> {
         Subscription::batch([
-            time::every(TICK).map(Message::Tick),
+            turns(&shared.waker, due(state, &shared)).map(|()| Message::Tick),
             window::resize_events().map(|(id, size)| Message::Sized(id, size)),
             iced::keyboard::listen().filter_map(|event| match event {
                 iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
@@ -128,6 +128,13 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
     u8::from(result.is_err())
 }
 
+/// The one timer the cards need until the next turn: one goes away, or one fades in.
+fn due(state: &State, shared: &Shared) -> Option<tessera_ui::application::ArmedTimer> {
+    let mut slots = state.slots.values();
+    let moves = slots.any(|slot| hud_draw::moves(&slot.view, slot.shown.elapsed()));
+    shared.due(moves, state.slots.values().filter_map(|slot| slot.deadline))
+}
+
 /// The overlay a card opens: the whole focused output, above everything, click-through and
 /// never asking for the keyboard, so the focused window keeps both focus and clicks.
 fn overlay_settings() -> NewLayerShellSettings {
@@ -145,11 +152,6 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::Tick(due) = message
-        && shared.stale(due)
-    {
-        return Task::none();
-    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -238,7 +240,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         state.guide = None;
         return Task::done(Message::RemoveWindow(id));
     }
-    if !matches!(message, Message::Tick(_)) {
+    if !matches!(message, Message::Tick) {
         return Task::none();
     }
     let mut batch = shared.take_queue();

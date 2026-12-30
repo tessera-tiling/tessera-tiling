@@ -8,6 +8,8 @@ use tessera_ui::preview::artwork::{
     Playback, picture_preparation_bytes,
 };
 
+use crate::shell::LoopWaker;
+
 type Image = iced::widget::image::Handle;
 
 struct PreparedImage {
@@ -41,6 +43,8 @@ struct State {
     wake: Option<u128>,
     started: Instant,
     closed: bool,
+    /// Starts a turn of the loop when a worker delivers.
+    waker: LoopWaker,
 }
 
 impl Default for State {
@@ -56,6 +60,7 @@ impl Default for State {
             wake: None,
             started: Instant::now(),
             closed: false,
+            waker: LoopWaker::default(),
         }
     }
 }
@@ -97,8 +102,10 @@ impl State {
                 continue;
             };
             let sender = self.sender.clone();
+            let waker = self.waker.clone();
             let request = PictureBudget::shared().reserve_or_wait(bytes, move || {
                 let _ = sender.send(Delivery::BudgetAvailable(ticket));
+                waker.wake();
             });
             match request {
                 None => {
@@ -113,6 +120,7 @@ impl State {
                 Some(PictureBudgetRequest::Reserved(reservation)) => {
                     self.wait = None;
                     let sender = self.sender.clone();
+                    let waker = self.waker.clone();
                     let cancellation = self.player.cancellation();
                     let submitted = PictureQueue::shared().submit(
                         cancellation,
@@ -122,6 +130,7 @@ impl State {
                                 ticket,
                                 image: image.flatten(),
                             });
+                            waker.wake();
                         },
                     );
                     if submitted.is_ok() {
@@ -263,9 +272,30 @@ impl Picture {
         );
     }
 
-    pub(crate) fn prepare(&self, dark: bool, width: u32, height: u32, scale: f32) {
-        let now = self.state.lock().unwrap().started.elapsed();
+    /// Follows what the window shows now, and wakes the loop through `waker` when a worker has
+    /// something for the next turn.
+    pub(crate) fn prepare(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        scale: f32,
+        waker: &LoopWaker,
+    ) {
+        let now = {
+            let mut state = self.state.lock().unwrap();
+            state.waker = waker.clone();
+            state.started.elapsed()
+        };
         self.prepare_at(dark, width, height, scale, now);
+    }
+
+    /// When the player asked to be called again.
+    pub(crate) fn due(&self) -> Option<Instant> {
+        let state = self.state.lock().unwrap();
+        let wake = state.wake.filter(|_| !state.closed)?;
+        let wake = Duration::from_millis(u64::try_from(wake).ok()?);
+        state.started.checked_add(wake)
     }
 
     fn prepare_at(&self, dark: bool, width: u32, height: u32, scale: f32, elapsed: Duration) {

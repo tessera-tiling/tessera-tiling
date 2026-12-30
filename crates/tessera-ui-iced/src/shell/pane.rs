@@ -69,6 +69,8 @@ pub(super) fn apply_pane(
         } => {
             let size = iced::Size::new(size.0 as f32, size.1 as f32);
             let existing = panes.show(key, parent, size, dark, items);
+            // The next turn prepares the pictures of the scene.
+            shared.waker.wake();
             let tree = panes.scenes[&key].tree();
             // A repaint never resizes the window: the reader owns its size, and a stale size
             // here fights the reader's drag.
