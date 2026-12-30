@@ -357,7 +357,11 @@ impl Desktop for Plasma {
         std::fs::create_dir_all(&plugins).unwrap();
         let log = std::fs::File::create(self.dir.path().join("tessera.log")).unwrap();
         self.app = Some(
-            Command::new(common::cli::cli_test_binary())
+            // `UNRUN` ends this process with no drop: the application ends with it, or it would
+            // manage the windows of the next case.
+            Command::new("setpriv")
+                .args(["--pdeathsig", "KILL"])
+                .arg(common::cli::cli_test_binary())
                 .args(["--autostart", "--tiling-enabled", "--log"])
                 .env("TESSERA_UI_PLUGIN_DIR", plugins)
                 .env("XDG_CURRENT_DESKTOP", "KDE")
