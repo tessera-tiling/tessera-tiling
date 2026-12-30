@@ -394,6 +394,28 @@ fn a_failure_tag_tints_its_ground_and_writes_in_the_ink_of_the_core() {
 }
 
 #[test]
+fn the_caption_buttons_read_in_the_scheme_of_the_window_and_on_a_contrast_theme() {
+    use crate::platform::theme;
+    let bytes = |color: Color| [color.r, color.g, color.b].map(f64::from);
+    for contrast in [None, Some(ON_BLACK)] {
+        for choice in [SchemeChoice::Light, SchemeChoice::Dark] {
+            theme::install(choice);
+            theme::set_contrast(contrast);
+            let buttons = caption_buttons();
+            let window = fill(ColorSpec::role(Role::WindowBackground), is_dark());
+            for (ink, ground) in [
+                (buttons.ink, window),
+                (buttons.inactive_ink, window),
+                (buttons.ink, buttons.active_fill),
+            ] {
+                let ratio = tessera_ui::wcag::contrast_ratio(bytes(ink), bytes(ground));
+                assert!(ratio >= 4.5, "{choice:?} {contrast:?}: {ratio:.2}:1");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_picture_on_a_contrast_theme_is_drawn_for_the_window_under_it() {
     let on_white = ContrastTheme {
         window: ON_BLACK.window_text,
