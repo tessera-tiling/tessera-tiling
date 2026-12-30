@@ -947,6 +947,8 @@ fn gtk_large_artwork_keeps_moving_past_its_loop() {
         surface.area = surface.factory.native(&node.id);
         let area = surface.area.as_ref().expect("picture widget");
         area.set_size_request(1280, 960);
+        // A preview widget arrives inside its holder.
+        area.unparent();
         surface.window.set_child(Some(area));
         surface.window.present();
         surface.peer.as_mut().unwrap().update(&node);
