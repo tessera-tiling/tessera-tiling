@@ -29,11 +29,23 @@ fn localizer(rtl: bool) -> Localizer {
 
 #[test]
 fn symbol_nodes_draw_the_neutral_color_and_size() {
+    use windows::Win32::UI::HiDpi::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetThreadDpiAwarenessContext,
+    };
+    // An unaware thread always reads 96 DPI, so the pictures would stay at 100 % on any display.
+    // SAFETY: both calls only touch the DPI context of this thread, put back below.
+    let (before, dpi) = unsafe {
+        let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        (before, GetDpiForSystem())
+    };
+    println!("symbols drawn at dpi={dpi}");
     for high_contrast in [None, Some(super::ON_BLACK)] {
         crate::platform::theme::set_contrast(high_contrast);
         assert_symbols_match_the_neutral_picture();
     }
     crate::platform::theme::set_contrast(None);
+    // SAFETY: `before` is the context this thread had.
+    unsafe { SetThreadDpiAwarenessContext(before) };
 }
 
 fn assert_symbols_match_the_neutral_picture() {
@@ -94,6 +106,10 @@ fn assert_symbols_match_the_neutral_picture() {
         );
         let size = context.artwork.size;
         let raster = node.symbol_picture(context).unwrap().raster().unwrap();
+        println!(
+            "{kind:?} rtl={rtl} dpi={dpi} raster={}x{}",
+            raster.width, raster.height
+        );
         let expected = EncodedImage::new(crate::preferences::svg::thumbnail_png(&raster).unwrap());
         let mut adapter = RecordingAdapter::new();
         adapter.record_batches(true);
