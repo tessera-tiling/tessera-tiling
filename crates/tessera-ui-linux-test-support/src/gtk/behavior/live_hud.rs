@@ -213,6 +213,69 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     }
 }
 
+impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
+    fn show_in(
+        &mut self,
+        area: tessera_core::geometry::Rect,
+        tree: &tessera_ui::toolkit::component::Tree,
+    ) {
+        use tessera_ui::HudSurface;
+        let input = self.hud.input().expect("a card input");
+        input.bind(std::sync::Arc::new(|_| {}));
+        self.hud.place_within(area);
+        self.hud.show(tree);
+        settle_layout();
+    }
+
+    /// [`RealizedHud::drawn_texts`] panics on a label that is cut.
+    ///
+    /// [`RealizedHud::drawn_texts`]: tessera_ui_test_support::conformance::RealizedHud::drawn_texts
+    fn whole_texts(&self) -> Vec<String> {
+        tessera_ui_test_support::conformance::RealizedHud::drawn_texts(self)
+    }
+
+    fn spoken(&self) -> String {
+        tessera_ui_test_support::conformance::RealizedHud::accessible_text(self)
+    }
+
+    fn picture_names(&self) -> Vec<String> {
+        descendants(&self.card().expect("the live card"))
+            .into_iter()
+            .filter(|widget| widget.is::<gtk4::DrawingArea>() && crate::gtk::is_shown(widget))
+            .filter_map(|area| {
+                crate::gtk::accessible_property_text(&area, gtk4::AccessibleProperty::Label)
+            })
+            .collect()
+    }
+
+    fn card_and_button(
+        &self,
+        label: &str,
+    ) -> (tessera_core::geometry::Rect, tessera_core::geometry::Rect) {
+        let window: &gtk4::Widget = self.hud.window().upcast_ref();
+        let card = self.card().expect("the live card");
+        let holds = |button: &gtk4::Widget| {
+            descendants(button).into_iter().any(|widget| {
+                widget
+                    .downcast::<gtk4::Label>()
+                    .is_ok_and(|text| text.label() == label)
+            })
+        };
+        let button = descendants(&card)
+            .into_iter()
+            .find(|widget| widget.is::<gtk4::Button>() && holds(widget))
+            .expect("the button with the label");
+        (
+            crate::gtk::bounds_in(&card, window),
+            crate::gtk::bounds_in(&button, window),
+        )
+    }
+
+    fn close(&mut self) {
+        tessera_ui::HudSurface::destroy(&self.hud);
+    }
+}
+
 /// Plays the core timeline on the HUD window of `hud` and reads the opacity back from the
 /// native window. GTK fades a window only on a compositing display. On a non-compositing
 /// display the test reports `UNRUN` and exits with code 3.

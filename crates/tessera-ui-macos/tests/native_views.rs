@@ -645,6 +645,11 @@ fn main() -> std::process::ExitCode {
                     objc2::MainThreadMarker::new().unwrap(),
                 )
             }),
+            ("swap_offer_provider", || {
+                provider_core_values::swap_offer_provider_shows_the_whole_offer_in_every_language(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
             ("appkit_new_version_capture", new_version_capture::run),
             ("appkit_native_accent_sidebar", || {
                 let mtm = objc2::MainThreadMarker::new().expect("AppKit main thread");
