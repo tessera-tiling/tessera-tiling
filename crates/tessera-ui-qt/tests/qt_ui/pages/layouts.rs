@@ -899,4 +899,33 @@ crate::support::qt_tests! {
         drop(budget);
         assert!(support::until(|| painted().is_some_and(|p| p != before)), "the replacement image paints");
     }
+
+    /// The frame that paints a page holds the pictures that are ready, although the event loop
+    /// has not handed them over yet.
+    fn a_ready_picture_is_in_the_next_frame_without_a_turn_of_the_event_loop() {
+        use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+        let gate = |job: Box<dyn FnOnce() + Send>| {
+            assert!(PictureQueue::shared().submit(PictureCancellation::default(), job, |_| {}).is_ok());
+        };
+        // Hold the only picture worker: no picture can be ready while the page is built.
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        gate(Box::new(move || released.recv().expect("release the worker")));
+        let window = OpenWindow::builder().locale("en").open();
+        window.show(SectionId::Layouts);
+        let image = "layout-detail-preview";
+        assert_eq!(window.text(image, "ready"), "false");
+        let shot = std::env::temp_dir().join(format!("first-frame-{}.png", std::process::id()));
+        release.send(()).expect("the worker waits");
+        // A job behind the pictures: it runs once each of them is prepared and posted.
+        let (done, finished) = std::sync::mpsc::channel();
+        gate(Box::new(move || done.send(()).expect("the test waits")));
+        finished
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the pictures are prepared");
+        assert_eq!(window.root.text_of(image, "ready").as_deref(), Some("false"));
+        // Grabbing the window draws one frame and turns no event loop.
+        assert!(window.root.grab_png(&shot), "the frame is drawn");
+        let _ = std::fs::remove_file(&shot);
+        assert_eq!(window.root.text_of(image, "ready").as_deref(), Some("true"));
+    }
 }
