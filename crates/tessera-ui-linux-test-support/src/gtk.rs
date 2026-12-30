@@ -292,6 +292,45 @@ pub fn surface_size(window: &impl IsA<gtk4::Window>) -> (i32, i32) {
     )
 }
 
+/// The pixels `area` paints at `width` x `height`, as premultiplied `[b, g, r, a]` bytes and
+/// the stride of one row, once a painted, non-transparent frame arrives within `timeout`: the
+/// bounded frame-readiness wait every picture read shares. `None` while the picture stays
+/// empty, which is how an empty picture fails readiness.
+pub fn painted_picture(
+    area: &gtk4::Widget,
+    width: i32,
+    height: i32,
+    timeout: Duration,
+) -> Option<(Vec<u8>, usize)> {
+    use gtk4::gdk::prelude::PaintableExt;
+    use gtk4::prelude::SnapshotExt;
+    let mut pixels = None;
+    let painted = wait_until_within(timeout, || {
+        let snapshot = gtk4::Snapshot::new();
+        gtk4::WidgetPaintable::new(Some(area)).snapshot(
+            &snapshot,
+            f64::from(width),
+            f64::from(height),
+        );
+        let Some(render) = snapshot.to_node() else {
+            return false;
+        };
+        let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, width, height)
+            .expect("a surface");
+        let cr = gtk4::cairo::Context::new(&surface).expect("a context");
+        render.draw(&cr);
+        drop(cr);
+        let stride = usize::try_from(surface.stride()).expect("a stride");
+        let data = surface.take_data().expect("the pixels").to_vec();
+        if !data.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0) {
+            return false;
+        }
+        pixels = Some((data, stride));
+        true
+    });
+    painted.then_some(pixels).flatten()
+}
+
 /// Blocks in the main loop until `condition` holds, failing after five seconds.
 pub fn settle_until(what: &str, condition: impl FnMut() -> bool) {
     settle_until_within(what, Duration::from_secs(5), condition);

@@ -136,7 +136,7 @@ pub(super) fn custom(
                         .with_look(Look::Help)
                         .with_text(TextRef::verbatim(reason)),
                     tag.with_level(Level::Failure)
-                        .with_look(Look::Tag(TagTone::Muted))
+                        .with_look(Look::Tag(TagTone::Failure))
                         .with_text(TextRef::new(
                             tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_ERROR,
                         )),

@@ -38,6 +38,7 @@ const TOLERANCE: i32 = 6;
 const FPS: u32 = 60;
 
 pub fn the_first_frame_of_the_hud_is_never_black_or_an_empty_card(harness: Harness) {
+    super::require_toolkit_route();
     if std::env::var_os(CHILD_ENV).is_some() {
         return run_child(harness);
     }

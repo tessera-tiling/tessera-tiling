@@ -16,6 +16,8 @@ mod accent_overlays;
 mod drop_edge;
 pub use drop_edge::assert_cycle_drop_edge;
 
+mod keyboard;
+pub use keyboard::KeyboardWindow;
 mod live_hud;
 mod notice_press;
 mod rapid_moves;
@@ -133,7 +135,7 @@ impl AccentWindow {
     #[must_use]
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
         use tessera_ui::AppLifecycle;
-        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new(Rc::clone(&look));
+        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new_isolated(Rc::clone(&look));
         runtime.register().expect("isolated GTK application");
         Self {
             look,
@@ -200,25 +202,109 @@ impl RealizedAccent for AccentWindow {
                     && widget
                         .downcast_ref::<gtk4::Switch>()
                         .is_some_and(gtk4::Switch::is_active)
-            })?,
+            }),
             tessera_ui::accent::AccentPart::Number => {
                 let slider = shown.into_iter().find(|widget| {
                     widget.is_drawable()
                         && widget
                             .downcast_ref::<gtk4::Scale>()
                             .is_some_and(|scale| scale.value() > scale.adjustment().lower())
-                })?;
-                descendants(&slider)
-                    .into_iter()
-                    .find(|widget| widget.css_name() == "highlight" && widget.width() > 0)?
+                });
+                if let Some(slider) = slider {
+                    let highlight = descendants(&slider)
+                        .into_iter()
+                        .find(|widget| widget.css_name() == "highlight" && widget.width() > 0);
+                    if highlight.is_none() {
+                        eprintln!(
+                            "Number: scale found, highlight missing; scale bounds {:?}, scale factor {}",
+                            slider.compute_bounds(&open.window),
+                            slider.scale_factor()
+                        );
+                    }
+                    highlight
+                } else {
+                    eprintln!("Number: no drawable scale above its lower bound");
+                    None
+                }
             }
             _ => return None,
         };
-        paints(&painted, accent).then_some(accent)
+        let Some(painted) = painted else {
+            eprintln!("{part:?}: selected widget missing; expected {accent:?}");
+            return None;
+        };
+        let matched = paints(&painted, accent);
+        if !matched {
+            let pixels = painted_pixels(&painted);
+            let mut counts = std::collections::BTreeMap::new();
+            for &[b, g, r, a] in pixels.as_chunks::<4>().0 {
+                *counts.entry([r, g, b, a]).or_insert(0usize) += 1;
+            }
+            let mut colors: Vec<_> = counts.into_iter().collect();
+            colors.sort_unstable_by_key(|(_, count)| std::cmp::Reverse(*count));
+            colors.truncate(16);
+            eprintln!(
+                "{part:?}: widget {} bounds {:?}, scale {}, expected {accent:?}, most frequent RGBA pixels {colors:?}",
+                painted.css_name(),
+                painted.compute_bounds(&open.window),
+                painted.scale_factor()
+            );
+        }
+        matched.then_some(accent)
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-        self.previews().iter().any(|preview| paints(preview, rgb))
+        self.previews().iter().any(|preview| {
+            let (width, height) = (preview.width().max(1), preview.height().max(1));
+            // A picture is prepared off-thread and repainted after every accent change: the
+            // read waits, bounded, for a painted frame holding the colour, the readiness rule
+            // of the picture cases. A frame painted without it leaves the fault with the
+            // product, and the dump below says what the picture did paint.
+            let mut painted = false;
+            let shown = super::wait_until_within(std::time::Duration::from_secs(5), || {
+                let Some((data, _)) = super::painted_picture(
+                    preview,
+                    width,
+                    height,
+                    std::time::Duration::from_millis(100),
+                ) else {
+                    return false;
+                };
+                painted = true;
+                data.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] == 255 && [pixel[2], pixel[1], pixel[0]] == rgb)
+            });
+            if !shown {
+                let (data, _) = super::painted_picture(
+                    preview,
+                    width,
+                    height,
+                    std::time::Duration::from_millis(200),
+                )
+                .unwrap_or((Vec::new(), 0));
+                let mut counts = std::collections::BTreeMap::new();
+                for pixel in data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|pixel| pixel[3] == 255)
+                {
+                    *counts
+                        .entry([pixel[2], pixel[1], pixel[0]])
+                        .or_insert(0usize) += 1;
+                }
+                let mut top: Vec<_> = counts.into_iter().collect();
+                top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+                top.truncate(8);
+                eprintln!(
+                    "{:?}: preview painted {painted}, missing {rgb:?}; top opaque colours {top:?}",
+                    preview.css_name()
+                );
+            }
+            shown
+        })
     }
 
     fn close(&mut self) {
@@ -398,132 +484,6 @@ impl tessera_ui_test_support::conformance::NativeRecorder for LiveRecorder {
             [] => RecorderOutcome::Cancelled,
             other => panic!("the recorder stopped after sending {other:?}"),
         }
-    }
-}
-
-/// The Preferences window of a look under its own production controller, as the keyboard suite
-/// drives it: real X key events (`xdotool`) to the window that holds the keyboard focus, and
-/// the sidebar rows read back as GTK's accessible objects (the widget: its type, its label,
-/// whether it accepts input).
-pub struct KeyboardWindow {
-    native: tessera_ui_gtk_toolkit::preferences::NativeWindow,
-}
-
-impl KeyboardWindow {
-    #[must_use]
-    pub fn new(app: &gtk4::Application, look: Rc<dyn GtkLook>) -> Self {
-        let model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
-        let services = tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
-            Rc::new(move || model.clone()),
-            Rc::new(|_| Ok(())),
-        );
-        Self {
-            native: tessera_ui_gtk_toolkit::preferences::NativeWindow::new(app, look, &services),
-        }
-    }
-
-    /// The question over the Preferences window, when the look shows it as a window of its own:
-    /// a modal transient that takes the keys while it is on screen. Whether the window manager
-    /// marked it active is its own business: the question holds the keys either way, so the
-    /// window's own focus is not the keyboard focus while it is up.
-    fn question_over(&self) -> Option<gtk4::Window> {
-        let main = self.native.window()?;
-        gtk4::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk4::Window>().ok())
-            .find(|window| {
-                window.is_visible() && window.transient_for().as_ref() == Some(main.upcast_ref())
-            })
-    }
-}
-
-impl tessera_ui_test_support::conformance::NativeKeyboard for KeyboardWindow {
-    type Role = Option<&'static str>;
-
-    fn open(&mut self) {
-        self.native.open(None);
-        settle_layout();
-        if let Some(window) = self.native.window() {
-            pump_frames(&window, 2);
-        }
-    }
-
-    fn visible(&self) -> bool {
-        self.native.visible()
-    }
-
-    fn focused(&self) -> Option<tessera_ui::toolkit::id::NodeId> {
-        // While the question is on screen it holds the keys: the window's own focus is not the
-        // keyboard focus, as on the sheet of the macOS adapter and the prompt of the Qt one.
-        if self.question_over().is_some() {
-            return None;
-        }
-        self.native.focused()
-    }
-
-    fn question_open(&self) -> bool {
-        self.native.question_open()
-    }
-
-    fn ask(
-        &mut self,
-        request: tessera_ui::preferences::pages::dialogs::DialogRequest,
-        focus_return: Option<tessera_ui::toolkit::id::NodeId>,
-    ) {
-        self.native.post(
-            tessera_ui::preferences::window_controller::WindowInput::Ask {
-                request,
-                focus_return,
-            },
-        );
-        settle_layout();
-        super::wait_until(|| self.question_over().is_some() || self.native.focused().is_none());
-    }
-
-    fn press(&mut self, key: tessera_ui::preferences::chord::NamedKey) {
-        let name = tessera_ui::preferences::chord::ChordKey::Named(key)
-            .name()
-            .expect("a named key has a name");
-        let target = self
-            .question_over()
-            .or_else(|| self.native.window().map(gtk4::prelude::Cast::upcast));
-        let Some(target) = target else {
-            return;
-        };
-        super::KeyboardInput::new(&target).press(&name);
-        settle_layout();
-    }
-
-    fn accessible(
-        &self,
-        id: &tessera_ui::toolkit::id::NodeId,
-    ) -> Option<tessera_ui_test_support::conformance::AccessibleFacts<Option<&'static str>>> {
-        let section = SectionId::all()
-            .iter()
-            .copied()
-            .find(|section| tessera_ui::preferences::pages::shell::nav_item_id(*section) == *id)?;
-        let row = self.native.sidebar_row(section)?;
-        let name = super::accessible_property_text(&row, gtk4::AccessibleProperty::Label)
-            .or_else(|| {
-                descendants(&row)
-                    .into_iter()
-                    .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-                    .find(|label| super::is_shown(label.upcast_ref()))
-                    .map(|label| label.label().to_string())
-            })
-            .unwrap_or_default();
-        Some(tessera_ui_test_support::conformance::AccessibleFacts {
-            role: Some(row.type_().name()),
-            name,
-            enabled: row.is_sensitive(),
-        })
-    }
-
-    fn close(&mut self) {
-        if let Some(window) = self.native.window() {
-            window.close();
-        }
-        settle_layout();
     }
 }
 

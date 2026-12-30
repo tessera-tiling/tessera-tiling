@@ -369,6 +369,7 @@ QQC2.ScrollView {
                     text: Ui.text(lines[0] ?? null)
                     detail: lines.slice(1).map(line => Ui.text(line)).join("\n")
                     symbol: node?.symbol ?? ""
+                    art: node?.symbolArt ?? null
                     actionText: Ui.text(bannerAction)
                     onActionClicked: if (bannerAction) about.press(bannerAction.id)
                 }

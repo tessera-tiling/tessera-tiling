@@ -152,11 +152,12 @@ pub(crate) fn separator_cell(mtm: MainThreadMarker, spacing: f64) -> Retained<NS
     cell
 }
 
-/// A cell of the source list: the SF Symbol (pages only), the name and the badge (pages only).
+/// A cell of the source list: the symbol of `page` (pages only), the name and the badge (pages
+/// only). A section an extension contributed keeps the icon its bundle registered.
 pub(crate) fn sidebar_cell(
     mtm: MainThreadMarker,
     title: &str,
-    symbol: Option<&str>,
+    page: Option<&tessera_ui::toolkit::factory::ResolvedNode>,
     badge: Option<(&str, Level, &DrawnValues)>,
     accessible: Option<&str>,
 ) -> Retained<NSTableCellView> {
@@ -182,7 +183,7 @@ pub(crate) fn sidebar_cell(
     cell.addSubview(&name);
     // SAFETY: `name` is a subview of the cell, as `textField` requires.
     unsafe { cell.setTextField(Some(&name)) };
-    let Some(symbol) = symbol else {
+    let Some(node) = page else {
         // A group header: small and secondary, like the headings of System Settings.
         name.setFont(Some(&sidebar_header_font()));
         name.setTextColor(Some(&NSColor::secondaryLabelColor()));
@@ -207,7 +208,11 @@ pub(crate) fn sidebar_cell(
         return cell;
     };
     let icon = NSImageView::new(mtm);
-    icon.setImage(crate::preferences::widgets::system_symbol(symbol).as_deref());
+    let image = crate::peers::symbol::image(node, &icon).or_else(|| {
+        let name = node.symbol.and_then(crate::preferences::window::nav_symbol);
+        crate::preferences::widgets::system_symbol(name.unwrap_or("gearshape"))
+    });
+    icon.setImage(image.as_deref());
     icon.setTranslatesAutoresizingMaskIntoConstraints(false);
     // A decoration: the page name beside it says the same.
     decorative(&icon);

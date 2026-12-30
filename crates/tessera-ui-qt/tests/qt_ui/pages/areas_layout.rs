@@ -288,7 +288,7 @@ crate::support::qt_tests! {
 
     fn the_rule_button_names_its_application() {
         let ((root, _), logged) = logged_on_stderr(|| open(windows(), &[]));
-        assert_eq!(root.text("areas-rule-1", "icon.name"), "app.tesseratiling.Tessera-rules-symbolic");
+        assert!(root.text("areas-rule-1", "icon.source").starts_with("image://tessera-symbol/"));
         assert_eq!(
             root.accessible_name("areas-rule-1").as_deref().map(plain),
             Some("Create rule for Firefox".to_owned())

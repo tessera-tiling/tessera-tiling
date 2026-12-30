@@ -13,8 +13,8 @@ use std::num::NonZeroU8;
 use crate::toolkit::app_glyph::AppGlyph;
 use crate::toolkit::component::{
     ChoiceOption, HeadingLevel, Level, Look, Miniature, MonitorRect, MonitorScopeSpec,
-    MonitorTopology, MonitorTopologySelector, NodeKind, NodeState, PreviewFrame, Symbol, TagTone,
-    TextArg, TextRef, TreeNode,
+    MonitorTopology, MonitorTopologySelector, NodeKind, NodeState, PreviewFrame, Symbol, SymbolInk,
+    TagTone, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::drawn::DrawnValues;

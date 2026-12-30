@@ -282,6 +282,7 @@ fn main() {
             "qml/StatusBand.qml",
             "qml/HudCard.qml",
             "qml/CardBadge.qml",
+            "qml/SymbolIcon.qml",
             "qml/NumberRow.qml",
             "qml/ColorRow.qml",
             "qml/ColorDialogHost.qml",

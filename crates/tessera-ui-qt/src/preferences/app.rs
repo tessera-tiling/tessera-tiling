@@ -172,6 +172,7 @@ pub struct Band {
     pub lines: Vec<(String, String, bool, bool)>,
     pub before_description: bool,
     pub buttons: Vec<BandButton>,
+    pub symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 /// A button of a failure band.

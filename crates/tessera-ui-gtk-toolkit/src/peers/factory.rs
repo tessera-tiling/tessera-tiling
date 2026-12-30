@@ -17,7 +17,6 @@ use tessera_ui::WINDOW_ICON_NAME;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::areas::{board_layout_of_scaled, dragged_window, drop_edit};
 use tessera_ui::preferences::pages::dialogs::DialogHeight;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
     GroupFrame as DeclaredFrame, HeadingLevel, Level, Look, Miniature, NodeKind, Symbol, TagTone,
     Tree, TreeNode,
@@ -202,6 +201,7 @@ pub struct GtkFactory {
     group_frame: fn(Option<HeadingLevel>) -> GroupFrame,
     /// The table of the look that draws the window ([`Self::with_table`]).
     table: LookTable,
+    design: tessera_ui::Design,
 }
 
 impl GtkFactory {
@@ -245,8 +245,20 @@ impl GtkFactory {
             knobs: RefCell::new(Vec::new()),
             group_frame,
             table: LookTable::default(),
+            design: tessera_ui::Design::Gnome,
             hud: None,
         }
+    }
+
+    /// Uses the design of the look that supplied the factory.
+    #[must_use]
+    pub fn with_design(mut self, design: tessera_ui::Design) -> Self {
+        self.design = design;
+        self
+    }
+
+    pub(crate) fn design(&self) -> tessera_ui::Design {
+        self.design
     }
 
     /// Every peer this factory made, in the order it made them.

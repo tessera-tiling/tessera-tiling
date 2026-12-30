@@ -52,9 +52,6 @@ impl Win32Translation {
     pub const RADIO_LINE: u32 = 1;
     pub const RADIO_DOT: u32 = 12;
 
-    /// The chevron of an expander header (Fluent `Expander`): a 12 px glyph at 96 dpi.
-    pub const CHEVRON_GLYPH: u32 = 12;
-
     /// The page's 14 px body font at 96 dpi, and the page title: its font at `2em`
     /// (`28 px`), with the height of one of its lines (`36 px`).
     pub const FONT_PIXELS: u32 = 14;

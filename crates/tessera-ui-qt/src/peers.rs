@@ -85,6 +85,8 @@ pub struct QtPeerRecord {
     pub opens: Option<SectionId>,
     /// The note a fold shows beside its title.
     pub summary: Option<String>,
+    /// The neutral raster of the symbol beside the node, as QML asks for it.
+    pub symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 impl QtPeerRecord {
@@ -138,6 +140,7 @@ impl Peer for QtPeer {
             record.preview = node.preview;
             record.miniature.clone_from(&node.miniature);
             record.opens = node.opens;
+            record.symbol_art = crate::symbols::publish(node);
         });
     }
 
