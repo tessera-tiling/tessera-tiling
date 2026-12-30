@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use tessera_core::rules::WindowRule;
 use tessera_settings::FloatingBundle;
 
@@ -18,14 +18,15 @@ use crate::persistence::WireConfig;
 use crate::schema::is_known_key;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, RawValue};
 
+/// The typed value the generic view `values` holds; an error when a part does not convert.
+fn convert<T: DeserializeOwned>(values: &BTreeMap<String, RawValue>) -> serde_json::Result<T> {
+    serde_json::from_value(serde_json::to_value(values)?)
+}
+
 /// The identity pattern a raw `floating` mapping names, decoded by the same
 /// wire the typed rules come from so both views always agree.
 pub(crate) fn identity_pattern(values: &BTreeMap<String, RawValue>) -> Option<String> {
-    let json = serde_json::to_value(values).ok()?;
-    serde_json::from_value::<FloatingWire>(json)
-        .ok()?
-        .into_parts()
-        .0
+    convert::<FloatingWire>(values).ok()?.into_parts().0
 }
 
 pub(crate) fn rules_for_entry(
@@ -114,13 +115,27 @@ macro_rules! document {
 }
 scalar_settings!(document);
 
+/// Reads the typed and the generic view of a document from one parse. The typed parse runs only
+/// when a value does not convert: it accepts text spelled like another type (`yes` as a layout
+/// name) and names the source line of a wrong value.
+pub(super) fn parse_views(
+    text: &str,
+    path: &Path,
+) -> Result<(WireConfig, BTreeMap<String, RawValue>), ConfigError> {
+    let raw = parse_raw(text, path);
+    let wire = match raw.as_ref().ok().map(convert) {
+        Some(Ok(wire)) => wire,
+        _ => parse_document(text, path)?,
+    };
+    Ok((wire, raw?))
+}
+
 /// Decodes a document without touching the filesystem.
 pub fn decode_config(
     text: &str,
     path: &Path,
 ) -> Result<(AppConfig, Vec<ConfigDiagnostic>), ConfigError> {
-    let wire: WireConfig = parse_document(text, path)?;
-    let mut raw = parse_raw(text, path)?;
+    let (wire, mut raw) = parse_views(text, path)?;
     migrate_retired(&mut raw);
     drop_strip_weights(&mut raw);
     reject_null_known_keys(&raw, path)?;
