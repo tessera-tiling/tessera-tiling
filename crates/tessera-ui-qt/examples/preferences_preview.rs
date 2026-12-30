@@ -501,6 +501,11 @@ pub(crate) mod imp {
             LayoutId::Column,
             LayoutId::Maximized,
         ];
+        // The first-frame measurement of one card: the Layouts page draws one card of its
+        // cycle, on the same path as every other.
+        if std::env::var_os("TESSERA_PREVIEW_ISOLATED_CARD").is_some() {
+            prefs.layouts.active_cycle.truncate(1);
+        }
         prefs.workspace_layout_rows = vec![
             WorkspaceLayoutRow {
                 workspace: 0,
