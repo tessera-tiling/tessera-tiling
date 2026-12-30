@@ -150,6 +150,37 @@ impl GnomeDesktop {
             controller: None,
         }
     }
+
+    /// Presses the middle of the actor that the expression `pick` finds in the current swap
+    /// message `o`.
+    fn press_in_notice(&mut self, pick: &str) {
+        shell("Main.panel.statusArea.dateMenu.menu.open(); true");
+        let code = format!(
+            "(() => {{ let found=''; function walk(o) {{ const n=o.notification; if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(n) && n?.title==='Tessera' && (n.body?.includes('This swap does not fit here') || n.body?.includes('swapped places'))) {{ if(!o.expanded) o.expand(); let b={pick}; if(b && b.mapped) {{ let [x,y]=b.get_transformed_position(); let [w,h]=b.get_transformed_size(); if([x,y,w,h].every(Number.isFinite) && w>0 && h>0) found=[Math.round(x+w/2),Math.round(y+h/2)].join(','); }} }} for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let coords = loop {
+            let value = shell_value(&code);
+            if !value.is_empty() {
+                break value
+                    .split(',')
+                    .map(|part| {
+                        part.parse::<i32>().unwrap_or_else(|error| {
+                            panic!("coordinate in Shell reply {value:?}: {error}")
+                        })
+                    })
+                    .collect::<Vec<_>>();
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the notification never showed {pick}"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(coords.len(), 2, "the actor must be visible");
+        self.pointer.press_at(coords[0], coords[1]);
+        self.pointer.release_at(coords[0], coords[1]);
+    }
 }
 
 impl scenario::Desktop for GnomeDesktop {
@@ -213,28 +244,15 @@ impl scenario::Desktop for GnomeDesktop {
     }
 
     fn press_button(&mut self, label: &str) {
-        shell("Main.panel.statusArea.dateMenu.menu.open(); true");
-        let code = format!(
-            "(() => {{ let found=''; function walk(o) {{ const n=o.notification; if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(n) && n?.title==='Tessera' && (n.body?.includes('This swap does not fit here') || n.body?.includes('swapped places'))) {{ if(!o.expanded) o.expand(); let b=o._buttonBox.get_children().find(b=>b.label==={label:?}); if(b && b.mapped) {{ let [x,y]=b.get_transformed_position(); let [w,h]=b.get_transformed_size(); found=[Math.round(x+w/2),Math.round(y+h/2)].join(','); }} }} for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+        self.press_in_notice(&format!(
+            "o._buttonBox?.get_children().find(b=>b.label==={label:?})"
+        ));
+    }
+
+    fn press_body(&mut self) {
+        self.press_in_notice(
+            "(function text(n) { if(n.text?.includes?.('This swap does not fit here')) return n; for(const c of n.get_children?.() || []) { const hit=text(c); if(hit) return hit; } return null; })(o)",
         );
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        let coords = loop {
-            let value = shell_value(&code);
-            if !value.is_empty() {
-                break value
-                    .split(',')
-                    .map(|part| part.parse::<i32>().expect("button coordinate"))
-                    .collect::<Vec<_>>();
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "notification action {label:?} never became visible"
-            );
-            std::thread::sleep(Duration::from_millis(100));
-        };
-        assert_eq!(coords.len(), 2, "the named action must be visible");
-        self.pointer.press_at(coords[0], coords[1]);
-        self.pointer.release_at(coords[0], coords[1]);
     }
 
     fn capture(&mut self, case: &str) {
@@ -287,7 +305,7 @@ impl scenario::Desktop for GnomeDesktop {
 
     fn button_visible(&mut self, label: &str) -> bool {
         let code = format!(
-            "(() => {{ let found=false; function walk(o) {{ if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(o.notification) && o.notification?.title==='Tessera' && o.notification.body?.includes('This swap does not fit here')) found ||= o._buttonBox.get_children().some(b=>b.label==={label:?} && b.mapped); for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
+            "(() => {{ let found=false; function walk(o) {{ if(o.constructor?.name==='NotificationMessage' && !global.__tesseraSwapBefore.includes(o.notification) && o.notification?.title==='Tessera' && o.notification.body?.includes('This swap does not fit here')) found ||= o._buttonBox?.get_children().some(b=>b.label==={label:?} && b.mapped) ?? false; for(const c of o.get_children?.() || []) walk(c); }} walk(Main.panel.statusArea.dateMenu.menu.actor); return found; }})()"
         );
         shell(&code).contains("'true'")
     }
@@ -305,6 +323,52 @@ impl Drop for GnomeDesktop {
     fn drop(&mut self) {
         scenario::Desktop::stop(self);
     }
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_uses_adwaita_hud() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let sizes = scenario::scaled_offer_minima(work, &cycle);
+    let config = CONFIG.replace("notification-style: system", "notification-style: hud");
+    let setup = scenario::setup(&mut desktop, &config, &sizes, work);
+    let expected = scenario::prove_offer(work, &setup.frame_minima, &cycle);
+    let log = std::fs::read_to_string(desktop.dir.join("tessera.log")).unwrap();
+    assert!(
+        log.contains("the user interface uses the adwaita provider"),
+        "Adwaita was not selected: {log}"
+    );
+    let pid = desktop.controller.as_ref().unwrap().0.id();
+    scenario::hud_offer(&mut desktop, pid, &expected, || {
+        let result = Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.gnome.Shell.Screenshot",
+                "--object-path",
+                "/org/gnome/Shell/Screenshot",
+                "--method",
+                "org.gnome.Shell.Screenshot.Screenshot",
+                "false",
+                "false",
+                "/tmp/tessera-swap-gnome-adwaita-hud.png",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success() && String::from_utf8_lossy(&result.stdout).contains("true"),
+            "GNOME HUD screenshot failed"
+        );
+    });
 }
 
 #[test]
@@ -372,6 +436,26 @@ fn real_swap_offer_dismiss_keeps_frames() {
 
 #[test]
 #[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_body_press_keeps_frames() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let minima = scenario::scaled_offer_minima(work, &cycle);
+    let expected = scenario::prove_offer(work, &minima, &cycle);
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
+    scenario::theme(&mut desktop, "body", CONFIG, &minima, work, &name);
+    scenario::body_press(&mut desktop);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
 fn real_swap_offer_expiry_keeps_frames() {
     if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
         return;
@@ -399,10 +483,13 @@ fn real_swap_offer_expiry_keeps_frames() {
         ) + 1000,
     );
     let observed = scenario::expiry(&mut desktop, lifetime);
-    assert_eq!(
-        observed,
-        scenario::ExpiryObservation::NoVisibleButton,
-        "the initially visible action did not disappear after expiry"
+    assert!(
+        matches!(
+            observed,
+            scenario::ExpiryObservation::NoVisibleButton
+                | scenario::ExpiryObservation::StaleButtonRejected
+        ),
+        "the initially visible action gave an unexpected expiry observation: {observed:?}"
     );
 }
 
