@@ -284,14 +284,14 @@ impl WinUiArtwork {
         } else {
             tessera_ui::preview::artwork::Playback::At(self.elapsed)
         };
-        let expected = source
+        source
             .artwork(tessera_ui::preview::artwork::PictureContext {
                 playback,
                 ..context
             })
             .expect("neutral still")
             .raster(case.size.0 * case.scale, case.size.1 * case.scale)
-            .expect("neutral pixels");
+            .expect("neutral pixels")
     }
 }
 
