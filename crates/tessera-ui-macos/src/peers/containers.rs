@@ -47,15 +47,9 @@ impl AppKitFactory {
     }
 }
 
-/// Draws the leading `glyph` of `node` as the core says: a symbol that names no state shows the
-/// glyph of the node's level, in the ink of that level.
+/// Draws the leading `glyph` of `node` as the core says.
 pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode) {
-    let mut sign = node.clone();
-    if let Some(requested) = node.symbol {
-        let (symbol, ink) = tessera_ui::toolkit::emphasis::status_glyph(node.level, requested);
-        sign.symbol = Some(symbol);
-        sign.layout.ink = Some(ink);
-    }
+    let sign = tessera_ui::toolkit::emphasis::leading_glyph(node);
     glyph.setContentTintColor(None);
     glyph.setImage(super::symbol::image(&sign, glyph).as_deref());
 }

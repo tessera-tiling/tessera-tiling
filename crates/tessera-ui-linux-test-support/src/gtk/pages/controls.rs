@@ -150,3 +150,20 @@ pub fn open_fold_of(control: &impl IsA<gtk4::Widget>) {
         "the fold opened on its header"
     );
 }
+
+/// The boxes of the modifiers of the Shortcuts page, as the tree names them
+/// (`shortcuts.modifier-group.<group>.<key>`): the page declares the groups and the keys it
+/// shows, the test reads them.
+pub(super) fn modifier_boxes(root: &gtk4::Widget) -> Vec<String> {
+    let prefix = "shortcuts.modifier-group.";
+    let mut boxes: Vec<String> = widgets_under(root)
+        .into_iter()
+        .map(|widget| widget.widget_name().to_string())
+        .filter(|name| {
+            name.strip_prefix(prefix)
+                .is_some_and(|rest| rest.split('.').count() == 2)
+        })
+        .collect();
+    boxes.sort();
+    boxes
+}

@@ -22,21 +22,19 @@ use tessera_ui::preferences::{OpenWindows, WindowPicker, WindowSession};
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
-use tessera_ui::tray::{TrayActionCallback, TrayError, TrayHandle, TrayIcon};
 use tessera_ui::{
-    ActionBus, ActionRegistry, AppLifecycle, ChangeFailure, HudHost, HudSurface,
-    NotificationStrategy, PreferencesChange, PreferencesHost, PreferencesModel, Timers, TrayHost,
-    UiApplicationHold, UiRuntimeError, WakeRegistration, WakeTrigger,
+    ActionBus, ActionRegistry, AppLifecycle, ChangeFailure, HudHost, HudSurface, PreferencesChange,
+    PreferencesHost, PreferencesModel, Timers, UiApplicationHold, UiRuntimeError, WakeRegistration,
+    WakeTrigger,
 };
 
 use crate::preferences;
 use crate::preferences::{content_id, window_id};
-#[cfg(not(target_os = "linux"))]
-use crate::services;
 use crate::shell::{self, HudCommand, HudView};
 use crate::surface_draw;
 
 mod duties;
+mod tray;
 
 /// Which renderer booted the daemon: the GPU one or the software fallback.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -577,54 +575,6 @@ impl PreferencesHost for IcedRuntime {
                 true
             }),
         );
-    }
-}
-
-impl TrayHost for IcedRuntime {
-    #[cfg(target_os = "linux")]
-    fn set_tray_backend(&self, backend: Rc<dyn tessera_ui::tray::TrayProvider>) {
-        self.tray.set_tray_backend(backend);
-    }
-
-    /// The tray is the platform's: the StatusNotifierItem on Linux, the status item on macOS,
-    /// the notification-area icon on Windows. iced draws no tray.
-    fn create_tray(
-        &self,
-        icon: TrayIcon,
-        tree: &Tree,
-        localizer: Arc<tessera_i18n::Localizer>,
-        on_action: TrayActionCallback,
-        drawn: DrawnValues,
-    ) -> Result<Box<dyn TrayHandle>, TrayError> {
-        #[cfg(target_os = "linux")]
-        return self
-            .tray
-            .create_tray(icon, tree, localizer, on_action, drawn);
-        #[cfg(not(target_os = "linux"))]
-        {
-            use tessera_ui::tray::TrayProvider as _;
-            tessera_ui::NativeTrayProvider::with_backend(Arc::new(services::platform_tray(&drawn)))
-                .spawn(icon, tree, &drawn, localizer, on_action)
-        }
-    }
-
-    fn create_notifier(
-        &self,
-        drawn: DrawnValues,
-        callback: tessera_ui::tray::TrayActionCallback,
-    ) -> Rc<dyn NotificationStrategy> {
-        #[cfg(target_os = "linux")]
-        return self.tray.create_notifier(drawn, callback);
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = drawn;
-            Rc::new(
-                tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
-                    services::platform_notifier(self.picture_directory.as_deref()),
-                ))
-                .with_callback(callback),
-            )
-        }
     }
 }
 
