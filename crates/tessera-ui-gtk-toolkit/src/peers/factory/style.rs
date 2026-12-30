@@ -191,6 +191,7 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             match source {
                 GtkPillColor::Native(role) => GnomeHig.color(role).into(),
                 GtkPillColor::Spec(spec) => GnomeHig::spec_css(spec, dark).into(),
+                GtkPillColor::Theme(spec) => GnomeHig::spec_theme_css(spec).into(),
                 GtkPillColor::FailureInk => {
                     let scheme = if dark {
                         tessera_ui::toolkit::names::ColorScheme::Dark

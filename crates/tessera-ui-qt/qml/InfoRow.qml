@@ -18,8 +18,8 @@ FieldRow {
     property var tagPill: null
     property string tagText: body
     readonly property bool tagFailure: Boolean(tagPill && tagPill.failure)
-    readonly property color tagFill: tagFailure ? Kirigami.Theme.negativeTextColor : "transparent"
-    readonly property color tagInk: tagFailure ? Translation.onFill(Kirigami.Theme.negativeTextColor) : tagPill && tagPill.muted ? Ui.mutedText : Ui.tagInk
+    readonly property color tagFill: tagFailure ? Translation.failureTagFill : "transparent"
+    readonly property color tagInk: tagFailure ? Translation.failureTagInk : tagPill && tagPill.muted ? Ui.mutedText : Ui.tagInk
 
     label: body !== "" ? text : ""
     fillField: true

@@ -273,9 +273,9 @@ crate::support::qt_tests! {
         assert_eq!(window.sent(), [PreferencesChange::OpenCustomLayoutsFolder]);
     }
 
-    /// A failing custom layout script shows its error in the wrapping label without a tag pill,
-    /// while a valid script draws the brand tag pill.
-    fn a_failing_custom_layout_shows_its_error_without_a_tag_pill_and_valid_shows_the_pill() {
+    /// A failing custom layout script shows its error in the wrapping label and the failure tag
+    /// after it, in ink over a tint; a valid script draws the brand tag alone.
+    fn a_failing_custom_layout_shows_its_error_and_its_tag_and_valid_shows_the_tag_alone() {
         let error = "SyntaxError: unexpected token near layout export";
         let window = OpenWindow::builder()
             .edit(|model| {
@@ -304,7 +304,12 @@ crate::support::qt_tests! {
             window.text("layouts-custom-script-broken-text", "wrapMode"),
             "WrapAtWordBoundaryOrAnywhere"
         );
-        assert_eq!(window.text("layouts-custom-script-broken-tag", "visible"), "false");
+        let tag = "layouts-custom-script-broken-tag";
+        assert_eq!(window.text(tag, "visible"), "true");
+        assert_eq!(window.text(tag, "text"), window.state.text("ui-layouts-custom-status-error"));
+        // `#aarrggbb`: 16 % of 255 is 0x29.
+        let fill = window.text(tag, "color");
+        assert!(fill.starts_with("#29") && fill.len() == 9, "the fill is a tint: {fill}");
 
         let valid = window.state.text("ui-layouts-custom-status-valid");
         assert_eq!(window.text("layouts-custom-script-valid-text", "visible"), "false");

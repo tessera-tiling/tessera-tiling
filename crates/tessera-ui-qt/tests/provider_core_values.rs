@@ -491,11 +491,12 @@ import app.tesseratiling.tessera
 QQC2.ApplicationWindow {
     id: frame
     objectName: "paint"
-    width: 500; height: 230; visible: true
+    width: 500; height: 300; visible: true
     readonly property bool dark: color.hslLightness < 0.5
     readonly property color tint: Qt.tint(Ui.surfaceBackground, Ui.selectionColor)
     readonly property color nativeLink: Kirigami.Theme.linkColor
     readonly property color nativeHighlight: Kirigami.Theme.highlightColor
+    readonly property color nativeDanger: Kirigami.Theme.negativeTextColor
     color: Ui.surfaceBackground
     Component.onCompleted: { Ui.host = frame; Bus.attach(); }
     Rectangle {
@@ -510,6 +511,11 @@ QQC2.ApplicationWindow {
         y: 120; width: parent.width
         objectName: "status-info"; text: "Information"; symbol: "level(info)"
     }
+    InfoRow {
+        y: 220; width: parent.width; objectName: "failed-row"
+        text: "broken.js"; body: "SyntaxError"; tagText: "Error"
+        tagPill: ({radius: 99, borderWidth: 1, paddingInline: 8, paddingBlock: 3, textPercent: 85, weight: Font.DemiBold, failure: true})
+    }
 }"#);
         for (dark, accent) in [(false, (0x3d, 0xae, 0xe9)), (true, (0x23, 0x47, 0x65))] {
             let _scheme = PinnedScheme::new(dark);
@@ -522,6 +528,11 @@ QQC2.ApplicationWindow {
             assert_eq!(tag(), ink("paint", "nativeLink"), "{dark}: the tag keeps native Link");
             assert_eq!(mark(), ink("paint", "nativeHighlight"), "{dark}: the sign keeps native Highlight");
             assert!(open.root.notice_contrast("status-info") > 1.0, "{dark}: the native sign is not drawn");
+            let danger = ink("paint", "nativeDanger");
+            let failed = ink("failed-row", "tagInk");
+            let under = tessera_ui::wcag::composite(danger, ink("paint", "color"), 0.16);
+            assert!(contrast_ratio(failed.map(f64::from), under.map(f64::from)) >= 4.5, "{dark}: the failure tag {failed:?} fades into its tint {under:?}");
+            assert_eq!(open.root.items_painting("failed-row-tag", failed), Some(1), "{dark}: the failure tag ink is not painted");
 
             announce(Announcement::FreeAccent(Some([0x35, 0x84, 0xe4])));
             support::settle();

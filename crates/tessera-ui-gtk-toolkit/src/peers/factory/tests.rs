@@ -32,7 +32,7 @@ fn a_muted_tag_is_stronger_in_the_light_scheme() {
 }
 
 #[test]
-fn a_failure_tag_uses_solid_danger_fill_and_contrasting_ink() {
+fn a_failure_tag_tints_its_ground_and_writes_in_the_ink_of_the_core() {
     let css = pill_rules(&DrawnValues::DEFAULT);
     for (selector, scheme) in [
         (
@@ -51,7 +51,10 @@ fn a_failure_tag_uses_solid_danger_fill_and_contrasting_ink() {
             .rfind(|line| line.starts_with(&format!("{selector} {{")))
             .expect("the rule of the failure tag");
         assert!(rule.contains("border-color: transparent;"), "{rule}");
-        assert!(rule.contains("background-color: @error_color;"), "{rule}");
+        assert!(
+            rule.contains("background-color: alpha(@error_color, 0.16);"),
+            "{rule}"
+        );
         assert!(rule.ends_with(&format!("color: {hex}; }}")), "{rule}");
     }
 }

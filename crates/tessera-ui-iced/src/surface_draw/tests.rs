@@ -132,6 +132,25 @@ fn a_failure_tag_reaches_the_iced_draw_plan() {
     );
 }
 
+#[test]
+fn a_failure_tag_reads_on_its_danger_tint_in_both_themes() {
+    let bytes = |color: Rgb| {
+        let [r, g, b, _] = color.into_rgba8();
+        [r, g, b]
+    };
+    for dark in [false, true] {
+        let (fill, ink) = look::failure_tag_paint(dark);
+        assert_eq!(bytes(fill), bytes(role(Color::Danger, dark)));
+        assert_eq!(fill.a, 0.16);
+        for ground in [Color::Card, Color::WindowBackground] {
+            let under = tessera_ui::wcag::composite(bytes(fill), bytes(role(ground, dark)), 0.16);
+            let ratio =
+                tessera_ui::wcag::contrast_ratio(bytes(ink).map(f64::from), under.map(f64::from));
+            assert!(ratio >= 4.5, "{ground:?}, dark={dark}: {ratio}");
+        }
+    }
+}
+
 /// On a selected row the error pill is outlined outside its frame, and the row is read with
 /// the core's words for it.
 #[test]
