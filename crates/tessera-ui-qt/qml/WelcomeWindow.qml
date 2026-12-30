@@ -116,7 +116,7 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 0
-                    Kirigami.Heading { objectName: "welcome-title"; text: welcome.head.title ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Translation.values.textTitle; font.weight: Font.Bold }
+                    Kirigami.Heading { objectName: "welcome-title"; text: welcome.head.title ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: Translation.values.textTitle; font.weight: welcome.head.weight ?? Font.Normal }
                     Label { objectName: "welcome-intro"; text: welcome.head.intro ?? ""; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Ui.mutedText }
                 }
             }

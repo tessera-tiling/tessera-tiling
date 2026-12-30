@@ -175,6 +175,17 @@ mod native {
         let content = window.contentView().expect("the window has content");
         let words = Localizer::with_locale("en");
         let button = |id: &str| crate::common::titled(&content, &words.text(id));
+        let login = button("ui-welcome-login").expect("the login choice");
+        let choice = login.convertRect_toView(login.bounds(), Some(&content));
+        assert!(
+            login.enclosingScrollView().is_none(),
+            "the login choice never scrolls"
+        );
+        assert!(
+            choice.origin.y >= 0.0
+                && choice.origin.y + choice.size.height <= content.bounds().size.height,
+            "{choice:?}"
+        );
         let ask = button("ui-welcome-permission").expect("the button that asks");
         // SAFETY: the run loop owns the main thread; performClick takes no sender.
         unsafe { ask.performClick(None) };

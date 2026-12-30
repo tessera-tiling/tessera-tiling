@@ -89,6 +89,10 @@ fn welcome_renders_the_login_control_and_both_answers() {
             common::uia::dip(window, control.left - frame.left) >= inset - 1.0,
             "{key} inside page margin: frame={frame:?} control={control:?}"
         );
+        assert!(
+            control.top >= frame.top && control.bottom <= frame.bottom,
+            "{key} is in view when the window opens: frame={frame:?} control={control:?}"
+        );
     }
     assert_title(window, &localizer.text("ui-welcome-title"));
 }

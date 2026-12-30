@@ -97,6 +97,13 @@ fn welcome_keeps_a_margin_around_its_text_and_its_buttons() {
             bounds(scrolled.upcast_ref()).x() == 0.0 && bounds(scrolled.upcast_ref()).y() == 0.0
         );
         assert!(!button(tessera_i18n::ids::UI_WELCOME_LATER).is_ancestor(&scrolled));
+        let login = find_where(&content, &|w| w.is::<gtk4::CheckButton>()).expect("login choice");
+        let choice = bounds(&login);
+        assert!(!login.is_ancestor(&scrolled));
+        assert!(
+            choice.y() >= 0.0 && choice.y() + choice.height() <= height,
+            "{choice:?}"
+        );
         window.destroy();
     });
 }
@@ -134,6 +141,9 @@ fn welcome_uses_the_preferences_text_and_keycap_styles() {
         let keycap = find_where(&content, &|widget| widget.has_css_class("keycap"))
             .expect("the shortcuts use GTK key caps");
         assert_eq!(keycap.margin_top(), 0);
+        pump_until("Welcome laid out", || keycap.height() > 0);
+        // The cap of the prototype is 21 pixels high; without the Preferences style it was 30.
+        assert!(keycap.height() <= 22, "{}", keycap.height());
         assert!(title.is_visible());
         window.destroy();
     });

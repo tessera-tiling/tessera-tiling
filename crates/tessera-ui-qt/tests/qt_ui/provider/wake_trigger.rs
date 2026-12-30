@@ -148,7 +148,7 @@ crate::support::qt_tests! {
         let payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
             "width": 640, "title": "Welcome to Tessera",
-            "head": {"symbol": "ownapplication", "size": "brandmarksize", "title": "Welcome to Tessera", "intro": "Intro"},
+            "head": {"symbol": "ownapplication", "size": "brandmarksize", "weight": DrawnValues::DEFAULT.page_heading_weight.css(), "title": "Welcome to Tessera", "intro": "Intro"},
             "notice": {"symbol": "level(warning)", "boxed": true, "title": "Missing", "detail": "Detail"},
             "row": {"inline": 14, "block": 6, "least": 34}, "login": "Login", "available": true, "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
             "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
