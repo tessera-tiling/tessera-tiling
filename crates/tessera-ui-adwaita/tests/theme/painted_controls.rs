@@ -70,7 +70,13 @@ fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
         ] {
             apply_and_check(&adw, theme, scheme);
             settle();
-            let tag = shown(&window, SectionId::Layouts, "tessera-pill-failure").remove(0);
+            let find = || shown(&window, SectionId::Layouts, "tessera-pill-failure");
+            assert!(wait_until(|| !find().is_empty()), "{theme}: no failure tag");
+            let tag = find().remove(0);
+            // The page is painted whole: the row may be scrolled out of the window.
+            let page = section_stack(window.upcast_ref())
+                .visible_child()
+                .expect("the Layouts page");
             let label = tag
                 .downcast_ref::<gtk4::Label>()
                 .expect("the tag is a label");
@@ -79,10 +85,9 @@ fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
             let ink = tag.color();
             assert!(ink.alpha() == 1.0, "{theme}: {ink}");
             let ink = [ink.red(), ink.green(), ink.blue()].map(|v| (255.0 * v).round() as u8);
-            let bounds = tag.compute_bounds(&window).expect("the tag is laid out");
-            let root = window.upcast_ref::<gtk4::Widget>();
-            let pixels = support::painted_pixels(root);
-            let width = root.compute_bounds(root).expect("window bounds").width() as usize;
+            let bounds = tag.compute_bounds(&page).expect("the tag is laid out");
+            let pixels = support::painted_pixels(&page);
+            let width = page.compute_bounds(&page).expect("page bounds").width() as usize;
             let y = (bounds.y() + bounds.height() / 2.0) as usize;
             let rgb = |x: usize| {
                 let at = (y * width + x) * 4;

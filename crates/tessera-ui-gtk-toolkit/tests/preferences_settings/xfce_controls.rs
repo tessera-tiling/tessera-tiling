@@ -521,10 +521,9 @@ fn the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes() {
             let ink = tag.color();
             assert!(ink.alpha() == 1.0, "{theme}: {ink}");
             let ink = [ink.red(), ink.green(), ink.blue()].map(|v| (255.0 * v).round() as u8);
-            let bounds = tag
-                .compute_bounds(&open.window)
-                .expect("the tag is laid out");
-            let (pixels, width, _) = paint_box(&open.window, open.window.upcast_ref());
+            // The page is painted whole: the row may be scrolled out of the window.
+            let bounds = tag.compute_bounds(&page).expect("the tag is laid out");
+            let (pixels, width, _) = paint_box(&open.window, &page);
             let y = (bounds.y() + bounds.height() / 2.0) as usize;
             let fill = rgb(&pixels, width, bounds.x() as usize + 3, y);
             let ground = rgb(&pixels, width, bounds.x() as usize - 3, y);
