@@ -16,7 +16,7 @@ mod native {
     use objc2::rc::{Retained, autoreleasepool};
     use objc2::runtime::{Bool, Sel};
     use objc2::{MainThreadMarker, msg_send, sel};
-    use objc2_app_kit::{NSApplication, NSTextField, NSWindow};
+    use objc2_app_kit::{NSApplication, NSButton, NSTextField, NSWindow};
     use objc2_foundation::{NSNotification, NSString};
     use tessera_i18n::Localizer;
     use tessera_ui::PreferencesHost;
@@ -37,8 +37,7 @@ mod native {
     }
 
     fn type_in(field: &NSTextField, text: &str) {
-        // SAFETY: `delegate` only reads the field's delegate, on the main thread.
-        let delegate = unsafe { field.delegate() }.expect("the box reports its edits");
+        let delegate = field.delegate().expect("the box reports its edits");
         field.setStringValue(&NSString::from_str(text));
         // SAFETY: the notification AppKit posts for an edit of this box, on the main thread.
         autoreleasepool(|_| unsafe {
@@ -52,8 +51,7 @@ mod native {
     }
 
     fn command(field: &NSTextField, selector: Sel) -> bool {
-        // SAFETY: `delegate` only reads the field's delegate, on the main thread.
-        let delegate = unsafe { field.delegate() }.expect("the box answers its keys");
+        let delegate = field.delegate().expect("the box answers its keys");
         // SAFETY: the delegate method AppKit sends for a key command of the box's editor; the
         // delegate reads only the selector.
         let took: Bool = autoreleasepool(|_| unsafe {
@@ -89,10 +87,16 @@ mod native {
         .expect("the sidebar has a search box");
         assert!(lists(mtm).is_empty(), "no list before the first query");
 
-        let query = localizer.text("ui-nav-layouts");
-        type_in(&field, &query);
+        // A word the English index holds; without a hit Return has nothing to open.
+        let query = "layout";
+        type_in(&field, query);
         let list = lists(mtm).pop().expect("the first query builds the list");
         assert!(list.isVisible(), "the list is on show");
+        let content = list.contentView().expect("the list has content");
+        assert!(
+            find_view(&content, &|view| view.downcast_ref::<NSButton>().is_some()).is_some(),
+            "the query has a hit"
+        );
         assert_eq!(list.alphaValue(), 0.0, "the list follows its unseen window");
         assert!(
             list.parentWindow()
@@ -115,7 +119,7 @@ mod native {
         assert!(!shown(mtm), "Escape takes the list away");
 
         type_in(&field, "");
-        type_in(&field, &query);
+        type_in(&field, query);
         assert_eq!(lists(mtm).len(), 1, "one list serves every query");
         assert!(shown(mtm), "the list comes back");
         assert!(command(&field, sel!(insertNewline:)), "Return is taken");
