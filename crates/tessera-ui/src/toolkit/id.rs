@@ -81,6 +81,17 @@ impl NodeId {
             && self.path.starts_with(&parent.path)
     }
 
+    /// The name and key of the one segment that this id has below `parent`, `None` when it is not
+    /// a child of `parent`. Two children of one parent have one id when these are equal.
+    pub(crate) fn relative_to(&self, parent: &Self) -> Option<(&'static str, Option<&str>)> {
+        if !self.is_child_of(parent) {
+            return None;
+        }
+        self.path
+            .last()
+            .map(|segment| (segment.name, segment.key.as_deref()))
+    }
+
     /// Whether this id is `ancestor` itself or below it.
     pub fn is_under(&self, ancestor: &Self) -> bool {
         self.surface == ancestor.surface && self.path.starts_with(&ancestor.path)

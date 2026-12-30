@@ -138,14 +138,33 @@ fn sign_top(card: &HudCard) -> f64 {
     card.sign_top(f64::from(line.height)).max(0.0)
 }
 
-/// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
-/// own deadline hides the card.
-pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
+/// The card's fade `age` after it was shown: the core timeline's, held until the shell's own
+/// deadline hides the card.
+fn fade(view: &HudView, age: Duration) -> HudTimeline {
     let mut timeline = HudTimeline::new(view.card, Duration::MAX);
     timeline.set_reduced_motion(view.reduced_motion);
     timeline.trigger();
     timeline.advance(age);
-    timeline.opacity() as f32
+    timeline
+}
+
+/// The two pictures of a swap offer `age` after the card was shown.
+fn swap_clock(view: &HudView, age: Duration) -> tessera_ui::hud::SwapContentTimeline {
+    let mut clock = tessera_ui::hud::SwapContentTimeline::new(view.reduced_motion);
+    clock.advance(age);
+    clock
+}
+
+/// The card's opacity `age` after it was shown.
+pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
+    fade(view, age).opacity() as f32
+}
+
+/// Whether the card still changes by itself `age` after it was shown.
+pub(crate) fn moves(view: &HudView, age: Duration) -> bool {
+    let pictures = view.comparison.as_ref();
+    fade(view, age).needs_frame()
+        || pictures.is_some_and(|pair| pair.frames.is_some()) && swap_clock(view, age).needs_frame()
 }
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
@@ -198,9 +217,7 @@ pub(crate) fn card_element<M: Clone + 'static>(
     if let Some(comparison) = &view.comparison
         && let Some(frames) = &comparison.frames
     {
-        let mut clock = tessera_ui::hud::SwapContentTimeline::new(view.reduced_motion);
-        clock.advance(age);
-        let pair = frames.at(clock.elapsed_ms()).clone();
+        let pair = frames.at(swap_clock(view, age).elapsed_ms()).clone();
         let captions = comparison.captions.clone();
         let names = comparison.names.clone();
         let direction = view.direction;

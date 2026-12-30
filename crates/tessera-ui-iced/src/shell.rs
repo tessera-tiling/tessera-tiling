@@ -2,10 +2,9 @@
 //! The iced daemon loop: hosts the HUD windows and pumps the timer/wake scheduler.
 //!
 //! [`run`] blocks the calling (main) thread like every provider's event loop.
-//! Poller threads talk to it through [`Shared`]: commands land on a queue the
-//! next tick drains.
-//! shortcut: timer, wake and command latency is bounded by the 30 ms tick,
-//! tighten when a caller measures it.
+//! Poller threads talk to it through [`Shared`]: what they post lands on a queue and wakes the
+//! loop, which drains it in one turn (`Message::Tick`). Between two turns it sleeps, with a
+//! timer armed only for work that is due.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,8 +25,6 @@ use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::recorder::RawKeyStroke;
 
 use tessera_ui::application::ICED_PANE_TITLE as PANE_TITLE;
-
-pub(crate) use tessera_ui::application::ICED_TICK as TICK;
 
 mod comparison;
 pub(crate) use comparison::{HudComparison, SwapSource};
@@ -129,7 +126,8 @@ enum Message {
     ChangeKeys,
     Blur(window::Id),
     Rescaled(window::Id, f32),
-    Tick(Instant),
+    /// A turn of the loop: something was posted, or the armed timer went off.
+    Tick,
     Opened(window::Id),
     /// The accessibility adapter of a card's window is attached.
     Attached(window::Id),
@@ -167,12 +165,14 @@ mod pane;
 mod panes;
 mod shared;
 mod stepper;
+mod turns;
 mod view;
 mod welcome;
 use card_window::{Slot, apply, shape};
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
+pub(crate) use turns::{LoopWaker, turns};
 use view::{view, window_theme};
 
 #[derive(Default)]
@@ -182,7 +182,7 @@ struct State {
     windows: HashMap<window::Id, u64>,
     panes: Panes,
     /// The newest HUD window got its platform dress; a window the system had not named yet
-    /// when it opened is dressed on a later tick.
+    /// when it opened is dressed in a later turn.
     dressed: bool,
 }
 
@@ -243,7 +243,7 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         background_color: iced::Color::TRANSPARENT,
         ..iced::theme::Base::base(theme)
     })
-    .subscription(|_: &State| subscription());
+    .subscription(move |state: &State| subscription(state, &shared));
     match program.run() {
         Ok(()) => 0,
         Err(_) => 1,
@@ -264,12 +264,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         if let Some(scene) = state.panes.scene_of(id) {
             scene.scale = Some(scale);
+            shared.waker.wake();
         }
-        return Task::none();
-    }
-    if let Message::Tick(due) = message
-        && shared.stale(due)
-    {
         return Task::none();
     }
     if let Message::Press(window, press, index) = message {
@@ -368,18 +364,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         // A window the daemon closed itself (or a HUD) is no pane event.
         if let Some(key) = state.panes.windows.remove(&window) {
             state.panes.scenes.remove(&key);
-            shared
-                .events
-                .lock()
-                .expect("events")
-                .push_back(PaneEvent::Closed(key));
+            shared.report(PaneEvent::Closed(key));
         }
         return Task::none();
     }
     if let Message::Resized(window, size) = message {
         if let Some(key) = state.panes.windows.get(&window) {
             let event = PaneEvent::Resized(*key, size.width as u32, size.height as u32);
-            shared.events.lock().expect("events").push_back(event);
+            shared.report(event);
             state.panes.resized(window, size);
         } else {
             // A resize can drop what the dress set, so it is applied again.
@@ -426,7 +418,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         _ => None,
     };
     if let Some(event) = reported {
-        shared.events.lock().expect("events").push_back(event);
+        shared.report(event);
         return Task::none();
     }
     if let Message::Attached(window) = message {
@@ -456,18 +448,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
-    if matches!(message, Message::Tick(_)) {
-        for scene in state
-            .panes
-            .scenes
-            .values()
-            .filter(|scene| scene.window.is_some() && scene.scale.is_some())
-        {
-            for item in &scene.items {
-                if let surface_draw::Widget::Picture(picture) = &item.widget {
-                    picture.prepare(scene.dark, item.frame.2, item.frame.3, scene.scale.unwrap());
-                }
-            }
+    if matches!(message, Message::Tick) {
+        for (dark, scale, (width, height), picture) in state.panes.pictures() {
+            picture.prepare(dark, width, height, scale, &shared.waker);
         }
         shared.tick();
         batch.append(&mut shared.take_queue());

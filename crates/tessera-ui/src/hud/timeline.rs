@@ -123,6 +123,12 @@ impl HudTimeline {
         )
     }
 
+    /// Returns `true` while the next frame differs from this one: the card still fades in.
+    #[must_use]
+    pub const fn needs_frame(&self) -> bool {
+        matches!(self.phase, HudPhase::FadingIn { .. })
+    }
+
     /// Starts (or restarts) the HUD presentation. Ignored if already destroyed.
     pub fn trigger(&mut self) {
         if self.phase == HudPhase::Destroyed {
