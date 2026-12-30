@@ -1554,8 +1554,7 @@ mod platform {
     use tessera_ui_iced::IcedRuntime;
 
     use super::{
-        Client, Found, Geometry, POLL, Role, STEP, Step, check_geometry, fail, follows_scale,
-        geometry_plan, pass,
+        Client, Found, Geometry, POLL, Role, STEP, Step, check_geometry, fail, geometry_plan, pass,
     };
 
     pub struct AppKit {
@@ -1730,17 +1729,59 @@ mod platform {
         (scale * 96.).round() as u32
     }
 
-    /// A size in points, in device pixels at `scale`.
-    fn pixels(values: [f64; 4], scale: f64) -> [i32; 2] {
-        [values[2], values[3]].map(|value| (value * scale).round() as i32)
+    /// The first reading of a change run. It keeps the element and its window alive, so
+    /// that a replacement cannot take their address.
+    #[derive(Clone)]
+    struct First {
+        element: Retained<AnyObject>,
+        window: Retained<AnyObject>,
+        scale: f64,
+        next: u32,
     }
 
-    /// The first measurement of a change run: its DPI, its size and the DPI moved to.
-    #[derive(Clone, Copy)]
-    struct First {
-        dpi: u32,
-        size: [i32; 2],
-        next: u32,
+    fn agrees(want: [f64; 4], values: [f64; 4]) -> bool {
+        values.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2.0)
+    }
+
+    /// Judges a reading at the new scale. AppKit points stay put when the tree follows: a
+    /// tree not published again keeps the old device pixels and so reports other points.
+    /// Nothing here looks at the paint.
+    fn followed(
+        first: &First,
+        element: &AnyObject,
+        window: &AnyObject,
+        want: [f64; 4],
+        values: [f64; 4],
+    ) -> Result<(), &'static str> {
+        if !std::ptr::eq(&*first.element, element) {
+            return Err("another element answers to the name");
+        }
+        if !std::ptr::eq(&*first.window, window) {
+            return Err("the element is in another window");
+        }
+        if !agrees(want, values) {
+            return Err("the tree did not follow the new scale");
+        }
+        Ok(())
+    }
+
+    /// Deterministic negatives of [`followed`]: substitutes and a tree left stale.
+    fn check_followed() {
+        let object = || -> Retained<AnyObject> { objc2::runtime::NSObject::new().into() };
+        let first = First {
+            element: object(),
+            window: object(),
+            scale: 1.,
+            next: 192,
+        };
+        let (element, window, other) = (&*first.element, &*first.window, object());
+        let want = [10., 20., 100., 36.];
+        assert_eq!(followed(&first, element, window, want, want), Ok(()));
+        assert!(followed(&first, &other, window, want, want).is_err());
+        assert!(followed(&first, element, &other, want, want).is_err());
+        // From scale 1 to 2 with no new tree: the old pixels read as half the points.
+        let stale = want.map(|value| value / 2.);
+        assert!(followed(&first, element, window, want, stale).is_err());
     }
 
     fn poll_geometry(
@@ -1787,22 +1828,22 @@ mod platform {
                 f64::from(expected.width),
                 f64::from(expected.height),
             ];
-            let agrees = values.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2.0);
-            match first {
-                Some(first) if agrees && dpi(scale) == first.next => {
-                    let size = pixels(values, scale);
-                    if follows_scale(first.size, first.dpi, size, first.next) {
-                        super::end_geometry(
+            match &first {
+                Some(first) if dpi(scale) == first.next => {
+                    match followed(first, &object, &window, want, values) {
+                        Ok(()) => super::end_geometry(
                             0,
                             &format!(
-                                "PASS {mode:?}: macOS same window and element, DPI {} to {}, \
-                                 frame {values:?}",
-                                first.dpi, first.next
+                                "PASS {mode:?}: macOS same window and element, scale {} to \
+                                 {scale}, frame {values:?} matches the scene in the tree only; \
+                                 paint not measured, not 3.3",
+                                first.scale
                             ),
-                        );
+                        ),
+                        Err(why) => println!("{mode:?}: not yet: {why}"),
                     }
                 }
-                // The window has not reached the other screen, or its tree has not followed.
+                // The window has not reached the other screen.
                 Some(_) => {}
                 None => {
                     let screens = screens();
@@ -1811,18 +1852,22 @@ mod platform {
                         Ok(target) => target.map(|at| screens[at]),
                         Err(why) => super::end_geometry(3, &format!("UNRUN {mode:?}: {why}")),
                     };
-                    if agrees {
-                        let measured = format!("macOS scale {scale}, frame {values:?}");
+                    if agrees(want, values) {
+                        let measured = format!(
+                            "macOS tree at scale {scale}, frame {values:?} matches the scene; \
+                             paint not measured, not 3.3"
+                        );
                         let Some((area, next)) = target else {
                             super::end_geometry(0, &format!("PASS {mode:?}: {measured}"));
                         };
-                        println!("PASS {mode:?}: {measured} matches the scene");
+                        println!("{mode:?}: {measured}");
                         // SAFETY: `window` is the live `NSWindow` of the panel, on the main
                         // thread.
                         let () = unsafe { msg_send![&window, setFrameOrigin: area.origin] };
                         let first = First {
-                            dpi: dpi(scale),
-                            size: pixels(values, scale),
+                            element: object,
+                            window,
+                            scale,
                             next,
                         };
                         let again = Rc::clone(&runtime);
@@ -1859,9 +1904,10 @@ mod platform {
         );
     }
 
-    /// macOS compares with the scene, not with pixels: nothing more to check headless.
+    /// macOS compares with the scene, not with pixels.
     pub fn self_check() {
         check_selector_guard();
+        check_followed();
     }
 
     pub fn start_geometry(
@@ -1871,6 +1917,7 @@ mod platform {
         mode: Geometry,
     ) {
         check_geometry();
+        check_followed();
         let again = Rc::clone(runtime);
         runtime.once_after(
             POLL,
