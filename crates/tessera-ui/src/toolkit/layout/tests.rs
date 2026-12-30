@@ -240,11 +240,7 @@ fn the_words_of_a_reason_stand_after_the_sign_of_its_severity() {
         room.get()
     };
     let plain = words_in(None);
-    assert_eq!(
-        words_in(Some(Symbol::Warning)),
-        plain,
-        "no severity, no sign"
-    );
+    assert_eq!(words_in(Some(Symbol::Warning)) + sign, plain);
     assert_eq!(words_in(Some(Symbol::Level(Level::Failure))) + sign, plain);
 }
 

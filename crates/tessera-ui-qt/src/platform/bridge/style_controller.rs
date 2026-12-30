@@ -200,6 +200,13 @@ impl qobject::StyleCatalog {
             })
     }
 
+    pub fn on_fill(&self, fill: &QString) -> QString {
+        let [r, g, b] = parse_hex_rgb(&fill.to_string())
+            .map(tessera_ui::accent::on_accent)
+            .unwrap_or([255, 255, 255]);
+        QString::from(&format!("#{r:02x}{g:02x}{b:02x}"))
+    }
+
     pub fn secondary_text_floor(
         &self,
         ink: &QString,

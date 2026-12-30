@@ -93,6 +93,18 @@ pub const fn status_glyph(level: Level, requested: Symbol) -> (Symbol, Color) {
     (glyph, level_ink(level))
 }
 
+/// `node` as the glyph that leads it draws: a symbol that names no state becomes the glyph of
+/// the node's level, in the ink of that level.
+pub fn leading_glyph(node: &super::factory::ResolvedNode) -> super::factory::ResolvedNode {
+    let mut glyph = node.clone();
+    if let Some(requested) = node.symbol {
+        let (symbol, ink) = status_glyph(node.level, requested);
+        glyph.symbol = Some(symbol);
+        glyph.layout.ink = Some(ink);
+    }
+    glyph
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BandInk {
     Accent,

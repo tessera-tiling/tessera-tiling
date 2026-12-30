@@ -9,11 +9,9 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSString};
-use tessera_ui::toolkit::component::Symbol;
 use tessera_ui::toolkit::drawn::LayoutsValues;
 use tessera_ui::toolkit::names::{Color, Text};
 
-use super::controls::{sf_symbol, system_symbol};
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
@@ -70,13 +68,11 @@ impl AddRowButton {
         this
     }
 
-    /// Paints the symbol and the words in the accent the core holds in force now: each update
-    /// of the row repaints them, so a changed accent reaches an open row.
+    /// Paints the words in the accent the core holds in force now: each update of the row
+    /// repaints them, so a changed accent reaches an open row.
     fn paint_accent(&self) {
         let accent = super::helpers::text_color(Color::Accent);
-        let ivars = self.ivars();
-        ivars.glyph.setContentTintColor(Some(&accent));
-        ivars.label.setTextColor(Some(&accent));
+        self.ivars().label.setTextColor(Some(&accent));
     }
 
     /// Shows `text`: the line draws it, and a screen reader reads it as the name of the button.
@@ -87,7 +83,12 @@ impl AddRowButton {
 
     /// Draws the row as `values` say: the room around the line and between its symbol and its
     /// words, with `symbol` before the words. The `text` comes from the node (no control readback).
-    pub(super) fn style(&self, values: &LayoutsValues, symbol: Option<Symbol>, text: &NSString) {
+    pub(super) fn style(
+        &self,
+        values: &LayoutsValues,
+        node: &tessera_ui::toolkit::factory::ResolvedNode,
+        text: &NSString,
+    ) {
         let ivars = self.ivars();
         ivars.label.setFont(Some(&widgets::weighted_font(
             font_size(Text::Body),
@@ -104,10 +105,8 @@ impl AddRowButton {
             right: f64::from(values.add_padding_inline),
         });
         ivars.line.setSpacing(f64::from(values.add_gap));
-        let name = symbol.and_then(sf_symbol);
-        ivars
-            .glyph
-            .setImage(name.and_then(system_symbol).as_deref());
-        ivars.glyph.setHidden(name.is_none());
+        let image = super::symbol::image(node, &ivars.glyph);
+        ivars.glyph.setImage(image.as_deref());
+        ivars.glyph.setHidden(image.is_none());
     }
 }

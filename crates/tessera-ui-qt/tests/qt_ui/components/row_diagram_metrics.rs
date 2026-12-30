@@ -22,6 +22,13 @@ use tessera_ui_qt::peers::factory::QtFactory;
 use tessera_ui_qt::preferences::pictures::diagram::shapes_json;
 use tessera_ui_qt::profile::QtProfile;
 
+/// Waits until `image` shows its still picture. `ready` alone also holds for the moving frame
+/// that stays on screen while the still one is prepared.
+fn settled(open: &OpenWindow, image: &str) -> bool {
+    let reads = |property, value| open.root.text_of(image, property).as_deref() == Some(value);
+    support::until(|| reads("ready", "true") && reads("wakePending", "false"))
+}
+
 crate::support::qt_tests! {
     fn a_picture_removed_from_a_card_is_cleared() {
         let open = OpenWindow::open();
@@ -43,7 +50,7 @@ crate::support::qt_tests! {
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let image = format!("{diagram}-artwork");
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
-        assert!(support::until(|| open.root.text_of(&image, "ready").as_deref() == Some("true")));
+        assert!(settled(&open, &image));
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
         let old = open.root.item_rgba(&image, width, height).expect("the old picture paints");
@@ -66,7 +73,7 @@ crate::support::qt_tests! {
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let image = format!("{diagram}-artwork");
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
-        assert!(support::until(|| open.root.text_of(&image, "ready").as_deref() == Some("true")));
+        assert!(settled(&open, &image));
         assert!(open.root.set_text(&diagram, "lessMotion", "false"));
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
@@ -105,7 +112,7 @@ crate::support::qt_tests! {
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let image = format!("{diagram}-artwork");
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
-        assert!(support::until(|| open.root.text_of(&image, "ready").as_deref() == Some("true")));
+        assert!(settled(&open, &image));
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
         let dark = open.root.text_of(&diagram, "dark").as_deref() == Some("true");
@@ -181,8 +188,7 @@ crate::support::qt_tests! {
         assert!(support::until(|| open.root.text_of(&image, "wakePending").as_deref() == Some("false")));
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
         assert!(open.root.set_text(&diagram, "visible", "true"));
-        assert!(support::until(|| open.root.text_of(&image, "ready").as_deref() == Some("true")));
-        assert_eq!(open.root.text_of(&image, "wakePending").as_deref(), Some("false"));
+        assert!(settled(&open, &image));
     }
 
     fn two_visible_items_can_share_a_source_without_sharing_player_state() {
@@ -196,7 +202,7 @@ crate::support::qt_tests! {
         assert!(open.root.set_text(&second, "lessMotion", "true"));
         let same = open.root.text_of(&first, "shapes").expect("first source");
         assert!(open.root.set_text(&second, "shapes", &same));
-        assert!(support::until(|| open.root.text_of(&first_image, "ready").as_deref() == Some("true") && open.root.text_of(&second_image, "ready").as_deref() == Some("true")));
+        assert!(settled(&open, &first_image) && settled(&open, &second_image));
         let width = open.number(&second_image, "width").round() as u32;
         let height = open.number(&second_image, "height").round() as u32;
         let expected = open.root.item_rgba(&first_image, width, height).unwrap();

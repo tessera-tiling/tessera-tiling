@@ -8,8 +8,8 @@ use tessera_app::wiring::{Announcement, App, Input, Reply};
 use tessera_backend::{BackendEvent, BackendFactory, BackendRegistry, Snapshot};
 
 use super::{
-    CountingFactory, DriverCalls, Factory, ManualClock, SCREEN_A, SCREEN_B, Shared, output_id,
-    snapshot,
+    CountingFactory, DriverCalls, Factory, ManualClock, NoWorkspaces, SCREEN_A, SCREEN_B, Shared,
+    output_id, snapshot,
 };
 
 pub struct Fixture {
@@ -127,6 +127,16 @@ pub fn fixture_in(
     // Registries hold `'static` factories; leaking one tiny fake per test is
     // the documented shape of the compiled-in registry.
     let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    load_fixture_in(dir, config_text, inventory, shared, factory, "en")
+}
+
+/// [`fixture_with`] over a backend without workspaces, as macOS reports it.
+pub fn fixture_without_workspaces(config_text: &str, inventory: Option<Snapshot>) -> Fixture {
+    let shared = Arc::new(Shared::default());
+    // Registries hold `'static` factories; leaking one tiny fake per test is
+    // the documented shape of the compiled-in registry.
+    let factory = Box::leak(Box::new(NoWorkspaces(Factory(Arc::clone(&shared)))));
+    let dir = tempfile::tempdir().unwrap();
     load_fixture_in(dir, config_text, inventory, shared, factory, "en")
 }
 

@@ -16,6 +16,8 @@ pub(crate) enum RemoteEvent {
     Scheme(SchemeChoice),
     /// The core resolved the accent in force again: realize what is open.
     Accent,
+    /// The window's DPI changed: the symbol images are drawn again at the new scale.
+    Scale,
     Open {
         page: SectionId,
         model: Box<PreferencesModel>,

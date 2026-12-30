@@ -5,6 +5,8 @@ mod hud_sign;
 mod large_sample;
 mod live_paint;
 mod review_contract;
+mod symbol_context;
+mod symbols;
 
 use super::*;
 use crate::toolkit::drawn::DrawnValues;

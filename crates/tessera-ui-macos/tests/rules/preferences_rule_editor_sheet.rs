@@ -486,7 +486,7 @@ mod native {
             16.0,
             "the pencil has its approved height"
         );
-        assert!(image.isTemplate(), "the pencil follows the button ink");
+        assert!(!image.isTemplate(), "the pencil keeps the core's ink");
         for window in shown(mtm) {
             window.close();
         }

@@ -17,7 +17,9 @@ FieldRow {
     // the end of the row.
     property var tagPill: null
     property string tagText: body
-    readonly property color tagInk: tagPill && tagPill.muted ? Ui.mutedText : Ui.tagInk
+    readonly property bool tagFailure: Boolean(tagPill && tagPill.failure)
+    readonly property color tagFill: tagFailure ? Kirigami.Theme.negativeTextColor : "transparent"
+    readonly property color tagInk: tagFailure ? Translation.onFill(Kirigami.Theme.negativeTextColor) : tagPill && tagPill.muted ? Ui.mutedText : Ui.tagInk
 
     label: body !== "" ? text : ""
     fillField: true
@@ -54,9 +56,9 @@ FieldRow {
             visible: root.tagPill !== null
             Layout.alignment: Qt.AlignVCenter
             radius: root.tagPill ? root.tagPill.radius : 0
-            color: "transparent"
-            border.width: root.tagPill ? root.tagPill.borderWidth : 0
-            border.color: root.tagPill && root.tagPill.muted ? Ui.borderColor : Qt.alpha(root.tagInk, Translation.opacityDescription)
+            color: root.tagFill
+            border.width: root.tagFailure ? 0 : (root.tagPill ? root.tagPill.borderWidth : 0)
+            border.color: root.tagFailure ? "transparent" : root.tagPill && root.tagPill.muted ? Ui.borderColor : Qt.alpha(root.tagInk, Translation.opacityDescription)
             implicitWidth: pillLabel.implicitWidth + (root.tagPill ? 2 * root.tagPill.paddingInline : 0)
             implicitHeight: pillLabel.implicitHeight + (root.tagPill ? 2 * root.tagPill.paddingBlock : 0)
             Accessible.ignored: true

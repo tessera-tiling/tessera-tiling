@@ -282,10 +282,8 @@ impl AppKitFactory {
         }
         // A status card leads with the glyph of its level, centred in the room its stack keeps
         // at its start.
-        if node.look == Look::StatusBanner
-            && let Some(symbol) = node.symbol
-        {
-            let glyph = self.level_glyph(node, symbol);
+        if node.look == Look::StatusBanner && node.symbol.is_some() {
+            let glyph = self.level_glyph(node);
             glyph.setTranslatesAutoresizingMaskIntoConstraints(false);
             stack.addSubview(&glyph);
             widgets::activate(&[

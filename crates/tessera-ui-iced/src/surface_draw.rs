@@ -8,18 +8,14 @@
 //! shortcut: nodes are drawn flat at their frames with stock iced widgets; native-grade
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
-use iced::widget::{
-    button, column, container, mouse_area, pick_list, pin, row, stack, text, text_input, toggler,
-};
+use iced::widget::{button, container, pick_list, row, text, text_input, toggler};
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::navigation::search_node;
-use tessera_ui::preferences::pages::dialogs::{
-    dialog_footer, dialog_footer_inset, pinned_to_dialog_footer,
-};
 use tessera_ui::toolkit::drawn::IconTileValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::Color;
 
 use crate::input::IcedInput;
@@ -30,7 +26,7 @@ mod button_look;
 pub(crate) use button_look::accent_button;
 pub(crate) use button_look::button_style;
 mod icon;
-pub(crate) use icon::TabIcon;
+pub(crate) use icon::{NeutralSymbol, TabIcon};
 mod look;
 pub(crate) use look::{
     BODY, CHECK_GAP, CHECK_SIDE, FONT, HEADING_ONE, HEADING_TWO, RADIO_GAP, RADIO_SIDE, pill,
@@ -39,6 +35,10 @@ pub(crate) use look::{
 use look::{tab_style, tile_style};
 mod notice;
 use notice::notice_ink;
+mod page;
+#[cfg(test)]
+pub(crate) use page::content_height;
+pub(crate) use page::{WELCOME_SCROLL, element_at_scale, focus_offset};
 mod parts;
 pub(crate) use parts::words;
 use parts::{keycap, number_slider, reason, title_bar};
@@ -53,6 +53,7 @@ pub(crate) use semantics::set_order;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Widget {
     IconTile(TabIcon, IconTileValues),
+    Symbol(Box<icon::NeutralSymbol>),
     Label(String),
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
@@ -178,6 +179,7 @@ pub(crate) struct Semantics {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
+    pub(crate) symbol: Option<icon::NeutralSymbol>,
     pub(crate) ink: Option<Color>,
     /// The outline of a badge on a selected row: its width and the role of the row's text.
     pub(crate) outline: Option<(u32, Color)>,
@@ -185,6 +187,8 @@ pub(crate) struct Style {
         tessera_ui::toolkit::drawn::NavBadgeValues,
         tessera_ui::toolkit::component::Level,
     )>,
+    /// A failure tag pill: solid danger fill with adaptive contrasting ink.
+    pub(crate) failure_tag: Option<tessera_ui::toolkit::drawn::TagValues>,
     pub(crate) levels: Option<((Color, Color, Color), bool)>,
     /// Surface against which a notice glyph must retain graphical contrast.
     contrast_ground: Option<Color>,
@@ -218,7 +222,7 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
-fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
+fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
     let id = item.id.clone();
     let on = item.enabled;
     match &item.widget {
@@ -260,6 +264,26 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     })
                     .into();
             }
+            if let Some(tag) = item.style.failure_tag {
+                let fill = role(
+                    tessera_ui::toolkit::component::TagTone::FAILURE_FILL.role,
+                    dark,
+                );
+                let rgb = [
+                    (fill.r * 255.0).round() as u8,
+                    (fill.g * 255.0).round() as u8,
+                    (fill.b * 255.0).round() as u8,
+                ];
+                let [ir, ig, ib] = tessera_ui::accent::on_accent(rgb);
+                return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
+                    .center(Length::Fill)
+                    .style(move |_| {
+                        container::Style::default()
+                            .background(fill)
+                            .border(iced::Border::default().rounded(f32::from(tag.radius as u16)))
+                    })
+                    .into();
+            }
             if let Some(ink) = item.style.ink {
                 label = label.color(match item.style.contrast_ground {
                     Some(ground) => notice_ink(ink, ground, dark),
@@ -272,6 +296,16 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             }
             if let Some(cap) = item.style.keycap {
                 return keycap(content, cap, dark);
+            }
+            if let Some(symbol) = &item.style.symbol {
+                return row![symbol.element(dark, scale), label]
+                    .spacing(
+                        tessera_ui_tables::iced::IcedTable
+                            .spacing(tessera_ui::toolkit::names::Spacing::Symbol)
+                            as f32,
+                    )
+                    .align_y(iced::Alignment::Center)
+                    .into();
             }
             match &item.widget {
                 Widget::TitleBar { inset, .. } => title_bar(label, *inset, dark),
@@ -371,18 +405,36 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     side: text_input::Side::Left,
                 });
             }
-            field.into()
+            if let Some(symbol) = &item.style.symbol {
+                row![symbol.element(dark, scale), field]
+                    .align_y(iced::Alignment::Center)
+                    .into()
+            } else {
+                field.into()
+            }
         }
         Widget::Button(label) => button(
-            words(label.as_str())
-                .size(BODY)
-                .wrapping(if item.style.wrap_answer {
-                    iced::widget::text::Wrapping::WordOrGlyph
-                } else {
-                    iced::widget::text::Wrapping::None
-                })
-                .align_y(iced::alignment::Vertical::Center)
-                .height(Length::Fill),
+            row(item
+                .style
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.element(dark, scale))
+                .into_iter()
+                .chain([words(label.as_str())
+                    .size(BODY)
+                    .wrapping(if item.style.wrap_answer {
+                        iced::widget::text::Wrapping::WordOrGlyph
+                    } else {
+                        iced::widget::text::Wrapping::None
+                    })
+                    .align_y(iced::alignment::Vertical::Center)
+                    .height(Length::Fill)
+                    .into()]))
+            .spacing(
+                tessera_ui_tables::iced::IcedTable
+                    .spacing(tessera_ui::toolkit::names::Spacing::Symbol) as f32,
+            )
+            .align_y(iced::Alignment::Center),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -396,10 +448,16 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             open,
             row: values,
         } => button(
-            row(icon
-                .map(|icon| match icon {
-                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
-                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
+            row(item
+                .style
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.element(dark, scale))
+                .or_else(|| {
+                    icon.map(|icon| match icon {
+                        TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                        TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
+                    })
                 })
                 .into_iter()
                 .chain([words(label.as_str())
@@ -417,15 +475,21 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         .into(),
         Widget::IconTile(icon, tile) => {
             let style = tile_style(*tile, dark);
-            let content: Element<'_, Msg> = match *icon {
-                TabIcon::Glyph(text) => words(text).size(BODY).into(),
-                TabIcon::Svg(svg) => icon::drawn(svg, false, dark, style.text_color),
-            };
+            let content: Element<'_, Msg> = item
+                .style
+                .symbol
+                .as_ref()
+                .map(|symbol| symbol.element(dark, scale))
+                .unwrap_or_else(|| match *icon {
+                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                    TabIcon::Svg(svg) => icon::drawn(svg, false, dark, style.text_color),
+                });
             container(content)
                 .center(tile.side as f32)
                 .style(move |_| style)
                 .into()
         }
+        Widget::Symbol(symbol) => symbol.element(dark, scale),
         Widget::Picture(picture) => match picture.image(dark, item.frame.2, item.frame.3) {
             Some(image) => iced::widget::image(image)
                 .width(Length::Fill)
@@ -440,138 +504,6 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .color(notice_ink(Color::Danger, Color::WindowBackground, dark))
             .into(),
     }
-}
-
-/// The height the items need: the lowest bottom edge.
-pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u32 {
-    items
-        .into_iter()
-        .map(|item| item.frame.1 + item.frame.3)
-        .max()
-        .unwrap_or(0)
-}
-
-pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
-
-fn footer_id(items: &[Item]) -> Option<&NodeId> {
-    dialog_footer(items.iter().map(|item| &item.id))
-}
-
-pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
-    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
-        return None;
-    }
-    items
-        .iter()
-        .find(|item| item.id == *focus)
-        .map(|item| item.frame.1)
-}
-
-/// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
-/// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
-pub(crate) fn element<'a>(
-    items: &'a [Item],
-    dark: bool,
-    drag: Option<&RowDrag>,
-    focus: Option<&NodeId>,
-) -> Element<'a, Report> {
-    let footer = footer_id(items);
-    let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
-        .iter()
-        .partition(|item| pinned_to_dialog_footer(&item.id, footer));
-    let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
-    // The nodes around the footer are as tall as the window: they are no content to scroll.
-    let height = content_height(
-        scrolled
-            .iter()
-            .copied()
-            .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id))),
-    ) as f32;
-    let foot_height = (content_height(pinned.iter().copied()) - foot_top) as f32;
-    let margin = dialog_footer_inset(pinned.iter().map(|item| item.frame.0)) as f32;
-    let place = move |item: &'a Item, top: u32| {
-        let (x, y, width, height) = item.frame;
-        let y = y - top;
-        let drawn = match &item.widget {
-            Widget::Stepper { number, text } => parts::stepper(item, number, text),
-            _ => control(item, dark).map(Report::Control),
-        };
-        let drawn = if matches!(item.widget, Widget::Button(_)) {
-            mouse_area(drawn)
-                .on_enter(Report::Hover(item.id.clone(), true))
-                .on_exit(Report::Hover(item.id.clone(), false))
-                .into()
-        } else if matches!(item.widget, Widget::CycleRow(_)) {
-            mouse_area(drawn)
-                .on_press(Report::Drag(Drag::Grab(item.id.clone())))
-                .on_enter(Report::Drag(Drag::Over(item.id.clone())))
-                .on_exit(Report::Drag(Drag::Out(item.id.clone())))
-                .interaction(iced::mouse::Interaction::Grab)
-                .into()
-        } else {
-            drawn
-        };
-        let cell = container(drawn).width(width as f32).height(height as f32);
-        let mut layers = stack![cell];
-        if let Some((stroke, ink)) =
-            tessera_ui::toolkit::focus_ring::painted_outline(Some(&item.id) == focus)
-        {
-            let ring = container(iced::widget::space())
-                .width(width as f32)
-                .height(height as f32)
-                .style(move |_| container::Style {
-                    border: iced::Border {
-                        width: stroke as f32,
-                        color: role(ink, dark),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                });
-            layers = layers.push(ring);
-        }
-        pin(layers).x(x as f32).y(y as f32).into()
-    };
-    let placed = scrolled.into_iter().map(|item| place(item, 0));
-    let accent = role(Color::Accent, dark);
-    let line = drag
-        .and_then(|drag| drop_line(items, drag))
-        .map(|(x, y, width, height)| {
-            pin(container(iced::widget::space())
-                .width(width as f32)
-                .height(height as f32)
-                .style(move |_| container::Style {
-                    background: Some(accent.into()),
-                    ..container::Style::default()
-                }))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
-        });
-    let mut form =
-        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
-    if focus.is_some() {
-        form = form.id(WELCOME_SCROLL);
-    }
-    if pinned.is_empty() {
-        return form.into();
-    }
-    let foot_height = foot_height + margin;
-    // The footer has a layer and a ground of its own: the text of a field at the edge of the
-    // scroller is not clipped with it.
-    let foot = container(stack(pinned.into_iter().map(|item| place(item, foot_top))))
-        .width(Length::Fill)
-        .height(foot_height)
-        .style(|theme: &Theme| container::background(theme.palette().background));
-    stack![
-        column![
-            form.height(Length::Fill),
-            iced::widget::space().height(foot_height),
-        ],
-        column![iced::widget::space().height(Length::Fill), foot],
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into()
 }
 
 #[cfg(test)]

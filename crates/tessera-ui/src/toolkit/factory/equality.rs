@@ -74,6 +74,8 @@ impl PartialEq for ResolvedNode {
             spoken_combination,
             row_captions,
             ground,
+            surface_color,
+            surface_tints,
         } = self;
         *id == other.id
             && *parent == other.parent
@@ -140,5 +142,7 @@ impl PartialEq for ResolvedNode {
             && *spoken_combination == other.spoken_combination
             && *row_captions == other.row_captions
             && *ground == other.ground
+            && *surface_color == other.surface_color
+            && *surface_tints == other.surface_tints
     }
 }

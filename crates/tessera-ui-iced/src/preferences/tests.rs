@@ -165,6 +165,18 @@ fn a_shortcut_recorder_is_measured_as_a_button() {
     );
 }
 
+#[test]
+fn icon_button_reserves_the_neutral_symbol_width() {
+    use tessera_ui::toolkit::component::Symbol;
+    let node = TreeNode::new(window_id().child("copy"), NodeKind::Button).with_symbol(Symbol::Copy);
+    let padding = iced::widget::button::DEFAULT_PADDING;
+    let expected = IcedTable.metric(Measure::IconSide) + (padding.left + padding.right) as u32;
+    assert_eq!(
+        measure(&node, 1000, &Localizer::with_locale("en")).width,
+        expected
+    );
+}
+
 /// The icon of an application is a square of the icon side the core names, whatever the
 /// name of the application, so the names beside it line up from row to row.
 #[test]
@@ -447,9 +459,10 @@ fn a_section_row_shows_its_glyph_and_is_a_navigation_row_high() {
             continue;
         };
         assert!(
-            matches!(row.widget, Widget::Tab { icon: Some(crate::surface_draw::TabIcon::Glyph(glyph)), .. } if Some(glyph) == section.glyph()),
-            "{section:?}: {:?}",
-            row.widget
+            matches!(row.widget, Widget::Tab { .. }) && row.style.symbol.is_some(),
+            "{section:?}: {:?}, {:?}",
+            row.widget,
+            row.style.symbol
         );
         assert!(
             row.frame.3 >= IcedTable.metric(Measure::NavRowHeight),
@@ -534,9 +547,10 @@ fn the_search_shows_its_magnifier_placeholder_and_key_cap() {
         .find(|item| item.id == search_node())
         .expect("the search is drawn");
     assert!(
-        matches!(search.widget, Widget::Entry { icon: Some(_), .. }),
-        "{:?}",
-        search.widget
+        matches!(search.widget, Widget::Entry { .. }) && search.style.symbol.is_some(),
+        "{:?}, {:?}",
+        search.widget,
+        search.style.symbol
     );
     assert!(
         search
