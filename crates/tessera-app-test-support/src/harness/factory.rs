@@ -99,6 +99,29 @@ impl BackendFactory for NoPlacement {
     }
 }
 
+/// The fake backend without workspaces, as macOS reports it.
+pub struct NoWorkspaces(pub Factory);
+
+impl BackendFactory for NoWorkspaces {
+    fn id(&self) -> BackendSlug {
+        self.0.id()
+    }
+
+    fn probe(&self) -> Probe {
+        Probe::available(
+            FULL_X11_OPERATIONS
+                .without(BackendOperation::WorkspaceEnumerate)
+                .without(BackendOperation::WorkspaceObserve)
+                .without(BackendOperation::WorkspaceActivate)
+                .without(BackendOperation::WindowWorkspaceMove),
+        )
+    }
+
+    fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
+        self.0.open(probe)
+    }
+}
+
 /// Opens the fake [`Driver`] inside [`Decorated::counting`].
 ///
 /// Test factory using the `BackendFactory::open` method the
