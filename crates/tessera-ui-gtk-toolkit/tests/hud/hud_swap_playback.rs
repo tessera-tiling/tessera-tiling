@@ -17,6 +17,7 @@ use tessera_ui_test_support::conformance::{
 struct Card {
     hud: GtkHud,
     size: (i32, i32),
+    shown: Option<OfferCardCase>,
 }
 
 impl Card {
@@ -55,6 +56,7 @@ fn read(mut surface: gtk4::cairo::ImageSurface) -> Thumbnail {
 
 impl RealizedOfferCard for Card {
     fn show(&mut self, case: &OfferCardCase) {
+        self.shown = Some(case.clone());
         gtk4::Settings::default()
             .expect("settings")
             .set_gtk_enable_animations(case.motion == ArtworkMotion::Normal);
@@ -92,9 +94,11 @@ impl RealizedOfferCard for Card {
         self.pictures().map(read)
     }
 
-    /// The GTK card has no replay control: a replay restarts the same timeline.
+    /// The product has no replay control; the offer plays again only when it is delivered
+    /// again, so that is what this drives.
     fn replay(&mut self) {
-        self.hud.advance_comparison(Duration::ZERO);
+        let case = self.shown.clone().expect("an offer is shown");
+        self.show(&case);
     }
 
     fn preparation_work(&self) -> OfferPreparationWork {
@@ -129,6 +133,10 @@ fn swap_offer_card_plays_the_prepared_frames() {
             &Localizer::with_locale("en"),
         );
         hud.place_within(crate::work_area());
-        assert_offer_card_conforms(&mut Card { hud, size: (0, 0) });
+        assert_offer_card_conforms(&mut Card {
+            hud,
+            size: (0, 0),
+            shown: None,
+        });
     });
 }
