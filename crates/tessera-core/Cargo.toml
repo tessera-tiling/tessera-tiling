@@ -30,9 +30,9 @@ regex.workspace = true
 serde = { workspace = true, features = ["derive"] }
 sha2.workspace = true
 strum.workspace = true
-unicode-segmentation = "1.13.3"
+unicode-segmentation = "1.14.0"
 
 [dev-dependencies]
 serde_json.workspace = true
-proptest = "1.9"
+proptest = "1.12.0"
 tempfile.workspace = true

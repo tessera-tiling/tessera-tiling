@@ -16,7 +16,7 @@ ksni.workspace = true
 # The connection of a notice with buttons: `notify-rust` hides the sender of an answer. The same
 # crate `notify-rust` uses with its feature `d`.
 dbus = "0.9.12"
-notify-rust = { version = "4.18.2", default-features = false, features = ["d"] }
+notify-rust = { version = "4.19.1", default-features = false, features = ["d"] }
 png = { workspace = true }
 tracing.workspace = true
 serde = { workspace = true }
@@ -31,9 +31,7 @@ thiserror.workspace = true
 tessera-settings = { workspace = true }
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
-# Fake StatusNotifierWatcher on the private bus. It talks plain D-Bus, so its
-# zbus major is independent of the zbus 5 `ksni` pulls in. The two zbus majors
-# are intentional until ksni 0.4 moves to zbus 6 (iovxw/ksni#48 open).
+# Fake StatusNotifierWatcher on the private bus. It talks plain D-Bus.
 zbus.workspace = true
 futures-lite.workspace = true
 # The configurable `FakeServiceManager` the autostart tests share.
