@@ -1260,7 +1260,11 @@ Window {
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
             hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
-            assert!(Self::window().set_text("hud", "lessMotion", "true"));
+            assert!(
+                hud.window_root()
+                    .expect("the HUD window is loaded")
+                    .set_text("hud", "lessMotion", "true")
+            );
             Self {
                 hud,
                 tracked: false,
@@ -1269,6 +1273,9 @@ Window {
 
         fn window() -> shim::Root {
             shim::top_window("hud").expect("the HUD window is loaded")
+        }
+        fn own_window(&self) -> shim::Root {
+            self.hud.window_root().expect("the HUD window is loaded")
         }
     }
     impl Drop for LiveHud {
@@ -1281,13 +1288,13 @@ Window {
         fn show(&mut self, tree: &Tree) {
             self.hud.show(tree);
             if !self.tracked {
-                support::track(Some(Self::window()));
+                support::track(Some(self.own_window()));
                 self.tracked = true;
             }
             support::settle();
         }
         fn drawn_texts(&self) -> Vec<String> {
-            let window = Self::window();
+            let window = self.own_window();
             ["message", "detail"]
                 .into_iter()
                 .filter(|line| window.text_of(line, "visible").as_deref() == Some("true"))
@@ -1296,12 +1303,12 @@ Window {
                 .collect()
         }
         fn accessible_text(&self) -> String {
-            Self::window()
+            self.own_window()
                 .accessible_name("message")
                 .unwrap_or_default()
         }
         fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
-            let window = Self::window();
+            let window = self.own_window();
             let shown = |name: &str| window.text_of(name, "visible").as_deref() == Some("true");
             // An icon that did not load has no size of its own.
             let badge = shown("badge").then(|| {
@@ -1321,7 +1328,7 @@ Window {
             badge.into_iter().chain(sign).collect()
         }
         fn drawn_badge(&self) -> DrawnBadge {
-            support::badge::drawn(Self::window())
+            support::badge::drawn(self.own_window())
         }
     }
 
@@ -1333,7 +1340,7 @@ Window {
             RealizedHud::show(self, tree);
         }
         fn whole_texts(&self) -> Vec<String> {
-            let window = Self::window();
+            let window = self.own_window();
             [
                 "message",
                 "detail",
@@ -1358,7 +1365,7 @@ Window {
             self.accessible_text()
         }
         fn picture_names(&self) -> Vec<String> {
-            let window = Self::window();
+            let window = self.own_window();
             ["comparison-now", "comparison-suggested"]
                 .into_iter()
                 .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
@@ -1366,7 +1373,7 @@ Window {
                 .collect()
         }
         fn card_and_button(&self, label: &str) -> (Rect, Rect) {
-            let window = Self::window();
+            let window = self.own_window();
             let place = |item: &str| {
                 let [x, y, width, height] = window.item_rect(item).expect("a drawn item");
                 let whole = |side: f64| side.round() as i32;

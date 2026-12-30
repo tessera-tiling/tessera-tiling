@@ -447,10 +447,7 @@ fn real_swap_offer_body_press_keeps_frames() {
         tessera_core::layout::LayoutId::Wide,
     ];
     let minima = scenario::scaled_offer_minima(work, &cycle);
-    let expected = scenario::prove_offer(work, &minima, &cycle);
-    let localizer = tessera_i18n::Localizer::with_locale("en");
-    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
-    scenario::theme(&mut desktop, "body", CONFIG, &minima, work, &name);
+    scenario::theme(&mut desktop, "body", CONFIG, &minima, work, &cycle);
     scenario::body_press(&mut desktop);
 }
 
@@ -467,10 +464,7 @@ fn real_swap_offer_expiry_keeps_frames() {
         tessera_core::layout::LayoutId::Wide,
     ];
     let minima = scenario::scaled_offer_minima(work, &cycle);
-    let expected = scenario::prove_offer(work, &minima, &cycle);
-    let localizer = tessera_i18n::Localizer::with_locale("en");
-    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
-    scenario::theme(&mut desktop, "expiry", CONFIG, &minima, work, &name);
+    scenario::theme(&mut desktop, "expiry", CONFIG, &minima, work, &cycle);
     assert!(
         scenario::Desktop::button_visible(&mut desktop, "Use this layout and swap"),
         "expiry check requires an initially visible action"
@@ -562,11 +556,8 @@ fn real_swap_picture_in_light_and_dark() {
         tessera_core::layout::LayoutId::Wide,
     ];
     let minima = scenario::scaled_offer_minima(work, &cycle);
-    let expected = scenario::prove_offer(work, &minima, &cycle);
-    let localizer = tessera_i18n::Localizer::with_locale("en");
-    let name = tessera_ui::preferences::layout_label(expected.layout, &localizer);
     for (case, scheme) in [("light", "prefer-light"), ("dark", "prefer-dark")] {
         ColorScheme::set(scheme);
-        scenario::theme(&mut desktop, case, CONFIG, &minima, work, &name);
+        scenario::theme(&mut desktop, case, CONFIG, &minima, work, &cycle);
     }
 }

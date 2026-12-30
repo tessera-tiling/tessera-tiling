@@ -772,12 +772,7 @@ fn show_offer(case: &str) -> Plasma {
         tessera_core::layout::LayoutId::Tall,
         tessera_core::layout::LayoutId::Wide,
     ];
-    let expected = swap_offer::prove_offer(work, &sizes, &cycle);
-    let name = tessera_ui::preferences::layout_label(
-        expected.layout,
-        &tessera_i18n::Localizer::with_locale("en"),
-    );
-    swap_offer::theme(&mut desktop, case, config, &sizes, work, &name);
+    swap_offer::theme(&mut desktop, case, config, &sizes, work, &cycle);
     desktop
 }
 
