@@ -188,17 +188,14 @@ impl App {
                 BackendEvent::WindowClicked(window) if !resync_required => {
                     self.state.observe_window_click(*window);
                 }
-                // A backend with no workspace of its own (macOS Spaces) reports a switch as a
-                // change of the one workspace it has: `select_workspace` never runs, so the
+                // `select_workspace` never runs for a switch that names the same workspace, so the
                 // HUD the Space-change preference asks for is owed to the next observation.
-                // A backend that lists workspaces says this of a workspace added or removed, which
-                // is no switch: GNOME adds one when a card closes, and a card would call the next.
                 BackendEvent::WorkspaceChanged(workspace)
                     if workspace.raw() == self.state.workspace.raw()
-                        && !self
+                        && self
                             .backend
                             .capabilities()
-                            .is_available(BackendOperation::WorkspaceEnumerate) =>
+                            .switch_names_the_same_workspace() =>
                 {
                     self.space_change_announcement_owed = true;
                 }
