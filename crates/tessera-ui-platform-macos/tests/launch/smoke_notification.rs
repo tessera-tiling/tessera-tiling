@@ -251,33 +251,40 @@ fn collect(element: CFRetained<AXUIElement>, drawn: &mut Vec<Drawn>) {
 #[derive(Default)]
 struct Search {
     banner: Vec<Drawn>,
-    /// Notices that are not ours.
+    /// Notices of other senders, left unread.
     others: usize,
-    /// Where our words stand if no notice holds them: the roles from the window down.
-    stray: Option<String>,
+    /// Notices that name no sender, left unread.
+    unnamed: usize,
 }
 
-fn search(element: CFRetained<AXUIElement>, path: &str, found: &mut Search) {
-    let subrole = text(&element, "AXSubrole");
-    let path = format!("{path} > {}/{subrole}", text(&element, "AXRole"));
-    if subrole.starts_with("AXNotificationCenter") {
-        let mut drawn = Vec::new();
-        collect(element, &mut drawn);
-        if drawn.iter().any(|one| one.words.contains(TEXT)) {
-            found.banner = drawn;
+/// The subroles of one notice, or of the notices of one sender stacked together.
+const NOTICES: [&str; 4] = [
+    "AXNotificationCenterBanner",
+    "AXNotificationCenterAlert",
+    "AXNotificationCenterBannerStack",
+    "AXNotificationCenterAlertStack",
+];
+
+/// Reads only the shape of the tree until a notice names this bundle as its sender. macOS does not
+/// document `AXStackingIdentifier`, so a notice without it stays unread.
+fn search(element: CFRetained<AXUIElement>, found: &mut Search) {
+    if NOTICES.contains(&text(&element, "AXSubrole").as_str()) {
+        let sender = text(&element, "AXStackingIdentifier");
+        if sender.contains("app.tesseratiling.Smoke") {
+            let mut drawn = Vec::new();
+            collect(element, &mut drawn);
+            if drawn.iter().any(|one| one.words.contains(TEXT)) {
+                found.banner = drawn;
+            }
+        } else if sender.is_empty() {
+            found.unnamed += 1;
         } else {
             found.others += 1;
         }
         return;
     }
-    if ["AXTitle", "AXDescription", "AXValue"]
-        .iter()
-        .any(|name| text(&element, name).contains(TEXT))
-    {
-        found.stray = Some(path.clone());
-    }
     for child in elements(&element, "AXChildren") {
-        search(child, &path, found);
+        search(child, found);
     }
 }
 
@@ -292,7 +299,7 @@ fn banner() -> Search {
         // SAFETY: a live element and a positive timeout.
         let _ = unsafe { root.set_messaging_timeout(1.0) };
         for window in elements(&root, "AXWindows") {
-            search(window, "", &mut found);
+            search(window, &mut found);
         }
     }
     found
@@ -311,11 +318,15 @@ fn look<T>(what: &str, find: impl Fn(&[Drawn]) -> Option<T>) -> T {
                 !found.banner.is_empty() || !held_back_by_focus(),
                 "UNRUN: a Focus mode is on, so macOS put the notice in the history without a banner"
             );
+            assert!(
+                !found.banner.is_empty() || found.unnamed == 0,
+                "UNRUN: {} notices name no sender, so none of them was read",
+                found.unnamed
+            );
             let all: Vec<String> = found.banner.iter().map(ToString::to_string).collect();
             panic!(
-                "{what} is not there; {} other notices, our words at {:?}, our notice:\n{}",
+                "{what} is not there; {} other notices, our notice:\n{}",
                 found.others,
-                found.stray,
                 all.join("\n")
             );
         }
