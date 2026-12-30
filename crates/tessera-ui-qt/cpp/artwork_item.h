@@ -18,6 +18,8 @@ public:
     bool wakePending() const { return timer_.isActive(); }
     QObject *player() const { return player_; }
     void setPlayer(QObject *player);
+protected:
+    void itemChange(ItemChange change, const ItemChangeData &value) override;
 public slots:
     void showFrame(const QByteArray &pixels, int width, int height);
     Q_INVOKABLE void clearFrame();
@@ -30,6 +32,8 @@ signals:
     void readyChanged();
     void wakePendingChanged();
 private:
+    void takePostedFrame();
+    QMetaObject::Connection frameStart_;
     QPointer<QObject> player_;
     QByteArray pixels_;
     int width_ = 0;
