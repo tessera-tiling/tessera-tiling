@@ -195,7 +195,14 @@ fn symbol_rasters_follow_neutral_appearance_and_scale_for_each_peer_kind() {
         let double = render(ColorScheme::Light, 2.0);
         assert_eq!((light.width, light.height), (16, 16));
         assert_eq!((double.width, double.height), (32, 32));
-        assert!(light.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert!(
+            light
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
         assert_ne!(light.rgba, dark.rgba);
     }
 }

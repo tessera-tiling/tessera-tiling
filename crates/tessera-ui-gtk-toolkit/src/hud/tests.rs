@@ -1136,7 +1136,9 @@ fn a_failure_shows_a_sign_before_its_first_word() {
                 .expect("approved HUD sign raster");
             let pixel = raster
                 .rgba
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .filter(|pixel| pixel[3] == 255)
                 .max_by_key(|pixel| u16::from(pixel[0]) + u16::from(pixel[1]) + u16::from(pixel[2]))
                 .expect("opaque HUD sign pixels");

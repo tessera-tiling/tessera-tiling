@@ -114,7 +114,14 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
                 .unwrap()
                 .raster()
                 .unwrap();
-            assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            assert!(
+                expected
+                    .rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] != 0)
+            );
             let (width, height) = (
                 expected.width / scale as usize,
                 expected.height / scale as usize,
@@ -149,8 +156,13 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
             rendered.unwrap().draw(&cr);
             drop(cr);
             let actual = surface.take_data().unwrap();
-            assert!(actual.chunks_exact(4).any(|pixel| pixel[3] != 0));
-            for (a, e) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
+            assert!(actual.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
+            for (a, e) in actual
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.rgba.as_chunks::<4>().0.iter())
+            {
                 assert!(a[3].abs_diff(e[3]) <= 2, "{symbol:?}: {a:?} vs {e:?}");
                 for (actual, expected) in a[..3].iter().zip(e[..3].iter().rev()) {
                     let premultiplied =

@@ -1217,7 +1217,9 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                     ];
                     let count = |pixels: &[u8]| {
                         pixels
-                            .chunks_exact(4)
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
                             .filter(|p| {
                                 p[3] > 200
                                     && p[..3].iter().zip(ink).all(|(a, b)| a.abs_diff(b) < 16)

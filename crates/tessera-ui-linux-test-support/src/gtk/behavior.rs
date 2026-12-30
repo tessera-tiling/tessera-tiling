@@ -269,7 +269,9 @@ impl RealizedAccent for AccentWindow {
                     return false;
                 };
                 painted = true;
-                data.chunks_exact(4)
+                data.as_chunks::<4>()
+                    .0
+                    .iter()
                     .any(|pixel| pixel[3] == 255 && [pixel[2], pixel[1], pixel[0]] == rgb)
             });
             if !shown {
@@ -281,7 +283,12 @@ impl RealizedAccent for AccentWindow {
                 )
                 .unwrap_or((Vec::new(), 0));
                 let mut counts = std::collections::BTreeMap::new();
-                for pixel in data.chunks_exact(4).filter(|pixel| pixel[3] == 255) {
+                for pixel in data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|pixel| pixel[3] == 255)
+                {
                     *counts
                         .entry([pixel[2], pixel[1], pixel[0]])
                         .or_insert(0usize) += 1;

@@ -80,7 +80,14 @@ fn navigation_symbols_draw_the_neutral_colour_and_size() {
                 (expected.width, expected.height),
                 ((side * scale) as usize, (side * scale) as usize)
             );
-            assert!(expected.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+            assert!(
+                expected
+                    .rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] != 0)
+            );
             let mut rendered = None;
             assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
                 let snapshot = gtk4::Snapshot::new();
@@ -105,10 +112,15 @@ fn navigation_symbols_draw_the_neutral_colour_and_size() {
             drop(cr);
             let actual = surface.take_data().unwrap();
             assert!(
-                actual.chunks_exact(4).any(|pixel| pixel[3] != 0),
+                actual.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0),
                 "{section:?} is blank"
             );
-            for (a, e) in actual.chunks_exact(4).zip(expected.rgba.chunks_exact(4)) {
+            for (a, e) in actual
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.rgba.as_chunks::<4>().0.iter())
+            {
                 assert!(a[3].abs_diff(e[3]) <= 2, "{section:?}: {a:?} vs {e:?}");
                 for (actual, expected) in a[..3].iter().zip(e[..3].iter().rev()) {
                     let premultiplied =

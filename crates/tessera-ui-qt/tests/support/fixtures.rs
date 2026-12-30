@@ -158,7 +158,13 @@ pub trait Probe {
             .strip_prefix("image://tessera-symbol/")
             .unwrap_or_else(|| panic!("{object}.{property} is no neutral symbol: {source:?}"));
         let art = tessera_ui_qt::symbols::raster(id)
-            .filter(|art| art.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0))
+            .filter(|art| {
+                art.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] != 0)
+            })
             .unwrap_or_else(|| panic!("the core paints nothing for {object}"));
         let key = id.split('/').next().and_then(|key| key.parse().ok());
         (key.expect("a symbol key"), art)
@@ -189,9 +195,16 @@ pub trait Probe {
             let height = self.number(object, "height").round() as u32;
             let pixels = self.root().item_rgba(object, width, height)?;
             // A thin glyph has no fully opaque pixel: the ink is that of its densest ones.
-            let densest = pixels.chunks_exact(4).map(|pixel| pixel[3]).max()?;
+            let densest = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|pixel| pixel[3])
+                .max()?;
             let inks: std::collections::BTreeSet<String> = pixels
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .filter(|pixel| densest > 0 && pixel[3] == densest)
                 .map(|pixel| format!("{:02x}{:02x}{:02x}", pixel[0], pixel[1], pixel[2]))
                 .collect();

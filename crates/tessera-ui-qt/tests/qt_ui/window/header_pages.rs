@@ -533,7 +533,7 @@ crate::support::qt_tests! {
         let height = (open.number("about-mark", "height") * scale).round() as u32;
         assert!(width > 0 && height > 0, "the identity mark has no size");
         assert!(support::until(|| open.root.item_rgba("about-mark", width, height)
-            .is_some_and(|pixels| pixels.chunks_exact(4).any(|pixel| pixel[3] != 0))),
+            .is_some_and(|pixels| pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0))),
             "the identity mark draws no pixels");
         // The confirmation stands under the card.
         assert_eq!(open.text("about-status", "visible"), "false");
