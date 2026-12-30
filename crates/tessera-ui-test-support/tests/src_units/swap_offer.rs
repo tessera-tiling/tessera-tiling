@@ -48,14 +48,13 @@ impl Driver {
 
 impl RealizedOfferCard for Driver {
     fn show(&mut self, case: &OfferCardCase) {
-        if let Some(old) = &self.case {
-            if (self.fault == Some(Fault::Replacement)
+        if let Some(old) = &self.case
+            && ((self.fault == Some(Fault::Replacement)
                 && (old.before != case.before || old.after != case.after))
                 || (self.fault == Some(Fault::Theme) && old.dark != case.dark)
-                || (self.fault == Some(Fault::Scale) && old.scale != case.scale)
-            {
-                return;
-            }
+                || (self.fault == Some(Fault::Scale) && old.scale != case.scale))
+        {
+            return;
         }
         let mut shown = case.clone();
         if self.fault == Some(Fault::ReducedMotion) {
