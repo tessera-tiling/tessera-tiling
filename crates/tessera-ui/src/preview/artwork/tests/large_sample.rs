@@ -25,8 +25,8 @@ fn sample(width: u32) -> PictureSpec {
         Position::Frame(Rect {
             x: 0,
             y: 0,
-            width: width as i32,
-            height: height as i32,
+            width,
+            height,
         }),
         &tessera_i18n::Localizer::with_locale("en"),
         std::rc::Rc::new(DrawnValues::DEFAULT),
