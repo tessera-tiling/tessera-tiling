@@ -81,6 +81,9 @@ pub struct PicturePlayer {
     generation: u64,
     timing: Option<(u32, u32, u32)>,
     started: Option<u128>,
+    /// When a picture was first asked for in a place that shows none yet.
+    created: Option<u128>,
+    visible_since: Option<u128>,
     phase: Phase,
     spec: Option<PictureSpec>,
     displayed: Option<PictureSource>,
@@ -104,6 +107,8 @@ impl Default for PicturePlayer {
             generation: 0,
             timing: None,
             started: None,
+            created: None,
+            visible_since: None,
             spec: None,
             displayed: None,
             early_budget_wake: None,
@@ -184,6 +189,7 @@ impl PicturePlayer {
             return PictureAction::default();
         }
         self.spec = None;
+        self.created = None;
         let clear = self.displayed.is_some();
         let mut action = self.reset();
         self.displayed = None;
@@ -202,6 +208,20 @@ impl PicturePlayer {
                 }
                 if self.spec.as_ref() == Some(spec.as_ref()) {
                     return PictureAction::default();
+                }
+                if self.displayed.is_none() {
+                    self.created.get_or_insert(now_ms);
+                } else if self
+                    .spec
+                    .as_ref()
+                    .is_some_and(|old| old.pixels != spec.pixels)
+                {
+                    tracing::debug!(
+                        target: "tessera_ui::artwork_first_frame",
+                        picture = %spec.source.id(),
+                        resized = ?spec.pixels,
+                        "picture place resized after its first frame"
+                    );
                 }
                 self.reduced = spec.reduced_motion;
                 self.spec = Some(*spec);
@@ -224,6 +244,7 @@ impl PicturePlayer {
                 }
                 self.visible = visible;
                 self.attached = attached;
+                self.visible_since = (visible && attached).then_some(now_ms);
                 self.reset()
             }
             PictureEvent::Occlusion { visible } => {
@@ -399,6 +420,17 @@ impl PicturePlayer {
                         };
                         Some(delay as u64)
                     };
+                if let Some(created) = self.created.take() {
+                    let seen = self.visible_since.unwrap_or(created).max(created);
+                    tracing::debug!(
+                        target: "tessera_ui::artwork_first_frame",
+                        picture = self.spec.as_ref().map(|spec| tracing::field::display(spec.source.id())),
+                        ?playback,
+                        created_ms = now_ms.saturating_sub(created) as u64,
+                        visible_ms = now_ms.saturating_sub(seen) as u64,
+                        "picture first frame"
+                    );
+                }
                 PictureAction {
                     show: Some(playback),
                     wake_ms,
