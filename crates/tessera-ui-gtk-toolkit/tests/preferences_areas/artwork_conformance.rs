@@ -869,6 +869,8 @@ fn gtk_large_artwork_plays_when_one_frame_fits_the_limit() {
             "one frame must fit the limit"
         );
         surface.peer = Some(surface.factory.diagram(&case.node));
+        // The player takes its start time from the first frame, so freeze the clock before it.
+        surface.peer.as_ref().unwrap().set_picture_time_for_test(0);
         surface.area = surface.factory.native(&case.node.id);
         surface.case = Some(case.clone());
         let area = surface.area.as_ref().expect("diagram widget");
