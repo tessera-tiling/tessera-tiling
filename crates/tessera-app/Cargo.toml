@@ -41,7 +41,7 @@ name = "tessera-gui"
 path = "src/bin/tessera-gui.rs"
 
 [dependencies]
-ureq = { version = "=3.6.0", default-features = false, features = [
+ureq = { version = "=3.6.1", default-features = false, features = [
   "rustls-no-provider",
   "platform-verifier",
 ] }
@@ -51,7 +51,7 @@ rustls = { version = "=0.23.49", default-features = false, features = [
   "tls12",
 ] }
 semver = "=1.0.28"
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 thiserror.workspace = true
 tessera-backend = { workspace = true }
 tessera-config = { workspace = true }
@@ -82,14 +82,14 @@ tessera-ui-platform-freedesktop = { workspace = true }
 # Opens the UI plugin libraries (`platform::ui_plugin`); the one other `dlopen` of the
 # workspace is the libadwaita loader of `tessera-ui-adwaita`, inside the GTK plugin.
 libloading = { workspace = true, optional = true }
-sd-notify = "0.5.0"
+sd-notify = "0.5.1"
 # The KWin script endpoint is served on the session bus (platform/linux.rs).
 zbus.workspace = true
 
 # Signals: signal-hook on unix, ctrlc (console control events) on Windows,
 # which signal-hook does not cover.
 [target.'cfg(unix)'.dependencies]
-signal-hook = "0.4.6"
+signal-hook = "0.4.7"
 # `AT_SECURE` and the real/effective ids (`platform::trust`): the plugin loader ignores its
 # environment override when the process runs with elevated privileges.
 libc.workspace = true
@@ -113,7 +113,7 @@ tessera-ui-platform-windows = { workspace = true }
 tessera-ui-windows = { workspace = true }
 # Optional: the experimental iced provider, behind the `ui-iced` feature.
 tessera-ui-iced = { workspace = true, optional = true }
-ctrlc = "3.5.2"
+ctrlc = "3.5.4"
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_System_Recovery",
@@ -187,4 +187,4 @@ test = false
 
 [build-dependencies]
 tessera-app-build-support.workspace = true
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
