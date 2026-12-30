@@ -43,7 +43,7 @@ fn gallery_with(
             "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
              QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
              property bool compact: {compact}\n \
-             LayoutGalleryPanel {{ id: shown; anchors.fill: parent }}\n \
+             LayoutGalleryPanel {{ id: shown; objectName: \"gallery-panel\"; anchors.fill: parent }}\n \
              PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
         ),
     );
@@ -128,27 +128,29 @@ fn main_size_label(locale: &'static str, width: u32) {
 
 crate::support::qt_tests! {
     fn gallery_artwork_updates_when_contrast_changes() {
-        let panel = open_panel(GALLERY_URL, gallery_model());
-        let image = "layout-detail-preview";
-        assert!(panel.root.set_text(image, "reducedMotion", "true"));
-        assert!(panel.root.set_text("", "moreContrast", "false"));
-        assert!(support::until(|| panel.text(image, "ready") == "true"));
-        let width = number(&panel, image, "width").round() as u32;
-        let height = number(&panel, image, "height").round() as u32;
-        let normal = panel.root.item_rgba(image, width, height).unwrap();
-        assert!(panel.root.set_text("", "moreContrast", "true"));
-        assert!(support::until(|| panel.root.item_rgba(image, width, height).is_some_and(|pixels| pixels != normal)));
+        // A picture is prepared only in a window.
+        let (_probe, open) = gallery_at(1120, false, "en");
+        let (panel, image) = ("gallery-panel", "layout-detail-preview");
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(open.root.set_text(panel, "moreContrast", "false"));
+        assert!(support::until(|| open.text(image, "ready") == "true"));
+        let width = number(&open, image, "width").round() as u32;
+        let height = number(&open, image, "height").round() as u32;
+        let normal = open.root.item_rgba(image, width, height).unwrap();
+        assert!(open.root.set_text(panel, "moreContrast", "true"));
+        assert!(support::until(|| open.root.item_rgba(image, width, height).is_some_and(|pixels| pixels != normal)));
     }
 
     fn the_gallery_detail_replays_at_the_loop_boundary() {
-        let panel = open_panel(GALLERY_URL, gallery_model());
+        // A picture is prepared only in a window.
+        let (_probe, open) = gallery_at(1120, false, "en");
         let picture = "layout-detail-preview";
-        assert!(panel.root.set_text(picture, "reducedMotion", "false"));
-        assert!(support::until(|| panel.text(picture, "ready") == "true"));
-        let width = number(&panel, picture, "width").round() as u32;
-        let height = number(&panel, picture, "height").round() as u32;
-        let first = panel.root.item_rgba(picture, width, height).unwrap();
-        assert!(support::until(|| panel.root.item_rgba(picture, width, height).is_some_and(|frame| frame != first)));
+        assert!(open.root.set_text(picture, "reducedMotion", "false"));
+        assert!(support::until(|| open.text(picture, "ready") == "true"));
+        let width = number(&open, picture, "width").round() as u32;
+        let height = number(&open, picture, "height").round() as u32;
+        let first = open.root.item_rgba(picture, width, height).unwrap();
+        assert!(support::until(|| open.root.item_rgba(picture, width, height).is_some_and(|frame| frame != first)));
     }
 
     /// One card for each layout of the cycle, with its number, its name and its picture; the
