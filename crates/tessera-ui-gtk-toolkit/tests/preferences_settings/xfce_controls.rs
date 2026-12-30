@@ -507,6 +507,7 @@ fn the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes() {
         let page = open.page(SectionId::Layouts);
         let settings = gtk4::Settings::default().expect("GTK settings");
         for (theme, dark) in [("Greybird", false), ("Greybird-dark", true)] {
+            settings.set_gtk_application_prefer_dark_theme(dark);
             settings.set_gtk_theme_name(Some(theme));
             settle_until("the window follows the theme", || {
                 open.window.has_css_class(DARK_CLASS) == dark
@@ -531,6 +532,7 @@ fn the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes() {
             let ratio = tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from));
             assert!(ratio >= 4.5, "{theme}: {ink:?} on {fill:?} is {ratio:.2}:1");
         }
+        settings.set_gtk_application_prefer_dark_theme(false);
         settings.set_gtk_theme_name(Some("Greybird"));
     });
 }

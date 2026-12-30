@@ -54,6 +54,9 @@ fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
             tessera_settings::Settings::default(),
             &tessera_i18n::Localizer::with_locale("en"),
         );
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
             id: "broken".to_owned(),
             name: "broken.js".to_owned(),
