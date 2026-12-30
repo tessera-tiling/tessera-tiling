@@ -353,44 +353,22 @@ pub fn open_window_repaints_artwork_on_appearance_change() {
         wait_image(&view, if index == 0 { None } else { previous });
         let high_contrast =
             NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
-        let first = capture(&view);
-        let reference = |dark| {
-            node.picture_artwork(PictureContext {
+        // The first picture can still be the one for the old scale or appearance of the window.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let mut actual = capture(&view);
+        let expected = node
+            .picture_artwork(PictureContext {
                 dark,
                 high_contrast,
                 size: (72.0, 48.0),
                 playback: Playback::Still,
             })
             .expect("neutral picture")
-            .raster(first.width as u32, first.height as u32)
-            .unwrap()
-        };
-        let expected = reference(dark);
-        let opposite = reference(!dark);
-        let anchor = expected
-            .rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(opposite.rgba.as_chunks::<4>().0)
-            .enumerate()
-            .filter(|(_, (a, b))| a[3] == 255 && b[3] == 255)
-            .max_by_key(|(_, (a, b))| (0..3).map(|c| u16::from(a[c].abs_diff(b[c]))).sum::<u16>())
-            .map(|(index, _)| index)
-            .expect("an opaque appearance-sensitive pixel");
-        let wanted = &expected.rgba[anchor * 4..anchor * 4 + 4];
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        let mut actual = first;
-        loop {
-            let pixel = &actual.rgba[anchor * 4..anchor * 4 + 4];
-            if pixel.iter().zip(wanted).all(|(a, b)| a.abs_diff(*b) <= 24) {
-                break;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "appearance dark={dark} effective={} did not reach neutral pixel: actual={pixel:?} expected={wanted:?}",
-                view.effectiveAppearance().name()
-            );
+            .raster(actual.width as u32, actual.height as u32)
+            .unwrap();
+        while compare_artwork_pixels(&actual, &expected).is_err()
+            && std::time::Instant::now() < deadline
+        {
             crate::common::spin_for(0.01);
             actual = capture(&view);
         }

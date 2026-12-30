@@ -105,16 +105,25 @@ mod native {
                     )
                 })
                 .collect();
-            let mut found = Vec::new();
-            pictures(&content, &mut found);
-            let accented_pictures = found
-                .iter()
-                .filter(|view| wanted.iter().any(|color| shows(view, *color)))
-                .count();
+            let matching = || {
+                let mut found = Vec::new();
+                pictures(&content, &mut found);
+                let accented = found
+                    .iter()
+                    .filter(|view| wanted.iter().any(|color| shows(view, *color)))
+                    .count();
+                (accented, found.len())
+            };
+            // The pictures of the new appearance are prepared after the window took it.
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            let (mut accented, mut all) = matching();
+            while accented < 2 && std::time::Instant::now() < deadline {
+                spin();
+                (accented, all) = matching();
+            }
             assert!(
-                accented_pictures >= 2,
-                "dark={dark}: {accented_pictures} of {} pictures match the neutral accent gradient {wanted:?}",
-                found.len()
+                accented >= 2,
+                "dark={dark}: {accented} of {all} pictures match the neutral accent gradient {wanted:?}"
             );
         }
         window.close();
