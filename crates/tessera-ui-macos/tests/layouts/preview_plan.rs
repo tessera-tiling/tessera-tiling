@@ -444,6 +444,33 @@ mod native {
         set_reduce_motion_for_test(None);
     }
 
+    #[cfg(debug_assertions)]
+    fn the_first_draw_takes_a_picture_that_is_ready() {
+        use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
+        set_reduce_motion_for_test(Some(false));
+        let view = preview_view();
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release, release_recv) = std::sync::mpsc::channel();
+        gate_next_picture_for_native_test(started_send, release_recv);
+        show_raw(&view, FRAME);
+        started
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the picture job starts");
+        assert!(view.image().is_none(), "nothing has arrived yet");
+        release.send(()).unwrap();
+        // The run loop does not turn from here on: only a draw can take the picture.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while view.image().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the draw left the place empty"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            view.viewWillDraw();
+        }
+        set_reduce_motion_for_test(None);
+    }
+
     /// The pill of the "+N" badge ends at the corner the plan declares, not at a corner the library
     /// works out from the scene.
     fn the_badge_pill_ends_at_the_corner_the_plan_declares() {
@@ -695,7 +722,7 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 16 + 2 * cfg!(debug_assertions) as usize] = [
+        let cases: [(&str, fn()); 16 + 3 * cfg!(debug_assertions) as usize] = [
             (
                 "removing_a_hidden_picture_clears_its_image",
                 removing_a_hidden_picture_clears_its_image,
@@ -716,6 +743,11 @@ mod native {
             (
                 "ordering_window_out_stops_timer_and_showing_it_restarts",
                 ordering_window_out_stops_timer_and_showing_it_restarts,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "the_first_draw_takes_a_picture_that_is_ready",
+                the_first_draw_takes_a_picture_that_is_ready,
             ),
             #[cfg(debug_assertions)]
             (
