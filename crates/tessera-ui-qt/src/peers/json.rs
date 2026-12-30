@@ -249,6 +249,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
             child.compact,
             Compact::Stack | Compact::Wrap
         ),
+        // Its parts still share a line when they fit; `Stack` never does.
+        "flows": child.compact == Compact::Wrap,
         // A note whose text is a heading (the title a page opens with): QML draws it as one.
         "heading": child.text == Some(tessera_ui::toolkit::names::Text::Heading),
         // A text the core sets at the brand size (`Text::Brand`).

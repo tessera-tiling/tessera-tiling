@@ -582,7 +582,17 @@ Item {
 
         GridLayout {
             readonly property var group: parent.entry
-            readonly property bool across: group.axis === "horizontal" && !(Ui.compact && group.stack)
+            // The line a `flows` group may fill in the compact form: the card inside its padding.
+            readonly property real room: cell.width - 2 * (cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0)
+            readonly property real oneLine: {
+                let width = -columnSpacing;
+                for (const part of children) {
+                    if (part.implicitWidth > 0)
+                        width += part.implicitWidth + columnSpacing;
+                }
+                return width;
+            }
+            readonly property bool across: group.axis === "horizontal" && (!(Ui.compact && group.stack) || (group.flows && oneLine <= room))
             columns: across ? Math.max(1, group.children.length) : 1
             columnSpacing: Ui.space(group.gap)
             rowSpacing: Ui.space(group.gap)
