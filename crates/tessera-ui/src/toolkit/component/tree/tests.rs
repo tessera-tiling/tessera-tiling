@@ -31,6 +31,84 @@ fn left(root: TreeNode) -> Vec<String> {
         .collect()
 }
 
+/// What a press on each button of `tree` runs, in the order the keyboard reaches the buttons.
+fn pressed(tree: &Tree, bound: &HashMap<NodeId, &'static str>) -> Vec<&'static str> {
+    tree.nodes()
+        .filter(|node| node.kind == NodeKind::Button)
+        .map(|node| {
+            let focused = tree.root().focus_target(&node.id).expect("a button");
+            bound[&focused]
+        })
+        .collect()
+}
+
+#[test]
+fn relative_sibling_ids_preserve_duplicate_and_dialog_outcomes() {
+    let (first, second) = (page().child("first"), page().child("second"));
+    let bound = HashMap::from([
+        (first.child("press"), "first"),
+        (second.child("press"), "second"),
+        (second.keyed("press", "a"), "second a"),
+        (second.keyed("press", "b"), "second b"),
+    ]);
+    let button = |id: NodeId| node(&id, NodeKind::Button);
+    let whole = node(&second, NodeKind::Group).with_children([
+        button(second.child("press")),
+        button(second.keyed("press", "a")),
+        button(second.keyed("press", "b")),
+    ]);
+    let page_with = |second: TreeNode| {
+        let first = node(&first, NodeKind::Group).with_child(button(first.child("press")));
+        node(&page(), NodeKind::Page).with_children([first, second])
+    };
+
+    let root = page_with(whole.clone());
+    let strict = Tree::new(root.clone()).unwrap();
+    let (tree, refused) = Tree::without_refused(root);
+    assert!(refused.is_empty(), "{refused:?}");
+    assert_eq!(tree, strict);
+    assert_eq!(
+        pressed(&tree, &bound),
+        ["first", "second", "second a", "second b"]
+    );
+
+    let twin = second.keyed("press", "a");
+    let root = page_with(whole.with_child(button(twin.clone())));
+    assert_eq!(
+        Tree::new(root.clone()),
+        Err(TreeError::DuplicateId(twin.clone()))
+    );
+    let (tree, refused) = Tree::without_refused(root);
+    assert_eq!(refused, [twin.clone(), twin]);
+    assert_eq!(pressed(&tree, &bound), ["first", "second", "second b"]);
+
+    for kind in [NodeKind::Question, NodeKind::Sheet, NodeKind::Dialog] {
+        let ask = page().child("ask");
+        let confirm = button(ask.child("confirm"));
+        let whole = node(&ask, kind).with_child(confirm.clone());
+        assert!(Tree::whole(whole.clone()).is_some(), "{kind:?}");
+        assert_eq!(Tree::whole(whole.with_child(confirm)), None, "{kind:?}");
+    }
+}
+
+/// The strict tree checks the last sibling, with all under it, before the ones ahead of it.
+#[test]
+fn of_two_faults_the_strict_tree_names_the_one_under_the_last_sibling() {
+    let (twice, last) = (page().child("twice"), page().child("last"));
+    let root = node(&page(), NodeKind::Page).with_children([
+        node(&twice, NodeKind::Group),
+        node(&twice, NodeKind::Group),
+        node(&last, NodeKind::Group).with_child(stray()),
+    ]);
+    assert_eq!(
+        Tree::new(root),
+        Err(TreeError::Detached {
+            parent: last,
+            child: stray().id
+        })
+    );
+}
+
 #[test]
 fn of_nodes_with_one_id_none_stays() {
     let list = page().child("list");
@@ -110,13 +188,15 @@ fn a_refused_control_goes_alone() {
 
 #[test]
 fn a_question_with_a_part_missing_never_opens() {
-    let ask = page().child("delete");
-    let question = node(&ask, NodeKind::Question)
-        .with_child(stray())
-        .with_child(node(&ask.child("confirm"), NodeKind::Button));
-    assert_eq!(Tree::whole(question.clone()), None);
-    let root = node(&page(), NodeKind::Page).with_child(question);
-    assert_eq!(left(root), ["."]);
+    for kind in [NodeKind::Question, NodeKind::Sheet, NodeKind::Dialog] {
+        let ask = page().child("delete");
+        let question = node(&ask, kind)
+            .with_child(stray())
+            .with_child(node(&ask.child("confirm"), NodeKind::Button));
+        assert_eq!(Tree::whole(question.clone()), None, "{kind:?}");
+        let root = node(&page(), NodeKind::Page).with_child(question);
+        assert_eq!(left(root), ["."], "{kind:?}");
+    }
 }
 
 #[test]
