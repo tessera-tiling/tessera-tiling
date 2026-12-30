@@ -23,7 +23,6 @@ use super::factory::AppKitFactory;
 use super::native::{Built, Native, Slot};
 use super::peer::AppKitPeer;
 use crate::preferences::widgets::{self};
-use crate::preferences::window::nav_symbol;
 
 /// The rows of the sidebar table: the table keeps its data source weakly, so the sidebar peer
 /// holds this one.
@@ -188,14 +187,13 @@ impl AppKitFactory {
     }
 
     pub(super) fn realize_nav_item(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        let symbol = node.symbol.and_then(nav_symbol);
-        self.realize_nav_row(node, NodeKind::NavItem, symbol)
+        self.realize_nav_row(node, NodeKind::NavItem)
     }
 
     /// The caption of a sidebar group: a header row of the source list, as tall as the core
     /// counts it, so the pages under it stand where the core puts them.
     pub(super) fn realize_nav_group(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        self.realize_nav_row(node, NodeKind::Info, None)
+        self.realize_nav_row(node, NodeKind::Info)
     }
 
     /// The line before the untitled last group of the sidebar: a row of the source list that
@@ -214,13 +212,9 @@ impl AppKitFactory {
         self.realize_nav_cell(node, NodeKind::Separator, cell)
     }
 
-    fn realize_nav_row(
-        &mut self,
-        node: &ResolvedNode,
-        kind: NodeKind,
-        symbol: Option<&'static str>,
-    ) -> AppKitPeer {
-        let cell = widgets::sidebar_cell(self.mtm, "", symbol, None, None);
+    fn realize_nav_row(&mut self, node: &ResolvedNode, kind: NodeKind) -> AppKitPeer {
+        let page = node.symbol.is_some().then_some(node);
+        let cell = widgets::sidebar_cell(self.mtm, "", page, None, None);
         self.realize_nav_cell(node, kind, cell)
     }
 

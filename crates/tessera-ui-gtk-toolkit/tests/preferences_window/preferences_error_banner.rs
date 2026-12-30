@@ -59,14 +59,10 @@ fn the_banner_is_highlighted_with_the_danger_colour_at_1280_px() {
                 (b * 255.0).round() as u8
             )
         };
-        let danger = tessera_ui::accent::to_hex(
-            tessera_ui::toolkit::names::Color::Danger
-                .srgb(window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS)),
-        );
         // The fill is the theme's card colour: the failure pair's background is `card`.
         let card = named("card_bg_color");
         let fill = [hex(card.red(), card.green(), card.blue())];
-        assert_banner_is_highlighted(&window, &[danger.as_str()]);
+        assert_banner_is_highlighted(&window);
         assert_banner_is_filled_with_surface(
             &window,
             &fill.iter().map(String::as_str).collect::<Vec<_>>(),

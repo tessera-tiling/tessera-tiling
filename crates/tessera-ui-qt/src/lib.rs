@@ -25,6 +25,7 @@ pub mod preferences;
 pub mod profile;
 pub mod provider;
 pub mod runtime;
+pub mod symbols;
 pub use provider::QtProvider;
 pub use runtime::QtRuntime;
 

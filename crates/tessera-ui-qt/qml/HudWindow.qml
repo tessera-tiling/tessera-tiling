@@ -130,6 +130,7 @@ Window {
         artwork: hud.shown.artwork ?? null
         comparison: hud.shown.comparison ?? null
         sign: hud.shown.sign
+        mark: hud.shown.mark ?? null
         announces: hud.speak
         labels: JSON.parse(hud.buttonLabels)
         onActivated: index => ShellActions.activateNotice(index)

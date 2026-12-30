@@ -154,6 +154,7 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
             Look::Tag(tone) => {
                 let mut tag = tag_json(&record.drawn);
                 tag["brand"] = json!(tessera_ui::toolkit::component::draws_tag_pill(tone));
+                tag["failure"] = json!(tone == tessera_ui::toolkit::component::TagTone::Failure);
                 tag["textInk"] = json!(child.ink == Some(Color::Text));
                 Some(tag)
             }
@@ -272,6 +273,7 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         // The symbol a node shows beside its text: the name, for the QML to map to its own
         // glyph (`Ui.symbol`); a contributed section's own icon name, behind `icon:`.
         "symbol": node.symbol.map(symbol_word),
+        "symbolArt": record.symbol_art,
         // Whether the text of the node is the user's own: they may select it and copy it.
         "selectable": node.selectable,
         "children": node
@@ -465,11 +467,6 @@ pub fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "paddingInline": drawn.button_padding_inline,
             "gap": drawn.button_gap,
             "iconSize": drawn.button_icon_size,
-            "linkChevron": {
-                "grid": tessera_ui::toolkit::design_values::DesignValues::GLYPH_GRID,
-                "stroke": tessera_ui::toolkit::design_values::DesignValues::GLYPH_STROKE_ON_GRID,
-                "points": tessera_ui::toolkit::design_values::DesignValues::LINK_CHEVRON,
-            },
             "fontSize": drawn.button_font_size,
         },
         // The picture of the margins: the canvas the windows stand on and the panel strip.

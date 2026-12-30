@@ -49,11 +49,12 @@ impl Scene {
     }
 
     pub(super) fn content(&self) -> Element<'_, Report> {
-        let pane = surface_draw::element(
+        let pane = surface_draw::element_at_scale(
             &self.items,
             self.dark,
             self.drag.as_ref(),
             self.focus.as_ref(),
+            self.scale.unwrap_or(1.0),
         );
         let mut layers = stack![pane];
         if let Some((id, options, index)) = self.preview() {
