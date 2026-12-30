@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
-Host-side integration tests of the LaunchAgent autostart. Targets are declared in `Cargo.toml` with paths under `tests/launch/` and `tests/src_units/`; `support/` is a shared module.
+Host-side integration tests of the LaunchAgent autostart, and the live notification test. Autostart targets are declared in `Cargo.toml` with paths under `tests/launch/` and `tests/src_units/`; `support/` is a shared module.
 
 ## Subdirectories
 | Directory | Purpose |
@@ -18,6 +18,7 @@ Host-side integration tests of the LaunchAgent autostart. Targets are declared i
 ### Working In This Directory
 - Tests drive faulty or temporary file systems and a fake `launchctl`; they never touch the owner's `~/Library/LaunchAgents`.
 - `launch/`: Targets are `[[test]]` entries with explicit paths; add a new file there too. Live tests stay `#[ignore]` and must not touch the owner's LaunchAgents.
+- `smoke_notification.rs`: Cargo finds this target by itself. It shows a real notice, so run it only through `.github/workflows/packages/macos/smoke-test-runner.sh`. It never asks for the notification permission; without it the test stops with `UNRUN`.
 - `src_units/`: Never touch the real LaunchAgents folder of the user.
 - `support/`: Included as `mod support;` by `tests/launch/launch_agent_autostart.rs`; it is not a test target.
 
