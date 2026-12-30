@@ -156,3 +156,38 @@ fn a_whole_loop_keeps_the_shown_frame_and_one_more_alive() {
     );
     assert_eq!(most, 2, "the frame on screen and its replacement");
 }
+
+#[test]
+#[ignore = "prints timings; run it alone in the release profile"]
+fn raster_timing() {
+    use std::{hint::black_box, time::Instant};
+    for width in [634, 951] {
+        let spec = sample(width);
+        let frame = |at| {
+            spec.source
+                .artwork(PictureContext {
+                    playback: Playback::At(at),
+                    ..spec.context
+                })
+                .expect("the sample has this frame")
+        };
+        let first = frame(0);
+        let mut micros: Vec<u128> = (0..first.loop_ms)
+            .step_by(first.frame_ms as usize)
+            .map(|at| {
+                let start = Instant::now();
+                black_box(frame(at).raster(spec.pixels.0, spec.pixels.1)).expect("a picture");
+                start.elapsed().as_micros()
+            })
+            .collect();
+        micros.sort_unstable();
+        println!(
+            "{width} px: {} frames, median {} us, p95 {} us, max {} us, a frame each {} ms",
+            micros.len(),
+            micros[micros.len() / 2],
+            micros[micros.len() * 95 / 100],
+            micros[micros.len() - 1],
+            first.frame_ms
+        );
+    }
+}
