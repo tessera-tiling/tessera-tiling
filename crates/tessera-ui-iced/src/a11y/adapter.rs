@@ -283,6 +283,17 @@ mod tests {
         tree
     }
 
+    #[test]
+    fn root_scale_maps_logical_button_bounds_to_physical_bounds_once() {
+        let mut tree = button_tree();
+        let published = rescaled(&mut tree, 2.0).expect("scale changed");
+        let transform = published.nodes[0].1.transform().expect("root transform");
+        assert_eq!(
+            transform.transform_rect_bbox(published.nodes[1].1.bounds().unwrap()),
+            accesskit::Rect::new(10., 14., 50., 38.)
+        );
+    }
+
     #[cfg(not(target_os = "linux"))]
     #[test]
     fn window_scale_doubles_button_bounds_even_after_a_repaint() {

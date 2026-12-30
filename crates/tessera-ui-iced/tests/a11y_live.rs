@@ -30,6 +30,19 @@ fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
             .expect("write test report");
     }
 }
+
+/// Ends a `--scale-geometry` run: exit 0 PASS, 1 FAIL, 3 UNRUN.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn end_geometry(code: i32, message: &str) -> ! {
+    use tessera_ui_test_support::report::Outcome;
+    finish_report(match code {
+        0 => Outcome::Passed,
+        3 => Outcome::Unrun(message),
+        _ => Outcome::Failed(message),
+    });
+    println!("{message}");
+    std::process::exit(code)
+}
 /// How long one step may wait for the tree to answer.
 const STEP: Duration = Duration::from_secs(20);
 /// How often a waiting step reads the tree again.
@@ -220,6 +233,33 @@ fn main() -> ExitCode {
     #[cfg(target_os = "linux")]
     if std::env::args().any(|arg| arg == "--scale-geometry") {
         return platform::geometry_run(client);
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    if std::env::args().any(|arg| arg == "--scale-geometry") {
+        use tessera_ui::HudHost;
+        let localizer = Localizer::with_locale("en");
+        let model = PreferencesModel::new(&localizer);
+        let panel =
+            tessera_ui::panel::Panel::build(&model, &localizer, 2, 3, "tall", [10, 132, 255]);
+        let button = panel
+            .scene(&[])
+            .cells
+            .into_iter()
+            .find(|cell| cell.edit)
+            .expect("edit control");
+        let runtime = Rc::new(IcedRuntime::new(
+            IcedRenderer::Wgpu,
+            HudPlacement::WindowManager(NativeWindow {
+                id: 0,
+                width: 0,
+                height: 0,
+            }),
+        ));
+        let mut surface = runtime.create_panel().expect("guide surface");
+        surface.show(&panel);
+        platform::start_geometry(&runtime, client, button);
+        let code = runtime.run(&[]);
+        end_geometry(1, &format!("FAIL scale_geometry: daemon exited ({code})"));
     }
     let localizer = Localizer::with_locale("en");
     let steps = steps(&localizer);
@@ -952,6 +992,95 @@ mod platform {
         }
     }
 
+    pub fn start_geometry(
+        runtime: &Rc<IcedRuntime>,
+        _: Pending,
+        expected: tessera_ui::panel::Cell,
+    ) {
+        let dispatch = super::Dispatch::new(runtime);
+        std::thread::spawn(move || {
+            let client = match uia() {
+                Ok(client) => client,
+                Err(reason) => super::end_geometry(3, &format!("UNRUN scale_geometry: {reason}")),
+            };
+            let deadline = super::Instant::now() + super::STEP;
+            let mut last = None;
+            loop {
+                for found in client
+                    .nodes()
+                    .into_iter()
+                    .filter(|node| node.name == expected.name)
+                {
+                    // SAFETY: all UIA and DPI calls run on this COM thread against owned interfaces.
+                    let verdict = unsafe {
+                        let walker = client.0.RawViewWalker();
+                        let Ok(walker) = walker else { continue };
+                        let mut window = found.handle.clone();
+                        loop {
+                            if let Ok(handle) = window.CurrentNativeWindowHandle()
+                                && !handle.0.is_null()
+                            {
+                                let dpi = windows::Win32::UI::HiDpi::GetDpiForWindow(handle);
+                                if dpi != 192 {
+                                    break Some((
+                                        3,
+                                        format!(
+                                            "UNRUN scale_geometry: panel DPI is {dpi}, expected 192"
+                                        ),
+                                    ));
+                                }
+                                let (Ok(rect), Ok(outer)) = (
+                                    found.handle.CurrentBoundingRectangle(),
+                                    window.CurrentBoundingRectangle(),
+                                ) else {
+                                    break None;
+                                };
+                                let actual = [
+                                    rect.left - outer.left,
+                                    rect.top - outer.top,
+                                    rect.right - rect.left,
+                                    rect.bottom - rect.top,
+                                ];
+                                let want = [
+                                    expected.x * 2,
+                                    expected.y * 2,
+                                    expected.width * 2,
+                                    expected.height * 2,
+                                ];
+                                if actual.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2) {
+                                    break Some((0, "PASS scale_geometry: Windows 200% accessibility bounds match the painted control".to_owned()));
+                                }
+                                break Some((
+                                    1,
+                                    format!(
+                                        "FAIL scale_geometry: Windows actual {actual:?}, painted {want:?}"
+                                    ),
+                                ));
+                            }
+                            match walker.GetParentElement(&window) {
+                                Ok(parent) => window = parent,
+                                Err(_) => break None,
+                            }
+                        }
+                    };
+                    if let Some((code, message)) = verdict {
+                        if code == 1 {
+                            last = Some(message);
+                        } else {
+                            super::end_geometry(code, &message);
+                        }
+                    }
+                }
+                if !dispatch.wait(deadline) {
+                    super::end_geometry(
+                        1,
+                        &last.unwrap_or_else(|| "FAIL scale_geometry: the panel button was not available to UI Automation".to_owned()),
+                    );
+                }
+            }
+        });
+    }
+
     pub fn start(runtime: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
         let dispatch = super::Dispatch::new(runtime);
         std::thread::spawn(move || match uia() {
@@ -1010,7 +1139,7 @@ mod platform {
             let supported: bool = unsafe { msg_send![object, respondsToSelector: sel!($selector)] };
             if supported {
                 // SAFETY: Each supported selector below takes no arguments and
-                // returns BOOL or a nullable object of the indicated type.
+                // returns a value or nullable object of the indicated type.
                 unsafe { msg_send![object, $selector] }
             } else {
                 $missing.borrow_mut().insert(format!(
@@ -1127,6 +1256,95 @@ mod platform {
         runtime.once_after(
             POLL,
             Box::new(move || poll(again, client, steps, next.0, next.1)),
+        );
+    }
+
+    fn poll_geometry(
+        runtime: Rc<IcedRuntime>,
+        client: Rc<AppKit>,
+        expected: Rc<tessera_ui::panel::Cell>,
+        since: Instant,
+        mut last: Option<String>,
+    ) {
+        for found in client
+            .nodes()
+            .into_iter()
+            .filter(|node| node.name == expected.name)
+        {
+            let (object, parent) = found.handle;
+            let window: Option<Retained<AnyObject>> =
+                guarded!(client.missing, &object, parent, accessibilityWindow);
+            let Some(window) = window else { continue };
+            let scale: f64 = guarded!(
+                client.missing,
+                &window,
+                "accessibilityWindow",
+                backingScaleFactor
+            );
+            if (scale - 2.0).abs() > 0.01 {
+                super::end_geometry(
+                    3,
+                    &format!("UNRUN scale_geometry: panel screen scale is {scale}, expected 2"),
+                );
+            }
+            let actual: objc2_foundation::NSRect =
+                guarded!(client.missing, &object, parent, accessibilityFrame);
+            let outer: objc2_foundation::NSRect = guarded!(
+                client.missing,
+                &window,
+                "accessibilityWindow",
+                accessibilityFrame
+            );
+            let values = [
+                actual.origin.x - outer.origin.x,
+                outer.origin.y + outer.size.height - actual.origin.y - actual.size.height,
+                actual.size.width,
+                actual.size.height,
+            ];
+            let want = [
+                f64::from(expected.x),
+                f64::from(expected.y),
+                f64::from(expected.width),
+                f64::from(expected.height),
+            ];
+            if values.iter().zip(want).all(|(a, b)| (*a - b).abs() <= 2.0) {
+                super::end_geometry(
+                    0,
+                    "PASS scale_geometry: macOS 200% accessibility bounds match the painted control",
+                );
+            }
+            last = Some(format!("macOS actual {values:?}, painted {want:?}"));
+        }
+        if since.elapsed() > STEP {
+            let reason = last.unwrap_or_else(|| {
+                "the panel button was not available to NSAccessibility".to_owned()
+            });
+            super::end_geometry(1, &format!("FAIL scale_geometry: {reason}"));
+        }
+        let again = Rc::clone(&runtime);
+        runtime.once_after(
+            POLL,
+            Box::new(move || poll_geometry(again, client, expected, since, last)),
+        );
+    }
+
+    pub fn start_geometry(
+        runtime: &Rc<IcedRuntime>,
+        client: AppKit,
+        expected: tessera_ui::panel::Cell,
+    ) {
+        let again = Rc::clone(runtime);
+        runtime.once_after(
+            POLL,
+            Box::new(move || {
+                poll_geometry(
+                    again,
+                    Rc::new(client),
+                    Rc::new(expected),
+                    Instant::now(),
+                    None,
+                )
+            }),
         );
     }
 

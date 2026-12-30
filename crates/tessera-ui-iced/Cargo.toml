@@ -111,7 +111,12 @@ objc2-app-kit = { workspace = true, features = [
   "NSApplication",
   "NSResponder",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSString"] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSString",
+  "NSGeometry",
+  "objc2-core-foundation",
+] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 windows = { workspace = true, features = [
