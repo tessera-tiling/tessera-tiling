@@ -2,7 +2,9 @@
 //! Locale negotiation: which shipped catalog a process speaks, from the override,
 //! the preference and the system's preferred languages, in that order.
 
-use fluent_langneg::{NegotiationStrategy, negotiate_languages};
+use fluent_langneg::{
+    LanguageIdentifier as NegotiationId, NegotiationStrategy, negotiate_languages,
+};
 use i18n_embed::unic_langid::LanguageIdentifier;
 
 use crate::{FALLBACK_LOCALE, Localizer, shipped_locales};
@@ -203,10 +205,14 @@ pub fn shipped_locale_for(tag: &str) -> Option<&'static str> {
 /// The locale of `available` that `tag` negotiates to, or `None` when `tag`
 /// is malformed or names a language none of them carries.
 fn negotiate(tag: &str, available: &[&'static str]) -> Option<&'static str> {
-    let requested: LanguageIdentifier = canonical_tag(tag).parse().ok()?;
-    let identifiers: Vec<LanguageIdentifier> = available
+    let requested: NegotiationId = canonical_tag(tag).parse().ok()?;
+    let identifiers: Vec<NegotiationId> = available
         .iter()
-        .map(|locale| language_identifier(locale))
+        .map(|locale| {
+            locale
+                .parse()
+                .expect("shipped locale ids are valid language identifiers")
+        })
         .collect();
     let best = negotiate_languages(
         &[requested],

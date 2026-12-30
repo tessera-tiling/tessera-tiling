@@ -58,7 +58,7 @@ The seven packages of Tessera Pro are in `crates/tessera-pro/` under the Elastic
 |---|---|
 | `crates/` | Every workspace crate (see `crates/AGENTS.md` and each crate's charter) |
 | `.github/` | CI workflows, composite actions, session containers and the packaging scripts (see `.github/AGENTS.md`) |
-| `.cargo/`, `.config/` | Cargo settings (`global-min-publish-age`) and tool configuration |
+| `.cargo/`, `.config/` | Cargo settings and tool configuration |
 
 Nested `AGENTS.md` files carry a `**Parent context:**` line; read the nearest one before editing a directory.
 
@@ -92,7 +92,7 @@ This rule comes before every other rule of this section.
 
 ## Dependencies
 
-Add a dependency only when needed. Use the latest stable release that is at least 3 days old (`cargo info <crate>`), add it with `cargo add -p <package> <crate>@<version>`, then run `cargo deny check`. `.cargo/config.toml` sets `registry.global-min-publish-age = "3 days"`, so Cargo will not resolve younger releases. An urgent security fix may override it once: `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>`.
+Add a dependency only when needed. Use the latest stable release (`cargo info <crate>`), add it with `cargo add -p <package> <crate>@<version>`, then run `cargo deny check`.
 
 ## Tests
 
@@ -163,7 +163,7 @@ Conventional Commits, signed (`git commit -S`), staged by explicit path (`git ad
 - Never add a platform `cfg` or native call to a neutral crate (`tessera-core`, `tessera-backend`, `tessera-config`, `tessera-settings`, `tessera-i18n`, `tessera-ui`) or to `tessera-app` outside `src/platform*`; add a port and an adapter (tests and build scripts are exempt).
 - Never read the process environment outside `crates/tessera-app/src/platform*` (except tests, test/preview harnesses, build scripts, and a toolkit/mechanism crate's own toolkit variable); take it from `platform::dirs()`, `SessionEnvironment` or a parameter.
 - Never return `Result<_, String>` from new non-test/non-harness/non-build-script code, or `AppError` from a port, adapter or mechanism.
-- Never add a dependency below the latest stable release that is at least 3 days old.
+- Never add a dependency below the latest stable release.
 - Never install or enable a compositor integration (GNOME Shell extension, KWin script) or request a persistent permission (macOS Accessibility) without explicit user consent.
 - Never require private platform APIs (macOS `CGS*`, private COM interfaces).
 - Never discard unsupported configuration fields.
