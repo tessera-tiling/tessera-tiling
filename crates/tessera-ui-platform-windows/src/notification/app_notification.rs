@@ -119,6 +119,8 @@ pub(crate) fn deliver(
             .remove(&id);
         return Err(delivery_failed(err));
     }
+    // Accepted by Windows; whether it is on screen is Windows' decision.
+    tracing::debug!(toast = %id, "notification handed to Windows");
     if picture_sent
         && let (Some(assets), Some((path, _, _))) = (&assets, &picture)
         && let Err(error) = assets.retain_for(path, retention)

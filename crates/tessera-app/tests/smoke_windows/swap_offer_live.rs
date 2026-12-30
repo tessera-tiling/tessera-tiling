@@ -196,15 +196,25 @@ struct WindowsDesktop {
 impl Drop for WindowsDesktop {
     fn drop(&mut self) {
         // The folder goes with the run, so a failed case says how far Tessera got. It prints only
-        // levels, modules, codes and panic places: a message can name a window, a path or a user.
+        // levels, modules, codes, panic places, Tessera's own notice identifiers and whether the
+        // focus agrees: a message can name a window, a path or a user.
         if !std::thread::panicking() {
             return;
         }
+        let front = self.ask(&json!({ "op": "focused" }));
+        eprintln!(
+            "focus: fixture={} observed={}",
+            front[0],
+            front[1].as_u64() == self.observed_focus()
+        );
         let Ok(log) = std::fs::read(self.dir.path().join("app.err")) else {
             return;
         };
         let mut seen = BTreeMap::<String, usize>::new();
         for line in String::from_utf8_lossy(&log).lines() {
+            if let Some((_, id)) = line.split_once("handed to Windows toast=") {
+                eprintln!("toast handed to Windows: {id}");
+            }
             let mut words = line.split_whitespace().skip(1);
             let field = if let Some((_, place)) = line.split_once("panicked at ") {
                 format!("panic {place}")
@@ -259,6 +269,20 @@ impl WindowsDesktop {
 
     fn ask(&self, request: &Value) -> Value {
         self.driver.borrow_mut().ask(request)
+    }
+
+    /// The window of Tessera's last `focus observed` line.
+    fn observed_focus(&self) -> Option<u64> {
+        let log = std::fs::read(self.dir.path().join("app.err")).ok()?;
+        String::from_utf8_lossy(&log)
+            .lines()
+            .rev()
+            .find(|line| line.contains("focus observed window="))?
+            .rsplit_once("window=")?
+            .1
+            .trim()
+            .parse()
+            .ok()
     }
 
     fn work_area(&self) -> Rect {
@@ -320,10 +344,12 @@ impl Desktop for WindowsDesktop {
         self.ask(&json!({ "op": "focus", "index": index }));
     }
 
+    /// The fixture that has the focus both of Windows and of Tessera: a shortcut acts on the
+    /// window that Tessera has observed, which lags behind the foreground window.
     fn focused_window(&mut self) -> Option<usize> {
-        self.ask(&json!({ "op": "focused" }))
-            .as_u64()
-            .and_then(|index| usize::try_from(index).ok())
+        let answer = self.ask(&json!({ "op": "focused" }));
+        let index = usize::try_from(answer[0].as_i64()?).ok()?;
+        (answer[1].as_u64() == self.observed_focus()).then_some(index)
     }
 
     fn press_shortcut(&mut self, name: &str) {

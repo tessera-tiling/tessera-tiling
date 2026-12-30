@@ -158,13 +158,22 @@ function Answer($Request) {
             [Native]::Click($frame[0] + [int]($frame[2] / 2), $frame[1] + [int]($frame[3] / 2))
             return $true
         }
-        'focused' { return [array]::IndexOf([IntPtr[]]$script:handles, [Native]::GetForegroundWindow()) }
-        'swap' { [Native]::Chord([uint16[]](0x12, 0x10, 0x0D)); return $true }
+        'focused' {
+            $front = [Native]::GetForegroundWindow()
+            return @([array]::IndexOf([IntPtr[]]$script:handles, $front), [long]$front)
+        }
+        'swap' { $script:before = @(Toasts).Count; [Native]::Chord([uint16[]](0x12, 0x10, 0x0D)); return $true }
         'center' { [Native]::Chord([uint16[]](0x5B, 0x4E)); return $true }
         'toasts' { return @(Toasts) }
         'text' {
             $title = Within 10 { Surface | Where-Object { $_.Current.Name -like "*$($Request.text)*" } }
-            if (-not $title) { throw "no visible notice says $($Request.text)" }
+            if (-not $title) {
+                # Counts and identifiers of Tessera's own notices only, never their words.
+                $sent = @(Toasts)
+                $ids = @($sent | ForEach-Object { [regex]::Matches($_, '\d{15,}-\d+') } | ForEach-Object { $_.Value } | Select-Object -Unique)
+                $titled = @($sent | Where-Object { $_.Contains($Request.text) }).Count
+                throw "no visible notice says $($Request.text); history before=$script:before after=$($sent.Count) titled=$titled ids=$($ids -join ',')"
+            }
             return (@(Surface | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n")
         }
         'visible' { return [bool]@(Button $Request.label) }
