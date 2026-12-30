@@ -45,14 +45,17 @@ print(count)"#;
         .expect("Xfce notice count")
 }
 
-fn require_unambiguous_notice(before: bool) {
-    if swap_notice_count() > (if before { 0 } else { 1 }) {
-        tessera_backend_test_support::live_session::exit_unrun(
-            "xfce_swap_offer",
-            "notification",
-            "aviso igual já presente",
-        );
+/// Whether no swap notice is left. The one an earlier case sent stays for its time after that
+/// application ended.
+fn no_notice_left() -> bool {
+    let until = Instant::now() + Duration::from_secs(12);
+    while swap_notice_count() > 0 {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(200));
     }
+    true
 }
 
 struct Xfce {
@@ -112,9 +115,27 @@ impl Xfce {
         }
     }
 
+    /// `UNRUN` ends the process with no drop: the application is stopped first, or it would
+    /// manage the windows of the next case.
+    fn require_unambiguous_notice(&mut self, before: bool) {
+        let clear = if before {
+            no_notice_left()
+        } else {
+            swap_notice_count() <= 1
+        };
+        if !clear {
+            swap_offer::Desktop::stop(self);
+            tessera_backend_test_support::live_session::exit_unrun(
+                "xfce_swap_offer",
+                "notification",
+                "aviso igual já presente",
+            );
+        }
+    }
+
     /// Presses the button `named` (`button`) or the text that contains it (`body`).
     fn press_in_notice(&mut self, named: &str, mode: &str) {
-        require_unambiguous_notice(false);
+        self.require_unambiguous_notice(false);
         let script = r#"import gi,sys,time
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi
@@ -327,7 +348,7 @@ impl swap_offer::Desktop for Xfce {
     }
     fn press_shortcut(&mut self, name: &str) {
         assert_eq!(name, "swap-main");
-        require_unambiguous_notice(true);
+        self.require_unambiguous_notice(true);
         assert!(
             Command::new("xdotool")
                 .args(["key", "alt+shift+Return"])
@@ -355,7 +376,7 @@ impl swap_offer::Desktop for Xfce {
         eprintln!("capture: {path}");
     }
     fn notice_text(&mut self) -> String {
-        require_unambiguous_notice(false);
+        self.require_unambiguous_notice(false);
         let script = r#"import gi,sys,time
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi
@@ -391,7 +412,7 @@ sys.exit('visible swap offer not found')"#;
         String::from_utf8(output.stdout).unwrap()
     }
     fn button_visible(&mut self, label: &str) -> bool {
-        require_unambiguous_notice(false);
+        self.require_unambiguous_notice(false);
         let script = r#"import gi,sys
 gi.require_version('Atspi','2.0')
 from gi.repository import Atspi
