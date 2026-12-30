@@ -134,45 +134,49 @@ fn a_relative_link_still_reaches_its_target_after_the_move() {
     assert!(current.join("tessera.yml").is_symlink());
 }
 
-/// A linked configuration already in the current folder is not a linked migration when only layouts move.
+/// The current folder already has a configuration file that is a link.
 #[cfg(unix)]
-#[test]
-fn an_existing_linked_configuration_does_not_label_a_layout_move_as_linked() {
-    let root = tempdir();
-    let (former, current) = (
-        root.path().join("old/tessera"),
-        root.path().join("new/tessera"),
-    );
-    let target = root.path().join("dotfiles/tessera.yml");
-    write(&target, "existing");
-    write(&former.join("layouts/a.js"), "move");
-    std::fs::create_dir_all(&current).unwrap();
-    std::os::unix::fs::symlink(&target, current.join("tessera.yml")).unwrap();
+mod linked_current_configuration {
+    use super::*;
 
-    assert_eq!(
-        migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::Moved(vec![current.join("layouts")])
-    );
-}
+    /// It is not a linked migration when only layouts move.
+    #[test]
+    fn an_existing_linked_configuration_does_not_label_a_layout_move_as_linked() {
+        let root = tempdir();
+        let (former, current) = (
+            root.path().join("old/tessera"),
+            root.path().join("new/tessera"),
+        );
+        let target = root.path().join("dotfiles/tessera.yml");
+        write(&target, "existing");
+        write(&former.join("layouts/a.js"), "move");
+        std::fs::create_dir_all(&current).unwrap();
+        std::os::unix::fs::symlink(&target, current.join("tessera.yml")).unwrap();
 
-/// A dangling link in the new folder is still "there": the current configuration wins.
-#[cfg(unix)]
-#[test]
-fn a_dangling_current_configuration_link_counts_as_present() {
-    let root = tempdir();
-    let (former, current) = (
-        root.path().join("old/tessera"),
-        root.path().join("new/tessera"),
-    );
-    write(&former.join("tessera.yml"), "old");
-    std::fs::create_dir_all(&current).unwrap();
-    std::os::unix::fs::symlink("missing.yml", current.join("tessera.yml")).unwrap();
+        assert_eq!(
+            migrate_config_dir(&former, &current).unwrap(),
+            ConfigMigration::Moved(vec![current.join("layouts")])
+        );
+    }
 
-    assert_eq!(
-        migrate_config_dir(&former, &current).unwrap(),
-        ConfigMigration::KeptCurrent
-    );
-    assert!(former.join("tessera.yml").exists());
+    /// A dangling link in the new folder is still "there": the current configuration wins.
+    #[test]
+    fn a_dangling_current_configuration_link_counts_as_present() {
+        let root = tempdir();
+        let (former, current) = (
+            root.path().join("old/tessera"),
+            root.path().join("new/tessera"),
+        );
+        write(&former.join("tessera.yml"), "old");
+        std::fs::create_dir_all(&current).unwrap();
+        std::os::unix::fs::symlink("missing.yml", current.join("tessera.yml")).unwrap();
+
+        assert_eq!(
+            migrate_config_dir(&former, &current).unwrap(),
+            ConfigMigration::KeptCurrent
+        );
+        assert!(former.join("tessera.yml").exists());
+    }
 }
 
 /// A relative link below the top level that leaves the former folder is re-created too.
