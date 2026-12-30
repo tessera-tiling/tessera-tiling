@@ -106,6 +106,20 @@ fn converged_fixture() -> Fixture {
     fx
 }
 
+#[test]
+fn fake_timer_remaining_distinguishes_future_and_expired() {
+    let runtime = FakeRuntime::default();
+    let now = Instant::now();
+    runtime
+        .handle()
+        .timers()
+        .once_after(POLL_INTERVAL, Box::new(|| {}));
+    assert!(runtime.armed_at(now) > Duration::ZERO);
+    assert_eq!(
+        runtime.armed_at(now + Duration::from_secs(20)),
+        Duration::ZERO
+    );
+}
 /// A tick whose flush waited for replies read the events that reached the
 /// socket meanwhile. They sit in the connection's buffer and the descriptor
 /// is no longer readable, so the loop must drain again at once instead of
@@ -161,7 +175,7 @@ fn events_read_during_a_flush_are_not_left_in_the_buffer() {
         "the immediate drain delivered the buffered event"
     );
     assert!(
-        runtime.armed() > Duration::ZERO,
+        runtime.scheduled_delay() > Duration::ZERO,
         "with the buffer empty the loop sleeps again"
     );
 }
@@ -178,14 +192,14 @@ fn a_debounce_deadline_wakes_the_loop_without_events() {
     let runtime = FakeRuntime::default();
     let ticks = drive_session(&runtime, &session);
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         POLL_INTERVAL,
         "the first tick runs one fixed poll after the start"
     );
 
     runtime.fire_timers();
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         HEARTBEAT,
         "with nothing due the loop sleeps until the heartbeat"
     );
@@ -194,7 +208,7 @@ fn a_debounce_deadline_wakes_the_loop_without_events() {
     *shared.next_deadline.lock().unwrap() = Some(Instant::now() + debounce);
     runtime.fire_timers();
     assert_eq!(ticks.get(), 2);
-    let armed = runtime.armed();
+    let armed = runtime.scheduled_delay();
     assert!(
         armed > Duration::ZERO && armed <= debounce,
         "the loop wakes at the debounce deadline, armed {armed:?}"
@@ -206,7 +220,7 @@ fn a_debounce_deadline_wakes_the_loop_without_events() {
     runtime.fire_timers();
     assert_eq!(ticks.get(), 3);
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         HEARTBEAT,
         "a deadline the tick already saw does not make the loop spin"
     );
@@ -267,14 +281,18 @@ fn an_earlier_deadline_arms_a_new_timer() {
     });
 
     runtime.fire_timers();
-    assert_eq!(runtime.armed(), HEARTBEAT, "the loop armed the heartbeat");
+    assert_eq!(
+        runtime.scheduled_delay(),
+        HEARTBEAT,
+        "the loop armed the heartbeat"
+    );
     set_deadline.set(true);
     runtime.fire_readable();
 
     assert!(
-        runtime.armed() <= soon,
+        runtime.scheduled_delay() <= soon,
         "the earlier deadline replaced the timer, armed {:?}",
-        runtime.armed()
+        runtime.scheduled_delay()
     );
     assert_eq!(
         runtime.0.borrow().timers.len(),
@@ -632,7 +650,7 @@ fn a_tray_activation_wakes_the_loop_well_before_the_heartbeat() {
     );
     runtime.fire_timers();
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         HEARTBEAT,
         "precondition: idle, the loop sleeps until the heartbeat"
     );

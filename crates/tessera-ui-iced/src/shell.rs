@@ -44,6 +44,8 @@ pub(crate) struct HudView {
     pub(crate) title: String,
     /// The level whose sign stands before the title.
     pub(crate) sign: Option<Level>,
+    pub(crate) sign_picture: Option<surface_draw::NeutralSymbol>,
+    pub(crate) scale: f32,
     /// The side where reading starts, at which the badge stands.
     pub(crate) direction: tessera_i18n::TextDirection,
     pub(crate) detail: Option<String>,

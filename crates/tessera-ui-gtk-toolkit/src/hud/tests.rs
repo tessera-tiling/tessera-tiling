@@ -328,6 +328,7 @@ fn hud_stylesheet_keeps_the_card_values() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn hud_thumbnail_follows_the_theme_accent() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_core::layout::LayoutId;
     use tessera_ui::system_appearance::{
         follow_system_appearance, stop_following_system_appearance,
@@ -1082,6 +1083,7 @@ fn card_speaks_once_on_map_and_again_when_replaced() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_failure_shows_a_sign_before_its_first_word() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     use tessera_ui::toolkit::component::Level;
     if !display_available("a_failure_shows_a_sign_before_its_first_word") {
         return;
@@ -1117,12 +1119,36 @@ fn a_failure_shows_a_sign_before_its_first_word() {
         let second = layout.line_readonly(1).expect("a second line");
         assert_eq!(layout.index_to_pos(second.start_index()).x(), 0);
 
-        let painted = |level| {
-            let want = card.sign_color(level, &hud_color).expect("a sign");
-            let paintable = gtk4::WidgetPaintable::new(Some(&hud.window.card));
-            let (width, height) = (hud.window.card.width(), hud.window.card.height());
+        let sign_color = |level| {
+            let artwork = match level {
+                Level::Failure => "hud-error",
+                Level::Warning => "hud-warning",
+                _ => unreachable!(),
+            };
+            let raster = tessera_ui::preview::artwork::Artwork::Status(artwork)
+                .frame(
+                    crate::preferences::style::is_dark(&sign),
+                    None,
+                    None,
+                    tessera_ui::preview::artwork::Playback::Still,
+                )
+                .and_then(|frame| frame.raster(card.sign, card.sign))
+                .expect("approved HUD sign raster");
+            let pixel = raster
+                .rgba
+                .chunks_exact(4)
+                .filter(|pixel| pixel[3] == 255)
+                .max_by_key(|pixel| u16::from(pixel[0]) + u16::from(pixel[1]) + u16::from(pixel[2]))
+                .expect("opaque HUD sign pixels");
+            [pixel[0], pixel[1], pixel[2]]
+        };
+        let failure_color = sign_color(Level::Failure);
+        let warning_color = sign_color(Level::Warning);
+        let painted = |want: [u8; 3]| {
+            let paintable = gtk4::WidgetPaintable::new(Some(&sign));
+            let (width, height) = (sign.width(), sign.height());
             let mut node = None;
-            pump_until("the card to draw", || {
+            pump_until("the sign area to draw", || {
                 let snapshot = gtk4::Snapshot::new();
                 paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
                 node = snapshot.to_node();
@@ -1138,17 +1164,76 @@ fn a_failure_shows_a_sign_before_its_first_word() {
                 .0
                 .iter()
                 .filter(|p| {
-                    p[2].abs_diff(want.red) <= 3
-                        && p[1].abs_diff(want.green) <= 3
-                        && p[0].abs_diff(want.blue) <= 3
+                    p[2].abs_diff(want[0]) <= 3
+                        && p[1].abs_diff(want[1]) <= 3
+                        && p[0].abs_diff(want[2]) <= 3
                 })
                 .count()
         };
-        // The entrance fades in: the colour is the card's own once it is over.
-        pump_until("the sign to show its colour", || {
-            painted(Level::Failure) > 60
-        });
-        assert_eq!(painted(Level::Warning), 0);
+        // The painted pixels of the sign area, dumped once and compared with the neutral
+        // raster the core approves: the summary names the fault — colour, place, scale or
+        // empty — with the place's own size beside the raster's.
+        let sign_dump = || {
+            let paintable = gtk4::WidgetPaintable::new(Some(&sign));
+            let (width, height) = (sign.width(), sign.height());
+            let mut node = None;
+            pump_until("the sign area to draw", || {
+                let snapshot = gtk4::Snapshot::new();
+                paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+                node = snapshot.to_node();
+                node.is_some()
+            });
+            let renderer = hud.window.window.renderer().expect("a renderer");
+            let texture = renderer.render_texture(node.expect("a node"), None);
+            let stride = texture.width() as usize * 4;
+            let mut pixels = vec![0; stride * texture.height() as usize];
+            texture.download(&mut pixels, stride);
+            let mut counts = std::collections::BTreeMap::new();
+            let mut bounds = (usize::MAX, usize::MAX, 0usize, 0usize);
+            let mut empty = true;
+            for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+                if pixel[3] == 0 {
+                    continue;
+                }
+                empty = false;
+                let (x, y) = (index % (stride / 4), index / (stride / 4));
+                bounds = (
+                    bounds.0.min(x),
+                    bounds.1.min(y),
+                    bounds.2.max(x),
+                    bounds.3.max(y),
+                );
+                *counts
+                    .entry([pixel[2], pixel[1], pixel[0]])
+                    .or_insert(0usize) += 1;
+            }
+            let mut top: Vec<_> = counts.into_iter().collect();
+            top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+            top.truncate(8);
+            format!(
+                "the sign area paints {}x{} px for the place of {} px: empty {empty}, opaque at \
+                 {bounds:?}, top colours {top:?}",
+                texture.width(),
+                texture.height(),
+                card.sign,
+            )
+        };
+        // Counted on the sign area itself: the translucent card composite dilutes the exact
+        // raster colour below the threshold even when the sign paints it in full.
+        let mut shown = painted(failure_color);
+        let start = std::time::Instant::now();
+        while shown <= 60 && start.elapsed() < std::time::Duration::from_secs(5) {
+            while gtk4::glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            shown = painted(failure_color);
+        }
+        assert!(
+            shown > 60,
+            "the sign never shows the neutral raster's colour {failure_color:?}: {shown} pixels \
+             painted; {} (colour, place, scale or empty)",
+            sign_dump()
+        );
+        assert_eq!(painted(warning_color), 0);
 
         let title = show(Level::Info);
         assert!(!title.next_sibling().expect("the area").is_visible());

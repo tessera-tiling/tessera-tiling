@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{Probe, QmlProbe};
+use crate::support::fixtures::{Probe, QmlProbe, art_keys};
 use tessera_ui::preferences::{DiagnosticRow, PreferencesModel};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, ShortcutAction, ShortcutCollisionRow};
@@ -189,10 +189,11 @@ crate::support::qt_tests! {
 
     fn the_about_mark_is_the_real_tessera_icon_not_the_layouts_stand_in() {
         let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
-        assert_eq!(
-            panel.text("about-mark", "source"),
-            tessera_ui::APPLICATION_ID,
-            "the About mark names the application icon"
+        let key = panel.painted_symbol("about-mark");
+        let data = serde_json::from_str(&panel.text("about-controller", "data")).expect("the page data");
+        assert!(
+            art_keys(&data, "symbol", "ownapplication").contains(&key),
+            "the About mark draws the application's own symbol"
         );
         assert!(panel.visible("about-mark"));
     }

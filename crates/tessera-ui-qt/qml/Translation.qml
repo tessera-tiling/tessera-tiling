@@ -197,6 +197,9 @@ QtObject {
         const under = ground ?? colorWindowBackground;
         return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), String(under))));
     }
+    function onFill(fill) {
+        return StyleCatalog.onFill(String(fill));
+    }
 
     // A colour scheme of high contrast fades secondary text no further than the core allows.
     readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), moreContrast)

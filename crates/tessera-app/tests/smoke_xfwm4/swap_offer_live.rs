@@ -5,7 +5,6 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 fn swap_notice_count() -> usize {
     let script = r#"import gi
@@ -70,36 +69,10 @@ impl Xfce {
         let display = std::env::var("DISPLAY").unwrap();
         let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
         let root = conn.setup().roots[screen].root;
-        let (probe, _) = x11rb::connect(Some(&display)).expect("keyboard probe connection");
-        let status = probe
-            .grab_keyboard(
-                false,
-                root,
-                x11rb::CURRENT_TIME,
-                x11rb::protocol::xproto::GrabMode::ASYNC,
-                x11rb::protocol::xproto::GrabMode::ASYNC,
-            )
-            .expect("keyboard grab request")
-            .reply()
-            .expect("keyboard grab reply")
-            .status;
-        if status == x11rb::protocol::xproto::GrabStatus::ALREADY_GRABBED {
-            tessera_backend_test_support::live_session::exit_unrun(
-                "xfce_swap_offer",
-                "keyboard",
-                "another client holds the keyboard grab",
-            );
-        }
-        assert_eq!(
-            status,
-            x11rb::protocol::xproto::GrabStatus::SUCCESS,
-            "keyboard probe failed"
+        tessera_ui_linux_test_support::gtk::x11::require_free_keyboard(
+            "xfce_swap_offer",
+            Some(&display),
         );
-        probe
-            .ungrab_keyboard(x11rb::CURRENT_TIME)
-            .expect("release keyboard grab")
-            .check()
-            .expect("keyboard ungrab");
         Self {
             display,
             conn,

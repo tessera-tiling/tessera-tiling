@@ -150,6 +150,56 @@ fn a_page_patched_through_each_transition_holds_what_a_fresh_one_holds() {
     });
 }
 
+#[test]
+fn symbol_rasters_follow_neutral_appearance_and_scale_for_each_peer_kind() {
+    use tessera_ui::toolkit::component::{NodeKind, Symbol};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
+
+    for kind in [
+        NodeKind::NavItem,
+        NodeKind::Button,
+        NodeKind::Chip,
+        NodeKind::Diagram,
+    ] {
+        let tree =
+            TreeNode::new(NodeId::root(Surface::Preferences), kind).with_symbol(Symbol::Copy);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 16,
+                height: 16,
+            }),
+            &Localizer::with_locale("en"),
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+        );
+        let render = |scheme, scale| {
+            QtFactory::symbol_raster(
+                &node,
+                &DefaultThemePalette,
+                scheme,
+                false,
+                false,
+                scale,
+                &QtTable::REFERENCE,
+            )
+            .expect("approved symbol renders")
+        };
+        let light = render(ColorScheme::Light, 1.0);
+        let dark = render(ColorScheme::Dark, 1.0);
+        let double = render(ColorScheme::Light, 2.0);
+        assert_eq!((light.width, light.height), (16, 16));
+        assert_eq!((double.width, double.height), (32, 32));
+        assert!(light.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert_ne!(light.rgba, dark.rgba);
+    }
+}
+
 /// The theme remains in QML. The dimensions come from the registered Rust table.
 #[test]
 fn qt_registers_the_table_and_binds_every_colour() {
@@ -301,10 +351,14 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
         .with_level(Level::Failure)
         .with_look(Look::Tag(TagTone::Muted))
         .with_text(TextRef::verbatim("Error"));
+    let failure = TreeNode::new(root.child("failure"), NodeKind::Info)
+        .with_look(Look::Tag(TagTone::Failure))
+        .with_text(TextRef::verbatim("Failure"));
     let plain =
         TreeNode::new(root.child("plain"), NodeKind::Note).with_text(TextRef::verbatim("Note"));
     let tree = Tree::new(
-        TreeNode::new(root.clone(), NodeKind::Page).with_children(vec![valid, error, plain]),
+        TreeNode::new(root.clone(), NodeKind::Page)
+            .with_children(vec![valid, error, failure, plain]),
     )
     .expect("tree builds");
 
@@ -331,6 +385,7 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
             "textPercent": tag.text_percent,
             "weight": tag.text_weight.css(),
             "brand": true,
+            "failure": false,
             "textInk": false,
         }),
         "a brand tag carries the core's tag measures",
@@ -341,6 +396,9 @@ fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
         error_json["tag"]["brand"], false,
         "an error is a tag, not one of the brand"
     );
+    let failure_json = node_json(factory, tree.get(&root.child("failure")).unwrap()).unwrap();
+    assert_eq!(failure_json["tag"]["failure"], true);
+    assert_eq!(error_json["tag"]["failure"], false);
     let plain_json = node_json(factory, tree.get(&root.child("plain")).unwrap()).unwrap();
     assert!(plain_json["tag"].is_null(), "a plain note draws no pill");
 }

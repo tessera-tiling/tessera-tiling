@@ -302,7 +302,8 @@ impl Painter<'_, '_> {
     /// A button with no text of its own draws its symbol's glyph and carries its name; with
     /// neither the button is an empty box.
     pub(super) fn button(&self, node: &TreeNode) -> View {
-        let icon = node.text.is_none().then(|| glyph(node.symbol)).flatten();
+        let icon = self.symbol(node);
+        let icon_only = node.text.is_none() && icon.is_some();
         if let Some(active) =
             super::super::toggle_state(node.kind, self.segmented.get(), &node.state)
         {
@@ -316,22 +317,20 @@ impl Painter<'_, '_> {
                 },
             );
             return match icon {
-                Some(glyph) => button
-                    .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
-                    .into(),
+                Some(image) => button.content(image).into(),
                 None => button
                     .content(TextBlock::new().text(self.text(node)))
                     .into(),
             };
         }
         let button = Button::new()
-            .style(button_style(node.prominent, icon.is_some(), node.look))
+            .style(button_style(node.prominent, icon_only, node.look))
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let primary = (node.prominent && icon.is_none()).then(|| primary_pair(node.enabled));
+        let primary = (node.prominent && !icon_only).then(|| primary_pair(node.enabled));
         let drawn = DrawnValues::for_design(Design::Windows);
         let radius = tessera_ui::toolkit::component::chip_radius(
             node.kind,
@@ -364,23 +363,23 @@ impl Painter<'_, '_> {
             Some((target, reference)) if *target == node.id => button.element_ref(*reference),
             _ => button,
         };
-        match icon {
-            // The prototype's flat icon button (`.btn.icon`): its symbol reads in the accent.
-            Some(glyph) => button
-                .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
-                .into(),
-            // The ink of the accent fill is chosen against the fill itself, so a call to
-            // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
-            None => {
-                let text = labels::row_text(self.text(node));
-                let text = if let Some((_, ink)) = primary {
-                    text.foreground(ink)
-                } else {
-                    text
-                };
-                button.content(text).into()
-            }
+        let mut text = labels::row_text(self.text(node));
+        if let Some((_, ink)) = primary {
+            text = text.foreground(ink);
         }
+        let content: View = match (icon, node.text.is_some()) {
+            (Some(image), true) => StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(f64::from(drawn.button_gap))
+                .keyed_children([
+                    KeyedView::new("symbol", image),
+                    KeyedView::new("text", text),
+                ])
+                .into(),
+            (Some(image), false) => image.into(),
+            (None, _) => text.into(),
+        };
+        button.content(content).into()
     }
 
     /// The tool control with its description under it.

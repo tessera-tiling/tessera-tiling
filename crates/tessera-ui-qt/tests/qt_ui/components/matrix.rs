@@ -77,11 +77,7 @@ fn verdict_success_role(scheme: Scheme, width: &str) {
     );
     let verdict = page.node("/test/verdict").unwrap();
     assert_eq!(verdict["levelColor"].as_str(), Some("success"), "{what}");
-    assert_ne!(
-        page.text("rules-verdict-fill", "color"),
-        page.text("rules-verdict-glyph", "color"),
-        "{what}: the verdict box is the accent-soft fill; its success colour is on the glyph"
-    );
+    page.assert_verdict_glyph();
 }
 
 crate::support::qt_tests! {

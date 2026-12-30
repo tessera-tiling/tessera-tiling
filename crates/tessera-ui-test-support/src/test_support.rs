@@ -9,8 +9,207 @@ pub mod rules_session;
 pub mod session;
 
 /// Test-only environment guards shared by UI provider crates.
+#[allow(clippy::disallowed_methods)]
 pub mod test_env {
     pub use tessera_backend_test_support::live_session::*;
+
+    const GTK_ROUTES: &str = include_str!("test_support/gtk_live_routes.tsv");
+
+    fn gtk_route(binary: &str, case: &str) -> Option<(&'static str, &'static str)> {
+        GTK_ROUTES
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .find_map(|line| {
+                let mut fields = line.split('\t');
+                let (id, name, route, profile) = (
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                );
+                (id == binary && name == case && fields.next().is_none())
+                    .then_some((route, profile))
+            })
+    }
+
+    fn gtk_route_accepts(binary: &str, case: &str, actual: &str) -> bool {
+        gtk_route(binary, case)
+            .is_some_and(|(_, profile)| actual.split(':').next() == Some(profile))
+    }
+
+    /// Enforces the registered route for one Nextest GTK live case.
+    pub fn require_gtk_live_route() {
+        let binary = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let case = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        let Some((route, profile)) = gtk_route(&binary, &case) else {
+            exit_unrun(
+                &case,
+                "GTK live route",
+                &format!("unregistered case {binary} {case}"),
+            );
+        };
+        let actual = std::env::var("TESSERA_TEST_ENV").unwrap_or_default();
+        if !gtk_route_accepts(&binary, &case, &actual) {
+            exit_unrun(
+                &case,
+                profile,
+                &format!("route {route} requires profile {profile}, observed {actual:?}"),
+            );
+        }
+    }
+
+    /// Uses the registered route when the current GTK case has one.
+    pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
+        let binary = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let case = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        if gtk_route(&binary, &case).is_some() {
+            require_gtk_live_route();
+            true
+        } else {
+            tessera_backend_test_support::live_session::require_profile(test, profiles)
+        }
+    }
+
+    #[cfg(test)]
+    mod gtk_route_tests {
+        use super::{GTK_ROUTES, gtk_route, gtk_route_accepts};
+
+        #[test]
+        fn registered_routes_are_unique_and_match_their_required_profile() {
+            let mut names = std::collections::BTreeSet::new();
+            for line in GTK_ROUTES.lines().filter(|line| !line.starts_with('#')) {
+                let fields: Vec<_> = line.split('\t').collect();
+                assert_eq!(fields.len(), 4);
+                assert!(
+                    names.insert((fields[0], fields[1])),
+                    "duplicate route {line}"
+                );
+                assert_eq!(
+                    gtk_route(fields[0], fields[1]),
+                    Some((fields[2], fields[3]))
+                );
+                assert!(matches!(
+                    (fields[2], fields[3]),
+                    ("xfce", "xfce") | ("gnome", "gnome") | ("linux", "all")
+                ));
+            }
+            let expected = [
+                ("tessera-ui-gtk", "shortcuts_panel_reads_widgets"),
+                ("tessera-ui-adwaita", "shortcuts_panel_reads_widgets"),
+                (
+                    "tessera-ui-gtk::provider_core_values",
+                    "the_previews_repaint_when_the_system_accent_changes",
+                ),
+                (
+                    "tessera-ui-adwaita::provider_core_values",
+                    "the_previews_repaint_when_the_system_accent_changes",
+                ),
+                (
+                    "tessera-ui-adwaita::parity",
+                    "widget_looks::the_preview_keeps_its_palette_in_both_looks",
+                ),
+                (
+                    "tessera-ui-adwaita::preferences",
+                    "areas::selected_area_and_focus_follow_the_accent",
+                ),
+                (
+                    "tessera-ui-adwaita::chrome",
+                    "baseline_warnings::the_libadwaita_preferences_window_logs_only_the_expected_warnings",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit",
+                    "hud::tests::hud_thumbnail_follows_the_theme_accent",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit",
+                    "hud::tests::a_failure_shows_a_sign_before_its_first_word",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit",
+                    "preferences::pictures::layout_preview::tests::high_contrast_spacing_outlines_use_ink",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::hud",
+                    "hud_card_capture::the_card_is_translucent_and_round_only_while_the_display_composites",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::hud",
+                    "hud_first_frame::the_first_frame_of_the_hud_is_never_black_or_an_empty_card",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_areas",
+                    "layout_preview_geometry::a_diagram_is_stroked_in_the_accent_the_core_says",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_areas",
+                    "layout_preview_geometry::the_layout_picture_sits_in_the_screen_area_the_core_declares",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_areas",
+                    "layout_preview_geometry::the_spacing_picture_shows_as_many_windows_as_the_core_says",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_navigation",
+                    "preferences_hidpi_navigation::initial_section_paints_its_focus_ring_once_the_keyboard_is_used",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_settings",
+                    "xfce_controls::the_xfce_layout_row_focus_ring_reads_on_its_dark_ground",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_settings",
+                    "xfce_controls::the_xfce_spacing_preview_has_one_frame_and_fits_the_column",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_window",
+                    "style_look_parity::each_look_takes_the_accent_it_declares",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_window",
+                    "style_look_parity::the_item_ring_width_follows_each_look_and_only_the_item_rings",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::preferences_window",
+                    "about_health_strip::the_health_cards_hold_the_glyph_and_gap_the_core_reserves",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::probe",
+                    "the_page_head_action_ends_the_head_line",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::src_units",
+                    "palette::cycle_and_add_focus_rings_use_the_custom_accent",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::src_units",
+                    "palette_c::danger_follows_theme_error_colour",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit::src_units",
+                    "rules::focused_control_ring_tracks_user_accent_in_both_schemes",
+                ),
+            ];
+            for (binary, case) in expected {
+                assert!(
+                    names.contains(&(binary, case)),
+                    "unregistered GTK live case {binary} {case}"
+                );
+            }
+            assert_eq!(names.len(), expected.len());
+            assert_eq!(gtk_route("missing", "missing"), None);
+            assert!(gtk_route_accepts(
+                "tessera-ui-gtk-toolkit::probe",
+                "the_page_head_action_ends_the_head_line",
+                "xfce:42"
+            ));
+            assert!(!gtk_route_accepts(
+                "tessera-ui-gtk-toolkit::probe",
+                "the_page_head_action_ends_the_head_line",
+                "all:42"
+            ));
+            assert!(!gtk_route_accepts("missing", "missing", "xfce:42"));
+        }
+    }
 
     /// Display profiles accepted by GTK-family live tests.
     pub const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "gnome-wayland", "all"];

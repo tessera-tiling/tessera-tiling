@@ -46,6 +46,50 @@ impl Pixels {
     }
 }
 
+/// The pixels `area` paints, once a painted, non-transparent frame arrives: the shared
+/// frame-readiness helper. Panics when the picture stays empty.
+fn painted_picture(
+    area: &gtk4::Widget,
+    width: i32,
+    height: i32,
+    timeout: std::time::Duration,
+) -> (Vec<u8>, usize) {
+    tessera_ui_linux_test_support::gtk::painted_picture(area, width, height, timeout)
+        .expect("the picture painted")
+}
+
+#[test]
+#[ignore = "live session: requires a private GTK display"]
+fn an_empty_picture_never_passes_frame_readiness() {
+    if !tessera_ui_test_support::test_support::test_env::require_profile(
+        "an_empty_picture_never_passes_frame_readiness",
+        tessera_ui_test_support::test_support::test_env::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display");
+        let area = gtk4::DrawingArea::new();
+        let window = gtk4::Window::builder()
+            .default_width(40)
+            .default_height(40)
+            .child(&area)
+            .build();
+        window.present();
+        support::settle_until("the empty picture is mapped", || area.is_mapped());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            painted_picture(
+                area.upcast_ref(),
+                40,
+                40,
+                std::time::Duration::from_millis(100),
+            );
+        }));
+        window.destroy();
+        assert!(result.is_err(), "an empty picture must time out");
+    });
+}
+
 fn root() -> NodeId {
     NodeId::root(Surface::Preferences).child("page")
 }
@@ -111,28 +155,12 @@ fn paint(node: TreeNode, drawn: &DrawnValues, width: i32, height: i32, detach: b
         area.is_mapped() && area.width() == width && area.height() == height
     });
     let dark = tessera_ui_gtk_toolkit::preferences::style::scheme::is_dark(&area);
-    let snapshot = gtk4::Snapshot::new();
-    gtk4::WidgetPaintable::new(Some(&area)).snapshot(
-        &snapshot,
-        f64::from(width),
-        f64::from(height),
-    );
-    let render = snapshot.to_node().expect("the picture drew a render node");
-    let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, width, height)
-        .expect("a surface");
-    let cr = gtk4::cairo::Context::new(&surface).expect("a context");
-    render.draw(&cr);
-    drop(cr);
+    let (data, stride) = painted_picture(&area, width, height, std::time::Duration::from_secs(5));
     window.close();
     if let (Some(prev), Some(settings)) = (prev_animations, gtk4::Settings::default()) {
         settings.set_gtk_enable_animations(prev);
     }
-    let stride = usize::try_from(surface.stride()).expect("a stride");
-    Pixels {
-        data: surface.take_data().expect("the pixels").to_vec(),
-        stride,
-        dark,
-    }
+    Pixels { data, stride, dark }
 }
 
 fn near(actual: [u8; 4], expected: [u8; 4]) -> bool {
@@ -209,6 +237,7 @@ fn rect(x: f64, y: f64, width: f64, height: f64) -> PreviewRect {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_layout_picture_sits_in_the_screen_area_the_core_declares() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let mut drawn = DrawnValues::DEFAULT;
         drawn.preview.area = Rect::new(0, 0, 80, 100).expect("a screen area");
@@ -261,6 +290,7 @@ fn the_ring_of_the_screen_frame_is_as_thick_as_the_core_says() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_spacing_picture_shows_as_many_windows_as_the_core_says() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         let spacing = PreviewSpacing {
             layout: LayoutId::Tall,
@@ -319,6 +349,7 @@ fn the_shadow_of_a_floating_cell_has_the_colour_the_core_says() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_diagram_is_stroked_in_the_accent_the_core_says() {
+    tessera_ui_test_support::test_support::test_env::require_gtk_live_route();
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
         let base = DrawnValues::DEFAULT;

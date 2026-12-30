@@ -182,8 +182,10 @@ QQC2.ScrollView {
                 objectName: "rules-new"
                 readonly property string nodeId: root.newRule ? root.newRule.id : ""
                 Layout.preferredHeight: Translation.values.controlRegular
-                icon.name: "list-add-symbolic"
-                icon.color: Ui.textColor
+                icon.source: Ui.symbolSource(root.newRule?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 text: Ui.text(root.newRule)
                 primary: root.newRule?.prominent === true
                 Accessible.name: text

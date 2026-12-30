@@ -409,8 +409,25 @@ fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
         .all(|(want, got)| (*want as i32 - i32::from(*got)).abs() <= tolerance)
 }
 
-/// Only the failure icon carries the danger colour.
-pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[&str]) {
+/// The failure icon uses the approved neutral error artwork.
+pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow) {
+    use tessera_ui::preview::artwork::{Artwork, Playback};
+    let dark = window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+    let raster = Artwork::Icon("error")
+        .frame(dark, None, None, Playback::Still)
+        .expect("error artwork")
+        .raster(32, 32)
+        .expect("error raster");
+    let red = raster
+        .rgba
+        .chunks_exact(4)
+        .find(|pixel| {
+            pixel[3] == 255
+                && pixel[0] > pixel[1].saturating_add(20)
+                && pixel[0] > pixel[2].saturating_add(20)
+        })
+        .expect("error artwork has opaque red pixels");
+    let danger = [format!("#{:02x}{:02x}{:02x}", red[0], red[1], red[2])];
     let strip = banner(window).expect("the banner shows");
     let banner = strip.first_child().expect("failure icon");
     let width = usize::try_from(banner.width()).expect("the banner has a positive width");

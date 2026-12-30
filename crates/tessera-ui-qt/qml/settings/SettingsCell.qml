@@ -287,6 +287,7 @@ Item {
             detail: gate ? Ui.text(cell.gateLines[1] ?? null) : (cell.model.mcp ? cell.model.mcp.detail : "")
             statusOn: !gate && cell.model.mcp ? cell.model.mcp.on : false
             symbol: gate ? (cell.node.symbol ?? "") : (cell.model.mcp ? cell.model.mcp.symbol : "")
+            art: gate ? (cell.node.symbolArt ?? null) : (cell.model.mcpArt ?? null)
             actionText: Ui.text(cell.gateAction)
             onActionClicked: cell.controller.press(cell.gateAction.id)
         }
@@ -425,6 +426,7 @@ Item {
 
             FormDelegateCollapsible {
                 id: header
+                art: cell.node?.symbolArt ?? null
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
                 width: parent.width
                 height: collapsed ? parent.height : implicitHeight
@@ -678,7 +680,10 @@ Item {
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             enabled: entry ? entry.enabled : false
-            icon.name: entry && entry.link ? "go-next" : ""
+            icon.source: entry && entry.link ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
+            icon.color: "transparent"
+            icon.width: Translation.iconSmall
+            icon.height: Translation.iconSmall
             Accessible.name: entry?.accessibleName || text
             onClicked: cell.controller.press(entry.id)
         }
@@ -974,7 +979,10 @@ Item {
                         id: copyButton
                         objectName: row.objectName + "-copy"
                         visible: cell.copy !== null
-                        icon.name: cell.copy ? Ui.symbol(cell.copy.symbol) : ""
+                        icon.source: Ui.symbolSource(cell.copy?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                        icon.color: "transparent"
+                        icon.width: Translation.iconSmall
+                        icon.height: Translation.iconSmall
                         text: Ui.text(cell.copy)
                         // The prototype's dark field (`--field`), with the hover and press of
                         // `OutlineButton`. In light the face is the theme's own, untouched.
@@ -1116,6 +1124,7 @@ Item {
             label: Ui.text(cell.heading) || Ui.text(cell.node)
             buttonText: cell.model.actions[cell.anchor] || Ui.text(cell.control) || Ui.text(cell.node)
             link: cell.control.actionLink === true
+            art: cell.control.symbolArt ?? null
             text: buttonText
             description: Ui.text(cell.description)
             enabled: cell.control.enabled

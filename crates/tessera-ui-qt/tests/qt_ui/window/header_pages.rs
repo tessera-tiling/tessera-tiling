@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe, component};
+use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe, art_keys, component};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_settings::NotificationStyle;
@@ -318,7 +318,9 @@ crate::support::qt_tests! {
         assert!(support::until(|| open.text("layouts-sheet", "visible") == "true"));
         let close = "preferences/window/sheet:add-to-cycle/close";
         assert_eq!(open.text(close, "visible"), "true");
-        assert_eq!(open.text(close, "icon.name"), "window-close-symbolic", "the close control shows a dismiss cross, not the clear glyph");
+        let key = open.symbol(close, "icon.source").0;
+        let data = serde_json::from_str(&open.text("layouts-controller", "data")).expect("the page data");
+        assert!(art_keys(&data, "id", close).contains(&key), "the close control draws its node's symbol");
         assert!(
             open.number(close, "y") + open.number(close, "height")
                 <= open.number("sheet-header", "height"),
@@ -525,7 +527,14 @@ crate::support::qt_tests! {
             open.corner("about-copy")[0] > open.corner("about-brand")[0],
             "the copy button is at the right of the card, not under the text"
         );
-        assert_eq!(open.text("about-copy", "icon.name"), "edit-copy-symbolic");
+        assert!(open.text("about-copy", "icon.source").starts_with("image://tessera-symbol/"));
+        let scale = open.root.item_scale("about-mark");
+        let width = (open.number("about-mark", "width") * scale).round() as u32;
+        let height = (open.number("about-mark", "height") * scale).round() as u32;
+        assert!(width > 0 && height > 0, "the identity mark has no size");
+        assert!(support::until(|| open.root.item_rgba("about-mark", width, height)
+            .is_some_and(|pixels| pixels.chunks_exact(4).any(|pixel| pixel[3] != 0))),
+            "the identity mark draws no pixels");
         // The confirmation stands under the card.
         assert_eq!(open.text("about-status", "visible"), "false");
         open.click("about-copy", "the identity card has no copy button");

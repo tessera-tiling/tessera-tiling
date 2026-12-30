@@ -62,6 +62,7 @@ thread_local! {
 pub(crate) struct PictureScope {
     id: u64,
     revision: u64,
+    symbols: Vec<crate::symbols::SymbolArt>,
     _gui_thread: PhantomData<Rc<()>>,
 }
 
@@ -78,12 +79,16 @@ impl Default for PictureScope {
         Self {
             id,
             revision: 0,
+            symbols: Vec::new(),
             _gui_thread: PhantomData,
         }
     }
 }
 
 impl PictureScope {
+    pub(crate) fn replace_symbols(&mut self, symbols: Vec<crate::symbols::SymbolArt>) {
+        self.symbols = symbols;
+    }
     pub(crate) fn replace(&mut self, sources: HashMap<String, PictureSource>) {
         self.revision = self
             .revision
@@ -101,6 +106,7 @@ impl PictureScope {
     }
 
     pub(crate) fn clear(&mut self) {
+        self.symbols.clear();
         self.revision = self
             .revision
             .checked_add(1)
@@ -121,8 +127,10 @@ impl PictureScope {
 
 impl Drop for PictureScope {
     fn drop(&mut self) {
-        SOURCES.with_borrow_mut(|all| {
-            all.remove(&self.id);
+        // shortcut: at process exit the Qt-owned teardown may destroy the registry
+        // thread-local before this scope drops; skipping that removal loses nothing.
+        let _ = SOURCES.try_with(|all| {
+            all.borrow_mut().remove(&self.id);
         });
     }
 }
