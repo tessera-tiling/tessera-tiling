@@ -1203,7 +1203,12 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                     let store = MirrorStore::new();
                     store.set_design(design);
                     store.set_direction(rtl);
-                    crate::mirror::IcedPeer::new(&blank, &store).update(&blank);
+                    // A diagram without a symbol is a placeholder, and the box of a search field
+                    // moves with its symbol: both symbols stand on the bare window.
+                    let bare = matches!(kind, NodeKind::Diagram | NodeKind::Search);
+                    if !bare {
+                        crate::mirror::IcedPeer::new(&blank, &store).update(&blank);
+                    }
                     let before = render_scaled(
                         &crate::surface_draw::plan(&store, Surface::Preferences),
                         (96, 48),
@@ -1216,22 +1221,41 @@ fn symbol_nodes_paint_the_neutral_colour_and_size() {
                         context.artwork.foreground.1,
                         context.artwork.foreground.2,
                     ];
-                    let count = |pixels: &[u8]| {
-                        pixels
-                            .as_chunks::<4>()
-                            .0
-                            .iter()
-                            .filter(|p| {
-                                p[3] > 200
-                                    && p[..3].iter().zip(ink).all(|(a, b)| a.abs_diff(b) < 16)
-                            })
-                            .count()
+                    let row = 96 * scale as usize;
+                    let columns = if kind == NodeKind::Search {
+                        expected.width
+                    } else {
+                        row
                     };
-                    let wanted = count(&expected.rgba);
-                    let added = count(&actual).saturating_sub(count(&before));
+                    // How far each pixel went from its ground to the ink: the alpha it was drawn at.
+                    let painted: f64 = actual
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .zip(before.as_chunks::<4>().0)
+                        .enumerate()
+                        .filter(|(index, _)| index % row < columns)
+                        .map(|(_, (pixel, ground))| {
+                            let (mut along, mut whole) = (0.0, 0.0);
+                            for ((&to, &from), &ink) in pixel.iter().zip(ground).zip(&ink) {
+                                let way = f64::from(ink) - f64::from(from);
+                                along += way * (f64::from(to) - f64::from(from));
+                                whole += way * way;
+                            }
+                            along / whole
+                        })
+                        .sum();
+                    let wanted: f64 = expected
+                        .rgba
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|pixel| f64::from(pixel[3]) / 255.0)
+                        .sum();
                     assert!(
-                        wanted > 0 && added.abs_diff(wanted) <= wanted / 3 + 2,
-                        "{kind:?} dark={dark} scale={scale}: expected {wanted} ink pixels, saw {added}"
+                        wanted > 0.0 && (painted - wanted).abs() <= wanted * 0.1 + 1.0,
+                        "{kind:?} {symbol:?} dark={dark} scale={scale}: expected {wanted:.1} pixels \
+                         of ink, saw {painted:.1}"
                     );
                 }
             }

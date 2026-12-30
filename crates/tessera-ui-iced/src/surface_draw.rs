@@ -36,7 +36,9 @@ use look::{tab_style, tile_style};
 mod notice;
 use notice::notice_ink;
 mod page;
-pub(crate) use page::{WELCOME_SCROLL, content_height, element_at_scale, focus_offset};
+#[cfg(test)]
+pub(crate) use page::content_height;
+pub(crate) use page::{WELCOME_SCROLL, element_at_scale, focus_offset};
 mod parts;
 pub(crate) use parts::words;
 use parts::{keycap, number_slider, reason, title_bar};
