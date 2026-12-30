@@ -8,7 +8,7 @@
 //! shortcut: nodes are drawn flat at their frames with stock iced widgets; native-grade
 //! styling (cards, sidebar fills) comes when a session shows it is needed.
 
-use iced::widget::{button, container, pick_list, row, text, text_input, toggler};
+use iced::widget::{button, container, pick_list, row, stack, text, text_input, toggler};
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::navigation::search_node;
@@ -26,6 +26,8 @@ mod button_look;
 pub(crate) use button_look::accent_button;
 pub(crate) use button_look::button_style;
 mod icon;
+#[cfg(test)]
+pub(crate) use icon::HIGH_CONTRAST;
 pub(crate) use icon::{NeutralSymbol, TabIcon};
 mod look;
 pub(crate) use look::{
@@ -203,6 +205,8 @@ pub(crate) struct Style {
     pub(crate) wrap_answer: bool,
     /// The side of the buttons of a stepper.
     pub(crate) stepper_button: u32,
+    /// The language reads right to left.
+    pub(crate) rtl: bool,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
 }
@@ -219,6 +223,29 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     container::Style {
         background: Some(role(fill, dark).into()),
         ..container::Style::default()
+    }
+}
+
+/// A mark before its words, in reading order: iced lays a row out from the left only.
+fn marked<'a>(
+    mark: Option<Element<'a, Msg>>,
+    words: Element<'a, Msg>,
+    gap: f32,
+    rtl: bool,
+) -> Element<'a, Msg> {
+    let (first, second) = match mark {
+        Some(mark) if rtl => (words, Some(mark)),
+        Some(mark) => (mark, Some(words)),
+        None => (words, None),
+    };
+    let line = row![first]
+        .push(second)
+        .spacing(gap)
+        .align_y(iced::Alignment::Center);
+    if rtl {
+        container(line).align_right(Length::Fill).into()
+    } else {
+        line.into()
     }
 }
 
@@ -298,14 +325,14 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
                 return keycap(content, cap, dark);
             }
             if let Some(symbol) = &item.style.symbol {
-                return row![symbol.element(dark, scale), label]
-                    .spacing(
-                        tessera_ui_tables::iced::IcedTable
-                            .spacing(tessera_ui::toolkit::names::Spacing::Symbol)
-                            as f32,
-                    )
-                    .align_y(iced::Alignment::Center)
-                    .into();
+                return marked(
+                    Some(symbol.element(dark, scale)),
+                    label.into(),
+                    tessera_ui_tables::iced::IcedTable
+                        .spacing(tessera_ui::toolkit::names::Spacing::Symbol)
+                        as f32,
+                    item.style.rtl,
+                );
             }
             match &item.widget {
                 Widget::TitleBar { inset, .. } => title_bar(label, *inset, dark),
@@ -322,6 +349,7 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
             sign,
             text,
             role(item.style.ink.unwrap_or(Color::Text), dark),
+            item.style.rtl,
         ),
         // Drawn by `element`: its box reports more than a control's input.
         Widget::Stepper { .. } | Widget::Container => iced::widget::space().into(),
@@ -402,40 +430,56 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
                     code_point: glyph.chars().next().unwrap_or(' '),
                     size: None,
                     spacing: *gap as f32,
-                    side: text_input::Side::Left,
+                    side: if item.style.rtl {
+                        text_input::Side::Right
+                    } else {
+                        text_input::Side::Left
+                    },
                 });
             }
-            if let Some(symbol) = &item.style.symbol {
-                row![symbol.element(dark, scale), field]
-                    .align_y(iced::Alignment::Center)
-                    .into()
+            let Some(symbol) = &item.style.symbol else {
+                return field.into();
+            };
+            // The symbol stands inside the box, at its start, and the text begins after it.
+            let edge = text_input::DEFAULT_PADDING;
+            let room = edge.left
+                + symbol.width
+                + tessera_ui_tables::iced::IcedTable
+                    .spacing(tessera_ui::toolkit::names::Spacing::Symbol) as f32;
+            let (padding, side) = if item.style.rtl {
+                (edge.right(room), iced::alignment::Horizontal::Right)
             } else {
-                field.into()
-            }
+                (edge.left(room), iced::alignment::Horizontal::Left)
+            };
+            stack![
+                field.padding(padding),
+                container(symbol.element(dark, scale))
+                    .padding(edge)
+                    .align_x(side)
+                    .center_y(Length::Fill)
+                    .width(Length::Fill)
+            ]
+            .into()
         }
-        Widget::Button(label) => button(
-            row(item
-                .style
+        Widget::Button(label) => button(marked(
+            item.style
                 .symbol
                 .as_ref()
-                .map(|symbol| symbol.element(dark, scale))
-                .into_iter()
-                .chain([words(label.as_str())
-                    .size(BODY)
-                    .wrapping(if item.style.wrap_answer {
-                        iced::widget::text::Wrapping::WordOrGlyph
-                    } else {
-                        iced::widget::text::Wrapping::None
-                    })
-                    .align_y(iced::alignment::Vertical::Center)
-                    .height(Length::Fill)
-                    .into()]))
-            .spacing(
-                tessera_ui_tables::iced::IcedTable
-                    .spacing(tessera_ui::toolkit::names::Spacing::Symbol) as f32,
-            )
-            .align_y(iced::Alignment::Center),
-        )
+                .map(|symbol| symbol.element(dark, scale)),
+            words(label.as_str())
+                .size(BODY)
+                .wrapping(if item.style.wrap_answer {
+                    iced::widget::text::Wrapping::WordOrGlyph
+                } else {
+                    iced::widget::text::Wrapping::None
+                })
+                .align_y(iced::alignment::Vertical::Center)
+                .height(Length::Fill)
+                .into(),
+            tessera_ui_tables::iced::IcedTable.spacing(tessera_ui::toolkit::names::Spacing::Symbol)
+                as f32,
+            item.style.rtl,
+        ))
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |theme, status| button_style(&item.style, theme, status, dark))
@@ -447,9 +491,8 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
             icon,
             open,
             row: values,
-        } => button(
-            row(item
-                .style
+        } => button(marked(
+            item.style
                 .symbol
                 .as_ref()
                 .map(|symbol| symbol.element(dark, scale))
@@ -458,15 +501,14 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
                         TabIcon::Glyph(text) => words(text).size(BODY).into(),
                         TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
                     })
-                })
-                .into_iter()
-                .chain([words(label.as_str())
-                    .size(BODY)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .into()]))
-            .spacing(values.gap as f32)
-            .align_y(iced::Alignment::Center),
-        )
+                }),
+            words(label.as_str())
+                .size(BODY)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .into(),
+            values.gap as f32,
+            item.style.rtl,
+        ))
         .padding([values.padding.block as f32, values.padding.inline as f32])
         .width(Length::Fill)
         .height(Length::Fill)

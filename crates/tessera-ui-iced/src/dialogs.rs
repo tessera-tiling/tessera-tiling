@@ -66,7 +66,7 @@ pub(crate) fn paint_tree(
         width,
         height: least,
     } = PreferencesWindowPolicy::dialog_open_size(width, most);
-    let direction = Direction::Ltr;
+    let direction = layout::direction_of(localizer);
     let tree = &with_lines(tree, width, localizer, drawn, store.context().0, direction);
     let viewport = |height| Viewport {
         size: Size { width, height },

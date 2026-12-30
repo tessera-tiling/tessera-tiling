@@ -70,9 +70,17 @@ pub(crate) fn open(
 /// The same inspectable preferences component as `open_trees`, for a recording host.
 #[doc(hidden)]
 pub fn recorded_tree(tree: tessera_ui::toolkit::component::Tree) -> windows_reactor::View {
+    recorded_tree_in(tree, &Localizer::with_locale("en"))
+}
+
+/// The same in the language and reading direction of `localizer`.
+pub(crate) fn recorded_tree_in(
+    tree: tessera_ui::toolkit::component::Tree,
+    localizer: &Localizer,
+) -> windows_reactor::View {
     use crate::preferences::window::{PreferencesWindow, WinUiInit};
     let (channel, _owner) = OwnerChannel::detached();
-    let model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let model = PreferencesModel::new(localizer);
     windows_reactor::View::component::<PreferencesWindow>(
         WinUiInit::new(
             model,

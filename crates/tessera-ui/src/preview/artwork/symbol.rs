@@ -103,6 +103,8 @@ impl SymbolPictureContext {
             && node.drawn_text == Some(crate::toolkit::names::DrawnText::HudTitle)
         {
             node.drawn.hud.sign
+        } else if node.id.surface() == Surface::Hud && node.symbol == Some(Symbol::BrandMark) {
+            crate::hud::BADGE.image
         } else if node.kind == crate::toolkit::component::NodeKind::NavItem {
             table.metric(Measure::NavIconSize)
         } else {
@@ -234,6 +236,11 @@ pub struct SymbolPicture {
 }
 
 impl SymbolPicture {
+    /// The logical width and height the symbol takes.
+    pub const fn size(&self) -> (f64, f64) {
+        self.context.artwork.size
+    }
+
     pub fn raster(&self) -> Option<crate::thumbnail::Thumbnail> {
         let (width, height) = self.pixels?;
         let mut frame = symbol_frame(self.artwork, self.context.artwork)?;
