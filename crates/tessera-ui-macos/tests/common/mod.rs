@@ -46,14 +46,15 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
+use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2::rc::autoreleasepool;
 use objc2::{DowncastTarget, MainThreadMarker};
 use objc2::{MainThreadOnly, Message, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBackingStoreType, NSColor, NSFont, NSImageView, NSMenuItem, NSTableView,
-    NSTextField, NSView, NSWindow, NSWindowStyleMask,
+    NSApplication, NSBackingStoreType, NSColor, NSFont, NSImage, NSImageView, NSMenuItem,
+    NSTableView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDate, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSSize};
 use tessera_i18n::Localizer;
@@ -504,13 +505,71 @@ pub fn make_invisible(window: &NSWindow) {
     }
 }
 
+/// Runs the run loop until `ready`, for at most ten seconds.
+pub fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !ready() {
+        assert!(std::time::Instant::now() < deadline, "{what}");
+        spin_for(0.01);
+    }
+}
+
+/// Whether `view` shows the frame the shared player prepared for its present size.
+pub fn painted(view: &NSView) -> bool {
+    view.downcast_ref::<NSImageView>().is_some_and(|picture| {
+        picture.image().is_some_and(|image| {
+            let wanted = picture.intrinsicContentSize();
+            wanted.width < 0.0 || image.size() == wanted
+        })
+    })
+}
+
+/// The painted image of a picture that is in no window: its visibility is forced, as the player
+/// prepares nothing for a view that nobody can see.
+pub fn paint_offscreen(view: &NSImageView) -> Retained<NSImage> {
+    #[cfg(debug_assertions)]
+    tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
+        view, true, true,
+    );
+    wait_until("the picture was not painted", || painted(view));
+    view.image().expect("a painted picture")
+}
+
+/// Waits until no picture under `view` has a frame or a wake-up outstanding. With reduced motion
+/// that is when each one shows the picture of its latest input.
+pub fn wait_for_pictures(view: &NSView) {
+    wait_until("a picture was still being prepared", || {
+        find_any(view, &|view| {
+            view.downcast_ref::<NSImageView>().is_some_and(
+                tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test,
+            )
+        })
+        .is_none()
+    });
+}
+
+/// Makes `window` key inside the program, for a case that drives the keyboard or a field editor.
+/// The program is never activated.
+pub fn take_focus(window: &NSWindow) {
+    window.makeKeyWindow();
+    spin_pooled();
+}
+
+/// Opens `section` in a window that is transparent and off every screen before it is ordered in,
+/// and leaves the program in the background.
+fn open_unseen(adapter: &AppKitRuntimeAdapter, section: SectionId) {
+    tessera_ui_macos::set_unseen_windows_for_test(true);
+    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    tessera_ui_macos::set_unseen_windows_for_test(false);
+}
+
 /// Opens `section` in an invisible, mouse-ignoring Preferences window.
 pub fn present_invisibly(
     adapter: &AppKitRuntimeAdapter,
     mtm: MainThreadMarker,
     section: SectionId,
 ) -> Retained<NSWindow> {
-    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    open_unseen(adapter, section);
     let failures = adapter.take_failures();
     assert!(failures.is_empty(), "the window did not open: {failures:?}");
     let window = NSApplication::sharedApplication(mtm)
@@ -617,7 +676,7 @@ pub fn present(
     mtm: MainThreadMarker,
     section: SectionId,
 ) -> Retained<NSWindow> {
-    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    open_unseen(adapter, section);
     let failures = adapter.take_failures();
     assert!(failures.is_empty(), "the window did not open: {failures:?}");
     let window = shown_windows(mtm)

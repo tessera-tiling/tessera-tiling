@@ -39,7 +39,7 @@ mod native {
     /// The picture named `label`: the pages of the window are all built, and the Layouts page
     /// has a picture of its own.
     fn preview_view(view: &NSView, label: &str) -> Option<Retained<NSView>> {
-        if view.class().name().to_str() == Ok("NSImageView")
+        if view.downcast_ref::<objc2_app_kit::NSImageView>().is_some()
             && view
                 .accessibilityLabel()
                 .is_some_and(|name| name.to_string() == label)
@@ -276,6 +276,9 @@ mod native {
         let window = open(&adapter, mtm);
         let content = window.contentView().expect("the window has content");
         let view = preview_view(&content, &label).expect("the Spacing page has a picture");
+        crate::common::wait_until("the Spacing picture was not painted", || {
+            crate::common::painted(&view)
+        });
         let drawn = draw(&view);
         (window, drawn)
     }

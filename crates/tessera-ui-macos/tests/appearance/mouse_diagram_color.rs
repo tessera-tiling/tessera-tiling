@@ -99,6 +99,15 @@ mod native {
         crate::common::spin_for(0.1);
         let mut pictures = Vec::new();
         crate::common::pictures(&content, &mut pictures);
+        // Nobody sees this window, and the player holds still under an occluded one.
+        #[cfg(debug_assertions)]
+        for view in &pictures {
+            tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
+                view.downcast_ref().expect("a picture"),
+                false,
+                true,
+            );
+        }
         let snapshot = |view: &objc2_app_kit::NSView| {
             let bitmap = view
                 .bitmapImageRepForCachingDisplayInRect(view.bounds())

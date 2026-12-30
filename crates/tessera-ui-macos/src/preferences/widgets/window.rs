@@ -17,7 +17,7 @@ use objc2_app_kit::{
     NSWindowCollectionBehavior, NSWindowDelegate, NSWindowLevel, NSWindowStyleMask,
     NSWindowToolbarStyle,
 };
-use objc2_core_foundation::{CGRect, CGSize};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSString};
 use tessera_ui::stacking::Stacking;
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -95,6 +95,7 @@ thread_local! {
     static FRONT_TAP: RefCell<Option<FrontTap>> = const { RefCell::new(None) };
     static SHOWN_POLICY: Cell<NSApplicationActivationPolicy> =
         const { Cell::new(NSApplicationActivationPolicy::Regular) };
+    static UNSEEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Tells `tap` what each window of this thread found when it was ordered front, or stops
@@ -111,6 +112,25 @@ pub fn set_shown_window_policy(policy: NSApplicationActivationPolicy) {
     SHOWN_POLICY.set(policy);
 }
 
+/// While on, a window of this thread is made transparent, click-through and off every screen
+/// before it is ordered in, takes no key and does not activate the app: for native tests on a
+/// Mac somebody is using.
+pub fn set_unseen_windows_for_test(unseen: bool) {
+    UNSEEN.set(unseen);
+}
+
+/// Orders the window in, as the key window unless it is to stay unseen.
+fn order_in(window: &NSWindow) {
+    if UNSEEN.get() {
+        window.setAlphaValue(0.0);
+        window.setIgnoresMouseEvents(true);
+        window.setFrameOrigin(CGPoint::new(-20_000.0, -20_000.0));
+        window.orderFrontRegardless();
+    } else {
+        window.makeKeyAndOrderFront(None);
+    }
+}
+
 /// Brings the window to the front for the user: the app becomes a regular one, the window
 /// is ordered front and made key, then the app activates.
 ///
@@ -119,7 +139,7 @@ pub fn set_shown_window_policy(policy: NSApplicationActivationPolicy) {
 /// refuses to bring forward a regular app that shows no window yet.
 pub(crate) fn bring_to_front(window: &NSWindow) {
     sync_activation_policy(window.mtm(), None, Some(window));
-    window.makeKeyAndOrderFront(None);
+    order_in(window);
     // Still raise it if the system refuses the activation below.
     window.orderFrontRegardless();
     FRONT_TAP.with_borrow(|tap| {
@@ -131,7 +151,9 @@ pub(crate) fn bring_to_front(window: &NSWindow) {
             });
         }
     });
-    crate::platform::runloop::activate();
+    if !UNSEEN.get() {
+        crate::platform::runloop::activate();
+    }
 }
 
 /// Makes the app a regular one (Dock icon, ⌘-Tab, app menu) while a titled window is on screen
@@ -343,7 +365,7 @@ impl Window {
 
     /// Brings the window to the front.
     pub fn show(&self) {
-        self.window.makeKeyAndOrderFront(None);
+        order_in(&self.window);
         sync_activation_policy(self.window.mtm(), None, None);
     }
 
