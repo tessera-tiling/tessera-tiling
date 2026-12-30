@@ -14,6 +14,7 @@ use crate::support::looks;
 use gtk4::prelude::*;
 use tessera_settings::Settings;
 use tessera_ui::{PreferencesModel, SectionId};
+use tessera_ui_linux_test_support::gtk::{layout_thumbnail, picture_raster, shows_picture};
 
 fn for_each_widget(widget: &gtk4::Widget, visit: &mut impl FnMut(&gtk4::Widget)) {
     visit(widget);
@@ -44,8 +45,6 @@ fn close_enough(first: [u8; 3], second: [u8; 3]) -> bool {
         && first[1].abs_diff(second[1]) <= 2
         && first[2].abs_diff(second[2]) <= 2
 }
-/// A painted position with its colour.
-type PaintPoint = ((usize, usize), (u8, u8, u8));
 
 impl PaintGrid {
     /// The opaque paint of `widget`: `None` when the snapshot is smaller than the widget.
@@ -130,69 +129,6 @@ impl PaintGrid {
             }
         }
         kept
-    }
-
-    /// Border pixels the plan does not explain: the unexplained count with the first positions
-    /// and colours. A border pixel answers to the plan, not the palette: opaque and not flat, it
-    /// either reproduces a flat colour of the same picture exactly (coverage of a plan border) or
-    /// blends the opaque paint around it (fringes blend the flat paint they sit in).
-    fn unexplained_border(
-        &self,
-        flats: &std::collections::BTreeSet<[u8; 3]>,
-    ) -> (usize, Vec<PaintPoint>) {
-        // Stacked compositing rounds to whole bytes; foreign paint differs from its neighbours by
-        // tens, so a blend stays within a few levels of their per-channel range.
-        const BLEND_EPS: u8 = 4;
-        let mut unexplained = 0;
-        let mut first: Vec<PaintPoint> = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for y in 0..self.height {
-            for x in 0..self.width {
-                let Some(colour) = self.at(x, y) else {
-                    continue;
-                };
-                if self.is_flat(x, y) {
-                    continue;
-                }
-                if flats.iter().any(|flat| close_enough(colour, *flat)) {
-                    continue;
-                }
-                let mut ranges = [(u8::MAX, u8::MIN); 3];
-                let mut neighbours = 0;
-                for dy in -1..=1 {
-                    for dx in -1..=1 {
-                        if dx == 0 && dy == 0 {
-                            continue;
-                        }
-                        let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                        if nx < 0 || ny < 0 {
-                            continue;
-                        }
-                        let Some(near) = self.at(nx as usize, ny as usize) else {
-                            continue;
-                        };
-                        neighbours += 1;
-                        for (channel, range) in std::iter::zip(near, &mut ranges) {
-                            range.0 = range.0.min(channel);
-                            range.1 = range.1.max(channel);
-                        }
-                    }
-                }
-                let blends = neighbours > 0
-                    && std::iter::zip(colour, ranges).all(|(channel, (low, high))| {
-                        channel >= low.saturating_sub(BLEND_EPS)
-                            && channel <= high.saturating_add(BLEND_EPS)
-                    });
-                if !blends {
-                    unexplained += 1;
-                    let rgb = (colour[0], colour[1], colour[2]);
-                    if seen.insert(rgb) && first.len() < 8 {
-                        first.push(((x, y), rgb));
-                    }
-                }
-            }
-        }
-        (unexplained, first)
     }
 }
 
@@ -323,61 +259,75 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                 .flat_map(|palette| ROLES.map(|role| palette.color(role)))
                 .map(|PreviewColor(r, g, b)| (r, g, b))
                 .collect();
-            let mut foreign = std::collections::BTreeSet::new();
             let mut colours = Vec::new();
-            let mut picture: Vec<(u8, u8, u8)> = Vec::new();
-            let mut picture_grid = None;
-            let mut picture_len = 0;
-            let mut picture_neutral = std::collections::BTreeSet::new();
+            let mut previews = Vec::new();
             for_each_widget(&root, &mut |widget| {
                 if widget.is::<gtk4::DrawingArea>()
                     && widget.is_mapped()
                     && widget.width() > 0
                     && !widget.has_css_class("row-diagram")
+                    && let Some(grid) = PaintGrid::snapshot(widget)
                 {
-                    let Some(grid) = PaintGrid::snapshot(widget) else {
-                        return;
-                    };
-                    // The resolved neutral value beside the palette roles: the colours the
-                    // neutral pictures of the layouts draw at this size, gradients included.
-                    // A look painting anything else is foreign.
-                    let dark = window.has_css_class("tessera-dark");
-                    let (width, height) = (grid.width as u32, grid.height as u32);
-                    let mut neutral: std::collections::BTreeSet<[u8; 3]> =
-                        tessera_core::layout::LayoutId::ALL
-                            .into_iter()
-                            .flat_map(|layout| {
-                                tessera_ui_linux_test_support::gtk::neutral_preview_colours(
-                                    layout, &drawn, dark, width, height,
-                                )
-                            })
-                            .collect();
-                    neutral.extend(tessera_ui_linux_test_support::gtk::picture_colours(
-                        &sample, &drawn, dark, width, height,
-                    ));
-                    let flat: std::collections::BTreeSet<[u8; 3]> = (0..grid.height)
-                        .flat_map(|y| (0..grid.width).map(move |x| (x, y)))
-                        .filter(|&(x, y)| grid.is_flat(x, y))
-                        .filter_map(|(x, y)| grid.at(x, y))
-                        .collect();
-                    foreign.extend(flat.into_iter().filter(|&[r, g, b]| {
-                        !allowed.iter().any(|wanted| close((r, g, b), *wanted))
-                            && !tessera_ui_linux_test_support::gtk::near_any(&neutral, [r, g, b])
-                    }));
-                    let area = grid.opaque();
-                    if area.len() > picture_len {
-                        picture_len = area.len();
-                        picture = grid.flat();
-                        picture_grid = Some(grid);
-                        picture_neutral = neutral;
+                    colours.extend(grid.opaque());
+                    if widget.has_css_class("tessera-preview") {
+                        previews.push((widget.clone(), grid));
+                    } else {
+                        assert!(
+                            grid.flat()
+                                .iter()
+                                .all(|&colour| allowed.iter().any(|wanted| close(colour, *wanted))),
+                            "{look}: a drawing fills with colours outside the palette and the accent"
+                        );
                     }
-                    colours.extend(area);
                 }
             });
+            previews.sort_by_key(|(_, grid)| std::cmp::Reverse(grid.width * grid.height));
+            let ((large, grid), thumbnails) =
+                previews.split_first().expect("the page draws previews");
+            // A preview is one neutral picture at every position, border pixels included: the
+            // palette in other places, or another arrangement, is not that picture.
+            let dark = window.has_css_class("tessera-dark");
+            let (width, height) = (grid.width as u32, grid.height as u32);
+            let expected = picture_raster(&sample, &drawn, dark, width, height);
+            let painted = support::painted_pixels(large);
             assert!(
-                foreign.is_empty(),
-                "{look}: a preview fills with colours outside its palette and the accent: {foreign:?}; allowed {allowed:?}"
+                shows_picture(&painted, &expected),
+                "{look}: the large preview is not the neutral picture of the layout in use"
             );
+            let mirrored: Vec<u8> = painted
+                .chunks_exact(grid.width * 4)
+                .flat_map(|row| row.as_chunks::<4>().0.iter().rev().flatten())
+                .copied()
+                .collect();
+            assert!(
+                !shows_picture(&mirrored, &expected),
+                "{look}: the same colours mirrored must be refused"
+            );
+            let other = layout_thumbnail(tessera_core::layout::LayoutId::Wide, &drawn, width);
+            assert!(
+                !shows_picture(
+                    &painted,
+                    &picture_raster(&other, &drawn, dark, width, height)
+                ),
+                "{look}: the picture of another layout must be refused"
+            );
+            for (widget, grid) in thumbnails {
+                let painted = support::painted_pixels(widget);
+                let (width, height) = (grid.width as u32, grid.height as u32);
+                assert!(
+                    tessera_core::layout::LayoutId::ALL
+                        .into_iter()
+                        .any(|layout| {
+                            let thumbnail = layout_thumbnail(layout, &drawn, width);
+                            shows_picture(
+                                &painted,
+                                &picture_raster(&thumbnail, &drawn, dark, width, height),
+                            )
+                        }),
+                    "{look}: a small preview is not the neutral picture of any layout"
+                );
+            }
+            let picture = grid.flat();
             // Border coverage and subpixel text reproduce the plan's exact borders instead of
             // palette entries; the layout picture's flat paint is what the palette scans judge.
             let violet = picture.iter().find(|colour| {
@@ -385,32 +335,17 @@ fn the_preview_keeps_its_palette_in_both_looks() {
                 (250.0..=320.0).contains(&hue) && saturation > 0.2
             });
             assert_eq!(violet, None, "{look}: the preview draws no violet");
-            // Border pixels answer to the plan, not the palette: each one either reproduces a
-            // flat colour of the same picture or blends the flat paint around it.
-            // A gradient has no flat colour of its own: the colours of the neutral pictures
-            // explain its edges.
-            let mut flats = std::mem::take(&mut picture_neutral);
-            flats.extend(picture.iter().map(|&(red, green, blue)| [red, green, blue]));
-            let (unexplained, first) = picture_grid
-                .as_ref()
-                .map(|grid| grid.unexplained_border(&flats))
-                .unwrap_or_default();
-            assert_eq!(
-                unexplained, 0,
-                "{look}: every border pixel blends the flat paint around it: {unexplained} unexplained, first {first:?}"
-            );
             let dark = window.has_css_class("tessera-dark");
             let accent = tessera_ui::accent::raw_accent_in_force(dark)
                 .or(themed.map(|(r, g, b)| [r, g, b]))
                 .expect("the theme names an accent");
-            let grid = picture_grid.as_ref().expect("the page draws a preview");
             let own = tessera_ui_linux_test_support::gtk::neutral_accent_colours(
                 tessera_core::layout::LayoutId::Tall,
                 &drawn,
                 accent,
                 dark,
-                grid.width as u32,
-                grid.height as u32,
+                width,
+                height,
             );
             assert!(
                 colours.iter().any(|&(r, g, b)| {

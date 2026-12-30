@@ -94,26 +94,8 @@ fn check_card(open: &OpenPreferences, raw: [u8; 3]) {
         expected, other,
         "a different accent must change the neutral thumbnail"
     );
-    let painted = super::super::wait_until(|| {
-        let actual = painted_pixels(&area);
-        actual.len() == expected.len()
-            && actual
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(expected.as_chunks::<4>().0.iter())
-                .all(|(a, e)| {
-                    a[3].abs_diff(e[3]) <= 3
-                        && a[..3]
-                            .iter()
-                            .zip(e[..3].iter().rev())
-                            .all(|(actual, expected)| {
-                                let premultiplied =
-                                    ((u16::from(*expected) * u16::from(e[3]) + 127) / 255) as u8;
-                                actual.abs_diff(premultiplied) <= 3
-                            })
-                })
-    });
+    let painted =
+        super::super::wait_until(|| super::super::shows_picture(&painted_pixels(&area), &expected));
     hud.hud.destroy();
     assert!(
         painted,
