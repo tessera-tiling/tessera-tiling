@@ -405,20 +405,6 @@ impl PicturePlayer {
                 if matches!(playback, Playback::At(_)) && due == Some(Playback::Still) {
                     return self.prepare(Playback::Still);
                 }
-                let interval = frame_ms.max(1);
-                let span = duration_ms.max(loop_ms);
-                let frame_count = 1usize
-                    .saturating_add((span.saturating_sub(1) / interval) as usize)
-                    .saturating_add(usize::from(loop_ms == 0 && duration_ms > 0));
-                if matches!(playback, Playback::At(_))
-                    && span > 0
-                    && self
-                        .frame_bytes()
-                        .and_then(|bytes| bytes.checked_mul(frame_count))
-                        .is_none_or(|bytes| bytes > super::PREPARED_BYTES_LIMIT)
-                {
-                    return self.prepare(Playback::Still);
-                }
                 self.timing = Some((duration_ms, loop_ms, frame_ms.max(1)));
                 self.displayed = self.spec.as_ref().map(|spec| spec.source.clone());
                 let started = *self.started.get_or_insert(now_ms);
