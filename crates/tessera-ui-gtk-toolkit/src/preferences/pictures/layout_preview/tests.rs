@@ -399,6 +399,17 @@ fn framed_preview_has_its_final_height_before_its_first_allocation() {
             "height at width {width}"
         );
     }
+    // A row that measures without a width must not squeeze a capped picture to its siblings.
+    let cap = node
+        .preview
+        .as_ref()
+        .and_then(|frame| frame.cap_width)
+        .expect("a capped preview");
+    assert_eq!(
+        picture.area.measure(gtk4::Orientation::Vertical, -1).1,
+        (cap * aspect).round() as i32,
+        "height without a width"
+    );
 }
 
 #[test]

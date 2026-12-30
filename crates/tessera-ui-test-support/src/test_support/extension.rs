@@ -274,18 +274,32 @@ fn isolated_card_wanted() -> bool {
 /// hangs under `page:isolated`, which the measurement summary reads.
 fn isolated_card_page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = fake_page_id(content);
+    let page = id.keyed("page", "isolated");
     let card = tessera_ui::preferences::pages::previews::layout_preview(
-        &id.keyed("page", "isolated"),
+        &page,
         "tall",
         tessera_core::layout::LayoutId::Tall,
         &model.drawn,
     );
     headed(
-        TreeNode::new(id, NodeKind::Group).with_child(card),
+        TreeNode::new(id, NodeKind::Group)
+            .with_child(TreeNode::new(page, NodeKind::Group).with_child(card)),
         FAKE_SECTION,
         model,
         None,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_isolated_card_page_is_one_tree() {
+        let content = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences).child("content");
+        let model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+        Tree::new(isolated_card_page(&content, &model)).expect("every child extends its parent");
+    }
 }
 
 /// What a preferences preview adds to the core window: the pages of the sections the

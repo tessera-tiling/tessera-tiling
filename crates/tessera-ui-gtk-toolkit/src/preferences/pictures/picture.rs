@@ -361,7 +361,7 @@ impl Picture {
                 frame_layout::Height::Screen(spacing.menu_bar, Rc::clone(&node.drawn))
             } else {
                 self.area.remove_css_class("spacing-preview");
-                frame_layout::Height::Aspect(frame.aspect)
+                frame_layout::Height::Aspect(frame.aspect, frame.cap_width.unwrap_or(0.0))
             };
             frame_layout::install(&self.area, height);
         } else if self
@@ -386,8 +386,8 @@ mod frame_layout {
     pub(super) enum Height {
         /// A drawn screen with its panel or menu bar.
         Screen(bool, Rc<DrawnValues>),
-        /// Height over width.
-        Aspect(f64),
+        /// Height over width, and the width to use where GTK gives none (the frame's cap).
+        Aspect(f64, f64),
     }
 
     impl Height {
@@ -396,7 +396,10 @@ mod frame_layout {
                 (Self::Screen(panel, drawn), Self::Screen(other_panel, other_drawn)) => {
                     panel == other_panel && Rc::ptr_eq(drawn, other_drawn)
                 }
-                (Self::Aspect(aspect), Self::Aspect(other)) => aspect.to_bits() == other.to_bits(),
+                (Self::Aspect(aspect, cap), Self::Aspect(other_aspect, other_cap)) => {
+                    (aspect.to_bits(), cap.to_bits())
+                        == (other_aspect.to_bits(), other_cap.to_bits())
+                }
                 _ => false,
             }
         }
@@ -404,8 +407,14 @@ mod frame_layout {
         #[allow(clippy::cast_possible_truncation)]
         pub(super) fn at(&self, width: i32) -> i32 {
             match self {
-                Self::Screen(panel, drawn) => screen_frame_height(width, *panel, drawn),
-                Self::Aspect(aspect) => (f64::from(width) * aspect).round() as i32,
+                Self::Screen(panel, drawn) if width > 0 => {
+                    screen_frame_height(width, *panel, drawn)
+                }
+                Self::Screen(..) => 0,
+                Self::Aspect(aspect, cap) => {
+                    let width = if width > 0 { f64::from(width) } else { *cap };
+                    (width * aspect).round() as i32
+                }
             }
         }
     }
@@ -438,7 +447,7 @@ mod frame_layout {
                 orientation: gtk4::Orientation,
                 for_size: i32,
             ) -> (i32, i32, i32, i32) {
-                let height = if orientation == gtk4::Orientation::Vertical && for_size > 0 {
+                let height = if orientation == gtk4::Orientation::Vertical {
                     self.height.get().expect("installed height").at(for_size)
                 } else {
                     0
