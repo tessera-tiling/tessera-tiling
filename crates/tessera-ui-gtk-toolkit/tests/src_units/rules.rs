@@ -7,13 +7,14 @@ use crate::support::test_helpers::{
 };
 use gtk4::prelude::*;
 use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::ControlSize;
 use tessera_ui::wcag;
 use tessera_ui_tables::gtk::GnomeHig;
 use tessera_ui_tables::gtk::chrome::{
-    BLOCK_PADDING, GROUP_TITLE_PADDING, NO_PADDING, frame_row_padding,
+    BLOCK_PADDING, FOCUS_DARK, GROUP_TITLE_PADDING, NO_PADDING, frame_row_padding,
 };
 
 /// A description remains readable over the theme's window ground.
@@ -368,6 +369,70 @@ fn the_selection_ring_is_reserved_for_keyboard_focus() {
         "keyboard focus still rings: {}",
         &css[at..end]
     );
+}
+
+/// The mark on the selected row a dragged layout lands on reads 3:1 under every accent GNOME
+/// offers. The accent itself does not: orange reads 2.995:1 in light and 2.82:1 in dark.
+#[test]
+fn the_drop_edge_of_the_selected_row_reads_under_every_gnome_accent() {
+    // `accent_color` libadwaita 1.8 derives from each accent: (name, light, dark).
+    const ACCENTS: [(&str, [f64; 3], [f64; 3]); 9] = [
+        ("blue", [4., 97., 190.], [129., 208., 255.]),
+        ("teal", [0., 113., 132.], [123., 223., 244.]),
+        ("green", [21., 119., 46.], [141., 230., 152.]),
+        ("yellow", [144., 83., 0.], [255., 192., 87.]),
+        ("orange", [182., 34., 0.], [255., 156., 91.]),
+        ("red", [192., 0., 35.], [255., 136., 140.]),
+        ("pink", [162., 50., 108.], [255., 160., 216.]),
+        ("purple", [137., 57., 164.], [251., 167., 255.]),
+        ("slate", [82., 102., 120.], [187., 209., 229.]),
+    ];
+    let black_share = 1.0 - f64::from(DesignValues::GTK_LIGHT_FOCUS_ACCENT_PERCENT) / 100.0;
+    let white_share: f64 = FOCUS_DARK
+        .strip_prefix("mix(@accent_color, white, ")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .and_then(|share| share.parse().ok())
+        .expect("the dark ink mixes the accent with white");
+    let drawn = DrawnValues::DEFAULT;
+    // The selected fill as the native sessions painted it.
+    for (dark, scope, scheme, ground, toward, share) in [
+        (false, "", &drawn.light, [239.; 3], 0.0, black_share),
+        (
+            true,
+            ".tessera-dark ",
+            &drawn.dark,
+            [68., 68., 71.],
+            255.0,
+            white_share,
+        ),
+    ] {
+        let css = tessera_ui_gtk_toolkit::preferences::style::rules::rules(
+            scope,
+            "window.tessera-preferences",
+            scheme,
+            &drawn,
+        );
+        let ink = if dark {
+            FOCUS_DARK.to_owned()
+        } else {
+            tessera_ui_gtk_toolkit::preferences::style::rules::text_safe_ring("@accent_color")
+        };
+        for edge in ["above", "below"] {
+            let selector = format!(
+                "window.tessera-preferences.{} row.tessera-cycle-row.tessera-area-current.tessera-drop-{edge} {{",
+                tessera_ui_gtk_toolkit::preferences::style::SYSTEM_ACCENT_CLASS
+            );
+            let (_, rest) = css.split_once(&selector).expect("the selected-row mark");
+            let (rule, _) = rest.split_once('}').expect("the rule closes");
+            assert!(rule.contains(&ink), "dark={dark}, {edge}: {rule}");
+        }
+        for (name, light_accent, dark_accent) in ACCENTS {
+            let accent = if dark { dark_accent } else { light_accent };
+            let mark = accent.map(|channel| channel + share * (toward - channel));
+            let ratio = wcag::contrast_ratio(mark, ground);
+            assert!(ratio >= 3.0, "{name}, dark={dark}: {ratio:.2}:1");
+        }
+    }
 }
 
 /// An area card frames the choice: unselected 1 px grey, selected 2 px in the live theme
