@@ -15,6 +15,9 @@ use tessera_core::geometry::Rect;
 
 #[path = "../smoke_shared/swap_offer.rs"]
 mod scenario;
+use scenario as swap_offer;
+#[path = "../smoke_shared/swap_offer_acceptance.rs"]
+mod acceptance;
 
 const NAMES: [&str; 4] = [
     "swap-evidence-1",
@@ -560,4 +563,161 @@ fn real_swap_picture_in_light_and_dark() {
         ColorScheme::set(scheme);
         scenario::theme(&mut desktop, case, CONFIG, &minima, work, &cycle);
     }
+}
+
+/// The pixels of the one window of `pid`, which is the HUD, as a digest.
+fn hud_pixels(pid: u32) -> Vec<u8> {
+    let rect = shell_value(&format!(
+        "global.get_window_actors().map(a => a.meta_window).filter(w => w.get_pid() === {pid}).map(w => {{ const r = w.get_frame_rect(); return [r.x, r.y, r.width, r.height].join(' '); }}).join(';')"
+    ));
+    let sides: Vec<&str> = rect.split_whitespace().collect();
+    assert!(
+        sides.len() == 4 && !rect.contains(';'),
+        "one HUD window: {rect:?}"
+    );
+    let path = format!("/tmp/tessera-swap-gnome-motion-{pid}.png");
+    let shot = Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.Shell.Screenshot",
+            "--object-path",
+            "/org/gnome/Shell/Screenshot",
+            "--method",
+            "org.gnome.Shell.Screenshot.ScreenshotArea",
+        ])
+        .args(&sides)
+        .args(["false", &path])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&shot.stdout).contains("true"));
+    // The file carries its time of creation: only the pixels are compared.
+    let digest = Command::new("/usr/bin/python3")
+        .args([
+            "-c",
+            "import gi,sys,hashlib; gi.require_version('GdkPixbuf','2.0'); from gi.repository import GdkPixbuf; print(hashlib.sha256(GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).get_pixels()).hexdigest())",
+            &path,
+        ])
+        .output()
+        .unwrap();
+    assert!(digest.status.success() && !digest.stdout.is_empty());
+    digest.stdout
+}
+
+/// The animation switch of the session, put back when the guard drops.
+struct Animations(String);
+
+impl Animations {
+    fn set(enabled: bool) -> Self {
+        let read = Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+            .output()
+            .expect("gsettings");
+        let old = String::from_utf8(read.stdout).unwrap().trim().to_owned();
+        assert!(old == "true" || old == "false", "animation switch: {old:?}");
+        let guard = Self(old);
+        Self::write(if enabled { "true" } else { "false" });
+        guard
+    }
+
+    fn write(value: &str) {
+        assert!(
+            Command::new("gsettings")
+                .args([
+                    "set",
+                    "org.gnome.desktop.interface",
+                    "enable-animations",
+                    value
+                ])
+                .status()
+                .expect("gsettings")
+                .success()
+        );
+    }
+}
+
+impl Drop for Animations {
+    fn drop(&mut self) {
+        Self::write(&self.0);
+    }
+}
+
+fn hud_motion_case(reduced: bool) {
+    let _animations = Animations::set(!reduced);
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let sizes = scenario::scaled_offer_minima(work, &cycle);
+    let config = CONFIG.replace("notification-style: system", "notification-style: hud");
+    scenario::setup(&mut desktop, &config, &sizes, work);
+    let pid = desktop.controller.as_ref().unwrap().0.id();
+    acceptance::hud_motion(&mut desktop, pid, reduced, || hud_pixels(pid));
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_hud_moves_with_motion_enabled() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    hud_motion_case(false);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_hud_stands_still_under_reduce_motion() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    hud_motion_case(true);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_outside_the_cycle() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [tessera_core::layout::LayoutId::Tall];
+    let sizes = scenario::scaled_offer_minima(work, &cycle);
+    let config = CONFIG.replace("layouts: [tall, wide]", "layouts: [tall]");
+    assert_ne!(config, CONFIG, "the cycle was not narrowed");
+    let setup = scenario::setup(&mut desktop, &config, &sizes, work);
+    let expected = scenario::prove_offer(work, &setup.frame_minima, &cycle);
+    assert!(expected.outside_cycle);
+    let before = scenario::exercise(
+        &mut desktop,
+        "outside",
+        scenario::Decision::Apply,
+        work.x(),
+        &expected,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    scenario::undo(&mut desktop, &before);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_stale_offer_is_refused_before_expiry() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let sizes = scenario::scaled_offer_minima(work, &cycle);
+    scenario::setup(&mut desktop, CONFIG, &sizes, work);
+    acceptance::stale(&mut desktop, Duration::from_secs(8), |desktop| {
+        drop(desktop.windows.remove(1));
+        desktop.ids.remove(1);
+    });
 }

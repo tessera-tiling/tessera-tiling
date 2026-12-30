@@ -176,6 +176,8 @@ fn frame_minimum_includes_reported_decorations() {
 pub struct ExpectedOffer {
     pub layout: tessera_core::layout::LayoutId,
     pub frames: Vec<Rect>,
+    /// The suggested layout is not in the configured cycle, so the offer says so.
+    pub outside_cycle: bool,
 }
 
 /// Refuses swap 1↔4 using the configured cycle, then stages the suggested layout and frames.
@@ -214,6 +216,7 @@ pub fn prove_offer(
     ExpectedOffer {
         layout,
         frames: ordered_frames(&staged),
+        outside_cycle: !cycle.contains(&layout),
     }
 }
 
@@ -429,7 +432,7 @@ pub fn setup(
     }
 }
 
-fn focus_fourth(desktop: &mut impl Desktop) {
+pub fn focus_fourth(desktop: &mut impl Desktop) {
     desktop.focus_window(3);
     let deadline = Instant::now() + Duration::from_secs(5);
     while desktop.focused_window() != Some(3) {
@@ -477,7 +480,7 @@ pub fn shortcut_control(desktop: &mut impl Desktop, output_left: i32) {
 }
 
 /// Finds the card of the real controller through AT-SPI and presses `label` when one is given.
-fn hud_card(pid: u32, says: &str, label: Option<&str>) {
+pub fn hud_card(pid: u32, says: &str, label: Option<&str>) {
     let probe = r#"import gi, sys, time
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi
@@ -631,6 +634,11 @@ pub fn exercise(
     assert!(
         text.contains(&expected_name),
         "notice did not name the suggested layout {expected_name:?}: {text:?}"
+    );
+    assert_eq!(
+        text.contains(&localizer.text("ui-swap-offer-outside")),
+        expected.outside_cycle,
+        "the note about the cycle: {text:?}"
     );
     let sent = monitor.wait_for(&expected_name);
     let apply = localizer.text("ui-swap-offer-apply");

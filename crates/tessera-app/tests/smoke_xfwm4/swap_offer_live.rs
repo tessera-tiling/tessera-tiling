@@ -7,6 +7,10 @@ use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
+
+#[path = "../smoke_shared/swap_offer_acceptance.rs"]
+mod acceptance;
+
 fn swap_notice_count() -> usize {
     let script = r#"import gi
 gi.require_version('Atspi','2.0')
@@ -678,4 +682,139 @@ fn offer_is_visible_in_greybird_bright() {
 #[ignore = "requires disposable real Xfce desktop"]
 fn offer_is_visible_in_greybird_dark() {
     theme_case("Greybird", "theme-greybird-dark");
+}
+
+/// The pixels of the one window of `pid`, which is the HUD.
+fn hud_pixels(pid: u32) -> Vec<u8> {
+    let found = Command::new("xdotool")
+        .args(["search", "--onlyvisible", "--pid", &pid.to_string()])
+        .output()
+        .unwrap();
+    let found = String::from_utf8(found.stdout).unwrap();
+    let windows: Vec<&str> = found.split_whitespace().collect();
+    assert_eq!(windows.len(), 1, "one HUD window: {windows:?}");
+    let shot = Command::new("import")
+        .args(["-window", windows[0], "-depth", "8", "rgba:-"])
+        .output()
+        .unwrap();
+    assert!(shot.status.success() && !shot.stdout.is_empty());
+    shot.stdout
+}
+
+/// The animation switch of the session, put back when the test process ends.
+struct Animations(Child);
+
+impl Animations {
+    fn set(enabled: bool) -> Self {
+        let restorer = Command::new("sh")
+            .args([
+                "-c",
+                "old=$(xfconf-query -c xsettings -p /Gtk/EnableAnimations 2>/dev/null); cat; \
+                 if [ -n \"$old\" ]; then xfconf-query -c xsettings -p /Gtk/EnableAnimations -s \"$old\"; \
+                 else xfconf-query -c xsettings -p /Gtk/EnableAnimations -r; fi",
+            ])
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("the shell that restores the animation switch");
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(
+            Command::new("xfconf-query")
+                .args([
+                    "-c",
+                    "xsettings",
+                    "-p",
+                    "/Gtk/EnableAnimations",
+                    "-n",
+                    "-t",
+                    "bool"
+                ])
+                .args(["-s", if enabled { "true" } else { "false" }])
+                .status()
+                .unwrap()
+                .success()
+        );
+        Self(restorer)
+    }
+}
+
+impl Drop for Animations {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        if !self.0.wait().is_ok_and(|status| status.success()) {
+            eprintln!("failed to restore the animation switch");
+        }
+    }
+}
+
+fn xfce_work() -> Rect {
+    Rect::new(2048, 0, 2048, 1152).unwrap()
+}
+
+fn hud_motion_case(reduced: bool) {
+    let _turn = common::x11_session::display_turn();
+    let _animations = Animations::set(!reduced);
+    let mut desktop = Xfce::new();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let sizes = swap_offer::scaled_offer_minima(xfce_work(), &cycle);
+    let config = CONFIG.replace("notification-style: system", "notification-style: hud");
+    swap_offer::setup(&mut desktop, &config, &sizes, xfce_work());
+    let pid = desktop.app.as_ref().unwrap().id();
+    acceptance::hud_motion(&mut desktop, pid, reduced, || hud_pixels(pid));
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn hud_pictures_move_with_motion_enabled() {
+    hud_motion_case(false);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn hud_pictures_stand_still_under_reduce_motion() {
+    hud_motion_case(true);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn an_offer_outside_the_cycle_says_so_and_applies() {
+    let _turn = common::x11_session::display_turn();
+    let _theme = NotifyTheme::save();
+    NotifyTheme::set("Greybird");
+    let mut desktop = Xfce::new();
+    let cycle = [tessera_core::layout::LayoutId::Tall];
+    let sizes = swap_offer::scaled_offer_minima(xfce_work(), &cycle);
+    let config = CONFIG.replace("layouts: [tall, wide]", "layouts: [tall]");
+    let setup = swap_offer::setup(&mut desktop, &config, &sizes, xfce_work());
+    let expected = swap_offer::prove_offer(xfce_work(), &setup.frame_minima, &cycle);
+    assert!(expected.outside_cycle);
+    let before = swap_offer::exercise(
+        &mut desktop,
+        "outside-greybird-dark",
+        swap_offer::Decision::Apply,
+        2048,
+        &expected,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    swap_offer::undo(&mut desktop, &before);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn a_stale_offer_is_refused_before_it_expires() {
+    let _turn = common::x11_session::display_turn();
+    let _theme = NotifyTheme::save();
+    NotifyTheme::set("Greybird");
+    let mut desktop = Xfce::new();
+    let cycle = [
+        tessera_core::layout::LayoutId::Tall,
+        tessera_core::layout::LayoutId::Wide,
+    ];
+    let sizes = swap_offer::scaled_offer_minima(xfce_work(), &cycle);
+    swap_offer::setup(&mut desktop, CONFIG, &sizes, xfce_work());
+    acceptance::stale(&mut desktop, Duration::from_secs(8), |desktop| {
+        drop(desktop.windows.remove(1));
+    });
 }
