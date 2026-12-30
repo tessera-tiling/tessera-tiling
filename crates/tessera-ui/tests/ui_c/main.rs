@@ -14,6 +14,7 @@ mod disabled_reason;
 mod drawn_control_metrics;
 mod drawn_drop_rows;
 mod exposed_rows;
+mod failure_tag_contrast;
 mod flow_trail;
 mod general_page;
 mod hud_card;

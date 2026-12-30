@@ -611,34 +611,30 @@ mod tests {
             services.clone(),
             [component::<Picture>("picture", input(reduced))],
         );
+        let before_ready = services.timers.load(Ordering::SeqCst);
         finish_worker();
-        host.drain(64);
-        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
-        let _ = sender.send(PictureMessage::Opened(1));
         host.drain(64);
         assert_eq!(
             services.timers.load(Ordering::SeqCst),
-            0,
-            "the still starts no timer"
+            before_ready,
+            "preparation does not start playback"
         );
-        if reduced {
-            finish_worker();
-            host.drain(64);
-            assert_eq!(
-                services.timers.load(Ordering::SeqCst),
-                0,
-                "reduced motion starts no timer"
-            );
-        } else {
-            finish_worker();
-            host.drain(64);
-            let _ = sender.send(PictureMessage::Opened(2));
-            host.drain(64);
-            assert!(
-                services.timers.load(Ordering::SeqCst) > 0,
-                "opened animation starts its timer"
-            );
-        }
+        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
+        let _ = sender.send(PictureMessage::Opened(1));
+        host.drain(64);
+        let after_open = services.timers.load(Ordering::SeqCst);
+        assert_eq!(
+            after_open - before_ready,
+            usize::from(!reduced),
+            "opening the first frame starts playback only with motion enabled"
+        );
+        let _ = sender.send(PictureMessage::Opened(2));
+        host.drain(64);
+        assert_eq!(
+            services.timers.load(Ordering::SeqCst),
+            after_open,
+            "a stale ticket does not start playback"
+        );
     }
 
     #[test]

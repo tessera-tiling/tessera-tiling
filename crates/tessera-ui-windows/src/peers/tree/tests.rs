@@ -374,11 +374,20 @@ fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
 fn a_failure_tag_paints_solid_danger_fill_with_contrasting_ink() {
     for dark in [false, true] {
         let paint = tag_paint(Look::Tag(TagTone::Failure), dark);
-        let danger = ink(ColorSpec::role(Role::Danger), dark);
-        assert_eq!(paint.fill, Some(danger));
+        let palette = super::symbol::Palette(None);
+        let scheme = if dark {
+            ColorScheme::Dark
+        } else {
+            ColorScheme::Light
+        };
+        let ground = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
+        let text = TagTone::failure_ink(&palette, scheme);
+        assert_eq!(
+            paint.fill,
+            Some(Color::rgb(ground.red, ground.green, ground.blue))
+        );
         assert_eq!(paint.border_width, 0);
-        let [r, g, b] = tessera_ui::accent::on_accent([danger.r, danger.g, danger.b]);
-        assert_eq!(paint.ink, Color::rgb(r, g, b));
+        assert_eq!(paint.ink, Color::rgb(text.red, text.green, text.blue));
     }
 }
 

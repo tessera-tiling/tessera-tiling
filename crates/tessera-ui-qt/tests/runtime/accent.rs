@@ -176,6 +176,15 @@ import QtQuick.Controls as QQC2
 import app.tesseratiling.tessera
 QQC2.ApplicationWindow {
     width: 470; height: 120; visible: true; color: "white"
+    function descendant(item, matches) {
+        for (const child of item.children) {
+            if (!child.visible) continue;
+            if (matches(child)) return child;
+            const found = descendant(child, matches);
+            if (found) return found;
+        }
+        return null;
+    }
     Component.onCompleted: Bus.attach()
     Rectangle { objectName: "overflow-left"; x: 0; y: 36; width: 168; height: 50; color: "white"; z: -1 }
     Rectangle { objectName: "overflow-right"; x: 302; y: 36; width: 168; height: 50; color: "white"; z: -1 }
@@ -184,6 +193,16 @@ QQC2.ApplicationWindow {
         x: 168; y: 36; width: 134; height: 50
         primary: true
         text: "Apply the saved configuration to the selected windows and workspaces"
+        readonly property var drawnCaption: descendant(this, item => item.text === text && item.contentWidth > 0 && item !== contentItem)
+        readonly property string captionFacts: drawnCaption ? JSON.stringify({
+            text: drawnCaption.text, x: drawnCaption.mapToItem(this, 0, 0).x,
+            width: drawnCaption.width, contentWidth: drawnCaption.contentWidth,
+            color: String(drawnCaption.color), font: drawnCaption.font.family,
+            pixelSize: drawnCaption.font.pixelSize, pointSize: drawnCaption.font.pointSize,
+            buttonWidth: width, availableWidth: availableWidth,
+            highlight: String(palette.highlight), highlightedText: String(palette.highlightedText),
+            freeAccent: Ui.freeAccent, dark: Ui.dark
+        }) : "caption not found"
     }
 }"#).expect("the button probe is written");
         let probe = shim::load(&format!("file://{}", file.display())).expect("the button probe loaded");
@@ -191,7 +210,11 @@ QQC2.ApplicationWindow {
         support::settle();
         assert_eq!(probe.items_painting("narrow-action", [0xaf, 0xff, 0x00]), Some(1), "the free-colour face is present");
         // A layout is arranged when the window next polishes, which may follow the first grab.
-        assert!(support::until(|| probe.items_painting("narrow-action", [0, 0, 0]) == Some(1)), "the caption paints within the button");
+        assert!(
+            support::until(|| probe.items_painting("narrow-action", [0, 0, 0]) == Some(1)),
+            "the caption paints within the button; {}",
+            probe.text_of("narrow-action", "captionFacts").unwrap_or_default()
+        );
         assert_eq!(probe.items_painting("overflow-", [0, 0, 0]), Some(0), "the long caption paints beyond the button");
         tessera_ui::plugin::notify_accent(None);
         probe.invoke("close");
@@ -246,6 +269,14 @@ QQC2.ApplicationWindow {
         readonly property var caption: descendant(action, item => item.text === text && item.contentWidth > 0 && item !== contentItem)
         readonly property real iconRight: glyph ? glyph.mapToItem(action, glyph.width, 0).x : -1
         readonly property real iconWidth: glyph ? glyph.width : 0
+        readonly property string buttonFacts: JSON.stringify({
+            text: text, width: width, availableWidth: availableWidth,
+            glyphWidth: iconWidth, iconRight: iconRight, captionLeft: captionLeft,
+            captionWidth: caption ? caption.width : -1, contentWidth: caption ? caption.contentWidth : -1,
+            font: font.family, pixelSize: font.pixelSize, pointSize: font.pointSize,
+            highlight: String(palette.highlight), highlightedText: String(palette.highlightedText),
+            freeAccent: Ui.freeAccent, dark: Ui.dark
+        })
         readonly property real captionLeft: caption ? caption.mapToItem(action, (caption.width - caption.contentWidth) / 2, 0).x : -1
     }
 }"##).expect("the button probe is written");
@@ -260,11 +291,12 @@ QQC2.ApplicationWindow {
         // The grabs above polish the window; the layout may be arranged one frame later.
         support::until(|| (120.0..240.0).contains(&number("iconRight")));
         let (right, width, left) = (number("iconRight"), number("iconWidth"), number("captionLeft"));
+        let facts = read("buttonFacts");
         notify_accent(None);
         probe.invoke("close");
         assert_eq!((middle, edge), (Some(1), Some(0)), "the native button paints its icon near the centre, not at the edge");
-        assert!((120.0..240.0).contains(&right), "the free-colour icon ends outside the native button's middle third at {right}");
-        assert!(width > 0.0 && (0.0..=width).contains(&(left - right)), "the icon ends at {right} and the caption starts at {left}, with an icon width of {width}");
+        assert!((120.0..240.0).contains(&right), "the free-colour icon ends outside the native button's middle third at {right}; {facts}");
+        assert!(width > 0.0 && (0.0..=width).contains(&(left - right)), "the icon ends at {right} and the caption starts at {left}, with an icon width of {width}; {facts}");
     }
     fn a_chosen_combo_value_keeps_its_readable_ink_on_palette_change() {
         use tessera_ui::accent::parse_hex_rgb;
