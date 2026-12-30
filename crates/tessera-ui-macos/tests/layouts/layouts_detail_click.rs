@@ -176,6 +176,7 @@ mod native {
             SectionId::Layouts,
             mtm,
         );
+        common::take_focus(&window);
         common::settle(&window);
         // The window is invisible: a click of the logged-in person on it would take the keyboard
         // from them.

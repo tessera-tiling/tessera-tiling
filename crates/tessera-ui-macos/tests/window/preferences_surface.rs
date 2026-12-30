@@ -238,6 +238,7 @@ mod native {
     /// the editor). The Shortcuts page searches with an entry of the tree, not a search box.
     fn the_search_text_starts_after_the_magnifier(adapter: &AppKitRuntimeAdapter) {
         let window = present(adapter, SectionId::Shortcuts);
+        crate::common::take_focus(&window);
         let content = window.contentView().expect("the window has content");
         let mut fields = Vec::new();
         find_all(

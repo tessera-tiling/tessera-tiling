@@ -772,9 +772,20 @@ mod native {
             ),
         ];
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        // Cases that order a window front.
+        const SHOWN: &[&str] = &[
+            "ordering_window_out_stops_timer_and_showing_it_restarts",
+            "the_preview_view_stops_when_it_leaves_its_window",
+            "the_preview_view_stops_when_it_leaves_its_window_before_a_tick",
+        ];
         let mut failed = Vec::new();
         for (name, case) in cases {
-            if !common::run_case(mtm, name, case) {
+            let passed = if SHOWN.contains(&name) {
+                common::run_shown_case(mtm, name, case)
+            } else {
+                common::run_case(mtm, name, case)
+            };
+            if !passed {
                 failed.push(name);
             }
         }
