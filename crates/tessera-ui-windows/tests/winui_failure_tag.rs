@@ -74,10 +74,10 @@ fn failure_tag_reads(choice: SchemeChoice) {
                     if element.CurrentControlType()? == UIA_TextControlTypeId
                         && String::from_utf16_lossy(&element.CurrentName()?) == word
                     {
-                        if let Ok(pattern) = element.GetCurrentPattern(UIA_ScrollItemPatternId) {
-                            if let Ok(item) = pattern.cast::<IUIAutomationScrollItemPattern>() {
-                                item.ScrollIntoView()?;
-                            }
+                        if let Ok(pattern) = element.GetCurrentPattern(UIA_ScrollItemPatternId)
+                            && let Ok(item) = pattern.cast::<IUIAutomationScrollItemPattern>()
+                        {
+                            item.ScrollIntoView()?;
                         }
                         return Ok(Some(element.CurrentBoundingRectangle()?));
                     }
