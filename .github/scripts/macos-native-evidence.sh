@@ -13,7 +13,6 @@ if [[ ${GITHUB_ACTIONS:-} != true || ${TESSERA_DISPOSABLE_DESKTOP:-} != 1 ]]; th
     [[ -z ${TESSERA_NATIVE_SLICE:-} ]] || exit 1
     unset TESSERA_DISPOSABLE_DESKTOP
     "$native_views" --list
-    "$native_views" --exact chip_radius_and_tag_ink toast units_column
     echo 'UNRUN: hosted UI evidence: requires GitHub Actions and TESSERA_DISPOSABLE_DESKTOP=1'
     exit 0
 fi

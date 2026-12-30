@@ -40,6 +40,7 @@ fn main() -> std::process::ExitCode {
     );
     common::run_cases(
         "native_loop",
+        &["appkit_loop_readable", "appkit_loop_timer", "wake_trigger"],
         &[
             ("appkit_loop_readable", appkit_loop_readable::run),
             ("appkit_loop_timer", appkit_loop_timer::run),

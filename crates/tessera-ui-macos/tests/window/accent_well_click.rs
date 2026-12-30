@@ -101,6 +101,7 @@ mod native {
             }),
         );
         let window = crate::common::present_invisibly(&adapter, mtm, SectionId::Application);
+        crate::common::take_focus(&window);
         let content = window.contentView().expect("the window has content");
         let well = crate::common::find(&content, &|view: &NSView| {
             view.downcast_ref::<NSColorWell>().is_some()
