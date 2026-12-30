@@ -84,6 +84,8 @@ pub struct PicturePlayer {
     /// When a picture was first asked for in a place that shows none yet.
     created: Option<u128>,
     visible_since: Option<u128>,
+    /// When the frame in preparation was asked for.
+    asked: u128,
     phase: Phase,
     spec: Option<PictureSpec>,
     displayed: Option<PictureSource>,
@@ -109,6 +111,7 @@ impl Default for PicturePlayer {
             started: None,
             created: None,
             visible_since: None,
+            asked: 0,
             spec: None,
             displayed: None,
             early_budget_wake: None,
@@ -198,6 +201,14 @@ impl PicturePlayer {
     }
 
     pub fn event(&mut self, now_ms: u128, event: PictureEvent) -> PictureAction {
+        let action = self.step(now_ms, event);
+        if action.prepare.is_some() {
+            self.asked = now_ms;
+        }
+        action
+    }
+
+    fn step(&mut self, now_ms: u128, event: PictureEvent) -> PictureAction {
         if matches!(&event, PictureEvent::Wake) {
             tracing::trace!(target: "tessera_ui::artwork_playback", picture = ?self.spec.as_ref().map(|spec| spec.source.id()), "picture playback tick");
         }
@@ -373,6 +384,14 @@ impl PicturePlayer {
                 if ticket != current {
                     return PictureAction::default();
                 }
+                tracing::trace!(
+                    target: "tessera_ui::artwork_first_frame",
+                    picture = self.spec.as_ref().map(|spec| tracing::field::display(spec.source.id())),
+                    pixels = ?self.spec.as_ref().map(|spec| spec.pixels),
+                    ?playback,
+                    prepare_ms = now_ms.saturating_sub(self.asked) as u64,
+                    "picture frame prepared"
+                );
                 // Showing a completed frame keeps slow animations moving; request the due frame next.
                 let due = self.started.map(|started| {
                     Playback::scheduled(

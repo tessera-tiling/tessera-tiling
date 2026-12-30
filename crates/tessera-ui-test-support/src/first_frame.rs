@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Reads the first-frame times that `tessera_ui`'s picture player logs.
+//! Reads the frame times that `tessera_ui`'s picture player logs.
 
 use std::fmt::{Debug, Write};
 
@@ -29,12 +29,12 @@ impl<F: Fn(&str) + 'static> Subscriber for FirstFrames<F> {
     fn exit(&self, _: &Id) {}
 }
 
-/// A subscriber that hands `line` one line per first frame.
+/// A subscriber that hands `line` one line per first frame, prepared frame and later resize.
 pub fn subscriber(line: impl Fn(&str) + Send + Sync + 'static) -> impl Subscriber + Send + Sync {
     FirstFrames(line)
 }
 
-/// Prints one line per first frame of this process on standard error. A preview calls it because a
+/// Prints those lines of this process on standard error. A preview calls it because a
 /// UI plugin has its own copy of `tracing`, so the application's log never holds these lines.
 pub fn print() {
     tracing::subscriber::set_global_default(subscriber(|line| eprintln!("{line}")))

@@ -34,9 +34,32 @@ fn logged(run: impl FnOnce(&mut PicturePlayer)) -> Vec<String> {
     lines.lock().unwrap().clone()
 }
 
+fn first_frames(run: impl FnOnce(&mut PicturePlayer)) -> Vec<String> {
+    let mut lines = logged(run);
+    lines.retain(|line| !line.contains(" prepare_ms="));
+    lines
+}
+
+#[test]
+fn every_prepared_frame_is_logged_with_its_size_and_its_wait() {
+    let lines = logged(|player| {
+        player.event(0, SHOWN);
+        let first = player.event(10, input(72));
+        player.event(25, prepared(first));
+        let second = player.event(45, PictureEvent::Wake);
+        player.event(52, prepared(second));
+    });
+    let waits: Vec<_> = lines
+        .iter()
+        .filter(|line| line.contains(" pixels=Some((72, 48)) "))
+        .filter_map(|line| line.split_once(" prepare_ms=").map(|(_, wait)| wait))
+        .collect();
+    assert_eq!(waits, ["15", "7"], "{lines:?}");
+}
+
 #[test]
 fn first_frame_is_logged_once_with_its_waits_and_a_later_resize_is_reported() {
-    let lines = logged(|player| {
+    let lines = first_frames(|player| {
         player.event(40, input(72));
         player.event(60, input(80));
         let first = player.event(100, SHOWN);
@@ -59,7 +82,7 @@ fn first_frame_is_logged_once_with_its_waits_and_a_later_resize_is_reported() {
 
 #[test]
 fn first_frame_time_starts_again_for_a_place_that_was_emptied() {
-    let lines = logged(|player| {
+    let lines = first_frames(|player| {
         player.event(0, SHOWN);
         player.event(10, input(72));
         player.event(50, PictureEvent::Empty);
