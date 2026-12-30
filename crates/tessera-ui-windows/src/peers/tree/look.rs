@@ -278,7 +278,8 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
             };
             let ground = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
             let text = TagTone::failure_ink(&palette, scheme);
-            let ground = Color::rgb(ground.red, ground.green, ground.blue);
+            let alpha = (u32::from(ground.alpha_percent) * 255 + 50) / 100;
+            let ground = Color::argb(alpha as u8, ground.red, ground.green, ground.blue);
             (
                 ground,
                 Color::rgb(text.red, text.green, text.blue),

@@ -79,6 +79,29 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
     )
 }
 
+pub(super) fn failure_tag_paint(dark: bool) -> (Rgb, Rgb) {
+    use tessera_ui::toolkit::component::TagTone;
+    use tessera_ui::toolkit::names::ColorScheme;
+
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let palette = super::icon::Palette;
+    let fill = TagTone::FAILURE_FILL.resolve_with(&palette, scheme);
+    let ink = TagTone::failure_ink(&palette, scheme);
+    (
+        Rgb::from_rgba8(
+            fill.red,
+            fill.green,
+            fill.blue,
+            f32::from(fill.alpha_percent) / 100.0,
+        ),
+        Rgb::from_rgb8(ink.red, ink.green, ink.blue),
+    )
+}
+
 pub(super) fn accent_paint(theme: &Theme, dark: bool) -> tessera_ui::accent::AccentPaint {
     let palette = theme.extended_palette();
     let rgb = |color: Rgb| {

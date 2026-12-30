@@ -268,6 +268,7 @@ pub fn system_scheme(
 // The theme still exposes its old colours during a settings notification.
 fn refresh_accent_after_theme_change() {
     gtk4::glib::idle_add_local_once(|| {
+        crate::peers::factory::reload_styles();
         super::legible_accent::sync();
         super::user_accent::sync();
     });

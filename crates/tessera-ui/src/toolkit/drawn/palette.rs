@@ -18,6 +18,8 @@ pub enum IcedButtonPaint {
 pub enum GtkPillColor {
     Native(Color),
     Spec(ColorSpec),
+    /// A spec in the named colours of the theme in force.
+    Theme(ColorSpec),
     FailureInk,
     StrongMutedLight,
     Transparent,
@@ -60,7 +62,7 @@ impl DrawnValues {
     ];
 
     pub fn gtk_pill_paint(&self, look: Look, dark: bool) -> Option<GtkPillPaint> {
-        use GtkPillColor::{FailureInk, Native, Spec, StrongMutedLight, Transparent};
+        use GtkPillColor::{FailureInk, Native, Spec, StrongMutedLight, Theme, Transparent};
         let scheme = if dark { &self.dark } else { &self.light };
         let accent = Spec(ColorSpec::role(Color::Accent));
         let sep = Native(Color::Separator);
@@ -80,7 +82,7 @@ impl DrawnValues {
             Look::Tag(TagTone::Failure) => (
                 self.areas.tag,
                 Transparent,
-                Native(TagTone::FAILURE_FILL.role),
+                Theme(TagTone::FAILURE_FILL),
                 FailureInk,
             ),
             Look::Here => (self.areas.here, accent, Transparent, accent),

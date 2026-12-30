@@ -31,7 +31,8 @@ pub(crate) struct NeutralSymbol {
     cache: std::sync::Arc<std::sync::Mutex<Option<Painted>>>,
 }
 
-struct Palette;
+/// The roles as the active theme resolves them.
+pub(super) struct Palette;
 impl tessera_ui::toolkit::names::ThemePalette for Palette {
     fn color(
         &self,

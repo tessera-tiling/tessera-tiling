@@ -37,6 +37,78 @@ fn alpha_at(widget: &gtk4::Widget, x: usize, y: usize) -> u8 {
     support::painted_pixels(widget)[(y * width + x) * 4 + 3]
 }
 
+/// The tag of a custom layout that fails, as the window draws it in both schemes: the ink reads
+/// on the tint over whatever lies under it, after each switch of the same window.
+#[test]
+#[ignore = "needs x11-bare: the tag is painted on a GTK display"]
+fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
+    const TEST: &str = "the_failure_tag_reads_on_what_lies_under_it_in_both_schemes";
+    if !support::test_env::require_profile(TEST, &["x11-bare", "x11", "all"])
+        || !support::libadwaita_or_unrun(TEST)
+    {
+        return;
+    }
+    support::synced(|| {
+        let (adw, look, app) = style_session("AdwControls", "Failure");
+        let mut model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
+        model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
+            id: "broken".to_owned(),
+            name: "broken.js".to_owned(),
+            status: tessera_ui::preferences::CustomLayoutStatus::Fails("line 1".to_owned()),
+        }];
+        apply_and_check(&adw, "Greybird", ColorScheme::Light);
+        let window = support::open_preferences(&app, look).model(model).open();
+        window.set_default_size(1120, 800);
+        assert!(wait_until(|| window.is_mapped() && window.width() > 0));
+
+        for (theme, scheme) in [
+            ("Greybird", ColorScheme::Light),
+            ("Greybird-dark", ColorScheme::Dark),
+            ("Greybird", ColorScheme::Light),
+        ] {
+            apply_and_check(&adw, theme, scheme);
+            settle();
+            let find = || shown(&window, SectionId::Layouts, "tessera-pill-failure");
+            assert!(wait_until(|| !find().is_empty()), "{theme}: no failure tag");
+            let tag = find().remove(0);
+            // The page is painted whole: the row may be scrolled out of the window.
+            let page = section_stack(window.upcast_ref())
+                .visible_child()
+                .expect("the Layouts page");
+            let label = tag
+                .downcast_ref::<gtk4::Label>()
+                .expect("the tag is a label");
+            assert_eq!(label.text(), "Error");
+            assert_eq!(tag.accessible_role(), gtk4::AccessibleRole::Label);
+            let ink = tag.color();
+            assert!(ink.alpha() == 1.0, "{theme}: {ink}");
+            let ink = [ink.red(), ink.green(), ink.blue()].map(|v| (255.0 * v).round() as u8);
+            let bounds = tag.compute_bounds(&page).expect("the tag is laid out");
+            let pixels = support::painted_pixels(&page);
+            let width = page.compute_bounds(&page).expect("page bounds").width() as usize;
+            let y = (bounds.y() + bounds.height() / 2.0) as usize;
+            let rgb = |x: usize| {
+                let at = (y * width + x) * 4;
+                [pixels[at + 2], pixels[at + 1], pixels[at]]
+            };
+            let fill = rgb(bounds.x() as usize + 3);
+            assert_ne!(
+                fill,
+                rgb(bounds.x() as usize - 3),
+                "{theme}: the tint is not drawn"
+            );
+            let ratio = tessera_ui::wcag::contrast_ratio(ink.map(f64::from), fill.map(f64::from));
+            assert!(ratio >= 4.5, "{theme}: {ink:?} on {fill:?} is {ratio:.2}:1");
+        }
+    });
+}
+
 #[test]
 #[ignore = "needs x11-bare: the controls are painted on a GTK display"]
 fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
