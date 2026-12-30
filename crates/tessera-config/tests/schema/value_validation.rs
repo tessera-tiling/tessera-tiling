@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use tessera_config::persistence::decode_config;
-use tessera_config::{validate_raw_value, ConfigError, RawValue};
+use tessera_config::{ConfigError, RawValue, validate_raw_value};
 use tessera_core::layout::LayoutId;
 #[test]
 fn single_read_preserves_binding_spelling_and_diagnostic_line() {
@@ -91,11 +91,13 @@ fn validation_rejects_invalid_ratio_bounds() {
     valid_entry.insert("main-pane-ratio".to_string(), RawValue::Float(0.5));
     let mut valid_entries = BTreeMap::new();
     valid_entries.insert("1".to_string(), RawValue::Mapping(valid_entry));
-    assert!(validate_raw_value(
-        "tessera-workspace-layouts",
-        &RawValue::Mapping(valid_entries)
-    )
-    .is_ok());
+    assert!(
+        validate_raw_value(
+            "tessera-workspace-layouts",
+            &RawValue::Mapping(valid_entries)
+        )
+        .is_ok()
+    );
 }
 #[test]
 fn unknown_layout_names_are_diagnosed_and_rejected() {
