@@ -118,6 +118,7 @@ error-app-config-save = 설정 파일을 저장할 수 없음
 error-app-config-save-open = 저장할 수 없습니다. 변경 사항은 지금 적용되며 Tessera가 다시 시도합니다. 그 전에 설정을 다시 불러오면 변경 사항이 사라집니다.
 log-info-app-config-defaults = 설정 파일을 찾지 못함. 내장 기본값을 사용합니다
 log-info-app-config-migrated = 구성을 { $from }에서 { $to }(으)로 옮겼습니다
+log-info-app-config-linked = 구성을 { $from }에서 { $to }(으)로 연결했습니다
 log-warning-app-config-duplicate = 구성이 { $former }와(과) { $current }에 모두 있습니다. { $current }의 구성을 유지합니다
 log-warning-app-language-override = 요청한 언어를 지원하지 않음. 영어를 사용합니다
 error-app-backend = 창 관리 백엔드를 초기화할 수 없음
