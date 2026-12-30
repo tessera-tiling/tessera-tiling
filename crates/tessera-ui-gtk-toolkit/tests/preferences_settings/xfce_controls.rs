@@ -486,7 +486,7 @@ fn the_xfce_chips_paint_pills_and_a_monitor_keeps_the_control_radius() {
 }
 
 /// The tag of a custom layout that fails, as the window draws it in both themes: the ink reads
-/// on the tint over whatever lies under it.
+/// on the tint over whatever lies under it, after each switch of the same window.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes() {
@@ -506,7 +506,11 @@ fn the_xfce_failure_tag_reads_on_what_lies_under_it_in_both_themes() {
             }];
         let page = open.page(SectionId::Layouts);
         let settings = gtk4::Settings::default().expect("GTK settings");
-        for (theme, dark) in [("Greybird", false), ("Greybird-dark", true)] {
+        for (theme, dark) in [
+            ("Greybird", false),
+            ("Greybird-dark", true),
+            ("Greybird", false),
+        ] {
             settings.set_gtk_application_prefer_dark_theme(dark);
             settings.set_gtk_theme_name(Some(theme));
             settle_until("the window follows the theme", || {

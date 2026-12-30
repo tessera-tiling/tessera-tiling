@@ -38,7 +38,7 @@ fn alpha_at(widget: &gtk4::Widget, x: usize, y: usize) -> u8 {
 }
 
 /// The tag of a custom layout that fails, as the window draws it in both schemes: the ink reads
-/// on the tint over whatever lies under it.
+/// on the tint over whatever lies under it, after each switch of the same window.
 #[test]
 #[ignore = "needs x11-bare: the tag is painted on a GTK display"]
 fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
@@ -70,6 +70,7 @@ fn the_failure_tag_reads_on_what_lies_under_it_in_both_schemes() {
         for (theme, scheme) in [
             ("Greybird", ColorScheme::Light),
             ("Greybird-dark", ColorScheme::Dark),
+            ("Greybird", ColorScheme::Light),
         ] {
             apply_and_check(&adw, theme, scheme);
             settle();
