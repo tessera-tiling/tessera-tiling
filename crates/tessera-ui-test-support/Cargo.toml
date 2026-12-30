@@ -15,6 +15,7 @@ tessera-core.workspace = true
 tessera-i18n.workspace = true
 tessera-settings.workspace = true
 tessera-ui.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tessera-ui-tables.workspace = true
