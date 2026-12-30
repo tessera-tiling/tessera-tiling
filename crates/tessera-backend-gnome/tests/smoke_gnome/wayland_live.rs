@@ -31,7 +31,8 @@ use crate::test_env;
 use tessera_backend_gnome::doubles::gnome_live;
 
 use gnome_live::{
-    Client, applied, connect, connect_observer, inspected_titled, socket, wait_for, window_titled,
+    Client, applied, connect, connect_observer, inspected_titled, resting, socket, wait_for,
+    window_titled,
 };
 
 const MIN_WIDTH: u32 = 400;
@@ -391,21 +392,6 @@ fn a_normal_type_transient_is_not_an_independent_tileable_window() {
     );
 }
 
-/// The window titled `title` once the Shell placed it: its frame is the same for a second.
-fn resting(client: &mut GnomeIpcClient, title: &str) -> WindowInfo {
-    let (mut last, mut same) = (None, 0);
-    wait_for(&format!("{title:?} at rest"), || {
-        let window = window_titled(client, title);
-        same = if last == Some(window.frame) {
-            same + 1
-        } else {
-            0
-        };
-        last = Some(window.frame);
-        (same == 5).then_some(window)
-    })
-}
-
 /// Asks for a size below the minimum of the window, 40 px right and 30 px below of where it is,
 /// and checks that it goes there with exactly the minimum that the Shell reports for its frame.
 fn goes_to_the_requested_place(
@@ -464,7 +450,7 @@ fn an_xwayland_window_is_listed_and_settles_a_move() {
     let (mut client, epoch) = connect(&socket());
     let dir = tempfile::tempdir().unwrap();
     let _window = Client::spawn_x11(&[], dir.path(), "tessera-x11");
-    let window = window_titled(&mut client, "tessera-x11");
+    let window = resting(&mut client, "tessera-x11");
     assert!(
         window.frame.width() > 0 && window.frame.height() > 0,
         "{window:?}"

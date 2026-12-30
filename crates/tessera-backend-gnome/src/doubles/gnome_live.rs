@@ -23,12 +23,13 @@ use crate::connector::{ConnectorState, GnomeConnector};
 use crate::protocol::EXTENSION_UUID;
 use crate::transport::DefaultPeerVerifier;
 use serde_json::{Value, json};
-use tessera_backend::facets::WindowInfo;
 use tessera_backend::operation::OperationResult;
 
+mod listed;
 mod sized;
 pub use super::gnome_pointer::ShellState;
 use super::shell_process::session_xwayland;
+pub use listed::{resting, window_titled};
 
 pub use tessera_core::timing::LIVE_SESSION_DEADLINE as DEADLINE;
 const GNOME_SHELL: &str = "org.gnome.Shell";
@@ -194,19 +195,6 @@ pub fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
         assert!(Instant::now() < end, "timed out waiting for {what}");
         thread::sleep(Duration::from_millis(200));
     }
-}
-
-/// The window titled `title` as the extension lists it, once it appears.
-pub fn window_titled(client: &mut GnomeIpcClient, title: &str) -> WindowInfo {
-    wait_for(&format!("{title:?} in the snapshot"), || {
-        let snapshot = client.fetch_snapshot().ok()?;
-        let found = snapshot.windows.iter().find(|info| {
-            client
-                .window_metadata(info.window)
-                .is_some_and(|m| m.title == title)
-        });
-        found.cloned()
-    })
 }
 
 /// The window titled `title` as the Shell's inspection lists it, once it appears. Unlike the
