@@ -104,9 +104,9 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Known deviations
 
-- QML views (`RowDelegate.qml`, `RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `AboutPanel.qml`) and Rust bridge modules (`src/platform/bridge.rs`, `src/platform/bridge/rows.rs`) still hold rule-editing policy, layout cycle-order splitting, and hardcoded control anchor strings; many QML views still pick a text weight; and `Translation.qml`, `Toast.qml`, `GuideWindow.qml` and `WelcomeWindow.qml` hold design values. All of them belong in `tessera-ui`.
-- `src/platform/bridge.rs` (six `QObject` types in one bridge) and large QML files (`RulesPagePanel.qml`, `LayoutGalleryPanel.qml`, `PreferencesWindow.qml`) mix several responsibilities. Split them into focused controllers and subviews.
-- Qt test binaries still duplicate process-startup scaffolding. Some include source-text or harness tests that should be removed or merged.
+- Some QML still picks a text weight. `LayoutGalleryPanel.qml` finds the count and the size of the main pane by control id. `Translation.qml` (the fills of a notice), `PageHeader.qml` (the line height of the title) and `WelcomeWindow.qml` (the room around the window) hold design values. All of them belong in `tessera-ui`.
+- `src/platform/bridge.rs` (five `QObject` types in one bridge) and large QML files (`LayoutGalleryPanel.qml`, `settings/SettingsCell.qml`, `PreferencesWindow.qml`, `RulesPagePanel.qml`) mix several responsibilities. Split them into focused controllers and subviews.
+- Four tests read QML or Rust files as text: two in `tests/src_units/palette.rs`, one in `tests/peer_factory.rs` and one in `tests/provider_core_values.rs`. Replace them with tests of the drawn thing, or remove them.
 
 ## Manual Notes
 
