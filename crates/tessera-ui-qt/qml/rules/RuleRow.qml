@@ -111,6 +111,8 @@ Item {
     // One pill of a row: the mark of a regular expression and what the rule does (tinted).
     component RulePill: Rectangle {
         id: pill
+        // The node whose text the pill draws.
+        property var node: null
         property alias text: pillLabel.text
         property color tone: Ui.textColor
         property bool tinted: false
@@ -139,10 +141,11 @@ Item {
         QQC2.Label {
             textFormat: Text.PlainText
             id: pillLabel
+            objectName: pill.objectName + "-text"
             visible: !pill.marked
             anchors.centerIn: parent
             font.pointSize: pill.tinted ? Translation.fontPointSizeEffect : Translation.fontPointSizeTag
-            font.weight: Font.Medium
+            font.weight: Ui.weight(pill.node)
             color: pill.tinted ? Translation.stateText(pill.tone, Qt.tint(Translation.colorWindowBackground, pill.color)) : pill.tone
             Accessible.ignored: true
         }
@@ -242,7 +245,7 @@ Item {
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.measureOrdinalWidth
                     horizontalAlignment: Text.AlignHCenter
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(Ui.part(line.gripNode, "place"))
                     color: Ui.mutedText
                     text: Ui.text(Ui.part(line.gripNode, "place"))
                     Accessible.ignored: true
@@ -277,7 +280,7 @@ Item {
                         visible: line.appNode !== null
                         width: Math.min(implicitWidth, parent.width)
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(line.appNode)
                         text: Ui.text(line.appNode)
                         Accessible.ignored: true
                     }
@@ -316,6 +319,7 @@ Item {
                         RulePill {
                             required property var modelData
                             objectName: line.base + "chip-" + (modelData.key || "regex") + "-" + line.index
+                            node: modelData
                             text: Ui.text(modelData) || modelData.accessibleName || ""
                             art: modelData.symbolArt ?? null
                             symbol: modelData.symbol ?? ""
@@ -329,6 +333,7 @@ Item {
                     }
                     RulePill {
                         objectName: line.base + "effect-" + line.index
+                        node: line.effectNode
                         visible: line.effectNode !== null
                         tinted: true
                         tone: Kirigami.Theme.positiveTextColor

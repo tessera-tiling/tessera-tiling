@@ -221,6 +221,23 @@ fn a_pick_that_cannot_start_says_so_and_closing_the_editor_ends_a_running_one() 
     assert!(state.dialog().is_none(), "a late end finds no editor");
 }
 
+/// The place, the application and the effect of a rule stand out as in the prototype
+/// (`.ord`, `strong`, `.fx`), so no library picks a weight.
+#[test]
+fn a_rule_row_declares_the_weight_of_its_texts() {
+    use tessera_ui::toolkit::layout::Weight;
+    let (state, _) = page_state();
+    let copy = rows(&state, "areas").remove(0).child("copy");
+    let words = copy.child("words");
+    for (id, weight) in [
+        (copy.child("grip").child("place"), Weight::Semibold),
+        (words.child("when").child("app"), Weight::Semibold),
+        (words.child("effect"), Weight::Medium),
+    ] {
+        assert_eq!(node(state.tree(), &id).layout.weight, weight, "{id}");
+    }
+}
+
 /// A hand-written rule keeps its pattern: the row names it and says it was written, and the
 /// editor is offered for its effect without changing the written pattern.
 #[test]

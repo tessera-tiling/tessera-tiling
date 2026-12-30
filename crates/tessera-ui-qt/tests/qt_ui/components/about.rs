@@ -198,6 +198,15 @@ crate::support::qt_tests! {
         assert!(panel.visible("about-mark"));
     }
 
+    /// Copy draws the symbol of its node.
+    fn the_copy_button_draws_the_symbol_of_its_node() {
+        let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        let key = panel.symbol("about-copy", "icon.source").0;
+        let data = serde_json::from_str(&panel.text("about-controller", "data")).expect("the page data");
+        let node = panel.text("about-copy", "nodeId");
+        assert!(art_keys(&data, "id", &node).contains(&key));
+    }
+
     fn the_diagnostics_page_says_what_the_session_reports() {
         let model = UiModel::for_locale("en").preferences;
         let panel = open_panel(ABOUT_URL, model.clone());
