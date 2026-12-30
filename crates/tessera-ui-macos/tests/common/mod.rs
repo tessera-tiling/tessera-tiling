@@ -232,6 +232,24 @@ pub fn run_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
     passed
 }
 
+/// Whether nobody works on this desktop, so a case may show windows, cards and status items.
+pub fn disposable_desktop() -> bool {
+    std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1")
+}
+
+/// [`run_case`] for a sub-case that shows something: on the Mac of a person it is `UNRUN` and the
+/// rest of its case still runs.
+pub fn run_shown_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
+    if disposable_desktop() {
+        return run_case(mtm, name, run);
+    }
+    tessera_backend_test_support::live_session::skip(
+        name,
+        "a person can work on this desktop (needs TESSERA_DISPOSABLE_DESKTOP=1)",
+    );
+    true
+}
+
 /// Prints the closing line of a run of cases and exits with failure when one failed.
 pub fn finish(results: &[bool]) {
     let failed = results.iter().filter(|passed| !**passed).count();
@@ -920,21 +938,64 @@ pub fn the_person_kept_the_mac() -> bool {
         return false;
     }
     let took = TOOK_THE_KEYS.take();
-    if took.is_empty() || std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1") {
+    if took.is_empty() || disposable_desktop() {
         return true;
     }
     eprintln!("a window took the keyboard: {took:?}");
     false
 }
 
+/// The cases of the program that need a desktop nobody works on: see [`run_cases`].
+static SHOWN: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+
+/// Stands in for a case that shows something: `UNRUN` before the case makes its first window.
+fn needs_a_free_desktop() {
+    let selection =
+        tessera_backend_test_support::runner::Selection::parse(std::env::args().skip(1));
+    let name = SHOWN
+        .get()
+        .and_then(|shown| shown.iter().find(|name| selection.selects(name)))
+        .expect("the runner selected a case that shows something");
+    tessera_backend_test_support::live_session::needs_disposable_desktop(name);
+}
+
 /// The shared runner for a program of native cases: it leaves the focus and the keyboard with the
 /// person, and a case whose window takes one of them fails.
+///
+/// On a desktop that is not disposable only the `windowless` cases run, those that put nothing on
+/// the screen, not even a transparent window. Every other case is `UNRUN` before it starts.
 pub fn run_cases(
     binary: &str,
+    windowless: &[&str],
     cases: &[tessera_backend_test_support::runner::Case],
 ) -> std::process::ExitCode {
+    for name in windowless {
+        assert!(
+            cases.iter().any(|(case, _)| case == name),
+            "{name} is no case of {binary}"
+        );
+    }
+    let shows = |name: &str| !disposable_desktop() && !windowless.contains(&name);
+    let _ = SHOWN.set(
+        cases
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| shows(name))
+            .collect(),
+    );
+    let cases: Vec<tessera_backend_test_support::runner::Case> = cases
+        .iter()
+        .map(|&(name, case)| {
+            let run: fn() = if shows(name) {
+                needs_a_free_desktop
+            } else {
+                case
+            };
+            (name, run)
+        })
+        .collect();
     keep_the_focus();
-    let code = tessera_backend_test_support::runner::run_cases("tessera-ui-macos", binary, cases);
+    let code = tessera_backend_test_support::runner::run_cases("tessera-ui-macos", binary, &cases);
     // A nonzero process exit fails the gate leg even if every case record passed.
     if the_person_kept_the_mac() {
         code
