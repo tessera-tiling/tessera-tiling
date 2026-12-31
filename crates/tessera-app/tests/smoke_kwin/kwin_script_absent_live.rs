@@ -195,7 +195,7 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     }
 }
 
-/// XWayland windows: their frames can be read also while the script is gone.
+/// The session with XWayland windows, whose frames can be read also while the script is gone.
 struct Plasma {
     display: String,
     conn: x11rb::rust_connection::RustConnection,

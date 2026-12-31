@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The rows of the contributed pages in the sidebar: the page on screen is the one selected row,
+//! The rows of the contributed pages in the sidebar. The page on screen is the one selected row,
 //! and its icon is drawn for the scale of the display.
 //!
 //! The sections are registered for the whole process and Qt reads its scale once, so each scale
@@ -82,10 +82,8 @@ crate::support::qt_tests! {
             let scale = std::env::var(SCALE).expect("the scale of the child");
             return check(scale.parse().expect("a whole scale"));
         }
-        let name = concat!(
-            module_path!(),
-            "::the_page_on_screen_is_the_one_selected_row_with_its_icon_at_both_scales"
-        );
+        let test = "the_page_on_screen_is_the_one_selected_row_with_its_icon_at_both_scales";
+        let name = format!("{}::{test}", module_path!());
         for scale in ["1", "2"] {
             let envs = [
                 (CHILD, "1".as_ref()),
@@ -93,7 +91,7 @@ crate::support::qt_tests! {
                 // The style of KDE draws an icon through the loader of KDE.
                 ("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop".as_ref()),
             ];
-            let status = rerun::rerun_with_env(&["--exact", name], &envs, &[]);
+            let status = rerun::rerun_with_env(&["--exact", &name], &envs, &[]);
             assert!(status.success(), "the child at scale {scale} failed: {status}");
         }
     }

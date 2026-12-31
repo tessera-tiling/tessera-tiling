@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What a screen reader hears of the pages while the reader works with the keyboard: native keys go
-//! into the window as the platform types them, and the answers come from the accessible interface.
+//! What a screen reader hears of the pages while the reader works with the keyboard. Native keys
+//! go into the window as the platform types them, and the answers come from the accessible
+//! interface.
 
 use crate::support;
 use crate::support::fixtures::{

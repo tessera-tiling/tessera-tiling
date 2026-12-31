@@ -78,13 +78,13 @@ fn faults(open: &OpenWindow, section: SectionId, name: &str) -> Vec<String> {
     let row = open.show(section);
     open_folds(open);
     wait_until_still(open.root);
-    // An application can have any name: its label shortens it to keep the row in the page.
-    let app = |text: &String| text.contains("in areas-window-app-");
+    // An application can have any name, so its label shortens it to keep the row in the page.
+    let allowed = |text: &String| text.contains("in areas-window-app-");
     let cut = open.root.cut_items().expect("the root is a window");
     let mut faults: Vec<_> = cut
         .into_iter()
         .chain(open.root.overflowing_texts())
-        .filter(|text| !app(text))
+        .filter(|text| !allowed(text))
         .map(|text| format!("cut: {text}"))
         .chain(split_chords(open))
         .collect();
@@ -142,7 +142,7 @@ fn check(width: u32) {
     assert_whole_texts(&open, width, &sections);
 }
 
-// One window for each test: `Ui` holds the form of one window, as the program shows only one.
+// Each width has a test of its own, because `Ui` holds the form of one window.
 crate::support::qt_tests! {
     fn every_text_is_whole_in_every_language_in_the_narrow_window() {
         check(SWEPT_WIDTHS[0]);
