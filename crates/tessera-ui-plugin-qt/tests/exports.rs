@@ -17,7 +17,7 @@ const PROBE_SYMBOLS: [&str; 4] = [
 fn plugin_without_probe() -> PathBuf {
     if let Some(dir) = std::env::var_os("TESSERA_UI_PLUGIN_PREBUILT") {
         let plugin = PathBuf::from(dir).join("libtessera_ui_plugin_qt.so");
-        if plugin.is_file() {
+        if plugin.is_file() && has_these_sources(&plugin) {
             return plugin;
         }
     }
@@ -40,7 +40,7 @@ fn plugin_without_probe() -> PathBuf {
         .output()
         .expect("cargo build without probe");
     assert!(output.status.success(), "cargo build without probe failed");
-    String::from_utf8_lossy(&output.stdout)
+    let plugin = String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .filter(|message| {
@@ -50,7 +50,23 @@ fn plugin_without_probe() -> PathBuf {
         .flat_map(|message| message["filenames"].as_array().cloned().unwrap_or_default())
         .filter_map(|file| file.as_str().map(PathBuf::from))
         .find(|file| file.extension().is_some_and(|extension| extension == "so"))
-        .expect("cargo reported no shared library for tessera-ui-plugin-qt")
+        .expect("cargo reported no shared library for tessera-ui-plugin-qt");
+    assert!(
+        has_these_sources(&plugin),
+        "{} does not name the sources of this test",
+        plugin.display()
+    );
+    plugin
+}
+
+/// Whether the build id of `plugin` is the hash that the build script gave this test.
+fn has_these_sources(plugin: &Path) -> bool {
+    let output = Command::new("readelf")
+        .arg("-n")
+        .arg(plugin)
+        .output()
+        .expect("run readelf -n on the plugin");
+    String::from_utf8_lossy(&output.stdout).contains(env!("TESSERA_PLUGIN_SOURCES"))
 }
 
 #[test]
