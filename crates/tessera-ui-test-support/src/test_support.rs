@@ -132,6 +132,10 @@ pub mod test_env {
                     "preferences::pictures::layout_preview::tests::high_contrast_spacing_outlines_use_ink",
                 ),
                 (
+                    "tessera-ui-gtk-toolkit",
+                    "preferences::pictures::occlusion::a_minimized_window_holds_its_picture_still_until_it_is_restored",
+                ),
+                (
                     "tessera-ui-gtk-toolkit::hud",
                     "hud_card_capture::the_card_is_translucent_and_round_only_while_the_display_composites",
                 ),

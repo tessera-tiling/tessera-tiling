@@ -86,6 +86,10 @@ impl Held {
     pub(super) fn has_prepared_frame(&self) -> bool {
         self.cache.borrow().surface().is_some()
     }
+
+    pub(super) fn has_armed_timer(&self) -> bool {
+        self.cache.borrow().has_armed_timer()
+    }
 }
 
 /// The frame's width cap limits the holder, without imposing a minimum on its parent.
@@ -158,6 +162,51 @@ pub fn paint(
     if let Some(surface) = held.cache.borrow().surface() {
         super::draw_artwork_surface(cr, surface, width, height);
     }
+}
+
+/// Reports to the player whether the window of `area` can be seen, for as long as the area is
+/// realized. X11 tells it of a minimized window, a Wayland compositor of a suspended one.
+fn report_occlusion(area: &gtk4::DrawingArea, held: &Rc<RefCell<Held>>) {
+    use gtk4::gdk::{Toplevel, ToplevelState};
+
+    let watched: Rc<RefCell<Option<(Toplevel, glib::SignalHandlerId)>>> = Rc::default();
+    {
+        let held = Rc::downgrade(held);
+        let watched = Rc::clone(&watched);
+        area.connect_realize(move |area| {
+            let Some(toplevel) = area
+                .native()
+                .and_then(|native| native.surface())
+                .and_downcast::<Toplevel>()
+            else {
+                return;
+            };
+            let area = area.downgrade();
+            let held = held.clone();
+            let report = move |toplevel: &Toplevel| {
+                let (Some(area), Some(held)) = (area.upgrade(), held.upgrade()) else {
+                    return;
+                };
+                let hidden = ToplevelState::MINIMIZED | ToplevelState::SUSPENDED;
+                super::cache::event(
+                    &held.borrow().cache,
+                    &area,
+                    PictureEvent::Occlusion {
+                        visible: !toplevel.state().intersects(hidden),
+                    },
+                );
+                area.queue_draw();
+            };
+            report(&toplevel);
+            let handler = toplevel.connect_state_notify(report);
+            watched.replace(Some((toplevel, handler)));
+        });
+    }
+    area.connect_unrealize(move |_| {
+        if let Some((toplevel, handler)) = watched.take() {
+            toplevel.disconnect(handler);
+        }
+    });
 }
 
 impl Picture {
@@ -252,6 +301,7 @@ impl Picture {
                 );
             });
         }
+        report_occlusion(&area, &held);
         if let Some(settings) = gtk4::Settings::default() {
             let mut listeners = Vec::new();
             for property in [

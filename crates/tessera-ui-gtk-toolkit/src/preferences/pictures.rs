@@ -19,6 +19,8 @@ mod cache;
 mod layout_preview;
 #[cfg(test)]
 pub(crate) use layout_preview::draw_rounded_rect;
+#[cfg(test)]
+mod occlusion;
 #[doc(hidden)]
 pub mod picture;
 pub(crate) fn draw_artwork(cr: &cairo::Context, frame: &PaintedFrame, width: f64, height: f64) {
