@@ -536,10 +536,24 @@ fn a_replacement_survives_the_previous_swap_expiry() {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let (hud, _) = refreshing_swap();
     hud.set_timeout(Duration::from_secs(8));
-    hud.show(&Hud::tree(&HudNotice::told(
-        Level::Info,
-        "Replacement swap",
-    )));
+    // The receipt that takes the place of an accepted offer, with its own button.
+    let receipt = HudNotice::told(Level::Info, "Replacement swap")
+        .with_actions(
+            tessera_ui::hud::NoticeAction {
+                label: tessera_ui::toolkit::component::TextRef::verbatim("Undo"),
+                action: tessera_ui::tray::TrayAction::AnswerSwap {
+                    id: "receipt".into(),
+                    answer: tessera_ui::preferences::SwapAnswer::Undo,
+                },
+            },
+            None,
+            &Localizer::with_locale("en"),
+        )
+        .with_applied_picture(tessera_ui::hud::HudPictureSource::BuiltIn(
+            tessera_core::layout::LayoutId::Grid,
+        ));
+    hud.input().expect("input").bind(Arc::new(|_| {}));
+    hud.show(&Hud::tree(&receipt));
     let replacement = crate::common::uia::wait_until(Duration::from_secs(5), || {
         crate::hud_area::hud_windows().into_iter().find(|window| {
             let mut title = [0u16; 128];
@@ -549,8 +563,10 @@ fn a_replacement_survives_the_previous_swap_expiry() {
         })
     });
     std::thread::sleep(Duration::from_secs(3));
-    let still_visible =
-        replacement.is_some_and(|window| crate::hud_area::hud_windows().contains(&window));
+    let still_visible = replacement.is_some_and(|window| {
+        crate::hud_area::hud_windows().contains(&window)
+            && crate::common::uia::has_named_element(window, "Undo")
+    });
     hud.destroy();
     crate::hud_area::wait_for_hud(false);
     assert!(

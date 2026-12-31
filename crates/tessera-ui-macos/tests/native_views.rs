@@ -53,6 +53,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appkit/swap_playback.rs"]
+mod swap_playback;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/artwork_pixels.rs"]
 mod artwork_pixels;
 
@@ -514,6 +518,7 @@ fn main() -> std::process::ExitCode {
     common::run_cases(
         "native_views",
         &[
+            "swap_playback",
             "areas_picture_size",
             "artwork_pixels",
             #[cfg(debug_assertions)]
@@ -561,6 +566,7 @@ fn main() -> std::process::ExitCode {
                 rapid_moves::rule_move_space_with_desktop_focus,
             ),
             ("accent_well_click", accent_well_click::run),
+            ("swap_playback", swap_playback::run),
             ("artwork_pixels", artwork_pixels::run),
             #[cfg(debug_assertions)]
             (
@@ -691,6 +697,11 @@ fn main() -> std::process::ExitCode {
             }),
             ("appkit_notice_contrast", || {
                 provider_core_values::the_hud_shows_and_speaks_what_the_core_built(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("swap_offer_provider", || {
+                provider_core_values::swap_offer_provider_shows_the_whole_offer_in_every_language(
                     objc2::MainThreadMarker::new().unwrap(),
                 )
             }),

@@ -30,6 +30,8 @@ mod hud;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud_button;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud_swap_playback;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod icon_probe;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
@@ -87,6 +89,7 @@ fn main() -> std::process::ExitCode {
         guide::TESTS.to_vec(),
         hud::TESTS.to_vec(),
         hud_button::TESTS.to_vec(),
+        hud_swap_playback::TESTS.to_vec(),
         icon_probe::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),

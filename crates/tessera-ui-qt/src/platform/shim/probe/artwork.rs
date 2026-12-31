@@ -11,10 +11,18 @@ unsafe extern "C" {
     ) -> c_int;
     fn tessera_qt_set_right_to_left(on: c_int);
     fn tessera_qt_item_scale(root: *mut c_void, name: *const c_char) -> f64;
+    fn tessera_qt_swap_sets() -> c_int;
     fn tessera_qt_item_accessible_exposed(root: *mut c_void, name: *const c_char) -> c_int;
 }
 
 impl Root {
+    /// The prepared comparison frame sets the image provider holds.
+    pub fn swap_sets(self) -> usize {
+        on_app_thread();
+        // SAFETY: the count takes no argument and locks its own table.
+        usize::try_from(unsafe { tessera_qt_swap_sets() }).unwrap_or_default()
+    }
+
     pub fn item_accessible_exposed(self, object_name: &str) -> Option<bool> {
         on_app_thread();
         let name = c_string(object_name);

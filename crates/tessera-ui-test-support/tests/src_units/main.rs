@@ -4,3 +4,5 @@ mod extension;
 mod invariants;
 mod peers;
 mod style_overrides;
+mod swap_offer;
+mod swap_offer_text;

@@ -11,18 +11,35 @@ use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask};
 use x11rb::rust_connection::RustConnection;
 
-const ACCESSIBLE: &str = r#"
-import gi, sys, time
+/// What every reader below starts with. Plasma gives the body of a notice as the text of its
+/// node, not as its name.
+const SAID: &str = r#"
+import gi
 gi.require_version('Atspi', '2.0')
 from gi.repository import Atspi
 Atspi.init()
+def said(node):
+    text = node.get_text_iface()
+    return (node.get_name() or '') + '\n' + (Atspi.Text.get_text(text, 0, -1) if text else '')
+"#;
+
+const ACCESSIBLE: &str = r#"
+import sys, time
 def words(node):
-    return [node.get_name() or ''] + [word for i in range(node.get_child_count()) for word in words(node.get_child_at_index(i))]
+    if node is None: return []
+    return [said(node)] + [word for i in range(node.get_child_count()) for word in words(node.get_child_at_index(i))]
 def button(node, label):
+    if node is None: return None
     if node.get_role_name() == 'button' and node.get_name() == label and node.get_state_set().contains(Atspi.StateType.SHOWING): return node
     for i in range(node.get_child_count()):
         found = button(node.get_child_at_index(i), label)
         if found: return found
+def body(node, text):
+    if node is None: return None
+    for i in range(node.get_child_count()):
+        found = body(node.get_child_at_index(i), text)
+        if found: return found
+    if text in said(node) and node.get_state_set().contains(Atspi.StateType.SHOWING): return node
 def walk(node):
     if node.get_role_name() == 'notification' and node.get_state_set().contains(Atspi.StateType.SHOWING):
         text = words(node)
@@ -38,13 +55,14 @@ while True:
     root = Atspi.get_desktop(0)
     for i in range(root.get_child_count()):
         app = root.get_child_at_index(i)
-        if app.get_name() == 'plasmashell':
+        if app and app.get_name() == 'plasmashell':
             saw_plasma = True
             notices = list(walk(app))
             if len(notices) > 1: raise SystemExit(4)
-            node = button(notices[0], sys.argv[1]) if len(notices) == 1 else None
+            pick = body if len(sys.argv) > 2 and sys.argv[2] == 'body' else button
+            node = pick(notices[0], sys.argv[1]) if len(notices) == 1 else None
             if node:
-                if len(sys.argv) > 2 and sys.argv[2] == 'press':
+                if len(sys.argv) > 2 and sys.argv[2] in ('press', 'body'):
                     rect = node.get_component_iface().get_extents(Atspi.CoordType.SCREEN)
                     if rect.width <= 0 or rect.height <= 0: raise SystemExit('button has no screen extent')
                     print(rect.x + rect.width // 2, rect.y + rect.height // 2)
@@ -57,15 +75,14 @@ raise SystemExit(3)
 "#;
 
 const NOTICE_TEXT: &str = r#"
-import gi, time
-gi.require_version('Atspi', '2.0')
-from gi.repository import Atspi
-Atspi.init()
+import time
 def words(node):
-    result = [node.get_name() or '']
+    if node is None: return []
+    result = [said(node)]
     for i in range(node.get_child_count()): result.extend(words(node.get_child_at_index(i)))
     return result
 def walk(node):
+    if node is None: return None
     if node.get_role_name() == 'notification' and node.get_state_set().contains(Atspi.StateType.SHOWING):
         text = words(node)
         if any('Tessera' in word for word in text) and any('This swap does not fit here' in word for word in text) and any('Suggested layout:' in word or 'No other layout has room' in word for word in text): return text
@@ -77,7 +94,7 @@ while time.monotonic() < end:
     root = Atspi.get_desktop(0)
     for i in range(root.get_child_count()):
         app = root.get_child_at_index(i)
-        if app.get_name() == 'plasmashell':
+        if app and app.get_name() == 'plasmashell':
             text = walk(app)
             if text:
                 print('\n'.join(text))
@@ -99,11 +116,7 @@ fn run(program: &str, args: &[&str]) -> String {
     String::from_utf8(out.stdout).expect("desktop command output")
 }
 fn swap_notice_count() -> usize {
-    let script = r#"import gi
-gi.require_version('Atspi', '2.0')
-from gi.repository import Atspi
-Atspi.init()
-def walk(n):
+    let script = r#"def walk(n):
  yield n
  for i in range(n.get_child_count()):
   c=n.get_child_at_index(i)
@@ -116,10 +129,10 @@ count=0
 for app in apps:
  for n in walk(app):
   if n.get_role_name()!='notification' or not n.get_state_set().contains(Atspi.StateType.SHOWING): continue
-  names=[x.get_name() or '' for x in walk(n)]
+  names=[said(x) for x in walk(n)]
   if any('Tessera' in s for s in names) and ((any('This swap does not fit here' in s for s in names) and any('Suggested layout:' in s or 'No other layout has room' in s for s in names)) or any('swapped places' in s for s in names)): count+=1
 print(count)"#;
-    run("/usr/bin/python3", &["-c", script])
+    run("/usr/bin/python3", &["-c", &format!("{SAID}{script}")])
         .trim()
         .parse()
         .expect("Plasma notice count")
@@ -210,6 +223,10 @@ impl Accessibility {
         );
         run(
             "systemctl",
+            &["--user", "reset-failed", "plasma-plasmashell.service"],
+        );
+        run(
+            "systemctl",
             &["--user", "restart", "plasma-plasmashell.service"],
         );
         guard
@@ -230,6 +247,9 @@ impl Drop for Accessibility {
                 ])
                 .status();
         }
+        let _ = Command::new("systemctl")
+            .args(["--user", "reset-failed", "plasma-plasmashell.service"])
+            .status();
         let _ = Command::new("systemctl")
             .args(["--user", "restart", "plasma-plasmashell.service"])
             .status();
@@ -266,6 +286,7 @@ struct Plasma {
     keyboard: Keyboard,
     windows: Vec<common::x11_session::TitledWindow>,
     app: Option<Child>,
+    hud_plugin: Option<std::path::PathBuf>,
 }
 impl Plasma {
     fn new() -> Self {
@@ -283,10 +304,44 @@ impl Plasma {
             keyboard: Keyboard::start(),
             windows: Vec::new(),
             app: None,
+            hud_plugin: None,
         }
     }
     fn log(&self) -> String {
         std::fs::read_to_string(self.dir.path().join("tessera.log")).unwrap_or_default()
+    }
+    /// Presses the button `named` (`press`) or the text that contains it (`body`).
+    fn press_in_notice(&mut self, named: &str, mode: &str) {
+        require_unambiguous_notice(false);
+        let output = Command::new("/usr/bin/python3")
+            .args(["-c", &format!("{SAID}{ACCESSIBLE}"), named, mode])
+            .output()
+            .expect("Plasma accessibility probe");
+        if output.status.code() == Some(4) {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "kde_swap_offer",
+                "notification",
+                "aviso igual já presente",
+            );
+        }
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let coordinates = String::from_utf8(output.stdout).expect("coordinates");
+        let mut coordinates = coordinates.split_whitespace();
+        let x = coordinates
+            .next()
+            .expect("x coordinate")
+            .parse()
+            .expect("numeric x");
+        let y = coordinates
+            .next()
+            .expect("y coordinate")
+            .parse()
+            .expect("numeric y");
+        self.pointer.click_at(x, y);
     }
 }
 impl Desktop for Plasma {
@@ -295,11 +350,18 @@ impl Desktop for Plasma {
         let config_dir = self.dir.path().join("config/tessera");
         std::fs::create_dir_all(&config_dir).unwrap();
         std::fs::write(config_dir.join("tessera.yml"), config).unwrap();
-        let plugins = self.dir.path().join("no-plugins");
+        let plugins = self
+            .hud_plugin
+            .clone()
+            .unwrap_or_else(|| self.dir.path().join("no-plugins"));
         std::fs::create_dir_all(&plugins).unwrap();
         let log = std::fs::File::create(self.dir.path().join("tessera.log")).unwrap();
         self.app = Some(
-            Command::new(common::cli::cli_test_binary())
+            // `UNRUN` ends this process with no drop: the application ends with it, or it would
+            // manage the windows of the next case.
+            Command::new("setpriv")
+                .args(["--pdeathsig", "KILL"])
+                .arg(common::cli::cli_test_binary())
                 .args(["--autostart", "--tiling-enabled", "--log"])
                 .env("TESSERA_UI_PLUGIN_DIR", plugins)
                 .env("XDG_CURRENT_DESKTOP", "KDE")
@@ -474,41 +536,15 @@ impl Desktop for Plasma {
         self.keyboard.chord(&[56, 42, 28]);
     }
     fn press_button(&mut self, label: &str) {
-        require_unambiguous_notice(false);
-        let output = Command::new("/usr/bin/python3")
-            .args(["-c", ACCESSIBLE, label, "press"])
-            .output()
-            .expect("Plasma accessibility probe");
-        if output.status.code() == Some(4) {
-            tessera_backend_test_support::live_session::exit_unrun(
-                "kde_swap_offer",
-                "notification",
-                "aviso igual já presente",
-            );
-        }
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let coordinates = String::from_utf8(output.stdout).expect("button coordinates");
-        let mut coordinates = coordinates.split_whitespace();
-        let x = coordinates
-            .next()
-            .expect("button x coordinate")
-            .parse()
-            .expect("numeric x");
-        let y = coordinates
-            .next()
-            .expect("button y coordinate")
-            .parse()
-            .expect("numeric y");
-        self.pointer.click_at(x, y);
+        self.press_in_notice(label, "press");
+    }
+    fn press_body(&mut self) {
+        self.press_in_notice("This swap does not fit here", "body");
     }
     fn button_visible(&mut self, label: &str) -> bool {
         require_unambiguous_notice(false);
         let result = Command::new("/usr/bin/python3")
-            .args(["-c", ACCESSIBLE, label, "probe"])
+            .args(["-c", &format!("{SAID}{ACCESSIBLE}"), label, "probe"])
             .output()
             .expect("start Plasma accessibility probe");
         match result.status.code() {
@@ -532,7 +568,7 @@ impl Desktop for Plasma {
         eprintln!("capture {path}");
     }
     fn notice_text(&mut self) -> String {
-        let text = run("/usr/bin/python3", &["-c", NOTICE_TEXT]);
+        let text = run("/usr/bin/python3", &["-c", &format!("{SAID}{NOTICE_TEXT}")]);
         require_unambiguous_notice(false);
         text
     }
@@ -551,6 +587,49 @@ impl Drop for Plasma {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+#[test]
+#[ignore = "requires the disposable KDE Plasma session and the matching Qt plugin"]
+fn real_swap_offer_uses_qt_hud() {
+    if !common::test_env::require_profile("kde_swap_offer_live", &["kwin-wayland"]) {
+        return;
+    }
+    let mut desktop = Plasma::new();
+    let plugins = std::path::PathBuf::from(
+        std::env::var_os("TESSERA_UI_PLUGIN_DIR").expect("matching Qt plugin directory"),
+    );
+    assert!(
+        plugins.join("libtessera_ui_plugin_qt.so").is_file(),
+        "missing matching Qt plugin"
+    );
+    desktop.hud_plugin = Some(plugins);
+    let config = "tiling-enabled: true\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: hud\nswap-main:\n  mod: mod1\n  key: enter\n";
+    let work = Rect::new(1920, 0, 1600, 900).unwrap();
+    let sizes = [(711, 650), (0, 0), (711, 250), (0, 0)];
+    let setup = swap_offer::setup(&mut desktop, config, &sizes, work);
+    let expected = swap_offer::prove_offer(
+        work,
+        &setup.frame_minima,
+        &[
+            tessera_core::layout::LayoutId::Tall,
+            tessera_core::layout::LayoutId::Wide,
+        ],
+    );
+    assert!(
+        desktop
+            .log()
+            .contains("the user interface uses the qt provider"),
+        "Qt was not selected: {}",
+        desktop.log()
+    );
+    let pid = desktop.app.as_ref().unwrap().id();
+    swap_offer::hud_offer(&mut desktop, pid, &expected, || {
+        run(
+            "spectacle",
+            &["-b", "-n", "-o", "/tmp/tessera-swap-kde-qt-hud.png"],
+        );
+    });
 }
 
 #[test]
@@ -684,11 +763,7 @@ impl Drop for ColorScheme {
     }
 }
 
-fn capture_theme(scheme: &str, case: &str) {
-    if !common::test_env::require_profile("kde_swap_offer_live", &["kwin-wayland"]) {
-        return;
-    }
-    let _scheme = ColorScheme::set(scheme);
+fn show_offer(case: &str) -> Plasma {
     let mut desktop = Plasma::new();
     let config = "tiling-enabled: true\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nswap-main:\n  mod: mod1\n  key: enter\n";
     let work = Rect::new(1920, 0, 1600, 900).unwrap();
@@ -697,12 +772,26 @@ fn capture_theme(scheme: &str, case: &str) {
         tessera_core::layout::LayoutId::Tall,
         tessera_core::layout::LayoutId::Wide,
     ];
-    let expected = swap_offer::prove_offer(work, &sizes, &cycle);
-    let name = tessera_ui::preferences::layout_label(
-        expected.layout,
-        &tessera_i18n::Localizer::with_locale("en"),
-    );
-    swap_offer::theme(&mut desktop, case, config, &sizes, work, &name);
+    swap_offer::theme(&mut desktop, case, config, &sizes, work, &cycle);
+    desktop
+}
+
+fn capture_theme(scheme: &str, case: &str) {
+    if !common::test_env::require_profile("kde_swap_offer_live", &["kwin-wayland"]) {
+        return;
+    }
+    let _scheme = ColorScheme::set(scheme);
+    show_offer(case);
+}
+
+#[test]
+#[ignore = "requires the disposable KDE Plasma session"]
+fn real_swap_offer_body_press_keeps_frames() {
+    if !common::test_env::require_profile("kde_swap_offer_live", &["kwin-wayland"]) {
+        return;
+    }
+    let mut desktop = show_offer("body");
+    swap_offer::body_press(&mut desktop);
 }
 
 #[test]

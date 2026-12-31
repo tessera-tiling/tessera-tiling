@@ -5,7 +5,9 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::Headless as _;
 use tessera_ui::toolkit::component::{Level, Symbol, Tree};
 use tessera_ui_test_support::conformance::hud::DrawnBadge;
-use tessera_ui_test_support::conformance::{RealizedHud, assert_hud_conforms};
+use tessera_ui_test_support::conformance::{
+    RealizedHud, RealizedOffer, assert_hud_conforms, assert_swap_offer_conforms,
+};
 
 use super::*;
 use crate::hud_draw::{CARD, MARK, PICTURE, Parts, SIGN};
@@ -59,6 +61,18 @@ fn software() -> iced::Renderer {
 }
 
 impl Realized {
+    fn new(locale: &str) -> Self {
+        let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), locale);
+        Self {
+            runtime,
+            surface,
+            renderer: software(),
+            state: State::default(),
+            parts: Parts::default(),
+            around: Default::default(),
+        }
+    }
+
     fn slot(&self) -> &Slot {
         self.state.slots.values().next().expect("a card shows")
     }
@@ -115,34 +129,68 @@ impl RealizedHud for Realized {
     }
 }
 
-#[test]
-fn the_card_window_conforms() {
-    let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), "de");
-    let mut hud = Realized {
-        runtime,
-        surface,
-        renderer: software(),
-        state: State::default(),
-        parts: Parts::default(),
-        around: Default::default(),
-    };
-    assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("de"));
+impl RealizedOffer for Realized {
+    fn show_in(&mut self, area: Rect, tree: &Tree) {
+        self.surface.place_within(area);
+        RealizedHud::show(self, tree);
+    }
+    fn whole_texts(&self) -> Vec<String> {
+        let card = self.parts.of(CARD).expect("the card in its own window");
+        let (right, bottom) = (
+            card.x() as f32 + card.width() as f32,
+            card.y() as f32 + card.height() as f32,
+        );
+        let texts = self.parts.texts.iter();
+        texts
+            .filter(|(_, at)| at.x + at.width <= right && at.y + at.height <= bottom)
+            .map(|(text, _)| text.clone())
+            .collect()
+    }
+    fn spoken(&self) -> String {
+        self.accessible_text()
+    }
+    fn picture_names(&self) -> Vec<String> {
+        let nodes = self.slot().view.accessibility(None).nodes;
+        nodes
+            .iter()
+            .filter(|(_, node)| node.role() == accesskit::Role::Image)
+            .filter_map(|(_, node)| node.label().map(str::to_owned))
+            .collect()
+    }
+    fn card_and_button(&self, label: &str) -> (Rect, Rect) {
+        let card = self.parts.of(CARD).expect("the card in its own window");
+        let (_, at) = self
+            .parts
+            .texts
+            .iter()
+            .find(|(text, _)| text == label)
+            .expect("the label of the button");
+        // The label fills the height of its button and stands between its side paddings.
+        let padding = tessera_ui::hud::HUD_BUTTON.padding;
+        let button = Rect::new(
+            at.x as i32 - padding as i32,
+            at.y as i32,
+            at.width as u32 + 2 * padding,
+            at.height as u32,
+        );
+        (card, button.expect("a button has a size"))
+    }
+    fn close(&mut self) {
+        self.surface.destroy();
+    }
 }
 
-/// The card of a swap offer, after the turn that shows it.
-fn shown_swap() -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>, State) {
-    use tessera_core::layout::LayoutId;
-    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
-    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    let mut notice = HudNotice::told(Level::Info, "Swap offer");
-    notice.comparison = Some((
-        HudPictureSource::BuiltIn(LayoutId::Tall),
-        HudPictureSource::BuiltIn(LayoutId::Grid),
-    ));
-    surface.show(&Hud::tree(&notice));
-    let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
-    (runtime, surface, state)
+#[test]
+fn the_card_window_conforms() {
+    assert_hud_conforms(
+        &mut Realized::new("de"),
+        &tessera_i18n::Localizer::with_locale("de"),
+    );
+}
+
+#[test]
+fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    assert_swap_offer_conforms(Realized::new);
 }
 
 /// Waits for the pictures the worker of the card prepares and hands them back for the next tick.
@@ -162,6 +210,71 @@ fn finish_pictures(state: &State) -> bool {
     sender.send(result).unwrap();
     *source.pending.lock().unwrap() = Some(receiver);
     true
+}
+
+/// The card plays the two passes from the frames it holds: no tick prepares a picture again, and
+/// the same offer shown anew retires them.
+#[test]
+fn swap_offer_provider_plays_prepared_frames_and_replays() {
+    let mut hud = Realized::new("en");
+    let tree = {
+        use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Tall),
+            HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Grid),
+        ));
+        Hud::tree(&notice)
+    };
+    fn pending(hud: &Realized) -> bool {
+        let comparison = hud.slot().view.comparison.as_ref().expect("an offer");
+        let source = comparison.source.as_ref().expect("the pictures");
+        source.pending.lock().unwrap().is_some()
+    }
+    // The window tells its scale after it opened, which prepares the pictures once more.
+    let shown = |hud: &mut Realized| {
+        RealizedHud::show(hud, &tree);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while finish_pictures(&hud.state) {
+            assert!(Instant::now() < deadline, "the pictures never arrived");
+            let _ = update(&mut hud.state, Message::Tick, &hud.runtime.shared);
+        }
+    };
+    let held = |hud: &Realized| {
+        let comparison = hud.slot().view.comparison.as_ref().expect("an offer");
+        Arc::clone(comparison.frames.as_ref().expect("prepared frames"))
+    };
+    shown(&mut hud);
+    let first = held(&hud);
+    for elapsed in [600, 2_450, 3_050, 4_900, 6_000] {
+        let _ = update(&mut hud.state, Message::Tick, &hud.runtime.shared);
+        assert!(
+            !pending(&hud),
+            "the tick at {elapsed} ms asked for pictures"
+        );
+        assert!(Arc::ptr_eq(&first, &held(&hud)), "frames at {elapsed} ms");
+    }
+    shown(&mut hud);
+    assert!(
+        !Arc::ptr_eq(&first, &held(&hud)),
+        "the old frames are retired"
+    );
+}
+
+/// The card of a swap offer, after the turn that shows it.
+fn shown_swap() -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>, State) {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    surface.show(&Hud::tree(&notice));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    (runtime, surface, state)
 }
 
 /// The width and the pixels of the first picture the card shows. Every preparation gives its
