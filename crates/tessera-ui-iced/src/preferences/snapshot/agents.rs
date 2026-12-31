@@ -21,16 +21,21 @@ fn selected_agents_icon_at_both_scales() {
     let pages = navigation_fixture::register();
     let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
     navigation_fixture::update(&mut model, true);
-    let agents = SectionId::from_id("agents").expect("registered agents page");
     let sink = Rc::default();
     let mut host = super::super::tests::host_with_pages(model, Rc::clone(&sink), pages);
-    for dark in [false, true] {
+    for (slug, dark) in [
+        ("pro", false),
+        ("pro", true),
+        ("agents", false),
+        ("agents", true),
+    ] {
+        let section = SectionId::from_id(slug).expect("a registered page");
         host.set_dark(dark);
-        host.open(agents);
+        host.open(section);
         host.resized(1120, 780);
         let items = sink.borrow();
         assert_only_selected(
-            agents,
+            section,
             items.iter().filter_map(|item| {
                 let Widget::Tab { open, .. } = &item.widget else {
                     return None;
@@ -40,7 +45,7 @@ fn selected_agents_icon_at_both_scales() {
         );
         let mut tab = items
             .iter()
-            .find(|item| item.id == nav::item_id(agents))
+            .find(|item| item.id == nav::item_id(section))
             .unwrap()
             .clone();
         tab.frame.0 = 0;
@@ -51,7 +56,7 @@ fn selected_agents_icon_at_both_scales() {
             ..
         } = &tab.widget
         else {
-            panic!("missing agents SVG");
+            panic!("missing SVG of {slug}");
         };
         assert_eq!(*svg, icon.svg);
         for scale in [1, 2] {

@@ -11,6 +11,7 @@ use crate::surface_draw::theme;
 
 mod agents;
 mod picture_place;
+mod whole_texts;
 
 /// The RGBA pixels of `items` in a window `size` big.
 pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
@@ -471,6 +472,9 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
             .unwrap(),
     );
     assert_eq!(reduced, first, "reduced motion stays on the still");
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, arrivals);
+    let later = draw(picture.image_at(false, 160, 100, arrivals).unwrap());
+    assert_eq!(later, first, "a later frame is the same still");
     let hidden = Picture::new(&node);
     hidden.cancel();
     hidden.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
