@@ -30,7 +30,7 @@ struct Card {
 }
 
 impl Card {
-    /// Shows the comparison in a new window.
+    /// Shows the two layouts in a new window.
     fn show(&mut self) {
         self.close();
         let hud = self.adapter.create_hud(

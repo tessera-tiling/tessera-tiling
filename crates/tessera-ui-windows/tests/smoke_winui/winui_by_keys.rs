@@ -38,7 +38,7 @@ use crate::common::keys::{
 };
 use crate::common::spoken::Spoken;
 use crate::common::uia::{
-    has_named_element, live_window, named_toggle, process_window, wait_until, with_uia,
+    close, has_named_element, live_window, named_toggle, process_window, wait_until, with_uia,
 };
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -121,6 +121,7 @@ fn an_opened_window_says_its_name_its_page_and_the_selected_row() {
         let row = nav_item_id(page).to_string();
         let at = focus_when(window, "the row of the page", |at| at.id == row);
         assert!(at.name.starts_with(&page.title(&words)), "{at:?}");
+        close(window);
     }
 }
 

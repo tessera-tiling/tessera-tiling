@@ -58,7 +58,7 @@ fn icon(
     .expect("the entry has a picture")
 }
 
-/// Width and height of what is drawn: the box around the points where `drawn` holds.
+/// Width and height of the box around `points`.
 fn extent(points: impl Iterator<Item = (i32, i32)>) -> (i32, i32) {
     let (mut left, mut top, mut right, mut bottom) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
     for (x, y) in points {
