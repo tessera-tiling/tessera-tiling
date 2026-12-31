@@ -175,6 +175,7 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
 #[test]
 fn the_tag_of_a_custom_layout_says_whether_its_script_loads() {
     use tessera_ui::preferences::{CustomLayoutRow, CustomLayoutStatus};
+    use tessera_ui::toolkit::component::{Look, TagTone};
     let mut model = model();
     model.layouts.custom_layouts = [
         ("new", CustomLayoutStatus::Unknown),
@@ -206,6 +207,12 @@ fn the_tag_of_a_custom_layout_says_whether_its_script_loads() {
     assert_eq!(shown("good", "error"), None);
     assert_eq!(shown("broken", "status").as_deref(), Some("Error"));
     assert_eq!(shown("broken", "error").as_deref(), Some("line 1"));
+    let look = |script: &str| {
+        tree.get(&list.keyed("script", script).child("status"))
+            .map(|node| node.look)
+    };
+    assert_eq!(look("broken"), Some(Look::Tag(TagTone::Failure)));
+    assert_eq!(look("good"), Some(Look::Tag(TagTone::Brand)));
 }
 
 /// The sizes a library used to fix in its own table are the tree's: a card of the gallery is at

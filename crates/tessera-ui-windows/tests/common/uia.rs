@@ -1055,3 +1055,77 @@ pub fn live_window() -> std::sync::MutexGuard<'static, ()> {
     tessera_ui_test_support::windows_live::wait_for_clear_desktop();
     guard
 }
+
+/// The window as `PrintWindow` composes it, read in screen coordinates.
+pub struct Printed {
+    pub bounds: windows::Win32::Foundation::RECT,
+    pixels: Vec<u32>,
+    pub dpi: u32,
+}
+
+impl Printed {
+    pub fn of(window: HWND) -> Self {
+        use windows::Win32::Graphics::Gdi::{
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
+            DIB_RGB_COLORS, DeleteDC, DeleteObject, SelectObject,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn PrintWindow(hwnd: HWND, dc: windows::Win32::Graphics::Gdi::HDC, flags: u32) -> i32;
+            fn GetDpiForWindow(hwnd: HWND) -> u32;
+        }
+        // SAFETY: GDI and window queries target the live window and a bitmap owned here.
+        unsafe {
+            let mut bounds = windows::Win32::Foundation::RECT::default();
+            GetWindowRect(window, &mut bounds).expect("window bounds");
+            let (width, height) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits = std::ptr::null_mut();
+            let bitmap =
+                CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).expect("DIB");
+            let dc = CreateCompatibleDC(None);
+            assert!(!dc.is_invalid() && !bits.is_null());
+            let old = SelectObject(dc, bitmap.into());
+            let printed = PrintWindow(window, dc, 2) != 0;
+            let pixels =
+                std::slice::from_raw_parts(bits.cast::<u32>(), (width * height) as usize).to_vec();
+            SelectObject(dc, old);
+            let _ = DeleteDC(dc);
+            let _ = DeleteObject(bitmap.into());
+            assert!(printed, "PrintWindow failed");
+            Self {
+                bounds,
+                pixels,
+                dpi: GetDpiForWindow(window),
+            }
+        }
+    }
+
+    /// The (r, g, b) at screen point (`x`, `y`). A point outside the window is a fault of the
+    /// caller's geometry: it panics, and never reads a neighbouring row.
+    pub fn at(&self, x: i32, y: i32) -> [i32; 3] {
+        let index = pixel_index(&self.bounds, x, y)
+            .unwrap_or_else(|| panic!("({x}, {y}) is outside the window {:?}", self.bounds));
+        let p = self.pixels[index];
+        [(p >> 16) & 0xff, (p >> 8) & 0xff, p & 0xff].map(|c| c as i32)
+    }
+}
+
+/// The place of screen point (`x`, `y`) in a row-major capture of `bounds`, if it is in it.
+pub fn pixel_index(bounds: &windows::Win32::Foundation::RECT, x: i32, y: i32) -> Option<usize> {
+    let inside = x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+    inside.then(|| ((y - bounds.top) * (bounds.right - bounds.left) + x - bounds.left) as usize)
+}

@@ -197,9 +197,9 @@ QtObject {
         const under = ground ?? colorWindowBackground;
         return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), String(under))));
     }
-    function onFill(fill) {
-        return StyleCatalog.onFill(String(fill));
-    }
+    // The failure tag (`.tag.err`): the core's tint of the danger colour, and the ink that reads on it.
+    readonly property color failureTagFill: Qt.alpha(colorDanger, StyleCatalog.failureTagOpacity())
+    readonly property color failureTagInk: StyleCatalog.failureTagInk(String(colorDanger), String(colorCard), String(colorWindowBackground), String(colorInset))
 
     // A colour scheme of high contrast fades secondary text no further than the core allows.
     readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), moreContrast)

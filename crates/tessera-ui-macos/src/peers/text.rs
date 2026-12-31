@@ -261,7 +261,9 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         },
         Look::Tag(TagTone::Failure) => PillLook {
             values: &drawn.areas.tag,
-            fill: Some(super::helpers::spec_color(TagTone::FAILURE_FILL)),
+            fill: Some(super::helpers::dynamic_spec_color(|_| {
+                TagTone::FAILURE_FILL
+            })),
             outline: objc2_app_kit::NSColor::clearColor(),
             ink: super::helpers::declared_color(|dark| {
                 let scheme = if dark {

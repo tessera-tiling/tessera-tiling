@@ -905,6 +905,10 @@ double tessera_qt_item_scale(void *root, const char *name) {
     return item && item->window() ? item->window()->effectiveDevicePixelRatio() : 0;
 }
 
+void tessera_qt_set_right_to_left(int on) {
+    QGuiApplication::setLayoutDirection(on ? Qt::RightToLeft : Qt::LeftToRight);
+}
+
 int tessera_qt_item_rgba(void *root, const char *name, int width, int height, unsigned char *out) {
     auto *item = qobject_cast<QQuickItem *>(find(root, name));
     if (!item || !item->window() || !out || width <= 0 || height <= 0) return 0;

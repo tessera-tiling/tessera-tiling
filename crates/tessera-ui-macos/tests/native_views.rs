@@ -520,6 +520,7 @@ fn main() -> std::process::ExitCode {
             "appkit_artwork_full_conformance",
             "artwork_appearance_changes_offscreen",
             "push_button_ink",
+            "tag_and_key_cap_ink",
             "choice_width_from_core",
             "fold_header_from_core",
             "hud_icon_unbundled",
@@ -583,6 +584,10 @@ fn main() -> std::process::ExitCode {
             ("chip_fill_appearance", chip_fill_appearance::run),
             ("push_button_ink", push_button_ink::run),
             ("chip_radius_and_tag_ink", chip_radius_and_tag_ink::run),
+            (
+                "tag_and_key_cap_ink",
+                chip_radius_and_tag_ink::run_windowless,
+            ),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),

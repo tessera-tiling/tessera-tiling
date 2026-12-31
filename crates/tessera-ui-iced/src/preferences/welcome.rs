@@ -38,7 +38,7 @@ impl Host {
         };
         let compact = self.compact();
         let design = self.store.context().0;
-        let direction = Direction::Ltr;
+        let direction = direction_of(&localizer);
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,

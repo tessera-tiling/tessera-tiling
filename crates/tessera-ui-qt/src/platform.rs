@@ -5,6 +5,8 @@ mod about;
 mod appearance;
 mod areas;
 mod artwork;
+#[cfg(feature = "probe")]
+pub use artwork::test_clock as picture_test_clock;
 pub mod bridge;
 pub mod instance;
 mod layouts;

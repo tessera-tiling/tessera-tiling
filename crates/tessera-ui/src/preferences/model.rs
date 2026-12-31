@@ -102,6 +102,12 @@ pub struct PreferencesModel {
     /// user's choice (`general.language`, where `None` means automatic).
     #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
     pub locale: crate::preferences::wire::Static,
+    /// The reading direction that localizer was asked for in place of its locale's own, which
+    /// only a live test of a mirrored surface does. Not on the wire.
+    /// Public only because tests of other crates build a model from another one.
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub direction_override: Option<tessera_i18n::TextDirection>,
 
     /// Whether the session organizes windows, as the header switch shows it.
     pub tiling_enabled: bool,
@@ -170,12 +176,13 @@ pub struct PreferencesModel {
 }
 
 impl PreferencesModel {
-    /// A localizer for the language this model was built in.
-    ///
-    /// The model carries the locale tag, not the localizer, so a snapshot stays plain data;
-    /// the catalogs load on the first lookup of the returned value.
+    /// Rebuild the lazy localizer from the snapshot's locale and optional direction override.
     pub fn localizer(&self) -> Localizer {
-        Localizer::with_locale(self.locale)
+        let localizer = Localizer::with_locale(self.locale);
+        match self.direction_override {
+            Some(direction) => localizer.with_text_direction(direction),
+            None => localizer,
+        }
     }
 
     /// Whether the per-monitor switch of "Where to use" is drawn: only with several monitors
@@ -518,6 +525,7 @@ impl PreferencesModel {
 
         Self {
             locale: localizer.locale(),
+            direction_override: localizer.direction_override(),
             application: ApplicationPaneModel::default(),
             general,
             layouts,

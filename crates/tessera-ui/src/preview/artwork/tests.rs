@@ -1437,10 +1437,14 @@ fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
         render(Symbol::Grip, Design::Xfce, false),
         render(Symbol::Grip, Design::Kde, false)
     );
-    assert_ne!(
-        render(Symbol::Disclosure, Design::Windows, false),
-        render(Symbol::Disclosure, Design::Windows, true)
-    );
+    // Right to left, the arrow is the left to right one seen in a mirror, not merely another one.
+    let mut mirrored = render(Symbol::Disclosure, Design::Windows, false);
+    assert_ne!(mirrored, render(Symbol::Disclosure, Design::Windows, true));
+    let row = mirrored.width * 4;
+    for line in mirrored.rgba.chunks_exact_mut(row) {
+        line.as_chunks_mut::<4>().0.reverse();
+    }
+    assert_eq!(mirrored, render(Symbol::Disclosure, Design::Windows, true));
     assert_eq!(
         render(Symbol::Level(Level::Info), Design::Gnome, false),
         render(Symbol::Level(Level::Info), Design::Gnome, true)

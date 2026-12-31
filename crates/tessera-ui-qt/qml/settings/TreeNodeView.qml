@@ -138,9 +138,9 @@ Item {
                 objectName: view.node.id
                 values: view.node.tag
                 text: view.label
-                fill: values.failure ? Kirigami.Theme.negativeTextColor : "transparent"
-                tone: values.failure ? Kirigami.Theme.negativeTextColor : values.brand ? Ui.tagInk : Ui.mutedText
-                ink: values.failure ? Translation.onFill(Kirigami.Theme.negativeTextColor) : values.textInk ? Ui.textColor : tone
+                fill: values.failure ? Translation.failureTagFill : "transparent"
+                tone: values.brand ? Ui.tagInk : Ui.mutedText
+                ink: values.failure ? Translation.failureTagInk : values.textInk ? Ui.textColor : tone
                 Accessible.ignored: false
                 Accessible.name: text
                 Accessible.role: view.node.live === "polite" ? Accessible.StatusBar : view.node.live === "assertive" ? Accessible.AlertMessage : Accessible.StaticText
