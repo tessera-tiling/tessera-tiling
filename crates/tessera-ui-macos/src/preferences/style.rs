@@ -113,15 +113,15 @@ mod tests {
         }
     }
 
-    /// The sRGB channels of a resolved role, 0 to 1, for contrast math.
+    /// The sRGB channels of a resolved role, 0 to 255, for contrast math.
     /// macOS-only: the only callers live inside `#[cfg(target_os = "macos")]`.
     #[cfg(target_os = "macos")]
     fn rgb_of(color: Option<HudColor>) -> [f64; 3] {
         let color = color.expect("a resolved role");
         [
-            f64::from(color.red) / 255.0,
-            f64::from(color.green) / 255.0,
-            f64::from(color.blue) / 255.0,
+            f64::from(color.red),
+            f64::from(color.green),
+            f64::from(color.blue),
         ]
     }
 
@@ -147,21 +147,11 @@ mod tests {
     }
 
     /// Increase contrast: every role also resolves under the high-contrast appearances, and the
-    /// scheme-resolved pairs keep their contrast there. The named HC appearances resolve unusable
-    /// colors without a live Increase-Contrast session (Text/WindowBackground = 1.01 in
-    /// AccessibilityHighContrastAqua), so this is a Tier 4 test.
+    /// scheme-resolved pairs keep their contrast there. The test names the appearance, so it does
+    /// not read the setting of the computer.
     #[cfg(target_os = "macos")]
     #[test]
-    #[ignore = "live session: needs an Increase-Contrast session, run with --ignored"]
     fn every_color_role_resolves_with_contrast_in_each_high_contrast_appearance() {
-        if !super::workspace_prefers_high_contrast() {
-            tessera_ui_test_support::test_support::test_env::unrun(
-                "every_color_role_resolves_with_contrast_in_each_high_contrast_appearance",
-                "Increase Contrast",
-                "needs a live Increase-Contrast session",
-            );
-            return;
-        }
         for name in hc_appearances() {
             for &role in Color::ALL {
                 let resolved = super::resolve_in_appearance(role, name).expect("a native HC entry");
@@ -182,6 +172,59 @@ mod tests {
             }
         }
     }
+
+    /// macOS answers "Increase Contrast is on" to this process while `run` runs. The setting of the
+    /// computer stays as it is.
+    #[cfg(target_os = "macos")]
+    fn with_increased_contrast(run: impl FnOnce()) {
+        use objc2::runtime::{AnyObject, Bool, Imp, Sel};
+        use objc2::{ClassType, sel};
+
+        extern "C-unwind" fn on(_: &AnyObject, _: Sel) -> Bool {
+            Bool::YES
+        }
+        let method = objc2_app_kit::NSWorkspace::class()
+            .instance_method(sel!(accessibilityDisplayShouldIncreaseContrast))
+            .expect("NSWorkspace reads the setting");
+        // SAFETY: `on` has the signature of the getter it stands in for: no argument, a BOOL.
+        let own = unsafe {
+            method.set_implementation(std::mem::transmute::<
+                extern "C-unwind" fn(&'static AnyObject, Sel) -> Bool,
+                Imp,
+            >(on))
+        };
+        let _own = std::mem::DropGuard::new(own, |own| {
+            // SAFETY: the implementation AppKit had.
+            unsafe { method.set_implementation(own) };
+        });
+        run();
+    }
+
+    /// With increased contrast the outline of a control and the line between rows stand 3:1 on the
+    /// card. Red when an outline stays as faint as in an ordinary appearance.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn outlines_stand_out_on_the_card_with_increased_contrast() {
+        use tessera_ui::wcag::{composite, contrast_ratio};
+
+        with_increased_contrast(|| {
+            for name in hc_appearances() {
+                let card = super::resolve_in_appearance(Color::Card, name).expect("the card");
+                let card = [card.red, card.green, card.blue];
+                for role in [Color::Outline, Color::Separator] {
+                    let line = super::resolve_in_appearance(role, name).expect("the outline");
+                    let painted = composite(
+                        [line.red, line.green, line.blue],
+                        card,
+                        f64::from(line.alpha_percent) / 100.0,
+                    );
+                    let ratio = contrast_ratio(painted.map(f64::from), card.map(f64::from));
+                    assert!(ratio >= 3.0, "{role:?} in {name:?}: {ratio:.2}");
+                }
+            }
+        });
+    }
+
     #[test]
     fn resolved_roles_meet_wcag_in_light_dark_and_high_contrast() {
         use tessera_ui::wcag::role_contrast;

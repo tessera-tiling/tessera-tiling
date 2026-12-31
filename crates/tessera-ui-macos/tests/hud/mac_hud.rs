@@ -136,11 +136,11 @@ impl RealizedOffer for MacHud {
                 return;
             }
             if let Some(field) = view.downcast_ref::<NSTextField>()
-                && !common::text_is_cut(field)
+                && !common::cut_text::text_is_cut(field)
             {
                 texts.push(field.stringValue().to_string());
             } else if let Some(button) = view.downcast_ref::<NSButton>()
-                && !common::text_is_cut(button)
+                && !common::cut_text::text_is_cut(button)
             {
                 texts.push(button.title().to_string());
             }

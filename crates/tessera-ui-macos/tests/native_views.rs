@@ -30,6 +30,10 @@ mod pages;
 mod accent_well_click;
 
 #[cfg(target_os = "macos")]
+#[path = "a11y/keyed_edits.rs"]
+mod keyed_edits;
+
+#[cfg(target_os = "macos")]
 #[path = "areas/areas_card_alignment.rs"]
 mod areas_card_alignment;
 #[cfg(target_os = "macos")]
@@ -47,6 +51,10 @@ mod areas_portrait_picture;
 #[cfg(target_os = "macos")]
 #[path = "areas/areas_resolution_refresh.rs"]
 mod areas_resolution_refresh;
+
+#[cfg(target_os = "macos")]
+#[path = "areas/monitor_cards_narrow.rs"]
+mod monitor_cards_narrow;
 
 #[cfg(target_os = "macos")]
 #[path = "appearance/chip_fill_appearance.rs"]
@@ -131,6 +139,10 @@ mod hud_card_native;
 #[cfg(target_os = "macos")]
 #[path = "hud/mac_hud.rs"]
 mod mac_hud;
+
+#[cfg(target_os = "macos")]
+#[path = "hud/notice_channels.rs"]
+mod notice_channels;
 
 #[cfg(target_os = "macos")]
 #[path = "hud/hud_icon_unbundled.rs"]
@@ -233,6 +245,10 @@ mod permission;
 mod permission_description_fits;
 
 #[cfg(target_os = "macos")]
+#[path = "permission/missing_box_space.rs"]
+mod missing_box_space;
+
+#[cfg(target_os = "macos")]
 #[path = "a11y/permission_pill_announces.rs"]
 mod permission_pill_announces;
 
@@ -296,6 +312,10 @@ mod preferences_narrow_wide;
 mod preferences_new_pages;
 
 #[cfg(target_os = "macos")]
+#[path = "pages/every_language_fits.rs"]
+mod every_language_fits;
+
+#[cfg(target_os = "macos")]
 #[path = "pages/preferences_pages_about.rs"]
 mod preferences_pages_about;
 
@@ -350,6 +370,10 @@ mod preferences_rebuild_collapse;
 #[cfg(target_os = "macos")]
 #[path = "provider/core_values.rs"]
 mod provider_core_values;
+
+#[cfg(target_os = "macos")]
+#[path = "provider/reader_conformance.rs"]
+mod reader_conformance;
 
 #[cfg(target_os = "macos")]
 #[path = "rules/preferences_rule_editor_focus.rs"]
@@ -433,6 +457,10 @@ mod dump;
 mod preview_dump;
 
 #[cfg(target_os = "macos")]
+#[path = "parity/keyboard_dump.rs"]
+mod keyboard_dump;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/preview_plan.rs"]
 mod preview_plan;
 
@@ -483,6 +511,10 @@ mod sidebar_no_focus_ring;
 #[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_selected_line.rs"]
 mod sidebar_selected_line;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_selected_contrast.rs"]
+mod sidebar_selected_contrast;
 
 #[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_selection_fits.rs"]
@@ -589,6 +621,11 @@ fn main() -> std::process::ExitCode {
             "row_text_gives_way",
             "shortcuts_panel",
             "sidebar_nav_badge",
+            "appkit_reader_conforms",
+            "appkit_every_language_fits",
+            "sidebar_selected_contrast",
+            "missing_permission_box_space",
+            "monitor_cards_in_a_narrow_window",
         ],
         &[
             #[cfg(debug_assertions)]
@@ -646,6 +683,10 @@ fn main() -> std::process::ExitCode {
             ),
             ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
+            (
+                "monitor_cards_in_a_narrow_window",
+                monitor_cards_narrow::run,
+            ),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
             ("push_button_ink", push_button_ink::run),
@@ -668,6 +709,14 @@ fn main() -> std::process::ExitCode {
             ("escape", escape::run),
             ("focus_ring_contrast", focus_ring_contrast::run),
             ("list_row_focus_ring", list_row_focus_ring::run),
+            ("appkit_row_ring_conforms", list_row_focus_ring::conforms),
+            (
+                "appkit_changed_values_are_read",
+                keyed_edits::changed_values,
+            ),
+            ("appkit_rule_result_is_heard", keyed_edits::rule_result),
+            ("appkit_moved_rule_is_heard", keyed_edits::moved_rule),
+            ("appkit_keys_reach_every_page", keyed_edits::every_page),
             ("fold_header_from_core", fold_header_from_core::run),
             ("header_unreadable_refresh", header_unreadable_refresh::run),
             ("headings_ax", headings_ax::run),
@@ -682,6 +731,18 @@ fn main() -> std::process::ExitCode {
             (
                 "hud_notice_button_ink",
                 hud_notice_lifecycle::run_button_ink,
+            ),
+            (
+                "appkit_each_channel_shows_its_notice",
+                notice_channels::each_channel_shows_its_notice,
+            ),
+            (
+                "appkit_both_buttons_answer_on_both_channels",
+                notice_channels::both_buttons_answer_on_both_channels,
+            ),
+            (
+                "appkit_less_motion_on_the_next_card",
+                notice_channels::less_motion_takes_effect_on_the_next_card,
             ),
             ("invisible_windows", invisible_windows::run),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
@@ -708,6 +769,7 @@ fn main() -> std::process::ExitCode {
                 "permission_description_fits",
                 permission_description_fits::run,
             ),
+            ("missing_permission_box_space", missing_box_space::run),
             ("permission_pill_announces", permission_pill_announces::run),
             ("preferences_about_parity", preferences_about_parity::run),
             ("preferences_areas_parity", preferences_areas_parity::run),
@@ -732,6 +794,7 @@ fn main() -> std::process::ExitCode {
             ),
             ("preferences_narrow_wide", preferences_narrow_wide::run),
             ("preferences_new_pages", preferences_new_pages::run),
+            ("appkit_every_language_fits", every_language_fits::run),
             ("preferences_pages_about", preferences_pages_about::run),
             (
                 "preferences_pages_application",
@@ -853,6 +916,11 @@ fn main() -> std::process::ExitCode {
             ("prefs_single_window", prefs_single_window::run),
             ("preview_accent", preview_accent::run),
             ("preview_dump", preview_dump::run),
+            (
+                "appkit_page_with_and_without_the_keyboard",
+                keyboard_dump::run,
+            ),
+            ("appkit_reader_conforms", reader_conformance::run),
             ("preview_plan", preview_plan::run),
             #[cfg(debug_assertions)]
             (
@@ -888,6 +956,7 @@ fn main() -> std::process::ExitCode {
             ("sidebar_language_switch", sidebar_language_switch::run),
             ("sidebar_nav_badge", sidebar_nav_badge::run),
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),
+            ("sidebar_selected_contrast", sidebar_selected_contrast::run),
             ("sidebar_selected_line", sidebar_selected_line::run),
             ("sidebar_selection_fits", sidebar_selection_fits::run),
             ("sidebar_separator_width", sidebar_separator_width::run),

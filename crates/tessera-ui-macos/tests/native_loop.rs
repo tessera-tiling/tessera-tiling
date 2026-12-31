@@ -17,6 +17,10 @@ mod appkit_loop_readable;
 mod appkit_loop_timer;
 
 #[cfg(target_os = "macos")]
+#[path = "status_item/menu_session.rs"]
+mod menu_session;
+
+#[cfg(target_os = "macos")]
 #[path = "status_item/native_status_item.rs"]
 mod native_status_item;
 
@@ -48,6 +52,19 @@ fn main() -> std::process::ExitCode {
             (
                 "native_status_item_backends",
                 native_status_item_backends::run,
+            ),
+            ("appkit_tray_reorganizes_now", menu_session::reorganizes_now),
+            (
+                "appkit_tray_shows_the_shortcuts",
+                menu_session::shows_the_shortcuts,
+            ),
+            (
+                "appkit_stopped_session_restarts",
+                menu_session::stopped_session_restarts,
+            ),
+            (
+                "appkit_permission_is_followed",
+                menu_session::follows_the_permission,
             ),
             ("undo_live", undo_live::run),
             ("macos_two_undo_keys", undo_live::two_undo_keys),

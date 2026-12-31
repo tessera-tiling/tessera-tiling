@@ -42,6 +42,8 @@ pub fn with_system_accents(mtm: MainThreadMarker, mut run: impl FnMut([u8; 3])) 
     }
 }
 
+pub mod cut_text;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -53,8 +55,8 @@ use objc2::rc::autoreleasepool;
 use objc2::{DowncastTarget, MainThreadMarker};
 use objc2::{MainThreadOnly, Message, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBackingStoreType, NSColor, NSControl, NSFont, NSImage, NSImageView,
-    NSMenuItem, NSPopUpButton, NSTableView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
+    NSApplication, NSBackingStoreType, NSColor, NSFont, NSImage, NSImageView, NSMenuItem,
+    NSTableView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDate, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSSize};
 use tessera_i18n::Localizer;
@@ -532,40 +534,6 @@ pub fn views(window: &NSWindow) -> Vec<Retained<NSView>> {
     let mut found = Vec::new();
     collect(&window.contentView().expect("content"), &mut found);
     found
-}
-
-/// Whether the text of a label or button is cut: a single line wider than the view, or a
-/// wrapping one taller than the view at the width it has.
-pub fn text_is_cut(control: &NSControl) -> bool {
-    // A pop-up shows its chosen title; the cell's size counts the longest item of its menu.
-    if let (Some(popup), Some(mtm)) = (
-        control.downcast_ref::<NSPopUpButton>(),
-        MainThreadMarker::new(),
-    ) && let Some(title) = popup.titleOfSelectedItem()
-    {
-        let shown = NSPopUpButton::initWithFrame_pullsDown(
-            NSPopUpButton::alloc(mtm),
-            NSRect::new(NSPoint::ZERO, NSSize::ZERO),
-            false,
-        );
-        shown.addItemWithTitle(&title);
-        return shown.intrinsicContentSize().width > popup.frame().size.width + 0.5;
-    }
-    let Some(cell) = control.cell() else {
-        return false;
-    };
-    let frame = control.frame();
-    let unbounded = NSSize::new(100_000.0, 100_000.0);
-    let line = cell.cellSizeForBounds(NSRect::new(NSPoint::ZERO, unbounded));
-    if cell.wraps() {
-        let wrapped = cell.cellSizeForBounds(NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(frame.size.width, 100_000.0),
-        ));
-        wrapped.height > frame.size.height + 0.5 || wrapped.width > frame.size.width + 0.5
-    } else {
-        line.width > frame.size.width + 0.5 || line.height > frame.size.height + 0.5
-    }
 }
 
 /// Finds the first visible view in `root` matching `matches`: a hidden view hides its subtree
