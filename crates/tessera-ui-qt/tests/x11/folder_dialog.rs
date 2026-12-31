@@ -67,6 +67,7 @@ crate::support::qt_tests! {
             let mut keys = vec!["Tab"; tabs];
             keys.push("space");
             if !answer(&keys) {
+                assert!(!open.sent().contains(&change), "the choice did not return the keyboard");
                 press(&["Escape"]);
                 assert!(support::until(focused), "the folder dialog stays open");
             }

@@ -708,7 +708,6 @@ mod native {
             host(&PathBuf::from(state));
             return;
         }
-        tessera_backend_test_support::live_session::mark_unrun("measurement, not a test assertion");
         drive();
     }
 
