@@ -21,8 +21,10 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 .layout
                 .line_gap
                 .map_or_else(|| self.gap(node), |name| self.table.spacing(name)),
-            // A row turned vertical at its width stacks its children like the compact form.
-            shares: shares_extent(&node.layout, self.compact) && !self.is_turned(node),
+            // A row of a number that stands vertical, turned at its width or declared so, stacks
+            // its children like the compact form.
+            shares: shares_extent(&node.layout, self.compact)
+                && (self.axis(node) == Axis::Horizontal || stack_width(node, self.table).is_none()),
             grid: node.layout.grid,
             trail: node.text.is_some()
                 && row_form(self.axis(node), &node.layout, None, 0) == RowForm::Trailing,

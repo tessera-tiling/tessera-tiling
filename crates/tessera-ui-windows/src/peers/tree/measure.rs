@@ -2,7 +2,7 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
-use tessera_ui::toolkit::layout::{RowForm, row_form, stack_width};
+use tessera_ui::toolkit::layout::row_turns;
 use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 /// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
@@ -43,14 +43,15 @@ impl Painter<'_, '_> {
             .look_box(node.look)
             .map_or(drawn.card.padding_inline, |b| b.padding_inline);
         let outer = self.room.get();
-        let hint = self.container_hint(node);
         // A flush row brings no padding.
-        let room = if hint.flush && !formed {
+        let room = if self.container_hint(node).flush && !formed {
             outer
         } else {
             outer.saturating_sub(2 * (inset + drawn.card.border_width))
         };
-        let compact = if formed {
+        let compact = if !self.compact && row_turns(node, &self.table, outer) {
+            true
+        } else if formed {
             tessera_ui::toolkit::layout::responsive_row_stacks(
                 self.compact,
                 node.look,
@@ -68,10 +69,7 @@ impl Painter<'_, '_> {
                 },
             )
         } else {
-            let under = stack_width(node, &self.table);
             self.compact
-                || under.is_some()
-                    && row_form(hint.axis, &node.layout, under, outer) == RowForm::Stacked
         };
         self.room.set(room);
         let view = if compact == self.compact {

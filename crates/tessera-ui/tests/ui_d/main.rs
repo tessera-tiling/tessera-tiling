@@ -47,6 +47,7 @@ mod toolkit_model;
 mod toolkit_profile;
 mod traits_contract;
 mod tray_menu_localization;
+mod turned_rows;
 mod ui_provider_registry;
 mod ux_prefs_polish;
 mod working_set;

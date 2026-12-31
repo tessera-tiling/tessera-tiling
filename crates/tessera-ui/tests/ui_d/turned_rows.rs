@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A row with a knob that is narrower than its title, its knob and its box puts the knob under
+//! the title, as the prototype's stacked row does, with the table of every system.
+
+use rstest::rstest;
+use tessera_ui::Design;
+use tessera_ui::toolkit::component::{
+    Look, NodeKind, NodeState, NumberState, TextRef, Tree, TreeNode,
+};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::{
+    Axis, Direction, LayoutSpec, Rect, Size, TranslationTable, Viewport, row_turns, solve,
+    stack_width,
+};
+use tessera_ui::toolkit::names::Spacing;
+use tessera_ui_tables::adwaita::Libadwaita;
+use tessera_ui_tables::gtk::{GnomeHig, XfceGreybird};
+use tessera_ui_tables::iced::IcedTable;
+use tessera_ui_tables::macos::AppKitTable;
+use tessera_ui_tables::qt::QtTable;
+use tessera_ui_tables::windows::Win32Translation;
+use tessera_ui_test_support::assert_eq;
+
+/// The prototype's `.row.stack { gap: 10px }`.
+const TURNED_GAP: u32 = 10;
+
+fn knob_row(described: bool) -> TreeNode {
+    let row = NodeId::root(Surface::Preferences).child("row");
+    let part = |name, kind| TreeNode::new(row.child(name), kind);
+    let mut unit = part("unit", NodeKind::Info).with_text(TextRef::verbatim("px"));
+    unit.layout.keeps_with_previous = true;
+    unit.layout.lead = Some(Spacing::OptionColumn);
+    TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_look(Look::FormRow)
+        .with_layout(LayoutSpec {
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::ListRow)
+        })
+        .with_text(TextRef::verbatim("Margin"))
+        .with_children(described.then(|| {
+            part("description", NodeKind::Note).with_text(TextRef::verbatim("At each edge"))
+        }))
+        .with_child(
+            part("control", NodeKind::Number).with_state(NodeState::Number(NumberState {
+                value: 5,
+                low: 0,
+                high: 10,
+                step: 1,
+                draft: None,
+            })),
+        )
+        .with_child(unit)
+}
+
+/// The frames of `names` under `row`, and of the row itself, in a wide window `width` wide.
+fn solved<const N: usize>(
+    row: &TreeNode,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    width: u32,
+    names: [&'static str; N],
+) -> (Rect, [Rect; N]) {
+    let window = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Window)
+        .with_layout(LayoutSpec {
+            gap: None,
+            pad: None,
+            ..LayoutSpec::of(NodeKind::Window)
+        })
+        .with_child(row.clone());
+    let frames = solve(
+        &Tree::of(window),
+        table,
+        Viewport {
+            size: Size { width, height: 600 },
+            compact: false,
+        },
+        Direction::Ltr,
+        drawn,
+        |node, limit| Size {
+            width: if node.kind == NodeKind::Number {
+                200
+            } else {
+                60
+            }
+            .min(limit),
+            height: 20,
+        },
+    );
+    let at = |id: &NodeId| {
+        frames
+            .iter()
+            .find(|frame| frame.id == *id)
+            .expect("the node has a frame")
+            .rect
+    };
+    (at(&row.id), names.map(|name| at(&row.id.child(name))))
+}
+
+fn turned_row(table: &impl TranslationTable, drawn: &DrawnValues) {
+    let described = knob_row(true);
+    let least = stack_width(&described, table).expect("a row with a knob gives its width");
+
+    assert!(!row_turns(&described, table, least) && row_turns(&described, table, least - 1));
+    // A field that stands under its label in every form does not turn.
+    let mut field = described.clone();
+    field.layout.axis = Axis::Vertical;
+    assert!(!row_turns(&field, table, 1));
+
+    let (row, [control, unit]) = solved(&described, table, drawn, least, ["control", "unit"]);
+    assert_eq!(row.width, least);
+    assert!(control.x > row.x + row.width / 4, "one line: {control:?}");
+    assert!(unit.x >= control.x + control.width);
+
+    let names = ["description", "control", "unit"];
+    let (row, [description, control, unit]) = solved(&described, table, drawn, least - 1, names);
+    assert_eq!(control.y - (description.y + description.height), TURNED_GAP);
+    assert!(
+        unit.x >= control.x + control.width && unit.y < control.y + control.height,
+        "the unit {unit:?} leaves the line of the knob {control:?}"
+    );
+
+    let title_end = description.y - table.spacing(Spacing::RowDescription) - row.y;
+    let (row, [control]) = solved(&knob_row(false), table, drawn, least - 1, ["control"]);
+    assert_eq!(control.y - row.y - title_end, TURNED_GAP);
+}
+
+#[rstest]
+#[case::gnome_hig(|| turned_row(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
+#[case::libadwaita(|| turned_row(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| turned_row(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::qt(|| turned_row(&QtTable::REFERENCE, &DrawnValues::for_design(Design::Kde)))]
+#[case::appkit(|| turned_row(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
+#[case::win32(|| turned_row(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
+#[case::iced(|| turned_row(&IcedTable, &DrawnValues::DEFAULT))]
+fn a_turned_row_keeps_the_gap_of_the_prototype_and_its_unit_beside_the_knob(#[case] check: fn()) {
+    check();
+}

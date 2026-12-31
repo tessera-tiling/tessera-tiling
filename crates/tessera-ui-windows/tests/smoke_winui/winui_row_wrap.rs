@@ -7,6 +7,7 @@ use tessera_ui::Platform;
 use tessera_ui::toolkit::component::{Look, NodeKind, TextArg, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Axis, Compact, LayoutSpec, SizeRule, stack_width};
+use tessera_ui_test_support::assert_eq;
 use tessera_ui_test_support::conformance::sweep;
 use tessera_ui_windows::{WinUiProfile, WinUiTranslation};
 use windows::Win32::Foundation::RECT;
@@ -251,16 +252,20 @@ fn the_parts_of_a_row_that_wraps_stay_in_it() {
 }
 
 /// The knob of a row stands beside its title, and under it in a row narrower than the width the
-/// core gives, in a wide window too.
+/// core gives, in a wide window too. The unit stays beside the knob.
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_knob_goes_under_the_title_of_a_narrow_row() {
     let _live = live_window();
     let table = WinUiTranslation::default();
-    let knobs = held(|row| stack_width(row, &table).is_some());
-    let card = knobs.first().expect("a page holds a row with a knob");
+    let [card] = <[TreeNode; 1]>::try_from(held(|row| {
+        row.look == Look::FormRow && stack_width(row, &table).is_some()
+    }))
+    .expect("one kind of row in a card holds a knob");
+    let least = stack_width(&card.children[0], &table).expect("the row gives its width");
     let title = card.children[0].text.clone().expect("the row has a title");
-    // Three columns leave the row less than the width it needs for one line.
+    // Half of the page is wide enough for the title beside the knob without its box, and less than
+    // the core asks for.
     let columns = page().child("columns");
     let narrow =
         TreeNode::new(columns.clone(), NodeKind::Group)
@@ -268,34 +273,47 @@ fn the_knob_goes_under_the_title_of_a_narrow_row() {
                 axis: Axis::Horizontal,
                 ..LayoutSpec::of(NodeKind::Group)
             })
-            .with_children([0, 1, 2].map(|column| {
+            .with_children([0, 1].map(|column| {
                 TreeNode::new(columns.keyed("column", column.to_string()), NodeKind::Group)
                     .with_layout(LayoutSpec {
                         size: SizeRule::Fill,
                         ..LayoutSpec::of(NodeKind::Group)
                     })
                     .with_children((column == 0).then(|| {
-                        moved(card, &card.id, &columns.keyed("column", "0").child("held"))
+                        moved(&card, &card.id, &columns.keyed("column", "0").child("held"))
                     }))
             }));
     for locale in ["de", "fr"] {
         let words = title.resolve(&Localizer::with_locale(locale));
         for (part, compact, under) in [
-            (card, false, false),
+            (&card, false, false),
             (&narrow, false, true),
-            (card, true, true),
+            (&card, true, true),
         ] {
+            let row = part
+                .nodes()
+                .find(|node| node.look == Look::FormRow)
+                .expect("the part holds the row")
+                .id
+                .clone();
             let _area = compact.then(common::work_area::narrow_work_area);
             let (_owner, window) = open_page(locale, page_of(part.clone()));
-            let [title, knob] = settled(window, "the title and the knob", |seen| {
+            let [title, knob, row, unit] = settled(window, "the title and the knob", |seen| {
                 let knob = seen
                     .iter()
                     .find(|part| part.kind == UIA_SliderControlTypeId)?
                     .rect;
-                Some([named(seen, UIA_TextControlTypeId, &words)?, knob])
+                let [row, unit] = placed(seen, &[row.clone(), row.child("unit")])?;
+                Some([named(seen, UIA_TextControlTypeId, &words)?, knob, row, unit])
             });
             let case = format!(
-                "{locale}, compact {compact}, under {under}: title {title:?}, knob {knob:?}"
+                "{locale}, compact {compact}, under {under}: title {title:?}, knob {knob:?}, \
+                 row {row:?}, unit {unit:?}, least {least}"
+            );
+            assert_eq!(
+                dip(window, row.right - row.left) < f64::from(least),
+                under,
+                "the row has another width than the case needs, {case}"
             );
             if under {
                 assert!(knob.top >= title.bottom, "the knob is not under, {case}");
@@ -305,6 +323,10 @@ fn the_knob_goes_under_the_title_of_a_narrow_row() {
                     "the knob is not beside, {case}"
                 );
             }
+            assert!(
+                unit.left >= knob.right && unit.top < knob.bottom && unit.bottom > knob.top,
+                "the unit leaves the line of the knob, {case}"
+            );
             close(window);
         }
     }

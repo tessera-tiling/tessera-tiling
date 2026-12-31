@@ -11,8 +11,8 @@ pub(super) const fn axis_of(layout: &LayoutSpec, compact: bool) -> Axis {
     }
 }
 
-/// The space between the children in the form (`compact` or wide): the compact form brings the
-/// text of a row and its control closer.
+/// The space between the children in the form (`compact` or wide): the compact form
+/// brings the text of a row and its control closer, and so does a row that turns vertical.
 pub(super) const fn gap_of(layout: &LayoutSpec, compact: bool) -> Option<Spacing> {
     match layout.gap {
         Some(Spacing::Row) if compact => Some(Spacing::RowCompact),

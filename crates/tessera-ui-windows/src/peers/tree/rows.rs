@@ -231,17 +231,27 @@ impl Painter<'_, '_> {
         if hints.axis == Axis::Vertical {
             let gap = self.gap(node);
             let span = |part: &TreeNode| part.layout.span_in(self.compact);
-            let lines = parts
-                .chunk_by(|a, b| span(a) != Span::Full && span(b) != Span::Full)
-                .map(|line| {
-                    let first = line[0];
-                    let align = cross_horizontal(Align::Start, span(first));
-                    KeyedView::new(
-                        first.id.to_string(),
-                        vertical_cell(align, 1, self.child_hint(first).lead, gap)
-                            .content(self.row_end(line)),
-                    )
-                });
+            let mut lines: Vec<Vec<&TreeNode>> = Vec::new();
+            for part in parts {
+                match lines.last_mut() {
+                    Some(line)
+                        if self.child_hint(part).keeps_with_previous
+                            || span(line[0]) != Span::Full && span(part) != Span::Full =>
+                    {
+                        line.push(part);
+                    }
+                    _ => lines.push(vec![part]),
+                }
+            }
+            let lines = lines.iter().map(|line| {
+                let first = line[0];
+                let align = cross_horizontal(Align::Start, span(first));
+                KeyedView::new(
+                    first.id.to_string(),
+                    vertical_cell(align, 1, self.child_hint(first).lead, gap)
+                        .content(self.row_end(line)),
+                )
+            });
             return StackPanel::new()
                 .spacing(gap)
                 .keyed_children(std::iter::once(KeyedView::new("label", texts)).chain(lines))

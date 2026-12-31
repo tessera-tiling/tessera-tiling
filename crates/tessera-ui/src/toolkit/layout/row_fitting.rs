@@ -164,6 +164,15 @@ pub fn responsive_row_stacks(
             )
 }
 
+/// Whether the wide form of `node`, `width` wide, puts its parts under its title: a row on one line
+/// that is narrower than its [`stack_width`]. The compact form stacks the row already. [`solve`] and
+/// a library that lays the row out natively both ask here.
+pub fn row_turns(node: &TreeNode, table: &impl TranslationTable, width: u32) -> bool {
+    let axis = node.layout.axis;
+    axis == Axis::Horizontal
+        && row_form(axis, &node.layout, stack_width(node, table), width) == RowForm::Stacked
+}
+
 pub fn compact_auto_grid(
     rule: Option<(Measure, u32)>,
     compact: bool,
