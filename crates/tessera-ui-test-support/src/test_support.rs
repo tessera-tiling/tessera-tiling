@@ -199,7 +199,37 @@ pub mod test_env {
                     "unregistered GTK live case {binary} {case}"
                 );
             }
-            assert_eq!(names.len(), expected.len());
+            let borders = [
+                ("tessera-ui-gtk", "the_cycle_list_has_one_border"),
+                ("tessera-ui-adwaita", "the_cycle_list_has_one_round_border"),
+            ];
+            let of_both_looks = [
+                "cycle_list::the_ring_of_a_cycle_row_is_whole_and_only_the_keyboard_shows_it",
+                "keyed_edits::a_reader_hears_the_new_place_of_a_moved_rule",
+                "keyed_edits::a_reader_hears_the_new_value_of_a_control",
+                "keyed_edits::a_reader_hears_the_result_of_the_rule_tester",
+                "notice_click::a_click_on_a_notice_button_leaves_the_focus_in_the_other_window",
+                "reader::a_reader_is_given_what_the_core_says_of_each_control",
+                "reduced_motion::the_card_is_complete_in_its_first_frame_without_motion",
+                "reduced_motion::the_layout_pictures_stand_still_without_motion",
+                "selected_page::the_open_page_is_the_one_selected_row_with_a_sharp_symbol",
+                "whole_texts::every_text_is_whole_in_a_narrow_window",
+                "whole_texts::every_text_is_whole_in_a_wide_window",
+            ];
+            for (package, border) in borders {
+                let binary = format!("{package}::provider_core_values");
+                let border = format!("cycle_list::{border}");
+                for case in of_both_looks.into_iter().chain([border.as_str()]) {
+                    assert!(
+                        names.contains(&(binary.as_str(), case)),
+                        "unregistered GTK live case {binary} {case}"
+                    );
+                }
+            }
+            assert_eq!(
+                names.len(),
+                expected.len() + borders.len() * (of_both_looks.len() + 1)
+            );
             assert_eq!(gtk_route("missing", "missing"), None);
             assert!(gtk_route_accepts(
                 "tessera-ui-gtk-toolkit::probe",

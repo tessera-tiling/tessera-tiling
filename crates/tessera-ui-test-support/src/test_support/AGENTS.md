@@ -19,6 +19,8 @@ Support code for live-session and preview tests.
 | `platform_session.rs` | `desktop_facts`, `apply_platform_session`: the session previews and the sweep build pages for |
 | `rules_session.rs` | `RulesRig`: the Rules page state with a session that answers inside the call |
 | `session.rs` | `Rig`: a page under test with the session that answers its changes |
+| `keeping_session.rs` | `KeepingSession`: a session that saves what its window asks for |
+| `gtk_live_routes.tsv` | The session and the profile of each GTK live test that has a machine of its own |
 | `extension/navigation_fixture.rs` | Navigation fixtures with the same feature declarations as a contributed group |
 | `extension/page_checks.rs` | Checks of the pages that an extension contributes |
 

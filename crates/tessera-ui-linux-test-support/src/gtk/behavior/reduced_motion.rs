@@ -10,6 +10,7 @@ use tessera_core::layout::LayoutId;
 use tessera_ui::SectionId;
 use tessera_ui::hud::{Hud, HudNotice, HudSurface as _};
 use tessera_ui_gtk_toolkit::preferences::GtkLook;
+use tessera_ui_test_support::assert_eq;
 use tessera_ui_test_support::test_support::test_env;
 
 use super::super::{pump_for, wait_until};

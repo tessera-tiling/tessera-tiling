@@ -16,6 +16,7 @@ use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_ui_linux_test_support::gtk::{
     OpenPreferences, focus_is_inside, label_showing, synced, wait_until, widgets_under,
 };
+use tessera_ui_test_support::assert_eq;
 
 /// The boxes of the open subject, in the order of the page.
 fn boxes(page: &gtk4::Widget) -> Vec<gtk4::CheckButton> {
@@ -67,6 +68,7 @@ fn check(look: Rc<dyn GtkLook>, id: &str) {
     };
     let mut session = open.session.borrow_mut();
     session.general.agent_activity.actions.push(action);
+    session.general.agent_revision += 1;
     drop(session);
     assert!(
         wait_until(|| shown("ui-mcp-see-all").is_some()),
