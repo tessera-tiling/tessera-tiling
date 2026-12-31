@@ -90,6 +90,8 @@ mod hold;
 pub(crate) use hold::follow_undo;
 mod folder;
 mod question;
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use build::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
 pub use folder::{folder_choice_for_test, folder_panel_for_test, folder_path_for_test};
 

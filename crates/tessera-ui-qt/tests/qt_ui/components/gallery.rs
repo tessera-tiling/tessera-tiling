@@ -169,6 +169,55 @@ crate::support::qt_tests! {
         }
     }
 
+    /// The panel reads the page once for each state of it. A draw it has read brings nothing, and
+    /// one that only moved the focus, or a new snapshot, still reaches it.
+    fn a_told_draw_brings_only_what_was_not_read_yet() {
+        use tessera_ui_qt::platform::bridge::{Announcement, announce};
+
+        fn first_anchor(node: &serde_json::Value) -> Option<String> {
+            match node {
+                serde_json::Value::Object(map) => map
+                    .get("searchAnchor")
+                    .and_then(|anchor| anchor.as_str().map(str::to_owned))
+                    .or_else(|| map.values().find_map(first_anchor)),
+                serde_json::Value::Array(items) => items.iter().find_map(first_anchor),
+                _ => None,
+            }
+        }
+
+        let (_probe, open) = gallery_at(1120, false, "en");
+        support::settle();
+        let text = || open.text("layouts-controller", "data");
+        let page = || serde_json::from_str::<serde_json::Value>(&text()).expect("the data");
+        let read = text();
+        announce(Announcement::Rendered);
+        support::settle();
+        assert_eq!(text(), read, "a draw already read changes nothing");
+
+        // The controller moves the focus after it drew the page.
+        let anchor = first_anchor(&page()["tree"]).expect("a control the search opens");
+        let before = page()["heard"]["seq"].as_u64().expect("a count");
+        open.app()
+            .post(tessera_ui::preferences::window_controller::WindowInput::SearchHit {
+                section: tessera_ui::SectionId::Layouts,
+                anchor,
+            });
+        assert!(
+            support::until(|| page()["heard"]["seq"].as_u64() > Some(before)),
+            "the panel never heard where the focus went"
+        );
+        assert_ne!(page()["heard"]["focus"], "", "the focus has a place");
+
+        // The session changed its cycle elsewhere.
+        let read = text();
+        open.held.borrow_mut().layouts.active_cycle.reverse();
+        announce(Announcement::Refresh);
+        assert!(
+            support::until(|| text() != read),
+            "the panel never read the new snapshot"
+        );
+    }
+
     /// The cards stand in the order of the cycle: the first one first, the next beside it.
     fn the_cards_stand_in_the_order_of_the_cycle() {
         let mut model = gallery_model();

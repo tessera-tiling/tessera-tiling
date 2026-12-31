@@ -53,6 +53,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appkit/swap_playback.rs"]
+mod swap_playback;
+
+#[cfg(target_os = "macos")]
 #[path = "appearance/artwork_pixels.rs"]
 mod artwork_pixels;
 
@@ -79,6 +83,10 @@ mod decorative_images_ax;
 #[cfg(target_os = "macos")]
 #[path = "window/dock_while_prefs.rs"]
 mod dock_while_prefs;
+
+#[cfg(target_os = "macos")]
+#[path = "window/welcome_in_view.rs"]
+mod welcome_in_view;
 
 #[cfg(target_os = "macos")]
 #[path = "escape/preferences_escape.rs"]
@@ -311,6 +319,9 @@ mod preferences_pages_mouse;
 #[path = "pages/preferences_pages_rules.rs"]
 mod preferences_pages_rules;
 
+#[cfg(all(target_os = "macos", debug_assertions))]
+#[path = "pages/page_opens_at_its_width.rs"]
+mod page_opens_at_its_width;
 #[cfg(target_os = "macos")]
 #[path = "pages/preferences_pages_search.rs"]
 mod preferences_pages_search;
@@ -318,6 +329,9 @@ mod preferences_pages_search;
 #[cfg(target_os = "macos")]
 #[path = "pages/preferences_pages_spacing.rs"]
 mod preferences_pages_spacing;
+#[cfg(target_os = "macos")]
+#[path = "pages/preferences_search_list.rs"]
+mod preferences_search_list;
 
 #[cfg(target_os = "macos")]
 #[path = "parity/preferences_radio_slider_parity.rs"]
@@ -514,6 +528,7 @@ fn main() -> std::process::ExitCode {
     common::run_cases(
         "native_views",
         &[
+            "swap_playback",
             "areas_picture_size",
             "artwork_pixels",
             #[cfg(debug_assertions)]
@@ -523,6 +538,7 @@ fn main() -> std::process::ExitCode {
             "tag_and_key_cap_ink",
             "choice_width_from_core",
             "fold_header_from_core",
+            "first_window_fits_offscreen",
             "hud_icon_unbundled",
             "hud_notice_title",
             "layouts_frames_solve",
@@ -544,6 +560,8 @@ fn main() -> std::process::ExitCode {
             "preview_dump",
             "preview_plan",
             #[cfg(debug_assertions)]
+            "a_new_size_or_scale_prepares_another_picture",
+            #[cfg(debug_assertions)]
             "visible_frame_does_not_block_a_full_budget_replacement",
             #[cfg(debug_assertions)]
             "closing_during_preparation_returns_the_reservation",
@@ -561,6 +579,7 @@ fn main() -> std::process::ExitCode {
                 rapid_moves::rule_move_space_with_desktop_focus,
             ),
             ("accent_well_click", accent_well_click::run),
+            ("swap_playback", swap_playback::run),
             ("artwork_pixels", artwork_pixels::run),
             #[cfg(debug_assertions)]
             (
@@ -578,6 +597,8 @@ fn main() -> std::process::ExitCode {
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
             ("areas_picture_size", areas_picture_size::run),
+            #[cfg(debug_assertions)]
+            ("page_opens_at_its_width", page_opens_at_its_width::run),
             ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
@@ -594,6 +615,11 @@ fn main() -> std::process::ExitCode {
             ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),
             ("dock_while_prefs", dock_while_prefs::run),
+            ("welcome_in_view", welcome_in_view::run),
+            (
+                "first_window_fits_offscreen",
+                welcome_in_view::run_windowless,
+            ),
             ("escape", escape::run),
             ("focus_ring_contrast", focus_ring_contrast::run),
             ("list_row_focus_ring", list_row_focus_ring::run),
@@ -671,6 +697,7 @@ fn main() -> std::process::ExitCode {
             ("preferences_pages_mouse", preferences_pages_mouse::run),
             ("preferences_pages_rules", preferences_pages_rules::run),
             ("preferences_pages_search", preferences_pages_search::run),
+            ("preferences_search_list", preferences_search_list::run),
             ("preferences_pages_spacing", preferences_pages_spacing::run),
             (
                 "preferences_radio_slider_parity",
@@ -691,6 +718,11 @@ fn main() -> std::process::ExitCode {
             }),
             ("appkit_notice_contrast", || {
                 provider_core_values::the_hud_shows_and_speaks_what_the_core_built(
+                    objc2::MainThreadMarker::new().unwrap(),
+                )
+            }),
+            ("swap_offer_provider", || {
+                provider_core_values::swap_offer_provider_shows_the_whole_offer_in_every_language(
                     objc2::MainThreadMarker::new().unwrap(),
                 )
             }),
@@ -777,6 +809,11 @@ fn main() -> std::process::ExitCode {
             ("preview_accent", preview_accent::run),
             ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
+            #[cfg(debug_assertions)]
+            (
+                "a_new_size_or_scale_prepares_another_picture",
+                preview_plan::a_new_size_or_scale_prepares_another_picture,
+            ),
             #[cfg(debug_assertions)]
             (
                 "visible_frame_does_not_block_a_full_budget_replacement",

@@ -193,23 +193,8 @@ impl Picture {
         {
             let held = Rc::clone(&held);
             area.connect_resize(move |area, width, height| {
-                let current = held.borrow();
-                // Keep the picture's aspect as its allocated width changes.
-                if let Some(frame) = current.frame.as_ref().filter(|f| f.spacing.is_none()) {
-                    let wanted = (f64::from(width) * frame.aspect).round() as i32;
-                    if area.content_height() != wanted {
-                        // Set during the allocation, the new height is lost to a parent
-                        // that already measured the stacked (compact) column.
-                        let weak = area.downgrade();
-                        glib::idle_add_local_once(move || {
-                            if let Some(area) = weak.upgrade() {
-                                area.set_content_height(wanted);
-                            }
-                        });
-                    }
-                }
                 if width > 0 && height > 0 {
-                    refresh(&current, area, f64::from(width), f64::from(height));
+                    refresh(&held.borrow(), area, f64::from(width), f64::from(height));
                 }
             });
         }
@@ -370,63 +355,88 @@ impl Picture {
                 );
             }
         }
-        if let Some(spacing) = node
-            .preview
-            .as_ref()
-            .and_then(|frame| frame.spacing.as_ref())
-        {
-            self.area.add_css_class("spacing-preview");
-            spacing_layout::install(&self.area, spacing.menu_bar, &node.drawn);
+        if let Some(frame) = &node.preview {
+            let height = if let Some(spacing) = &frame.spacing {
+                self.area.add_css_class("spacing-preview");
+                frame_layout::Height::Screen(spacing.menu_bar, Rc::clone(&node.drawn))
+            } else {
+                self.area.remove_css_class("spacing-preview");
+                frame_layout::Height::Aspect(frame.aspect, frame.cap_width.unwrap_or(0.0))
+            };
+            frame_layout::install(&self.area, height);
         } else if self
             .area
             .layout_manager()
-            .is_some_and(|layout| layout.is::<spacing_layout::SpacingLayout>())
+            .is_some_and(|layout| layout.is::<frame_layout::FrameLayout>())
         {
             self.area.set_layout_manager(None::<gtk4::LayoutManager>);
             self.area.remove_css_class("spacing-preview");
-        }
-        if let Some(frame) = node.preview.as_ref().filter(|f| f.spacing.is_none()) {
-            // GtkDiagram::update resets height, and unchanged allocations do not resize.
-            let width = if self.area.width() > 0 {
-                f64::from(self.area.width())
-            } else {
-                frame.cap_width.unwrap_or(0.0)
-            };
-            if width > 0.0 {
-                self.area
-                    .set_content_height((width * frame.aspect).round() as i32);
-            }
         }
         cap_width(&self.area, &self.held.borrow());
         self.area.queue_draw();
     }
 }
 
-/// Measure the screen before the column places the following heading. Changing
-/// content height on idle after allocation exposes an intermediate frame whose
-/// text can survive GTK's incremental repaint. ColumnLayout already caps width.
-mod spacing_layout {
+/// A framed picture's height follows its width, so GTK knows it before the first allocation and
+/// nothing below the picture moves afterwards. `ColumnLayout` already caps the width.
+mod frame_layout {
     use super::*;
     use gtk4::subclass::prelude::*;
+
+    pub(super) enum Height {
+        /// A drawn screen with its panel or menu bar.
+        Screen(bool, Rc<DrawnValues>),
+        /// Height over width, and the width to use where GTK gives none (the frame's cap).
+        Aspect(f64, f64),
+    }
+
+    impl Height {
+        fn same(&self, other: &Self) -> bool {
+            match (self, other) {
+                (Self::Screen(panel, drawn), Self::Screen(other_panel, other_drawn)) => {
+                    panel == other_panel && Rc::ptr_eq(drawn, other_drawn)
+                }
+                (Self::Aspect(aspect, cap), Self::Aspect(other_aspect, other_cap)) => {
+                    (aspect.to_bits(), cap.to_bits())
+                        == (other_aspect.to_bits(), other_cap.to_bits())
+                }
+                _ => false,
+            }
+        }
+
+        #[allow(clippy::cast_possible_truncation)]
+        pub(super) fn at(&self, width: i32) -> i32 {
+            match self {
+                Self::Screen(panel, drawn) if width > 0 => {
+                    screen_frame_height(width, *panel, drawn)
+                }
+                Self::Screen(..) => 0,
+                Self::Aspect(aspect, cap) => {
+                    let width = if width > 0 { f64::from(width) } else { *cap };
+                    (width * aspect).round() as i32
+                }
+            }
+        }
+    }
 
     mod imp {
         use super::*;
 
         #[derive(Default)]
-        pub struct SpacingLayout {
-            pub(super) screen: std::cell::OnceCell<(bool, Rc<DrawnValues>)>,
+        pub struct FrameLayout {
+            pub(super) height: std::cell::OnceCell<Height>,
         }
 
         #[glib::object_subclass]
-        impl ObjectSubclass for SpacingLayout {
-            const NAME: &'static str = "TesseraSpacingLayout";
-            type Type = super::SpacingLayout;
+        impl ObjectSubclass for FrameLayout {
+            const NAME: &'static str = "TesseraFrameLayout";
+            type Type = super::FrameLayout;
             type ParentType = gtk4::LayoutManager;
         }
 
-        impl ObjectImpl for SpacingLayout {}
+        impl ObjectImpl for FrameLayout {}
 
-        impl LayoutManagerImpl for SpacingLayout {
+        impl LayoutManagerImpl for FrameLayout {
             fn request_mode(&self, _: &gtk4::Widget) -> gtk4::SizeRequestMode {
                 gtk4::SizeRequestMode::HeightForWidth
             }
@@ -437,9 +447,8 @@ mod spacing_layout {
                 orientation: gtk4::Orientation,
                 for_size: i32,
             ) -> (i32, i32, i32, i32) {
-                let height = if orientation == gtk4::Orientation::Vertical && for_size > 0 {
-                    let (panel, drawn) = self.screen.get().expect("installed screen");
-                    screen_frame_height(for_size, *panel, drawn)
+                let height = if orientation == gtk4::Orientation::Vertical {
+                    self.height.get().expect("installed height").at(for_size)
                 } else {
                     0
                 };
@@ -452,22 +461,25 @@ mod spacing_layout {
     }
 
     glib::wrapper! {
-        pub struct SpacingLayout(ObjectSubclass<imp::SpacingLayout>) @extends gtk4::LayoutManager;
+        pub struct FrameLayout(ObjectSubclass<imp::FrameLayout>) @extends gtk4::LayoutManager;
     }
 
-    pub(super) fn install(area: &gtk4::DrawingArea, panel: bool, drawn: &Rc<DrawnValues>) {
-        if let Some(current) = area.layout_manager().and_downcast::<SpacingLayout>()
-            && let Some((previous, values)) = current.imp().screen.get()
-            && *previous == panel
-            && Rc::ptr_eq(values, drawn)
+    pub(super) fn install(area: &gtk4::DrawingArea, height: Height) {
+        if area
+            .layout_manager()
+            .and_downcast::<FrameLayout>()
+            .is_some_and(|current| {
+                current
+                    .imp()
+                    .height
+                    .get()
+                    .is_some_and(|old| old.same(&height))
+            })
         {
             return;
         }
-        let layout: SpacingLayout = glib::Object::new();
-        layout
-            .imp()
-            .screen
-            .get_or_init(|| (panel, Rc::clone(drawn)));
+        let layout: FrameLayout = glib::Object::new();
+        layout.imp().height.get_or_init(|| height);
         area.set_layout_manager(Some(layout));
     }
 }

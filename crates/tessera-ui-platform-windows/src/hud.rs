@@ -24,6 +24,9 @@ pub use badge_window::{PanelBadge, PanelBadgeInput};
 #[doc(hidden)]
 pub use overlay::show_badges_to_readers;
 #[cfg(windows)]
+#[doc(hidden)]
+pub use window::probe::{ComparisonPin, pin_comparison, retained_comparisons};
+#[cfg(windows)]
 pub use window::{badge_within, window_within};
 
 use std::cell::{Cell, RefCell};

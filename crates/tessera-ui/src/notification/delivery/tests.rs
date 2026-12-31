@@ -111,6 +111,17 @@ fn accepted_picture_stays_at_its_path_until_retirement() {
     }
     assert!(!path.exists());
 }
+/// macOS moves the file of an accepted attachment into its own store.
+#[test]
+fn swap_picture_delivery_accepts_a_picture_the_system_already_took() {
+    let root = tempfile::tempdir().unwrap();
+    let store = PictureAssets::new(root.path().to_owned());
+    let path = store.write(b"picture", 8, prepare, create).unwrap();
+    std::fs::rename(&path, root.path().join("taken-by-the-system")).unwrap();
+    store
+        .retain_for(&path, std::time::Duration::from_secs(8))
+        .expect("a moved picture needs no retention");
+}
 
 #[test]
 fn swap_picture_delivery_retires_only_expired_owned_assets_after_restart() {

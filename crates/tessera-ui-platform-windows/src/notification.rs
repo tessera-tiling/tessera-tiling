@@ -101,6 +101,31 @@ fn xml_text(text: &str) -> String {
     out
 }
 
+/// The notice of a refused swap with its comparison and its one button.
+#[cfg(test)]
+fn swap_offer_tree(localizer: &Localizer) -> Tree {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{HudNotice, HudPictureSource, NoticeAction};
+    use tessera_ui::toolkit::component::{Level, TextRef};
+    let mut notice = HudNotice::told(Level::Info, "Tall & Wide").with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Apply"),
+            action: tessera_ui::tray::TrayAction::AnswerSwap {
+                id: "offer".into(),
+                answer: tessera_ui::preferences::SwapAnswer::Apply,
+            },
+        },
+        None,
+        localizer,
+    );
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Wide),
+    ));
+    notice.body_action = false;
+    tessera_ui::toolkit::tray::notification_of("Tessera", notice)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,6 +142,24 @@ mod tests {
         let xml =
             payload.xml_for_picture("notice", Some(("file:///A&B.png", "A \"wide\" <layout>")));
         assert!(xml.contains("<image placement=\"hero\" src=\"file:///A&amp;B.png\" alt=\"A &quot;wide&quot; &lt;layout&gt;\"/>"));
+    }
+    #[test]
+    fn swap_picture_native_old_buttons_and_the_body_change_nothing() {
+        use tessera_ui::tray::TrayAction;
+        let localizer = Localizer::with_locale("en");
+        let payload =
+            AppNotificationPayload::from_tree(&swap_offer_tree(&localizer), &localizer).unwrap();
+        let xml = payload.xml_for_picture("2-1", Some(("file:///C:/a.png", "Tall & Wide")));
+        assert!(!xml.contains(" launch="), "{xml}");
+        assert!(xml.contains("arguments=\"2-1:0\""), "{xml}");
+        let callback: tessera_ui::tray::TrayActionCallback = std::sync::Arc::new(|_| {});
+        let mut pending = Pending::from([("2-1".into(), (payload.actions, callback, None))]);
+        // `1-1` is the first notice of an earlier process; a press on the body has no argument.
+        for argument in ["1-1:0", "", "2-1", "2-1:1"] {
+            assert!(invoked(&mut pending, argument).is_none(), "{argument:?}");
+        }
+        let (_, action) = invoked(&mut pending, "2-1:0").expect("the current button still works");
+        assert!(matches!(action, TrayAction::AnswerSwap { id, .. } if id == "offer"));
     }
     #[test]
     fn swap_callback_expires_without_disabling_ordinary_notifications() {

@@ -242,6 +242,7 @@ pub fn disposable_desktop() -> bool {
 const ASSISTED: &[&str] = &[
     "chip_fill_appearance",
     "layouts_detail_press",
+    "page_opens_at_its_width",
     "areas_card_alignment",
     "areas_floating_tag",
     "areas_portrait_picture",
@@ -259,6 +260,7 @@ const ASSISTED: &[&str] = &[
     "preferences_pages_spacing",
     "preferences_radio_slider_parity",
     "preferences_rules_parity",
+    "preferences_search_list",
     "preferences_shell_parity",
     "preferences_shortcuts_parity",
     "prefs_idle_layout",
@@ -615,7 +617,7 @@ pub fn take_focus(window: &NSWindow) {
 
 /// Opens `section` in a window that is transparent and off every screen before it is ordered in,
 /// and leaves the program in the background.
-fn open_unseen(adapter: &AppKitRuntimeAdapter, section: SectionId) {
+pub fn open_unseen(adapter: &AppKitRuntimeAdapter, section: SectionId) {
     tessera_ui_macos::set_unseen_windows_for_test(true);
     autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
     tessera_ui_macos::set_unseen_windows_for_test(false);

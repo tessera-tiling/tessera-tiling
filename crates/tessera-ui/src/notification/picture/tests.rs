@@ -161,6 +161,94 @@ fn swap_picture_plan_selects_compact_and_mirrors_the_crop() {
     );
 }
 
+/// The pixels of a `width` by `height` part of `picture` at `x`, `y`.
+fn part(
+    picture: &crate::thumbnail::Thumbnail,
+    [x, y, width, height]: [usize; 4],
+) -> crate::thumbnail::Thumbnail {
+    let rows = (y..y + height).flat_map(|row| {
+        let start = (row * picture.width + x) * 4;
+        picture.rgba[start..start + width * 4].iter().copied()
+    });
+    crate::thumbnail::Thumbnail {
+        width,
+        height,
+        rgba: rows.collect(),
+    }
+}
+
+#[test]
+fn swap_picture_macos_crop_is_the_suggested_sample_and_the_arrow_points_to_it() {
+    let mut notice = HudNotice::told(Level::Info, "A layout fits");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Wide),
+    ));
+    let picture = picture_for_notice(&notice).unwrap();
+    let NoticePicture::Comparison {
+        current, suggested, ..
+    } = &picture
+    else {
+        panic!("an offer carries a comparison");
+    };
+    let drawn = &crate::toolkit::drawn::DrawnValues::DEFAULT;
+    for (dark, rtl) in [(false, false), (false, true), (true, false), (true, true)] {
+        let raster = picture
+            .raster(PicturePlatform::Macos, drawn, dark, rtl)
+            .unwrap();
+        let whole = &raster.pixels;
+        let sample = |sample| {
+            picture_frame(sample, drawn, dark)
+                .unwrap()
+                .raster(150, 105)
+                .unwrap()
+        };
+        let [x, y, width, height] = raster.suggested_crop;
+        let pixels = |part: f64, of: usize| (part * of as f64).round() as usize;
+        let crop = [
+            pixels(x, whole.width),
+            pixels(y, whole.height),
+            pixels(width, whole.width),
+            pixels(height, whole.height),
+        ];
+        // Not `assert_eq!`, which prints every pixel.
+        assert!(
+            part(whole, crop) == sample(suggested),
+            "the crop is not the suggested layout, dark={dark} rtl={rtl}"
+        );
+        let other = [whole.width - crop[0] - crop[2], crop[1], crop[2], crop[3]];
+        assert!(
+            part(whole, other) == sample(current),
+            "the other side is not the current layout, dark={dark} rtl={rtl}"
+        );
+
+        // Between both samples there is only the arrow. The ink off its shaft is its head.
+        let left = crop[0].min(other[0]) + crop[2];
+        let gap = part(whole, [left, 0, whole.width - 2 * left, whole.height]);
+        let ink: Vec<(usize, usize)> = (0..gap.width * gap.height)
+            .filter(|at| gap.rgba[at * 4 + 3] > 127)
+            .map(|at| (at % gap.width, at / gap.width))
+            .collect();
+        assert!(!ink.is_empty(), "no arrow, dark={dark} rtl={rtl}");
+        let top = ink.iter().map(|(_, y)| *y).min().unwrap();
+        let bottom = ink.iter().map(|(_, y)| *y).max().unwrap();
+        let head: Vec<usize> = ink
+            .iter()
+            .filter(|(_, y)| (2 * *y).abs_diff(top + bottom) > 6)
+            .map(|(x, _)| *x)
+            .collect();
+        assert!(!head.is_empty(), "no arrow head, dark={dark} rtl={rtl}");
+        let middle =
+            ink.iter().map(|(x, _)| *x).min().unwrap() + ink.iter().map(|(x, _)| *x).max().unwrap();
+        let points_right = 2 * head.iter().sum::<usize>() > middle * head.len();
+        assert_eq!(
+            points_right,
+            crop[0] > other[0],
+            "the arrow points away from the suggested layout, dark={dark} rtl={rtl}"
+        );
+    }
+}
+
 #[test]
 fn swap_picture_plan_is_still_and_uses_the_active_accent() {
     let mut notice = HudNotice::told(Level::Info, "A layout fits");

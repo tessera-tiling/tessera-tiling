@@ -329,3 +329,69 @@ fn the_hud_hint_names_the_output_and_shows_the_layout() {
     let text = tessera_ui::hud_text(hint, &english());
     assert!(text.contains("DP-2"), "{text}");
 }
+
+/// A refused swap and the swap before it stand on the page as two bands. Only a press on one of
+/// their buttons answers, and a button of an offer that was replaced answers nothing.
+#[test]
+fn a_swap_offer_and_the_undo_before_it_stand_on_the_page_and_answer() {
+    use tessera_ui::preferences::{SwapAnswer, SwapOfferRow, SwapUndoRow};
+
+    const RECEIPT: &str = "Music and Messages swapped places.";
+    let offer = |id: &str| {
+        Some(SwapOfferRow {
+            id: id.to_owned(),
+            layout: "Wide".to_owned(),
+            conflict: "Music needs more room.".to_owned(),
+            outside_cycle: false,
+        })
+    };
+    let undo = Some(SwapUndoRow {
+        id: "before".to_owned(),
+        receipt: RECEIPT.to_owned(),
+    });
+    let mut notices = notices();
+    notices.offer_swap(&offer("first"), &undo);
+    let tree = with_band(&layouts_tree(model_with(Vec::new())), &notices);
+    let bands: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.kind == NodeKind::Banner)
+        .collect();
+    assert_eq!(bands.len(), 2, "the offer and the Undo: {bands:?}");
+    let title = TextRef::new(Message::from_bundle("ui-swap-offer-title"));
+    assert!(texts_under(&tree, bands[0]).contains(&title));
+    assert!(texts_under(&tree, bands[1]).contains(&TextRef::verbatim(RECEIPT)));
+
+    let button = |band: &TreeNode, label| {
+        let label = TextRef::new(Message::from_bundle(label));
+        band.children
+            .iter()
+            .find(|node| node.kind == NodeKind::Button && node.text.as_ref() == Some(&label))
+            .unwrap_or_else(|| panic!("no button {label:?} in {band:?}"))
+            .id
+            .clone()
+    };
+    let apply = button(bands[0], "ui-swap-offer-apply");
+    let dismiss = button(bands[0], "ui-swap-offer-dismiss");
+    let undo_button = button(bands[1], "ui-swap-offer-undo");
+    for (node, id, answer) in [
+        (&apply, "first", SwapAnswer::Apply),
+        (&dismiss, "first", SwapAnswer::Dismiss),
+        (&undo_button, "before", SwapAnswer::Undo),
+    ] {
+        assert_eq!(
+            notices.on_event(node, Edit::Press),
+            Some(NoticesRequest::Resend(vec![
+                PreferencesChange::AnswerSwap {
+                    id: id.to_owned(),
+                    answer,
+                }
+            ])),
+            "{node}"
+        );
+    }
+
+    notices.offer_swap(&offer("second"), &undo);
+    for stale in [&apply, &dismiss] {
+        assert_eq!(notices.on_event(stale, Edit::Press), None, "{stale}");
+    }
+}

@@ -361,7 +361,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             caption_height
         } = window_bar
     );
-    leaves!(out, "keycap", KeycapValues { bottom_border_width, fill, ink, weight, text_percent, line_height_percent, gap; skip shape } = keycap);
+    leaves!(out, "keycap", KeycapValues { bottom_border_width, fill, dark_face, ink, weight, text_percent, line_height_percent, gap; skip shape } = keycap);
     leaves!(
         out,
         "keycap.shape",
@@ -372,7 +372,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             border_width
         } = keycap.shape
     );
-    leaves!(out, "sidebar_keycap", KeycapValues { bottom_border_width, fill, ink, weight, text_percent, line_height_percent, gap; skip shape } = sidebar_keycap);
+    leaves!(out, "sidebar_keycap", KeycapValues { bottom_border_width, fill, dark_face, ink, weight, text_percent, line_height_percent, gap; skip shape } = sidebar_keycap);
     leaves!(
         out,
         "sidebar_keycap.shape",

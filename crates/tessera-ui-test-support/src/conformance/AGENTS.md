@@ -16,6 +16,8 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `announcements.rs` | `RecordedAnnouncements`: recorder for `ScreenReaderAnnouncer` conformance |
 | `keyboard.rs` | `NativeKeyboard`, `AccessibleFacts`, `assert_keyboard_conforms`: native keys, focus entry and restoration, accessible name/role/state |
 | `hud.rs` | `RealizedHud`, `assert_hud_conforms`, `assert_hud_plays_timeline`, `ManualTimers` |
+| `swap_offer.rs` | `RealizedOfferCard`, `assert_offer_card_conforms`: playback, replay, replacement and retirement of the two pictures of an offer |
+| `swap_offer_text.rs` | `RealizedOffer`, `assert_swap_offer_conforms`: the swap offer card in every shipped language at 430 and 1120, whole texts, described pictures, buttons inside the card |
 | `chord.rs` | `NativeRecorder`, `assert_recorder_follows_core`: native key event to core chord |
 | `cycle_rows.rs` | `RealizedCycleRow`, `assert_cycle_rows_conform`: the cycle rows of the Layouts page draw the core picture box and no number column |
 | `accent.rs` | `RealizedAccent`, `assert_accent_refresh_conforms`: colour read back from realized previews after a system accent change |

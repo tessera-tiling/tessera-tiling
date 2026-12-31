@@ -7,8 +7,8 @@ pub(super) struct NativeImageSource {
     pub(super) value: native::ImageSource,
     deferred: RefCell<Option<DeferredLoad>>,
     state: Rc<ImageLoadState>,
-    _opened: windows_core::EventRevoker,
-    _failed: windows_core::EventRevoker,
+    _opened: Option<windows_core::EventRevoker>,
+    _failed: Option<windows_core::EventRevoker>,
 }
 
 /// Encoded bytes waiting for their source to enter the live tree.
@@ -99,7 +99,9 @@ impl<T> ImageCache<T> {
                 Rc::downgrade,
                 create,
             ),
-            ImageSourceValue::Encoded(bytes) | ImageSourceValue::Svg(bytes) => {
+            ImageSourceValue::Encoded(bytes)
+            | ImageSourceValue::Svg(bytes)
+            | ImageSourceValue::Pixels(PixelImage { bytes, .. }) => {
                 let key = (
                     bytes.as_bytes().as_ptr() as usize,
                     bytes.as_bytes().len(),
@@ -172,7 +174,7 @@ fn acquire<P, T, E>(
 fn is_svg(source: &ImageSourceValue) -> bool {
     match source {
         ImageSourceValue::Svg(_) => true,
-        ImageSourceValue::Encoded(_) => false,
+        ImageSourceValue::Encoded(_) | ImageSourceValue::Pixels(_) => false,
         ImageSourceValue::Uri(uri) => uri
             .split(['?', '#'])
             .next()
@@ -214,6 +216,17 @@ impl ImageLoadState {
 impl NativeImageSource {
     fn new(source: &ImageSourceValue) -> Result<Self, WinUiError> {
         let state = Rc::new(ImageLoadState::default());
+        if let ImageSourceValue::Pixels(image) = source {
+            // Open from the start: there is nothing to load.
+            state.complete(true);
+            return Ok(Self {
+                value: pixel_bitmap(image)?,
+                deferred: RefCell::new(None),
+                state,
+                _opened: None,
+                _failed: None,
+            });
+        }
         let opened = Rc::clone(&state);
         let failed = Rc::clone(&state);
         let svg = is_svg(source);
@@ -223,7 +236,7 @@ impl NativeImageSource {
                 svg,
                 _loaded: None,
             }),
-            ImageSourceValue::Uri(_) => None,
+            ImageSourceValue::Uri(_) | ImageSourceValue::Pixels(_) => None,
         };
         let (value, opened, failed) = if svg {
             let image = native::SvgImageSource::new()?;
@@ -246,8 +259,8 @@ impl NativeImageSource {
             value,
             deferred: RefCell::new(deferred),
             state,
-            _opened: opened,
-            _failed: failed,
+            _opened: Some(opened),
+            _failed: Some(failed),
         })
     }
 
@@ -394,6 +407,25 @@ pub(super) fn icon_source(
             icon.cast().map_err(Into::into)
         }
     }
+}
+
+/// The bitmap of `image`, with its pixels in place.
+fn pixel_bitmap(image: &PixelImage) -> Result<native::ImageSource, WinUiError> {
+    let bytes = image.bytes.as_bytes();
+    let bitmap = native::WriteableBitmap::CreateInstanceWithDimensions(
+        image.width as i32,
+        image.height as i32,
+    )?;
+    let buffer = bitmap.PixelBuffer()?;
+    assert!(
+        buffer.Capacity()? as usize >= bytes.len(),
+        "the bitmap holds the pixels it was made for"
+    );
+    let access = buffer.cast::<native::IBufferByteAccess>()?;
+    // The buffer has room for `bytes`, checked above, and `buffer` keeps it alive for the copy.
+    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), access.Buffer()?, bytes.len()) };
+    bitmap.Invalidate()?;
+    Ok(bitmap.cast()?)
 }
 
 fn encoded_stream(value: &EncodedImage) -> Result<native::IRandomAccessStream, WinUiError> {

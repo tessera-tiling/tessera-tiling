@@ -29,6 +29,8 @@ mod peers;
 pub mod rapid_moves;
 mod reorder_hint;
 mod rows;
+mod swap_offer;
+mod swap_offer_text;
 mod sweep;
 mod undo;
 mod window;
@@ -70,6 +72,10 @@ pub use rows::{
     preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
     searchable_anchors, section_control_ids, state_built_anchors,
 };
+pub use swap_offer::{
+    OfferCardCase, OfferPreparationWork, RealizedOfferCard, assert_offer_card_conforms,
+};
+pub use swap_offer_text::{RealizedOffer, assert_swap_offer_conforms};
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
     dump_swept_page, node_dump, order_violations, patched_violations, sweep, swept_session,

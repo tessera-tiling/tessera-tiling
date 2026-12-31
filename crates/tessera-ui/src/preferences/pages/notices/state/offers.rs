@@ -34,6 +34,31 @@ impl NoticesState {
             )
             .collect()
     }
+
+    /// What a press on `node` answers to the swap offer or to its Undo; nothing when the band of
+    /// `node` was replaced.
+    pub(super) fn swap_answer(&self, node: &NodeId) -> Option<PreferencesChange> {
+        use crate::preferences::SwapAnswer;
+        let (pressed, pending, answer) = if let Some(id) = node.key("swap-offer") {
+            let answer = match node.name()? {
+                "action" => SwapAnswer::Apply,
+                "dismiss" => SwapAnswer::Dismiss,
+                _ => return None,
+            };
+            (id, &self.swap_offer.as_ref()?.id, answer)
+        } else {
+            let id = node.key("swap-undo")?;
+            if node.name()? != "action" {
+                return None;
+            }
+            (id, &self.swap_undo.as_ref()?.id, SwapAnswer::Undo)
+        };
+        (pressed == pending).then(|| PreferencesChange::AnswerSwap {
+            id: pending.clone(),
+            answer,
+        })
+    }
+
     /// The layout suggestion band, a child of `parent`; `None` while no suggestion is pending.
     pub fn layout_suggestion_band_under(&self, parent: &NodeId) -> Option<TreeNode> {
         if self.swap_offer.is_some() || self.swap_undo.is_some() {

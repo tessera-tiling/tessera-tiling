@@ -74,6 +74,11 @@ pub trait GtkLook {
     }
     /// The frame of the window, built once per window.
     fn chrome(&self) -> Rc<dyn WindowChrome>;
+    /// Dresses a window of this look: the marks and the sheets that its rules need. The window of
+    /// the first start and Preferences both take them, so both are drawn alike.
+    fn dress(&self, window: &gtk4::ApplicationWindow, _drawn: &DrawnValues) {
+        crate::preferences::style::mark_design(window, self.design());
+    }
     /// The design this look draws: its table gives the measures of the peers. GNOME by default.
     fn design(&self) -> Design {
         Design::Gnome

@@ -129,6 +129,14 @@ pub fn picture_view_for_native_test(mtm: MainThreadMarker) -> Retained<NSImageVi
     Retained::into_super(crate::peers::picture::PictureView::new(mtm))
 }
 
+/// The sizes, in points, the player of `view` was told, oldest first.
+#[cfg(debug_assertions)]
+pub fn picture_sizes_told_for_native_test(view: &NSImageView) -> Vec<(f64, f64)> {
+    view.downcast_ref::<crate::peers::picture::PictureView>()
+        .map(|picture| picture.ivars().told_log.borrow().clone())
+        .unwrap_or_default()
+}
+
 pub fn picture_timer_is_scheduled_for_native_test(view: &NSImageView) -> bool {
     view.downcast_ref::<crate::peers::picture::PictureView>()
         .is_some_and(|picture| picture.ivars().timer.borrow().is_some())
@@ -254,6 +262,62 @@ pub(crate) fn picture_input_changed(
     }
     let action = view.ivars().player.borrow_mut().event(view.now_ms(), event);
     apply_picture_action(view, action);
+}
+
+/// Shows the prepared picture when the worker has sent it; never waits for the worker.
+fn take_ready_picture(view: &crate::peers::picture::PictureView) -> bool {
+    use tessera_ui::preview::artwork::PictureEvent;
+    let ivars = view.ivars();
+    let result = ivars
+        .receiver
+        .borrow()
+        .as_ref()
+        .and_then(|receiver| receiver.try_recv().ok());
+    let Some(prepared) = result else {
+        return false;
+    };
+    ivars.receiver.borrow_mut().take();
+    let rendered =
+        prepared
+            .frame
+            .and_then(|(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
+                Some((
+                    bitmap_image(pixels, prepared.size)?,
+                    reservation,
+                    duration_ms,
+                    loop_ms,
+                    frame_ms,
+                ))
+            });
+    let event = match &rendered {
+        Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
+            ticket: prepared.ticket,
+            duration_ms: *duration_ms,
+            loop_ms: *loop_ms,
+            frame_ms: *frame_ms,
+        },
+        None => PictureEvent::Failed {
+            ticket: prepared.ticket,
+        },
+    };
+    let next = ivars.player.borrow_mut().event(view.now_ms(), event);
+    if next.show.is_some() {
+        if let Some((image, _reservation, _, _, _)) = rendered {
+            view.setImage(Some(&image));
+        }
+    } else {
+        drop(rendered);
+    }
+    apply_picture_action(view, next);
+    true
+}
+
+/// An empty place takes its picture with the draw it is about to make: the timer that fetches it
+/// runs only after the main thread has drawn the page.
+pub(crate) fn picture_will_draw(view: &crate::peers::picture::PictureView) {
+    if view.image().is_none() {
+        take_ready_picture(view);
+    }
 }
 
 fn apply_picture_action(
@@ -413,46 +477,7 @@ fn apply_picture_action(
                     return;
                 };
                 view.ivars().timer.borrow_mut().take();
-                let result = view
-                    .ivars()
-                    .receiver
-                    .borrow()
-                    .as_ref()
-                    .and_then(|receiver| receiver.try_recv().ok());
-                if let Some(prepared) = result {
-                    view.ivars().receiver.borrow_mut().take();
-                    let rendered = prepared.frame.and_then(
-                        |(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
-                            Some((
-                                bitmap_image(pixels, prepared.size)?,
-                                reservation,
-                                duration_ms,
-                                loop_ms,
-                                frame_ms,
-                            ))
-                        },
-                    );
-                    let event = match &rendered {
-                        Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
-                            ticket: prepared.ticket,
-                            duration_ms: *duration_ms,
-                            loop_ms: *loop_ms,
-                            frame_ms: *frame_ms,
-                        },
-                        None => PictureEvent::Failed {
-                            ticket: prepared.ticket,
-                        },
-                    };
-                    let next = view.ivars().player.borrow_mut().event(view.now_ms(), event);
-                    if next.show.is_some() {
-                        if let Some((image, _reservation, _, _, _)) = rendered {
-                            view.setImage(Some(&image));
-                        }
-                    } else {
-                        drop(rendered);
-                    }
-                    apply_picture_action(&view, next);
-                } else {
+                if !take_ready_picture(&view) {
                     picture_input_changed(&view, PictureEvent::Wake);
                 }
             }),
@@ -461,13 +486,8 @@ fn apply_picture_action(
     }
 }
 
-pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
-    use tessera_ui::preview::artwork::{
-        PictureContext, PictureEvent, PictureSource, PictureSpec, Playback,
-    };
-    let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() else {
-        return;
-    };
+/// The size, in points, at which `picture` draws `node` in the frame it has now.
+fn picture_size(picture: &crate::peers::picture::PictureView, node: &ResolvedNode) -> (f64, f64) {
     let frame = if node.monitor_topology.is_some() {
         None
     } else {
@@ -493,11 +513,39 @@ pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
             |diagram| (f64::from(diagram.width), f64::from(diagram.height)),
         )
     };
-    let size = frame
+    frame
         .as_ref()
-        .map_or(fixed_size, |frame| size_in(view, frame, &drawn));
+        .map_or(fixed_size, |frame| size_in(picture, frame, &drawn))
+}
+
+/// `picture` has another frame. It answers a layout with the height it needs there; its player
+/// hears of it only when the frame is one to draw in, and only if the picture has another size.
+pub(crate) fn picture_resized(picture: &crate::peers::picture::PictureView) {
+    let Some(node) = picture.ivars().node.borrow().clone() else {
+        return;
+    };
+    let size = picture_size(picture, &node);
+    if crate::peers::picture::measuring() || picture.ivars().told.get() == Some(size) {
+        picture.set_picture_size(size);
+        return;
+    }
+    show_picture(picture, &node);
+}
+
+pub fn show_picture(view: &NSImageView, node: &ResolvedNode) {
+    use tessera_ui::preview::artwork::{
+        PictureContext, PictureEvent, PictureSource, PictureSpec, Playback,
+    };
+    let Some(picture) = view.downcast_ref::<crate::peers::picture::PictureView>() else {
+        return;
+    };
+    let size = picture_size(picture, node);
     *picture.ivars().node.borrow_mut() = Some(node.clone());
     picture.set_picture_size(size);
+    if picture.ivars().told.replace(Some(size)) != Some(size) {
+        #[cfg(debug_assertions)]
+        picture.ivars().told_log.borrow_mut().push(size);
+    }
     let scale = picture_scale(view);
     let pixels = (
         (size.0 * scale).round() as u32,

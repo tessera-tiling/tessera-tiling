@@ -6768,6 +6768,7 @@ dependencies = [
  "tessera-settings",
  "tessera-ui",
  "tessera-ui-tables",
+ "tracing",
  "windows 0.101.0",
 ]
 

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "artwork_item.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtGui/QImage>
 #include <QtGui/QPainter>
 #include <QtQml/qqml.h>
+#include <QtQuick/QQuickWindow>
 
 TesseraArtworkItem::TesseraArtworkItem(QQuickItem *parent)
     : QQuickPaintedItem(parent) {
@@ -23,6 +25,26 @@ void TesseraArtworkItem::setPlayer(QObject *player) {
         connect(player_, SIGNAL(scheduleWake(int)), this, SLOT(scheduleWake(int)));
         connect(player_, SIGNAL(cancelWake()), this, SLOT(cancelWake()));
     }
+}
+
+// The frame about to be drawn takes what the worker has already posted for an empty place: the
+// event loop would hand it over only after that frame. Nothing is waited for.
+void TesseraArtworkItem::takePostedFrame() {
+    if (pixels_.isEmpty() && player_) {
+        QCoreApplication::sendPostedEvents(player_, QEvent::MetaCall);
+    }
+}
+
+void TesseraArtworkItem::itemChange(ItemChange change, const ItemChangeData &value) {
+    if (change == ItemSceneChange) {
+        disconnect(frameStart_);
+        if (value.window) {
+            // Emitted on the GUI thread, after polishing and before the scene graph syncs.
+            frameStart_ = connect(value.window, &QQuickWindow::afterAnimating, this,
+                                  &TesseraArtworkItem::takePostedFrame);
+        }
+    }
+    QQuickPaintedItem::itemChange(change, value);
 }
 
 void TesseraArtworkItem::paint(QPainter *painter) {

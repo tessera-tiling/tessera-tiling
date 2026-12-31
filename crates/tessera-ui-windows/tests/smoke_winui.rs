@@ -11,6 +11,9 @@ mod common;
 mod artwork_conformance;
 #[path = "smoke_winui/artwork_playback.rs"]
 mod artwork_playback;
+#[cfg(debug_assertions)]
+#[path = "smoke_winui/artwork_scale_change.rs"]
+mod artwork_scale_change;
 
 #[path = "smoke_winui/count_live.rs"]
 mod count_live;
@@ -27,10 +30,14 @@ mod narrow_winui;
 mod rapid_moves;
 #[path = "smoke_winui/surface_hud_stacking.rs"]
 mod surface_hud_stacking;
+#[path = "smoke_winui/swap_playback.rs"]
+mod swap_playback;
 #[path = "smoke_winui/tray_accent_capture.rs"]
 mod tray_accent_capture;
 #[path = "smoke_winui/tray_explorer_restart.rs"]
 mod tray_explorer_restart;
+#[path = "smoke_winui/tray_mark_state.rs"]
+mod tray_mark_state;
 #[path = "smoke_winui/tray_tooltip_locale.rs"]
 mod tray_tooltip_locale;
 #[path = "smoke_winui/undo_live.rs"]

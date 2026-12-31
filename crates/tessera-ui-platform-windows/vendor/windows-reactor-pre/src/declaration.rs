@@ -74,6 +74,31 @@ impl PartialEq for EncodedImage {
     }
 }
 
+/// Tessera patch: a picture that is already drawn, in physical pixels. WinUI shows it in the next
+/// frame it draws: there is nothing to decode.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PixelImage {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) bytes: EncodedImage,
+}
+
+impl PixelImage {
+    /// `bgra` holds the rows from the top, blue first, the colours multiplied by their alpha.
+    pub fn new(width: u32, height: u32, bgra: Vec<u8>) -> Self {
+        assert_eq!(
+            bgra.len() as u64,
+            u64::from(width) * u64::from(height) * 4,
+            "a pixel image has four bytes for each pixel"
+        );
+        Self {
+            width,
+            height,
+            bytes: EncodedImage::new(bgra),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageSource(ImageSourceValue);
 
@@ -81,6 +106,7 @@ pub struct ImageSource(ImageSourceValue);
 pub(crate) enum ImageSourceValue {
     Encoded(EncodedImage),
     Svg(EncodedImage),
+    Pixels(PixelImage),
     Uri(Rc<str>),
 }
 
@@ -101,6 +127,11 @@ impl ImageSource {
 
     pub fn svg(value: EncodedImage) -> Self {
         Self(ImageSourceValue::Svg(value))
+    }
+
+    /// Tessera patch: see [`PixelImage`].
+    pub fn pixels(value: PixelImage) -> Self {
+        Self(ImageSourceValue::Pixels(value))
     }
 
     pub(crate) fn value(&self) -> &ImageSourceValue {
@@ -2742,6 +2773,15 @@ pub(crate) mod generated_declarations {
     impl Image {
         pub fn automation_raw(mut self, raw: bool) -> Self {
             self.0.automation_raw = raw;
+            self
+        }
+
+        /// Shows a picture that is already drawn. See [`PixelImage`].
+        pub fn source_pixels(mut self, value: PixelImage) -> Self {
+            self.0 = self.0.property(
+                PropertyId::Source,
+                PropertyValue::ImageSource(ImageSource::pixels(value)),
+            );
             self
         }
     }
