@@ -135,17 +135,25 @@ impl PicturePlan {
             &[rgb(palette.canvas)],
             classify_color_scheme(None, Some(rgb(palette.canvas).map(|c| f32::from(c) / 255.))),
         ));
-        let label = |svg: &mut String, text: &str, x: f64, y: f64, size: f64| {
+        let label = |svg: &mut String, text: &str, x: f64, y: f64, size: f64, weight: u16| {
             if text.is_empty() {
                 return;
             }
-            let w = size * (text.chars().count() as f64 * 0.7 + 0.7);
-            let h = size * 1.3;
+            let chars = text.chars().count();
+            let w = size * (chars as f64 + 1.) * 0.7;
+            let h = if chars == 1 { w } else { size * 1.3 };
             let text = text
                 .replace('&', "&amp;")
                 .replace('<', "&lt;")
                 .replace('>', "&gt;");
-            write!(svg,r#"<rect x="{}" y="{}" width="{w}" height="{h}" rx="{}" fill="{paper}"/><text x="{x}" y="{y}" dy=".35em" text-anchor="middle" font-size="{size}" fill="{ink}">{text}</text>"#,x-w/2.,y-h/2.,h/2.).unwrap();
+            write!(
+                svg,
+                r#"<rect x="{}" y="{}" width="{w}" height="{h}" rx="{}" fill="{paper}"/><text x="{x}" y="{y}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="{size}" font-weight="{weight}" fill="{ink}">{text}</text>"#,
+                x - w / 2.,
+                y - h / 2.,
+                h / 2.
+            )
+            .unwrap();
         };
         let mut pane = |rect: PreviewRect, fill: PaletteRole, opacity: f64, index: usize| {
             let PreviewRect {
@@ -232,6 +240,7 @@ impl PicturePlan {
                     w / 2.,
                     h / 2.,
                     cell.letter_size.min(w / 1.5).min(h / 1.5),
+                    cell.letter_weight.css(),
                 );
             }
             if !main {
@@ -287,7 +296,14 @@ impl PicturePlan {
                     .unwrap();
                 }
             } else {
-                label(&mut svg, &badge.label, x, y, badge.text_size);
+                label(
+                    &mut svg,
+                    &badge.label,
+                    x,
+                    y,
+                    badge.text_size,
+                    badge.weight.css(),
+                );
             }
         }
         svg.push_str("</g></svg>");
