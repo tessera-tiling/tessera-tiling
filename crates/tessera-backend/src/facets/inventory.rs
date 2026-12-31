@@ -238,6 +238,26 @@ mod window_state_tests {
 #[cfg(test)]
 mod frame_extents_tests {
     use super::FrameExtents;
+    use tessera_core::geometry::Rect;
+
+    #[test]
+    fn the_extents_of_a_client_inside_its_frame_give_the_frame_back() {
+        let frame = Rect::new(10, 20, 500, 528).unwrap();
+        for (client, extents) in [
+            ((10, 48, 500, 500), Some(FrameExtents::new(0, 0, 28, 0))),
+            ((12, 44, 495, 500), Some(FrameExtents::new(2, 3, 24, 4))),
+            ((10, 20, 500, 528), Some(FrameExtents::default())),
+            ((9, 20, 500, 528), None),
+            ((10, 48, 500, 501), None),
+        ] {
+            let client = Rect::new(client.0, client.1, client.2, client.3).unwrap();
+            let between = FrameExtents::between(frame, client);
+            assert_eq!(between, extents);
+            if let Some(between) = between {
+                assert_eq!(between.expand(client), Some(frame));
+            }
+        }
+    }
 
     #[test]
     fn zero_extents_means_every_side_is_zero() {

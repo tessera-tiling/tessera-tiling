@@ -1279,7 +1279,7 @@ fn the_system_settings_scripts_page_unloads_and_reloads_the_script() {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_shipped_script_hides_and_restores_the_border_it_reads_back() {
-    use tessera_backend::facets::{DecorationOutcome, Decorations};
+    use tessera_backend::facets::{DecorationOutcome, Decorations, FrameExtents};
     if !test_env::require_profile("wayland_live", &["kwin-wayland"]) {
         return;
     }
@@ -1303,8 +1303,16 @@ fn the_shipped_script_hides_and_restores_the_border_it_reads_back() {
         .unwrap()
     };
     let denied = |code| OperationResult::Denied { reason: code };
+    // KWin draws a title bar after it lists the window, so the snapshot is read until it shows it.
+    let extents = |window: WindowId, what: &str, wanted: &dyn Fn(FrameExtents) -> bool| {
+        wait_for(what, || {
+            let info = client.fetch_snapshot().ok()?.window(window)?.clone();
+            info.extents.filter(|extents| wanted(*extents))
+        })
+    };
 
     let (_qt, window) = open_window(&client, dir.path(), Kind::QtWayland, Start::Normal);
+    let title_bar = extents(window, "the title bar in the snapshot", &|now| now.top > 0);
     let outcome = |executed| {
         let decorations = Decorations::Hidden;
         if executed {
@@ -1328,6 +1336,7 @@ fn the_shipped_script_hides_and_restores_the_border_it_reads_back() {
         outcome(false),
         "a repeat finds the border already gone"
     );
+    extents(window, "a hidden border read as none", &|now| now.is_zero());
     let restored = |executed| {
         let decorations = Decorations::Restored;
         if executed {
@@ -1351,6 +1360,9 @@ fn the_shipped_script_hides_and_restores_the_border_it_reads_back() {
         restored(false),
         "a window Tessera never hid is left as it is"
     );
+    extents(window, "the title bar back in the snapshot", &|now| {
+        now == title_bar
+    });
 
     let (_bare, csd) = open_window(&client, dir.path(), Kind::QtWaylandFrameless, Start::Normal);
     assert_eq!(
@@ -1358,6 +1370,9 @@ fn the_shipped_script_hides_and_restores_the_border_it_reads_back() {
         denied(DiagnosticCode::ClientSideDecoratedRefused),
         "a client that draws its own title bar keeps its border"
     );
+    extents(csd, "a title bar of the client read as no border", &|now| {
+        now.is_zero()
+    });
 
     let (_full, fullscreen) = open_window(&client, dir.path(), Kind::QtWayland, Start::Fullscreen);
     assert_eq!(
@@ -1866,7 +1881,6 @@ fn the_script_clamps_a_resize_by_the_maximum_of_the_window() {
             .window(*window)
             .unwrap()
             .clone();
-        // The snapshot carries no client rectangle for KWin, so the decoration is KWin's answer.
         let extra = reported
             .lines()
             .find_map(|line| {
@@ -1882,6 +1896,10 @@ fn the_script_clamps_a_resize_by_the_maximum_of_the_window() {
                 )
             })
             .unwrap_or_else(|| panic!("KWin reported no decoration of {title}: {reported}"));
+        let read = info
+            .extents
+            .map(|extents| (extents.horizontal(), extents.vertical()));
+        assert_eq!(read, Some(extra), "{title}: the decoration in the snapshot");
         let target = Rect::new(info.frame.x(), info.frame.y(), width, 700).unwrap();
         let expected = (
             max_width.map_or(width, |max: u32| width.min(max + extra.0)),
