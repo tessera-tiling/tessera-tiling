@@ -40,7 +40,7 @@ fn fails(expected: &str, run: impl FnOnce()) -> bool {
 }
 
 /// A profile whose role is the kind itself.
-struct Kinds;
+pub(crate) struct Kinds;
 
 impl Profile for Kinds {
     fn accent_uptake(_: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {

@@ -206,8 +206,6 @@ pub(super) fn cycle_row(
             .with_layout(LayoutSpec {
                 // `.cycle-pick small`: the status line under the name.
                 text: Some(Text::Status),
-                // One line, cut at its tail; the whole text is the accessible name.
-                lines: Some(std::num::NonZeroU8::MIN),
                 size: SizeRule::Fill,
                 ink: Some(crate::toolkit::names::Color::Accent),
                 ..LayoutSpec::of(NodeKind::Info)
@@ -221,6 +219,8 @@ pub(super) fn cycle_row(
     let copy = TreeNode::new(copy_id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: None,
+            // `.cycle-pick { flex: 1 }`: the words take what the handle and the picture leave.
+            size: SizeRule::Fill,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(

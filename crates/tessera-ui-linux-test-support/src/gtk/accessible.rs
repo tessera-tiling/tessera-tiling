@@ -114,6 +114,20 @@ pub fn accessible_level(widget: &impl IsA<gtk4::Widget>) -> Option<i32> {
     (1..=6).find(|&level| accessible_level_is(widget, level))
 }
 
+/// The current value of a range as stored, or `None` for a widget that is no range.
+pub fn accessible_number(widget: &impl IsA<gtk4::Widget>) -> Option<f64> {
+    let property = gtk4::AccessibleProperty::ValueNow;
+    if !accessible_has_property(widget, property) {
+        return None;
+    }
+    // SAFETY: the pointer is the live accessible of `widget`; the varargs carry one C double, the
+    // type GTK expects for `ValueNow`. No number equals NaN, so the stored one comes back.
+    let message = unsafe {
+        gtk_test_accessible_check_property(accessible_ptr(widget), property.into_glib(), f64::NAN)
+    };
+    take_message(message)?.parse().ok()
+}
+
 /// Whether the boolean state `state` of `widget` is stored and equals `expected`.
 pub fn accessible_state_is(
     widget: &impl IsA<gtk4::Widget>,

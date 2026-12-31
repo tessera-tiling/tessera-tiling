@@ -3,6 +3,7 @@
 
 pub mod catalog;
 pub mod extension;
+pub mod keeping_session;
 pub mod mac_preferences;
 pub mod platform_session;
 pub mod rules_session;
@@ -130,6 +131,10 @@ pub mod test_env {
                 (
                     "tessera-ui-gtk-toolkit",
                     "preferences::pictures::layout_preview::tests::high_contrast_spacing_outlines_use_ink",
+                ),
+                (
+                    "tessera-ui-gtk-toolkit",
+                    "preferences::pictures::occlusion::a_minimized_window_holds_its_picture_still_until_it_is_restored",
                 ),
                 (
                     "tessera-ui-gtk-toolkit::hud",

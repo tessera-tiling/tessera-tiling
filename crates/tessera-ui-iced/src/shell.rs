@@ -128,6 +128,10 @@ enum Message {
     ChangeKeys,
     Blur(window::Id),
     Rescaled(window::Id, f32),
+    /// The system minimized the window, or restored it.
+    Minimized(window::Id, bool),
+    /// The window has drawn a picture that waited for it.
+    Redrawn(window::Id),
     /// A turn of the loop: something was posted, or the armed timer went off.
     Tick,
     Opened(window::Id),
@@ -160,11 +164,13 @@ mod drag;
 mod events;
 mod focus;
 mod menu;
+mod minimized;
 #[cfg(test)]
 pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod panes;
+mod redraws;
 mod shared;
 mod stepper;
 mod turns;
@@ -208,6 +214,8 @@ struct Scene {
     parent: Option<u64>,
     size: iced::Size,
     scale: Option<f32>,
+    /// The system last answered that the window is minimized; a repaint keeps it.
+    minimized: bool,
     /// Where the window last reported it stands; unknown until it does.
     origin: Option<iced::Point>,
     /// The cycle row being dragged; a repaint keeps it.
@@ -270,6 +278,19 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         return Task::none();
     }
+    if let Message::Minimized(window, minimized) = message {
+        if let Some(scene) = state.panes.scene_of(window) {
+            scene.minimized = minimized;
+            shared.waker.wake();
+        }
+        return Task::none();
+    }
+    if let Message::Redrawn(window) = message {
+        if let Some(scene) = state.panes.scene_of(window) {
+            scene.pictures().for_each(crate::picture::Picture::drawn);
+        }
+        return Task::none();
+    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -311,7 +332,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             guide.received_focus = true;
         }
         a11y::adapter::window_focus(window, true);
-        return Task::none();
+        return state.panes.ask_minimized(window);
     }
     if let Message::Blur(window) = message {
         a11y::adapter::window_focus(window, false);
@@ -449,9 +470,14 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         card_window::dress(state);
     }
     let mut tasks = Vec::new();
+    if let Message::Blur(window) = message {
+        tasks.push(state.panes.ask_minimized(window));
+    }
     let mut batch = shared.take_queue();
     if matches!(message, Message::Tick) {
-        for (dark, scale, (width, height), picture) in state.panes.pictures() {
+        tasks.extend(state.panes.ask_playing());
+        for (dark, scale, minimized, (width, height), picture) in state.panes.pictures() {
+            picture.occlude(minimized);
             picture.prepare(dark, width, height, scale, &shared.waker);
         }
         shared.tick();
