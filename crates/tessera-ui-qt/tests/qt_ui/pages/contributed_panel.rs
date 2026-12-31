@@ -196,8 +196,30 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child({
             let group = content.child("tree-panel").child("group");
             TreeNode::new(group.clone(), NodeKind::Group).with_children(loose(&group))
-        });
+        })
+        .with_children(actions(&content.child("tree-panel")));
     Tree::new(shell::headed(root, SECTION, model, None)).expect("the panel is a tree")
+}
+
+/// A line of actions of the page, as the Pro page declares "Recover key", and an integration with
+/// a change it offers.
+fn actions(page: &NodeId) -> [TreeNode; 2] {
+    let label = || TextRef::new(ids::UI_SECTION_ACTIONS);
+    let line = page.child("actions");
+    let integration = page.child("integration");
+    [
+        TreeNode::new(line.clone(), NodeKind::Group)
+            .with_child(TreeNode::new(line.child("recover"), NodeKind::Button).with_text(label())),
+        TreeNode::new(integration.clone(), NodeKind::Group)
+            .with_text(label())
+            .with_child(
+                TreeNode::new(integration.child("title"), NodeKind::Info).with_text(label()),
+            )
+            .with_child(
+                TreeNode::new(integration.keyed("action", "install"), NodeKind::Button)
+                    .with_text(label()),
+            ),
+    ]
 }
 
 /// The names of the lines of [`lists`].
@@ -645,6 +667,46 @@ QQC2.ApplicationWindow {{
         support::settle();
         assert_caption(&selected, "native-checked");
         assert_caption(&unselected, "native-unchecked");
+    }
+
+    /// The button of a form row is the reference: the same component, caption and window.
+    fn a_line_of_actions_and_an_integration_paint_the_button_of_a_row() {
+        if !in_the_child("a_line_of_actions_and_an_integration_paint_the_button_of_a_row") {
+            return;
+        }
+        let open = open("1120", "2000");
+        let row = "settings-row-stacked-disable";
+        let recover = object(&["actions", "recover"]);
+        let install = "integration-install";
+        let rect = |name: &str| open.root.item_rect(name).unwrap_or_else(|| panic!("{name} is not drawn"));
+        // The corner along its diagonal, then the edge and the face before the caption.
+        let paint = |name: &str| {
+            let middle = rect(name)[3] / 2.0;
+            [(0.0, 0.0), (1.0, 1.0), (2.0, 2.0), (3.0, 3.0), (0.0, middle), (1.0, middle), (2.0, middle), (5.0, middle)]
+                .map(|(x, y)| open.root.item_pixel(name, x, y).expect("button pixel"))
+        };
+        let rest = paint(row);
+        assert_eq!(rest[7][0], 255, "the button of a row has a face");
+        assert_ne!(rest[0], rest[7], "the button of a row has a round corner");
+        for name in [recover.as_str(), install] {
+            assert_eq!(paint(name), rest, "{name} does not paint like the button of a row");
+        }
+        assert!(rect(install)[0] > rect("integration-panel")[0], "the button stands inside its card");
+
+        HEARD.with_borrow_mut(Vec::clear);
+        open.click(&recover, "press the action of a line");
+        open.click(install, "press the change of the integration");
+        assert_eq!(
+            HEARD.with_borrow(Vec::clone),
+            [recover.clone(), page().child("integration").keyed("action", "install").to_string()]
+                .map(|id| (id, Edit::Press))
+        );
+
+        // What a search answer and the return from a sheet call.
+        assert!(open.root.emit(&recover, "focusControl"), "no {recover}");
+        assert!(support::until(|| open.text(&recover, "visualFocus") == "true"), "the button shows no focus");
+        support::settle();
+        assert_ne!(paint(&recover), rest, "the button paints no focus ring");
     }
 
     fn agent_permissions_have_a_card_face() {

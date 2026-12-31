@@ -265,9 +265,13 @@ Item {
             Repeater {
                 model: cell.actions.length
 
-                FormCard.FormButtonDelegate {
+                ActionButton {
                     required property int index
                     readonly property var entry: cell.actions[index] ?? null
+                    Layout.leftMargin: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
+                    Layout.rightMargin: Layout.leftMargin
+                    Layout.bottomMargin: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
+                    primary: entry?.prominent === true
                     objectName: "integration-" + (entry ? entry.key : "")
                     enabled: entry ? entry.enabled : false
                     text: Ui.text(entry)
@@ -480,14 +484,15 @@ Item {
             Repeater {
                 model: cell.node ? cell.node.children.filter(child => child.kind === "Button").length : 0
 
-                FormCard.FormButtonDelegate {
+                ActionButton {
                     required property int index
                     readonly property var actionNode: cell.node.children.filter(child => child.kind === "Button")[index] ?? null
+                    primary: actionNode?.prominent === true
                     readonly property string nodeId: actionNode?.id ?? ""
                     // A search answer and the return of the focus from a sheet find the button by these.
                     objectName: actionNode ? actionNode.id : ""
                     readonly property string searchAnchor: actionNode?.searchAnchor ?? ""
-                    function focusControl() { forceActiveFocus(); }
+                    function focusControl() { forceActiveFocus(Qt.TabFocusReason); }
                     enabled: actionNode ? actionNode.enabled : false
                     text: Ui.text(actionNode)
                     Accessible.name: text
