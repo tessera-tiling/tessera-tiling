@@ -288,6 +288,21 @@ pub(crate) static FONT_SCAN: std::sync::OnceLock<std::thread::ThreadId> =
 pub(crate) static FONT_PRELOAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
     std::sync::Mutex::new(None);
 
+#[cfg(debug_assertions)]
+static FONT_SCAN_GATE: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>> =
+    std::sync::Mutex::new(None);
+
+/// Holds the font scan of this process, which must not have started: a message lets it go on,
+/// and a dropped sender makes it panic.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+#[must_use]
+pub fn gate_font_scan_for_test() -> std::sync::mpsc::Sender<()> {
+    let (release, gate) = std::sync::mpsc::channel();
+    *FONT_SCAN_GATE.lock().expect("the font scan gate") = Some(gate);
+    release
+}
+
 static RASTERIZATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// SVG parses and rasterizations this process has done; each one is both. Playback tests
@@ -304,6 +319,13 @@ fn artwork_fonts() -> &'static usvg::FontdbResolver {
             let mut db = usvg::fontdb::Database::new();
             #[cfg(test)]
             let _ = FONT_SCAN.set(std::thread::current().id());
+            #[cfg(debug_assertions)]
+            {
+                let gate = FONT_SCAN_GATE.lock().expect("the font scan gate").take();
+                if let Some(gate) = gate {
+                    gate.recv().expect("the test lets the font scan go on");
+                }
+            }
             db.load_system_fonts();
             configure_font_fallbacks(&mut db);
             db
@@ -312,23 +334,76 @@ fn artwork_fonts() -> &'static usvg::FontdbResolver {
     &FONTS
 }
 
+/// Where the scan that [`load_artwork_fonts`] starts stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FontScan {
+    /// Nobody scans ahead: the first picture with a letter scans by itself.
+    NotStarted,
+    Running,
+    /// The fonts can be used.
+    Ended,
+    /// The fonts can never be used: a resolver whose load panicked panics at each use.
+    Failed,
+}
+
+static FONT_SCAN_STATE: std::sync::Mutex<FontScan> = std::sync::Mutex::new(FontScan::NotStarted);
+
+impl FontScan {
+    fn now() -> Self {
+        *FONT_SCAN_STATE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn set(self) {
+        *FONT_SCAN_STATE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = self;
+    }
+}
+
 /// Scans the system fonts ahead of the pictures, once, off the picture worker: the scan takes
 /// hundreds of milliseconds, and the first picture with a letter would hold every one behind it.
 pub(crate) fn load_artwork_fonts() {
     static LOAD: std::sync::Once = std::sync::Once::new();
-    LOAD.call_once(|| {
-        let _scan = std::thread::spawn(|| {
-            Frame::raster_svg(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><text font-family="sans-serif" font-size="1">a</text></svg>"#,
-                1,
-                1,
-            );
-        });
-        #[cfg(test)]
-        {
-            *FONT_PRELOAD.lock().expect("the preload lock") = Some(_scan);
+    LOAD.call_once(|| scan_fonts(|scan| std::thread::Builder::new().spawn(scan)));
+}
+
+fn scan_fonts(
+    spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>>,
+) {
+    /// Ends the scan, also when it panics.
+    struct Scan;
+    impl Drop for Scan {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                FontScan::Failed.set();
+            } else {
+                FontScan::Ended.set();
+            }
         }
-    });
+    }
+    FontScan::Running.set();
+    let started = spawn(Box::new(|| {
+        let _scan = Scan;
+        Frame::raster_svg(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><text font-family="sans-serif" font-size="1">a</text></svg>"#,
+            1,
+            1,
+        );
+    }));
+    match started {
+        Ok(_scan) => {
+            #[cfg(test)]
+            {
+                *FONT_PRELOAD.lock().expect("the preload lock") = Some(_scan);
+            }
+        }
+        Err(error) => {
+            FontScan::NotStarted.set();
+            tracing::warn!(%error, "the artwork fonts are not scanned ahead");
+        }
+    }
 }
 
 /// Draws `svg`, centred and fitted, over what `pixels` already holds.
@@ -396,6 +471,8 @@ pub struct Frame {
     pub duration_ms: u32,
     pub loop_ms: u32,
     pub frame_ms: u32,
+    /// The letters are left out because their fonts are still being read.
+    pub letters_pending: bool,
 }
 impl Frame {
     pub(crate) fn still(svg: Cow<'static, str>) -> Self {
@@ -416,8 +493,26 @@ impl Frame {
             duration_ms: 0,
             loop_ms: 0,
             frame_ms: super::plan::FRAME_MS,
+            letters_pending: false,
         }
     }
+
+    /// Leaves the letters out when their fonts cannot be used now, so that no worker waits for them.
+    fn without_unreadable_letters(mut self) -> Self {
+        let scan = FontScan::now();
+        if !matches!(scan, FontScan::Running | FontScan::Failed) || !self.svg.contains("<text ") {
+            return self;
+        }
+        let mut pieces = self.svg.split("<text ");
+        let mut svg = pieces.next().unwrap_or_default().to_owned();
+        for piece in pieces {
+            svg.push_str(piece.split_once("</text>").map_or("", |(_, rest)| rest));
+        }
+        self.svg = svg.into();
+        self.letters_pending = scan == FontScan::Running;
+        self
+    }
+
     pub fn into_svg(self) -> String {
         self.svg.into_owned()
     }

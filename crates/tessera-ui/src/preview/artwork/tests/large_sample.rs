@@ -84,6 +84,7 @@ fn the_sample_picture_plays_at_every_size_whose_frame_fits() {
                     duration_ms: first.duration_ms,
                     loop_ms: first.loop_ms,
                     frame_ms: first.frame_ms,
+                    letters_pending: first.letters_pending,
                 },
             );
             (action.show != Some(Playback::At(0))).then(|| {
@@ -129,6 +130,7 @@ impl Place {
                     duration_ms: frame.duration_ms,
                     loop_ms: frame.loop_ms,
                     frame_ms: frame.frame_ms,
+                    letters_pending: frame.letters_pending,
                 });
                 if let Some(shown) = self.action.show {
                     let pixels = frame.raster(spec.pixels.0, spec.pixels.1).expect("pixels");
@@ -338,6 +340,7 @@ fn a_whole_loop_keeps_the_shown_frame_and_one_more_alive() {
                     duration_ms: first.duration_ms,
                     loop_ms: first.loop_ms,
                     frame_ms: first.frame_ms,
+                    letters_pending: first.letters_pending,
                 },
             );
             shown += usize::from(next.show.is_some());

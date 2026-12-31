@@ -534,6 +534,8 @@ fn main() -> std::process::ExitCode {
     common::run_cases(
         "native_views",
         &[
+            #[cfg(debug_assertions)]
+            "the_first_draw_is_not_empty_during_the_font_scan",
             "swap_playback",
             "areas_picture_size",
             "artwork_pixels",
@@ -589,6 +591,11 @@ fn main() -> std::process::ExitCode {
             "sidebar_nav_badge",
         ],
         &[
+            #[cfg(debug_assertions)]
+            (
+                "the_first_draw_is_not_empty_during_the_font_scan",
+                preview_plan::the_first_draw_is_not_empty_during_the_font_scan,
+            ),
             ("rapid_move_native_conformance", rapid_moves::run),
             (
                 "rule_move_space_with_desktop_focus",

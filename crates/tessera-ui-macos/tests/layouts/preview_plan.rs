@@ -496,6 +496,80 @@ mod native {
         set_reduce_motion_for_test(None);
     }
 
+    /// The scan of the system fonts is one per process and this case holds it, so it runs before
+    /// every other case of this program.
+    #[cfg(debug_assertions)]
+    pub fn the_first_draw_is_not_empty_during_the_font_scan() {
+        use std::sync::mpsc::{Sender, channel};
+        use std::time::{Duration, Instant};
+        use tessera_ui::preferences::SessionTerms;
+        use tessera_ui::preferences::pages::notices::state::NoticesState;
+        use tessera_ui::preferences::window_controller::WindowController;
+        use tessera_ui::preview::artwork::{
+            PictureCancellation, PictureQueue, gate_font_scan_for_test,
+        };
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        /// The other cases need the fonts, also when this one fails.
+        struct Held(Sender<()>);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        let passed = common::run_case(mtm, "the first draw during the font scan", || {
+            let held = Held(gate_font_scan_for_test());
+            // A window starts the scan when its controller is made.
+            let window = NodeId::root(Surface::Preferences).child("window");
+            let _window = WindowController::new(
+                NoticesState::new(window.clone(), window.child("content"), true, false),
+                SessionTerms::default(),
+                std::rc::Rc::new(tessera_i18n::Localizer::with_locale("en")),
+            );
+            set_reduce_motion_for_test(Some(true));
+            let view = preview_view();
+            show_raw(
+                &view,
+                PreviewFrame {
+                    layout: Some(LayoutId::Maximized),
+                    ..THUMBNAIL
+                },
+            );
+            // The run loop does not turn: only a draw can take the picture. The marker arrives when
+            // the one worker has sent the picture before it.
+            let (marker, reached) = channel();
+            assert!(
+                PictureQueue::shared()
+                    .submit(
+                        PictureCancellation::default(),
+                        || (),
+                        move |_| {
+                            let _ = marker.send(());
+                        }
+                    )
+                    .is_ok(),
+                "queue marker"
+            );
+            let _ = reached.recv_timeout(Duration::from_secs(5));
+            view.viewWillDraw();
+            let first = view.image().expect("the draw left the place empty");
+            drop(held);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while view
+                .image()
+                .is_some_and(|image| std::ptr::eq(&*image, &*first))
+            {
+                assert!(Instant::now() < deadline, "the letters did not arrive");
+                common::spin_for(0.01);
+            }
+            let last = view.image().expect("the place keeps a picture");
+            assert_eq!(first.size(), last.size(), "the picture changed its size");
+            assert!(pixels(&first) != pixels(&last), "nothing was missing");
+        });
+        set_reduce_motion_for_test(None);
+        assert!(passed, "the first draw during the font scan");
+    }
+
     /// The pill of the "+N" badge ends at the corner the plan declares, not at a corner the library
     /// works out from the scene.
     fn the_badge_pill_ends_at_the_corner_the_plan_declares() {
@@ -899,6 +973,7 @@ pub use native::playback_ticks_stop_for_still_and_reduced_motion;
 pub use native::{
     a_new_size_or_scale_prepares_another_picture,
     closing_during_preparation_returns_the_reservation,
+    the_first_draw_is_not_empty_during_the_font_scan,
     visible_frame_does_not_block_a_full_budget_replacement,
 };
 

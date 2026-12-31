@@ -28,7 +28,7 @@ impl PreparedImage {
 enum Delivery {
     Ready {
         ticket: u64,
-        image: Option<(PreparedImage, u32, u32, u32)>,
+        image: Option<(PreparedImage, u32, u32, u32, bool)>,
     },
     BudgetAvailable(u64),
 }
@@ -167,7 +167,7 @@ impl State {
                     return;
                 }
                 self.pending = None;
-                let Some((image, duration_ms, loop_ms, frame_ms)) = image else {
+                let Some((image, duration_ms, loop_ms, frame_ms, letters_pending)) = image else {
                     self.event(now, PictureEvent::Failed { ticket });
                     return;
                 };
@@ -178,6 +178,7 @@ impl State {
                         duration_ms,
                         loop_ms,
                         frame_ms,
+                        letters_pending,
                     },
                 );
                 if action.show.is_some() {
@@ -195,7 +196,7 @@ fn render(
     mut spec: PictureSpec,
     playback: Playback,
     reservation: PictureReservation,
-) -> Option<(PreparedImage, u32, u32, u32)> {
+) -> Option<(PreparedImage, u32, u32, u32, bool)> {
     spec.context.playback = playback;
     let frame = spec.source.artwork(spec.context)?;
     let timing = (frame.duration_ms, frame.loop_ms, frame.frame_ms);
@@ -212,6 +213,7 @@ fn render(
         timing.0,
         timing.1,
         timing.2,
+        frame.letters_pending,
     ))
 }
 
@@ -554,6 +556,7 @@ mod frame_tests {
                         0,
                         0,
                         0,
+                        false,
                     )),
                 })
                 .is_ok()

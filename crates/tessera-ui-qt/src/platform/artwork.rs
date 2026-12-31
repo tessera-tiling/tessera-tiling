@@ -63,6 +63,7 @@ struct Prepared {
     duration_ms: u32,
     loop_ms: u32,
     frame_ms: u32,
+    letters_pending: bool,
     reservation: PictureReservation,
 }
 
@@ -288,6 +289,7 @@ impl qobject::ArtworkPlayer {
                             duration_ms: frame.duration_ms,
                             loop_ms: frame.loop_ms,
                             frame_ms: frame.frame_ms,
+                            letters_pending: frame.letters_pending,
                             reservation,
                         })
                     },
@@ -329,6 +331,7 @@ impl qobject::ArtworkPlayer {
                 duration_ms: frame.duration_ms,
                 loop_ms: frame.loop_ms,
                 frame_ms: frame.frame_ms,
+                letters_pending: frame.letters_pending,
             },
             None => PictureEvent::Failed { ticket },
         };

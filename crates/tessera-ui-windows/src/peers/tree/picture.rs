@@ -51,6 +51,7 @@ pub(super) struct Prepared {
     duration_ms: u32,
     loop_ms: u32,
     frame_ms: u32,
+    letters_pending: bool,
 }
 
 struct Slot {
@@ -75,7 +76,7 @@ pub(super) struct Picture {
     clock: Instant,
     sources: [Option<Slot>; 2],
     shown: usize,
-    loading: Option<(usize, u64, u32, u32, u32)>,
+    loading: Option<(usize, u64, u32, u32, u32, bool)>,
     timer: Option<ComponentTimer>,
     budget_wait: Option<(u64, PictureBudgetWait)>,
 
@@ -191,7 +192,7 @@ impl Picture {
             self.loading = None;
         }
         if action.show.is_some()
-            && let Some((slot, _, _, _, _)) = self.loading.take()
+            && let Some((slot, _, _, _, _, _)) = self.loading.take()
         {
             self.shown = slot;
             if let Some(frame) = &mut self.sources[slot] {
@@ -283,6 +284,7 @@ impl Picture {
                     duration_ms: frame.duration_ms,
                     loop_ms: frame.loop_ms,
                     frame_ms: frame.frame_ms,
+                    letters_pending: frame.letters_pending,
                 })
             },
             move |prepared| {
@@ -305,7 +307,8 @@ impl Picture {
 
     /// The frame of `ticket` can be drawn: the player says whether it is shown.
     fn opened(&mut self, ticket: u64, context: &ComponentContext<Self>) {
-        let Some((_, current, duration_ms, loop_ms, frame_ms)) = self.loading else {
+        let Some((_, current, duration_ms, loop_ms, frame_ms, letters_pending)) = self.loading
+        else {
             return;
         };
         if ticket != current {
@@ -318,6 +321,7 @@ impl Picture {
                 duration_ms,
                 loop_ms,
                 frame_ms,
+                letters_pending,
             },
             context,
         );
@@ -458,6 +462,7 @@ impl Component for Picture {
                     prepared.duration_ms,
                     prepared.loop_ms,
                     prepared.frame_ms,
+                    prepared.letters_pending,
                 ));
                 if drawn {
                     // Pixels need no decoding: there is no `Opened` to wait for.
@@ -517,7 +522,7 @@ impl Component for Picture {
                 FrameImage::Pixels(pixels) => image.source_pixels(pixels.clone()),
                 FrameImage::Png(png) => image.source_data(png.clone()),
             };
-            if let Some((loading, ticket, _, _, _)) = self.loading
+            if let Some((loading, ticket, _, _, _, _)) = self.loading
                 && loading == slot
             {
                 image

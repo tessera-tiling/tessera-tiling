@@ -2,6 +2,8 @@
 mod approved_pixels;
 mod budget_contract;
 mod first_frame;
+#[cfg(debug_assertions)]
+mod font_scan;
 mod hud_sign;
 mod initials;
 mod large_sample;
@@ -86,7 +88,8 @@ fn absent_input_invalidates_old_work_without_clearing_an_unshown_frame() {
                 ticket,
                 duration_ms: 100,
                 loop_ms: 100,
-                frame_ms: 20
+                frame_ms: 20,
+                letters_pending: false,
             }
         ),
         PictureAction::default()
@@ -139,6 +142,7 @@ fn queued_picture_polls_until_the_result_or_cancellation() {
             duration_ms: 100,
             loop_ms: 100,
             frame_ms: 20,
+            letters_pending: false,
         },
     );
     assert_eq!(shown.show, Some(Playback::At(0)));
@@ -168,6 +172,7 @@ fn past_the_still(player: &mut PicturePlayer, now: u128, request: PictureAction)
             duration_ms: 0,
             loop_ms: 0,
             frame_ms: 20,
+            letters_pending: false,
         },
     );
     assert_eq!(shown.wake_ms, Some(0));
@@ -199,7 +204,8 @@ fn failed_animation_retains_the_picture_until_the_still_is_ready() {
                     ticket: first,
                     duration_ms: 100,
                     loop_ms: 100,
-                    frame_ms: 20
+                    frame_ms: 20,
+                    letters_pending: false,
                 }
             )
             .show,
@@ -218,6 +224,7 @@ fn failed_animation_retains_the_picture_until_the_still_is_ready() {
             duration_ms: 0,
             loop_ms: 0,
             frame_ms: 0,
+            letters_pending: false,
         },
     );
     assert_eq!(shown.show, Some(Playback::Still));
@@ -263,7 +270,8 @@ fn obsolete_failure_does_not_interrupt_current_picture() {
                     ticket: current,
                     duration_ms: 100,
                     loop_ms: 100,
-                    frame_ms: 20
+                    frame_ms: 20,
+                    letters_pending: false,
                 }
             )
             .show,
@@ -396,6 +404,7 @@ fn showing_a_frame_releases_its_reservation_for_a_full_budget_replacement() {
             duration_ms: 0,
             loop_ms: 0,
             frame_ms: 1,
+            letters_pending: false,
         },
     );
     if show.show.is_some() {
@@ -473,7 +482,8 @@ fn cancelled_preparation_releases_budget_on_return_or_panic() {
                         ticket,
                         duration_ms: 0,
                         loop_ms: 0,
-                        frame_ms: 1
+                        frame_ms: 1,
+                        letters_pending: false,
                     }
                 )
                 .show
@@ -620,6 +630,7 @@ fn animation_whose_frame_exceeds_the_limit_uses_the_final_still() {
             duration_ms: 100,
             loop_ms: 100,
             frame_ms: 20,
+            letters_pending: false,
         },
     );
     assert_eq!(action.show, Some(Playback::Still));
@@ -669,7 +680,8 @@ fn oversized_same_subject_keeps_the_displayed_frame() {
                     ticket,
                     duration_ms: 0,
                     loop_ms: 0,
-                    frame_ms: 1
+                    frame_ms: 1,
+                    letters_pending: false,
                 }
             )
             .show
@@ -710,6 +722,7 @@ fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
                 duration_ms: if reduced { 100 } else { 0 },
                 loop_ms: if reduced { 100 } else { 0 },
                 frame_ms: 1,
+                letters_pending: false,
             },
         );
         assert!(settled.show.is_some());
@@ -754,6 +767,7 @@ fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
             duration_ms: 100,
             loop_ms: 100,
             frame_ms: 20,
+            letters_pending: false,
         },
     );
     assert_eq!(still.show, Some(Playback::Still));
@@ -769,6 +783,7 @@ fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
             duration_ms: 40,
             loop_ms: 100,
             frame_ms: 20,
+            letters_pending: false,
         },
     );
     assert_eq!(
@@ -802,7 +817,8 @@ fn failed_replacement_requires_a_visible_clear_action() {
                     ticket,
                     duration_ms: 0,
                     loop_ms: 0,
-                    frame_ms: 1
+                    frame_ms: 1,
+                    letters_pending: false,
                 }
             )
             .show
@@ -848,6 +864,7 @@ fn playback_selects_frames_loops_and_stops_for_reduced_motion() {
             duration_ms: 1000,
             loop_ms: 1000,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(shown.show, Some(Playback::At(0)));
@@ -861,6 +878,7 @@ fn playback_selects_frames_loops_and_stops_for_reduced_motion() {
             duration_ms: 1000,
             loop_ms: 1000,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(shown.show, Some(Playback::At(200)));
@@ -877,6 +895,7 @@ fn playback_selects_frames_loops_and_stops_for_reduced_motion() {
             duration_ms: 1000,
             loop_ms: 1000,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(still.show, Some(Playback::Still));
@@ -902,6 +921,7 @@ fn finite_playback_prepares_a_still_frame_and_stops() {
             duration_ms: 250,
             loop_ms: 0,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(first.wake_ms, Some(100));
@@ -914,6 +934,7 @@ fn finite_playback_prepares_a_still_frame_and_stops() {
             duration_ms: 250,
             loop_ms: 0,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(final_frame.show, Some(Playback::Still));
@@ -948,7 +969,8 @@ fn playback_cancels_hidden_work_and_ignores_its_completion() {
                 ticket,
                 duration_ms: 1000,
                 loop_ms: 1000,
-                frame_ms: 100
+                frame_ms: 100,
+                letters_pending: false,
             }
         ),
         PictureAction::default()

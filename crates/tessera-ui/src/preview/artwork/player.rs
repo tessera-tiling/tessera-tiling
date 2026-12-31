@@ -31,6 +31,7 @@ pub enum PictureEvent {
         duration_ms: u32,
         loop_ms: u32,
         frame_ms: u32,
+        letters_pending: bool,
     },
     Queued {
         ticket: u64,
@@ -70,7 +71,11 @@ enum Phase {
     BudgetWait { ticket: u64, playback: Playback },
     Retry { playback: Playback, deadline: u128 },
     Waiting { deadline: u128 },
+    AwaitingLetters,
 }
+
+/// How often a still without its letters looks whether the font scan has ended.
+const LETTERS_WAIT_MS: u64 = 100;
 
 #[derive(Debug)]
 pub struct PicturePlayer {
@@ -89,6 +94,8 @@ pub struct PicturePlayer {
     at_rest: bool,
     /// When a picture was first asked for in a place that shows none yet.
     created: Option<u128>,
+    /// `created` of a picture whose first frame lacks its letters, until it has them.
+    letters_missing: Option<u128>,
     visible_since: Option<u128>,
     /// When the frame in preparation was asked for.
     asked: u128,
@@ -119,6 +126,7 @@ impl Default for PicturePlayer {
             still_first: false,
             at_rest: false,
             created: None,
+            letters_missing: None,
             visible_since: None,
             asked: 0,
             spec: None,
@@ -211,6 +219,7 @@ impl PicturePlayer {
         }
         self.spec = None;
         self.created = None;
+        self.letters_missing = None;
         let clear = self.displayed.is_some();
         let mut action = self.reset();
         self.displayed = None;
@@ -252,6 +261,13 @@ impl PicturePlayer {
                         resized = ?spec.pixels,
                         "picture place resized after its first frame"
                     );
+                }
+                if self
+                    .spec
+                    .as_ref()
+                    .is_some_and(|old| !old.source.same_subject(&spec.source))
+                {
+                    self.letters_missing = None;
                 }
                 self.reduced = spec.reduced_motion;
                 self.spec = Some(*spec);
@@ -394,6 +410,7 @@ impl PicturePlayer {
                 duration_ms,
                 loop_ms,
                 frame_ms,
+                letters_pending,
             } => {
                 let (current, playback) = match self.phase {
                     Phase::Preparing { ticket, playback } | Phase::Pending { ticket, playback } => {
@@ -442,8 +459,14 @@ impl PicturePlayer {
                 } else {
                     self.started.get_or_insert(now_ms);
                     if matches!(playback, Playback::Still) || (duration_ms == 0 && loop_ms == 0) {
-                        self.phase = Phase::Idle;
-                        None
+                        // An occluded picture asks again by itself when it can be seen.
+                        let wait = letters_pending && !self.occluded;
+                        self.phase = if wait {
+                            Phase::AwaitingLetters
+                        } else {
+                            Phase::Idle
+                        };
+                        wait.then_some(LETTERS_WAIT_MS)
                     } else {
                         let interval = u128::from(frame_ms.max(1));
                         let elapsed = self.elapsed(now_ms).expect("the clock has started");
@@ -458,7 +481,18 @@ impl PicturePlayer {
                         Some(delay as u64)
                     }
                 };
+                // After a failed scan the worker leaves the letters out for good.
+                if !letters_pending
+                    && super::FontScan::now() != super::FontScan::Failed
+                    && let Some(created) = self.letters_missing.take()
+                {
+                    tracing::trace!(target: "tessera_ui::artwork_first_frame", picture = self.spec.as_ref().map(|spec| tracing::field::display(spec.source.id())), diagnostic = %"letters", created_ms = now_ms.saturating_sub(created) as u64);
+                }
                 if let Some(created) = self.created.take() {
+                    if letters_pending {
+                        self.letters_missing = Some(created);
+                        tracing::trace!(target: "tessera_ui::artwork_first_frame", picture = self.spec.as_ref().map(|spec| tracing::field::display(spec.source.id())), diagnostic = %"without_letters", ?playback);
+                    }
                     let seen = self.visible_since.unwrap_or(created).max(created);
                     tracing::debug!(
                         target: "tessera_ui::artwork_first_frame",
@@ -494,6 +528,13 @@ impl PicturePlayer {
                         self.reduced,
                     ))
                 }
+                Phase::AwaitingLetters if super::FontScan::now() != super::FontScan::Running => {
+                    self.prepare(Playback::Still)
+                }
+                Phase::AwaitingLetters => PictureAction {
+                    wake_ms: Some(LETTERS_WAIT_MS),
+                    ..PictureAction::default()
+                },
                 Phase::Retry { deadline, .. } | Phase::Waiting { deadline } => PictureAction {
                     wake_ms: Some(
                         u64::try_from(deadline.saturating_sub(now_ms)).unwrap_or(u64::MAX),

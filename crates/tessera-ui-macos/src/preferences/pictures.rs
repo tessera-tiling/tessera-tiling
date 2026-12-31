@@ -51,6 +51,7 @@ pub(crate) struct PreparedPicture {
         u32,
         u32,
         u32,
+        bool,
     )>,
 }
 /// The palette of the preview in the scheme `dark` names.
@@ -277,24 +278,25 @@ fn take_ready_picture(view: &crate::peers::picture::PictureView) -> bool {
         return false;
     };
     ivars.receiver.borrow_mut().take();
-    let rendered =
-        prepared
-            .frame
-            .and_then(|(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
-                Some((
-                    bitmap_image(pixels, prepared.size)?,
-                    reservation,
-                    duration_ms,
-                    loop_ms,
-                    frame_ms,
-                ))
-            });
+    let rendered = prepared.frame.and_then(
+        |(pixels, reservation, duration_ms, loop_ms, frame_ms, letters_pending)| {
+            Some((
+                bitmap_image(pixels, prepared.size)?,
+                reservation,
+                duration_ms,
+                loop_ms,
+                frame_ms,
+                letters_pending,
+            ))
+        },
+    );
     let event = match &rendered {
-        Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
+        Some((_, _, duration_ms, loop_ms, frame_ms, letters_pending)) => PictureEvent::Prepared {
             ticket: prepared.ticket,
             duration_ms: *duration_ms,
             loop_ms: *loop_ms,
             frame_ms: *frame_ms,
+            letters_pending: *letters_pending,
         },
         None => PictureEvent::Failed {
             ticket: prepared.ticket,
@@ -302,7 +304,7 @@ fn take_ready_picture(view: &crate::peers::picture::PictureView) -> bool {
     };
     let next = ivars.player.borrow_mut().event(view.now_ms(), event);
     if next.show.is_some() {
-        if let Some((image, _reservation, _, _, _)) = rendered {
+        if let Some((image, _reservation, _, _, _, _)) = rendered {
             view.setImage(Some(&image));
         }
     } else {
@@ -435,6 +437,7 @@ fn apply_picture_action(
                             frame.duration_ms,
                             frame.loop_ms,
                             frame.frame_ms,
+                            frame.letters_pending,
                         ))
                     })();
                     #[cfg(debug_assertions)]

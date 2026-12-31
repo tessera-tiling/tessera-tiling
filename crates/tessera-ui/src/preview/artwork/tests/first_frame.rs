@@ -21,6 +21,7 @@ fn prepared(action: PictureAction) -> PictureEvent {
         duration_ms: 100,
         loop_ms: 100,
         frame_ms: 20,
+        letters_pending: false,
     }
 }
 
@@ -132,6 +133,7 @@ fn prepared_still(action: &PictureAction) -> PictureEvent {
         duration_ms: 0,
         loop_ms: 0,
         frame_ms: 20,
+        letters_pending: false,
     }
 }
 
