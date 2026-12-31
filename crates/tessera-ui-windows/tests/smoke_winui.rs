@@ -24,6 +24,8 @@ mod hud_area;
 mod hud_card_core;
 #[path = "smoke_winui/hud_see_through.rs"]
 mod hud_see_through;
+#[path = "smoke_winui/hud_spoken.rs"]
+mod hud_spoken;
 #[path = "smoke_winui/narrow_winui.rs"]
 mod narrow_winui;
 #[path = "smoke_winui/rapid_moves.rs"]
@@ -46,6 +48,8 @@ mod undo_live;
 mod winui_about;
 #[path = "smoke_winui/winui_areas_window_row.rs"]
 mod winui_areas_window_row;
+#[path = "smoke_winui/winui_by_keys.rs"]
+mod winui_by_keys;
 #[path = "smoke_winui/winui_contrast_switch.rs"]
 mod winui_contrast_switch;
 #[path = "smoke_winui/winui_contrast_theme.rs"]

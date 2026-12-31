@@ -3,6 +3,10 @@
 #![allow(dead_code)]
 
 #[cfg(windows)]
+pub mod keys;
+#[cfg(windows)]
+pub mod spoken;
+#[cfg(windows)]
 pub mod uia;
 #[cfg(windows)]
 pub mod work_area;
