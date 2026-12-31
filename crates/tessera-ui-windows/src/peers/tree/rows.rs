@@ -389,7 +389,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(card_stroke())
+            .border_brush(role(Role::Separator))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
@@ -457,7 +457,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(card_stroke())
+            .border_brush(role(Role::Separator))
             .content(button)
             .into()
     }

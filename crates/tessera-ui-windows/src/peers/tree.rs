@@ -424,7 +424,7 @@ impl Painter<'_, '_> {
                             item
                         } else {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
-                                .border_brush(card_stroke())
+                                .border_brush(role(Role::Separator))
                         };
                         KeyedView::new(child.id.to_string(), self.chrome(item, false, None, None))
                     })

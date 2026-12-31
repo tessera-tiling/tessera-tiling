@@ -4,8 +4,9 @@
 use super::*;
 
 impl DrawnValues {
-    /// The line around a card and a key cap and between two rows, light then dark: its ink and its
-    /// opacity (WinUI `CardStrokeColorDefault`). A contrast theme draws it in the ink of its text.
+    /// The line around a card and a key cap, light then dark: its ink and its opacity (WinUI
+    /// `CardStrokeColorDefault`). A contrast theme draws it in the ink of its text. A line between
+    /// two parts takes [`Color::Separator`]: this one hardly shows on a dark ground.
     pub const WINDOWS_CARD_STROKE: [(PreviewColor, u8); 2] =
         [(PreviewColor(0, 0, 0), 0x0F), (PreviewColor(0, 0, 0), 0x19)];
 
