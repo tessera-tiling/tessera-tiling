@@ -2,6 +2,7 @@
 #include "artwork_item.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtGui/QImage>
 #include <QtGui/QPainter>
 #include <QtQml/qqml.h>
@@ -35,16 +36,39 @@ void TesseraArtworkItem::takePostedFrame() {
     }
 }
 
+// A window that is not shown reads as exposed: its visibility already stops the picture, and the
+// first frame of a window that opens must not be taken for a restored one.
+void TesseraArtworkItem::readExposed() {
+    const bool exposed = !watched_ || !watched_->isVisible()
+        || (watched_->isExposed() && !(watched_->windowStates() & Qt::WindowMinimized));
+    if (exposed_ == exposed) return;
+    exposed_ = exposed;
+    emit exposedChanged();
+}
+
+bool TesseraArtworkItem::eventFilter(QObject *watched, QEvent *event) {
+    // Qt updates the window before it sends either event.
+    if (watched == watched_
+        && (event->type() == QEvent::Expose || event->type() == QEvent::WindowStateChange)) {
+        readExposed();
+    }
+    return QQuickPaintedItem::eventFilter(watched, event);
+}
+
 void TesseraArtworkItem::itemChange(ItemChange change, const ItemChangeData &value) {
     if (change == ItemSceneChange) {
         disconnect(frameStart_);
+        if (watched_) watched_->removeEventFilter(this);
+        watched_ = value.window;
         if (value.window) {
+            value.window->installEventFilter(this);
             // Emitted on the GUI thread, after polishing and before the scene graph syncs.
             frameStart_ = connect(value.window, &QQuickWindow::afterAnimating, this,
                                   &TesseraArtworkItem::takePostedFrame);
         }
     }
     QQuickPaintedItem::itemChange(change, value);
+    if (change == ItemSceneChange) readExposed();
 }
 
 void TesseraArtworkItem::paint(QPainter *painter) {
