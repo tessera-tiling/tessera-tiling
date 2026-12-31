@@ -9,7 +9,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::support::fixtures::OpenWindow;
+use crate::support::fixtures::{AppliedScheme, OpenWindow, Probe, QmlProbe};
 use crate::support::{self, rerun};
 use tessera_i18n::ids;
 use tessera_ui::SectionId;
@@ -23,11 +23,14 @@ use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::provider::Design;
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TagTone, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{
+    Level, Look, NodeKind, NodeState, TagTone, TextRef, Tree, TreeNode,
+};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
 use tessera_ui::toolkit::names::Spacing;
+use tessera_ui_qt::platform::shim;
 
 static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
@@ -69,6 +72,21 @@ const CONTROLS: [&str; 6] = [
     "recorder",
     "remove",
 ];
+
+/// The inks of the two states, and that of a failure on the window alone.
+const STATE_INKS: &str = r#"import QtQuick
+import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
+Window {
+    visible: true
+    Item {
+        objectName: "inks"
+        property color failed: Translation.stateText(Kirigami.Theme.negativeTextColor)
+        property color done: Translation.stateText(Translation.colorSuccess)
+        property color failedOnWindow: Translation.stateText(Kirigami.Theme.negativeTextColor, Kirigami.Theme.backgroundColor)
+    }
+}
+"#;
 
 fn session(card: &NodeId, key: &str, name: &str) -> TreeNode {
     let row = card.keyed("row", key);
@@ -164,6 +182,19 @@ impl SectionContribution for Section {
                 form_row(open, [title], [choose]),
             ];
         }
+        if std::env::var(CHILD).as_deref() == Ok("levels") {
+            let row = list.child("card").keyed("row", "levels");
+            let line = |name: &'static str, kind| {
+                TreeNode::new(row.child("copy").child(name), kind)
+                    .with_text(TextRef::verbatim(name.to_owned()))
+            };
+            let texts = [
+                line("name", NodeKind::Info),
+                line("failed", NodeKind::Note).with_level(Level::Failure),
+                line("done", NodeKind::Note).with_level(Level::Success),
+            ];
+            rows = vec![form_row(row, texts, [])];
+        }
         let root = TreeNode::new(page, NodeKind::Group).with_child(group_card(
             list,
             Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
@@ -204,6 +235,36 @@ crate::support::qt_tests! {
             let ([x, y, _, h], [left, top, ..]) = (rect(text), rect(beside));
             assert!((left - x).abs() <= 1.0, "{beside} starts at {left}, {text} at {x}");
             assert!((top - y - h - 4.0).abs() <= 1.0, "{beside} is {} under {text}", top - y - h);
+        }
+    }
+
+    /// A line that reports a failure or a success takes the ink that reads on the window and on
+    /// the card, also in a scheme where the card is the harder ground.
+    fn the_state_of_a_line_reads_on_the_card() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::the_state_of_a_line_reads_on_the_card");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "levels".as_ref())], &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
+        let _scheme = AppliedScheme::new(true);
+        shim::set_window_background((0, 0, 0));
+        support::settle();
+        let [failed, done] = {
+            let probe = QmlProbe::write_file("StateInks.qml", STATE_INKS);
+            let open = OpenWindow::builder().open_at(&probe.url);
+            let read = |name| open.text("inks", name);
+            assert_ne!(read("failed"), read("failedOnWindow"), "the scheme tells the grounds apart");
+            assert_ne!(read("failed"), read("done"));
+            ["failed", "done"].map(read)
+        };
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        support::settle();
+        for (part, ink) in [("failed", failed), ("done", done)] {
+            assert_eq!(open.text(&format!("settings-row-levels-{part}"), "color"), ink, "{part}");
         }
     }
 
