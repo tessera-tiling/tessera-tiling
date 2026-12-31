@@ -81,7 +81,8 @@ run = "cargo test --workspace --doc --locked"
 env = { QT_QPA_PLATFORM = "offscreen" }
 run = [
   "cargo nextest run -p tessera-ui-qt --test qt_ui --test runtime --locked",
-  "cargo test -p tessera-ui-qt --test provider_core_values --locked",
+  "QT_SCALE_FACTOR=1 cargo test -p tessera-ui-qt --test provider_core_values --locked",
+  "QT_SCALE_FACTOR=2 cargo test -p tessera-ui-qt --test provider_core_values --locked -- qt_artwork_ qt_compact_symbols_",
 ]
 
 [tasks.lock]
