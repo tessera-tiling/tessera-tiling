@@ -325,6 +325,9 @@ mod page_mounts_at_its_width;
 #[cfg(all(target_os = "macos", debug_assertions))]
 #[path = "pages/page_opens_at_its_width.rs"]
 mod page_opens_at_its_width;
+#[cfg(all(target_os = "macos", debug_assertions))]
+#[path = "pages/page_stands_still.rs"]
+mod page_stands_still;
 #[cfg(target_os = "macos")]
 #[path = "pages/preferences_pages_search.rs"]
 mod preferences_pages_search;
@@ -571,6 +574,8 @@ fn main() -> std::process::ExitCode {
             #[cfg(debug_assertions)]
             "a_real_change_of_width_shows_another_frame",
             #[cfg(debug_assertions)]
+            "the_page_stands_still_when_its_pictures_arrive",
+            #[cfg(debug_assertions)]
             "a_new_size_or_scale_prepares_another_picture",
             #[cfg(debug_assertions)]
             "visible_frame_does_not_block_a_full_budget_replacement",
@@ -627,6 +632,11 @@ fn main() -> std::process::ExitCode {
             ),
             #[cfg(debug_assertions)]
             ("page_opens_at_its_width", page_opens_at_its_width::run),
+            #[cfg(debug_assertions)]
+            (
+                "the_page_stands_still_when_its_pictures_arrive",
+                page_stands_still::run,
+            ),
             ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
