@@ -556,15 +556,11 @@ QQC2.ScrollView {
         Accessible.role: failed ? Accessible.AlertMessage : Accessible.StatusBar
         Accessible.name: text
 
-        // Only a failure has the message box: hidden, it still builds its actions and their menus.
-        Loader {
+        Kirigami.InlineMessage {
             anchors.fill: parent
-            active: bandItem.failed
-            sourceComponent: Kirigami.InlineMessage {
-                visible: true
-                type: Kirigami.MessageType.Error
-                Accessible.ignored: true
-            }
+            visible: bandItem.failed
+            type: Kirigami.MessageType.Error
+            Accessible.ignored: true
         }
 
         Rectangle {
