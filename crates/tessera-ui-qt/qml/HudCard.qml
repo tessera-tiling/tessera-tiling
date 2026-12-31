@@ -100,6 +100,13 @@ Kirigami.ShadowedRectangle {
     function layoutNow() {
         titleText.forceLayout();
         detailText.forceLayout();
+        // Each side of the comparison first: the row and the card take their heights from it.
+        nowCaption.forceLayout();
+        nowName.forceLayout();
+        nowSide.forceLayout();
+        suggestedCaption.forceLayout();
+        suggestedName.forceLayout();
+        suggestedSide.forceLayout();
         comparisonRow.forceLayout();
         actions.forceLayout();
         lines.forceLayout();
@@ -253,6 +260,7 @@ Kirigami.ShadowedRectangle {
                 width: Math.max(0, card.textRoom)
                 spacing: card.comparison?.gap ?? 0
                 Column {
+                    id: nowSide
                     objectName: card.namePrefix + "comparison-now-column"
                     width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
                     Image {
@@ -267,11 +275,12 @@ Kirigami.ShadowedRectangle {
                         Accessible.role: Accessible.Graphic
                         Accessible.name: card.comparison?.nowDescription ?? ""
                     }
-                    Text { text: card.comparison?.nowCaption ?? ""; color: card.detailColor }
-                    Text { objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
+                    Text { id: nowCaption; objectName: card.namePrefix + "comparison-now-caption"; text: card.comparison?.nowCaption ?? ""; color: card.detailColor; width: parent.width; wrapMode: Text.Wrap }
+                    Text { id: nowName; objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
                 }
                 Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
                 Column {
+                    id: suggestedSide
                     objectName: card.namePrefix + "comparison-suggested-column"
                     width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
                     Image {
@@ -286,8 +295,8 @@ Kirigami.ShadowedRectangle {
                         Accessible.role: Accessible.Graphic
                         Accessible.name: card.comparison?.suggestedDescription ?? ""
                     }
-                    Text { text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor }
-                    Text { objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
+                    Text { id: suggestedCaption; objectName: card.namePrefix + "comparison-suggested-caption"; text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor; width: parent.width; wrapMode: Text.Wrap }
+                    Text { id: suggestedName; objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
                 }
             }
             Column {

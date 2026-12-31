@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Helpers that inspect native AppKit output in macOS tests.
 
+pub mod notification_center;
+
 pub mod thumbnail {
     use objc2::AnyThread;
     use objc2_app_kit::{NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext, NSImage};

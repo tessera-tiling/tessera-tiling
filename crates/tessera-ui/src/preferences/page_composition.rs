@@ -135,18 +135,18 @@ pub const fn banner_line_style(failure: bool, index: i32) -> (bool, bool) {
 }
 
 pub fn place_panel_overlays(root: &mut TreeNode, whole: impl Fn(&NodeId) -> bool) {
-    // The shell draws the page head, except the suggestion that belongs in the panel.
+    // The shell draws the page head, except the bands of the panel that wait for an answer.
+    let asks = |band: &TreeNode| {
+        matches!(band.id.name(), Some("swap-offer" | "swap-undo"))
+            || band.id.key("banner") == Some("layout-suggestion")
+    };
     for head in &mut root.children {
         if head.id.name() != Some("page-head") {
             continue;
         }
-        let band = head
-            .children
-            .iter()
-            .position(|child| child.id.key("banner") == Some("layout-suggestion"))
-            .map(|at| head.children.remove(at));
-        if band.is_some() || whole(&head.id) {
-            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_children(band);
+        if whole(&head.id) || head.children.iter().any(asks) {
+            let bands = std::mem::take(&mut head.children).into_iter().filter(asks);
+            *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_children(bands);
         }
     }
     for (name, above) in [("said", "page-head"), ("editor", "test")] {

@@ -4,7 +4,9 @@
 //! `harness = false`: AppKit display reads answer only on the process main thread.
 //! Needs `TESSERA_VDISPLAY_BIN=<helper>` (scripts: `preferences_preview/vdisplay.m`), a logged-in
 //! session and Accessibility trust for this process; otherwise it exits 3.
-//! With the argument `windows_return` it runs the return of a window with its display instead.
+//! With the argument `windows_return` it runs the return of a window with its display instead, with
+//! `system_notice_answers_live` the answers of a system notice, and with `swap_offer_live` a swap
+//! that the application offers and the person accepts.
 
 use tessera_app::{StartupMode, platform};
 
@@ -24,7 +26,7 @@ mod macos_move {
         }
     }
 
-    pub(super) fn run() -> Option<&'static str> {
+    pub(super) fn run() -> Option<String> {
         tessera_ui_test_support::test_support::test_env::unrun(
             "smoke_macos_live_move",
             "macOS",
@@ -40,19 +42,22 @@ fn main() {
     use tessera_ui_test_support::report::{Outcome, Report};
     const CASE: &str = "smoke_macos_live_move";
     let started = std::time::Instant::now();
+    let selected = std::env::args().nth(1);
+    // These two report under their own name, so that a pass says which scenario ran.
+    let (case, needs) = match selected.as_deref() {
+        Some(name @ ("system_notice_answers_live" | "swap_offer_live")) => {
+            (name, "a session of the Smoke bundle")
+        }
+        _ => (CASE, "second display"),
+    };
     let Some(mut report) =
-        Report::from_env("tessera-app::smoke_macos_live_move", &[CASE]).expect("open test report")
+        Report::from_env("tessera-app::smoke_macos_live_move", &[case]).expect("open test report")
     else {
         if let Some(reason) = run(None, started) {
-            tessera_ui_test_support::test_support::test_env::exit_unrun(
-                CASE,
-                "second display",
-                reason,
-            );
+            tessera_ui_test_support::test_support::test_env::exit_unrun(case, needs, &reason);
         }
         return;
     };
-    let selected = std::env::args().nth(1);
     let original = !matches!(
         selected.as_deref(),
         Some(
@@ -60,11 +65,13 @@ fn main() {
                 | "notice_buttons_live"
                 | "put_windows_back_live"
                 | "limit_gap_live"
+                | "system_notice_answers_live"
+                | "swap_offer_live"
         )
     );
     if let Some(reason) = macos_move::precondition(original) {
         report
-            .case(CASE, Outcome::Unrun(reason), started.elapsed())
+            .case(case, Outcome::Unrun(reason), started.elapsed())
             .expect("write test report");
         let _ = run(None, started);
         return;
@@ -73,10 +80,13 @@ fn main() {
         run(Some(&mut report), started)
     })) {
         Ok(reason) => {
-            let outcome = reason.map_or(Outcome::Passed, Outcome::Unrun);
+            let outcome = reason.as_deref().map_or(Outcome::Passed, Outcome::Unrun);
             report
-                .case(CASE, outcome, started.elapsed())
+                .case(case, outcome, started.elapsed())
                 .expect("write test report");
+            if let Some(reason) = reason {
+                tessera_ui_test_support::test_support::test_env::exit_unrun(case, needs, &reason);
+            }
         }
         Err(panic) => {
             let reason = panic
@@ -85,7 +95,7 @@ fn main() {
                 .or_else(|| panic.downcast_ref::<&str>().copied())
                 .unwrap_or("test panicked");
             report
-                .case(CASE, Outcome::Failed(reason), started.elapsed())
+                .case(case, Outcome::Failed(reason), started.elapsed())
                 .expect("write test report");
             std::panic::resume_unwind(panic);
         }
@@ -95,7 +105,7 @@ fn main() {
 fn run(
     mut report: Option<&mut tessera_ui_test_support::report::Report>,
     started: std::time::Instant,
-) -> Option<&'static str> {
+) -> Option<String> {
     let on_unavailable = || {
         if let Some(report) = &mut report {
             report
