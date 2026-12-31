@@ -26,12 +26,7 @@ pub(super) fn picture_scheme(contrast: Option<ContrastTheme>) -> ColorScheme {
 fn hud_color(spec: ColorSpec) -> HudColor {
     if !matches!(
         spec.role,
-        Role::Overlay
-            | Role::OnOverlay
-            | Role::OverlayAccent
-            | Role::Accent
-            | Role::Warning
-            | Role::Danger
+        Role::Overlay | Role::OnOverlay | Role::OverlayAccent | Role::Accent
     ) {
         unreachable!("the HUD does not name {:?}", spec.role);
     }
@@ -122,26 +117,27 @@ pub(super) fn brush(color: HudColor) -> Color {
 #[cfg(test)]
 mod tests {
     /// A theme with a white window: its colours stand in no table of Tessera.
+    const THEME: super::ContrastTheme = super::ContrastTheme {
+        window: 0x00FA_FFFF,
+        window_text: 0x0003_0201,
+        highlight: 0x0075_2D10,
+        highlight_text: 0x00FF_FFFE,
+        gray_text: 0x0000_7F00,
+    };
+
     #[test]
     fn a_contrast_theme_gives_the_card_its_colours() {
         use super::{ColorScheme, ground, hud_color, ink, of_bgr, picture_scheme};
-        let theme = tessera_ui_tables::windows::ContrastTheme {
-            window: 0x00FA_FFFF,
-            window_text: 0x0003_0201,
-            highlight: 0x0075_2D10,
-            highlight_text: 0x00FF_FFFE,
-            gray_text: 0x0000_7F00,
-        };
         let normal = tessera_ui::hud::HUD_CARD;
         let card = normal.with_more_contrast();
         assert_eq!(
-            ground(card.background, Some(theme)),
-            of_bgr(theme.window, 100)
+            ground(card.background, Some(THEME)),
+            of_bgr(THEME.window, 100)
         );
         for spec in [card.text, card.detail] {
-            assert_eq!(ink(spec, Some(theme)), of_bgr(theme.window_text, 100));
+            assert_eq!(ink(spec, Some(THEME)), of_bgr(THEME.window_text, 100));
         }
-        assert_eq!(picture_scheme(Some(theme)), ColorScheme::Light);
+        assert_eq!(picture_scheme(Some(THEME)), ColorScheme::Light);
 
         assert_eq!(
             ground(normal.background, None),
@@ -160,13 +156,6 @@ mod tests {
         use tessera_ui::toolkit::names::DrawnText;
         let drawn = DrawnValues::DEFAULT;
         let localizer = Localizer::with_locale("en");
-        let theme = tessera_ui_tables::windows::ContrastTheme {
-            window: 0x00FF_FFFF,
-            window_text: 0,
-            highlight: 0x0075_2D10,
-            highlight_text: 0x00FF_FFFF,
-            gray_text: 0x0000_7F00,
-        };
         for (level, name) in [
             (Level::Warning, "hud-warning"),
             (Level::Failure, "hud-error"),
@@ -182,7 +171,7 @@ mod tests {
                     .expect("the approved sign");
                 let sign = sign_picture(&title, &drawn, &localizer, None, dpi).expect("a sign");
                 assert_eq!(sign.rgba, approved.rgba, "{name} at {dpi} dpi");
-                let contrast = sign_picture(&title, &drawn, &localizer, Some(theme), dpi);
+                let contrast = sign_picture(&title, &drawn, &localizer, Some(THEME), dpi);
                 assert_ne!(contrast.expect("a sign").rgba, approved.rgba, "{name}");
             }
         }
