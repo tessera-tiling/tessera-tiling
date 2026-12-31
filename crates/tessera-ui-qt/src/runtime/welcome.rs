@@ -45,7 +45,11 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
     assert_eq!(value["enabled"], true);
     assert_eq!(value["defaultAction"], "main");
-    assert_eq!(value["prominent"], true);
+    // KDE lays 30 percent of the accent under its main button (`.btn.primary`, `--sel`).
+    let mut on_kde = model.clone();
+    on_kde.drawn = DrawnValues::for_design(tessera_ui::Design::Kde);
+    let kde = payload(&on_kde, &welcome::Install::default(), &mut scope).unwrap();
+    assert_eq!(kde["primaryFill"], f64::from(0x4D_u8) / 255.0);
     assert_eq!(
         (&value["margin"], &value["gap"]),
         (&json!("page"), &json!("related"))
@@ -269,7 +273,11 @@ fn payload(
         "reason": login.disabled_reason.as_ref().map(|t| t.resolve(&l)),
         "later": label(later),
         "main": label(main),
-        "prominent": main.prominent,
+        "primaryFill": if main.prominent {
+            f64::from(model.drawn.primary_button_fill_alpha) / 255.0
+        } else {
+            0.0
+        },
         "enabled": main.enabled,
         "waiting": main.disabled_reason.as_ref().map(|t| t.resolve(&l)),
     }))

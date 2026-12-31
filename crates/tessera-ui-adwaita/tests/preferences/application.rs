@@ -536,8 +536,8 @@ fn the_about_hint_sets_its_command_in_monospace() {
     })
 }
 
-/// The first window as the application opens it: Tab meets the three answers, not the scroll
-/// area around the text.
+/// The first window as the application opens it: the line of all shortcuts and the login choice
+/// are whole in it, and neither of them scrolls.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
@@ -574,6 +574,8 @@ fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
                 .is_some_and(|label| label.text().starts_with(all.as_str()))
         })
         .expect("the line of all shortcuts");
+        let login = find_widget(&root, &|widget| widget.is::<gtk4::CheckButton>())
+            .expect("the login choice");
         assert!(wait_until(|| hint.height() > 0), "the window is laid out");
         settle();
         let screen = WidgetExt::display(&window)
@@ -583,21 +585,19 @@ fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
             .expect("a screen")
             .geometry()
             .height();
-        // Nothing hides any part of the line: not the window, not a scrolled part.
-        let within = |outer: &gtk4::Widget| {
-            let line = hint.compute_bounds(outer).expect("the hint in its parent");
-            let (end, edge) = (line.y() + line.height(), outer.height() as f32);
+        // Nothing hides any part of the two: not the window, not a scrolled part.
+        for (what, part) in [("the hint", &hint), ("the login choice", &login)] {
+            let line = part.compute_bounds(&root).expect("a part of the window");
+            let (end, edge) = (line.y() + line.height(), root.height() as f32);
             assert!(
-                line.y() >= 0.0 && end <= edge,
-                "screen {screen}: the hint ends at {end}, {} at {edge}",
-                outer.type_()
+                line.height() > 0.0 && line.y() >= 0.0 && end <= edge,
+                "screen {screen}: {what} ends at {end}, the window at {edge}"
             );
-        };
-        within(&root);
-        assert!(
-            hint.ancestor(gtk4::ScrolledWindow::static_type()).is_none(),
-            "screen {screen}: the hint never scrolls"
-        );
+            assert!(
+                part.ancestor(gtk4::ScrolledWindow::static_type()).is_none(),
+                "screen {screen}: {what} never scrolls"
+            );
+        }
         // A screen that holds the window holds all of its content: nothing scrolls.
         if window.height() >= tessera_ui::preferences::welcome::HEIGHT as i32 {
             let scrolled = find_widget(&root, &|widget| widget.is::<gtk4::ScrolledWindow>())

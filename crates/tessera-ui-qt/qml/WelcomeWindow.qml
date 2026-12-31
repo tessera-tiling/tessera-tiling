@@ -233,7 +233,7 @@ ApplicationWindow {
                 Layout.maximumWidth: parent.width
                 spacing: Ui.space(welcome.dataModel.buttonGap)
                 Button { objectName: "welcome-later"; id: later; Accessible.name: text; text: welcome.dataModel.later || ""; onClicked: welcome.answer = "later" }
-                ActionButton { objectName: "welcome-main"; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; primary: true; filled: !!welcome.dataModel.prominent; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
+                ActionButton { objectName: "welcome-main"; id: main; Accessible.name: text; Accessible.description: welcome.dataModel.waiting || ""; text: welcome.dataModel.main || ""; primary: true; primaryFill: welcome.dataModel.primaryFill ?? 0; enabled: !!welcome.dataModel.enabled; onClicked: welcome.answer = "main" }
             }
         }
     }

@@ -78,6 +78,10 @@ mod decorative_images_ax;
 mod dock_while_prefs;
 
 #[cfg(target_os = "macos")]
+#[path = "window/welcome_in_view.rs"]
+mod welcome_in_view;
+
+#[cfg(target_os = "macos")]
 #[path = "escape/preferences_escape.rs"]
 mod escape;
 
@@ -518,6 +522,7 @@ fn main() -> std::process::ExitCode {
             "push_button_ink",
             "choice_width_from_core",
             "fold_header_from_core",
+            "first_window_fits_offscreen",
             "hud_icon_unbundled",
             "hud_notice_title",
             "layouts_frames_solve",
@@ -582,6 +587,11 @@ fn main() -> std::process::ExitCode {
             ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),
             ("dock_while_prefs", dock_while_prefs::run),
+            ("welcome_in_view", welcome_in_view::run),
+            (
+                "first_window_fits_offscreen",
+                welcome_in_view::run_windowless,
+            ),
             ("escape", escape::run),
             ("focus_ring_contrast", focus_ring_contrast::run),
             ("list_row_focus_ring", list_row_focus_ring::run),

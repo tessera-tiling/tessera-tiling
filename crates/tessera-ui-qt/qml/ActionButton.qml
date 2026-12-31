@@ -9,26 +9,28 @@ QQC2.Button {
     id: button
 
     property bool primary: false
-    // The core declares this button prominent where the accent fills it even while it is the
-    // system's own, which the style only outlines.
-    property bool filled: false
-    readonly property bool labelled: enabled && (filled || Ui.freeAccent !== "" && (primary || (checkable && checked)))
+    // How much of the accent in force the core lays over the window under this button; zero
+    // leaves its face to the style, or to a free colour of the reader.
+    property real primaryFill: 0
+    readonly property bool tinted: enabled && primaryFill > 0
+    readonly property bool labelled: tinted || enabled && Ui.freeAccent !== "" && (primary || (checkable && checked))
+    readonly property color faceInk: tinted ? Ui.textColor : palette.highlightedText
 
     // The KDE Quick style maps this to QStyle's DefaultButton. `highlighted` instead
     // forces HasFocus and gives an unfocused button the focus paint.
     Accessible.defaultButton: primary
 
     // Keep the native button and its size, input and keyboard handling. Only its paint
-    // changes when the reader supplies a free colour.
+    // changes when the reader supplies a free colour or the core declares a share of the accent.
     Rectangle {
         objectName: button.objectName + "-fill"
         parent: button
         anchors.fill: parent
         visible: button.labelled
         radius: Translation.measureControlRadius
-        color: button.palette.highlight
-        border.width: button.visualFocus ? Translation.measureControlBorder : 0
-        border.color: button.palette.highlightedText
+        color: button.tinted ? Qt.tint(Translation.colorWindowBackground, Qt.alpha(Ui.rawAccent, button.primaryFill)) : button.palette.highlight
+        border.width: button.tinted || button.visualFocus ? Translation.measureControlBorder : 0
+        border.color: button.tinted && !button.visualFocus ? Ui.rawAccent : button.faceInk
 
         RowLayout {
             anchors.verticalCenter: parent.verticalCenter
@@ -41,7 +43,7 @@ QQC2.Button {
                 source: painted ? button.icon.source : button.icon.name
                 visible: source !== ""
                 isMask: !painted
-                color: button.palette.highlightedText
+                color: button.faceInk
                 implicitWidth: Translation.iconSmall
                 implicitHeight: implicitWidth
             }
@@ -52,7 +54,7 @@ QQC2.Button {
                 text: button.text
                 font: button.font
                 textFormat: Text.PlainText
-                color: button.palette.highlightedText
+                color: button.faceInk
                 Accessible.ignored: true
             }
         }

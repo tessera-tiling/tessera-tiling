@@ -179,6 +179,11 @@ impl PreferencesWindowPolicy {
     pub fn inward(span: (i32, i32), room: (i32, i32)) -> i32 {
         (room.1 - span.1).min(0).max(room.0 - span.0)
     }
+
+    /// The length of a window within the room: its own, or that of the room when it is longer.
+    pub fn within(length: i32, room: i32) -> i32 {
+        length.min(room)
+    }
 }
 
 /// The requested content height survives the peer reporting a clipped height as its default.

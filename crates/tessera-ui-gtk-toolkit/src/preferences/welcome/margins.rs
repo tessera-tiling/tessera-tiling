@@ -207,3 +207,70 @@ fn welcome_uses_the_preferences_text_and_keycap_styles() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "live session: needs GTK on a display"]
+fn welcome_takes_the_measures_of_the_xfce_design() {
+    gtk4::test_synced(|| {
+        let app = test_application();
+        let host = Rc::new(Host::new(&app));
+        let look: Rc<dyn GtkLook> = Rc::new(PlainLook::xfce());
+        let words = tessera_i18n::Localizer::with_locale("en");
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &words);
+        model.drawn = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let drawn = model.drawn;
+        let services =
+            PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        assert!(host.show(&services, &look, true));
+        let window = app.windows().pop().expect("Welcome opened");
+        let content = window.child().expect("content");
+        pump_until("Welcome laid out", || content.width() > 0);
+        assert!(window.has_css_class(crate::preferences::style::XFCE_CLASS));
+
+        let labelled = |text: &str| {
+            find_where(&content, &|w| {
+                w.downcast_ref::<gtk4::Label>()
+                    .is_some_and(|l| l.text() == text)
+            })
+            .unwrap_or_else(|| panic!("no {text}"))
+        };
+        let px = |widget: &gtk4::Widget| {
+            let font = widget.pango_context().font_description().expect("a font");
+            f64::from(font.size()) / f64::from(gtk4::pango::SCALE)
+        };
+        let label = labelled("Cycle layout forward");
+        let title = labelled("Welcome to Tessera");
+        assert!((px(&label) - 13.33).abs() < 0.05, "row text {}", px(&label));
+        assert!(
+            (px(&title) / px(&label) - 1.75).abs() < 0.05,
+            "title {} over text {}",
+            px(&title),
+            px(&label)
+        );
+        // Two rows stand one row apart: the least height of the core, or more when the key caps
+        // or the text need it, and the line between two rows.
+        let row = drawn
+            .look_box(tessera_ui::toolkit::component::Look::ReadRow)
+            .expect("a row to read has a box");
+        let keycap = find_where(&content, &|w| w.has_css_class("keycap")).expect("a key cap");
+        // The border of a key cap takes room too, so its box is measured and not its content.
+        let outer = |widget: &gtk4::Widget| widget.compute_bounds(widget).expect("bounds").height();
+        let needed = outer(&keycap).max(outer(&label)) + 2.0 * row.padding_block as f32;
+        let wanted = needed.max(row.min_height.unwrap_or(0) as f32);
+        let top = |widget: &gtk4::Widget| widget.compute_bounds(&content).expect("bounds").y();
+        let pitch = top(&labelled("Focus next window")) - top(&label);
+        assert!(
+            (wanted..=wanted + 1.5).contains(&pitch),
+            "rows repeat every {pitch}, not {wanted}: key cap {}, text {}",
+            outer(&keycap),
+            outer(&label)
+        );
+        window.destroy();
+    });
+}

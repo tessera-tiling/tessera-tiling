@@ -82,6 +82,13 @@ pub const SYSTEM_ACCENT_CLASS: &str = "tessera-adw";
 /// replace the GNOME ones on that window only, so both designs can share one stylesheet.
 pub const XFCE_CLASS: &str = "tessera-xfce";
 
+/// Marks `window` with the class that the rules of `design` ask for; GNOME needs none.
+pub(crate) fn mark_design(window: &impl IsA<gtk4::Widget>, design: tessera_ui::Design) {
+    if design == tessera_ui::Design::Xfce {
+        window.add_css_class(XFCE_CLASS);
+    }
+}
+
 /// The class of the XFCE toolbar row under the frame of the window manager (`.xf-toolbar`).
 pub const XFCE_TOOLBAR_CLASS: &str = "tessera-xfce-toolbar";
 

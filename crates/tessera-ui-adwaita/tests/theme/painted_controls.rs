@@ -197,3 +197,85 @@ fn native_failure_announcements() {
         tessera_ui_linux_test_support::gtk::error_banner::native_failure_announcements(&app, look);
     });
 }
+
+/// The dark card of the first window is painted once, and its key caps stand on it with the face
+/// that the core declares.
+#[test]
+#[ignore = "needs x11-bare: the window is painted on a GTK display"]
+fn the_first_window_paints_one_dark_card_under_its_key_caps() {
+    const TEST: &str = "the_first_window_paints_one_dark_card_under_its_key_caps";
+    if !support::test_env::require_profile(TEST, &["x11-bare", "x11", "all"])
+        || !support::libadwaita_or_unrun(TEST)
+    {
+        return;
+    }
+    support::synced(|| {
+        let (adw, look, app) = style_session("AdwControls", "FirstWindow");
+        apply_and_check(&adw, "Greybird-dark", ColorScheme::Dark);
+        let mut model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.drawn =
+            tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome);
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let face = model.drawn.keycap.dark_face.expect("GNOME declares a face");
+        let session = model.clone();
+        tessera_ui_gtk_toolkit::configure_application_with_look(
+            &app,
+            look,
+            model,
+            tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
+                std::rc::Rc::new(move || session.clone()),
+                std::rc::Rc::new(|_| Ok(())),
+            ),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        assert!(wait_until(|| app
+            .windows()
+            .first()
+            .is_some_and(|window| window.is_mapped() && window.width() > 0)));
+        let window = app.windows().remove(0);
+        settle();
+        let root = window.child().expect("the content");
+        let key = descendants(&root)
+            .into_iter()
+            .find(|widget| widget.has_css_class("keycap") && widget.is_mapped())
+            .expect("a key cap");
+        let window_widget = window.upcast_ref::<gtk4::Widget>();
+        let width = window_widget
+            .compute_bounds(window_widget)
+            .expect("the window is laid out")
+            .width() as usize;
+        let pixels = support::painted_pixels(window_widget);
+        let cap = key
+            .compute_bounds(window_widget)
+            .expect("key cap in the window");
+        let middle = (cap.y() + cap.height() / 2.0) as usize;
+        // The bytes are blue, green, red, alpha.
+        let at = |x: f32| {
+            let start = (middle * width + x as usize) * 4;
+            [pixels[start + 2], pixels[start + 1], pixels[start]]
+        };
+        let near = |seen: [u8; 3], wanted: [u8; 3]| {
+            seen.iter().zip(wanted).all(|(a, b)| a.abs_diff(b) <= 1)
+        };
+        // `--card` of the dark GNOME prototype.
+        let card = [0x34, 0x34, 0x37];
+        let ground = at(cap.x() - 3.0);
+        assert!(near(ground, card), "the card is {ground:?}, not {card:?}");
+        let share = f64::from(face.alpha) / 100.0;
+        let wanted = card
+            .map(|part: u8| (f64::from(part) + (255.0 - f64::from(part)) * share).round() as u8);
+        let seen = at(cap.x() + 3.0);
+        assert!(
+            near(seen, wanted),
+            "the key cap is {seen:?}, not {wanted:?}"
+        );
+        window.destroy();
+    });
+}

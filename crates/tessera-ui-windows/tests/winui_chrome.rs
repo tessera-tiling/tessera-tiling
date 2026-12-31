@@ -97,6 +97,75 @@ fn welcome_renders_the_login_control_and_both_answers() {
     assert_title(window, &localizer.text("ui-welcome-title"));
 }
 
+/// In a window lower than its content the shortcuts scroll, and the line of all shortcuts, the
+/// login choice and both buttons stay whole at its foot.
+#[test]
+fn welcome_answers_stay_whole_in_a_low_window() {
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+    };
+
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    let names = [
+        "All shortcuts   Alt+Shift+/".to_owned(),
+        localizer.text("ui-welcome-login"),
+        localizer.text("ui-welcome-later"),
+        localizer.text("ui-welcome-arrange"),
+    ];
+    let places = || -> Option<Vec<RECT>> {
+        names
+            .iter()
+            .map(|name| rect_of(window, name).filter(|r| r.right > r.left && r.bottom > r.top))
+            .collect()
+    };
+    let frame = || {
+        let mut frame = RECT::default();
+        // SAFETY: the adapter keeps the window alive and frame is writable.
+        unsafe { GetWindowRect(window, &mut frame) }.expect("welcome window bounds");
+        frame
+    };
+    wait_until(APPEAR, places).expect("the answers are drawn");
+    let opened = frame();
+    let low = common::uia::px(window, 400);
+    // SAFETY: resize only the live window owned by this test.
+    unsafe {
+        SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            opened.right - opened.left,
+            low,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    }
+    .expect("set a low window");
+    let margin = common::uia::px(window, Win32Translation.spacing(Spacing::Page));
+    let whole = wait_until(APPEAR, || {
+        let frame = frame();
+        places().filter(|all| {
+            frame.bottom - frame.top == low
+                && all
+                    .iter()
+                    .all(|r| r.top >= frame.top && r.bottom + margin <= frame.bottom)
+        })
+    })
+    .unwrap_or_else(|| panic!("the answers are cut in {:?}: {:?}", frame(), places()));
+
+    let row = || rect_of(window, "Cycle layout forward   Alt+Shift+Space");
+    let before = row();
+    with_uia(window, common::uia::scroll_to_end).expect("scroll the content");
+    wait_until(APPEAR, || (row() != before).then_some(()))
+        .unwrap_or_else(|| panic!("the content does not scroll: {before:?}"));
+    assert_eq!(places(), Some(whole), "the answers do not scroll");
+}
+
 fn welcome_control_names() -> Vec<String> {
     let (_adapter, localizer, window) = open_window(Some(Welcome {
         start_at_login: Some(true),
