@@ -8,7 +8,7 @@ use tessera_ui::preview::artwork::{
     PictureSpec, Playback, picture_preparation_bytes,
 };
 use tessera_ui::toolkit::factory::ResolvedNode;
-use windows_reactor::{Component, ComponentContext, ComponentTimer};
+use windows_reactor::{Component, ComponentContext, ComponentTimer, PixelImage};
 
 pub(super) fn reduced_motion() -> bool {
     windows::UI::ViewManagement::UISettings::new()
@@ -36,8 +36,17 @@ impl PartialEq for PictureInput {
     }
 }
 
+/// A prepared frame in the form XAML takes it.
+#[derive(Clone)]
+enum FrameImage {
+    /// The first picture of an empty place. XAML draws it with the next frame of the page; it would
+    /// decode a PNG only after the page is loaded, some frames later.
+    Pixels(PixelImage),
+    Png(EncodedImage),
+}
+
 pub(super) struct Prepared {
-    image: EncodedImage,
+    image: FrameImage,
     reservation: PictureReservation,
     duration_ms: u32,
     loop_ms: u32,
@@ -45,7 +54,7 @@ pub(super) struct Prepared {
 }
 
 struct Slot {
-    image: EncodedImage,
+    image: FrameImage,
     reservation: Option<PictureReservation>,
 }
 
@@ -238,6 +247,7 @@ impl Picture {
         let work_cancel = cancel.clone();
         let completed_cancel = cancel.clone();
         let completion = context.completion();
+        let empty = self.sources[self.shown].is_none();
         let submitted = PictureQueue::shared().submit(
             cancel,
             move || {
@@ -249,17 +259,26 @@ impl Picture {
                 if work_cancel.is_cancelled() {
                     return None;
                 }
-                let bytes =
-                    crate::preferences::svg::artwork_png(&frame, spec.pixels.0, spec.pixels.1)?;
-                let retained = (spec.pixels.0 as usize)
-                    .checked_mul(spec.pixels.1 as usize)?
-                    .checked_mul(4)?
-                    .checked_add(bytes.len())?;
+                let (width, height) = spec.pixels;
+                let raster = (width as usize)
+                    .checked_mul(height as usize)?
+                    .checked_mul(4)?;
+                let (image, bytes) = if empty {
+                    let bgra = crate::preferences::svg::artwork_bgra(&frame, width, height)?;
+                    let bytes = bgra.len();
+                    let image = PixelImage::new(width, height, bgra);
+                    (FrameImage::Pixels(image), bytes)
+                } else {
+                    let png = crate::preferences::svg::artwork_png(&frame, width, height)?;
+                    let bytes = png.len();
+                    (FrameImage::Png(EncodedImage::new(png)), bytes)
+                };
+                let retained = raster.checked_add(bytes)?;
                 if !reservation.shrink_to(retained) {
                     return None;
                 }
                 Some(Prepared {
-                    image: EncodedImage::new(bytes),
+                    image,
                     reservation,
                     duration_ms: frame.duration_ms,
                     loop_ms: frame.loop_ms,
@@ -284,6 +303,26 @@ impl Picture {
         );
     }
 
+    /// The frame of `ticket` can be drawn: the player says whether it is shown.
+    fn opened(&mut self, ticket: u64, context: &ComponentContext<Self>) {
+        let Some((_, current, duration_ms, loop_ms, frame_ms)) = self.loading else {
+            return;
+        };
+        if ticket != current {
+            return;
+        }
+        self.timer = None;
+        self.event(
+            PictureEvent::Prepared {
+                ticket,
+                duration_ms,
+                loop_ms,
+                frame_ms,
+            },
+            context,
+        );
+    }
+
     fn observe_window(&mut self, input: &PictureInput, context: &ComponentContext<Self>) {
         if self.window.is_some() {
             return;
@@ -302,15 +341,7 @@ impl Picture {
         let unminimized =
             !unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(hwnd).as_bool() };
         self.window = Some(window);
-        #[cfg(debug_assertions)]
-        let reduced = if crate::platform::picture_test_time().is_some() {
-            input.reduced
-        } else {
-            reduced_motion()
-        };
-        #[cfg(not(debug_assertions))]
-        let reduced = reduced_motion();
-        self.motion(reduced, context);
+        self.motion(reduced_motion(), context);
         self.event(
             PictureEvent::Occlusion {
                 visible: unminimized,
@@ -356,8 +387,16 @@ impl Picture {
         );
     }
 
+    /// Takes the motion setting of the system. A native test that holds the clock also names the
+    /// motion of its picture, and a notice of the desktop does not change it.
     fn motion(&mut self, reduced: bool, context: &ComponentContext<Self>) {
         if let Some(mut spec) = self.player.spec().cloned() {
+            #[cfg(debug_assertions)]
+            let reduced = if crate::platform::picture_test_time().is_some() {
+                spec.reduced_motion
+            } else {
+                reduced
+            };
             spec.reduced_motion = reduced;
             self.event(PictureEvent::Input(Box::new(spec)), context);
         }
@@ -408,6 +447,7 @@ impl Component for Picture {
                     return;
                 };
                 let slot = 1 - self.shown;
+                let drawn = matches!(prepared.image, FrameImage::Pixels(_));
                 self.sources[slot] = Some(Slot {
                     image: prepared.image,
                     reservation: Some(prepared.reservation),
@@ -419,25 +459,12 @@ impl Component for Picture {
                     prepared.loop_ms,
                     prepared.frame_ms,
                 ));
-            }
-            PictureMessage::Opened(ticket) => {
-                let Some((_, current, duration_ms, loop_ms, frame_ms)) = self.loading else {
-                    return;
-                };
-                if ticket != current {
-                    return;
+                if drawn {
+                    // Pixels need no decoding: there is no `Opened` to wait for.
+                    self.opened(ticket, context);
                 }
-                self.timer = None;
-                self.event(
-                    PictureEvent::Prepared {
-                        ticket,
-                        duration_ms,
-                        loop_ms,
-                        frame_ms,
-                    },
-                    context,
-                );
             }
+            PictureMessage::Opened(ticket) => self.opened(ticket, context),
             PictureMessage::Failed(ticket) => {
                 self.event(PictureEvent::Failed { ticket }, context);
             }
@@ -486,7 +513,10 @@ impl Component for Picture {
             let Some(source) = &self.sources[slot] else {
                 return image;
             };
-            let image = image.source_data(source.image.clone());
+            let image = match &source.image {
+                FrameImage::Pixels(pixels) => image.source_pixels(pixels.clone()),
+                FrameImage::Png(png) => image.source_data(png.clone()),
+            };
             if let Some((loading, ticket, _, _, _)) = self.loading
                 && loading == slot
             {
@@ -517,141 +547,4 @@ impl Component for Picture {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
-    use windows_reactor::test::{
-        ComponentHost, ComponentServices, ComponentTimerRegistration, RecordingAdapter,
-    };
-    use windows_reactor::{Key, component};
-
-    #[derive(Default)]
-    struct Services {
-        timers: AtomicUsize,
-    }
-
-    struct Timer;
-    impl ComponentTimerRegistration for Timer {
-        fn cancel(&self) {}
-    }
-
-    impl ComponentServices for Services {
-        fn spawn_background(&self, work: Box<dyn FnOnce() + Send>) {
-            work();
-        }
-
-        fn set_timeout(
-            &self,
-            _: Duration,
-            _: Box<dyn FnOnce() + Send>,
-        ) -> Arc<dyn ComponentTimerRegistration> {
-            self.timers.fetch_add(1, Ordering::SeqCst);
-            Arc::new(Timer)
-        }
-    }
-
-    fn input(reduced: bool) -> PictureInput {
-        use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-        use tessera_ui::toolkit::id::{NodeId, Surface};
-        use tessera_ui::toolkit::layout::Rect;
-        let node = tessera_ui::preferences::pages::previews::sample_preview(
-            &NodeId::root(Surface::Preferences),
-            "animated",
-            tessera_core::layout::LayoutId::Tall,
-            &DrawnValues::DEFAULT,
-            None,
-            5,
-            Some(tessera_core::layout::LayoutOptions::default()),
-        );
-        let resolved = ResolvedNode::of(
-            &node,
-            None,
-            0,
-            Position::Frame(Rect {
-                x: 0,
-                y: 0,
-                width: 32,
-                height: 20,
-            }),
-            &tessera_i18n::Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
-        );
-        PictureInput {
-            node,
-            resolved: Rc::new(resolved),
-            context: PictureContext {
-                dark: false,
-                high_contrast: false,
-                size: (32.0, 20.0),
-                playback: Playback::Still,
-            },
-            name: String::new(),
-            reduced,
-        }
-    }
-
-    fn finish_worker() {
-        let (send, receive) = std::sync::mpsc::channel();
-        assert!(
-            PictureQueue::shared()
-                .submit(
-                    PictureCancellation::default(),
-                    || (),
-                    move |_| {
-                        let _ = send.send(());
-                    }
-                )
-                .is_ok(),
-            "queue marker"
-        );
-        receive
-            .recv_timeout(Duration::from_secs(20))
-            .expect("worker marker");
-    }
-
-    fn check_playback(reduced: bool) {
-        let services = Arc::new(Services::default());
-        let mut host = ComponentHost::mount_with_services(
-            RecordingAdapter::default(),
-            services.clone(),
-            [component::<Picture>("picture", input(reduced))],
-        );
-        let before_ready = services.timers.load(Ordering::SeqCst);
-        finish_worker();
-        host.drain(64);
-        assert_eq!(
-            services.timers.load(Ordering::SeqCst),
-            before_ready,
-            "preparation does not start playback"
-        );
-        let sender = host.sender::<Picture>(&Key::from("picture")).unwrap();
-        let _ = sender.send(PictureMessage::Opened(1));
-        host.drain(64);
-        let after_open = services.timers.load(Ordering::SeqCst);
-        assert_eq!(
-            after_open - before_ready,
-            usize::from(!reduced),
-            "opening the first frame starts playback only with motion enabled"
-        );
-        let _ = sender.send(PictureMessage::Opened(2));
-        host.drain(64);
-        assert_eq!(
-            services.timers.load(Ordering::SeqCst),
-            after_open,
-            "a stale ticket does not start playback"
-        );
-    }
-
-    #[test]
-    fn playback_waits_for_slow_preparation() {
-        check_playback(false);
-    }
-
-    #[test]
-    fn reduced_motion_keeps_the_still_without_a_timer() {
-        check_playback(true);
-    }
-}
+mod tests;

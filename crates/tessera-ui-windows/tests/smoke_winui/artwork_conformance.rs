@@ -10,7 +10,8 @@ use tessera_ui::toolkit::component::TreeNode;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_test_support::conformance::{
     ArtworkCase, ArtworkMotion, RealizedArtwork, RealizedStillArtwork,
-    assert_artwork_conforms_at_scale, assert_artwork_pixels, compare_artwork_pixels,
+    assert_artwork_conforms_at_scale, assert_artwork_pixels, assert_still_artwork_at_scale,
+    compare_artwork_pixels,
 };
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -76,11 +77,21 @@ fn bounds(window: HWND, name: &str) -> Option<RECT> {
     })
 }
 
+/// The composed screen inside `rect`.
 fn screen(rect: RECT) -> Vec<u8> {
+    shot(rect, None)
+}
+
+/// The composed screen inside `rect`, or what the window `own` with that rectangle draws by itself.
+fn shot(rect: RECT, own: Option<HWND>) -> Vec<u8> {
     use windows::Win32::Graphics::Gdi::{
         BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
-        DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+        DeleteDC, DeleteObject, GetDC, HDC, ReleaseDC, SRCCOPY, SelectObject,
     };
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(hwnd: HWND, dc: HDC, flags: u32) -> i32;
+    }
     let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
     assert!(width > 0 && height > 0);
     let info = BITMAPINFO {
@@ -102,26 +113,72 @@ fn screen(rect: RECT) -> Vec<u8> {
         let bitmap =
             CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).expect("DIB");
         let old = SelectObject(copy, bitmap.into());
-        let result = BitBlt(
-            copy,
-            0,
-            0,
-            width,
-            height,
-            Some(dc),
-            rect.left,
-            rect.top,
-            SRCCOPY,
-        );
+        let copied = if let Some(window) = own {
+            // PW_RENDERFULLCONTENT: composed WinUI content included.
+            PrintWindow(window, copy, 2) != 0
+        } else {
+            BitBlt(
+                copy,
+                0,
+                0,
+                width,
+                height,
+                Some(dc),
+                rect.left,
+                rect.top,
+                SRCCOPY,
+            )
+            .is_ok()
+        };
         let pixels =
             std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize).to_vec();
         SelectObject(copy, old);
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(copy);
         ReleaseDC(None, dc);
-        result.expect("screen capture");
+        assert!(copied, "capture failed (own window: {})", own.is_some());
         pixels
     }
+}
+
+/// Says whether another window covers the probe window, and saves what the probe window draws by
+/// itself as a PNG in the folder `TESSERA_ARTWORK_FAILURE_DIR`, when that names one.
+fn report_failure(window: HWND) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GA_ROOT, GetAncestor, GetWindowRect, WindowFromPoint,
+    };
+    let mut rect = RECT::default();
+    // SAFETY: queries of the live window of this process.
+    let top = unsafe {
+        GetWindowRect(window, &mut rect).expect("window bounds");
+        let centre = POINT {
+            x: (rect.left + rect.right) / 2,
+            y: (rect.top + rect.bottom) / 2,
+        };
+        GetAncestor(WindowFromPoint(centre), GA_ROOT)
+    };
+    eprintln!("artwork window {rect:?}, covered: {}", top != window);
+    let Some(folder) = std::env::var_os("TESSERA_ARTWORK_FAILURE_DIR") else {
+        return;
+    };
+    let mut rgb = Vec::new();
+    for pixel in shot(rect, Some(window)).as_chunks::<4>().0 {
+        rgb.extend([pixel[2], pixel[1], pixel[0]]);
+    }
+    let path = std::path::Path::new(&folder).join("artwork-window.png");
+    let file = std::fs::File::create(&path).expect("failure picture");
+    let mut encoder = png::Encoder::new(
+        file,
+        (rect.right - rect.left) as u32,
+        (rect.bottom - rect.top) as u32,
+    );
+    encoder.set_color(png::ColorType::Rgb);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&rgb))
+        .expect("write failure picture");
+    eprintln!("artwork window saved to {}", path.display());
 }
 
 /// Rebuild the straight-alpha thumbnail from one black-matte and one
@@ -209,6 +266,15 @@ impl WinUiArtwork {
             .expect("neutral artwork pixels");
         assert_eq!(pixel[3], 0, "neutral artwork has a transparent pixel");
         common::uia::wait_until(Duration::from_secs(30), || {
+            // The still comes first, and under the test clock no timer asks for the animation.
+            #[cfg(debug_assertions)]
+            if case.motion == ArtworkMotion::Normal {
+                platform::set_picture_time_for_native_test(
+                    Some(window),
+                    Some(u64::from(self.elapsed)),
+                )
+                .expect("wake picture");
+            }
             let rect = bounds(window, "artwork")?;
             let width = (rect.right - rect.left) as usize;
             if (rect.right - rect.left, rect.bottom - rect.top)
@@ -239,7 +305,10 @@ impl WinUiArtwork {
                 })
                 .then_some(())
         })
-        .expect("picture painted");
+        .unwrap_or_else(|| {
+            report_failure(window);
+            panic!("picture painted")
+        });
         let picture = common::uia::with_uia(window, |automation, root| {
             // SAFETY: the elements and walker belong to the live UI Automation tree.
             unsafe {
@@ -306,8 +375,8 @@ impl RealizedStillArtwork for WinUiArtwork {
         let height = case.size.1 * self.scale;
         // Hold the frozen presentation clock across both matte shots so black
         // and white record the same frame instead of two ticks of a repaint.
-        // The clock is process-global and `set` never writes it; the peer
-        // schedules no wake timer while it is set.
+        // The clock is process-global and `set` only writes the same `elapsed`;
+        // the peer schedules no wake timer while it is set.
         #[cfg(debug_assertions)]
         platform::set_picture_time_for_native_test(Some(window), Some(u64::from(self.elapsed)))
             .expect("hold picture clock");
@@ -357,7 +426,10 @@ impl RealizedStillArtwork for WinUiArtwork {
                 }
                 Some((black, black_again, white, white_again, actual))
             })
-            .expect("mattes must settle on the neutral frame");
+            .unwrap_or_else(|| {
+                report_failure(window);
+                panic!("mattes must settle on the neutral frame")
+            });
         // The window is black here. Both asserts below verify the exact
         // verified pair against its own stability re-shots: no new `set` or
         // `screen` runs in the tail, and only the passed pair is returned.
@@ -485,24 +557,99 @@ impl RealizedArtwork for WinUiArtwork {
 }
 
 #[cfg(debug_assertions)]
-#[test]
-#[ignore = "requires an interactive Windows desktop"]
-fn winui_artwork_conforms() {
-    let _live = common::uia::live_window();
-    let mut surface = WinUiArtwork {
-        window: None,
-        case: None,
-        scale: 1,
-        picture: None,
-        elapsed: 0,
-    };
+fn surface() -> WinUiArtwork {
     let scale: u32 = std::env::var("TESSERA_ARTWORK_SCALE")
         .expect("TESSERA_ARTWORK_SCALE must identify the display scale")
         .parse()
         .expect("TESSERA_ARTWORK_SCALE must be an integer");
     assert!(scale == 1 || scale == 2, "expected 1x or 2x display");
-    surface.scale = scale;
+    WinUiArtwork {
+        window: None,
+        case: None,
+        scale,
+        picture: None,
+        elapsed: 0,
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn winui_artwork_conforms() {
+    let _live = common::uia::live_window();
+    let mut surface = surface();
+    let scale = surface.scale;
     platform::set_picture_time_for_native_test(None, Some(0)).expect("set picture clock");
     assert_artwork_conforms_at_scale(&mut surface, scale);
     platform::set_picture_time_for_native_test(None, None).expect("restore picture clock");
+}
+
+/// The first case fills an empty place, whose picture is handed over as pixels and not as a PNG.
+#[cfg(debug_assertions)]
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn winui_artwork_still_conforms() {
+    let _live = common::uia::live_window();
+    let mut surface = surface();
+    let scale = surface.scale;
+    platform::set_picture_time_for_native_test(None, Some(0)).expect("set picture clock");
+    assert_still_artwork_at_scale(&mut surface, scale);
+    platform::set_picture_time_for_native_test(None, None).expect("restore picture clock");
+}
+
+/// The still matrix with a notice of a changed setting after each picture.
+#[cfg(debug_assertions)]
+struct Noticed(WinUiArtwork);
+
+#[cfg(debug_assertions)]
+impl Noticed {
+    fn notice(&self) {
+        use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_SETTINGCHANGE};
+        // SAFETY: the live window belongs to this process and the message carries no pointer.
+        unsafe { SendMessageW(self.0.window.unwrap(), WM_SETTINGCHANGE, None, None) };
+    }
+}
+
+#[cfg(debug_assertions)]
+impl RealizedStillArtwork for Noticed {
+    fn show(&mut self, case: &ArtworkCase) {
+        RealizedStillArtwork::show(&mut self.0, case);
+        self.notice();
+        // A picture that took the motion of the system now gets its still and then its animation.
+        for _ in 0..5 {
+            platform::set_picture_time_for_native_test(self.0.window, Some(0))
+                .expect("wake picture");
+            common::uia::pump_for(Duration::from_millis(100));
+        }
+    }
+    fn capture(&mut self) -> Thumbnail {
+        RealizedStillArtwork::capture(&mut self.0)
+    }
+    fn decoration_exposed(&self) -> bool {
+        RealizedStillArtwork::decoration_exposed(&self.0)
+    }
+    /// Without the test clock the same notice selects the motion of the system, which is on.
+    fn close(&mut self) {
+        let rect = bounds(self.0.window.unwrap(), "artwork").expect("artwork bounds");
+        let still = screen(rect);
+        platform::set_picture_time_for_native_test(None, None).expect("release picture clock");
+        self.notice();
+        common::uia::wait_until(Duration::from_secs(10), || {
+            (screen(rect) != still).then_some(())
+        })
+        .expect("the notice must select the motion of the system");
+        RealizedStillArtwork::close(&mut self.0);
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn a_setting_notice_keeps_the_motion_of_the_case_under_the_test_clock() {
+    let _live = common::uia::live_window();
+    let _motion = crate::artwork_playback::MotionSetting::set(true);
+    let surface = surface();
+    let scale = surface.scale;
+    platform::set_picture_time_for_native_test(None, Some(0)).expect("set picture clock");
+    assert_still_artwork_at_scale(&mut Noticed(surface), scale);
 }
