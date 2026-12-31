@@ -82,12 +82,7 @@ impl<P: Profile> LayoutsPageState<P> {
         let Some(&layout) = self.cycle.cycle().get(from) else {
             return Vec::new();
         };
-        let target = if to < from {
-            MoveTo::Earlier
-        } else {
-            MoveTo::Later
-        };
-        self.queue_layout_move(layout, target)
+        self.queue_layout_move(layout, MoveTo::step(from, to))
     }
 
     fn queue_layout_move(&mut self, layout: LayoutId, target: MoveTo<LayoutId>) -> Vec<PageEffect> {
@@ -103,7 +98,8 @@ impl<P: Profile> LayoutsPageState<P> {
     }
 
     /// The move Alt and `arrow` ask for on `node`: a cycle row moves itself, the card of the
-    /// layout shown (or a control in it) moves the shown layout.
+    /// layout shown (or a control in it) moves the shown layout. At the edge there is none, but
+    /// while a move waits for its save the layout gets its own place twice.
     pub fn reorder(&self, node: &NodeId, arrow: OrderArrow) -> Option<(usize, usize)> {
         let length = self.cycle.cycle().len();
         let from = self.place_of(node).or_else(|| {
@@ -117,7 +113,11 @@ impl<P: Profile> LayoutsPageState<P> {
         } else {
             CycleMove::Later
         };
-        Some((from, step.target(from, length)?))
+        let to = step.target(from, length);
+        Some((
+            from,
+            to.or_else(|| self.moves.is_waiting().then_some(from))?,
+        ))
     }
 
     /// The move a drop of the cycle row `node` onto the row `onto` asks for: the dragged layout

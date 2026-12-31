@@ -29,6 +29,18 @@ pub enum DirectionalOrder {
     AnyArrow,
 }
 
+impl DirectionalOrder {
+    /// The arrows that move what `node` shows on a system that takes [`Self::AnyArrow`] for a
+    /// layout. A rule moves only by the keys its page names.
+    pub fn of(node: &TreeNode) -> Self {
+        if node.look == Look::RuleRow {
+            Self::Vertical
+        } else {
+            Self::AnyArrow
+        }
+    }
+}
+
 pub fn order_arrow(
     key: NamedKey,
     mods: ChordMods,

@@ -1364,3 +1364,49 @@ fn ctrl_k_while_a_shortcut_records_stays_with_the_recorder() {
         },
     );
 }
+
+/// A rule moves by the keys its page names, a layout by any arrow with Alt.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_rule_takes_only_the_keys_its_page_names() {
+    use gtk4::gdk::{Key, ModifierType};
+    live("a_rule_takes_only_the_keys_its_page_names", || {
+        let alt = ModifierType::ALT_MASK;
+        for (section, look, any_arrow) in [
+            (SectionId::Rules, Look::RuleRow, false),
+            (SectionId::Layouts, Look::CycleRow, true),
+        ] {
+            let model = tessera_ui_test_support::conformance::rapid_moves::model();
+            let bare = Bare::new(section, model);
+            let window = gtk4::Window::new();
+            window.set_child(Some(&bare.view.widget()));
+            window.present();
+            settle();
+            let tree = bare.tree();
+            let row = tree
+                .nodes()
+                .find(|node| node.look == look)
+                .and_then(|node| bare.view.native(&node.id))
+                .expect("a row to put in order");
+            assert!(
+                row.child_focus(gtk4::DirectionType::TabForward)
+                    || row.parent().is_some_and(|around| around.grab_focus()),
+                "the row takes the keyboard"
+            );
+            for (key, held, taken) in [
+                (Key::Left, alt, any_arrow),
+                (Key::Down, alt | ModifierType::CONTROL_MASK, any_arrow),
+                (Key::Down, alt | ModifierType::SHIFT_MASK, any_arrow),
+                (Key::Down, ModifierType::empty(), false),
+                (Key::Down, alt, true),
+            ] {
+                assert_eq!(
+                    bare.view.key(key, held),
+                    taken,
+                    "{section:?} {key:?} {held:?}"
+                );
+            }
+            window.destroy();
+        }
+    });
+}

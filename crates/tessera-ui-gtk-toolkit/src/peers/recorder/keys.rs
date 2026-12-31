@@ -50,7 +50,7 @@ pub(super) fn held_modifiers(state: gtk4::gdk::ModifierType) -> gtk4::gdk::Modif
 }
 
 /// The modifiers held while the key went down, as the core names them.
-pub(super) fn mods_of(mask: gtk4::gdk::ModifierType) -> ChordMods {
+pub(crate) fn mods_of(mask: gtk4::gdk::ModifierType) -> ChordMods {
     ChordMods {
         control: mask.contains(gtk4::gdk::ModifierType::CONTROL_MASK),
         alt: mask.contains(gtk4::gdk::ModifierType::ALT_MASK),

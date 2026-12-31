@@ -137,6 +137,41 @@ fn a_second_press_before_the_answer_moves_the_same_rule_again() {
     );
 }
 
+#[test]
+fn the_opposite_key_before_the_answer_takes_the_rule_back() {
+    for (place, there, back) in [
+        (0, OrderArrow::Down, OrderArrow::Up),
+        (1, OrderArrow::Up, OrderArrow::Down),
+    ] {
+        let (mut state, asked) = page_state();
+        let row = rows(&state, "areas").remove(place);
+        let mut press = |arrow| {
+            let (from, to) = PreferencesPage::reorder(&state.page, &row, arrow).expect("a rule");
+            PreferencesPage::move_item_by_key(&mut state.page, from, to)
+        };
+        let first = press(there);
+        let second = press(back);
+        assert!(second.is_empty(), "{second:?}");
+        state.settle(first);
+
+        let other = 1 - place;
+        assert_eq!(
+            asked.borrow().as_slice(),
+            [
+                PreferencesChange::MoveWorkspaceAssignment {
+                    index: place,
+                    to: other
+                },
+                PreferencesChange::MoveWorkspaceAssignment {
+                    index: other,
+                    to: place
+                },
+            ]
+        );
+        assert_eq!(state.focus_return(), Some(&row));
+    }
+}
+
 /// The sentence about the keys stands over the list of the rules that move and nowhere else. A
 /// system that sends no window to a workspace has that list only while it holds a rule.
 #[rstest]

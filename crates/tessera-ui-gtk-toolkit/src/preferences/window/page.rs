@@ -5,7 +5,7 @@
 //! owns the page (its state, its requests, its effects); this file only brings the tree the page
 //! declares to the peers of the look, names what the search and the accessibility tree find by,
 //! and reports what a peer says as a [`WindowInput`]. What it adds is native presentation and
-//! nothing else: the key controller of the Layouts gallery, the page sheet with
+//! nothing else: the key controller of the rows a reader puts in order, the page sheet with
 //! the key caps of its order hint, and the names the parts of a page are told apart by.
 
 use std::cell::{Cell, RefCell};
@@ -175,9 +175,9 @@ pub(super) struct PageView {
     fitted: Cell<i32>,
     /// The order hint the page last drew, drawn again when the tables are laid out again.
     order_hint: RefCell<Vec<Segment>>,
-    /// The tree the body was last brought to, for the keys of the gallery.
+    /// The tree the body was last brought to, for the keys of its rows.
     tree: RefCell<Option<Tree>>,
-    /// The widget the key controller of the Layouts gallery is on.
+    /// The widget the key controller of the page is on.
     keyed: RefCell<Option<glib::WeakRef<gtk4::Widget>>>,
     me: Weak<PageView>,
 }

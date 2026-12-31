@@ -96,21 +96,16 @@ impl RulesPageState {
     }
 
     /// The keys move the area rule at `from` one place. A rule that keeps its place says why, and
-    /// the focus stays where it is.
+    /// the focus stays where it is. While a move waits for its save, the edge is not known yet.
     pub(crate) fn move_rule_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
         self.announcement = None;
         self.focus_return = None;
-        if from == to {
+        if from == to && !self.moves.is_waiting() {
             self.announcement = unmoved_reason(&self.state, from, from == 0)
                 .map(|(_, reason)| TextRef::new(reason));
             return Vec::new();
         }
-        let target = if to < from {
-            MoveTo::Earlier
-        } else {
-            MoveTo::Later
-        };
-        self.queue_move(from, target)
+        self.queue_move(from, MoveTo::step(from, to))
     }
 
     /// The reader dropped an area rule at `from` onto the place `to`: it moves one place at
