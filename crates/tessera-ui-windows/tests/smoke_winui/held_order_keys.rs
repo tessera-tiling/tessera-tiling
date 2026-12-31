@@ -37,6 +37,7 @@ fn four_rows() -> PreferencesModel {
     let mut rule = model.workspace_assignment_rows[0].clone();
     rule.id = "org.example.Delta".into();
     model.workspace_assignment_rows.push(rule);
+    model.general.workspace_assignments_unsupported = Some("no workspaces".to_owned());
     let monitor = StableMonitor::new("screen", "Screen").expect("a monitor has a key");
     for rule in &mut model.workspace_assignment_rows {
         rule.destination = RuleDestination::current_on(monitor.clone());

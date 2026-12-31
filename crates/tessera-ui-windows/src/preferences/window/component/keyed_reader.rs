@@ -57,6 +57,7 @@ impl LiveReader {
         model.general.ui_style = tessera_settings::UiStyle::new(crate::platform::STYLE);
         model.general.accent_color = "#336699".to_owned();
         // Windows sends no window to a workspace, so the rules that work there name a monitor.
+        model.general.workspace_assignments_unsupported = Some("no workspaces".to_owned());
         model.workspace_assignment_rows = ["Reader", "Writer"]
             .map(|app| WorkspaceAssignmentRow {
                 id: app.to_owned(),
