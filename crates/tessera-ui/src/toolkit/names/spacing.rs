@@ -66,7 +66,7 @@ pub enum Spacing {
     SheetHead,
     /// Between the filter row of a page — its search field and its tabs — and what follows it
     ///. The field and the tabs keep
-    /// [`Self::Related`] between them (its `gap`).
+    /// [`Self::OptionColumn`] between them (its `gap`).
     FilterRow,
     /// Between a label and the caption under it, which follows it flush (`.check small`).
     Caption,

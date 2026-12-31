@@ -177,7 +177,7 @@ fn the_tabs_leave_the_line_when_the_search_field_would_be_under_its_least_width(
     };
     let [line, _, tabs] = places(2000);
     let least = Table.metric(Measure::FilterFieldMinWidth);
-    let fits = 2000 - line.width + least + Table.spacing(Spacing::Related) + tabs.width;
+    let fits = 2000 - line.width + least + Table.spacing(Spacing::OptionColumn) + tabs.width;
 
     let [line, search, tabs] = places(fits);
     assert_eq!((least, search.width), (180, 180));
@@ -187,4 +187,34 @@ fn the_tabs_leave_the_line_when_the_search_field_would_be_under_its_least_width(
     let [line, search, tabs] = places(fits - 1);
     assert_eq!(search.width, line.width);
     assert!(tabs.y >= search.y + search.height, "{search:?} {tabs:?}");
+}
+
+/// `.sc-filter { gap: 8px }` on every system: the tabs stand 8 px from the search field, beside it
+/// and under it.
+#[rstest::rstest]
+#[case::gnome_hig(&tessera_ui_tables::gtk::GnomeHig)]
+#[case::libadwaita(&tessera_ui_tables::adwaita::Libadwaita)]
+#[case::xfce_greybird(&tessera_ui_tables::gtk::XfceGreybird)]
+#[case::qt(&tessera_ui_tables::qt::QtTable::REFERENCE)]
+#[case::appkit(&tessera_ui_tables::macos::AppKitTable)]
+#[case::win32(&tessera_ui_tables::windows::Win32Translation)]
+#[case::iced(&tessera_ui_tables::iced::IcedTable)]
+fn the_tabs_stand_8_px_from_the_search_field(#[case] table: &impl TranslationTable) {
+    let tree = tree_of(page_on(ModifierNames::Super, ShortcutFilter::Primary, ""));
+    let row = page_id().child("filter-row");
+    let places = |width| {
+        let viewport = Viewport {
+            size: Size {
+                width,
+                height: WINDOW_HEIGHT,
+            },
+            compact: false,
+        };
+        let frames = frames_in(&tree, viewport, table);
+        ["search", "filters"].map(|part| rect_of(&frames, &row.child(part)))
+    };
+    let [search, tabs] = places(2000);
+    assert_eq!(tabs.x - (search.x + search.width), 8, "beside the field");
+    let [search, tabs] = places(400);
+    assert_eq!(tabs.y - (search.y + search.height), 8, "under the field");
 }

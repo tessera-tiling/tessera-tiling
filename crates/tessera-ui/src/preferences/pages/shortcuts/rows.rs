@@ -135,7 +135,7 @@ pub(super) fn filter_row(
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
+            gap: Some(Spacing::OptionColumn),
             wrap: true,
             compact: Compact::Wrap,
             ..LayoutSpec::of(NodeKind::Group)
