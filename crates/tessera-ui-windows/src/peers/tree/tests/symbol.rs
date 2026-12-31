@@ -54,7 +54,7 @@ fn symbol_nodes_draw_the_neutral_color_and_size() {
 fn symbols_match_in_the_contrast_theme_of_windows() {
     use crate::platform::{accent, theme};
     use tessera_ui_platform_windows::contrast_theme;
-    use tessera_ui_test_support::test_support::{exit_unrun, needs_disposable_desktop};
+    use tessera_ui_test_support::test_support::test_env::{exit_unrun, needs_disposable_desktop};
     const NAME: &str = "symbols_match_in_the_contrast_theme_of_windows";
     needs_disposable_desktop(NAME);
     let Some(shown) = contrast_theme() else {
