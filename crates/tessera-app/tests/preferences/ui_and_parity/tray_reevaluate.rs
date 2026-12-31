@@ -73,7 +73,7 @@ fn tray_rearrange_restores_a_window_the_user_moved_before_any_tick_saw_it() {
 fn tray_rearrange_restores_a_window_the_user_moved_after_ticks_saw_it() {
     let mut fx = tiled_fixture();
     let tile = frame_of(&fx, 2);
-    // The window manager refuses the frames the ticks request, so the ticks
+    // The window goes back after each frame the ticks request, so the ticks
     // see the moved window and leave it displaced.
     *fx.shared.windows_go_back.lock().unwrap() = true;
     let dragged = rect(13, 17, 333, 222);

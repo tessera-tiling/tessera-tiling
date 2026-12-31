@@ -367,8 +367,7 @@ impl GeometryRequest for Driver {
         } else {
             GeometryStatus::Clamped
         };
-        let effective = shown;
-        let observed = GeometryOutcome::new(window, target, effective, status);
+        let observed = GeometryOutcome::new(window, target, shown, status);
         Ok(match status {
             GeometryStatus::Applied => OperationResult::Applied {
                 observed,

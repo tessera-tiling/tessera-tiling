@@ -110,7 +110,7 @@ impl GnomeConnector {
     }
 }
 
-/// Finds a lost extension again, at the pace of [`RedialPace`]: a Shell that restarts, or an
+/// Finds a lost extension again, at the pace of [`RedialPace`]. A Shell that restarts, or an
 /// extension enabled later, is found whenever it comes back.
 pub struct Redialer {
     connector: GnomeConnector,
