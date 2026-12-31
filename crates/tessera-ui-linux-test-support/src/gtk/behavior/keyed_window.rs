@@ -203,7 +203,13 @@ impl KeyedReader for KeyedWindow {
             return Some(ReadValue::Number(number.round() as u32));
         }
         if let Some(entry) = find_typed::<gtk4::Text>(&control) {
-            return Some(ReadValue::Text(entry.text().into()));
+            let text = entry.text();
+            // The box of a stepper is a text a reader hears as a number.
+            return if matches!(self.tree().get(id)?.state, NodeState::Number(_)) {
+                text.parse().ok().map(ReadValue::Number)
+            } else {
+                Some(ReadValue::Text(text.into()))
+            };
         }
         // The row of a choice holds its title too, in a box of its own.
         let titled = |label: &gtk4::Label| {

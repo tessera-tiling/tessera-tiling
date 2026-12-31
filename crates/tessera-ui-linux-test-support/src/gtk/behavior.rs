@@ -31,6 +31,8 @@ mod selected_page;
 pub use selected_page::{assert_selected_page_at_both_scales, check_selected_pages};
 mod reduced_motion;
 pub use reduced_motion::{assert_card_without_motion, assert_pictures_without_motion};
+mod read_controls;
+pub use read_controls::read_controls;
 mod session_recorder;
 mod shown_reason;
 pub use live_hud::{LiveHud, assert_hud_window_plays_timeline};

@@ -32,6 +32,8 @@ mod cycle_list;
 mod keyed_edits;
 #[path = "provider_core_values/notice_click.rs"]
 mod notice_click;
+#[path = "provider_core_values/reader.rs"]
+mod reader;
 #[path = "provider_core_values/reduced_motion.rs"]
 mod reduced_motion;
 #[path = "provider_core_values/selected_page.rs"]
