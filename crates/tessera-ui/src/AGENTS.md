@@ -34,7 +34,7 @@ Source of the neutral UI crate. `lib.rs` lists the modules and re-exports; each 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `accent/` | Unit tests of `accent.rs` |
+| `accent/` | The accent in force on each thread, the ink of a text in the accent, and the unit tests of `accent.rs` |
 | `application/` | Application duty traits and `ApplicationHandle` (see `application/AGENTS.md`) |
 | `autostart/` | Login-autostart contract and policy (see `autostart/AGENTS.md`) |
 | `hud/` | HUD text, card, placement and timeline (see `hud/AGENTS.md`) |

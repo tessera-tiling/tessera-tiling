@@ -14,6 +14,28 @@ impl DrawnValues {
     /// lighter than the accent (WinUI `AccentTextFillColorPrimaryBrush`).
     pub const WINDOWS_ACCENT_TEXT_STEP: [i8; 2] = [-2, 3];
 
+    /// The ink of a text in the accent colour: a colour chosen in Tessera as `paint` makes it
+    /// readable, else the shade of the system accent, which `shade` reads and may not find.
+    #[must_use]
+    pub fn windows_accent_text(
+        dark: bool,
+        paint: crate::accent::AccentPaint,
+        shade: impl FnOnce(i8) -> Option<[u8; 3]>,
+    ) -> [u8; 3] {
+        match crate::accent::user_accent() {
+            Some(_) => None,
+            None => shade(Self::WINDOWS_ACCENT_TEXT_STEP[usize::from(dark)]),
+        }
+        .unwrap_or_else(|| paint.text())
+    }
+
+    /// Whether a link takes [`Self::windows_accent_text`]. The hyperlink of Windows has the right
+    /// colours by itself for the system accent, for a contrast theme and while it is disabled.
+    #[must_use]
+    pub fn windows_link_takes_accent_text(enabled: bool, contrast: bool) -> bool {
+        enabled && !contrast && crate::accent::user_accent().is_some()
+    }
+
     /// What a native button keeps at each side of its text: 11 of `ButtonPadding` and its border
     /// of 1. A flush button stands out by it, so its text lines up with its siblings.
     pub const WINDOWS_BUTTON_INSET: u32 = 12;

@@ -71,7 +71,8 @@ impl WinUiProfile {
 impl Profile for WinUiProfile {
     fn accent_uptake(part: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {
         match part {
-            // The focus underline paints the accent in force too, but no read-back proves it yet.
+            // The focus underline and the text of a link paint the accent in force too, but the
+            // conformance check of the accent reads neither.
             tessera_ui::accent::AccentPart::Switch
             | tessera_ui::accent::AccentPart::Choice
             | tessera_ui::accent::AccentPart::Radio

@@ -344,11 +344,24 @@ fn picture_pixels(window: HWND) -> Vec<[u8; 3]> {
     pixels_in(window, &picture_bounds(window))
 }
 
-/// The screen rectangle of the Rules page's prominent "new" button in the live window, found by
-/// the name it is spoken with (the production window exposes no node ids).
+/// The screen rectangle of the Rules page's prominent "new" button in the live window.
 fn rules_new_button_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
     use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
-    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_RULES_NEW);
+    bounds_of(
+        window,
+        UIA_ButtonControlTypeId,
+        tessera_i18n::ids::UI_RULES_NEW,
+    )
+}
+
+/// The screen rectangles of the controls of `kind` the live window shows, found by the text `name`
+/// they are spoken with (the production window exposes no node ids).
+fn bounds_of(
+    window: HWND,
+    kind: windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID,
+    name: tessera_i18n::Message,
+) -> Vec<windows::Win32::Foundation::RECT> {
+    let name = Localizer::with_locale("en").text(name);
     with_uia(window, |automation, root| {
         // SAFETY: plain queries over the live UI Automation tree.
         unsafe {
@@ -356,7 +369,7 @@ fn rules_new_button_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT
             let mut rects = Vec::new();
             for index in 0..all.Length()? {
                 let element = all.GetElement(index)?;
-                if element.CurrentControlType()? == UIA_ButtonControlTypeId
+                if element.CurrentControlType()? == kind
                     && String::from_utf16_lossy(&element.CurrentName()?) == name
                     && !element.CurrentIsOffscreen()?.as_bool()
                 {
@@ -1002,6 +1015,89 @@ fn the_open_rules_button_repaints_its_fill_and_caption_together() {
                 assert!(
                     actual.is_some(),
                     "{scheme:?}: live button did not paint both {fill:?} and {ink:?}"
+                );
+            }
+        }
+    });
+    notify_accent(None);
+    notify_scheme(SchemeChoice::System);
+    destroy_live(Some(open));
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_row_that_adds_a_layout_takes_the_chosen_accent() {
+    use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+    assert_text_takes_the_chosen_accent(
+        tessera_ui::SectionId::Layouts,
+        UIA_ButtonControlTypeId,
+        tessera_i18n::ids::UI_LAYOUTS_ADD_LAYOUT,
+    );
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn a_link_takes_the_chosen_accent() {
+    assert_text_takes_the_chosen_accent(
+        tessera_ui::SectionId::Mouse,
+        UIA_HyperlinkControlTypeId,
+        tessera_i18n::ids::UI_MOUSE_SHORTCUTS_LINK,
+    );
+}
+
+/// The text of the control has the chosen accent in both schemes, and loses it when the person
+/// goes back to the accent of the system.
+fn assert_text_takes_the_chosen_accent(
+    page: tessera_ui::SectionId,
+    kind: windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID,
+    name: tessera_i18n::Message,
+) {
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::{notify_accent, notify_scheme};
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_tables::windows::Win32Translation;
+
+    let _exclusive = common::uia::live_window();
+    let open = open_live(page);
+    let result = std::panic::catch_unwind(|| {
+        let window = open.1;
+        for (scheme, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+            notify_scheme(scheme);
+            let ground = |role| {
+                let [r, g, b, _] = Win32Translation::role(role, dark).to_le_bytes();
+                [r, g, b]
+            };
+            for accent in [[0xc2, 0x41, 0x0f], [0x1e, 0xaa, 0x46]] {
+                let ink = tessera_ui::accent::AccentPaint::in_preferences(
+                    accent,
+                    dark,
+                    ground(Color::WindowBackground),
+                    ground(Color::Card),
+                    ground(Color::Sidebar),
+                )
+                .text();
+                let painted = |wanted: bool| {
+                    wait_until(APPEAR, || {
+                        let pixels = pixels_in(window, &bounds_of(window, kind, name));
+                        let count = pixels
+                            .iter()
+                            .filter(|pixel| pixel.iter().zip(ink).all(|(a, b)| a.abs_diff(b) <= 8))
+                            .count();
+                        (!pixels.is_empty() && (count >= 8) == wanted).then_some(())
+                    })
+                };
+                notify_accent(Some(accent));
+                assert!(
+                    painted(true).is_some(),
+                    "{scheme:?}: the text does not have the chosen accent {ink:?}"
+                );
+                notify_accent(None);
+                assert!(
+                    painted(false).is_some(),
+                    "{scheme:?}: the text keeps {ink:?} under the accent of the system"
                 );
             }
         }

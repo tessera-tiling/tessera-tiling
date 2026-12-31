@@ -93,6 +93,9 @@ impl Painter<'_, '_> {
     /// [`role`] for a text that stands on the row being drawn.
     pub(super) fn ink(&self, role: Role) -> Color {
         let contrast = self.row_theme.get().or_else(theme::contrast);
+        if role == Role::Accent && contrast.is_none() {
+            return accent_text();
+        }
         ink_with(ColorSpec::role(role), is_dark(), contrast.as_ref())
     }
 
@@ -175,11 +178,11 @@ pub(super) fn accent_text() -> Color {
         return role(Role::Accent);
     }
     let dark = is_dark();
-    let step = DrawnValues::WINDOWS_ACCENT_TEXT_STEP[usize::from(dark)];
-    native_color(
-        tessera_ui_platform_windows::accent_shade(step)
-            .unwrap_or_else(|| accent_paint(dark, Role::Card).text()),
-    )
+    native_color(DrawnValues::windows_accent_text(
+        dark,
+        accent_paint(dark, Role::Card),
+        tessera_ui_platform_windows::accent_shade,
+    ))
 }
 
 /// The caption buttons in the scheme of the window ([`PreferencesWindowPolicy::CAPTION_BUTTONS`]).

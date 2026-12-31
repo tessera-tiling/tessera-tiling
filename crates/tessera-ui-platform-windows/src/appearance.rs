@@ -164,37 +164,12 @@ pub fn system_raw_accent(dark: bool) -> [u8; 3] {
     tessera_ui::toolkit::drawn::DrawnValues::fluent_control_accent(
         dark,
         tessera_ui::accent::raw_accent_in_force(dark),
-        || published_accent(dark),
         live_shades,
         || {
             let os = os_accent();
             [os.0, os.1, os.2]
         },
     )
-}
-
-/// The accent in force the following thread published, light then dark.
-static PUBLISHED: std::sync::Mutex<Option<[[u8; 3]; 2]>> = std::sync::Mutex::new(None);
-
-/// Publishes the accent in force on this thread, in both schemes, to the threads that paint
-/// without following the system appearance themselves. Nothing is published before the core
-/// knows an accent.
-pub fn publish_accent_in_force() {
-    let raw = tessera_ui::accent::raw_accent_in_force(false)
-        .zip(tessera_ui::accent::raw_accent_in_force(true))
-        .map(|(light, dark)| [light, dark]);
-    if raw.is_some() {
-        *PUBLISHED
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = raw;
-    }
-}
-
-fn published_accent(dark: bool) -> Option<[u8; 3]> {
-    PUBLISHED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .map(|[light, dark_accent]| if dark { dark_accent } else { light })
 }
 
 /// Reads the active Windows system accent colour (never the prototype teal).
