@@ -17,7 +17,12 @@ pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
     render_focus(items, size, dark, None)
 }
 
-fn render_focus(items: &[Item], size: (u32, u32), dark: bool, focus: Option<&NodeId>) -> Vec<u8> {
+pub(crate) fn render_focus(
+    items: &[Item],
+    size: (u32, u32),
+    dark: bool,
+    focus: Option<&NodeId>,
+) -> Vec<u8> {
     render_scaled(items, size, dark, focus, 1)
 }
 
