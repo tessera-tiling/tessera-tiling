@@ -91,5 +91,6 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Thre
 name = "smoke_macos_live_restore"
 path = "tests/smoke_macos_live_restore.rs"
 harness = false
-# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_restore` in a logged-in session.
+# Tier 4: `cargo test` skips it; run it with
+# `cargo test --test smoke_macos_live_restore -- <case>` in a logged-in session.
 test = false

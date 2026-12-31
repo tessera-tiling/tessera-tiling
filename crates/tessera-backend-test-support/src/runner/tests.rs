@@ -82,9 +82,29 @@ fn a_program_that_needs_a_name_starts_nothing_without_it() {
         &["--list"][..],
         &["--list", "--format", "terse", "move_live"],
     ] {
-        let listed = Err((0, "move_live: test\nmove_live_back: test".to_owned()));
+        let listed = Err((0, "the cases: move_live move_live_back".to_owned()));
         assert_eq!(choose(&parse(args), &cases), listed, "{args:?}");
     }
+}
+
+#[test]
+#[ignore = "child fixture for the_list_of_a_program_that_needs_a_name_leaves_stdout_empty"]
+fn list_fixture() {
+    super::named(&parse(&["--list"]), "program", &["move_live"]);
+}
+
+/// Nextest starts every name that a program lists on stdout.
+#[test]
+fn the_list_of_a_program_that_needs_a_name_leaves_stdout_empty() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "runner::tests::list_fixture"])
+        .args(["--ignored", "--nocapture"])
+        .output()
+        .unwrap();
+    let [stdout, stderr] = [output.stdout, output.stderr].map(|b| String::from_utf8(b).unwrap());
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    assert!(stderr.contains("program: the cases: move_live"), "{stderr}");
+    assert!(!stdout.contains("move_live"), "{stdout}");
 }
 
 #[test]
@@ -176,6 +196,17 @@ fn report_fixture() {
     let mut report = crate::report::Report::from_env("fixture::cases", &["case"])
         .unwrap()
         .unwrap();
+    // A program that writes its own report, without the runner.
+    if mode.starts_with("own") {
+        report.begin_case("case");
+        if mode == "own_record" {
+            let outcome = crate::report::Outcome::Unrun("unavailable (needs fixture)");
+            report
+                .case("case", outcome, std::time::Duration::ZERO)
+                .unwrap();
+        }
+        crate::live_session::exit_unrun("case", "fixture", "unavailable");
+    }
     fn killed() {
         use std::io::Write as _;
         println!("REPORT_FIXTURE_READY");
@@ -243,6 +274,8 @@ fn report_process_outcomes_and_interrupted_plan() {
         ("panic", "failed"),
         ("skip", "unrun"),
         ("exit_skip", "unrun"),
+        ("own_exit", "unrun"),
+        ("own_record", "unrun"),
         ("killed", ""),
     ] {
         let path = dir.join(format!("{mode}.jsonl"));
@@ -277,7 +310,7 @@ fn report_process_outcomes_and_interrupted_plan() {
             child.wait().unwrap();
         } else {
             let output = child.wait_with_output().unwrap();
-            if mode == "exit_skip" {
+            if matches!(mode, "exit_skip" | "own_exit" | "own_record") {
                 assert_eq!(output.status.code(), Some(3));
             } else {
                 assert!(
@@ -313,7 +346,9 @@ fn report_process_outcomes_and_interrupted_plan() {
                     "fail" => assert!(reason.contains("assertion failure")),
                     "panic" => assert!(reason.contains("synthetic panic")),
                     "skip" => assert!(reason.contains("missing fixture prerequisite")),
-                    "exit_skip" => assert!(reason.contains("unavailable (needs fixture)")),
+                    "exit_skip" | "own_exit" | "own_record" => {
+                        assert!(reason.contains("unavailable (needs fixture)"))
+                    }
                     _ => unreachable!(),
                 }
             }

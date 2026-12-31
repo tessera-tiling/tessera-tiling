@@ -10,7 +10,8 @@
 #   Display tests need a private display and bus per partition. Session tests need
 #   a compositor or a real desktop. Keep one thread on each desktop in either tier.
 #   tier4  --run-ignored only -p <crate> --test 'smoke_*'  (the `smoke_*` binaries of the backend
-#          crates and tessera-app; each runs only inside its own live harness)
+#          crates and tessera-app; each runs only inside its own live harness). It runs no case of
+#          the programs `smoke_macos_live_{move,main_pane,restore}`: `cargo test` starts those by name.
 # The selectors that name binaries are Cargo and command-line arguments, not `default-filter`:
 # nextest 0.9.152 rejects a `binary()` predicate that matches no built binary, in every
 # profile of this file, so a run scoped by `-p` to a crate without a `smoke_*` binary

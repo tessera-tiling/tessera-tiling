@@ -29,34 +29,20 @@ fn main() -> std::process::ExitCode {
     )
 }
 
-/// The scenario that a variable or, without one, the argument names. Nothing starts without a name:
+/// The scenario that the argument names. No variable gives a name, and nothing starts without one:
 /// each scenario can move windows of a person.
 fn scenario() -> &'static str {
-    const DESK: [&str; 5] = [
+    const CASES: [&str; 8] = [
         "desk_live::first_start",
         "desk_live::reorganize",
         "desk_live::other_program",
         "desk_live::custom_layout",
         "desk_live::profile",
+        "agent_live",
+        "working_set_live",
+        "window_sessions_live",
     ];
-    if let Ok(asked) = std::env::var("TESSERA_DESK_LIVE") {
-        return DESK
-            .into_iter()
-            .find(|name| name.strip_prefix("desk_live::") == Some(asked.as_str()))
-            .unwrap_or_else(|| {
-                eprintln!("TESSERA_DESK_LIVE names no case: {asked}; nothing was run");
-                std::process::exit(2);
-            });
-    }
-    if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
-        "agent_live"
-    } else if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
-        "working_set_live"
-    } else {
-        let others = ["agent_live", "working_set_live", "window_sessions_live"];
-        let cases = [&DESK[..], &others].concat();
-        tessera_backend_test_support::runner::named_case("smoke_macos_live_restore", &cases)
-    }
+    tessera_backend_test_support::runner::named_case("smoke_macos_live_restore", &CASES)
 }
 
 #[cfg(target_os = "macos")]

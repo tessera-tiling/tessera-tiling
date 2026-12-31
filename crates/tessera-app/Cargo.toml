@@ -174,7 +174,8 @@ futures-lite.workspace = true
 name = "smoke_macos_live_move"
 path = "tests/smoke_macos_live_move.rs"
 harness = false
-# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_move` in a logged-in session.
+# Tier 4: `cargo test` skips it; run it with
+# `cargo test --test smoke_macos_live_move -- <case>` in a logged-in session.
 test = false
 
 # The saved-session restore on macOS, for the same main-thread reason.
@@ -182,7 +183,8 @@ test = false
 name = "smoke_macos_live_main_pane"
 path = "tests/smoke_macos_live_main_pane.rs"
 harness = false
-# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_main_pane` in a logged-in session.
+# Tier 4: `cargo test` skips it; run it with
+# `cargo test --test smoke_macos_live_main_pane -- smoke_macos_live_main_pane` in a logged-in session.
 test = false
 
 [build-dependencies]

@@ -10,15 +10,13 @@ thread_local! {
 
 /// Records the running case, before it ends its own process.
 pub(crate) fn end_case(outcome: Outcome<'_>) {
-    ACTIVE.with_borrow_mut(|active| {
-        if let Some((suite, name, start)) = active.take()
-            && let Some(mut report) = Report::without_plan(&suite).expect("cannot open test report")
-        {
-            report
-                .case(&name, outcome, start.elapsed())
-                .expect("cannot write test report case");
-        }
-    });
+    if let Some((suite, name, start)) = ACTIVE.take()
+        && let Some(mut report) = Report::without_plan(&suite).expect("cannot open test report")
+    {
+        report
+            .case(&name, outcome, start.elapsed())
+            .expect("cannot write test report case");
+    }
 }
 
 pub(crate) fn clear_case() {
@@ -71,7 +69,9 @@ impl Report {
             suite: suite.to_owned(),
         }
     }
-    pub(crate) fn begin_case(&self, name: &str) {
+    /// Names the running case: if it ends the process before [`Self::case`], the report still gets
+    /// its result.
+    pub fn begin_case(&self, name: &str) {
         ACTIVE.with_borrow_mut(|active| {
             *active = Some((
                 self.suite.clone(),
@@ -113,6 +113,7 @@ impl Report {
 
     /// Appends and flushes one completed case.
     pub fn case(&mut self, name: &str, outcome: Outcome<'_>, duration: Duration) -> io::Result<()> {
+        ACTIVE.with_borrow_mut(|active| active.take_if(|(_, running, _)| running == name));
         let mut record = serde_json::json!({
             "v": 1, "type": "case", "suite": self.suite, "name": name,
             "ms": duration.as_millis(),

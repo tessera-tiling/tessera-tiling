@@ -144,8 +144,7 @@ fn refusal(selection: &Selection, cases: &[&str]) -> Option<(u8, String)> {
 /// that starts nothing: the list (0), or no name, a wrong one or more than one (2).
 fn choose<'a>(selection: &Selection, cases: &[&'a str]) -> Result<&'a str, (i32, String)> {
     if selection.list {
-        let lines: Vec<_> = cases.iter().map(|name| format!("{name}: test")).collect();
-        return Err((0, lines.join("\n")));
+        return Err((0, format!("the cases: {}", cases.join(" "))));
     }
     let named = match selection.filters.as_slice() {
         [name] if selection.unknown.is_none() && selection.selects(name) => {
@@ -161,14 +160,17 @@ fn choose<'a>(selection: &Selection, cases: &[&'a str]) -> Result<&'a str, (i32,
 
 /// The case that the command line of `binary` names, for a program that must not start a case nobody
 /// asked for: its session can move the windows of a person. Without a full name it ends the process.
+///
+/// The list goes to stderr. Nextest reads stdout and starts each name that it finds there, so with an
+/// empty stdout `cargo nextest run --test 'smoke_*'` starts no case of such a program.
 #[must_use]
 pub fn named_case<'a>(binary: &str, cases: &[&'a str]) -> &'a str {
-    choose(&Selection::parse(std::env::args().skip(1)), cases).unwrap_or_else(|(code, text)| {
-        if code == 0 {
-            println!("{text}");
-        } else {
-            eprintln!("{binary}: {text}");
-        }
+    named(&Selection::parse(std::env::args().skip(1)), binary, cases)
+}
+
+fn named<'a>(selection: &Selection, binary: &str, cases: &[&'a str]) -> &'a str {
+    choose(selection, cases).unwrap_or_else(|(code, text)| {
+        eprintln!("{binary}: {text}");
         std::process::exit(code)
     })
 }

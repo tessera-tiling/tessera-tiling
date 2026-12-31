@@ -77,6 +77,7 @@ fn main() {
         let _ = run(case, None, started);
         return;
     }
+    report.begin_case(case);
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run(case, Some(&mut report), started)
     })) {
