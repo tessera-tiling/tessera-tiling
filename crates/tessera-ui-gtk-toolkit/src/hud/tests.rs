@@ -639,6 +639,74 @@ fn comparison_pixels(window: &gtk4::Window, widget: &gtk4::DrawingArea) -> Optio
     Some(pixels)
 }
 
+/// The card is dark on every desktop, so its texts never take the ink of the desktop theme.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_texts_of_a_swap_comparison_are_readable_in_both_desktop_schemes() {
+    if !display_available("the_texts_of_a_swap_comparison_are_readable_in_both_desktop_schemes") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_core::layout::LayoutId;
+        use tessera_ui::hud::HudPictureSource;
+        use tessera_ui::toolkit::component::Level;
+        let hud = hud_on("swap_comparison_texts");
+        let settings = gtk4::Settings::default().unwrap();
+        let old = settings.is_gtk_application_prefer_dark_theme();
+        hud.place_within(Rect::new(0, 0, 1280, 720).unwrap());
+        let mut notice = HudNotice::told(Level::Info, "offer");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(LayoutId::Tall),
+            HudPictureSource::BuiltIn(LayoutId::Grid),
+        ));
+        let tree = Hud::tree(&notice);
+        for dark in [false, true] {
+            settings.set_gtk_application_prefer_dark_theme(dark);
+            hud.show(&tree);
+            let context = gtk4::glib::MainContext::default();
+            while context.pending() {
+                context.iteration(false);
+            }
+            let parts = tessera_ui::toolkit::hud::HudParts::of(&tree)
+                .and_then(|parts| parts.comparison)
+                .unwrap();
+            let card = hud.drawn.hud;
+            let ground = hud_color(card.background).opaque();
+            let ground = [ground.red, ground.green, ground.blue].map(f64::from);
+            for (node, ink) in [
+                (parts.now_caption, card.detail),
+                (parts.suggested_caption, card.detail),
+                (parts.arrow, card.detail),
+                (parts.now_name, card.text),
+                (parts.suggested_name, card.text),
+            ] {
+                let label = hud
+                    .realizer
+                    .borrow()
+                    .factory()
+                    .control_of(&node.id)
+                    .and_downcast::<gtk4::Label>()
+                    .unwrap_or_else(|| panic!("{} is a plain label", node.id));
+                let color = label.color();
+                let alpha = f64::from(color.alpha());
+                let painted = [color.red(), color.green(), color.blue()].map(f64::from);
+                let over: [f64; 3] =
+                    std::array::from_fn(|i| painted[i] * 255.0 * alpha + ground[i] * (1.0 - alpha));
+                let ratio = tessera_ui::wcag::contrast_ratio(over, ground);
+                assert!(ratio >= 4.5, "{} dark={dark}: {ratio:.2}:1", node.id);
+                assert_rgba_near(color, hud_color(ink));
+                assert_eq!(
+                    label.accessible_role(),
+                    gtk4::AccessibleRole::Label,
+                    "only the title is an alert"
+                );
+            }
+        }
+        settings.set_gtk_application_prefer_dark_theme(old);
+        hud.destroy();
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gtk_swap_comparison_animates_and_replacement_cancels_it() {

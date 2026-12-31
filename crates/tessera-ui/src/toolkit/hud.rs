@@ -8,8 +8,8 @@
 //! carries the whole announcement on one line, the text a screen reader speaks.
 //!
 //! Neither a size nor a colour is declared here: the card, its padding, its type and the
-//! thumbnail are [`DrawnValues::hud`], which a provider only converts to its unit. The title
-//! and the detail line name their type ([`DrawnText`]).
+//! thumbnail are [`DrawnValues::hud`], which a provider only converts to its unit. Every text on
+//! the card names its type ([`DrawnText`]): one without it takes the ink of the desktop theme.
 //!
 //! [`DrawnValues::hud`]: crate::toolkit::drawn::DrawnValues::hud
 
@@ -158,9 +158,14 @@ fn swap_comparison(
                 )
                 .with_child(
                     TreeNode::new(group.child("caption"), NodeKind::Info)
-                        .with_text(TextRef::new(tessera_i18n::Message::from_bundle(caption))),
+                        .with_text(TextRef::new(tessera_i18n::Message::from_bundle(caption)))
+                        .with_drawn_text(DrawnText::HudDetail),
                 )
-                .with_child(TreeNode::new(group.child("name"), NodeKind::Info).with_text(name))
+                .with_child(
+                    TreeNode::new(group.child("name"), NodeKind::Info)
+                        .with_text(name)
+                        .with_drawn_text(DrawnText::HudName),
+                )
         };
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
@@ -178,6 +183,7 @@ fn swap_comparison(
         .with_child(
             TreeNode::new(id.child("arrow"), NodeKind::Info)
                 .with_text(TextRef::verbatim("→"))
+                .with_drawn_text(DrawnText::HudDetail)
                 .with_decorative(true),
         )
         .with_child(picture(

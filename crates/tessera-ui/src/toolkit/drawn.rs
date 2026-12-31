@@ -325,6 +325,11 @@ impl DrawnValues {
                 weight: self.hud.detail_font_weight,
                 color: self.hud.detail,
             },
+            DrawnText::HudName => DrawnTextValues {
+                size: self.hud.detail_font_size,
+                weight: self.hud.title_font_weight,
+                color: self.hud.text,
+            },
         }
     }
 

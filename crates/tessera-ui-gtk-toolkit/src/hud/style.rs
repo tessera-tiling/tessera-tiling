@@ -142,6 +142,13 @@ fn stylesheet(card: HudCard, composited: bool, cut: bool) -> String {
         margin: 0;
         padding: 0;
     }}
+    .tessera-hud-name {{
+        color: {text};
+        font-size: {detail_size};
+        font-weight: {title_weight};
+        margin: 0;
+        padding: 0;
+    }}
     .tessera-hud-card button {{
         min-height: {button_height}px;
         padding: 0 {button_padding}px;
