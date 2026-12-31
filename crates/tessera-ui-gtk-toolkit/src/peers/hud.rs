@@ -110,6 +110,11 @@ pub(super) fn line(node: &ResolvedNode) -> gtk4::Label {
         Some(DrawnText::HudName) => (gtk4::AccessibleRole::Label, "tessera-hud-name"),
         Some(DrawnText::HudTitle) | None => (gtk4::AccessibleRole::Alert, "tessera-hud-title"),
     };
+    let role = if node.decorative {
+        gtk4::AccessibleRole::Presentation
+    } else {
+        role
+    };
     let align = child_form(&node.layout, HUD_COMPACT).text_align;
     let label = gtk4::Label::builder()
         .xalign(text_xalign(align))

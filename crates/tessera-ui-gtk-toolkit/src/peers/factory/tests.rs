@@ -596,7 +596,8 @@ fn icon_tile_centres_an_ignored_glyph() {
     });
 }
 
-/// A text that only pictures what its row says (the order number of a profile) is not read.
+/// A text that only pictures what stands beside it (the order number of a profile, the arrow of
+/// the swap offer) is not read.
 #[test]
 #[ignore = "live session: requires a display"]
 fn a_decorative_text_is_not_read() {
@@ -610,7 +611,13 @@ fn a_decorative_text_is_not_read() {
         };
         let tree = Tree::of(
             TreeNode::new(page.clone(), NodeKind::Page)
-                .with_children([text("7", true), text("docked", false)]),
+                .with_children([text("7", true), text("docked", false)])
+                .with_children(
+                    [("arrow", true), ("detail", false)].map(|(name, decorative)| {
+                        text(name, decorative)
+                            .with_drawn_text(tessera_ui::toolkit::names::DrawnText::HudDetail)
+                    }),
+                ),
         );
         let localizer = Rc::new(Localizer::with_locale("en"));
         let mut realizer = Realizer::new(GtkFactory::new(
@@ -629,6 +636,8 @@ fn a_decorative_text_is_not_read() {
         for (name, role) in [
             ("7", gtk4::AccessibleRole::Presentation),
             ("docked", gtk4::AccessibleRole::Label),
+            ("arrow", gtk4::AccessibleRole::Presentation),
+            ("detail", gtk4::AccessibleRole::Label),
         ] {
             let label = realizer.factory().native(&page.child(name)).expect(name);
             assert_eq!(label.accessible_role(), role, "{name}");
