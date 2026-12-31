@@ -290,3 +290,15 @@ fn gui_is_built_beside_the_official_command() {
         std::path::Path::new(env!("CARGO_BIN_EXE_tessera-official-gui"))
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_official_programs_never_ask_for_screen_recording() {
+    use tessera_app_test_support::harness::imports::assert_never_asks_for_screen_recording;
+    for program in [
+        env!("CARGO_BIN_EXE_tessera-official"),
+        env!("CARGO_BIN_EXE_tessera-official-gui"),
+    ] {
+        assert_never_asks_for_screen_recording(std::path::Path::new(program));
+    }
+}
