@@ -114,6 +114,7 @@ mod qobject {
             contrast: bool,
             reduced: bool,
             visible: bool,
+            exposed: bool,
         );
         #[qinvokable]
         fn wake(self: Pin<&mut ArtworkPlayer>);
@@ -145,6 +146,7 @@ impl qobject::ArtworkPlayer {
         contrast: bool,
         reduced: bool,
         visible: bool,
+        exposed: bool,
     ) {
         let key = key.to_string();
         if key.is_empty() {
@@ -196,6 +198,8 @@ impl qobject::ArtworkPlayer {
             .as_ref()
             .expect("resolved picture source")
             .clone();
+        self.as_mut()
+            .event(PictureEvent::Occlusion { visible: exposed });
         self.as_mut()
             .event(PictureEvent::Input(Box::new(PictureSpec {
                 source,
