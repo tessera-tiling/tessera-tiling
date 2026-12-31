@@ -35,6 +35,11 @@ pub mod test_clock {
         NOW.store(now_ms, Ordering::Relaxed);
     }
 
+    /// Gives the players the wall clock back: the clock is one for the whole process.
+    pub fn release() {
+        NOW.store(u64::MAX, Ordering::Relaxed);
+    }
+
     pub fn shown() -> Option<Playback> {
         *SHOWN.lock().expect("shown frame")
     }
