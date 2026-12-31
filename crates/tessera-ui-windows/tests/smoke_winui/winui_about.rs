@@ -231,9 +231,15 @@ fn the_about_card_draws_the_application_mark() {
             let automation: IUIAutomation =
                 CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
             let root = automation.ElementFromHandle(window)?;
-            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-            for i in 0..all.Length()? {
-                let element = all.GetElement(i)?;
+            // The mark is decorative, so only the raw view has it.
+            let walker = automation.RawViewWalker()?;
+            let mut pending = vec![root];
+            while let Some(element) = pending.pop() {
+                let mut child = walker.GetFirstChildElement(&element);
+                while let Ok(next) = child {
+                    child = walker.GetNextSiblingElement(&next);
+                    pending.push(next);
+                }
                 if element.CurrentControlType()? == UIA_ImageControlTypeId {
                     let rect = element.CurrentBoundingRectangle()?;
                     if (rect.right - rect.left - mark).abs() <= slack
