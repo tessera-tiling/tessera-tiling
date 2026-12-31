@@ -15,6 +15,8 @@ mod hud_click;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod language;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod notice_click;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod reload;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod row_ring;
@@ -42,6 +44,7 @@ fn main() -> std::process::ExitCode {
                     undo_input::TESTS,
                     count::TESTS,
                     hud_click::TESTS,
+                    notice_click::TESTS,
                     sheet_accessibility::TESTS,
                 ]
                 .concat()
@@ -77,6 +80,7 @@ fn main() -> std::process::ExitCode {
             undo_input::TESTS,
             count::TESTS,
             hud_click::TESTS,
+            notice_click::TESTS,
             sheet_accessibility::TESTS,
         ]
         .concat();
