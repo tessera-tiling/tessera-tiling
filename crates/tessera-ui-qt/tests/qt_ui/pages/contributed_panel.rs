@@ -722,6 +722,24 @@ QQC2.ApplicationWindow {{
         }
     }
 
+    /// A row in a card is no form row: its switch ends at the padding of the card.
+    fn a_switch_in_a_card_stands_at_the_end_of_its_row() {
+        if !in_the_child("a_switch_in_a_card_stands_at_the_end_of_its_row") {
+            return;
+        }
+        let open = open("1120", "1080");
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let [x, _, w, _] = rect(&open, &["listener", "card"]);
+            let label = open.root.item_rect("settings-row-listener-label").expect("the label is drawn");
+            let switch = open.root.item_rect("settings-row-listener-switch").expect("the switch is drawn");
+            assert!((label[0] - x - 12.0).abs() <= 1.0, "{width} px: the label starts at {}, the card at {x}", label[0]);
+            let end = switch[0] + switch[2];
+            assert!((x + w - end - 12.0).abs() <= 1.0, "{width} px: the switch ends at {end}, the card at {}", x + w);
+        }
+    }
+
     fn agent_permission_choices_follow_the_row_width() {
         if !in_the_child("agent_permission_choices_follow_the_row_width") {
             return;

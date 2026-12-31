@@ -19,6 +19,7 @@ use tessera_ui::preferences::pages::dialogs::{CANCEL_KEY, confirm_button_id};
 use tessera_ui::preferences::pages::driver::{Follow, PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::notices::state::NoticesState;
 use tessera_ui::preferences::pages::page_set::PageSet;
+use tessera_ui::preferences::pages::rows::is_form_list;
 use tessera_ui::preferences::pages::unsaved::TakenBack;
 use tessera_ui::preferences::window_controller::{WindowCommand, WindowController, WindowInput};
 use tessera_ui::preferences::{
@@ -818,6 +819,9 @@ fn agents_no_heading_without_rows() {
                             undo != AgentUndo::Empty || recent
                         );
                         assert_eq!(has_group("ui-mcp-unknown-title"), unknown);
+                        for card in tree.nodes().filter(|n| n.kind == NodeKind::Card) {
+                            assert!(!is_form_list(card), "{}", card.id);
+                        }
                         assert!(has_group("ui-mcp-tools-title"));
                         for heading in tree
                             .nodes()

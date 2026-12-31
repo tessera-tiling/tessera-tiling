@@ -26,8 +26,8 @@ Item {
     required property var controller
 
     readonly property var spec: cell.specs[key] ?? ({ type: "", node: null, group: null, position: 0, count: 1 })
-    // A card row in place of a Plasma form row: on a page of cards, or in a list drawn as a card.
-    readonly property bool cards: pageCards || spec.listed === true
+    // A card row in place of a Plasma form row: on a page of cards, or in a list or a box drawn as a card.
+    readonly property bool cards: pageCards || spec.listed === true || spec.cardMember === true
     // Whether the row paints its part of the card; the block of a page of cards paints its own.
     readonly property bool ownCard: spec.listed === true || (pageCards && owner === "")
     readonly property var node: spec.node

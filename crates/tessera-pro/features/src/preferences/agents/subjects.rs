@@ -270,7 +270,7 @@ pub(super) fn rows(
             TreeNode::new(id, NodeKind::Group)
                 .with_text(label("ui-mcp-unknown-title"))
                 .with_heading(HeadingLevel::Two)
-                .with_child(card_at(card, rows)),
+                .with_child(card_at(card, rows).with_look(Look::Boxed)),
         );
     }
     groups
