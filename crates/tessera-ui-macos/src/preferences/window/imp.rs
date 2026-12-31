@@ -482,6 +482,8 @@ impl App {
                     .view
                     .render_page(page, controller.finished_page().expect("the page is open"));
             }
+            // As in `mount`: a picture this built asks for a frame at once, so it takes its width now.
+            prefs.kit.content.layoutSubtreeIfNeeded();
             // The organization switch of the title bar follows what the session holds.
             prefs.follow_model(&self.ctx.spoken(), &(self.host.snapshot)());
             self.refresh_navigation(prefs);
