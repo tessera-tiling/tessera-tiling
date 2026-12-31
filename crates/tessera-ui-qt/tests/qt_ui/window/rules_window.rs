@@ -15,8 +15,9 @@ use tessera_settings::FloatingBundle;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::{OpenWindows, RulesState, WorkspaceAssignmentRow};
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::layout::WindowSpec;
-use tessera_ui::toolkit::names::Spacing;
+use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
+use tessera_ui::toolkit::names::{Measure, Spacing};
+use tessera_ui_tables::qt::QtTable;
 use tessera_ui_test_support::conformance::{SWEPT_WIDTHS, SessionState, swept_session};
 
 const KEY_Z: i32 = 0x5a;
@@ -438,7 +439,14 @@ crate::support::qt_tests! {
                 assert!((seen - asked).abs() < 1.0, "{width} px: {seen} px {what}, not {asked}");
             }
         }
-        assert_eq!(open.text("rules-default-note", "color"), open.text("rules-small-windows-help", "color"));
+        for property in ["color", "font.pointSize", "lineHeight"] {
+            assert_eq!(open.text("rules-default-note", property), open.text("rules-small-windows-help", property));
+        }
+        // The line of an option with a help is as high as its text; the whole option is the target.
+        let line = open.number("rules-mode-tile", "lineHeight");
+        let least = f64::from(QtTable::REFERENCE.metric(Measure::MinTarget));
+        assert!(line < least, "the line of the option is {line} px high");
+        assert!(open.number("rules-mode-tile", "height") >= least);
     }
 
     /// What the exceptions read under the default is said once: by the radio row, not again

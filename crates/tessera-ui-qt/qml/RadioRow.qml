@@ -196,18 +196,15 @@ Item {
                         }
 
                         // The help starts at the option's words, under them.
-                        QQC2.Label {
-                            textFormat: Text.PlainText
+                        HelpText {
                             readonly property string nodeId: (Ui.part(option.part, "help") ?? Ui.part(option.part, "hint"))?.id ?? ""
                             id: descriptionLabel
 
                             x: ring.width + Translation.values.spacingSymbol
                             width: parent.width - x
                             visible: option.description !== ""
+                            height: linesHeight
                             text: option.description
-                            font: Kirigami.Theme.smallFont
-                            wrapMode: Text.Wrap
-                            color: Ui.mutedText
                         }
                     }
                 }

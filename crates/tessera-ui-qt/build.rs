@@ -279,6 +279,7 @@ fn main() {
             "qml/OutlineButton.qml",
             "qml/ActionButton.qml",
             "qml/InfoRow.qml",
+            "qml/HelpText.qml",
             "qml/StatusBand.qml",
             "qml/NoticeBand.qml",
             "qml/HudCard.qml",

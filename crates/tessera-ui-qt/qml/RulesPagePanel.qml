@@ -545,28 +545,24 @@ QQC2.ScrollView {
                                 }
                             }
                         }
-                        QQC2.Label {
-                            textFormat: Text.PlainText
+                        HelpText {
                             readonly property string nodeId: Ui.part(small.group, "description")?.id ?? ""
                             objectName: "rules-small-windows-help"
                             Layout.row: root.compact ? 1 : 0
                             Layout.column: root.compact ? 0 : 2
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
-                            wrapMode: Text.Wrap
-                            color: Ui.mutedText
+                            Layout.preferredHeight: linesHeight
                             text: Ui.text(Ui.part(small.group, "description"))
                         }
                         // Why the size is off, under the help.
-                        QQC2.Label {
-                            textFormat: Text.PlainText
+                        HelpText {
                             objectName: "rules-small-windows-reason"
                             Layout.row: root.compact ? 2 : 1
                             Layout.column: root.compact ? 0 : 2
                             Layout.fillWidth: true
+                            Layout.preferredHeight: linesHeight
                             visible: text !== ""
-                            wrapMode: Text.Wrap
-                            color: Ui.mutedText
                             text: Ui.text(Ui.part(small.group, "reason"))
                         }
                     }
@@ -606,8 +602,7 @@ QQC2.ScrollView {
                         // Choosing a radio sets it; the page decides what the other one becomes.
                         onChosen: position => rules.toggle(parts[position].id, true)
                     }
-                    QQC2.Label {
-                        textFormat: Text.PlainText
+                    HelpText {
                         readonly property string nodeId: settingsCard.defaultNote?.id ?? ""
                         objectName: "rules-default-note"
                         Layout.fillWidth: true
@@ -616,10 +611,8 @@ QQC2.ScrollView {
                         // The padding under the options is part of the lead the core declares.
                         Layout.topMargin: Ui.space(settingsCard.defaultNote?.lead) - modes.padV
                         Layout.bottomMargin: Ui.formRowPadding
+                        Layout.preferredHeight: linesHeight
                         visible: settingsCard.defaultNote !== null
-                        wrapMode: Text.Wrap
-                        font: Kirigami.Theme.smallFont
-                        color: Ui.mutedText
                         text: Ui.text(settingsCard.defaultNote)
                     }
                 }

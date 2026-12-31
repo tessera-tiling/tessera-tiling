@@ -184,8 +184,7 @@ GridLayout {
         Layout.alignment: (root.card || root.compactInline) && !root.flowing ? Qt.AlignRight | Qt.AlignVCenter : Qt.AlignLeft | Qt.AlignVCenter
     }
 
-    QQC2.Label {
-        textFormat: Text.PlainText
+    HelpText {
         objectName: root.flowing ? "" : root.name + "-description"
         // Read back by the geometry probe: the live height of the text the font gives it.
         readonly property string nodeId: root.descriptionNodeId
@@ -196,13 +195,8 @@ GridLayout {
         Layout.fillWidth: true
         Layout.alignment: root.card ? Qt.AlignTop : Qt.AlignVCenter
         text: root.description
-        Layout.preferredHeight: lineCount * lineHeight
-        lineHeight: Translation.textLineHeight(font.pointSize)
-        lineHeightMode: Text.FixedHeight
-        verticalAlignment: Text.AlignVCenter
+        Layout.preferredHeight: linesHeight
         font.pointSize: root.card ? Kirigami.Theme.defaultFont.pointSize : Translation.fontPointSizeCaption
-        wrapMode: Text.Wrap
-        color: Ui.mutedText
         Accessible.ignored: true
     }
 

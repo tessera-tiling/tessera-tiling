@@ -192,7 +192,8 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The small-window line stands inside the padding of its row, as the other rows of the card do.
+    /// The small-window line stands inside the padding of its row, as the other rows of the card do,
+    /// and its help has the size and the lines of a caption.
     fn the_small_window_line_keeps_the_padding_of_its_row() {
         let open = OpenWindow::open();
         open.show(SectionId::Rules);
@@ -208,6 +209,13 @@ crate::support::qt_tests! {
                 let [left, top, wide, high] = rect(part);
                 assert!(left >= x + 12.0 && left + wide <= x + w - 12.0, "{width} px: {part} leaves the padding at a side");
                 assert!(top >= y + 10.0 && top + high <= y + h - 10.0, "{width} px: {part} leaves the padding above or below");
+            }
+            let help = "rules-small-windows-help";
+            assert!(open.number(help, "font.pointSize") < open.number("rules-small-windows-label", "font.pointSize"));
+            let lines = open.number(help, "lineCount") * open.number(help, "lineHeight");
+            assert!(lines > 0.0 && (rect("-help")[3] - lines).abs() < 1.0, "{width} px: the help is not as high as its lines");
+            if width == "1120" {
+                assert!((h - lines - 20.0).abs() < 1.0, "the row is {h} px, its help {lines} px");
             }
         }
     }
