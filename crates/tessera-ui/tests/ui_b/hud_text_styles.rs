@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The two lines of the HUD are two named text styles, each a value of `DrawnValues`; the
+//! The texts of the HUD use named text styles, each a value of `DrawnValues`; the
 //! thumbnail draws one piece per window the notice counts.
 
 use tessera_core::layout::LayoutId;
@@ -52,6 +52,46 @@ fn the_two_styles_differ_and_read_the_hud_card() {
         title.weight.css() > detail.weight.css(),
         "the title is the heavier line"
     );
+}
+
+/// A text without a style takes the ink of the desktop theme, which the dark card can hide.
+#[test]
+fn every_text_of_a_swap_comparison_takes_its_type_from_the_card() {
+    use tessera_ui::hud::HudPictureSource;
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::hud::HudParts;
+    let mut notice = HudNotice::told(Level::Info, "offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    let tree = hud(&notice);
+    let parts = HudParts::of(&tree)
+        .and_then(|parts| parts.comparison)
+        .expect("an offer compares two layouts");
+    let drawn = DrawnValues::DEFAULT;
+    let values = |node: &TreeNode| {
+        let style = node
+            .drawn_text
+            .unwrap_or_else(|| panic!("{} names no text style", node.id));
+        assert_ne!(style, DrawnText::HudTitle, "{} is no title", node.id);
+        let text = drawn.text(style);
+        (text.size, text.weight, text.color)
+    };
+    let card = drawn.hud;
+    for secondary in [parts.now_caption, parts.suggested_caption, parts.arrow] {
+        assert_eq!(
+            values(secondary),
+            (card.detail_font_size, card.detail_font_weight, card.detail)
+        );
+    }
+    for name in [parts.now_name, parts.suggested_name] {
+        assert_eq!(
+            values(name),
+            (card.detail_font_size, card.title_font_weight, card.text)
+        );
+    }
+    assert!(parts.arrow.decorative);
 }
 
 #[test]

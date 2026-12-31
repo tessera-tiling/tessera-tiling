@@ -142,7 +142,7 @@ crate::support::qt_tests! {
     fn a_card_the_core_has_not_drawn_yet_holds_valid_font_weights() {
         let root = support::track(tessera_ui_qt::platform::shim::load(HUD_URL))
             .unwrap_or_else(|| panic!("{HUD_URL} does not load"));
-        for weight in ["titleWeight", "detailWeight"] {
+        for weight in ["titleWeight", "detailWeight", "nameWeight"] {
             assert!(
                 root.number("card", weight) >= 1.0,
                 "card.{weight} is not a weight Qt accepts"
@@ -515,6 +515,11 @@ crate::support::qt_tests! {
         support::settle();
         assert!(support::until(|| root.text_of("comparison-now-name", "lineCount").and_then(|value| value.parse::<u32>().ok()).is_some_and(|count| count > 1)));
         assert!(support::until(|| root.accessible_name("comparison-now").as_deref() == Some(expected.as_str())));
+        let card = DrawnValues::DEFAULT.hud;
+        for name in ["comparison-now-name", "comparison-suggested-name"] {
+            assert_eq!(font(root, name), (f64::from(card.detail_font_size), u32::from(card.title_font_weight.css())), "{name}");
+            assert_eq!(root.text(name, "color"), qt_color(palette::resolve(card.text, true)), "{name}");
+        }
     }
 
     fn the_line_hides_itself_after_its_timeout() {
