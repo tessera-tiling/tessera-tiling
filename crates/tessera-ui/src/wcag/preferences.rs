@@ -129,6 +129,7 @@ fn every_preferences_pair_meets_its_contrast() {
                         check("AI Agents level label", ink, fill, 4.5);
                         if chosen {
                             assert_eq!((fill, ink), paint.action(true));
+                            check("chosen level", paint.level_outline(&[card]), card, 3.);
                         }
                     }
                     let (fill, ink) = paint.tag();

@@ -375,11 +375,10 @@ fn hud_thumbnail_follows_the_theme_accent() {
                 area.is_mapped() && area.width() > 0 && area.height() > 0
             });
             let (width, height) = (area.width() as u32, area.height() as u32);
-            let dark = crate::preferences::style::is_dark(&area);
             let drawn =
                 DrawnValues::DEFAULT.for_notice(&crate::preferences::GtkEnvironmentAppearance);
             let raster = notice
-                .still_artwork(&drawn, dark)
+                .still_artwork(&drawn, tessera_ui::hud::HUD_SCHEME.is_dark())
                 .and_then(|frame| frame.raster(width, height))
                 .expect("the neutral thumbnail artwork");
             let offset = ((height / 2 * width + width / 4) * 4) as usize;
@@ -730,7 +729,6 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         hud.show(&tree);
         assert!(hud.swap_tick.borrow().is_some());
         pump_until("comparison prepared", || hud.swap_cache.borrow().is_some());
-        let old_dark = hud.swap_cache.borrow().as_ref().unwrap().1;
         let (now, suggested) = hud
             .realizer
             .borrow()
@@ -820,15 +818,6 @@ fn gtk_swap_comparison_animates_and_replacement_cancels_it() {
         pump_until("failed comparison stops", || {
             hud.swap_tick.borrow().is_none()
         });
-        crate::preferences::style::set_provider_dark(hud.window.window(), !old_dark);
-        now.queue_draw();
-        pump_until("comparison theme changed", || {
-            hud.swap_cache
-                .borrow()
-                .as_ref()
-                .is_some_and(|cache| cache.1 != old_dark)
-        });
-        crate::preferences::style::set_provider_dark(hud.window.window(), old_dark);
         hud.show(&Hud::tree(&HudNotice::told(Level::Info, "receipt")));
         assert!(hud.swap_cache.borrow().is_none());
         assert!(hud.swap_tick.borrow().is_none());
@@ -1202,7 +1191,7 @@ fn a_failure_shows_a_sign_before_its_first_word() {
             };
             let raster = tessera_ui::preview::artwork::Artwork::Status(artwork)
                 .frame(
-                    crate::preferences::style::is_dark(&sign),
+                    tessera_ui::hud::HUD_SCHEME.is_dark(),
                     None,
                     None,
                     tessera_ui::preview::artwork::Playback::Still,
@@ -1253,6 +1242,14 @@ fn a_failure_shows_a_sign_before_its_first_word() {
             painted(failure_color) > 60
         });
         assert_eq!(painted(warning_color), 0);
+
+        // More contrast fits the sign to the dark card, not to a light window.
+        crate::preferences::set_provider_high_contrast(true);
+        show(Level::Failure);
+        pump_until("the sign to keep its red with more contrast", || {
+            painted(failure_color) > 60
+        });
+        crate::preferences::set_provider_high_contrast(false);
 
         let title = show(Level::Info);
         assert!(!title.next_sibling().expect("the area").is_visible());

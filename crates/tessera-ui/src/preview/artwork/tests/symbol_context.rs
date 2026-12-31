@@ -164,6 +164,53 @@ fn hud_title_uses_its_declared_sign_size() {
     );
 }
 
+/// The card is dark in both schemes, so its sign is fitted to the card and not to the window.
+#[test]
+fn more_contrast_leaves_the_sign_of_a_hud_card_its_colour() {
+    use crate::toolkit::realize::{Placement, resolve_tree};
+    for level in [Level::Warning, Level::Failure] {
+        let tree = crate::hud::Hud::tree(&crate::hud::HudNotice::told(level, "Not saved"));
+        let nodes = resolve_tree(
+            &tree,
+            &DrawnValues::DEFAULT,
+            &tessera_i18n::Localizer::with_locale("en"),
+            Placement::Containers,
+            false,
+        )
+        .unwrap();
+        let title = nodes
+            .iter()
+            .find(|node| node.symbol == Some(Symbol::Level(level)))
+            .unwrap();
+        let body = |scheme, high_contrast| {
+            let context = SymbolPictureContext::of(
+                title,
+                &DefaultThemePalette,
+                scheme,
+                high_contrast,
+                crate::Design::Gnome,
+                false,
+                1.0,
+                &Table,
+            );
+            let raster = title.symbol_picture(context).unwrap().raster().unwrap();
+            let pixels = raster.rgba.as_chunks::<4>().0;
+            pixels
+                .iter()
+                .filter(|pixel| pixel[3] == 255)
+                .max_by_key(|pixel| pixel[..3].iter().map(|c| u32::from(*c)).sum::<u32>())
+                .copied()
+        };
+        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+            assert_eq!(
+                body(scheme, true),
+                body(scheme, false),
+                "{level:?} {scheme:?}"
+            );
+        }
+    }
+}
+
 /// The mark on the edge of a card is drawn at the size it is shown at, not enlarged from the
 /// size of an icon.
 #[test]

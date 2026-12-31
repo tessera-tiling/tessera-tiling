@@ -404,19 +404,26 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                 .map(|raster| {
                     [0, 1, 6].map(|x| {
                         let at = (mid_y * w + x) * 4;
-                        let rgba = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
-                        [rgba[0], rgba[1], rgba[2]]
+                        let [r, g, b, a] = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
+                        // The raster keeps straight alpha; a GTK texture is premultiplied.
+                        let color =
+                            [r, g, b].map(|c| ((u16::from(c) * u16::from(a) + 127) / 255) as u8);
+                        (color, a)
                     })
                 })
                 .expect("the neutral spacing raster")
             };
-            let (want_edge, want_second, want_inner) = (neutral[0], neutral[1], neutral[2]);
+            let [want_edge, want_second, want_inner] = neutral.map(|(color, _)| color);
+            let want_alpha = neutral.map(|(_, alpha)| alpha);
+            let alpha = [0, 1, 6].map(|x| bytes[(mid_y * w + x) * 4 + 3]);
             assert!(
                 near(edge, want_edge, 3)
                     && near(second, want_second, 3)
-                    && near(inner, want_inner, 3),
+                    && near(inner, want_inner, 3)
+                    && near(alpha, want_alpha, 3),
                 "{label}: the frame is the neutral artwork's: edge {edge:?} vs {want_edge:?}, \
-                 second {second:?} vs {want_second:?}, inside {inner:?} vs {want_inner:?}; \
+                 second {second:?} vs {want_second:?}, inside {inner:?} vs {want_inner:?}, \
+                 alpha {alpha:?} vs {want_alpha:?}; \
                  texture {w}x{h}, scale {}, bounds {:?} ({chain:?})",
                 picture.scale_factor(),
                 picture.compute_bounds(&open.window),
@@ -586,7 +593,10 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
     }
     gtk4::test_synced(|| {
         let (_exclusive, open) = open_xfce("xfce.muted", SectionId::About, 1120);
-        let key = mapped_with_class(open.window.upcast_ref(), "tessera-kbd").remove(0);
+        let key = mapped_with_class(open.window.upcast_ref(), "tessera-kbd")
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no search key in a window {} px wide", open.window.width()));
         let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted").remove(0);
         let share = |widget: &gtk4::Widget| (widget.color().alpha() * 100.0).round() as i32;
         assert_eq!((share(&key), share(&tag)), (80, 80), "the light scheme");
@@ -711,7 +721,8 @@ fn the_xfce_layout_row_focus_ring_reads_on_its_dark_ground() {
         tessera_ui::plugin::notify_accent(previous);
         assert!(
             near(edge, expected, 3),
-            "row edge {edge:?} is not the accent ring {expected:?}"
+            "row edge {edge:?} at ({},{y}) is not the accent ring {expected:?}; ground {ground:?}, row bounds {bounds:?}",
+            x + 1
         );
         let ratio = tessera_ui::wcag::contrast_ratio(edge.map(f64::from), ground.map(f64::from));
         assert!(

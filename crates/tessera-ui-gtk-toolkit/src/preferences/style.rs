@@ -147,14 +147,16 @@ pub(super) fn level_selector() -> String {
 /// The subject button overrides the flat button padding, including the XFCE rule.
 /// The repeated level class gives the chosen fill precedence over the segmented container.
 /// An unchosen level keeps the fill of its parent so its text reads on the same ground.
+/// The outline takes the text colour here, and the accent rules replace it with the accent.
 pub fn level_rules(drawn: &DrawnValues) -> String {
     let (_, chosen, ink) = drawn.levels();
     let level = level_selector();
     format!(
         "button.tessera-flush-button, window.{WINDOW_CLASS}.{XFCE_CLASS} button.tessera-plain-button.flat.tessera-flush-button {{ padding: 0; border-width: 0; min-width: 0; }}\n\
-         {level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
+         {level}:checked {{ background-image: none; background-color: {}; color: {}; {} }}\n",
         GnomeHig.color(chosen),
-        GnomeHig.color(ink)
+        GnomeHig.color(ink),
+        tessera_ui_tables::gtk::accent_rules::level_outline(&GnomeHig.color(Color::Text))
     )
 }
 

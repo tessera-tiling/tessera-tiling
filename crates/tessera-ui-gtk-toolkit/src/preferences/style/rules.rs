@@ -6,7 +6,7 @@ use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
-use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
+use tessera_ui::toolkit::focus_ring::{self, InBox, LineInk, Ringed};
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure, Text};
 
@@ -69,6 +69,11 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     } else {
         text_safe_ring(focus)
     };
+    let line_on = |selected_row| match focus_ring::line_ink(selected_row) {
+        LineInk::Accent => "@accent_bg_color",
+        LineInk::Ring => ring.as_str(),
+    };
+    let (row_line, selected_line) = (line_on(false), line_on(true));
     let card_fill = match DrawnValues::plain_gtk_card_role(is_dark) {
         Color::Card => &p.raised,
         _ => &p.surface,
@@ -167,7 +172,7 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window}:not(.{SYSTEM_ACCENT_CLASS}):not(.{XFCE_CLASS}).{compact} .tessera-boxed button.tessera-add-row {{ border-radius: 0 0 {row_corner} {row_corner}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:focus-visible, \
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-results button:focus-visible \
- {{ outline: {OUTLINE_WIDTH} solid {ring}; outline-offset: -{OUTLINE_WIDTH}; }}
+ {{ outline: {OUTLINE_WIDTH} solid {selected_line}; outline-offset: -{OUTLINE_WIDTH}; }}
 {window} .tessera-seal {{ background-color: {selected}; color: {selected_ink}; border-radius: {RADIUS_PILL}; \
  padding: {BADGE_PADDING}; font-size: {TEXT_BADGE}; font-weight: {WEIGHT_BOLD}; }}
 {window} .tessera-tag {{ border: {hairline} solid {line}; border-radius: {RADIUS_PILL}; \
@@ -177,8 +182,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-current:focus-visible {{ box-shadow: {RING_OUTLINE} {accent}; }}
 {window} row.tessera-cycle-row.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 {accent}; }}
 {window} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 {accent}; }}
-{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 @accent_bg_color; }}
-{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 @accent_bg_color; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 {row_line}; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 {row_line}; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-area-current.tessera-drop-above {{ box-shadow: inset 0 {drop_line} 0 0 {selected_line}; }}
+{window}.{SYSTEM_ACCENT_CLASS} row.tessera-cycle-row.tessera-area-current.tessera-drop-below {{ box-shadow: inset 0 -{drop_line} 0 0 {selected_line}; }}
 {window} .tessera-area-brand {{ background-color: transparent; color: {accent}; \
  border: {hairline} solid {accent}; }}
 {window} .tessera-area-selected {{ background-color: {active}; }}

@@ -10,9 +10,9 @@ use super::fixture::open_at;
 use crate::support::{self, DISPLAY_PROFILES};
 use crate::test_env;
 
-/// The room between the text and the controls of every row header under `widget` that shows both
-/// on one line: a row with a pop-up stacks them in the narrow form.
-fn gaps(widget: &gtk4::Widget, found: &mut Vec<f32>) {
+/// The room between the text and the controls of every row header under `widget` that shows both,
+/// and whether the controls stand under the text, as a row with a pop-up has them when narrow.
+fn gaps(widget: &gtk4::Widget, found: &mut Vec<(bool, f32)>) {
     let mut children = Vec::new();
     let mut child = widget.first_child();
     while let Some(current) = child {
@@ -31,9 +31,14 @@ fn gaps(widget: &gtk4::Widget, found: &mut Vec<f32>) {
             title.compute_bounds(widget),
             suffixes.compute_bounds(widget),
         )
-        && suffixes.y() < title.y() + title.height()
     {
-        found.push(suffixes.x() - title.x() - title.width());
+        let stacked = suffixes.y() >= title.y() + title.height();
+        let gap = if stacked {
+            suffixes.y() - title.y() - title.height()
+        } else {
+            suffixes.x() - title.x() - title.width()
+        };
+        found.push((stacked, gap));
     }
 }
 
@@ -53,8 +58,12 @@ fn the_text_of_a_row_stands_the_row_gap_from_its_controls() {
             let expected = DesignValues::spacing(gap) as f32;
             assert!(!found.is_empty(), "the page shows rows at {width}");
             assert!(
-                found.iter().all(|gap| (gap - expected).abs() < 1.0),
-                "{found:?} at {width}, expected {expected}"
+                gap == Spacing::Row || found.iter().any(|(stacked, _)| *stacked),
+                "the narrow page stacks its choice rows: {found:?}"
+            );
+            assert!(
+                found.iter().all(|(_, gap)| (gap - expected).abs() < 1.0),
+                "(stacked, gap) {found:?} at {width}, expected {expected}"
             );
             opened.window.destroy();
         }

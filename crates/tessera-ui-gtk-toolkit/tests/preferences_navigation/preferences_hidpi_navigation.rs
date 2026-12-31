@@ -208,10 +208,17 @@ fn initial_section_paints_its_focus_ring_once_the_keyboard_is_used() {
         open.window.set_focus_visible(true);
         support::settle_for(30, std::time::Duration::from_millis(10));
         assert!(focus.has_visible_focus(), "the initial row shows the ring");
-        let (bytes, ..) = paint(&open.window, &focus);
+        let (bytes, width, height) = paint(&open.window, &focus);
         let color = focus_color(&focus);
         let ring = bytes.chunks(4).filter(|p| is_ring(p, color)).count();
-        assert!(ring > 50, "ring pixels painted: {ring}");
+        assert!(
+            ring > 50,
+            "ring pixels painted: {ring}; expected color {color:?}, neutral focus {:?}; midline BGRA {:?}; size {width}x{height}",
+            tessera_ui::toolkit::focus_ring::color(open.window.has_css_class("tessera-dark")),
+            (0..width.min(24))
+                .map(|x| &bytes[((height / 2 * width + x) * 4)..][..4])
+                .collect::<Vec<_>>()
+        );
     });
 }
 
