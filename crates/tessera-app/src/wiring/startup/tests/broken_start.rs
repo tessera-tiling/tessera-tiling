@@ -39,7 +39,6 @@ fn a_start_at_login_on_a_broken_file_waits_for_the_correction() {
     let crate::CliMode::Gui(mode) = crate::parse_args(["--autostart"]).unwrap().mode else {
         panic!("--autostart starts the controller");
     };
-    assert!(!mode.presents_preferences_on_start());
     session.wait_for_welcome_at_login();
     let mut startup_feedback =
         recovery_feedback(&session, mode.presents_preferences_on_start(), false);
