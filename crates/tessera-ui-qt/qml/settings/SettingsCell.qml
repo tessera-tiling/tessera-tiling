@@ -646,7 +646,7 @@ Item {
             text: Ui.text(entry)
             wrapMode: Text.Wrap
             font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : entry && entry.level === "success" ? Translation.stateText(Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
+            color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
         }
     }
