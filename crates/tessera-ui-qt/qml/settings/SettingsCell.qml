@@ -643,12 +643,15 @@ Item {
             // PanelLayout measures the text and places it by this.
             readonly property string nodeId: entry?.id ?? ""
             readonly property bool help: entry?.kind === "Note"
+            readonly property font face: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
             textFormat: Text.PlainText
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             wrapMode: Text.Wrap
-            font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-            color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
+            font.family: face.family
+            font.pointSize: face.pointSize
+            font.weight: Ui.weight(entry)
+            color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help && !entry.ink ? Ui.mutedText : Ui.ink(entry))
             Accessible.name: text
             Accessible.ignored: entry?.decorative ?? false
         }

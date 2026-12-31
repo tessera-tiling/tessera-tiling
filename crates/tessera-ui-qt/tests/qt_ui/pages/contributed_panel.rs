@@ -32,7 +32,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
-use tessera_ui::toolkit::names::{Measure, Spacing, Text};
+use tessera_ui::toolkit::names::{Color, Measure, Spacing, Text};
 
 /// The search key of the control at the foot of the page.
 const ANCHOR: &str = "tree-panel.act";
@@ -295,7 +295,11 @@ fn marked(page: &NodeId) -> TreeNode {
         })
     };
     let name = TreeNode::new(title.child("name"), NodeKind::Info)
-        .with_text(TextRef::verbatim("marked".to_owned()));
+        .with_text(TextRef::verbatim("marked".to_owned()))
+        .with_layout(LayoutSpec {
+            weight: Weight::Bold,
+            ..LayoutSpec::of(NodeKind::Info)
+        });
     let tag = TreeNode::new(title.child("in-use"), NodeKind::Info)
         .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
         .with_look(Look::Tag(TagTone::Brand));
@@ -306,6 +310,11 @@ fn marked(page: &NodeId) -> TreeNode {
     let controls = line(row.child("controls")).with_child(edit);
     let place = TreeNode::new(title.child("place"), NodeKind::Info)
         .with_text(TextRef::verbatim("7".to_owned()))
+        .with_layout(LayoutSpec {
+            ink: Some(Color::SecondaryText),
+            weight: Weight::Semibold,
+            ..LayoutSpec::of(NodeKind::Info)
+        })
         .with_decorative(true);
     let mut row = form_row(
         row,
@@ -937,6 +946,21 @@ QQC2.ApplicationWindow {{
         let ([place_x, place_y, _, height], [edit_x, edit_y, ..]) = (part("place"), part("edit"));
         assert!(edit_y >= place_y + height - 1.0, "narrow: the button stands under the words");
         assert!((edit_x - place_x).abs() <= 1.0, "narrow: {edit_x} is not {place_x}");
+    }
+
+    /// The name and the order number of a row take the weight and the ink the core declares.
+    fn the_texts_of_a_row_take_the_weight_and_the_ink_of_the_core() {
+        if !in_the_child("the_texts_of_a_row_take_the_weight_and_the_ink_of_the_core") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let (name, place) = ("settings-row-marked-name", "settings-row-marked-place");
+        assert_eq!(open.text(name, "font.weight"), Weight::Bold.css().to_string());
+        assert_eq!(open.text(place, "font.weight"), Weight::Semibold.css().to_string());
+        let (plain, muted) = (&["panel", "copy", "name"], &["panel", "copy", "terms"]);
+        assert_eq!(open.text(name, "color"), open.text(&object(plain), "color"));
+        assert_eq!(open.text(place, "color"), open.text(&object(muted), "color"));
+        assert_ne!(open.text(name, "color"), open.text(place, "color"));
     }
 
     /// The order number of a row is drawn, and a screen reader does not read it.
