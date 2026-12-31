@@ -18,6 +18,8 @@ mod hud;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud_position;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod notice_click;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod preferences_stacking;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod shortcut;
@@ -50,7 +52,7 @@ fn main() -> std::process::ExitCode {
         Option<support::unrun::Unrun>,
         &'static [(&'static str, fn())],
     );
-    let groups: [Group; 6] = [
+    let groups: [Group; 7] = [
         (
             "accent_click",
             x11::unrun_reason(KIRIGAMI, &["xdotool"]),
@@ -70,6 +72,11 @@ fn main() -> std::process::ExitCode {
             "hud_position",
             x11::unrun_reason(KIRIGAMI, &["xwininfo"]),
             hud_position::TESTS,
+        ),
+        (
+            "notice_click",
+            x11::unrun_reason(KIRIGAMI, &["xwininfo", "xdotool"]),
+            notice_click::TESTS,
         ),
         (
             "preferences_stacking",

@@ -40,6 +40,8 @@ mod kwin_debug_windows;
 #[path = "smoke_kwin/platform_integrations.rs"]
 mod platform_integrations;
 
+#[path = "smoke_shared/integration_restart.rs"]
+mod integration_restart;
 #[path = "support/integration_window.rs"]
 mod integration_window;
 #[path = "smoke_shared/tray_integration.rs"]

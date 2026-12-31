@@ -423,6 +423,45 @@ int tessera_qt_accessible_name(void *root, const char *object_name, char *out, i
     return accessible_text(root, object_name, QAccessible::Name, out, capacity);
 }
 
+// One line for `item` and one for each part below it, without the parts a reader never meets.
+static void describe_accessible(QAccessibleInterface *item, int depth, QByteArrayList &lines) {
+    const QAccessible::State state = item->state();
+    if (!state.invisible) {
+        const auto field = [](QString text) {
+            return text.replace('\t', ' ').replace('\n', ' ').toUtf8();
+        };
+        auto *number = item->valueInterface();
+        const QString value =
+            number ? number->currentValue().toString() : item->text(QAccessible::Value);
+        const QByteArrayList fields{
+            QByteArray::number(depth),
+            field(item->object() ? item->object()->objectName() : QString()),
+            QByteArray::number(static_cast<int>(item->role())),
+            state.disabled ? "1" : "0",
+            !state.checkable ? "" : state.checked ? "1" : "0",
+            field(value),
+            field(item->text(QAccessible::Name)),
+            field(item->text(QAccessible::Description)),
+        };
+        lines.append(fields.join('\t'));
+    }
+    for (int index = 0, count = item->childCount(); index < count; ++index) {
+        if (auto *child = item->child(index)) {
+            describe_accessible(child, depth + 1, lines);
+        }
+    }
+}
+
+int tessera_qt_accessible_dump(void *root, char *out, int capacity) {
+    auto *window = QAccessible::queryAccessibleInterface(static_cast<QObject *>(root));
+    if (!window) {
+        return -1;
+    }
+    QByteArrayList lines;
+    describe_accessible(window, 0, lines);
+    return copy_out(lines.join('\n'), out, capacity);
+}
+
 static void collect_accessible_names(QAccessibleInterface *item, QByteArrayList &names) {
     if (!item || item->state().invisible) {
         return;
@@ -496,6 +535,21 @@ int tessera_qt_cut_items(void *root, char *out, int capacity) {
         } else if (item->inherits("QQuickFlickable") &&
                    item->property("contentWidth").toReal() > item->width() + 1) {
             lines << describe(item) + " scrolls sideways";
+        }
+        return true;
+    });
+}
+
+int tessera_qt_overflowing_texts(void *root, char *out, int capacity) {
+    return report_visible(root, out, capacity, [](QQuickItem *item, QByteArrayList &lines) {
+        if (item->opacity() == 0) {
+            return false;
+        }
+        const auto number = [item](const char *name) { return item->property(name).toReal(); };
+        if (item->inherits("QQuickText") &&
+            number("contentWidth") >
+                item->width() - number("leftPadding") - number("rightPadding") + 1) {
+            lines << describe(item);
         }
         return true;
     });
