@@ -596,6 +596,46 @@ fn icon_tile_centres_an_ignored_glyph() {
     });
 }
 
+/// A text that only pictures what its row says (the order number of a profile) is not read.
+#[test]
+#[ignore = "live session: requires a display"]
+fn a_decorative_text_is_not_read() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK");
+        let page = NodeId::root(TreeSurface::Preferences);
+        let text = |name: &str, decorative: bool| {
+            TreeNode::new(page.child(name), NodeKind::Info)
+                .with_text(TextRef::verbatim(name))
+                .with_decorative(decorative)
+        };
+        let tree = Tree::of(
+            TreeNode::new(page.clone(), NodeKind::Page)
+                .with_children([text("7", true), text("docked", false)]),
+        );
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut realizer = Realizer::new(GtkFactory::new(
+            &test_app(),
+            Rc::clone(&localizer),
+            Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        for (name, role) in [
+            ("7", gtk4::AccessibleRole::Presentation),
+            ("docked", gtk4::AccessibleRole::Label),
+        ] {
+            let label = realizer.factory().native(&page.child(name)).expect(name);
+            assert_eq!(label.accessible_role(), role, "{name}");
+        }
+    });
+}
+
 /// Tab passes the shortcut lines of the first window: a list of plain text has nothing to press.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
