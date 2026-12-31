@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A row with a knob that is narrower than its title, its knob and its box puts the knob under
-//! the title, as the prototype's stacked row does, with the table of every system.
+//! the title, as the prototype's stacked row does, with the table of every system. The rows of
+//! the compact window stand their parts the same gap under the text.
 
 use rstest::rstest;
 use tessera_ui::Design;
@@ -22,7 +23,7 @@ use tessera_ui_tables::qt::QtTable;
 use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_test_support::assert_eq;
 
-/// The prototype's `.row.stack { gap: 10px }`.
+/// The prototype's `.row.stack { gap: 10px }`, and its `.row { gap: 10px }` in a narrow window.
 const TURNED_GAP: u32 = 10;
 
 fn knob_row(described: bool) -> TreeNode {
@@ -53,12 +54,12 @@ fn knob_row(described: bool) -> TreeNode {
         .with_child(unit)
 }
 
-/// The frames of `names` under `row`, and of the row itself, in a wide window `width` wide.
+/// The frames of `names` under `row`, and of the row itself, in a window `width` wide.
 fn solved<const N: usize>(
     row: &TreeNode,
     table: &impl TranslationTable,
     drawn: &DrawnValues,
-    width: u32,
+    (width, compact): (u32, bool),
     names: [&'static str; N],
 ) -> (Rect, [Rect; N]) {
     let window = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Window)
@@ -73,7 +74,7 @@ fn solved<const N: usize>(
         table,
         Viewport {
             size: Size { width, height: 600 },
-            compact: false,
+            compact,
         },
         Direction::Ltr,
         drawn,
@@ -107,13 +108,20 @@ fn turned_row(table: &impl TranslationTable, drawn: &DrawnValues) {
     field.layout.axis = Axis::Vertical;
     assert!(!row_turns(&field, table, 1));
 
-    let (row, [control, unit]) = solved(&described, table, drawn, least, ["control", "unit"]);
+    let (row, [control, unit]) = solved(
+        &described,
+        table,
+        drawn,
+        (least, false),
+        ["control", "unit"],
+    );
     assert_eq!(row.width, least);
     assert!(control.x > row.x + row.width / 4, "one line: {control:?}");
     assert!(unit.x >= control.x + control.width);
 
     let names = ["description", "control", "unit"];
-    let (row, [description, control, unit]) = solved(&described, table, drawn, least - 1, names);
+    let (row, [description, control, unit]) =
+        solved(&described, table, drawn, (least - 1, false), names);
     assert_eq!(control.y - (description.y + description.height), TURNED_GAP);
     assert!(
         unit.x >= control.x + control.width && unit.y < control.y + control.height,
@@ -121,7 +129,13 @@ fn turned_row(table: &impl TranslationTable, drawn: &DrawnValues) {
     );
 
     let title_end = description.y - table.spacing(Spacing::RowDescription) - row.y;
-    let (row, [control]) = solved(&knob_row(false), table, drawn, least - 1, ["control"]);
+    let (row, [control]) = solved(
+        &knob_row(false),
+        table,
+        drawn,
+        (least - 1, false),
+        ["control"],
+    );
     assert_eq!(control.y - row.y - title_end, TURNED_GAP);
 }
 
@@ -134,5 +148,34 @@ fn turned_row(table: &impl TranslationTable, drawn: &DrawnValues) {
 #[case::win32(|| turned_row(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
 #[case::iced(|| turned_row(&IcedTable, &DrawnValues::DEFAULT))]
 fn a_turned_row_keeps_the_gap_of_the_prototype_and_its_unit_beside_the_knob(#[case] check: fn()) {
+    check();
+}
+
+/// A row stands its control the same gap under its text with and without a help text: the gap of
+/// the look that has one of its own (the prototype's `.sc-row { gap: 12px }`), else of the row.
+fn compact_row(table: &impl TranslationTable, drawn: &DrawnValues) {
+    let names = ["description", "control"];
+    let window = (400, true);
+    for (look, gap) in [(Look::FormRow, TURNED_GAP), (Look::ShortcutRow, 12)] {
+        let row_of = |described| knob_row(described).with_look(look);
+        let (row, [description, control]) = solved(&row_of(true), table, drawn, window, names);
+        let under_help = control.y - (description.y + description.height);
+
+        let title_end = description.y - table.spacing(Spacing::RowDescription) - row.y;
+        let (row, [control]) = solved(&row_of(false), table, drawn, window, ["control"]);
+        let under_title = control.y - row.y - title_end;
+        assert_eq!((under_help, under_title), (gap, gap), "{look:?}");
+    }
+}
+
+#[rstest]
+#[case::gnome_hig(|| compact_row(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
+#[case::libadwaita(|| compact_row(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| compact_row(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::qt(|| compact_row(&QtTable::REFERENCE, &DrawnValues::for_design(Design::Kde)))]
+#[case::appkit(|| compact_row(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
+#[case::win32(|| compact_row(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
+#[case::iced(|| compact_row(&IcedTable, &DrawnValues::DEFAULT))]
+fn a_compact_row_has_one_gap_under_its_text_with_and_without_help(#[case] check: fn()) {
     check();
 }

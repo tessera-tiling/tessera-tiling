@@ -3,10 +3,11 @@
 
 use tessera_i18n::Localizer;
 use tessera_i18n::ids::UI_LAYOUTS_IN_USE_IN;
-use tessera_ui::Platform;
 use tessera_ui::toolkit::component::{Look, NodeKind, TextArg, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Axis, Compact, LayoutSpec, SizeRule, stack_width};
+use tessera_ui::{Design, Platform};
 use tessera_ui_test_support::assert_eq;
 use tessera_ui_test_support::conformance::sweep;
 use tessera_ui_windows::{WinUiProfile, WinUiTranslation};
@@ -329,5 +330,41 @@ fn the_knob_goes_under_the_title_of_a_narrow_row() {
             );
             close(window);
         }
+    }
+}
+
+/// The keys of a shortcut stand the gap of their row under its name in the compact window.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_keys_stand_the_gap_of_their_row_under_its_name() {
+    let _live = live_window();
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let gap = drawn
+        .look_box(Look::ShortcutRow)
+        .and_then(|look| look.gap)
+        .expect("the row of a shortcut has a gap of its own");
+    let [list] = <[TreeNode; 1]>::try_from(held(|row| row.look == Look::ShortcutRow))
+        .expect("one list holds the shortcuts");
+    let row = &list.children[0];
+    let name = row.text.clone().expect("the row has a name");
+    let controls = row.id.child("controls").to_string();
+    for locale in ["de", "fr"] {
+        let words = name.resolve(&Localizer::with_locale(locale));
+        let _area = common::work_area::narrow_work_area();
+        let (_owner, window) = open_page(locale, page_of(list.clone()));
+        let [name, keys] = settled(window, "the name and the keys", |seen| {
+            let keys = seen
+                .iter()
+                .filter(|part| part.id.starts_with(&controls) && part.rect.right > part.rect.left)
+                .min_by_key(|part| part.rect.top)?
+                .rect;
+            Some([named(seen, UIA_TextControlTypeId, &words)?, keys])
+        });
+        let space = dip(window, keys.top - name.bottom);
+        assert!(
+            (space - f64::from(gap)).abs() <= 1.5,
+            "{locale}: {space} px between the name {name:?} and the keys {keys:?}, not {gap}"
+        );
+        close(window);
     }
 }

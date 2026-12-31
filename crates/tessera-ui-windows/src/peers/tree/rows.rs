@@ -228,8 +228,8 @@ impl Painter<'_, '_> {
         }
         let drawn = DrawnValues::for_design(Design::Windows);
         let hints = container_hints(node, self.compact, &drawn);
+        let gap = hints.drawn_gap.map_or_else(|| self.gap(node), f64::from);
         if hints.axis == Axis::Vertical {
-            let gap = self.gap(node);
             let span = |part: &TreeNode| part.layout.span_in(self.compact);
             let mut lines: Vec<Vec<&TreeNode>> = Vec::new();
             for part in parts {
@@ -287,7 +287,7 @@ impl Painter<'_, '_> {
         }
         Grid::new()
             .columns(columns)
-            .column_spacing(self.gap(node))
+            .column_spacing(gap)
             .keyed_children(cells)
             .into()
     }

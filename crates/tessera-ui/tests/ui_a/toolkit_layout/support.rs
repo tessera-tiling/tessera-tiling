@@ -40,7 +40,7 @@ pub(crate) const fn spacing_value(name: Spacing) -> u32 {
         Spacing::BelowPagePicture => 339,
         Spacing::NavBand => 335,
         Spacing::ListRowGap => 6,
-        Spacing::Stacked => 336,
+        Spacing::Stacked => 9051,
         Spacing::InlineOption => 9004,
         Spacing::InlineOptionLine => 340,
         Spacing::Sheet => 337,
@@ -51,7 +51,7 @@ pub(crate) const fn spacing_value(name: Spacing) -> u32 {
         Spacing::RowDescription => 9007,
         Spacing::Keycap => 9050,
         Spacing::IconTileGap => 9052,
-        Spacing::RowCompact => 9051,
+        Spacing::RowCompact => 336,
     }
 }
 

@@ -111,7 +111,8 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         } else if self.titled_row(node) && self.axis(node) == Axis::Vertical {
             // `.row.stack`: the parts stand the row's title gap, or a stacked gap, under the
             // title; a description first stands the row-description gap under it (`.copy>p`). In
-            // a row turned at its width the parts stand the gap of the row under the title.
+            // the compact form, and in a row turned at its width, the parts stand the gap of the
+            // row under the title.
             let described = node
                 .children
                 .iter()
@@ -120,7 +121,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             let gap = match node.layout.title_gap {
                 Some(gap) => self.table.spacing(gap),
                 None if described => self.table.spacing(Spacing::RowDescription),
-                None if self.is_turned(node) => self.gap(node),
+                None if self.compact || self.is_turned(node) => self.gap(node),
                 None => self.table.spacing(Spacing::Stacked),
             };
             self.title_height(node, room) + gap
