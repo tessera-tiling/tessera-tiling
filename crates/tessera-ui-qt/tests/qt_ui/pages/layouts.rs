@@ -13,7 +13,7 @@ use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::preferences::{
     CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
-    PreferencesModel,
+    PreferencesModel, SwapAnswer, SwapOfferRow, SwapUndoRow,
 };
 use tessera_ui::toolkit::focus_ring;
 use tessera_ui::view_model::UiModel;
@@ -120,7 +120,85 @@ fn open_with_a_suggestion() -> OpenWindow {
     window
 }
 
+/// The Preferences window on the Layouts page, with a refused swap and the swap before it.
+fn open_with_swap_bands() -> OpenWindow {
+    let window = OpenWindow::builder()
+        .edit(|model| {
+            model.swap_offer = Some(SwapOfferRow {
+                id: "offer".to_owned(),
+                layout: "Wide".to_owned(),
+                conflict: "Music needs more room.".to_owned(),
+                outside_cycle: false,
+            });
+            model.swap_undo = Some(SwapUndoRow {
+                id: "before".to_owned(),
+                receipt: "Music and Messages swapped places.".to_owned(),
+            });
+        })
+        .follow(|model, change| match change {
+            PreferencesChange::AnswerSwap {
+                answer: SwapAnswer::Undo,
+                ..
+            } => model.swap_undo = None,
+            PreferencesChange::AnswerSwap { .. } => model.swap_offer = None,
+            _ => {}
+        })
+        .open();
+    window.show(SectionId::Layouts);
+    window
+}
+
 crate::support::qt_tests! {
+    /// A refused swap and the swap before it are two bands over the cycle, with the sentences and
+    /// the buttons the core declares.
+    fn the_swap_offer_and_its_undo_are_drawn_over_the_cycle() {
+        let window = open_with_swap_bands();
+        let rect = |name: &str| {
+            window
+                .root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let (offer, undo) = (rect("layouts-swap-offer"), rect("layouts-swap-undo"));
+        assert!(offer[3] > 0.0 && undo[3] > 0.0, "{offer:?} and {undo:?} have an area");
+        assert!(offer[1] + offer[3] <= undo[1], "{offer:?} is over {undo:?}");
+        assert!(undo[1] + undo[3] <= rect("layouts-cycle")[1], "{undo:?} is over the cycle");
+        assert!(window.text("layouts-swap-offer", "text").contains("Music needs more room."));
+        assert!(window.text("layouts-swap-undo", "text").contains("swapped places"));
+        for (name, label) in [
+            ("layouts-swap-offer-action", "ui-swap-offer-apply"),
+            ("layouts-swap-offer-dismiss", "ui-swap-offer-dismiss"),
+            ("layouts-swap-undo-action", "ui-swap-offer-undo"),
+        ] {
+            assert_eq!(window.text(name, "visible"), "true", "{name}");
+            assert_eq!(window.text(name, "text"), window.state.text(label), "{name}");
+        }
+        assert_eq!(window.sent(), [], "opening the page answers nothing");
+        keep_both_schemes(window.root, "layouts-swap-offer");
+        keep_both_schemes(window.root, "layouts-swap-undo");
+    }
+
+    /// Each button of the two bands gives its own answer, and only its band goes.
+    fn a_button_of_a_swap_band_answers_and_only_its_band_goes() {
+        for (band, button, id, answer) in [
+            ("layouts-swap-offer", "action", "offer", SwapAnswer::Apply),
+            ("layouts-swap-offer", "dismiss", "offer", SwapAnswer::Dismiss),
+            ("layouts-swap-undo", "action", "before", SwapAnswer::Undo),
+        ] {
+            let window = open_with_swap_bands();
+            assert!(window.root.emit(&format!("{band}-{button}"), "click"), "{band} {button}");
+            support::settle();
+            let change = PreferencesChange::AnswerSwap { id: id.to_owned(), answer };
+            assert_eq!(window.sent(), [change], "{band} {button}");
+            assert!(
+                support::until(|| window.text(band, "visible") == "false"),
+                "{band} {button}: the band stays after its answer"
+            );
+            let other = if band == "layouts-swap-offer" { "layouts-swap-undo" } else { "layouts-swap-offer" };
+            assert_eq!(window.text(other, "visible"), "true", "{band} {button}: {other} stays");
+        }
+    }
+
     /// The suggested layout of a monitor is a band over the cycle, with the sentence and the
     /// two buttons the core declares.
     fn the_layout_suggestion_band_is_drawn_over_the_cycle() {
@@ -903,5 +981,34 @@ crate::support::qt_tests! {
         assert_eq!(painted().as_ref(), Some(&before), "the old image remains visible while preparation waits");
         drop(budget);
         assert!(support::until(|| painted().is_some_and(|p| p != before)), "the replacement image paints");
+    }
+
+    /// The frame that paints a page holds the pictures that are ready, although the event loop
+    /// has not handed them over yet.
+    fn a_ready_picture_is_in_the_next_frame_without_a_turn_of_the_event_loop() {
+        use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+        let gate = |job: Box<dyn FnOnce() + Send>| {
+            assert!(PictureQueue::shared().submit(PictureCancellation::default(), job, |_| {}).is_ok());
+        };
+        // Hold the only picture worker: no picture can be ready while the page is built.
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        gate(Box::new(move || released.recv().expect("release the worker")));
+        let window = OpenWindow::builder().locale("en").open();
+        window.show(SectionId::Layouts);
+        let image = "layout-detail-preview";
+        assert_eq!(window.text(image, "ready"), "false");
+        let shot = std::env::temp_dir().join(format!("first-frame-{}.png", std::process::id()));
+        release.send(()).expect("the worker waits");
+        // A job behind the pictures: it runs once each of them is prepared and posted.
+        let (done, finished) = std::sync::mpsc::channel();
+        gate(Box::new(move || done.send(()).expect("the test waits")));
+        finished
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the pictures are prepared");
+        assert_eq!(window.root.text_of(image, "ready").as_deref(), Some("false"));
+        // Grabbing the window draws one frame and turns no event loop.
+        assert!(window.root.grab_png(&shot), "the frame is drawn");
+        let _ = std::fs::remove_file(&shot);
+        assert_eq!(window.root.text_of(image, "ready").as_deref(), Some("true"));
     }
 }

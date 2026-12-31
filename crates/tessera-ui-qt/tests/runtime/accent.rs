@@ -207,8 +207,8 @@ QQC2.ApplicationWindow {
                 probe.text_of("narrow-action", "palette.highlightedText"),
                 probe.text_of("narrow-action", "font.family"),
                 probe.item_rect("narrow-action"), probe.text_of("narrow-action", "captionBounds"));
-            assert_eq!(probe.items_painting("narrow-action", accent), Some(1), "the free-colour face is present");
-            assert!(support::until(|| probe.items_painting("narrow-action", [0, 0, 0]) == Some(1)), "the caption paints within the button");
+            assert_eq!(probe.items_painting("narrow-action-fill", accent), Some(1), "the free-colour face is present");
+            assert!(support::until(|| probe.items_painting("narrow-action-fill", [0, 0, 0]) == Some(1)), "the caption paints within the button");
             assert_eq!(probe.items_painting("overflow-", [0, 0, 0]), Some(0), "the long caption paints beyond the button");
             tessera_ui::plugin::notify_accent(None);
             support::settle();

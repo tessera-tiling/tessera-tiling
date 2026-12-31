@@ -305,24 +305,31 @@ fn check_layouts_notice(state: SessionState) {
         assert!(open.root.emit(count, "valueModified"));
         crate::support::settle();
     }
+    check_notices(&open, &format!("Layouts {state:?}"), &[(name, words)]);
+}
+
+/// The notices `(item, words)` of the open page at every swept width, in both schemes.
+fn check_notices(open: &OpenWindow, page: &str, notices: &[(&str, &str)]) {
     for scheme in SWEPT_SCHEMES {
         let _scheme = PinnedScheme::new(scheme == ColorScheme::Dark);
         for width in SWEPT_WIDTHS {
-            let at = format!("Layouts {state:?} at {width} ({scheme:?})");
+            let at = format!("{page} at {width} ({scheme:?})");
             assert!(
                 open.root
                     .set_text("preferences", "fixedWidth", &width.to_string())
             );
             wait_until_still(open.root);
-            assert_eq!(open.text(name, "visible"), "true", "{at}");
-            assert!(open.text(name, "text").contains(words), "{at}");
-            let [x, _, w, h] = open.root.item_rect(name).expect("notice frame");
-            assert!(
-                x >= 0.0 && w > 0.0 && h > 0.0 && x + w <= f64::from(width) + 1.0,
-                "{at}: {name} at {x} with size {w} by {h}"
-            );
-            let tree = settings_tree(&open).expect("Layouts tree");
-            let (live, window) = read_window(&open, &tree);
+            for (name, words) in notices {
+                assert_eq!(open.text(name, "visible"), "true", "{at}: {name}");
+                assert!(open.text(name, "text").contains(words), "{at}: {name}");
+                let [x, _, w, h] = open.root.item_rect(name).expect("notice frame");
+                assert!(
+                    x >= 0.0 && w > 0.0 && h > 0.0 && x + w <= f64::from(width) + 1.0,
+                    "{at}: {name} at {x} with size {w} by {h}"
+                );
+            }
+            let tree = settings_tree(open).expect("Layouts tree");
+            let (live, window) = read_window(open, &tree);
             let wrong = page_violations(&at, &tree, &live, &window);
             assert!(wrong.is_empty(), "{}", wrong.join("\n"));
         }
@@ -339,6 +346,33 @@ crate::support::qt_tests! {
 
     fn layouts_with_a_suggestion_at_every_swept_width() {
         check_layouts_notice(SessionState::LayoutSuggestion);
+    }
+
+    fn layouts_with_a_swap_offer_and_its_undo_at_every_swept_width() {
+        let open = OpenWindow::builder()
+            .locale("en")
+            .edit(|model| {
+                model.swap_offer = Some(tessera_ui::preferences::SwapOfferRow {
+                    id: "offer".to_owned(),
+                    layout: "Wide".to_owned(),
+                    conflict: "Music needs more room.".to_owned(),
+                    outside_cycle: true,
+                });
+                model.swap_undo = Some(tessera_ui::preferences::SwapUndoRow {
+                    id: "before".to_owned(),
+                    receipt: "Music and Messages swapped places.".to_owned(),
+                });
+            })
+            .open();
+        open.show(SectionId::Layouts);
+        check_notices(
+            &open,
+            "Layouts with swap bands",
+            &[
+                ("layouts-swap-offer", "Music needs more room."),
+                ("layouts-swap-undo", "swapped places"),
+            ],
+        );
     }
 
     fn the_scheme_cases_cover_every_swept_page_once() {

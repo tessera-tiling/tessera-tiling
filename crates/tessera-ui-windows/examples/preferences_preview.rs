@@ -12,6 +12,7 @@
 //!   TESSERA_PREVIEW_STATE=<name>      a state of the shared capture table; the regras-editor
 //!     states press the Rules page's own controls to reach the rule editor, as the Qt preview
 //!     does
+//!   TESSERA_PREVIEW_SWITCH_TO=<page>,<page>  opens each page five seconds after the one before
 //!
 //! The preview accepts every edit and keeps the window up until the process is stopped.
 
@@ -31,7 +32,7 @@ pub(crate) mod imp {
         WorkspaceLayoutRow,
     };
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::{ActionBus, AppLifecycle, Design, PreferencesHost, PreferencesModel};
+    use tessera_ui::{ActionBus, AppLifecycle, Design, PreferencesHost, PreferencesModel, Timers};
     use tessera_ui_windows::Win32RuntimeAdapter;
 
     fn page(name: &str) -> SectionId {
@@ -604,7 +605,7 @@ pub(crate) mod imp {
             ..tessera_ui_test_support::adapters::quiet_summary()
         });
 
-        let adapter = Win32RuntimeAdapter::new();
+        let adapter = Rc::new(Win32RuntimeAdapter::new());
         adapter.set_sections(sections);
         let taken = model.clone();
         let preview_lang = lang.clone();
@@ -642,12 +643,25 @@ pub(crate) mod imp {
                 _ => panic!("TESSERA_PREVIEW_STATE {which} needs its Windows driver"),
             }
         }
+        for (at, target) in std::env::var("TESSERA_PREVIEW_SWITCH_TO")
+            .iter()
+            .flat_map(|pages| pages.split(','))
+            .enumerate()
+        {
+            let action = preferences_page_action(self::page(target));
+            let later = Rc::clone(&adapter);
+            adapter.once_after(
+                Duration::from_secs(5 * (at as u64 + 1)),
+                Box::new(move || later.activate_action(&action)),
+            );
+        }
         adapter.run(&[]);
     }
 }
 
 #[cfg(windows)]
 fn main() {
+    tessera_ui_test_support::first_frame::print();
     // The fake extension stands in for any extension: its section joins the core ones.
     imp::main(tessera_ui_test_support::test_support::extension::PreviewExtension::fake());
 }

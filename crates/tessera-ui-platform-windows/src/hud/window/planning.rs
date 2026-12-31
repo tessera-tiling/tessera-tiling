@@ -40,9 +40,15 @@ fn comparison_of(
             .map(|text| text.resolve(localizer))
             .unwrap_or_default()
     };
-    let reduced =
-        crate::appearance::WindowsEnvironmentAppearance::default().prefers_reduced_motion();
-    let width = tessera_ui::hud::swap_picture_width(room).unwrap_or(0);
+    let pin = super::probe::pinned();
+    let reduced = pin.map_or_else(
+        || crate::appearance::WindowsEnvironmentAppearance::default().prefers_reduced_motion(),
+        |pin| pin.reduced,
+    );
+    let width = pin.map_or_else(
+        || tessera_ui::hud::swap_picture_width(room).unwrap_or(0),
+        |pin| pin.width,
+    );
     let height = (f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32;
     let frames = parts
         .now
@@ -63,6 +69,7 @@ fn comparison_of(
         })
         .and_then(|frames| frames.map(encode_frame));
     Comparison {
+        _held: frames.is_some().then(super::probe::Held::new),
         frames,
         captions: [say(parts.now_caption), say(parts.suggested_caption)],
         names: [say(parts.now_name), say(parts.suggested_name)],

@@ -45,12 +45,21 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert_eq!(value["pictures"].as_array().unwrap().len(), 2);
     assert_eq!(value["enabled"], true);
     assert_eq!(value["defaultAction"], "main");
+    // KDE lays 30 percent of the accent under its main button (`.btn.primary`, `--sel`).
+    let mut on_kde = model.clone();
+    on_kde.drawn = DrawnValues::for_design(tessera_ui::Design::Kde);
+    let kde = payload(&on_kde, &welcome::Install::default(), &mut scope).unwrap();
+    assert_eq!(kde["primaryFill"], f64::from(0x4D_u8) / 255.0);
     assert_eq!(
         (&value["margin"], &value["gap"]),
         (&json!("page"), &json!("related"))
     );
     assert_eq!(value["notice"], Value::Null);
     assert_eq!(value["head"]["symbol"], "ownapplication");
+    assert_eq!(
+        value["head"]["weight"],
+        model.drawn.page_heading_weight.css()
+    );
     assert_eq!(value["arrow"], "→");
     for (figure, caption) in value["pictures"]
         .as_array()
@@ -207,6 +216,7 @@ fn payload(
         "symbol": mark.symbol.map(symbol_word),
         "symbolArt": art(mark),
         "size": measure_name(welcome::MARK_SIZE),
+        "weight": model.drawn.page_heading_weight.css(),
         "title": label(&texts.children[0]),
         "intro": label(&texts.children[1]),
     });
@@ -226,9 +236,8 @@ fn payload(
             })
         });
     scope.replace_symbols(symbols);
-    let [login, footer] = answers.children.as_slice() else {
-        return None;
-    };
+    let (footer, over) = answers.children.split_last()?;
+    let (login, all) = over.split_last()?;
     let [later, main] = footer.children.as_slice() else {
         return None;
     };
@@ -251,7 +260,7 @@ fn payload(
             "block": pad.padding_block,
             "least": pad.min_height,
         })),
-        "all": part("all").and_then(|node| {
+        "all": all.first().and_then(|node| {
             let (title, parts) = node.children.split_first()?;
             Some(line(title, node, parts))
         }),
@@ -264,6 +273,11 @@ fn payload(
         "reason": login.disabled_reason.as_ref().map(|t| t.resolve(&l)),
         "later": label(later),
         "main": label(main),
+        "primaryFill": if main.prominent {
+            f64::from(model.drawn.primary_button_fill_alpha) / 255.0
+        } else {
+            0.0
+        },
         "enabled": main.enabled,
         "waiting": main.disabled_reason.as_ref().map(|t| t.resolve(&l)),
     }))

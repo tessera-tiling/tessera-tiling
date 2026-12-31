@@ -35,6 +35,25 @@ pub fn artwork_png(
     thumbnail_png(&artwork.raster(width, height)?)
 }
 
+/// The pixels of the picture as WinUI draws them: blue first, the colours multiplied by alpha.
+pub(crate) fn artwork_bgra(
+    artwork: &tessera_ui::preview::artwork::Frame,
+    width: u32,
+    height: u32,
+) -> Option<Vec<u8>> {
+    let mut pixels = artwork.raster(width, height)?.rgba;
+    premultiplied_bgra(&mut pixels);
+    Some(pixels)
+}
+
+fn premultiplied_bgra(rgba: &mut [u8]) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        let [r, g, b, a] = *pixel;
+        let on = |colour: u8| ((u16::from(colour) * u16::from(a) + 127) / 255) as u8;
+        *pixel = [on(b), on(g), on(r), a];
+    }
+}
+
 pub(crate) fn thumbnail_png(pixels: &tessera_ui::thumbnail::Thumbnail) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(
@@ -91,6 +110,13 @@ mod tests {
 
     fn count(svg: &str, tag: &str) -> usize {
         svg.matches(&format!("<{tag} ")).count()
+    }
+
+    #[test]
+    fn pixels_for_winui_are_blue_first_and_multiplied_by_their_alpha() {
+        let mut pixels = [200, 100, 50, 255, 200, 100, 50, 128, 200, 100, 50, 0];
+        premultiplied_bgra(&mut pixels);
+        assert_eq!(pixels, [50, 100, 200, 255, 25, 50, 100, 128, 0, 0, 0, 0]);
     }
 
     #[test]

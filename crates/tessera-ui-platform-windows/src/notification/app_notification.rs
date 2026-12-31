@@ -58,56 +58,9 @@ pub(crate) fn deliver(
     {
         tracing::warn!(%error, "Could not clean expired notification pictures");
     }
-    let picture = if windows::ApplicationModel::Package::Current()
-        .is_err_and(|error| error.code().0 as u32 == 0x8007_3d54)
-    {
-        use tessera_ui::EnvironmentAppearance;
-        let dark = crate::appearance::WindowsEnvironmentAppearance::default().color_scheme()
-            == tessera_ui::toolkit::names::ColorScheme::Dark;
-        tree.root().notice_picture.as_ref().and_then(|picture| {
-            let raster = picture
-                .raster(
-                    tessera_ui::notification::PicturePlatform::Windows,
-                    &crate::shell::drawn(),
-                    dark,
-                    localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
-                )
-                .or_else(|| {
-                    tracing::warn!("Could not render notification picture");
-                    None
-                })?;
-            let png = raster.png().or_else(|| {
-                tracing::warn!("Could not encode notification picture");
-                None
-            })?;
-            let assets = assets.as_ref().or_else(|| {
-                tracing::warn!("Notification picture directory unavailable");
-                None
-            })?;
-            let path = assets
-                .write(
-                    &png,
-                    retention.as_secs(),
-                    super::picture_file::prepare,
-                    super::picture_file::create,
-                )
-                .map_err(|error| tracing::warn!(%error, "Could not write notification picture"))
-                .ok()?;
-            let uri = match file_uri(&path) {
-                Some(uri) => uri,
-                None => {
-                    tracing::warn!("Could not encode notification picture URI");
-                    if let Err(error) = assets.retire(&path) {
-                        tracing::warn!(%error, "Could not retire notification picture");
-                    }
-                    return None;
-                }
-            };
-            Some((path, uri, raster.description))
-        })
-    } else {
-        None
-    };
+    let picture = unpackaged(windows::ApplicationModel::Package::Current())
+        .then(|| hero(tree, localizer, assets.as_ref(), retention))
+        .flatten();
     let mut picture_sent = picture.is_some();
     let toast = tessera_ui::notification::prepare_picture(picture.is_some(), |with_picture| {
         picture_sent = with_picture;
@@ -166,6 +119,28 @@ pub(crate) fn deliver(
             .remove(&id);
         return Err(delivery_failed(err));
     }
+    // Accepted by Windows; whether it is on screen is Windows' decision. The fields name the
+    // kind of notice and how long the center keeps it, never its words.
+    let answers = |wanted: tessera_ui::preferences::SwapAnswer| {
+        payload.actions.iter().any(|(_, action)| {
+            matches!(action, tessera_ui::tray::TrayAction::AnswerSwap { answer, .. } if *answer == wanted)
+        })
+    };
+    tracing::debug!(
+        toast = %id,
+        kind = if answers(tessera_ui::preferences::SwapAnswer::Apply) {
+            "swap-offer"
+        } else if answers(tessera_ui::preferences::SwapAnswer::Undo) {
+            "swap-receipt"
+        } else {
+            "notice"
+        },
+        level = ?tree.root().level,
+        actions = payload.actions.len(),
+        picture = picture_sent,
+        lifetime_s = tessera_ui::notification::native_notice_lifetime(payload.hold_longer).as_secs(),
+        "notification handed to Windows"
+    );
     if picture_sent
         && let (Some(assets), Some((path, _, _))) = (&assets, &picture)
         && let Err(error) = assets.retain_for(path, retention)
@@ -209,6 +184,59 @@ pub(crate) fn deliver(
     }
     Ok(())
 }
+/// Whether `package`, the answer for this process, says that it has none. Only such an installation
+/// may name a local file in a toast, so any other failure counts as packaged.
+fn unpackaged<T>(package: windows::core::Result<T>) -> bool {
+    package.is_err_and(|error| error.code().0 as u32 == 0x8007_3d54)
+}
+/// Writes the picture of `tree` for the hero slot: its file, its URI and its alternative text.
+fn hero(
+    tree: &tessera_ui::toolkit::component::Tree,
+    localizer: &tessera_i18n::Localizer,
+    assets: Option<&tessera_ui::notification::PictureAssets>,
+    retention: std::time::Duration,
+) -> Option<(std::path::PathBuf, String, String)> {
+    use tessera_ui::EnvironmentAppearance;
+    let picture = tree.root().notice_picture.as_ref()?;
+    let dark = crate::appearance::WindowsEnvironmentAppearance::default().color_scheme()
+        == tessera_ui::toolkit::names::ColorScheme::Dark;
+    let raster = picture
+        .raster(
+            tessera_ui::notification::PicturePlatform::Windows,
+            &crate::shell::drawn(),
+            dark,
+            localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+        )
+        .or_else(|| {
+            tracing::warn!("Could not render notification picture");
+            None
+        })?;
+    let png = raster.png().or_else(|| {
+        tracing::warn!("Could not encode notification picture");
+        None
+    })?;
+    let assets = assets.or_else(|| {
+        tracing::warn!("Notification picture directory unavailable");
+        None
+    })?;
+    let path = assets
+        .write(
+            &png,
+            retention.as_secs(),
+            super::picture_file::prepare,
+            super::picture_file::create,
+        )
+        .map_err(|error| tracing::warn!(%error, "Could not write notification picture"))
+        .ok()?;
+    let Some(uri) = file_uri(&path) else {
+        tracing::warn!("Could not encode notification picture URI");
+        if let Err(error) = assets.retire(&path) {
+            tracing::warn!(%error, "Could not retire notification picture");
+        }
+        return None;
+    };
+    Some((path, uri, raster.description))
+}
 fn file_uri(path: &std::path::Path) -> Option<String> {
     use std::fmt::Write;
     let path = path.to_str()?.replace('\\', "/");
@@ -230,6 +258,44 @@ fn file_uri_encodes_spaces_unicode_and_reserved_characters() {
     assert_eq!(
         file_uri(path).as_deref(),
         Some("file:///C:/Users/name/A%20%26%20caf%C3%A9.png")
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn swap_picture_native_names_a_local_file_only_without_a_package() {
+    let refused = |code: u32| Err::<(), _>(windows::core::HRESULT(code as i32).into());
+    assert!(unpackaged(refused(0x8007_3d54)));
+    assert!(!unpackaged(refused(0x8000_4005)));
+    assert!(!unpackaged(Ok(())));
+}
+
+#[cfg(test)]
+#[test]
+fn swap_picture_native_hero_is_the_whole_comparison_with_its_alternative_text() {
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let tree = super::swap_offer_tree(&localizer);
+    let root = tempfile::tempdir().unwrap();
+    let assets = tessera_ui::notification::PictureAssets::new(root.path().join("pictures"));
+    let (path, uri, description) = hero(
+        &tree,
+        &localizer,
+        Some(&assets),
+        std::time::Duration::from_secs(9),
+    )
+    .expect("an offer has a picture");
+    let file = std::io::BufReader::new(std::fs::File::open(&path).unwrap());
+    let picture = png::Decoder::new(file).read_info().unwrap();
+    assert_eq!(picture.info().size(), (364, 180));
+    assert_eq!(description, "Tall & Wide");
+    let xml = AppNotificationPayload::from_tree(&tree, &localizer)
+        .unwrap()
+        .xml_for_picture("1-1", Some((&uri, &description)));
+    assert!(
+        xml.contains(&format!(
+            "<image placement=\"hero\" src=\"{uri}\" alt=\"Tall &amp; Wide\"/>"
+        )),
+        "{xml}"
     );
 }
 

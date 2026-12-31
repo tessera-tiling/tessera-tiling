@@ -320,9 +320,7 @@ impl WindowChrome for PlainChrome {
             owner_surface.set_vexpand(true);
             window.set_child(Some(&owner_surface));
         }
-        if self.0 == Design::Xfce {
-            window.add_css_class(crate::preferences::style::XFCE_CLASS);
-        }
+        crate::preferences::style::mark_design(&window, self.0);
         // The realization lives as long as the window: its stylesheet goes with it.
         let tiling_text = nodes.tiling.as_ref().and_then(|(_, state)| {
             realizer

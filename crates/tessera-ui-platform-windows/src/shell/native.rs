@@ -386,3 +386,99 @@ const HUD_BADGE: &str = "hud-badge";
 
 /// Whether the shell run is down for good: it failed to start.
 pub(super) static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
+        ReleaseDC,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyIcon, GetIconInfo, HICON, ICONINFO, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW,
+    };
+    use windows::core::HSTRING;
+
+    /// The BGRA pixels Windows draws from the icon file at `path`, loaded as the reactor loads it.
+    fn drawn_by_windows(path: &Path, side: i32) -> Vec<[u8; 4]> {
+        let mut pixels = vec![[0u8; 4]; (side * side) as usize];
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: side,
+                biHeight: -side,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let name = HSTRING::from(path);
+        // SAFETY: the icon, its two bitmaps and the screen context are live until they are freed
+        // here, and `pixels` holds the `side` rows of 32-bit pixels that `info` asks for.
+        let rows = unsafe {
+            let icon = LoadImageW(None, &name, IMAGE_ICON, side, side, LR_LOADFROMFILE)
+                .expect("Windows loads the icon file");
+            let icon = HICON(icon.0);
+            let mut parts = ICONINFO::default();
+            GetIconInfo(icon, &raw mut parts).expect("the parts of the icon");
+            let screen = GetDC(None);
+            let rows = GetDIBits(
+                screen,
+                parts.hbmColor,
+                0,
+                side as u32,
+                Some(pixels.as_mut_ptr().cast()),
+                &raw mut info,
+                DIB_RGB_COLORS,
+            );
+            ReleaseDC(None, screen);
+            let _ = DeleteObject(parts.hbmColor.into());
+            let _ = DeleteObject(parts.hbmMask.into());
+            DestroyIcon(icon).expect("the icon is freed");
+            rows
+        };
+        assert_eq!(rows, side, "every row of the icon is read");
+        pixels
+    }
+
+    fn approved(png: &[u8]) -> Vec<[u8; 4]> {
+        let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+        decoder.set_transformations(png::Transformations::ALPHA | png::Transformations::STRIP_16);
+        let mut reader = decoder.read_info().expect("a PNG");
+        let mut rgba = vec![0; reader.output_buffer_size().expect("a small image")];
+        let frame = reader.next_frame(&mut rgba).expect("one image");
+        assert_eq!(frame.color_type, png::ColorType::Rgba);
+        rgba.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[r, g, b, a]| [b, g, r, a])
+            .collect()
+    }
+
+    #[test]
+    fn each_tray_state_loads_its_own_approved_mark_at_every_size() {
+        for (index, side) in tessera_ui::tray::ICON_SIZES.into_iter().enumerate() {
+            let [off, on] = [TrayIcon::Disabled, TrayIcon::Enabled]
+                .map(|state| icon_file(state).expect("the icon files are written"))
+                .map(|path| drawn_by_windows(path, side as i32));
+            assert_ne!(off, on, "{side} px: the states look the same");
+            for (state, drawn, png) in [
+                ("off", &off, TRAY_PNGS[0][index]),
+                ("on", &on, TRAY_PNGS[1][index]),
+            ] {
+                let approved = approved(png);
+                assert_eq!(drawn.len(), approved.len(), "{state} {side} px");
+                for (at, (drawn, approved)) in drawn.iter().zip(&approved).enumerate() {
+                    // The colour of a pixel that is not seen is of no account.
+                    if approved[3] == 0 {
+                        assert_eq!(drawn[3], 0, "{state} {side} px, pixel {at}");
+                    } else {
+                        assert_eq!(drawn, approved, "{state} {side} px, pixel {at}");
+                    }
+                }
+            }
+        }
+    }
+}

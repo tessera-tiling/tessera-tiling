@@ -31,6 +31,39 @@ pub fn gate_comparison_preparation() -> (std::sync::mpsc::Receiver<()>, std::syn
     (wait, release)
 }
 
+#[cfg(feature = "probe")]
+static PINNED_SIZE: std::sync::Mutex<Option<(u32, u32)>> = std::sync::Mutex::new(None);
+
+/// Makes the next preparations paint `size` pixels, whatever room the card has.
+#[cfg(feature = "probe")]
+pub fn pin_comparison_size(size: (u32, u32)) {
+    *PINNED_SIZE.lock().expect("pinned size") = Some(size);
+}
+
+/// Replaces the wall clock: the live comparison stays at `elapsed` of its own timeline.
+/// `false` while the frames are still being prepared.
+#[cfg(feature = "probe")]
+pub fn advance_comparison(elapsed: Duration) -> bool {
+    let shown = LIVE_COMPARISON.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let live = slot.as_mut().filter(|live| live.receiver.is_none())?;
+        let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
+        clock.advance(elapsed);
+        let index = if live.reduced {
+            0
+        } else {
+            // A new generation retires the running timer; the index is set here alone.
+            live.generation = next_generation();
+            live.timer_running = false;
+            clock.frame_index(live.frame_ms).min(live.count)
+        };
+        Some((live.root, index))
+    });
+    shown.is_some_and(|(root, index)| {
+        root.set_text(CARD_OBJECT_NAME, "comparisonIndex", &index.to_string())
+    })
+}
+
 #[derive(Clone)]
 struct LiveComparison {
     root: Root,
@@ -268,6 +301,8 @@ fn prepare_comparison(
         ((f64::from(width) * tessera_ui::hud::SWAP_PICTURE_ASPECT).round() as u32)
             .checked_mul(scale)?,
     );
+    #[cfg(feature = "probe")]
+    let size = PINNED_SIZE.lock().expect("pinned size").unwrap_or(size);
     let frames = PreparedSwap::for_hud(
         &comparison.now,
         &comparison.suggested,

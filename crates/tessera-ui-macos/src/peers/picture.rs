@@ -140,6 +140,12 @@ define_class!(
             self.observe_window();
             crate::preferences::pictures::picture_visibility_changed(self);
         }
+        #[unsafe(method(viewWillDraw))]
+        fn will_draw(&self) {
+            crate::preferences::pictures::picture_will_draw(self);
+            // SAFETY: NSView declares this no-argument drawing method.
+            let _: () = unsafe { msg_send![super(self), viewWillDraw] };
+        }
         #[unsafe(method(viewDidChangeBackingProperties))]
         fn did_change_backing(&self) {
             // SAFETY: NSView declares this no-argument lifecycle method.

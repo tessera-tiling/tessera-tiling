@@ -6,7 +6,8 @@ use std::process::{Child, Command};
 
 /// One application with a window per argument, from a script: it needs no bundle, and a regular
 /// activation policy lists it beside every other application. The windows are larger than the
-/// size under which Tessera floats a window.
+/// size under which Tessera floats a window. An argument is a title, or a title, a minimum width and
+/// a minimum height of the whole window with tabs between them.
 #[cfg(target_os = "macos")]
 const SCRIPT: &str = "function run(argv) {
     ObjC.import('Cocoa');
@@ -15,10 +16,12 @@ const SCRIPT: &str = "function run(argv) {
         throw new Error('AppKit refused the regular activation policy');
     }
     app.finishLaunching;
-    var windows = argv.map(function (title, i) {
+    var windows = argv.map(function (argument, i) {
+        var part = argument.split('\\t');
         var window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
             $.NSMakeRect(100 + 30 * i, 100 + 30 * i, 640, 560), 15, 2, false);
-        window.title = title;
+        window.title = part[0];
+        if (part.length === 3) window.minSize = $.NSMakeSize(Number(part[1]), Number(part[2]));
         window.makeKeyAndOrderFront(null);
         return window;
     });

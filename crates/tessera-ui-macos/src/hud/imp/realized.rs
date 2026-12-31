@@ -106,11 +106,7 @@ impl Realized {
 
     /// Realizes `tree` in the card, then shows the panel.
     fn comparison(&self, tree: &Tree) -> Option<ComparisonRun> {
-        let parts = HudParts::of(tree)?.comparison?;
-        let (now, suggested) = (
-            parts.now.miniature.as_ref()?,
-            parts.suggested.miniature.as_ref()?,
-        );
+        HudParts::of(tree)?.comparison?;
         let (work, scale) = self
             .driver
             .with_layer(|native| (native.area.get(), native.panel.backingScaleFactor()));
@@ -120,6 +116,22 @@ impl Realized {
         let scale = scale.max(1.0);
         let reduced = crate::preferences::widgets::motion::reduce_motion();
         let drawn = self.drawn.for_notice(&AppKitEnvironmentAppearance);
+        self.comparison_with(tree, drawn, width, scale, reduced)
+    }
+
+    fn comparison_with(
+        &self,
+        tree: &Tree,
+        drawn: DrawnValues,
+        width: u32,
+        scale: f64,
+        reduced: bool,
+    ) -> Option<ComparisonRun> {
+        let parts = HudParts::of(tree)?.comparison?;
+        let (now, suggested) = (
+            parts.now.miniature.as_ref()?,
+            parts.suggested.miniature.as_ref()?,
+        );
         let prepared = prepare_swap(now, suggested, width, scale, &drawn, reduced)?;
         let realizer = self.realizer.borrow();
         let factory = realizer.factory();
@@ -219,9 +231,7 @@ impl Realized {
                     }
                     let elapsed = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
                     let run = animated.borrow();
-                    for (view, image) in run.views.iter().zip(run.frames.at(elapsed)) {
-                        view.setImage(Some(image));
-                    }
+                    show_frame(&run, elapsed);
                     elapsed < run.frames.duration_ms
                 }),
             );
@@ -236,19 +246,22 @@ impl Realized {
                     }
                     let scale = panel.backingScaleFactor().max(1.0);
                     let drawn = base.for_notice(&AppKitEnvironmentAppearance);
-                    let reduced = crate::preferences::widgets::motion::reduce_motion();
                     let accent = tessera_ui::accent::raw_accent_in_force(true);
                     let mut run = run.borrow_mut();
-                    if (run.scale, run.drawn, run.reduced, run.accent)
-                        != (scale, drawn, reduced, accent)
-                    {
+                    if (run.scale, run.drawn, run.accent) != (scale, drawn, accent) {
                         run.scale = scale;
                         run.drawn = drawn;
-                        run.reduced = reduced;
                         run.accent = accent;
-                        if let Some(frames) =
-                            prepare_swap(&run.before, &run.after, run.width, scale, &drawn, reduced)
-                        {
+                        // Reduce Motion is the one of the moment the offer opened: a change
+                        // meanwhile would leave a still offer on a frame of the motion.
+                        if let Some(frames) = prepare_swap(
+                            &run.before,
+                            &run.after,
+                            run.width,
+                            scale,
+                            &drawn,
+                            run.reduced,
+                        ) {
                             run.frames = frames;
                             let elapsed =
                                 u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
@@ -300,4 +313,68 @@ pub fn notice_title_for_test(
         native.prepare_card(tree);
         signed(&native.content)
     })
+}
+
+fn show_frame(run: &ComparisonRun, elapsed_ms: u32) {
+    for (view, image) in run.views.iter().zip(run.frames.at(elapsed_ms)) {
+        view.setImage(Some(image));
+    }
+}
+
+/// The comparison of a card that is never shown: playback tests read its two image views at
+/// the size, scale and instant they choose. No window is ordered in and no timer runs.
+#[doc(hidden)]
+pub struct ComparisonProbe {
+    card: Realized,
+    run: Option<ComparisonRun>,
+}
+
+impl ComparisonProbe {
+    pub fn new(localizer: &Localizer, drawn: DrawnValues) -> Option<Self> {
+        let card = Realized::new(Duration::from_secs(8), localizer, drawn)?;
+        Some(Self { card, run: None })
+    }
+
+    /// Prepares the offer of `tree`, its pictures `width` points wide.
+    pub fn offer(
+        &mut self,
+        tree: &Tree,
+        drawn: &DrawnValues,
+        width: u32,
+        scale: f64,
+        reduced: bool,
+    ) -> bool {
+        self.run = None;
+        realize(
+            &mut self.card.realizer.borrow_mut(),
+            tree,
+            drawn,
+            &self.card.localizer,
+            self.card.mtm,
+        );
+        self.run = self
+            .card
+            .comparison_with(tree, *drawn, width, scale, reduced);
+        self.run.is_some()
+    }
+
+    pub fn advance(&self, elapsed_ms: u32) {
+        if let Some(run) = &self.run {
+            show_frame(run, elapsed_ms);
+        }
+    }
+
+    pub fn views(&self) -> Option<[Retained<NSImageView>; 2]> {
+        self.run.as_ref().map(|run| run.views.clone())
+    }
+
+    /// Prepared frame sets the card holds.
+    pub fn retained(&self) -> usize {
+        usize::from(self.run.is_some())
+    }
+
+    pub fn close(&mut self) {
+        self.run = None;
+        self.card.hide();
+    }
 }
