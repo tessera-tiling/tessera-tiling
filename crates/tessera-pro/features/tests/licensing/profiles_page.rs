@@ -257,6 +257,44 @@ profiles:
         );
     }
 
+    /// A repaired profile moves behind the valid ones, and another broken one takes its place.
+    #[test]
+    fn a_save_gives_the_focus_to_the_row_of_the_saved_profile() {
+        // A field that no profile has keeps an entry out of force until the editor saves it.
+        let broken = |name: &str| {
+            format!(
+                "  - name: {name}\n    colour: red\n    when:\n      \
+                 time: {{ days: [tue], from: \"08:00\", to: \"12:00\" }}\n    \
+                 set:\n      window-margin-size: 3\n"
+            )
+        };
+        let mut r = rig(&format!("{TWO}{}{}", broken("odd"), broken("other")));
+        let at = |r: &Rig, name: &str| {
+            let rows = r.pane().rows;
+            rows.iter().position(|row| row.name == name).expect(name)
+        };
+        let edit = |r: &Rig, at| profiles::edit_id(&r.root, &r.pane(), at);
+
+        let before = at(&r, "other");
+        r.page.handle_event(&edit(&r, before), Edit::Press);
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("repaired".into()));
+        assert_eq!(r.save(), Some(Ok(())));
+        let after = at(&r, "repaired");
+        assert_eq!(r.pane().rows[after].error, None);
+        assert_ne!(after, before, "the repair moved the row");
+        assert_eq!(r.page.focus_return(), Some(edit(&r, after)));
+
+        r.page.handle_event(&profiles::new_id(&r.root), Edit::Press);
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("fresh".into()));
+        for on in ["time", "gap-on"] {
+            r.page.handle_event(&r.sheet.child(on), Edit::Toggle(true));
+        }
+        assert_eq!(r.save(), Some(Ok(())));
+        assert_eq!(r.page.focus_return(), Some(edit(&r, at(&r, "fresh"))));
+    }
+
     #[test]
     fn a_retry_works_after_a_failed_write() {
         let mut r = rig(TWO);

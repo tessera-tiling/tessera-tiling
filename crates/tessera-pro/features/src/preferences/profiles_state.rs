@@ -356,6 +356,11 @@ impl PreferencesPage for ProfilesPageState {
             return then(self, outcome.clone());
         }
         if let Some(action) = contributed_of::<ProfileChange>(change, profiles::SECTION) {
+            // The profile in use has no "Use now" button, so the pressed one is gone. A sheet that
+            // opened in the meantime keeps the focus.
+            if matches!(action, ProfileChange::Use(_)) && outcome.is_ok() && self.sheet.is_none() {
+                self.focus = Some(profiles::automatic_id(&profiles::page_id(&self.parent)));
+            }
             if let ProfileChange::Edit { edit, .. } = action {
                 if matches!(edit, ProfileEdit::Move { .. }) {
                     return Vec::new();
@@ -385,9 +390,16 @@ impl PreferencesPage for ProfilesPageState {
                             || profiles::new_id(&page),
                         )
                     } else {
-                        // The save can rename the profile, and its row with it.
-                        place
-                            .filter(|at| *at < self.shown.rows.len())
+                        // The save can rename the profile and give it another place.
+                        let saved = match &edit {
+                            ProfileEdit::Save { fields, .. } => fields["name"].as_str(),
+                            _ => None,
+                        };
+                        self.shown
+                            .rows
+                            .iter()
+                            .position(|row| row.error.is_none() && Some(row.name.as_str()) == saved)
+                            .or(place.filter(|at| *at < self.shown.rows.len()))
                             .map_or_else(|| profiles::new_id(&page), edit_button)
                     });
                     self.opener = None;

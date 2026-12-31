@@ -288,3 +288,100 @@ impl ProfilesPaneModel {
             .unwrap_or_default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tessera_core::profiles::{ConnectedOutput, ContextFacts, UnknownReason};
+
+    fn facts(outputs: Fact<Vec<ConnectedOutput>>) -> ProfileFacts {
+        ProfileFacts {
+            revision: String::new(),
+            context: ContextFacts {
+                outputs,
+                local_time: Fact::Unknown(UnknownReason::NotYetObserved),
+                focused_app: Fact::Known(None),
+                network: Fact::Unknown(UnknownReason::NotYetObserved),
+            },
+            applications: Vec::new(),
+            layouts: std::collections::BTreeMap::new(),
+            gap: 0,
+            padding: 0,
+        }
+    }
+
+    fn desk() -> Fact<Vec<ConnectedOutput>> {
+        Fact::Known(vec![ConnectedOutput {
+            names: ["del-a0b1", "DP-1"].map(str::to_owned).into(),
+            connector: Some("DP-1".into()),
+        }])
+    }
+
+    fn words(overlay: &ProfileOverlay, outputs: Fact<Vec<ConnectedOutput>>) -> Vec<String> {
+        crate::i18n::register();
+        overlay_words(overlay, &facts(outputs), &Localizer::with_locale("en"))
+    }
+
+    #[test]
+    fn every_setting_of_a_profile_is_named_with_its_value() {
+        let overlay = ProfileOverlay {
+            layouts: Some(vec!["tall".into(), "my-script".into()]),
+            output_layouts: [("del-a0b1", "tall"), ("gone", "preset:work")]
+                .map(|(output, layout)| (output.to_owned(), layout.to_owned()))
+                .into(),
+            window_margins: Some(true),
+            smart_window_margins: Some(false),
+            window_margin_size: Some(12),
+            screen_padding_top: Some(4),
+            screen_padding_right: Some(4),
+            screen_padding_bottom: Some(4),
+            screen_padding_left: Some(4),
+            window_max_count: Some(3),
+            rules_enabled: vec!["float-chat".into()],
+            rules_disabled: vec!["mail".into()],
+        };
+        assert_eq!(
+            words(&overlay, desk()),
+            [
+                "DP-1: Main on left",
+                "gone: preset:work",
+                "Your cycle: Main on left, my-script",
+                "Use gaps between windows: on",
+                "Remove margins with a single window: off",
+                "Gap between windows (px): 12",
+                "Screen margin (px): 4",
+                "Maximum windows: 3",
+                "float-chat: on",
+                "mail: off",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_monitor_keeps_its_key_while_the_outputs_are_not_known() {
+        let overlay = ProfileOverlay {
+            output_layouts: [("del-a0b1".to_owned(), "my-script".to_owned())].into(),
+            ..ProfileOverlay::default()
+        };
+        let unknown = Fact::Unknown(UnknownReason::NotYetObserved);
+        assert_eq!(words(&overlay, unknown), ["del-a0b1: my-script"]);
+    }
+
+    #[test]
+    fn margins_that_differ_are_named_by_their_side() {
+        let sides = |top, left| ProfileOverlay {
+            screen_padding_top: top,
+            screen_padding_left: left,
+            ..ProfileOverlay::default()
+        };
+        assert_eq!(
+            words(&sides(Some(4), Some(9)), desk()),
+            ["Screen margin (px): Top 4, Left 9"]
+        );
+        assert_eq!(
+            words(&sides(None, Some(9)), desk()),
+            ["Screen margin (px): Left 9"]
+        );
+        assert!(words(&sides(None, None), desk()).is_empty());
+    }
+}

@@ -188,6 +188,37 @@ fn each_control_asks_for_its_change() {
     );
 }
 
+/// The profile in use has no "Use now", so the keyboard goes to the Automatic switch.
+#[test]
+fn use_now_gives_the_focus_to_automatic_once_it_is_accepted() {
+    use tessera_ui::preferences::ChangeFailure;
+    let automatic = profiles::automatic_id(&page());
+    let press = |state: &mut ProfilesPageState| {
+        state
+            .handle_event(&profiles::use_id(&page(), "evening"), Edit::Press)
+            .expect("a bound control");
+    };
+    let mut accepted = state(with_evening());
+    press(&mut accepted);
+    accepted.change_answered(&use_profile(Some("evening")), &Ok(()));
+    assert!(node(accepted.tree(), &automatic).enabled);
+    assert_eq!(accepted.focus_return(), Some(automatic));
+
+    let mut refused = state(with_evening());
+    press(&mut refused);
+    let refusal = Err(ChangeFailure::Rejected("refused".into()));
+    refused.change_answered(&use_profile(Some("evening")), &refusal);
+    assert_eq!(refused.focus_return(), None, "the button is still there");
+
+    let mut editing = state(with_evening());
+    press(&mut editing);
+    editing.handle_event(&profiles::new_id(&page()), Edit::Press);
+    let in_the_sheet = editing.focus_return();
+    assert!(in_the_sheet.is_some());
+    editing.change_answered(&use_profile(Some("evening")), &Ok(()));
+    assert_eq!(editing.focus_return(), in_the_sheet, "the sheet keeps it");
+}
+
 #[test]
 fn turning_automatic_off_with_no_profile_in_force_puts_the_switch_back() {
     let model = with_profiles(licensed(), |profiles| profiles.active = None);
