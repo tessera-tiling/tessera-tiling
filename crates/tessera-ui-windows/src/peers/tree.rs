@@ -38,7 +38,7 @@ use windows_reactor::{
     ColorPicker, ComboBox, CornerRadius, DataItem, DragDropAction, DragDropOperation,
     DragDropPolicy, DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt,
     FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
-    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
+    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
     ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
     TextBlock, TextBox, TextTrimming, TextWrapping, Thickness, ToggleSwitch, VerticalAlignment,

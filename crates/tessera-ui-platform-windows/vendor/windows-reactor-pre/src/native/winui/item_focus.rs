@@ -1,5 +1,8 @@
 use super::*;
 
+/// The property of a data item that holds the content of its row.
+pub(super) const DATA_CONTENT: &str = "Content";
+
 impl WinUiAdapter {
     pub(super) fn answer_item_focus(
         &mut self,
@@ -35,6 +38,42 @@ impl WinUiAdapter {
         }
         Ok(())
     }
+}
+
+/// The place of the item that the key went to, or that holds the control it went to, in the
+/// ListView of a Border's StackPanel child.
+pub(super) fn focused_item(
+    border: &native::Border,
+    args: &native::KeyRoutedEventArgs,
+) -> Option<usize> {
+    let source = args.cast::<native::RoutedEventArgs>().ok()?;
+    let source = source.OriginalSource().ok()?;
+    let source = source.cast::<native::DependencyObject>().ok()?;
+    let is_row = source.cast::<native::ListViewItem>().is_ok();
+    let panel = border.Child().ok()?.cast::<native::IPanel>().ok()?;
+    let children = panel.Children().ok()?;
+    let list = (0..children.Size().ok()?)
+        .find_map(|at| children.GetAt(at).ok()?.cast::<native::ListView>().ok())?;
+    let items = list.cast::<native::IItemsControl>().ok()?.Items().ok()?;
+    let key = HSTRING::from(DATA_CONTENT);
+    let shows = |at| {
+        let item = items.GetAt(at).ok()?;
+        let item = item.cast::<IMap<HSTRING, IInspectable>>().ok()?;
+        let content = item.Lookup(&key).ok()?;
+        let content = content.cast::<native::DependencyObject>().ok()?;
+        Some(holds(&content, &source) || is_row && holds(&source, &content))
+    };
+    (0..items.Size().ok()?)
+        .find(|at| shows(*at) == Some(true))
+        .and_then(|at| usize::try_from(at).ok())
+}
+
+/// Whether `target` is `node` or stands under it.
+fn holds(node: &native::DependencyObject, target: &native::DependencyObject) -> bool {
+    node == target
+        || (0..native::VisualTreeHelper::GetChildrenCount(node).unwrap_or_default()).any(|at| {
+            native::VisualTreeHelper::GetChild(node, at).is_ok_and(|child| holds(&child, target))
+        })
 }
 
 fn item_container(
