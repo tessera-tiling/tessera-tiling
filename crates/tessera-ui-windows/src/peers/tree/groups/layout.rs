@@ -49,7 +49,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(card_stroke())
+            .border_brush(role(Role::Separator))
             .content(self.group(node))
             .into()
     }
@@ -77,7 +77,7 @@ impl Painter<'_, '_> {
         };
         Border::new()
             .border_thickness(Thickness::new(0.0, f64::from(line), 0.0, 0.0))
-            .border_brush(card_stroke())
+            .border_brush(role(Role::Separator))
             .padding(Thickness::new(0.0, f64::from(pad), 0.0, 0.0))
             .content(view)
             .into()
@@ -125,7 +125,7 @@ impl Painter<'_, '_> {
             .map(|child| {
                 let view = self.member(child, siblings);
                 // A flush row brings no padding: only the gap of its group sets it apart.
-                let view: View = if is_row_card(child) && !child.layout.flush {
+                let view: View = if is_row_card(child) && !self.container_hint(child).flush {
                     // A titled row paints its own picked fill.
                     let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
                     let row = Border::new().content(view);
@@ -139,8 +139,6 @@ impl Painter<'_, '_> {
         StackPanel::new().spacing(gap).keyed_children(rows).into()
     }
 
-    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
-    /// boxed rows and framed groups.
     /// A list the reader reorders: its rows are the items of a native `ListView` that drags
     /// them, and a drop goes back to the core as the dragged row and the row whose place it took.
     /// The children that are no row (the row that adds one) stay under the list, in place.
@@ -223,6 +221,8 @@ impl Painter<'_, '_> {
             .into()
     }
 
+    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
+    /// boxed rows and framed groups.
     pub(in crate::peers::tree) fn card_frame(&self, row: Border) -> Border {
         let drawn = DrawnValues::for_design(Design::Windows);
         row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))

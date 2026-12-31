@@ -15,13 +15,16 @@ use tessera_i18n::ids::{UI_RULES_MODE_FLOAT_UNLISTED, UI_RULES_MODE_TILE_UNLISTE
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::rows::row_help;
+use tessera_ui::preferences::window_controller::{restore_button, restore_foot, restore_help};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::component::{
     AppGlyph, Look, NodeKind, NodeState, Symbol, TextRef, Tree, TreeNode,
 };
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Axis, LayoutSpec, TranslationTable, container_hints};
+use tessera_ui::toolkit::layout::{
+    Axis, CompactWrap, LayoutSpec, TranslationTable, child_hints, container_hints,
+};
 use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing};
 use tessera_ui::{ActionBus as _, Design, PreferencesHost as _};
 use tessera_ui_platform_windows::render::text::text_width;
@@ -113,6 +116,19 @@ pub(super) fn settled<T: Clone + PartialEq>(
             .map(|seen| (seen.id, seen.name, seen.kind.0, seen.rect))
             .collect();
         panic!("{what} do not settle: {all:?}")
+    })
+}
+
+/// The row of the screen with the line above `part`, at the start of `part`: the nearest one that
+/// stands out from the paint under it enough to be seen.
+fn line_above(window: HWND, above: RECT, part: RECT) -> Option<i32> {
+    wait_until(APPEAR, || {
+        let printed = Printed::of(window);
+        let ground = printed.at(part.left, part.top - 1);
+        (above.bottom..part.top).rev().find(|y| {
+            let ink = printed.at(part.left, *y);
+            ink.iter().zip(ground).any(|(a, b)| (a - b).abs() >= 8)
+        })
     })
 }
 
@@ -410,9 +426,9 @@ fn the_windows_of_an_area_stand_on_cards() {
     }
 }
 
-/// The help and the button at the foot of a page share one line, the button at its end; in the
-/// narrow form they stay inside the page and never cover each other. A line sets them apart from
-/// the page above, with the space the core keeps around it.
+/// The help and the button at the foot of a wide page share one line, the button at its end; in
+/// the narrow form they stay inside the page and never cover each other. A line sets them apart
+/// from the page above, with the space the core keeps around it.
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
@@ -428,16 +444,17 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
         .with_text(TextRef::verbatim("Block"));
     let ids = [
         block.id.clone(),
-        foot.id.clone(),
-        foot.id.child("restore-help"),
-        foot.id.child("restore-page"),
+        restore_foot(&full.root().id),
+        restore_help(&full.root().id),
+        restore_button(&full.root().id),
     ];
     let table = WinUiTranslation::default();
     let above = table.spacing(Spacing::Section)
         + table.metric(Measure::Hairline)
         + table.spacing(Spacing::FilterRow);
-    for compact in [false, true] {
+    for (compact, choice) in [(false, SchemeChoice::Light), (true, SchemeChoice::Dark)] {
         let _area = compact.then(common::work_area::narrow_work_area);
+        let _scheme = platform::notice_test_scheme(choice);
         for locale in ["en", "de", "ru"] {
             let page = TreeNode::new(full.root().id.clone(), NodeKind::Page);
             let (_owner, window) = open_page(
@@ -447,7 +464,7 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
             let [block, foot, help, button] =
                 settled(window, "the foot of the page", |seen| placed(seen, &ids));
             let case = format!(
-                "{locale}, compact {compact}: block {block:?}, foot {foot:?}, help {help:?}, \
+                "{locale}, {choice:?}, compact {compact}: block {block:?}, foot {foot:?}, help {help:?}, \
                  button {button:?}"
             );
             let near = |a: i32, b: i32| dip(window, (a - b).abs()) <= 1.0;
@@ -463,14 +480,10 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
                 (dip(window, foot.top - block.bottom) - f64::from(above)).abs() <= 1.0,
                 "the foot is not {above} px under the block, {case}"
             );
-            wait_until(APPEAR, || {
-                let printed = Printed::of(window);
-                let ground = printed.at(foot.left, foot.top - 1);
-                (block.bottom..foot.top)
-                    .any(|y| printed.at(foot.left, y) != ground)
-                    .then_some(())
-            })
-            .unwrap_or_else(|| panic!("no line stands above the foot, {case}"));
+            assert!(
+                line_above(window, block, foot).is_some(),
+                "no line shows above the foot, {case}"
+            );
             if compact {
                 assert!(
                     button.top >= help.bottom || button.left >= help.right,
@@ -490,6 +503,67 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
                     "the help and the button do not share a line, {case}"
                 );
             }
+            close(window);
+        }
+    }
+}
+
+/// A word `width` pixels wide in the font of a button.
+fn word(width: u32) -> String {
+    const LETTERS: [&str; 7] = ["", "i", "t", "s", "a", "m", "w"];
+    let measure = |text: &str| text_width(text, Win32Translation::FONT_PIXELS, 400);
+    let most = (width / measure("0")) as usize;
+    (most.saturating_sub(4)..=most)
+        .flat_map(|zeros| LETTERS.map(|first| "0".repeat(zeros) + first))
+        .flat_map(|start| LETTERS.map(|last| start.clone() + last))
+        .find(|text| measure(text) == width)
+        .unwrap_or_else(|| panic!("no word is {width} px wide"))
+}
+
+/// The button stands on the line of the help while the help keeps the least width of the core
+/// there, and under the help when the button is one pixel wider.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_foot_stacks_one_pixel_after_the_least_width_of_its_help() {
+    let _live = live_window();
+    let full = contributed_page_tree();
+    let page = &full.root().id;
+    let foot = full.root().children.last().expect("the page has a foot");
+    let ids = [restore_foot(page), restore_help(page), restore_button(page)];
+    let table = WinUiTranslation::default();
+    let drawn = DrawnValues::for_design(Design::Windows);
+    for compact in [false, true] {
+        let _area = compact.then(common::work_area::narrow_work_area);
+        let hints = container_hints(foot, compact, &drawn);
+        let line = CompactWrap::new(
+            compact,
+            child_hints(foot, compact, &table, &drawn).compact,
+            table.metric(Measure::PageColumnMaxWidth),
+            drawn.page_padding_compact,
+            hints.gap,
+            hints.pad_name,
+            &table,
+        );
+        let help = table.metric(Measure::FootHelpMinWidth);
+        let most = line.room() - line.gap() - help - drawn.chip_padding;
+        for (width, one_line) in [(most, true), (most + 1, false)] {
+            let mut foot = foot.clone();
+            let button = foot.children.last_mut().expect("the foot has a button");
+            button.text = Some(TextRef::verbatim(word(width)));
+            let tree = Tree::of(TreeNode::new(page.clone(), NodeKind::Page).with_child(foot));
+            let (_owner, window) = open_page("en", tree);
+            let [foot, help, button] =
+                settled(window, "the foot of the page", |seen| placed(seen, &ids));
+            let case = format!(
+                "compact {compact}, a text of {width} px: foot {foot:?}, help {help:?},                  button {button:?}"
+            );
+            assert_eq!(button.top < help.bottom, one_line, "{case}");
+            let (end, edge) = if one_line {
+                (button.right, foot.right)
+            } else {
+                (button.left, foot.left)
+            };
+            assert!(dip(window, (end - edge).abs()) <= 1.0, "{case}");
             close(window);
         }
     }
@@ -542,7 +616,6 @@ fn the_card_of_a_selected_window_takes_the_fill_of_the_core() {
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn lines_set_the_parts_of_the_layout_card_apart() {
     let _live = live_window();
-    let _scheme = platform::notice_test_scheme(SchemeChoice::Light);
     let drawn = DrawnValues::for_design(Design::Windows);
     let card = page().child("detail");
     let head = card.child("head");
@@ -561,39 +634,32 @@ fn lines_set_the_parts_of_the_layout_card_apart() {
     };
     let (knobs, actions) = (part("knobs", Look::Knobs), part("actions", Look::Actions));
     let ids = [head.clone(), knobs.id.clone(), actions.id.clone()];
-    let (_owner, window) = open(vec![
-        TreeNode::new(card, NodeKind::Card)
-            .with_look(Look::Detail)
-            .with_children([
-                TreeNode::new(head, NodeKind::Info).with_text(TextRef::verbatim("Head")),
-                knobs,
-                actions,
-            ]),
-    ]);
-    let [head, knobs, actions] =
-        settled(window, "the parts of the card", |seen| placed(seen, &ids));
-    for (above, part, pad) in [
-        (head, knobs, drawn.layouts.knobs_padding_top),
-        (knobs, actions, drawn.layouts.actions_padding_top),
-    ] {
-        let mut line = None;
-        wait_until(APPEAR, || {
-            let printed = Printed::of(window);
-            let ground = printed.at(part.left, part.top - 1);
-            line = (above.bottom..part.top).rev().find(|y| {
-                let ink = printed.at(part.left, *y);
-                ink.iter().zip(ground).any(|(a, b)| (a - b).abs() > 2)
-            });
-            line
-        })
-        .unwrap_or_else(|| panic!("no line stands between {above:?} and {part:?}"));
-        let space = line.map(|y| dip(window, part.top - 1 - y));
-        assert!(
-            space.is_some_and(|space| (space - f64::from(pad)).abs() <= 1.0),
-            "{space:?} px, not {pad}, stand between the line and {part:?}"
-        );
+    let card = TreeNode::new(card, NodeKind::Card)
+        .with_look(Look::Detail)
+        .with_children([
+            TreeNode::new(head, NodeKind::Info).with_text(TextRef::verbatim("Head")),
+            knobs,
+            actions,
+        ]);
+    for choice in [SchemeChoice::Light, SchemeChoice::Dark] {
+        let _scheme = platform::notice_test_scheme(choice);
+        let (_owner, window) = open(vec![card.clone()]);
+        let [head, knobs, actions] =
+            settled(window, "the parts of the card", |seen| placed(seen, &ids));
+        for (above, part, pad) in [
+            (head, knobs, drawn.layouts.knobs_padding_top),
+            (knobs, actions, drawn.layouts.actions_padding_top),
+        ] {
+            let line = line_above(window, above, part)
+                .unwrap_or_else(|| panic!("{choice:?}: no line shows above {part:?}"));
+            let space = dip(window, part.top - 1 - line);
+            assert!(
+                (space - f64::from(pad)).abs() <= 1.0,
+                "{choice:?}: {space} px, not {pad}, stand between the line and {part:?}"
+            );
+        }
+        close(window);
     }
-    close(window);
 }
 
 /// The text of a flush button starts where the text under it starts, and the button keeps the

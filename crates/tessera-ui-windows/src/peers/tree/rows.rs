@@ -389,7 +389,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(card_stroke())
+            .border_brush(role(Role::Separator))
             .content(
                 Grid::new()
                     .columns(node.children.iter().map(|child| {
@@ -464,7 +464,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(card_stroke())
+            .border_brush(role(Role::Separator))
             .content(button)
             .into()
     }
