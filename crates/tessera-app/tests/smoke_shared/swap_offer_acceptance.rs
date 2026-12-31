@@ -320,6 +320,11 @@ pub fn system_channel_alone<D: Application>(desktop: &mut D) {
         "a window of the application stood before the offer"
     );
     let watch = desktop.watch_notices("swap_channel");
+    assert_eq!(
+        watch.count(TITLE),
+        0,
+        "the notice of an earlier request still stands"
+    );
     desktop.press_shortcut("swap-main");
     watch.wait_for(TITLE);
     let until = Instant::now() + WATCHED;
@@ -754,11 +759,16 @@ type Check = fn(Fault);
 
 #[test]
 fn each_broken_answer_fails_its_check() {
-    let cases: [(Check, Fault, &str); 12] = [
+    let cases: [(Check, Fault, &str); 13] = [
         (
             fake_channel,
             Fault::CardOnTheSystemChannel,
             "also showed a card",
+        ),
+        (
+            fake_channel,
+            Fault::NoticeOnTheCardChannel,
+            "an earlier request still stands",
         ),
         (
             fake_dismiss,

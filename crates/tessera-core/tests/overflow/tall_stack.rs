@@ -448,25 +448,29 @@ fn swap_offer_bsp_candidate_exchanges_a_window_that_the_stored_tree_lacks() {
 }
 
 #[test]
-fn swap_offer_undo_keeps_a_window_that_appeared_without_a_tile() {
+fn swap_offer_undo_keeps_the_place_of_a_window_that_appeared_without_a_tile() {
     use tessera_core::layout::SwapChoice;
-    let mut state = tall(&SEPARATE);
-    let plan = refused_plan(&mut state);
-    let mut confirmed = plan
-        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
-        .unwrap();
-    let inverse = plan
-        .witness
-        .inverse(&confirmed, [WindowId::new(1), WindowId::new(4)]);
-    let mut own = window(5);
-    own.observed.own_process = tessera_core::observed::Observed::Known(true);
-    apply_command(&mut confirmed, Command::AddWindow(Box::new(own))).unwrap();
-    let restored = inverse.restore(&confirmed).unwrap();
-    let key = restored.area_key(restored.workspace, OUTPUT);
-    assert_eq!(
-        restored.areas[&key].rank,
-        [1, 2, 3, 4, 5].map(WindowId::new)
-    );
+    for (to_main, order) in [(false, [1, 2, 3, 4, 5]), (true, [5, 1, 2, 3, 4])] {
+        let mut state = tall(&SEPARATE);
+        state.update_policy(|policy| policy.new_windows_to_main = to_main);
+        let plan = refused_plan(&mut state);
+        let mut confirmed = plan
+            .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+            .unwrap();
+        let inverse = plan
+            .witness
+            .inverse(&confirmed, [WindowId::new(1), WindowId::new(4)]);
+        let mut own = window(5);
+        own.observed.own_process = tessera_core::observed::Observed::Known(true);
+        apply_command(&mut confirmed, Command::AddWindow(Box::new(own))).unwrap();
+        let restored = inverse.restore(&confirmed).unwrap();
+        let key = restored.area_key(restored.workspace, OUTPUT);
+        assert_eq!(
+            restored.areas[&key].rank,
+            order.map(WindowId::new),
+            "new windows to the main pane: {to_main}"
+        );
+    }
 }
 #[test]
 fn a_refused_exchange_reports_its_proposed_stack() {

@@ -292,7 +292,12 @@ impl SwapInverse {
                         .filter(|id| !old.rank.contains(id))
                         .collect();
                     area.rank.clone_from(&old.rank);
-                    area.rank.extend(added);
+                    // A window that opened since then keeps the end it was added at.
+                    if current.policy.new_windows_to_main {
+                        area.rank.splice(0..0, added);
+                    } else {
+                        area.rank.extend(added);
+                    }
                     area.weights.clone_from(&old.weights);
                     area.bsp.clone_from(&old.bsp);
                     area.previous_main = old.previous_main;

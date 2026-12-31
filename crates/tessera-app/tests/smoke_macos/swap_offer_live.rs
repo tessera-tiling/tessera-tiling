@@ -388,6 +388,12 @@ fn card_scenario(mac: &mut Mac) -> Result<(), Unseen> {
         assert!(!mac.has_window(), "a card stands where the notice belongs");
         return Err(unseen);
     }
+    mac.press_button("Dismiss");
+    let deadline = Instant::now() + LIMIT;
+    while Banner.count(TITLE) > 0 {
+        assert!(Instant::now() < deadline, "the notice stayed after Dismiss");
+        std::thread::sleep(Duration::from_millis(100));
+    }
     acceptance::system_channel_alone(mac);
     acceptance::press_the_text(mac);
     acceptance::accept_from_layouts(mac, &expected);

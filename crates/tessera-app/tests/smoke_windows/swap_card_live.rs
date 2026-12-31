@@ -118,11 +118,10 @@ impl Application for WindowsDesktop {
         u32::try_from(pid.expect("a running application")).unwrap()
     }
 
-    /// Whether a visible window of the application holds the card. The application keeps windows
-    /// of its own that show nothing.
+    /// Whether the window that holds the card stands on the screen for Windows itself. The
+    /// application keeps windows of its own that show nothing.
     fn has_window(&mut self) -> bool {
-        let pid = self.pid();
-        self.said(pid).iter().any(|node| node.name.contains(TITLE))
+        ask(&json!({ "op": "stands", "pid": self.pid(), "says": TITLE })) == true
     }
 
     fn open_layouts(&mut self) {

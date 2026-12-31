@@ -15,6 +15,8 @@ public static class Card {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint process);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT rect);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint size, ref int value, uint flags);
     [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint size, IntPtr value, uint flags);
@@ -28,6 +30,17 @@ public static class Card {
             return true;
         }, IntPtr.Zero);
         return found.ToArray();
+    }
+    // Whether a part of the window is on a monitor and the window manager draws it. A cloaked window
+    // counts as visible and shows its elements, but nobody sees it.
+    public static bool Stands(IntPtr h) {
+        int cloaked;
+        if (DwmGetWindowAttribute(h, 14, out cloaked, 4) != 0) throw new Exception("DWMWA_CLOAKED failed");
+        var at = Bounds(h);
+        int left = GetSystemMetrics(76), top = GetSystemMetrics(77);
+        return cloaked == 0 && at[2] > 0 && at[3] > 0
+            && at[0] < left + GetSystemMetrics(78) && at[0] + at[2] > left
+            && at[1] < top + GetSystemMetrics(79) && at[1] + at[3] > top;
     }
     public static int[] Bounds(IntPtr h) {
         RECT r;
@@ -105,6 +118,12 @@ function Answer($Request) {
             # Windows PowerShell 5.1 can write an array that a function returns as an object with
             # `value` and `Count`. As a property it stays a plain array.
             return @{ elements = $said }
+        }
+        'stands' {
+            foreach ($window in @(Shown $Request.pid)) {
+                if ((Test-Says $window $Request.says) -and [Card]::Stands($window.handle)) { return $true }
+            }
+            return $false
         }
         'press' {
             $button = Within 8 {
