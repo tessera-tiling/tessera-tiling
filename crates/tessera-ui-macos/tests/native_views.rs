@@ -311,6 +311,12 @@ mod preferences_pages_mouse;
 #[path = "pages/preferences_pages_rules.rs"]
 mod preferences_pages_rules;
 
+#[cfg(all(target_os = "macos", debug_assertions))]
+#[path = "pages/page_mounts_at_its_width.rs"]
+mod page_mounts_at_its_width;
+#[cfg(all(target_os = "macos", debug_assertions))]
+#[path = "pages/page_opens_at_its_width.rs"]
+mod page_opens_at_its_width;
 #[cfg(target_os = "macos")]
 #[path = "pages/preferences_pages_search.rs"]
 mod preferences_pages_search;
@@ -544,6 +550,16 @@ fn main() -> std::process::ExitCode {
             "preview_dump",
             "preview_plan",
             #[cfg(debug_assertions)]
+            "page_mounts_at_its_width",
+            #[cfg(debug_assertions)]
+            "another_layout_shows_its_picture_at_its_width",
+            #[cfg(debug_assertions)]
+            "a_picture_laid_out_first_shows_its_size",
+            #[cfg(debug_assertions)]
+            "a_real_change_of_width_shows_another_frame",
+            #[cfg(debug_assertions)]
+            "a_new_size_or_scale_prepares_another_picture",
+            #[cfg(debug_assertions)]
             "visible_frame_does_not_block_a_full_budget_replacement",
             #[cfg(debug_assertions)]
             "closing_during_preparation_returns_the_reservation",
@@ -578,6 +594,25 @@ fn main() -> std::process::ExitCode {
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
             ("areas_picture_size", areas_picture_size::run),
+            #[cfg(debug_assertions)]
+            ("page_mounts_at_its_width", page_mounts_at_its_width::run),
+            #[cfg(debug_assertions)]
+            (
+                "another_layout_shows_its_picture_at_its_width",
+                page_mounts_at_its_width::another_layout_shows_its_picture_at_its_width,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "a_picture_laid_out_first_shows_its_size",
+                page_mounts_at_its_width::a_picture_laid_out_first_shows_its_size,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "a_real_change_of_width_shows_another_frame",
+                page_mounts_at_its_width::a_real_change_of_width_shows_another_frame,
+            ),
+            #[cfg(debug_assertions)]
+            ("page_opens_at_its_width", page_opens_at_its_width::run),
             ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
@@ -777,6 +812,11 @@ fn main() -> std::process::ExitCode {
             ("preview_accent", preview_accent::run),
             ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
+            #[cfg(debug_assertions)]
+            (
+                "a_new_size_or_scale_prepares_another_picture",
+                preview_plan::a_new_size_or_scale_prepares_another_picture,
+            ),
             #[cfg(debug_assertions)]
             (
                 "visible_frame_does_not_block_a_full_budget_replacement",

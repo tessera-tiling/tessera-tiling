@@ -12,13 +12,125 @@ mod native {
     use std::rc::Rc;
 
     use block2::RcBlock;
-    use objc2::MainThreadMarker;
+    use objc2::rc::Retained;
+    use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSView, NSViewFrameDidChangeNotification,
+        NSApplication, NSApplicationActivationPolicy, NSImageView, NSView,
+        NSViewFrameDidChangeNotification,
     };
     use objc2_foundation::{NSNotification, NSNotificationCenter, NSSize};
     use tessera_ui::preferences::PreferencesModel;
     use tessera_ui::preferences::navigation::SectionId;
+
+    const WIDE: f64 = 890.0;
+    #[cfg(debug_assertions)]
+    const NARROW: f64 = 720.0;
+
+    /// The size of a view, in points.
+    #[cfg(debug_assertions)]
+    type Points = (f64, f64);
+
+    #[cfg(debug_assertions)]
+    fn size(view: &NSView) -> Points {
+        let size = view.frame().size;
+        (size.width, size.height)
+    }
+
+    /// The pictures that hold a place on the page, and the boards that measure them.
+    #[cfg(debug_assertions)]
+    fn parts(page: &NSView) -> (Vec<Retained<NSImageView>>, Vec<Retained<NSView>>) {
+        let (mut pictures, mut boards) = (Vec::new(), Vec::new());
+        crate::common::walk(page, &mut |view| match view.class().name().to_bytes() {
+            b"TesseraPictureView" => {
+                if let Ok(picture) = view.retain().downcast::<NSImageView>() {
+                    pictures.push(picture);
+                }
+            }
+            b"TesseraWrapBoard" => boards.push(view.retain()),
+            _ => {}
+        });
+        (pictures, boards)
+    }
+
+    /// Lays `page` out `width` wide. Every picture whose place changed was told the new size once,
+    /// every other was told nothing, and each stands as tall as the size it was told.
+    #[cfg(debug_assertions)]
+    fn lay_out(page: &NSView, width: f64) -> Vec<Points> {
+        use tessera_ui_macos::preferences::pictures::picture_sizes_told_for_native_test as told;
+        let (pictures, boards) = parts(page);
+        let before: Vec<_> = pictures
+            .iter()
+            .map(|picture| (size(picture), told(picture)))
+            .collect();
+        page.setFrameSize(NSSize::new(width, page.frame().size.height));
+        for board in &boards {
+            board.setNeedsLayout(true);
+        }
+        page.layoutSubtreeIfNeeded();
+        for (picture, (held, heard)) in pictures.iter().zip(&before) {
+            let (now, all) = (size(picture), told(picture));
+            let new = &all[heard.len()..];
+            if now == *held {
+                assert!(
+                    new.is_empty(),
+                    "at {width}: {now:?} did not change, told {new:?}"
+                );
+            } else {
+                assert_eq!(
+                    new.len(),
+                    1,
+                    "at {width}: {held:?} to {now:?}, told {new:?}"
+                );
+                assert!(
+                    (new[0].0 - now.0).abs() < 1.0 && (new[0].1 - now.1).abs() < 1.0,
+                    "at {width}: stands {now:?}, told {new:?}"
+                );
+            }
+        }
+        let mut sizes: Vec<Points> = pictures.iter().map(|picture| size(picture)).collect();
+        for board in &boards {
+            sizes.extend(board.subviews().iter().map(|card| size(&card)));
+        }
+        sizes
+    }
+
+    /// The same width again, a narrower one and back: the last gives every picture and every card
+    /// the size it had.
+    #[cfg(debug_assertions)]
+    fn only_settled_sizes_are_told(page: &NSView) {
+        let wide = lay_out(page, WIDE);
+        assert_eq!(
+            wide,
+            lay_out(page, WIDE),
+            "the same width gives the same sizes"
+        );
+        let narrow = lay_out(page, NARROW);
+        assert_ne!(wide, narrow, "a narrower page has smaller pictures");
+        assert_eq!(
+            wide,
+            lay_out(page, WIDE),
+            "the way back gives the sizes of before"
+        );
+    }
+
+    /// One pass of a narrower board gives each card the height that the next pass keeps.
+    #[cfg(debug_assertions)]
+    fn one_pass_places_the_cards(page: &NSView) {
+        for board in &parts(page).1 {
+            let held = board.frame().size;
+            board.setFrameSize(NSSize::new(held.width * NARROW / WIDE, held.height));
+            let placed =
+                || -> Vec<Points> { board.subviews().iter().map(|card| size(&card)).collect() };
+            board.layout();
+            let first = placed();
+            board.layout();
+            assert_eq!(
+                first,
+                placed(),
+                "one pass gives a card another height than the next"
+            );
+        }
+    }
 
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
@@ -64,20 +176,24 @@ mod native {
         // No window: the page is laid out as a view of this width and shows nothing.
         let mut fitted = tessera_ui_macos::page_for_test(model, SectionId::Session, false, mtm);
         let page = fitted.view.clone();
-        page.setFrameSize(NSSize::new(890.0, 700.0));
+        page.setFrameSize(NSSize::new(WIDE, 700.0));
         page.layoutSubtreeIfNeeded();
         fitted.fit();
         page.layoutSubtreeIfNeeded();
-        let sizes = sizes.borrow();
+        let sizes = sizes.borrow().clone();
         assert!(
             sizes.iter().filter(|&&(_, width, _)| width > 0.0).count() >= 2,
             "the pictures of both cards were sized: {sizes:?}"
         );
-        let room = 890.0;
+        let room = WIDE;
         assert!(
             sizes.iter().all(|&(_, width, _)| width <= room),
             "a picture was sized past the {room} points of the window: {sizes:?}"
         );
+        #[cfg(debug_assertions)]
+        only_settled_sizes_are_told(&page);
+        #[cfg(debug_assertions)]
+        one_pass_places_the_cards(&page);
     }
 }
 
