@@ -11,15 +11,15 @@ use tessera_core::overflow::{LearnedMinimum, window_to_take_out};
 use super::rects::rect;
 use super::windows::window;
 
-const OUTPUT: OutputId = OutputId::new(0);
-const SEPARATE: [u64; 4] = [1, 2, 3, 4];
+pub(super) const OUTPUT: OutputId = OutputId::new(0);
+pub(super) const SEPARATE: [u64; 4] = [1, 2, 3, 4];
 const STACKED: [u64; 4] = [4, 2, 3, 1];
 const FLOOR: LearnedMinimum = LearnedMinimum {
     width: 800,
     height: 600,
 };
 
-fn tall(order: &[u64]) -> Session {
+pub(super) fn tall(order: &[u64]) -> Session {
     let mut state = Session::default();
     state.set_work_area(OUTPUT, rect(0, 40, 1800, 1129));
     state.set_output_layout(OUTPUT, LayoutId::Tall);
@@ -396,7 +396,7 @@ fn swap_offer_rank_waits_for_all_trials_and_breaks_ties_by_cycle_order() {
 }
 
 /// The refusal of swap 1 and 4 and the isolated search plan for it.
-fn refused_plan(state: &mut Session) -> tessera_core::layout::SwapSearchPlan {
+pub(super) fn refused_plan(state: &mut Session) -> tessera_core::layout::SwapSearchPlan {
     for id in [1, 3] {
         state.set_declared_minimum(WindowId::new(id), FLOOR);
     }

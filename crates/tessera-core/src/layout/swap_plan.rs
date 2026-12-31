@@ -296,7 +296,7 @@ impl SwapInverse {
                 }
                 None => {
                     if let Some(area) = restored.areas.get_mut(&key) {
-                        area.rank.clear();
+                        // The exchange moved no window of this rank, so the order stays.
                         area.weights.clear();
                         area.bsp = None;
                         area.previous_main = None;
