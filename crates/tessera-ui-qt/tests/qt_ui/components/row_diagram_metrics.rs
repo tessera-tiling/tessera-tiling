@@ -44,7 +44,7 @@ crate::support::qt_tests! {
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let image = format!("{diagram}-artwork");
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
-        assert!(settled(open.root, &image));
+        assert!(support::until(|| settled(open.root, &image)));
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
         let old = open.root.item_rgba(&image, width, height).expect("the old picture paints");
@@ -67,7 +67,7 @@ crate::support::qt_tests! {
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let image = format!("{diagram}-artwork");
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
-        assert!(settled(open.root, &image));
+        assert!(support::until(|| settled(open.root, &image)));
         assert!(open.root.set_text(&diagram, "lessMotion", "false"));
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
@@ -106,7 +106,7 @@ crate::support::qt_tests! {
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let image = format!("{diagram}-artwork");
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
-        assert!(settled(open.root, &image));
+        assert!(support::until(|| settled(open.root, &image)));
         let width = open.number(&image, "width").round() as u32;
         let height = open.number(&image, "height").round() as u32;
         let dark = open.root.text_of(&diagram, "dark").as_deref() == Some("true");
@@ -182,7 +182,7 @@ crate::support::qt_tests! {
         assert!(support::until(|| open.root.text_of(&image, "wakePending").as_deref() == Some("false")));
         assert!(open.root.set_text(&diagram, "lessMotion", "true"));
         assert!(open.root.set_text(&diagram, "visible", "true"));
-        assert!(settled(open.root, &image));
+        assert!(support::until(|| settled(open.root, &image)));
     }
 
     fn two_visible_items_can_share_a_source_without_sharing_player_state() {

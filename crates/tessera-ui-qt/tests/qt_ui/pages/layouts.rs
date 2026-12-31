@@ -972,7 +972,7 @@ crate::support::qt_tests! {
         window.show(SectionId::Layouts);
         let image = "layout-detail-preview";
         assert!(window.root.set_text(image, "reducedMotion", "true"));
-        assert!(settled(window.root, image), "the first picture settles");
+        assert!(support::until(|| settled(window.root, image)), "the first picture settles");
         let held = window.held.borrow().clone();
         let layout = held.selected_layout;
         let sample = sample_preview(
