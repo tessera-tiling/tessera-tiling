@@ -680,51 +680,12 @@ mod native {
     /// in the light and the dark appearance, at 1x and 2x.
     fn every_symbol_node_draws_the_neutral_picture(mtm: MainThreadMarker) {
         use objc2_app_kit::{NSBox, NSImageView, NSStackView};
-        use tessera_ui::toolkit::app_glyph::AppGlyph;
-        use tessera_ui::toolkit::component::{Level, Symbol};
         use tessera_ui::toolkit::realize::resolve_tree;
-
-        let sections = SectionId::all().iter().copied().map(Symbol::Section);
-        let levels = [Level::Info, Level::Success, Level::Warning, Level::Failure];
-        let apps = [
-            AppGlyph::Browser,
-            AppGlyph::Terminal,
-            AppGlyph::Editor,
-            AppGlyph::Calculator,
-            AppGlyph::Folder,
-            AppGlyph::Music,
-            AppGlyph::Window,
-        ];
-        let symbols = [
-            Symbol::Copy,
-            Symbol::StatusUnknown,
-            Symbol::StatusGranted,
-            Symbol::StatusDenied,
-            Symbol::StatusRevoked,
-            Symbol::Warning,
-            Symbol::Permission,
-            Symbol::Disclosure,
-            Symbol::Remove,
-            Symbol::Monitor,
-            Symbol::Plus,
-            Symbol::Edit,
-            Symbol::Target,
-            Symbol::Grip,
-            Symbol::MoveEarlier,
-            Symbol::MoveLater,
-            Symbol::Search,
-            Symbol::Clear,
-            Symbol::BrandMark,
-            Symbol::OwnApplication,
-        ]
-        .into_iter()
-        .chain(sections)
-        .chain(levels.map(Symbol::Level))
-        .chain(apps.map(Symbol::Application));
+        use tessera_ui::toolkit::reference::reference_symbols;
 
         let page = NodeId::root(Surface::Preferences).child("page");
         let id = page.child("sign");
-        for symbol in symbols {
+        for symbol in reference_symbols() {
             let tree = Tree::new(
                 TreeNode::new(page.clone(), NodeKind::Group).with_child(
                     TreeNode::new(id.clone(), NodeKind::Diagram)

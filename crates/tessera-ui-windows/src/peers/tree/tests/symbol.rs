@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use tessera_ui::preferences::pages::welcome::MARK_SIZE;
 use tessera_ui::toolkit::component::Tree;
+use tessera_ui::toolkit::reference::reference_symbols;
 use windows_reactor::test::{
     ComponentHost, Mutation, ObjectType, PropertyId, PropertyValue, RecordingAdapter,
 };
@@ -104,7 +106,7 @@ fn a_symbol_button_keeps_its_accessible_name() {
 /// The neutral pictures the nodes were compared with, in the scheme and contrast in force.
 fn assert_symbols_match_the_neutral_picture() -> Vec<Vec<u8>> {
     let mut drawn = Vec::new();
-    for (kind, open, rtl) in [
+    let kinds = [
         (NodeKind::Button, false, false),
         (NodeKind::Link, false, false),
         (NodeKind::Note, false, false),
@@ -123,17 +125,30 @@ fn assert_symbols_match_the_neutral_picture() -> Vec<Vec<u8>> {
         (NodeKind::Banner, false, true),
         (NodeKind::Fold, false, true),
         (NodeKind::Fold, true, true),
-    ] {
+    ]
+    .map(|(kind, open, rtl)| (kind, None, open, rtl));
+    let approved = reference_symbols()
+        .flat_map(|symbol| [false, true].map(|rtl| (NodeKind::Diagram, Some(symbol), false, rtl)));
+    for (kind, approved, open, rtl) in kinds.into_iter().chain(approved) {
+        println!("{kind:?} approved={approved:?} open={open} rtl={rtl}");
         let localizer = localizer(rtl);
         let root = NodeId::root(Surface::Preferences);
         let mut node = TreeNode::new(root.child("symbol"), kind);
-        if kind == NodeKind::Fold {
-            node.state = NodeState::Checked(open);
+        if approved.is_some() {
+            node.symbol = approved;
+            // The only symbol whose place names a size; the others keep that of the node.
+            if approved == Some(Symbol::OwnApplication) {
+                node.layout.size = MARK_SIZE;
+            }
         } else {
-            node.symbol = Some(Symbol::Copy);
-            node.layout.ink = Some(Role::Danger);
+            if kind == NodeKind::Fold {
+                node.state = NodeState::Checked(open);
+            } else {
+                node.symbol = Some(Symbol::Copy);
+                node.layout.ink = Some(Role::Danger);
+            }
+            node.layout.size = SizeRule::Metric(Measure::BrandMarkSize);
         }
-        node.layout.size = SizeRule::Metric(Measure::BrandMarkSize);
         let tree =
             Tree::new(TreeNode::new(root, NodeKind::Window).with_child(node.clone())).unwrap();
         let resolved = resolved_nodes(tree.root(), &localizer, false);
