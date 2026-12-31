@@ -5,7 +5,7 @@ use super::*;
 use crate::ChangeResponse;
 use crate::peers::tree::{Typing, render, render_with_focus, take_toasts, title_bar_mark_icon};
 use crate::platform::theme;
-use crate::platform::window::{apply_preferences_size, preferences_window};
+use crate::platform::window::preferences_window;
 use crate::preferences::pages;
 use crate::preferences::window::{OwnerChannel, WinUiApp, WinUiPlatform};
 use std::cell::{Cell, RefCell};

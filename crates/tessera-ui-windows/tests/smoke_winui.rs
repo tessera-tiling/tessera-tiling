@@ -78,6 +78,8 @@ mod winui_pages_live;
 mod winui_radio_help;
 #[path = "smoke_winui/winui_reload_live.rs"]
 mod winui_reload_live;
+#[path = "smoke_winui/winui_reopen_size.rs"]
+mod winui_reopen_size;
 #[path = "smoke_winui/winui_reorder_live.rs"]
 mod winui_reorder_live;
 #[path = "smoke_winui/winui_row_lines.rs"]

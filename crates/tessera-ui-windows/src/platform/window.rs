@@ -316,7 +316,7 @@ fn remove_maximize_box(hwnd: HWND) {
 
 /// Applies the core's size to the window's visible frame: the fixed width, and the fitted height
 /// or the one the reader kept when the monitor or its scale changed.
-pub(crate) fn apply_preferences_size(hwnd: HWND, kept_height: bool) {
+fn apply_preferences_size(hwnd: HWND, kept_height: bool) {
     let dpi = window_dpi(hwnd);
     let work = work_area(hwnd, dpi);
     let policy = PreferencesWindowPolicy::for_work_area(work);

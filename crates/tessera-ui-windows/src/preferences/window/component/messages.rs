@@ -338,11 +338,6 @@ impl PreferencesWindow {
                 open_windows,
                 channel,
             }) => {
-                if !self.secondary
-                    && let Some(window) = preferences_window()
-                {
-                    apply_preferences_size(window, false);
-                }
                 let shown = tessera_ui::preferences::welcome::opened(model.welcome);
                 self.welcome = shown.is_some();
                 self.app.open_page(page, *model, open_windows, channel);
