@@ -489,6 +489,18 @@ fn permission_level_colors() {
 
 #[test]
 #[ignore = "needs a live desktop session"]
+fn the_chosen_permission_level_shows_its_focus_ring() {
+    tessera_ui_linux_test_support::gtk::synced(|| {
+        gtk4::init().expect("GTK display");
+        tessera_ui_linux_test_support::gtk::contributed::chosen_level_shows_its_focus_ring(
+            Rc::new(PlainLook::xfce()),
+            "gtk.level_focus_ring",
+        );
+    });
+}
+
+#[test]
+#[ignore = "needs a live desktop session"]
 fn the_primary_label_follows_the_reported_mid_blue_accent() {
     tessera_ui_linux_test_support::gtk::synced(|| {
         tessera_ui_linux_test_support::gtk::behavior::assert_system_primary_pair(Rc::new(

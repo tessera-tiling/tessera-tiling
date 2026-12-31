@@ -215,7 +215,9 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             background: none; box-shadow: none; font-size: %BODY_FONT%; font-weight: {VALUE_WEIGHT}; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip:checked \
             { background-color: {CARD}; box-shadow: %NONE% %HAIRLINE% %SHADOW_BLUR% {SEPARATOR}; \
-            font-weight: {ACTION_WEIGHT}; outline: none; }\n\
+            font-weight: {ACTION_WEIGHT}; }\n\
+            window.tessera-adw {SEG} .tessera-drawn-chip:checked:not(:focus-visible) { outline: none; }\n\
+            window.tessera-adw {SEG} .tessera-drawn-chip:checked:focus-visible { outline-offset: %RING_GAP%; }\n\
             window.tessera-adw list.tessera-window-list \
             { background-color: {CARD}; border: %HAIRLINE% solid {SEPARATOR}; \
             border-radius: %CARD_RADIUS%; }\n\

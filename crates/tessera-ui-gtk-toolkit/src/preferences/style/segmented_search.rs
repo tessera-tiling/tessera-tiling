@@ -54,7 +54,8 @@ pub fn xfce_segmented_rules() -> String {
 {window} {segc} > button.toggle:first-child {{ border-left: none; }}
 {window} {segc} button.toggle:checked {{ \
  background-image: linear-gradient(to bottom, shade(@theme_bg_color, {checked_top}), shade(@theme_bg_color, {checked_bottom})); \
- box-shadow: {PRESSED_INSET} alpha({pressed_tint}, {pressed}); font-weight: {WEIGHT_REGULAR}; outline: none; }}
+ box-shadow: {PRESSED_INSET} alpha({pressed_tint}, {pressed}); font-weight: {WEIGHT_REGULAR}; }}
+{window} {segc} button.toggle:checked:not(:focus-visible) {{ outline: none; }}
 {window}.{DARK_CLASS} {segc} button.toggle:checked {{ \
  background-image: linear-gradient(to bottom, shade(@theme_bg_color, {dark_top}), shade(@theme_bg_color, {dark_bottom})); }}
 {window} entry {{ border: {line} solid @borders; border-radius: {radius}px; background-color: @theme_base_color; \

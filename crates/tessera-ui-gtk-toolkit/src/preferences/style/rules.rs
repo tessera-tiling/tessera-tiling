@@ -207,8 +207,8 @@ box-shadow: {ring_hairline} {accent}, {bulk_shadow}; }}
 {window}:not(.{XFCE_CLASS}) {segc} button.toggle {{ border: none; border-radius: {RADIUS_CONTROL}; \
  background: none; box-shadow: none; min-height: {COMPACT_BUTTON_HEIGHT}; \
  padding: {COMPACT_BUTTON_PADDING}; font-weight: {WEIGHT_REGULAR}; }}
-{window}:not(.{XFCE_CLASS}) {segc} button.toggle:checked {{ background-color: {surface}; \
- box-shadow: {SHADOW_RAISED}; font-weight: {WEIGHT_SEMIBOLD}; \
+{window}:not(.{XFCE_CLASS}) {segc} button.toggle:checked {{ background-color: {surface}; box-shadow: {SHADOW_RAISED}; font-weight: {WEIGHT_SEMIBOLD}; }}
+{window}:not(.{XFCE_CLASS}) {segc} button.toggle:checked:not(:focus-visible) {{ \
  outline: {hairline} solid {accent}; outline-offset: -{hairline}; }}
 {window} flowboxchild.layout-card:selected {{ outline-color: {accent}; background-color: {selected}; }}
 {window} flowboxchild.layout-card:selected label {{ color: {ink}; }}

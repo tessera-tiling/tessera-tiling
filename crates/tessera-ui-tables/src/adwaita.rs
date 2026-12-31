@@ -13,6 +13,7 @@ use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{Level, Look};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
+use tessera_ui::toolkit::focus_ring::{self, Ringed};
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable, Weight};
 use tessera_ui::toolkit::names::{Color, ControlSize, Measure, Spacing, Text};
 
@@ -272,7 +273,11 @@ impl Libadwaita {
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
             .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
-            .replace("%BANNER_BAR%", &px(Measure::HealthBar));
+            .replace("%BANNER_BAR%", &px(Measure::HealthBar))
+            .replace(
+                "%RING_GAP%",
+                &format!("{}px", Ringed::Filled.outset() - focus_ring::WIDTH),
+            );
         for (name, value) in NATIVE_LENGTHS {
             css = css.replace(&format!("%{name}%"), value);
         }
@@ -418,9 +423,9 @@ mod tests {
 
     #[test]
     fn fill_lengths_leaves_no_token_behind() {
-        let css =
-            Libadwaita.fill_lengths("a { min-height: %NAV_ROW%; padding: %NONE% %CARD_RADIUS%; }");
-        assert_eq!(css, "a { min-height: 34px; padding: 0 12px; }");
+        let css = Libadwaita
+            .fill_lengths("a { outline-offset: %RING_GAP%; padding: %NONE% %CARD_RADIUS%; }");
+        assert_eq!(css, "a { outline-offset: 2px; padding: 0 12px; }");
     }
 
     #[test]
