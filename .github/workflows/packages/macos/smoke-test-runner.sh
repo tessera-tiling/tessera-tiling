@@ -77,7 +77,7 @@ else
     status=101
     if grep -q -e '^test result: ok\.' -e '^case result: ok\.' "$work/stdout.log"; then
         status=0
-        # A case that could not run is no pass: the exit code of a run that did not happen.
+        # Exit 3 when a case could not run.
         ! grep -Eq '^case result: ok\..* [1-9][0-9]* unrun' "$work/stdout.log" || status=3
     elif grep -q '^UNRUN: ' "$work/stderr.log" && ! grep -q 'panicked at' "$work/stderr.log"; then
         status=3

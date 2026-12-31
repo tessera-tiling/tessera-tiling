@@ -13,7 +13,6 @@ use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
 use tessera_ui::{ActionBus, ChangeFailure, PreferencesHost};
 
 use super::*;
-use crate::hud_draw::Parts;
 use crate::runtime::PREFERENCES_PANE;
 
 mod main_pane_slider;
@@ -123,16 +122,8 @@ impl Page {
     }
 
     /// The texts of the page, each where it stands.
-    fn texts(&mut self) -> Vec<(String, iced::Rectangle)> {
-        let mut shown = UserInterface::build(
-            view(&self.state, self.id),
-            self.size,
-            Cache::new(),
-            &mut self.renderer,
-        );
-        let mut parts = Parts::default();
-        shown.operate(&self.renderer, &mut parts);
-        parts.texts
+    fn texts(&self) -> Vec<(String, iced::Rectangle)> {
+        conformance::parts(&self.state, self.id, &self.renderer, self.size).texts
     }
 
     /// Paints the page with `scale` pixels to the point.

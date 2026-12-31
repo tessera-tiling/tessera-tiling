@@ -142,7 +142,7 @@ fn the_conflict_badge_text_holds_aa_contrast_in_light_and_dark() {
 /// The badge of the selected row keeps the values of the core and its contrast while another
 /// window has the focus, in both schemes.
 #[test]
-#[ignore = "needs x11: the badge is painted on a GTK display"]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_conflict_badge_of_the_selected_row_holds_in_a_window_without_focus() {
     const TEST: &str = "the_conflict_badge_of_the_selected_row_holds_in_a_window_without_focus";
     if !support::test_env::require_profile(TEST, &["x11", "all", "gnome-wayland"])

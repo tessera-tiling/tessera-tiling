@@ -29,6 +29,16 @@ use tessera_ui_iced::runtime::IcedRenderer;
 #[path = "smoke_tray_live/app_start.rs"]
 mod app_start;
 
+/// The case this run reports.
+fn scenario() -> &'static str {
+    let scenarios: &[&str] = if cfg!(target_os = "macos") {
+        &["app_start"]
+    } else {
+        &[]
+    };
+    tessera_ui_test_support::report::scenario("smoke_tray_live", scenarios)
+}
+
 /// How long the platform gets to show or drop the icon.
 const APPEAR: Duration = Duration::from_secs(15);
 
@@ -280,11 +290,7 @@ fn report(
             None => ResultOutcome::Passed,
         };
         report
-            .case(
-                &tessera_ui_test_support::report::scenario("smoke_tray_live"),
-                outcome,
-                started.elapsed(),
-            )
+            .case(scenario(), outcome, started.elapsed())
             .expect("write test report");
     }
     i32::from(failed != 0)
@@ -297,9 +303,7 @@ fn main() -> ExitCode {
     let started = Instant::now();
     let mut report_file = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::smoke_tray_live",
-        &[&tessera_ui_test_support::report::scenario(
-            "smoke_tray_live",
-        )],
+        &[scenario()],
     )
     .expect("open test report");
     if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1")
@@ -307,7 +311,7 @@ fn main() -> ExitCode {
     {
         report
             .case(
-                &tessera_ui_test_support::report::scenario("smoke_tray_live"),
+                scenario(),
                 tessera_ui_test_support::report::Outcome::Unrun(
                     "needs TESSERA_DISPOSABLE_DESKTOP=1",
                 ),
@@ -337,7 +341,7 @@ fn main() -> ExitCode {
     if let Some(report) = &mut *report_file.borrow_mut() {
         report
             .case(
-                &tessera_ui_test_support::report::scenario("smoke_tray_live"),
+                scenario(),
                 tessera_ui_test_support::report::Outcome::Failed(
                     "daemon exited before the check ran",
                 ),
@@ -354,16 +358,14 @@ fn main() -> ExitCode {
     let started = Instant::now();
     let mut report_file = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::smoke_tray_live",
-        &[&tessera_ui_test_support::report::scenario(
-            "smoke_tray_live",
-        )],
+        &[scenario()],
     )
     .expect("open test report");
     if !session::available() {
         if let Some(report) = &mut report_file {
             report
                 .case(
-                    &tessera_ui_test_support::report::scenario("smoke_tray_live"),
+                    scenario(),
                     tessera_ui_test_support::report::Outcome::Unrun("no desktop session"),
                     started.elapsed(),
                 )

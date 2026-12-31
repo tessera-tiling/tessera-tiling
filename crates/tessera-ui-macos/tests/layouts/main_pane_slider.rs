@@ -25,7 +25,7 @@ mod native {
     use tessera_ui_test_support::conformance::{MAIN_PANE_KEPT_SIZES, main_pane_pointer_cases};
 
     use crate::common;
-    use crate::layouts_detail_click::click;
+    use crate::layouts_detail_click::{click, named};
 
     /// The layouts page over a session whose main pane has a size.
     struct Page {
@@ -70,17 +70,7 @@ mod native {
         }
 
         fn slider(&self) -> Retained<NSSlider> {
-            let name = self.held.names().size;
-            let content = self.window.contentView().expect("the window has content");
-            common::find(&content, &|view| {
-                view.downcast_ref::<NSSlider>().is_some_and(|slider| {
-                    slider
-                        .accessibilityLabel()
-                        .is_some_and(|label| label.to_string() == name)
-                })
-            })
-            .and_then(|view| view.downcast::<NSSlider>().ok())
-            .expect("the slider of the main pane")
+            named(&self.window, &self.held.names().size)
         }
 
         /// The session has `size`, the card shows it with its unit and VoiceOver reads it.

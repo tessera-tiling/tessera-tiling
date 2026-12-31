@@ -29,7 +29,12 @@ struct Realized {
 }
 
 /// The parts that `window` lays out in `size`.
-fn parts(state: &State, window: window::Id, renderer: &iced::Renderer, size: iced::Size) -> Parts {
+pub(super) fn parts(
+    state: &State,
+    window: window::Id,
+    renderer: &iced::Renderer,
+    size: iced::Size,
+) -> Parts {
     let mut parts = Parts::default();
     let mut view = view(state, window);
     let mut tree = iced::advanced::widget::Tree::new(&view);

@@ -29,18 +29,29 @@ pub(crate) fn clear_case() {
     ACTIVE.with_borrow_mut(|active| *active = None);
 }
 
-/// The case a program with one case at a time reports: the scenario that follows `--ignored` on the
-/// command line, else `own`, the name of the program.
+/// The case a program with one case at a time reports: the one of `scenarios` that follows
+/// `--ignored` on the command line, else `own`, the name of the program. A name the program does not
+/// have ends the process with 2, before its default case could run under that name.
 #[must_use]
-pub fn scenario(own: &str) -> String {
-    scenario_in(std::env::args().skip(1), own)
+pub fn scenario(own: &'static str, scenarios: &[&'static str]) -> &'static str {
+    scenario_in(std::env::args().skip(1), own, scenarios).unwrap_or_else(|unknown| {
+        eprintln!("{own}: unknown scenario {unknown}; nothing was run");
+        std::process::exit(2);
+    })
 }
 
-fn scenario_in(args: impl IntoIterator<Item = String>, own: &str) -> String {
-    args.into_iter()
+fn scenario_in(
+    args: impl IntoIterator<Item = String>,
+    own: &'static str,
+    scenarios: &[&'static str],
+) -> Result<&'static str, String> {
+    let asked = args
+        .into_iter()
         .skip_while(|arg| arg != "--ignored")
-        .find(|arg| !arg.starts_with('-'))
-        .unwrap_or_else(|| own.to_owned())
+        .find(|arg| !arg.starts_with('-'));
+    let Some(asked) = asked else { return Ok(own) };
+    let known = scenarios.iter().chain([&own]).find(|name| **name == asked);
+    known.copied().ok_or(asked)
 }
 
 /// An append-only report for one suite.
@@ -188,11 +199,15 @@ mod tests {
     }
 
     #[test]
-    fn a_scenario_reports_under_its_own_name() {
-        let name = |args: &[&str]| super::scenario_in(args.iter().map(|&arg| arg.into()), "tool");
-        assert_eq!(name(&["--ignored", "app_start"]), "app_start");
-        assert_eq!(name(&["--ignored", "--nocapture"]), "tool");
-        assert_eq!(name(&["--desktop=KDE"]), "tool");
+    fn a_known_scenario_reports_under_its_own_name_and_an_unknown_one_is_refused() {
+        let name = |args: &[&str]| {
+            super::scenario_in(args.iter().map(|&arg| arg.into()), "tool", &["app_start"])
+        };
+        assert_eq!(name(&["--ignored", "app_start"]), Ok("app_start"));
+        assert_eq!(name(&["--ignored", "tool"]), Ok("tool"));
+        assert_eq!(name(&["--ignored", "--nocapture"]), Ok("tool"));
+        assert_eq!(name(&["--desktop=KDE"]), Ok("tool"));
+        assert_eq!(name(&["--ignored", "other"]), Err("other".to_owned()));
     }
 
     #[test]

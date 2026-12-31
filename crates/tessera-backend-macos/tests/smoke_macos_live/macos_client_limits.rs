@@ -556,9 +556,11 @@ fn measure(client: Client, moves: bool) -> Result<(), Unrun> {
 
 pub fn run() {
     let Some(name) = std::env::var_os("TESSERA_CLIENT_LIMITS") else {
-        println!("{NAME}: ignored; set TESSERA_CLIENT_LIMITS=spotify or whatsapp");
-        live_session::mark_unrun("TESSERA_CLIENT_LIMITS is not set");
-        return;
+        live_session::exit_unrun(
+            NAME,
+            "TESSERA_CLIENT_LIMITS=spotify or whatsapp",
+            "the variable is not set",
+        );
     };
     let moves = std::env::var("TESSERA_CLIENT_LIMITS_MOVE").as_deref() == Ok("1");
     let measured = match limits::client(&name.to_string_lossy()) {
