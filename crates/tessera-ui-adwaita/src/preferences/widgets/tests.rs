@@ -454,7 +454,8 @@ fn pro_pages_follow_the_license_in_an_open_window() {
 fn pro_pages_follow_without_moving_the_open_page() {
     if !crate::test_env::require_profile(
         "pro_pages_follow_without_moving_the_open_page",
-        crate::DISPLAY_PROFILES,
+        // Another application comes forward only through a window manager, and only X11 says so.
+        &["x11", "all", "xfce"],
     ) {
         return;
     }
@@ -492,11 +493,12 @@ fn pro_pages_follow_without_moving_the_open_page() {
         native.post(WindowInput::SectionPicked(sync));
         settle();
         assert_eq!(native.section(), Some(sync));
-        let foreground = gtk4::Window::new();
-        foreground.present();
-        assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
-            foreground.is_active()
-        }));
+        let other = tessera_ui_linux_test_support::gtk::OtherApplication::in_front(
+            "pro_pages_follow_without_moving_the_open_page",
+        );
+        assert!(tessera_ui_linux_test_support::gtk::wait_until(
+            || !window.is_active()
+        ));
         tessera_ui_test_support::conformance::assert_pro_withdrawal_in_background(
             activate,
             sync,
@@ -504,16 +506,17 @@ fn pro_pages_follow_without_moving_the_open_page() {
                 section: native.section(),
                 focused: native.focused(),
                 preferences_active: window.is_active(),
-                other_active: foreground.is_active(),
+                other_active: other.is_active(),
             },
             || {
                 update(&mut model, false);
                 state.replace(model.clone());
                 native.post(WindowInput::ModelChanged);
-                settle();
+                // Long enough for the window manager to answer a window that asks to come forward.
+                tessera_ui_linux_test_support::gtk::settle_layout();
             },
         );
-        foreground.close();
+        drop(other);
 
         let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
         let width = i32::try_from(spec.compact_width() / 2).unwrap();

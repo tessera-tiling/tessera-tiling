@@ -360,6 +360,7 @@ mod cards;
 mod cycle;
 mod detail;
 mod main_area_card;
+mod main_pane_slider;
 mod preview;
 pub(crate) mod preview_thumbnail;
 mod where_to_use;
