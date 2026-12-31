@@ -526,6 +526,10 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
         "focused_control_ring_tracks_user_accent_in_both_schemes",
         || {
             tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
+            // The theme of GTK fades the outline in: without animations the ring shows at once.
+            let settings = gtk4::Settings::default().expect("GTK settings");
+            let animations = settings.is_gtk_enable_animations();
+            settings.set_gtk_enable_animations(false);
             for dark in [false, true] {
                 let _guard = crate::support::test_helpers::StyleProviderGuard::install_at(
                     &tessera_ui_gtk_toolkit::preferences::style::stylesheet(
@@ -550,19 +554,20 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                 parent.append(&other);
                 win.window.set_child(Some(&parent));
                 win.present_and_settle();
-                win.window.set_focus_visible(true);
                 tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
                 for (accent, user) in [([0xc6, 0x46, 0x00], true), ([0x10, 0x7c, 0x10], false)] {
                     tessera_ui::accent::report_system_accent(accent);
                     tessera_ui::plugin::notify_accent(user.then_some(accent));
                     settle();
                     let expected = tessera_ui::toolkit::focus_ring::color(dark);
-                    // The ring fades in with the focus, so a paint right after it can be
-                    // early: the check repeats and fails on what the last paint shows, with
-                    // the changed opaque pixels beside the value the neutral rule declares.
+                    // A paint right after the focus can be early: the check repeats and fails on
+                    // what the last paint shows, with the changed opaque pixels beside the value
+                    // the neutral rule declares.
                     let mut found = false;
                     let mut seen: Vec<[u8; 3]> = Vec::new();
                     for _ in 0..30 {
+                        // GTK hides the visible focus three seconds after it was asked for.
+                        win.window.set_focus_visible(true);
                         other.grab_focus();
                         crate::support::test_helpers::settle_frames();
                         let (before, width, height) = paint_widget(&win.window, &win.window);
@@ -603,10 +608,12 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
                     }
                     assert!(
                         found,
-                        "focused control ring must paint {expected:?} with 3:1 contrast dark={dark} user={user} accent={accent:?}; changed opaque pixels {seen:?}"
+                        "focused control ring must paint {expected:?} with 3:1 contrast dark={dark} user={user} accent={accent:?}; visible focus {}; changed opaque pixels {seen:?}",
+                        button.has_visible_focus()
                     );
                 }
             }
+            settings.set_gtk_enable_animations(animations);
             tessera_ui::plugin::notify_accent(None);
         },
     );

@@ -379,7 +379,8 @@ fn each_look_takes_the_accent_it_declares() {
             win.window.set_focus_visible(true);
             card.grab_focus();
             settle_frames(&win.window);
-            let (ringed, _, _) = paint("the current card", &win.window, &frame);
+            let (ringed, ringed_width, ringed_height) =
+                paint("the current card", &win.window, &frame);
             let brand_card = any_pixel_near(&ringed, accent, 6);
 
             match name {
@@ -409,7 +410,15 @@ fn each_look_takes_the_accent_it_declares() {
                     );
                     assert!(
                         !brand_card && any_pixel_near(&ringed, control_accent(), 6),
-                        "the plain look rings the current card with the accent the controls take"
+                        "the plain look rings the current card with the accent the controls take \
+                         {:?}, never its brand {accent:?}; raw {:?}, card {:?} in its frame, \
+                         middle column {:?}",
+                        control_accent(),
+                        tessera_ui::accent::raw_accent_in_force(false),
+                        card.compute_bounds(&frame),
+                        (0..ringed_height)
+                            .map(|y| pixel_rgb(&ringed, ringed_width, ringed_width / 2, y))
+                            .collect::<Vec<_>>()
                     );
                 }
                 _ => {

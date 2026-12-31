@@ -133,7 +133,10 @@ fn the_chips_the_search_key_and_a_muted_tag_paint_the_declared_look() {
         let tag = shown(&window, SectionId::About, "tessera-pill-muted").remove(0);
         let share = || tag.color().alpha() / window.color().alpha();
         assert!((share() - 0.8).abs() < 0.01, "light: {}", share());
-        let key = shown(&window, SectionId::About, "tessera-kbd").remove(0);
+        let key = shown(&window, SectionId::About, "tessera-kbd")
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no search key in a window {} px wide", window.width()));
         assert!(
             alpha_at(&key, 2, key.height() as usize / 2) > 0,
             "the key is filled"

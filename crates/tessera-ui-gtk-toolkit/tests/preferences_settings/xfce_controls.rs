@@ -404,8 +404,9 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                 .map(|raster| {
                     [0, 1, 6].map(|x| {
                         let at = (mid_y * w + x) * 4;
-                        let rgba = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
-                        [rgba[0], rgba[1], rgba[2]]
+                        let [r, g, b, a] = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
+                        // The raster keeps straight alpha; a GTK texture is premultiplied.
+                        [r, g, b].map(|c| ((u16::from(c) * u16::from(a) + 127) / 255) as u8)
                     })
                 })
                 .expect("the neutral spacing raster")
@@ -586,7 +587,10 @@ fn the_xfce_search_key_and_a_muted_tag_paint_the_muted_ink() {
     }
     gtk4::test_synced(|| {
         let (_exclusive, open) = open_xfce("xfce.muted", SectionId::About, 1120);
-        let key = mapped_with_class(open.window.upcast_ref(), "tessera-kbd").remove(0);
+        let key = mapped_with_class(open.window.upcast_ref(), "tessera-kbd")
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("no search key in a window {} px wide", open.window.width()));
         let tag = mapped_with_class(&open.page(SectionId::About), "tessera-pill-muted").remove(0);
         let share = |widget: &gtk4::Widget| (widget.color().alpha() * 100.0).round() as i32;
         assert_eq!((share(&key), share(&tag)), (80, 80), "the light scheme");
