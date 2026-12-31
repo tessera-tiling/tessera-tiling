@@ -78,10 +78,10 @@ mod winui_radio_help;
 mod winui_reload_live;
 #[path = "smoke_winui/winui_reorder_live.rs"]
 mod winui_reorder_live;
-#[path = "smoke_winui/winui_row_ring.rs"]
-mod winui_row_ring;
 #[path = "smoke_winui/winui_row_lines.rs"]
 mod winui_row_lines;
+#[path = "smoke_winui/winui_row_ring.rs"]
+mod winui_row_ring;
 #[path = "smoke_winui/winui_rules_no_areas.rs"]
 mod winui_rules_no_areas;
 #[path = "smoke_winui/winui_search_keys.rs"]
