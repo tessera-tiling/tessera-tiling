@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Checks of the shared swap scenario on the real application: the card and the notice each alone,
 //! refusal, motion and the answer from Layouts. The including module names the scenario
-//! `swap_offer`. What reads and presses the windows is the accessibility bus of Linux unless the
-//! desktop has its own.
+//! `swap_offer`. The checks read and press the windows through the accessibility bus of Linux, or
+//! through the methods that a desktop of another system implements.
 
 use std::time::{Duration, Instant};
 

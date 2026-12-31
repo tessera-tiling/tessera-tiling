@@ -11,7 +11,7 @@ use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType};
 pub struct Element {
     element: CFRetained<AXUIElement>,
     pub role: String,
-    /// Its title, description and value, without the empty ones and the repeated ones.
+    /// Its title, description and value, without the empty ones. Equal neighbours count once.
     pub words: Vec<String>,
 }
 

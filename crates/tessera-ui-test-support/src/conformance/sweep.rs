@@ -493,14 +493,13 @@ fn page_tree<P: Profile>(
                     SessionTerms::default(),
                 );
                 with_band(page.tree(), &notices)
-            } else if state == SessionState::LayoutSuggestion {
+            } else if matches!(
+                state,
+                SessionState::LayoutSuggestion | SessionState::SwapOffer
+            ) {
                 use crate::preferences::pages::notices::{state::NoticesState, with_band};
                 let mut notices = NoticesState::new(window, content, true, false);
                 notices.offer_layout_suggestion(&model.layout_suggestions);
-                with_band(page.tree(), &notices)
-            } else if state == SessionState::SwapOffer {
-                use crate::preferences::pages::notices::{state::NoticesState, with_band};
-                let mut notices = NoticesState::new(window, content, true, false);
                 notices.offer_swap(&model.swap_offer, &model.swap_undo);
                 with_band(page.tree(), &notices)
             } else {

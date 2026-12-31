@@ -335,8 +335,8 @@ impl Application for Mac {
     }
 }
 
-/// Runs the case `case`: `swap_card_live` for the card of the application, or `swap_offer_live` for
-/// its system notice. Returns why the case could not be observed: that is UNRUN, never a pass.
+/// Runs `swap_card_live` on the card of the application, or `swap_offer_live` on its system notice.
+/// Returns why the case could not be observed: that is UNRUN, never a pass.
 pub(super) fn run(case: &str) -> Option<String> {
     tessera_backend_test_support::live_session::needs_disposable_desktop(case);
     let Some(bundle) = std::env::var_os("TESSERA_TEST_APP") else {
