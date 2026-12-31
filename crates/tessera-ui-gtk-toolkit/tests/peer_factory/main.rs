@@ -17,6 +17,7 @@ mod box_only_number;
 mod button_one_line;
 mod button_raster;
 mod chip_and_color;
+mod control_widths;
 mod form_row_group;
 mod grip_raster;
 mod help_limit;

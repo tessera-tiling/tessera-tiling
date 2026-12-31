@@ -114,6 +114,7 @@ pub(crate) const fn metric_value(name: Measure) -> u32 {
         Measure::CardMinWidth => 122,
         Measure::GalleryCardMinWidth => 123,
         Measure::AreaCardMinWidth => 175,
+        Measure::LevelMinWidth => 73,
         Measure::NavRowHeight => 37,
         Measure::NavIconSize => 18,
         Measure::BrandMarkSize => 88,

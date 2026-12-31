@@ -169,6 +169,10 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 .iter()
                 .filter(|line| flow.grid.is_none() || line.len() == full)
             {
+                if flow.equal {
+                    share_segments(&mut sizes[line.clone()], rect.width, gap);
+                    continue;
+                }
                 self.share_line(
                     &children[line.clone()],
                     &mut sizes[line.clone()],

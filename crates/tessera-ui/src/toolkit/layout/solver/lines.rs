@@ -38,6 +38,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             },
             full_lines: self.compact && self.child(node).compact == Compact::Wrap,
             buttons_end: node.layout.buttons == Some(Align::End),
+            equal: segments_share_line(&node.layout, node.look, self.compact),
         }
     }
 

@@ -152,6 +152,7 @@ impl Painter<'_, '_> {
                         }))
                 };
                 let number_box = NumberBox::new()
+                    .width(f64::from(self.table.metric(Measure::NumberBoxWidth)))
                     .minimum(f64::from(number.low))
                     .maximum(f64::from(number.high))
                     .value(f64::from(number.value))

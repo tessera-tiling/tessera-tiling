@@ -22,6 +22,9 @@ impl GtkFactory {
         // Not `set_numeric`: GTK would drop a letter as it is typed, and the reader would never
         // see the text the core refuses with the reason of the control.
         field.set_valign(row_align());
+        // As wide as the core says, whatever width the digits of its range could ask for.
+        field.set_width_chars(0);
+        field.set_width_request(px(self.table.metric(Measure::NumberBoxWidth)));
         // One event for what the reader did to either; the other follows without reporting.
         let quiet = Rc::clone(&self.quiet);
         let send = Rc::new(self.reporter(node));
@@ -64,10 +67,6 @@ impl GtkFactory {
             label
         });
         if node.box_only {
-            // A box the core gives a width (the resize step) keeps it.
-            if let Some(width) = node.value_box_width() {
-                field.set_width_request(px(self.table.metric(width)));
-            }
             field.connect_value_changed(move |field| {
                 if !quiet.get() {
                     send(Edit::Number(whole(field.value())));
@@ -300,7 +299,8 @@ impl GtkFactory {
         );
         knob.set_draw_value(false);
         knob.set_round_digits(0);
-        knob.set_hexpand(true);
+        // Beside its box the knob keeps the width of the core; alone on its line it fills it.
+        knob.set_hexpand(node.look == Look::KnobLine);
         knob.add_css_class(KNOB_CLASS);
         // The wheel over a slider scrolls the page and never changes the value: the capture
         // phase runs before the scale's own wheel handling, which this one stops.

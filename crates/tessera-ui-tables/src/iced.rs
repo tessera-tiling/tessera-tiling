@@ -28,7 +28,6 @@ impl TranslationTable for IcedTable {
     fn metric(&self, name: Measure) -> u32 {
         match name {
             Measure::HeaderGap => 4,
-            Measure::SliderNarrowWidth => 96,
             Measure::GroupTitleBand => 32,
             Measure::NavRowHeight | Measure::TitlebarHeight => 34,
             Measure::NavIconSize => 18,
@@ -74,7 +73,7 @@ mod tests {
     fn iced_geometry_follows_the_effective_prototype_and_shared_policy() {
         let table = IcedTable;
         assert_eq!(table.metric(Measure::HeaderGap), 4);
-        assert_eq!(table.metric(Measure::SliderNarrowWidth), 96);
+        assert_eq!(table.metric(Measure::SliderNarrowWidth), 150);
         assert_eq!(table.metric(Measure::GroupTitleBand), 32);
         assert_eq!(table.metric(Measure::NavRowHeight), 34);
         assert_eq!(table.metric(Measure::NavIconSize), 18);

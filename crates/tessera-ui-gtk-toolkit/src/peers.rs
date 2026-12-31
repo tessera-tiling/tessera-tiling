@@ -39,7 +39,7 @@ use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, Inset, LayoutSpec, Region, ShellFrame,
     SizeRule, Span, TranslationTable, allocate_row, child_form, child_hints, container_form,
-    peer_cross_alignment,
+    peer_cross_alignment, segments_share_line,
 };
 use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, ControlSize, Measure, Spacing, Text};
 use tessera_ui::toolkit::peers::{

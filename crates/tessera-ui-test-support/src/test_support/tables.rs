@@ -86,7 +86,6 @@ impl crate::toolkit::layout::TranslationTable for TestTable {
     fn metric(&self, name: Measure) -> u32 {
         DesignValues::metric(name).unwrap_or_else(|| match name {
             Measure::HeaderGap => 0,
-            Measure::SliderNarrowWidth => 96,
             Measure::GroupTitleBand => 22,
             Measure::NavRowHeight | Measure::SearchHeight => 34,
             Measure::NavIconSize => 16,

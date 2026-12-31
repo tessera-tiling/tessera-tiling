@@ -439,3 +439,30 @@ fn a_four_key_chord_wraps_at_key_boundaries() {
         }
     });
 }
+
+#[test]
+#[ignore = "live session: requires a GTK display"]
+fn equal_segments_share_the_whole_line_and_go_back_to_their_own_widths() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display required");
+        let flow = gtk4::FlowBox::new();
+        InlineFlow::apply(&flow);
+        let slots = [43, 60, 72].map(|width| {
+            let part = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            part.set_size_request(width, 20);
+            flow.append(&part);
+            part.parent().expect("slot")
+        });
+        let widths = |equal: bool| {
+            InlineFlow::set_equal(&flow, equal);
+            let height = flow.measure(gtk4::Orientation::Vertical, 390).1;
+            flow.size_allocate(&gtk4::Allocation::new(0, 0, 390, height), -1);
+            slots.each_ref().map(|slot| slot.width())
+        };
+        let own = slots
+            .each_ref()
+            .map(|slot| slot.measure(gtk4::Orientation::Horizontal, -1).1);
+        assert_eq!(widths(true), [130, 130, 130]);
+        assert_eq!(widths(false), own);
+    });
+}

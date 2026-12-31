@@ -333,11 +333,9 @@ impl TranslationTable for Win32Translation {
             | Measure::RowTextCompressionResistance
             | Measure::ButtonCompressionResistance
             | Measure::ValueWidth
-            | Measure::NumberBoxWidth
             | Measure::CardMinWidth => 200,
             Measure::FooterHeight | Measure::SearchHeight | Measure::ControlHeight => 32,
             Measure::EntryMinWidth => 160,
-            Measure::SliderNarrowWidth => 150,
             Measure::PopupMaxWidth => 320,
             Measure::GalleryDialogWidth => 548,
             Measure::CardRadius => 4,

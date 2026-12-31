@@ -436,7 +436,6 @@ pub fn xfce_rules() -> String {
         .expect("Xfce detail fill has a GTK theme name");
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
-    let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
     let control_h = format!("{}px", table.metric(Measure::ControlHeight));
     let slider_w = format!("{}px", table.metric(Measure::SliderPreferredWidth));
     let body_px = XFCE_BODY_FONT;
@@ -475,7 +474,7 @@ pub fn xfce_rules() -> String {
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
 {window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {description_font}%; }}
-{window} spinbutton {{ min-width: {entry_w}; min-height: {control_h}; border-radius: {radius}; }}
+{window} spinbutton {{ min-width: {NO_MIN_SIZE}; min-height: {control_h}; padding: {NO_PADDING}; border-radius: {radius}; }}
 {window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
 {window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
 {window} scale {{ min-width: {slider_w}; min-height: {XFCE_SCALE_HEIGHT}; margin: {NO_MARGIN}; padding: {NO_PADDING}; }}

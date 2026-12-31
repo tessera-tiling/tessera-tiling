@@ -44,10 +44,7 @@ impl TranslationTable for Libadwaita {
     fn metric(&self, name: Measure) -> u32 {
         match name {
             Measure::HeaderGap => 0,
-            Measure::SliderNarrowWidth => 96,
             Measure::EntryMinWidth => GnomeHig.metric(Measure::EntryMinWidth),
-            // The width of the spin button in an AdwSpinRow.
-            Measure::NumberBoxWidth => 76,
             Measure::GroupTitleBand => 22,
             Measure::NavRowHeight | Measure::SearchHeight => 34,
             Measure::NavIconSize => 16,

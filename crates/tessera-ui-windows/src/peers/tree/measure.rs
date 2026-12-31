@@ -130,6 +130,14 @@ pub(super) fn chip_width(text: &str) -> u32 {
     ) + drawn.chip_padding
 }
 
+/// The least width the core gives `node`, 0 where it names none.
+pub(super) fn least_width(node: &TreeNode, table: &WinUiTranslation) -> u32 {
+    match node.layout.size.along(Axis::Horizontal) {
+        SizeRule::AtLeast(name) => table.metric(name),
+        _ => 0,
+    }
+}
+
 /// The width `node` asks for on one line of a flow, `text` being what it shows: a sentence and a
 /// heading take their text, a key cap its frame too, and any other part stands as a chip.
 pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation) -> u32 {
@@ -145,7 +153,7 @@ pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation)
         (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
         (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
         (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),
-        _ => chip_width(text),
+        _ => chip_width(text).max(least_width(node, table)),
     }
 }
 

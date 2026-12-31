@@ -89,7 +89,10 @@ impl QtTable {
             ("spacingPromptBodyInset", self.large),
             ("measureSliderHandle", 16.0),
             ("measureSliderGroove", 7.0),
-            ("measureNumericWidth", 76.0),
+            (
+                "measureNumericWidth",
+                f64::from(self.metric(Measure::NumberBoxWidth)),
+            ),
             ("measureSwitchWidth", 36.0),
             ("measureSwitchHeight", 18.0),
             (
@@ -283,7 +286,6 @@ impl TranslationTable for QtTable {
             Measure::ControlHeight | Measure::SearchHeight => 32,
             Measure::SidebarInset | Measure::SearchResultRows => 8,
             Measure::HeaderGap => self.large.round() as u32,
-            Measure::SliderNarrowWidth => (self.grid * 6.0).round() as u32,
             // The solver adds `Spacing::Heading` under the line.
             Measure::GroupTitleBand => Self::TITLE_LINE.ceil() as u32,
             Measure::NavRowHeight => 36,

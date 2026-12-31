@@ -3,7 +3,7 @@
 
 mod layout;
 use super::*;
-use tessera_ui::toolkit::layout::{CompactWrap, TrackShare, WrapTrack};
+use tessera_ui::toolkit::layout::{CompactWrap, TrackShare, WrapTrack, segments_share_line};
 
 impl Painter<'_, '_> {
     pub(super) fn group(&self, node: &TreeNode) -> View {
@@ -165,6 +165,7 @@ impl Painter<'_, '_> {
                     &self.table,
                 );
                 let gap = packing.gap();
+                let equal = segments_share_line(&node.layout, node.look, self.compact);
                 let widths: Vec<u32> = kids
                     .iter()
                     .map(|child| {
@@ -211,6 +212,9 @@ impl Painter<'_, '_> {
                     let columns = || {
                         run.iter().map(|child| {
                             let hint = self.child_hint(child);
+                            if equal {
+                                return GridLength::Star(1.0);
+                            }
                             match tracks.track(child.kind, hint.size, hint.keeps_widest) {
                                 TrackShare::Equal => GridLength::Star(1.0),
                                 TrackShare::Intrinsic => GridLength::Auto,
@@ -245,7 +249,7 @@ impl Painter<'_, '_> {
                         ));
                         continue;
                     }
-                    if tracks == WrapTrack::Fill {
+                    if equal || tracks == WrapTrack::Fill {
                         let cells = run.iter().enumerate().map(|(column, child)| {
                             KeyedView::new(
                                 child.id.to_string(),

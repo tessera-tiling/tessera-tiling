@@ -283,8 +283,8 @@ impl DesignValues {
             // One neutral step for both: neither outranks the other unless a provider
             // translates it to a native priority that does.
             Measure::RowTextCompressionResistance | Measure::ButtonCompressionResistance => 180,
-            // The prototype's box of a whole percentage: three digits and the arrows.
-            Measure::NumberBoxWidth => 96,
+            // `input[type=number] { width: 76px }`.
+            Measure::NumberBoxWidth => 76,
             Measure::MinTextWidth
             | Measure::ValueWidth
             | Measure::FilterFieldMinWidth
@@ -296,13 +296,16 @@ impl DesignValues {
             Measure::SelectorWidth => 158,
             Measure::AgentCommandMinWidth => 160,
             Measure::IntroChars => 62,
-            Measure::SliderWidth | Measure::SliderPreferredWidth => 150,
+            Measure::SliderWidth | Measure::SliderPreferredWidth | Measure::SliderNarrowWidth => {
+                150
+            }
             Measure::PopupMaxWidth => 400,
             Measure::CardRadius => 12,
             Measure::CompactInset => 14,
             Measure::CardBorder | Measure::Hairline => 1,
             Measure::GalleryCardMinWidth => 130,
             Measure::AreaCardMinWidth => 170,
+            Measure::LevelMinWidth => 72,
             Measure::SearchPopupExtra => 140,
             Measure::NavLabelChars => 30,
             Measure::SearchLabelChars => 22,
@@ -342,7 +345,6 @@ impl DesignValues {
             Measure::SidebarInset => 12,
             Measure::SidebarIconGap => 10,
             Measure::HeaderGap
-            | Measure::SliderNarrowWidth
             | Measure::GroupTitleBand
             | Measure::NavRowHeight
             | Measure::NavIconSize

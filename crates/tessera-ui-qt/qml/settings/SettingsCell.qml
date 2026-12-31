@@ -114,6 +114,9 @@ Item {
                     model: Ui.part(cell.node, "level").children
                     ActionButton {
                         required property var modelData
+                        // An equal part of the line where the core shares it, never under the text or the least.
+                        readonly property var strip: Ui.part(cell.node, "level")
+                        width: Math.max(implicitWidth, Ui.measure(modelData.size), Ui.compact && strip.sharesLine ? Math.floor((parent?.width ?? 0) / strip.children.length) : 0)
                         // `Ui.redraw` gives the focus back by this name.
                         objectName: modelData.id
                         text: Ui.text(modelData)

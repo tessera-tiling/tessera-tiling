@@ -19,6 +19,27 @@ fn permission_segments_surround_the_label_with_chip_padding() {
 }
 
 #[test]
+fn a_permission_segment_asks_for_the_least_width_of_the_core() {
+    use tessera_ui::toolkit::id::Surface;
+    let table = WinUiTranslation::default();
+    let id = NodeId::root(Surface::Preferences).child("level");
+    let chip = TreeNode::new(id, NodeKind::Chip);
+    assert_eq!(least_width(&chip, &table), 0);
+    let level = chip.with_layout(LayoutSpec {
+        size: SizeRule::AtLeast(Measure::LevelMinWidth),
+        ..LayoutSpec::of(NodeKind::Chip)
+    });
+    assert_eq!(
+        least_width(&level, &table),
+        table.metric(Measure::LevelMinWidth)
+    );
+    assert_eq!(
+        asked_width(&level, "I", &table),
+        least_width(&level, &table)
+    );
+}
+
+#[test]
 fn verdict_keeps_both_insets_inside_its_fill() {
     let rules = DrawnValues::for_design(Design::Windows).rules;
     let expected = Border::new()

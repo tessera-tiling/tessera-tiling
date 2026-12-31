@@ -113,6 +113,8 @@ pub enum Measure {
     CharPx,
     /// The narrowest a card of the areas board may be.
     AreaCardMinWidth,
+    /// The narrowest a segment of a permission level may be (`.mcp-levels button`).
+    LevelMinWidth,
     /// The narrowest the monitor name beside a cell of a compact table may be (64 px).
     MonitorNameMinWidth,
     /// The least a target the pointer or a finger presses may measure on a side (WCAG 2.5.8).
@@ -208,6 +210,7 @@ impl Measure {
             | Self::GalleryDialogWidth
             | Self::CardMinWidth
             | Self::AreaCardMinWidth
+            | Self::LevelMinWidth
             | Self::MonitorNameMinWidth
             | Self::PageColumnMaxWidth
             | Self::ParagraphMaxWidth
@@ -352,5 +355,6 @@ impl Measure {
         Self::DescribedRowHeight,
         Self::LicenseFeatureMinHeight,
         Self::GalleryDialogWidth,
+        Self::LevelMinWidth,
     ];
 }

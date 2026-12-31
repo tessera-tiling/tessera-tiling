@@ -45,6 +45,8 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
             .content(label)
+            // The style of WinUI asks for 120 px; a segment asks for the least of the core.
+            .min_width(f64::from(least_width(node, &self.table)))
             .on_checked(
                 self.context
                     .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),

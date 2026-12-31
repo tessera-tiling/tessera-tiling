@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The Preferences sections Pro contributes to the core window.
 
+mod agent_levels;
 mod agents;
 mod pro;
 mod pro_navigation;
