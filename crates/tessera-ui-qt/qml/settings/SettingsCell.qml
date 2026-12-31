@@ -133,6 +133,7 @@ Item {
                         text: Ui.text(modelData)
                         checked: modelData.checked === true
                         checkable: true
+                        level: true
                         Accessible.name: Ui.text(cell.heading) + " " + text
                         // Qt clears the mark on a press; the page decides which level is chosen.
                         onClicked: {

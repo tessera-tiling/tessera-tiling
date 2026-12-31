@@ -292,15 +292,12 @@ fn set_compact_stacks_and_unstacks_combo_rows() {
         let row = factory.native(&choice_id).expect("combo row exists");
         let header = find_widget_where::<gtk4::Box>(&row, &|b| b.has_css_class("header"))
             .expect("combo row has header box");
-        assert!(!row.has_css_class(STACKED_CLASS));
         assert_eq!(header.orientation(), gtk4::Orientation::Horizontal);
 
         factory.set_compact(true);
-        assert!(row.has_css_class(STACKED_CLASS));
         assert_eq!(header.orientation(), gtk4::Orientation::Vertical);
 
         factory.set_compact(false);
-        assert!(!row.has_css_class(STACKED_CLASS));
         assert_eq!(header.orientation(), gtk4::Orientation::Horizontal);
     });
 }

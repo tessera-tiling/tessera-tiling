@@ -108,6 +108,7 @@ impl qobject::StyleCatalog {
         values["measureStepperWidth"] =
             DesignValues::qt_stepper_width(table.control_size(ControlSize::Compact)).into();
         values["measureTitleCaptionMinWidth"] = DesignValues::QT_TITLE_CAPTION_MIN_WIDTH.into();
+        values["measureLevelOutline"] = DesignValues::LEVEL_OUTLINE_PX.into();
         values["measureRecordDash"] = serde_json::json!(DesignValues::QT_RECORDER_DASH);
         values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
         values["opacityVerdictAccent"] = DesignValues::QT_VERDICT_ACCENT_ALPHA.into();
@@ -137,6 +138,21 @@ impl qobject::StyleCatalog {
         };
         let mark = tessera_ui::accent::AccentPaint::new(raw, dark, face).mark();
         QString::from(tessera_ui::accent::to_hex(mark).as_str())
+    }
+
+    /// The outline of a chosen permission level on the window and the card, as `#rrggbb`.
+    pub fn level_outline(
+        &self,
+        accent: &QString,
+        dark: bool,
+        window: &QString,
+        card: &QString,
+    ) -> QString {
+        let (Some(raw), Some(window), Some(card)) = (rgb(accent), rgb(window), rgb(card)) else {
+            return accent.clone();
+        };
+        let paint = tessera_ui::accent::AccentPaint::in_preferences(raw, dark, window, card, card);
+        QString::from(tessera_ui::accent::to_hex(paint.level_edge(None)).as_str())
     }
 
     /// The ink of the key hint in the search field, as `#rrggbb`.

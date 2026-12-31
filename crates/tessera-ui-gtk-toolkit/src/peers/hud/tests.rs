@@ -4,7 +4,7 @@ use crate::preferences::display_available;
 use gtk4::cairo::{Context, Format, ImageSurface};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{Hud, HudNotice};
+use tessera_ui::hud::{HUD_SCHEME, Hud, HudNotice};
 
 fn resolved_miniature(mini: &Miniature, drawn: DrawnValues) -> ResolvedNode {
     use tessera_ui::toolkit::{
@@ -64,11 +64,10 @@ fn miniature_of(layout: LayoutId) -> Miniature {
 fn artwork_hud_thumbnail_matches_neutral_painted_result() {
     gtk4::init().unwrap();
     let mini = miniature_of(LayoutId::Tall);
-    let area = gtk4::DrawingArea::new();
-    let dark = crate::preferences::style::is_dark(&area);
     let (w, h) = thumbnail_size(&DrawnValues::DEFAULT);
     let context = tessera_ui::preview::artwork::PictureContext {
-        dark,
+        // The area of `painted` has no window, so its own scheme is light.
+        dark: HUD_SCHEME.is_dark(),
         high_contrast: false,
         size: (f64::from(w), f64::from(h)),
         playback: tessera_ui::preview::artwork::Playback::Still,

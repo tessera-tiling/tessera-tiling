@@ -122,8 +122,11 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let original_accent = tessera_ui::accent::user_accent();
     tessera_ui::plugin::notify_accent(Some([230, 97, 0]));
-    let open = open(look, id, None);
     let settings = gtk4::Settings::default().unwrap();
+    // A level read while its colour fades shows neither state.
+    let animations = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
+    let open = open(look, id, None);
     let original = settings.is_gtk_application_prefer_dark_theme();
     let theme = settings.gtk_theme_name();
     for dark in [false, true] {
@@ -198,7 +201,8 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                     let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
                     assert_eq!(chosen, level == picked.upcast_ref::<gtk4::Widget>());
                     let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
-                    let painted = wait_until(|| super::behavior::paints(level, fill));
+                    // A free level paints no fill: `fill` is then the card, which must not show.
+                    let painted = wait_until(|| super::behavior::paints(level, fill) == chosen);
                     if !painted {
                         use gtk4::gdk::prelude::PaintableExt;
                         let snapshot = gtk4::Snapshot::new();
@@ -235,6 +239,37 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                         );
                     }
                     assert!(painted, "level fill {chosen} {dark}");
+                    if !chosen {
+                        let strip =
+                            tessera_ui::toolkit::names::AREA_SEGMENT_STYLE.trim_start_matches('.');
+                        let tray = std::iter::successors(level.parent(), |w| w.parent())
+                            .find(|widget| widget.has_css_class(strip))
+                            .expect("the levels stand in their tray");
+                        let window = open.window.upcast_ref::<gtk4::Widget>();
+                        assert!(
+                            wait_until(|| {
+                                super::badge_contrast::painted_pill_colors(window, &label).fill
+                                    != super::badge_contrast::painted_at_left(window, &tray, -3.0)
+                            }),
+                            "a free level looks like its card, dark={dark}"
+                        );
+                        assert!(
+                            wait_until(|| {
+                                let tray =
+                                    super::badge_contrast::painted_pill_colors(window, &label).fill;
+                                let edge = super::badge_contrast::painted_at_left(
+                                    window,
+                                    picked.upcast_ref(),
+                                    0.0,
+                                );
+                                tessera_ui::wcag::contrast_ratio(
+                                    edge.map(f64::from),
+                                    tray.map(f64::from),
+                                ) >= 3.0
+                            }),
+                            "the edge of the chosen level reads less than 3:1 on its tray, dark={dark}"
+                        );
+                    }
                     let actual = label.color();
                     for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
                         .into_iter()
@@ -261,6 +296,7 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     tessera_ui::plugin::notify_accent(original_accent);
     settings.set_gtk_application_prefer_dark_theme(original);
     settings.set_gtk_theme_name(theme.as_deref());
+    settings.set_gtk_enable_animations(animations);
     open.window.set_default_size(1280, 900);
     tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, 1280);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {

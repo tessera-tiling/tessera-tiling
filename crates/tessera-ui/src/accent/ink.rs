@@ -31,11 +31,15 @@ pub(super) fn resolve(
             }
         }
     }
-    best_mixed_ink(accent, grounds)
+    best_mixed_ink(accent, &grounds)
 }
 
-fn best_mixed_ink(accent: [u8; 3], grounds: [[u8; 3]; 6]) -> [u8; 3] {
-    let grounds = grounds.map(|ground| relative_luminance(f(ground)) + 0.05);
+/// The ink whose worst contrast on `grounds` is the best, from every grey and every shade of `ink`.
+pub(crate) fn best_mixed_ink(ink: [u8; 3], grounds: &[[u8; 3]]) -> [u8; 3] {
+    let grounds: Vec<_> = grounds
+        .iter()
+        .map(|&ground| relative_luminance(f(ground)) + 0.05)
+        .collect();
     let worst = |ink| {
         let luma = relative_luminance(f(ink)) + 0.05;
         grounds
@@ -49,12 +53,34 @@ fn best_mixed_ink(accent: [u8; 3], grounds: [[u8; 3]; 6]) -> [u8; 3] {
         .chain(
             [0, 255]
                 .into_iter()
-                .flat_map(|target| (0..=20).map(move |step| shade(accent, target, step))),
+                .flat_map(|target| (0..=20).map(move |step| shade(ink, target, step))),
         )
         .map(|ink| (worst(ink), ink))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .expect("the candidate set includes black and white")
         .1
+}
+
+impl super::AccentPaint {
+    /// The outline of a chosen permission level: the accent of text, at least 3:1 on each of the
+    /// `trays` the level can stand on. The fill alone does not stand out from a dark tray.
+    #[must_use]
+    pub fn level_outline(self, trays: &[[u8; 3]]) -> [u8; 3] {
+        super::legible(self.text(), trays, self.scheme, super::ACCENT_MIN_CONTRAST)
+    }
+
+    /// [`Self::level_outline`] on the window, the card and the control ground of this paint. The
+    /// fill of a `system` pair wins, as in [`Self::action_with_system`].
+    #[must_use]
+    pub fn level_edge(self, system: Option<([u8; 3], [u8; 3])>) -> [u8; 3] {
+        system.map_or_else(
+            || {
+                let [window, card, _] = self.preference_grounds.unwrap_or([self.ground; 3]);
+                self.level_outline(&[window, card, self.ground])
+            },
+            |(fill, _)| fill,
+        )
+    }
 }
 
 impl super::AccentPalette<'_> {

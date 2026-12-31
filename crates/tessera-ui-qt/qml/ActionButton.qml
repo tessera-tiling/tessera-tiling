@@ -14,6 +14,9 @@ QQC2.Button {
     property real primaryFill: 0
     readonly property bool tinted: enabled && primaryFill > 0
     readonly property bool labelled: tinted || enabled && Ui.freeAccent !== "" && (primary || (checkable && checked))
+    // Whether the button is a permission level: the chosen one has the outline of the core on its
+    // edge, and the focus ring stands inside it.
+    property bool level: false
     readonly property color faceInk: tinted ? Ui.textColor : palette.highlightedText
 
     // The KDE Quick style maps this to QStyle's DefaultButton. `highlighted` instead
@@ -29,7 +32,7 @@ QQC2.Button {
         visible: button.labelled
         radius: Translation.measureControlRadius
         color: button.tinted ? Qt.tint(Translation.colorWindowBackground, Qt.alpha(Ui.rawAccent, button.primaryFill)) : button.palette.highlight
-        border.width: button.tinted || button.visualFocus ? Translation.measureControlBorder : 0
+        border.width: button.tinted || button.visualFocus && !outline.visible ? Translation.measureControlBorder : 0
         border.color: button.tinted && !button.visualFocus ? Ui.rawAccent : button.faceInk
 
         RowLayout {
@@ -57,6 +60,29 @@ QQC2.Button {
                 color: button.faceInk
                 Accessible.ignored: true
             }
+        }
+    }
+
+    Rectangle {
+        id: outline
+        objectName: button.objectName + "-outline"
+        parent: button
+        anchors.fill: parent
+        visible: button.level && button.checked
+        radius: Translation.measureControlRadius
+        color: "transparent"
+        border.width: Translation.values.measureLevelOutline
+        border.color: Ui.levelOutline
+
+        Rectangle {
+            objectName: button.objectName + "-ring"
+            anchors.fill: parent
+            anchors.margins: outline.border.width
+            visible: button.visualFocus
+            radius: Math.max(0, outline.radius - anchors.margins)
+            color: "transparent"
+            border.width: StyleCatalog.ringWidth(Translation.moreContrast)
+            border.color: button.labelled ? button.faceInk : Ui.textColor
         }
     }
 }

@@ -10,12 +10,15 @@ pub const WIDTH: f64 = 2.0;
 /// The width of the ring while the person asks for more contrast.
 pub const WIDTH_INCREASED_CONTRAST: f64 = 3.0;
 
-pub const fn painted_outline(focused: bool) -> Option<(f64, Color)> {
-    if focused {
-        Some((WIDTH, Color::Focus))
+/// The width, the outset and the colour of a ring the provider paints itself. `outlined` is a
+/// control with an outline on its edge: the ring leaves the edge to it.
+pub const fn painted_outline(outlined: bool) -> (f64, f64, Color) {
+    let outset = if outlined {
+        Ringed::Filled.outset()
     } else {
-        None
-    }
+        0.0
+    };
+    (WIDTH, outset, Color::Focus)
 }
 /// The corner of a ring around a control that rounds nothing itself.
 const FALLBACK_RADIUS: f64 = 6.0;
@@ -96,6 +99,27 @@ pub const fn width(increased_contrast: bool) -> f64 {
     }
 }
 
+/// The ink of a thin line in the accent of the system: a ring, or the edge where a dragged row
+/// lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineInk {
+    /// The accent as the system gives it.
+    Accent,
+    /// The accent of the ring, which the scheme moves away from the ground.
+    Ring,
+}
+
+/// The ink of a thin line that stands on a row, which can be the selected one. Some accents read
+/// under 3:1 on the fill of a selected row.
+#[must_use]
+pub const fn line_ink(on_selected_row: bool) -> LineInk {
+    if on_selected_row {
+        LineInk::Ring
+    } else {
+        LineInk::Accent
+    }
+}
+
 /// The colour of the ring in `dark` or light: the focus role in the accent in force.
 #[must_use]
 pub fn color(dark: bool) -> [u8; 3] {
@@ -160,6 +184,12 @@ mod tests {
     }
 
     #[test]
+    fn a_line_on_a_selected_row_leaves_the_plain_accent() {
+        assert_eq!(line_ink(true), LineInk::Ring);
+        assert_eq!(line_ink(false), LineInk::Accent);
+    }
+
+    #[test]
     fn the_ring_of_a_row_stays_inside_it() {
         assert!(Ringed::ListRow.outset().abs() < f64::EPSILON);
         assert!(Ringed::Control.outset() > 0.0);
@@ -170,6 +200,19 @@ mod tests {
         for increased_contrast in [false, true] {
             assert!(Ringed::Filled.outset() > width(increased_contrast));
         }
+    }
+
+    #[test]
+    fn a_painted_ring_leaves_the_edge_of_an_outlined_control() {
+        let gap = |outlined| {
+            let (width, outset, _) = painted_outline(outlined);
+            outset - width
+        };
+        assert!(gap(true) > 0.0);
+        assert!(
+            gap(false) < 0.0,
+            "the ring of a plain control is on its edge"
+        );
     }
 
     #[test]

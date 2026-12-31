@@ -444,7 +444,9 @@ fn cycle_and_add_focus_rings_use_the_custom_accent() {
                 assert_rgb_near(
                     sample,
                     PreviewColor(r, g, b),
-                    &format!("{name} focus ring, dark={dark}, adwaita={adwaita}"),
+                    &format!(
+                        "{name} focus ring at ({sample_x},{sample_y}), bounds {bounds:?}, dark={dark}, adwaita={adwaita}"
+                    ),
                 );
             }
         }

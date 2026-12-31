@@ -434,7 +434,7 @@ fn mix(ground: [u8; 3], ink: [u8; 3], share: u32) -> [u8; 3] {
     })
 }
 
-mod ink;
+pub(crate) mod ink;
 
 /// A part of a surface that shows the accent. A provider profile answers for each one
 /// ([`Profile::accent_uptake`](crate::toolkit::profile::Profile::accent_uptake)).

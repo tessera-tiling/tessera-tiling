@@ -234,7 +234,7 @@ fn check(
             } else {
                 last_stable_candidate = None;
                 last = format!(
-                    "corner {seen_corner:?} / inside {seen_inside:?}, expected {corner:?} / {inside:?}"
+                    "corner {seen_corner:?} / inside {seen_inside:?}, expected {corner:?} / {inside:?}; HUD origin ({x},{y}) size {width}x{height}, inset {inset}, desktop {behind:?}"
                 );
             }
         }

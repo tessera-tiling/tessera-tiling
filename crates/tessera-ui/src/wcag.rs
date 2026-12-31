@@ -126,6 +126,7 @@ pub fn contrast_ratio(first: [f64; 3], second: [f64; 3]) -> f64 {
 
 /// Move only failing ink toward black or white. Search the rounded sRGB
 /// channels so a colour just below the threshold needs no full shade step.
+/// When neither end fits every ground, take the ink with the best worst case.
 pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: bool) -> [u8; 3] {
     const SCALE: u32 = 65_536;
     let fits = |candidate: [u8; 3]| {
@@ -139,6 +140,9 @@ pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: b
     let mut end = if light_ink { 255 } else { 0 };
     if !fits([end; 3]) {
         end = 255 - end;
+        if !fits([end; 3]) {
+            return crate::accent::ink::best_mixed_ink(ink, grounds);
+        }
     }
     let mix = |share| {
         ink.map(|v| {
@@ -289,8 +293,40 @@ pub fn navigation_text_contrast(
 
 #[cfg(test)]
 mod tests {
-    use super::{AA_NORMAL_TEXT_RATIO, contrast_ratio, navigation_text_contrast, role_contrast};
+    use super::{
+        AA_NORMAL_TEXT_RATIO, contrast_ratio, navigation_text_contrast, readable, role_contrast,
+    };
     use crate::toolkit::names::{Color, ColorScheme, DefaultThemePalette};
+
+    /// A light theme under a dark scheme mixes both kinds of ground, and no ink reads on all.
+    #[test]
+    fn text_on_mixed_grounds_never_ends_at_the_worse_extreme() {
+        let dark = [30; 3];
+        let light = [250; 3];
+        for grounds in [
+            [light, dark, light],
+            [dark, light, dark],
+            [light, light, dark],
+        ] {
+            let worst = |ink: [u8; 3]| {
+                grounds
+                    .map(|ground| contrast_ratio(ink.map(f64::from), ground.map(f64::from)))
+                    .into_iter()
+                    .fold(f64::INFINITY, f64::min)
+            };
+            for high in [false, true] {
+                for ink in [[40; 3], [120; 3], [230; 3]] {
+                    let read = readable(Color::SecondaryText, ink, &grounds, high);
+                    for grey in 0..=255 {
+                        assert!(
+                            worst(read) >= worst([grey; 3]),
+                            "{read:?} from {ink:?} on {grounds:?} loses to grey {grey}, high={high}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn black_on_white_is_twenty_one_to_one() {

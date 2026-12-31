@@ -354,7 +354,7 @@ fn each_look_takes_the_accent_it_declares() {
             win.window.set_focus_visible(true);
             settle_frames(&win.window);
             assert!(row.has_visible_focus(), "the focused row shows its ring");
-            let (ring, _, _) = paint("the focused row", &win.window, &row);
+            let (ring, ring_width, ring_height) = paint("the focused row", &win.window, &row);
             let brand_ring = any_pixel_near(&ring, accent, 6);
             let focus_ring =
                 any_pixel_near(&ring, focus(win.window.has_css_class("tessera-dark")), 6);
@@ -379,14 +379,19 @@ fn each_look_takes_the_accent_it_declares() {
             win.window.set_focus_visible(true);
             card.grab_focus();
             settle_frames(&win.window);
-            let (ringed, _, _) = paint("the current card", &win.window, &frame);
+            let (ringed, ringed_width, ringed_height) =
+                paint("the current card", &win.window, &frame);
             let brand_card = any_pixel_near(&ringed, accent, 6);
 
             match name {
                 "plain" => {
                     assert!(
                         focus_ring,
-                        "the plain look rings a focused row with its text-safe focus token"
+                        "the plain look rings a focused row with its text-safe focus token {:?}; middle row {:?}; size {ring_width}x{ring_height}",
+                        focus(win.window.has_css_class("tessera-dark")),
+                        (0..ring_width.min(24))
+                            .map(|x| pixel_rgb(&ring, ring_width, x, ring_height / 2))
+                            .collect::<Vec<_>>()
                     );
                     assert!(
                         !brand_switch && any_pixel_near(&toggle, control_accent(), 6),
@@ -405,7 +410,15 @@ fn each_look_takes_the_accent_it_declares() {
                     );
                     assert!(
                         !brand_card && any_pixel_near(&ringed, control_accent(), 6),
-                        "the plain look rings the current card with the accent the controls take"
+                        "the plain look rings the current card with the accent the controls take \
+                         {:?}, never its brand {accent:?}; raw {:?}, card {:?} in its frame, \
+                         middle column {:?}",
+                        control_accent(),
+                        tessera_ui::accent::raw_accent_in_force(false),
+                        card.compute_bounds(&frame),
+                        (0..ringed_height)
+                            .map(|y| pixel_rgb(&ringed, ringed_width, ringed_width / 2, y))
+                            .collect::<Vec<_>>()
                     );
                 }
                 _ => {
@@ -484,7 +497,10 @@ fn item_ring_fault(
     let band = inset_band(&bytes, w, h, ring);
     if band != expected {
         return Some(format!(
-            "the {name} look rings its item {band} px wide, the table says {expected} px"
+            "the {name} look rings its item {band} px wide, the table says {expected} px; expected ring {ring:?}; middle row {:?}",
+            (0..w.min(12))
+                .map(|x| pixel_rgb(&bytes, w, x, h / 2))
+                .collect::<Vec<_>>()
         ));
     }
 

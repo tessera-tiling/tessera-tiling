@@ -10,6 +10,7 @@ use super::*;
 use crate::surface_draw::theme;
 
 mod agents;
+mod level_ring;
 mod picture_place;
 
 /// The RGBA pixels of `items` in a window `size` big.

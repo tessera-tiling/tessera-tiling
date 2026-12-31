@@ -427,9 +427,6 @@ pub(super) fn fit_number(row: &gtk4::Widget, fit: NumberFit, compact: bool) {
     }
 }
 
-/// The CSS class of a combo row whose value sits under its title.
-pub(super) const STACKED_CLASS: &str = "tessera-stacked";
-
 /// A libadwaita row that marks the drawn card around it as row-hosted.
 const CARD_ROW_CLASS: &str = "tessera-card-row";
 
@@ -457,11 +454,6 @@ pub(super) fn stack_combo_row(row: &gtk4::Widget, compact: bool) {
     let form = combo_row_form(compact);
     if let Some(header) = find_widget_where::<gtk4::Box>(row, &|b| b.has_css_class("header")) {
         header.set_orientation(gtk_axis(form.axis));
-    }
-    if compact {
-        row.add_css_class(STACKED_CLASS);
-    } else {
-        row.remove_css_class(STACKED_CLASS);
     }
     if let Some(current) = crate::preferences::widgets::find::<gtk4::ListView>(row) {
         current.set_hexpand(form.expand_value);
