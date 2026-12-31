@@ -13,6 +13,7 @@ use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 use tessera_ui::preferences::change_port::ANSWER_TIMEOUT;
 use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::navigation::{build_search_index, search_node};
 use tessera_ui::preferences::pages::about::{self, Action};
 use tessera_ui::preferences::pages::areas::follow_control;
 use tessera_ui::preferences::pages::dialogs::window_id;
@@ -521,6 +522,61 @@ fn search_suggestions_come_from_core_index_and_titles_from_core_shell() {
     for hit in &listed {
         assert!(hit.label.ends_with(&hit.section.title(&en)));
     }
+}
+
+#[test]
+fn a_cut_list_of_results_ends_with_the_line_that_says_so() {
+    let en = Localizer::with_locale("en");
+    let model = PreferencesModel::new(&en);
+    let (hits, total) = build_search_index(&en)
+        .offered(&model)
+        .search_with_total("a");
+    assert!(total > hits.len(), "the list leaves results out");
+    let rig = TestRig::new(model);
+    rig.open(SectionId::Application);
+    assert_eq!(rig.app.search_note(), None, "nothing is searched yet");
+
+    rig.app.post(WindowInput::Search("a".to_owned()));
+    let line = en.text_with(
+        "ui-nav-search-showing-of",
+        &tessera_i18n::FluentArgs::from_iter([
+            ("shown", hits.len() as u128),
+            ("total", total as u128),
+        ]),
+    );
+    assert_eq!(rig.app.search_note(), Some(line));
+}
+
+#[test]
+fn a_search_without_results_has_a_message_and_a_button_that_clears_it() {
+    let en = Localizer::with_locale("en");
+    let rig = TestRig::new(PreferencesModel::new(&en));
+    rig.open(SectionId::Application);
+    rig.app.post(WindowInput::Search("zzzz".to_owned()));
+
+    let messages = rig.app.search_messages();
+    let texts: Vec<_> = messages
+        .iter()
+        .filter_map(|node| Some(node.text.as_ref()?.resolve(&en)))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            en.text("ui-nav-search-nothing-found"),
+            en.text("ui-nav-search-clear")
+        ]
+    );
+    assert!(
+        messages.iter().all(|node| node.live.is_none()),
+        "the region of the window says the message, and the drawn text does not repeat it"
+    );
+    assert_eq!(rig.app.search_note(), None, "no list, no line at its end");
+
+    let clear = messages[1].id.clone();
+    rig.app.post(WindowInput::Edit(clear, Edit::Press));
+    assert_eq!(rig.app.search_query(), "");
+    assert!(rig.app.search_messages().is_empty());
+    assert_eq!(rig.app.host().focused(), Some(&search_node()));
 }
 
 #[test]

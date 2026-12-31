@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use crate::preferences::change_port::ANSWER_TIMEOUT;
+use crate::preferences::navigation::search_node;
 use crate::preferences::pages::shell::nav_item_id;
 use crate::preferences::pages::shell_state::OPENING_PAGE;
 use crate::toolkit::id::Surface;
@@ -165,6 +166,28 @@ fn escape_closes_the_question_then_clears_search_then_closes_the_window() {
     window.handle(WindowInput::Escape, &mut host);
     assert_eq!(host, vec![WindowCommand::Close]);
     assert!(!window.is_open());
+}
+
+/// "Clear search" under a search without results, and the mark in the field.
+#[test]
+fn a_press_on_clear_empties_the_search_and_gives_the_field_the_focus() {
+    let field = search_node();
+    for clear in [field.child("popup").child("clear"), field.child("clear")] {
+        let (mut window, mut host) = opened();
+        window.handle(WindowInput::Search("zzzz".into()), &mut host);
+        host.clear();
+        window.handle(WindowInput::Edit(clear, Edit::Press), &mut host);
+        assert_eq!(window.search(), "");
+        assert_eq!(
+            host,
+            [
+                WindowCommand::ClearSearch,
+                WindowCommand::Render,
+                WindowCommand::Focus(field.clone()),
+            ]
+        );
+        assert_eq!(window.carried().focus.as_ref(), Some(&field));
+    }
 }
 
 /// A window follows the focus the controller holds: it must be the one the question gives back.

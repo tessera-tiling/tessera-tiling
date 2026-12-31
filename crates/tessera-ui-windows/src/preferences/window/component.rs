@@ -169,8 +169,10 @@ pub(crate) struct PreferencesWindow {
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
-    /// The result the reader marked with an arrow in the search list: the field shows it.
+    /// The line the reader marked with an arrow in the search list: the field shows it.
     marked: Option<String>,
+    /// The last line of the search list was pressed before the field reported its text.
+    note_pressed: bool,
     /// The width of the window in logical pixels, as it last reported it.
     #[cfg(test)]
     focus_probe: Option<NodeId>,
@@ -332,6 +334,9 @@ impl Component for PreferencesWindow {
                     WindowCommand::Close => pending.close.set(true),
                     WindowCommand::SetScheme => pending.scheme.set(true),
                     WindowCommand::CloseQuestion => pending.close_question.set(true),
+                    WindowCommand::Focus(node) if *node == search_node() => {
+                        pending.focus_search.set(true);
+                    }
                     _ => {}
                 })
             },
@@ -371,6 +376,7 @@ impl Component for PreferencesWindow {
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
             marked: None,
+            note_pressed: false,
             width: WindowSpec::PREFERENCES.width(),
             #[cfg(test)]
             focus_probe: input.focus_probe.clone(),

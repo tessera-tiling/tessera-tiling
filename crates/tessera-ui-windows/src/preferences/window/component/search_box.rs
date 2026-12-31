@@ -1,24 +1,61 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The search box over the navigation, with the hint of its shortcut.
+//! The search box over the navigation, with the hint of its shortcut and what a search without
+//! results says.
 
 use super::*;
+use crate::WinUiTranslation;
+use tessera_ui::toolkit::layout::{Hang, LayoutSpec};
 
 impl PreferencesWindow {
+    /// The field, and under it the message and the button of a search without results: the list
+    /// of the field opens only with results.
     pub(crate) fn search_box(
         &self,
         context: &mut ViewContext<Self>,
         announcer: &ElementRef<AutoSuggestBox>,
+        compact: bool,
     ) -> View {
-        let hits = self.app.search_suggestions();
-        let marked = self
-            .marked
-            .as_ref()
-            .filter(|label| hits.iter().any(|hit| hit.label == **label));
+        let mut parts = vec![KeyedView::new(
+            "search-field",
+            self.search_field(context, announcer),
+        )];
+        if self.app.search_suggestions().is_empty() {
+            let localizer = self.app.localizer();
+            parts.extend(self.app.search_messages().iter().map(|node| {
+                KeyedView::new(
+                    node.id.to_string(),
+                    crate::peers::tree::render(node, &localizer, context, compact),
+                )
+            }));
+        }
+        let gap = match LayoutSpec::of(NodeKind::SearchPopup).hang {
+            Some(Hang::Below { gap, .. }) => WinUiTranslation::default().spacing(gap),
+            _ => 0,
+        };
+        StackPanel::new()
+            .spacing(f64::from(gap))
+            .keyed_children(parts)
+            .into()
+    }
+
+    fn search_field(
+        &self,
+        context: &mut ViewContext<Self>,
+        announcer: &ElementRef<AutoSuggestBox>,
+    ) -> View {
+        let mut lines: Vec<String> = self
+            .app
+            .search_suggestions()
+            .into_iter()
+            .map(|hit| hit.label)
+            .collect();
+        lines.extend(self.app.search_note());
+        let marked = self.marked.as_ref().filter(|line| lines.contains(line));
         let field = AutoSuggestBox::new()
             .element_ref(announcer)
             .placeholder_text(self.app.search_placeholder())
             .text(marked.cloned().unwrap_or_else(|| self.app.search_query()))
-            .items_source(hits.into_iter().map(|hit| hit.label))
+            .items_source(lines)
             .on_text_changed(context.callback(|text: Rc<str>| Message::Search(text.to_string())))
             .on_query_submitted(
                 context.callback(|text: Rc<str>| Message::SearchSubmitted(text.to_string())),

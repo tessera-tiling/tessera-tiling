@@ -297,7 +297,7 @@ impl PreferencesWindow {
                 .find(|node| node.children.iter().any(|child| child.id == selector));
             let mut top = vec![KeyedView::new(
                 "search",
-                self.search_box(context, &announcer),
+                self.search_box(context, &announcer, compact),
             )];
             if let Some(band) = band {
                 top.push(KeyedView::new(
@@ -329,7 +329,7 @@ impl PreferencesWindow {
                 .keyed_menu_items(menu)
                 .keyed_footer_menu_items(footer)
                 .content(page_view)
-                .pane_custom_content(self.search_box(context, &announcer));
+                .pane_custom_content(self.search_box(context, &announcer, compact));
             let navigation =
                 match rule {
                     // WinUI shows a line of its own there once the items overflow the pane.

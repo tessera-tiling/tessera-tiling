@@ -86,6 +86,8 @@ mod winui_row_ring;
 mod winui_rules_no_areas;
 #[path = "smoke_winui/winui_search_keys.rs"]
 mod winui_search_keys;
+#[path = "smoke_winui/winui_search_messages.rs"]
+mod winui_search_messages;
 #[path = "smoke_winui/winui_smoke.rs"]
 mod winui_smoke;
 

@@ -86,6 +86,32 @@ impl WinUiApp {
         self.search_hits(&self.search_query())
     }
 
+    /// What the search says beside its results: the lines and buttons that open no result. They
+    /// are not live here, because a region of the window speaks for the search.
+    #[must_use]
+    pub fn search_messages(&self) -> Vec<TreeNode> {
+        self.shell_tree()
+            .get(&search_node().child("popup"))
+            .into_iter()
+            .flat_map(|popup| &popup.children)
+            .filter(|node| node.opens.is_none() && node.text.is_some())
+            .map(|node| TreeNode {
+                live: None,
+                ..node.clone()
+            })
+            .collect()
+    }
+
+    /// The line at the end of a list that leaves results out ("Showing 8 of 12").
+    #[must_use]
+    pub fn search_note(&self) -> Option<String> {
+        if self.search_suggestions().is_empty() {
+            return None;
+        }
+        let text = self.search_messages().into_iter().next()?.text?;
+        Some(text.resolve(&self.localizer()))
+    }
+
     /// The core shell tree for the current model, shown section, badges and search state.
     #[must_use]
     pub fn shell_tree(&self) -> Tree {

@@ -16,7 +16,7 @@ Parts of the Windows-only window component in `../component.rs`.
 | `shell_chord.rs` | Low-level hook that takes Win+arrow while a recorder listens, so the shell does not snap the window |
 | `welcome.rs` | The Welcome view |
 | `notices.rs` | Speaks refusals and toasts to a screen reader |
-| `search_box.rs` | The search box over the navigation, with the hint of its shortcut |
+| `search_box.rs` | The search box over the navigation, with the hint of its shortcut and the message of a search without results |
 | `chrome/sidebar.rs` | One-line measurements for the open navigation pane |
 
 ## For AI Agents
