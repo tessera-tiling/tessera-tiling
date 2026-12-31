@@ -11,11 +11,17 @@ use windows_pickers::FolderPicker;
 pub fn choose_folder(owner: Option<HWND>, initial: Option<PathBuf>) -> FolderChoice {
     // The dialog needs a single-threaded apartment; a thread that has another one still tries.
     let _apartment = windows::core::init_sta().ok();
-    let mut picker = FolderPicker::new();
-    if let Some(initial) = initial.filter(|path| path.is_dir()) {
-        picker = picker.folder(initial);
-    }
-    match picker.show_for_hwnd(owner.map_or(std::ptr::null_mut(), |owner| owner.0)) {
+    let owner = owner.map_or(std::ptr::null_mut(), |owner| owner.0);
+    let anywhere = || FolderPicker::new().show_for_hwnd(owner);
+    let answer = match initial.filter(|path| path.is_dir()) {
+        // The Shell can refuse a folder that the file system opens, such as a very long path.
+        Some(start) => FolderPicker::new()
+            .folder(start)
+            .show_for_hwnd(owner)
+            .or_else(|_| anywhere()),
+        None => anywhere(),
+    };
+    match answer {
         Ok(Some(path)) if path.is_dir() => FolderChoice::Selected(path),
         Ok(None) => FolderChoice::Cancelled,
         _ => FolderChoice::Failed,
