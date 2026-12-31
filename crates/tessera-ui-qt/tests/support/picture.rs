@@ -17,3 +17,10 @@ pub fn paints(root: Root, object: &str, expected: &Thumbnail) -> Result<(), Stri
     };
     compare_artwork_pixels(&actual, expected)
 }
+
+/// Waits until `image` shows its still picture. `ready` alone also holds for the moving frame
+/// that stays on screen while the still one is prepared.
+pub fn settled(root: Root, image: &str) -> bool {
+    let reads = |property, value| root.text_of(image, property).as_deref() == Some(value);
+    super::until(|| reads("ready", "true") && reads("wakePending", "false"))
+}
