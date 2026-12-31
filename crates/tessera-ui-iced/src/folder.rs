@@ -125,3 +125,6 @@ fn choose_windows(initial: Option<PathBuf>) -> FolderChoice {
     let owner = crate::platform::own_windows(tessera_ui::application::ICED_PANE_TITLE);
     tessera_ui_platform_windows::folder::choose_folder(owner.first().copied(), initial)
 }
+
+#[cfg(all(test, windows))]
+mod tests;

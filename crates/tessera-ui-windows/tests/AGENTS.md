@@ -20,6 +20,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 | `provider_core_values.rs` | Provider conformance against the core's decisions, cycle rows included; `cfg(windows)`. |
 | `smoke_winui.rs` | Tier 4 binary that declares the live modules in `smoke_winui/` (`cfg(windows)`) |
 | `live_winui_contributed_refused.rs` | Live: a refused text on a contributed page keeps the text and focus and is announced (`cfg(windows)`) |
+| `folder_chooser_live.rs` | Live: the folder dialog of Windows over a window of the test and over Preferences (`cfg(windows)`) |
 | `winui_autostart_live.rs` | Live "Start at login" switch through UI Automation (`cfg(windows)`) |
 | `preview_accent.rs` | The layout picture takes the user accent |
 | `window_contract.rs` | The WinUI window host obeys the core `WindowController` |

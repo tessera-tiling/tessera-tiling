@@ -16,6 +16,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PWSTR;
 
+mod dialog;
+pub use dialog::{answer_dialog, cancel_dialog};
+
 const CORE: &str = "Windows.UI.Core.CoreWindow";
 
 pub fn is_banner(visible: bool, cloak: u32, class: &str, image: &str) -> bool {

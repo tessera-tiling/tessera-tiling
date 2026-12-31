@@ -3,6 +3,8 @@
 
 pub use pretty_assertions::{assert_eq, assert_ne};
 pub use tessera_backend_test_support::expected_panic::expect_refusal;
+#[cfg(windows)]
+pub use tessera_backend_test_support::live_session::needs_disposable_desktop;
 pub use tessera_backend_test_support::report;
 #[cfg(windows)]
 pub use tessera_backend_test_support::windows_live;
