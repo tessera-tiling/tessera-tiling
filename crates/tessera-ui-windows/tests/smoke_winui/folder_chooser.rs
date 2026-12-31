@@ -27,23 +27,25 @@ use tessera_ui_test_support::test_support::extension::{
 use tessera_ui_test_support::windows_live::answer_dialog;
 use tessera_ui_test_support::{assert_eq, needs_disposable_desktop};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationValuePattern,
     TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_ControlTypePropertyId,
     UIA_EditControlTypeId, UIA_InvokePatternId, UIA_ValuePatternId,
 };
+use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETSEL};
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, GW_OWNER, GetWindow, IsWindow, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    CreateWindowExW, GW_OWNER, GetWindow, IsWindow, SendMessageW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
-use windows::core::{BSTR, w};
+use windows::core::{HSTRING, w};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// UI Automation names a control of a dialog by its number: `IDOK` and `IDCANCEL`.
+/// UI Automation names a control of a dialog by its number: `IDOK`, `IDCANCEL` and `edt1`.
 const SELECT: &str = "1";
 const CANCEL: &str = "2";
+const FOLDER: &str = "1152";
 
 /// A folder of one test, removed with everything in it.
 struct Scratch(PathBuf);
@@ -76,7 +78,7 @@ impl Drop for Scratch {
 fn on_control(
     dialog: HWND,
     kind: UIA_CONTROLTYPE_ID,
-    id: impl Fn(&str) -> bool,
+    id: &str,
     act: impl Fn(&IUIAutomationElement) -> windows::core::Result<()>,
 ) {
     let done = wait_until(TIMEOUT, || {
@@ -88,7 +90,7 @@ fn on_control(
                 let controls = root.FindAll(TreeScope_Descendants, &of_kind)?;
                 for index in 0..controls.Length()? {
                     let control = controls.GetElement(index)?;
-                    if id(&control.CurrentAutomationId()?.display().to_string()) {
+                    if control.CurrentAutomationId()?.display().to_string() == id {
                         return act(&control).map(Some);
                     }
                 }
@@ -103,47 +105,45 @@ fn on_control(
 }
 
 fn press(dialog: HWND, button: &str) {
-    on_control(
-        dialog,
-        UIA_ButtonControlTypeId,
-        |id| id == button,
-        |control| {
-            // SAFETY: the pattern acts on the live button.
-            unsafe {
-                let invoke = control
-                    .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?;
-                // The dialog can close before the call answers. `answer_dialog` reports a press
-                // that left it open.
-                let _ = invoke.Invoke();
-            }
-            Ok(())
-        },
-    );
+    on_control(dialog, UIA_ButtonControlTypeId, button, |control| {
+        // SAFETY: the pattern acts on the live button.
+        unsafe {
+            let invoke =
+                control.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?;
+            // The dialog can close before the call answers. `answer_dialog` reports a press
+            // that left it open.
+            let _ = invoke.Invoke();
+        }
+        Ok(())
+    });
 }
 
-/// Writes `name` into the field of the folder. It is the one text field with a number: the search
-/// box and the names in the list have words for an id.
+/// Types `name` into the field of the folder, as a user does. The dialog can ignore a text that the
+/// value pattern sets, although the field shows it.
 fn name_folder(dialog: HWND, name: &str) {
-    on_control(
-        dialog,
-        UIA_EditControlTypeId,
-        |id| id.parse::<u32>().is_ok(),
-        |control| {
-            // SAFETY: the pattern acts on the live field.
-            unsafe {
-                let field =
-                    control.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
-                field.SetValue(&BSTR::from(name))?;
-                // The dialog writes the name of the start folder when it has read it.
-                pump_for(Duration::from_millis(500));
-                if field.CurrentValue()?.display().to_string() == name {
-                    Ok(())
-                } else {
-                    Err(windows::core::Error::empty())
-                }
+    on_control(dialog, UIA_EditControlTypeId, FOLDER, |control| {
+        // SAFETY: the field is live and of this process, and `text` lives through the calls.
+        unsafe {
+            let field =
+                control.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
+            let window = control.CurrentNativeWindowHandle()?;
+            let text = HSTRING::from(name);
+            SendMessageW(window, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+            SendMessageW(
+                window,
+                EM_REPLACESEL,
+                Some(WPARAM(1)),
+                Some(LPARAM(text.as_ptr() as isize)),
+            );
+            // The dialog writes the name of the start folder when it has read it.
+            pump_for(Duration::from_millis(500));
+            if field.CurrentValue()?.display().to_string() == name {
+                Ok(())
+            } else {
+                Err(windows::core::Error::empty())
             }
-        },
-    );
+        }
+    });
 }
 
 /// A window handle as a number, which another thread can take.
@@ -267,6 +267,7 @@ fn a_start_folder_over_260_characters_does_not_stop_the_chooser() {
 #[test]
 #[ignore = "live: opens the folder dialog on a disposable Windows desktop"]
 fn preferences_owns_its_chooser_and_a_cancel_changes_nothing() {
+    needs_disposable_desktop("preferences_owns_its_chooser_and_a_cancel_changes_nothing");
     let _live = live_window();
     let adapter = Win32RuntimeAdapter::new();
     adapter.set_sections(register_fake_extension());

@@ -45,7 +45,10 @@ tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
-windows = { workspace = true, features = ["Win32_System_Com"] }
+windows = { workspace = true, features = [
+  "Win32_System_Com",
+  "Win32_UI_Controls",
+] }
 windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0", features = [
   "test",
 ] }
