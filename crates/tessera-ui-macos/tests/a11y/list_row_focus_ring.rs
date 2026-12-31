@@ -19,6 +19,8 @@ mod native {
     };
     use objc2_foundation::{NSPoint, NSString};
     use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui_macos::AppKitRuntimeAdapter;
+    use tessera_ui_test_support::conformance::{RowRing, assert_row_ring_conforms};
 
     use crate::common::{channels, mac_model, settle, window_over};
 
@@ -111,6 +113,11 @@ mod native {
     /// The colour the window draws `from_left` and `from_top` points inside the corner of `view`
     /// at the upper left.
     fn near_corner(window: &NSWindow, view: &NSView, from_left: f64, from_top: f64) -> [i32; 3] {
+        channels(&painted(window, view, from_left, from_top))
+    }
+
+    /// The colour behind [`near_corner`], in the colour space of the window.
+    fn painted(window: &NSWindow, view: &NSView, x: f64, y: f64) -> Retained<NSColor> {
         let content = window.contentView().expect("content");
         let all = content.bounds();
         let bitmap = content
@@ -127,10 +134,10 @@ mod native {
         };
         #[allow(clippy::cast_possible_truncation)]
         let (x, y) = (
-            ((frame.origin.x + from_left) * scale) as isize,
-            ((top + from_top) * scale) as isize,
+            ((frame.origin.x + x) * scale) as isize,
+            ((top + y) * scale) as isize,
         );
-        channels(&bitmap.colorAtX_y(x, y).expect("a pixel of the window"))
+        bitmap.colorAtX_y(x, y).expect("a pixel of the window")
     }
 
     /// The corner of the ring that `row` wears.
@@ -214,32 +221,76 @@ mod native {
         settle(window);
     }
 
-    pub fn main() {
-        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-        // An accent that is not the blue of the system: the ring takes the chosen one.
-        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0c]));
+    /// The Layouts page in an unseen window that has the keyboard.
+    fn layouts_page() -> (AppKitRuntimeAdapter, Retained<NSWindow>) {
         let localizer = tessera_i18n::Localizer::with_locale("en");
-        let (_adapter, window) = window_over(
+        let shown = window_over(
             Rc::new(move || mac_model(&localizer)),
             Rc::new(|_| Ok(())),
             SectionId::Layouts,
-            mtm,
+            MainThreadMarker::new().expect("runner must own the main thread"),
         );
-        crate::common::take_focus(&window);
-        settle(&window);
+        crate::common::take_focus(&shown.1);
+        settle(&shown.1);
+        shown
+    }
+
+    fn paint(window: &NSWindow, dark: bool) {
+        window.setAppearance(
+            // SAFETY: the extern statics are AppKit appearance names, valid for the process.
+            NSAppearance::appearanceNamed(unsafe {
+                if dark {
+                    NSAppearanceNameDarkAqua
+                } else {
+                    NSAppearanceNameAqua
+                }
+            })
+            .as_deref(),
+        );
+        settle(window);
+    }
+
+    /// The rows of the cycle for the shared check of the ring.
+    struct Cycle(Retained<NSWindow>);
+
+    impl RowRing for Cycle {
+        fn show(&mut self, dark: bool) {
+            paint(&self.0, dark);
+        }
+        fn rows(&self) -> usize {
+            rows(&self.0).len()
+        }
+        fn click(&mut self, row: usize) {
+            click(&self.0, &rows(&self.0)[row]);
+        }
+        fn key(&mut self, row: usize) {
+            assert!(self.0.makeFirstResponder(Some(&rows(&self.0)[row])));
+            key(&self.0);
+        }
+        fn size(&self, row: usize) -> (f64, f64) {
+            let size = rows(&self.0)[row].bounds().size;
+            (size.width, size.height)
+        }
+        fn pixel(&self, row: usize, x: f64, y: f64) -> [u8; 3] {
+            let color = painted(&self.0, &rows(&self.0)[row], x, y)
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .expect("a pixel in sRGB");
+            channels(&color).map(|channel| u8::try_from(channel).expect("a colour channel"))
+        }
+    }
+
+    /// The first and the last row, by the check every provider passes.
+    pub fn conforms() {
+        let (_adapter, window) = layouts_page();
+        assert_row_ring_conforms(&mut Cycle(window));
+    }
+
+    pub fn main() {
+        // An accent that is not the blue of the system: the ring takes the chosen one.
+        tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0c]));
+        let (_adapter, window) = layouts_page();
         for dark in [false, true] {
-            window.setAppearance(
-                // SAFETY: the extern statics are AppKit appearance names, valid for the process.
-                NSAppearance::appearanceNamed(unsafe {
-                    if dark {
-                        NSAppearanceNameDarkAqua
-                    } else {
-                        NSAppearanceNameAqua
-                    }
-                })
-                .as_deref(),
-            );
-            settle(&window);
+            paint(&window, dark);
             let count = rows(&window).len();
             for at in [0, 1, count - 1] {
                 click(&window, &rows(&window)[at]);
@@ -338,3 +389,6 @@ mod native {
 pub fn run() {
     native::main();
 }
+
+#[cfg(target_os = "macos")]
+pub use native::conforms;

@@ -88,6 +88,14 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
+        use tessera_backend_macos::client::AxClient;
+        if !tessera_backend_macos::client::SystemAxClient::new().is_process_trusted() {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "agent_live",
+                "Accessibility",
+                "this process has no Accessibility trust",
+            );
+        }
         agent_live::run();
         println!("test agent_live ... ok\ntest result: ok. 1 passed; 0 failed");
         return Ok(());

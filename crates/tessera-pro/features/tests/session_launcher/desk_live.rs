@@ -22,6 +22,9 @@ use tessera_ui::tray::TrayAction;
 use tessera_worker::CustomLayoutError;
 use tessera_worker::engine::LayoutEngine;
 
+#[path = "desk_pointer.rs"]
+mod pointer;
+
 /// The titles of the windows that no rule arranges.
 const BESIDE: [&str; 2] = ["tessera-beside-a", "tessera-beside-b"];
 const STEP: Duration = Duration::from_secs(40);
@@ -304,6 +307,7 @@ pub fn run(name: &str) {
         "other_program" => other_program(),
         "custom_layout" => custom_layout(),
         "profile" => profile(),
+        "pointer" => pointer::run(),
         other => panic!("no case {other}"),
     }
     println!("test desk_live::{name} ... ok\ntest result: ok. 1 passed; 0 failed");

@@ -1,13 +1,64 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The two buttons of the sync folder share a line in the narrow window on AppKit.
+//! The Pro pages on AppKit, one case after another on the main thread (`harness = false`). No case
+//! orders a window in.
 
 #[cfg(target_os = "macos")]
+#[path = "../../../tessera-ui-macos/tests/common/cut_text.rs"]
+mod cut_text;
+#[cfg(target_os = "macos")]
+#[path = "macos_pro_pages/pages.rs"]
+mod pages;
+
+/// Speaks the list protocol of nextest, then runs the selected cases, or all of them.
+#[cfg(target_os = "macos")]
 fn main() {
+    let cases: [(&str, fn()); 4] = [
+        (
+            "sync_folder_buttons_share_a_line_at_430px",
+            sync_folder_buttons_share_a_line,
+        ),
+        (
+            "pro_pages_fit_in_every_language",
+            pages::every_language_fits,
+        ),
+        (
+            "one_selected_row_with_its_icon_at_both_scales",
+            pages::one_selected_row_with_its_icon,
+        ),
+        (
+            "the_agents_page_keeps_the_focus_when_it_refreshes",
+            pages::a_refresh_keeps_the_focus,
+        ),
+    ];
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--list") {
+        if !args.iter().any(|arg| arg == "--ignored") {
+            for (name, _) in cases {
+                println!("{name}: test");
+            }
+        }
+        return;
+    }
+    let wanted: Vec<&String> = args.iter().filter(|arg| !arg.starts_with('-')).collect();
+    let mut ran = 0;
+    for (name, case) in cases {
+        if wanted.is_empty() || wanted.iter().any(|wanted| *wanted == name) {
+            pages::in_background(case);
+            println!("test {name} ... ok");
+            ran += 1;
+        }
+    }
+    assert!(ran > 0, "no case is named {wanted:?}");
+}
+
+/// The two buttons of the sync folder share a line in the narrow window.
+#[cfg(target_os = "macos")]
+fn sync_folder_buttons_share_a_line() {
     use std::rc::Rc;
     use std::sync::Arc;
 
     use objc2::{MainThreadMarker, MainThreadOnly as _};
-    use objc2_app_kit::{NSApplication, NSView};
+    use objc2_app_kit::NSView;
     use objc2_core_foundation::{CGPoint, CGRect, CGSize};
     use tessera_i18n::Localizer;
     use tessera_pro::preferences::{sync, sync_state::SyncPageState};
@@ -18,16 +69,7 @@ fn main() {
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui_macos::peers::AppKitFactory;
 
-    // The list protocol of nextest, for this one case.
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|arg| arg == "--list") {
-        if !args.iter().any(|arg| arg == "--ignored") {
-            println!("sync_folder_buttons_share_a_line_at_430px: test");
-        }
-        return;
-    }
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-    NSApplication::sharedApplication(mtm);
     let _extension = tessera_pro_preview::for_capture_page("sync");
     let words = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&words);

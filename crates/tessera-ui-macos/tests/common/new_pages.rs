@@ -4,6 +4,7 @@
 //! views walks the page tests use. A case builds its own session, so no case depends on another.
 #![allow(dead_code)]
 
+pub use crate::common::cut_text::clipped_by_ancestors;
 pub use crate::common::find_view as find;
 use crate::common::{self, Language, placed};
 
@@ -14,8 +15,7 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSButton, NSClipView, NSTextField, NSView,
-    NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSButton, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::NSSize;
 use tessera_core::layout::LayoutId;
@@ -304,33 +304,6 @@ pub fn session() -> Session {
 
 pub fn text_of(value: Option<Retained<objc2_foundation::NSString>>) -> String {
     value.map(|value| value.to_string()).unwrap_or_default()
-}
-
-/// Whether an ancestor that clips to its bounds (a row, a stack) hides part of `view`: what
-/// it may show is smaller than its own bounds. A clip view only scrolls the view out of
-/// sight, so the walk up stops at the document view it scrolls.
-pub fn clipped_by_ancestors(view: &NSView) -> bool {
-    let bounds = view.bounds();
-    let (mut left, mut bottom) = (bounds.origin.x, bounds.origin.y);
-    let (mut right, mut top) = (left + bounds.size.width, bottom + bounds.size.height);
-    // SAFETY: a plain getter of a view of the window, on the main thread.
-    let parent = |view: &NSView| unsafe { view.superview() };
-    let mut ancestor = parent(view);
-    while let Some(up) = ancestor {
-        if up.downcast_ref::<NSClipView>().is_some() {
-            break;
-        }
-        if up.clipsToBounds() {
-            let shown = view.convertRect_fromView(up.bounds(), Some(&up));
-            left = left.max(shown.origin.x);
-            bottom = bottom.max(shown.origin.y);
-            right = right.min(shown.origin.x + shown.size.width);
-            top = top.min(shown.origin.y + shown.size.height);
-        }
-        ancestor = parent(&up);
-    }
-    bounds.size.width - (right - left).max(0.0) > 0.5
-        || bounds.size.height - (top - bottom).max(0.0) > 0.5
 }
 
 /// Every visible view under `view` that satisfies `matches`.

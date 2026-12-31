@@ -12,5 +12,8 @@ mod macos_rule_save_open_windows;
 #[path = "macos/macos_unreadable_windows_warning.rs"]
 mod macos_unreadable_windows_warning;
 #[cfg(target_os = "macos")]
+#[path = "macos/no_screen_recording.rs"]
+mod no_screen_recording;
+#[cfg(target_os = "macos")]
 #[path = "macos/windows_changed_notifies_ui.rs"]
 mod windows_changed_notifies_ui;

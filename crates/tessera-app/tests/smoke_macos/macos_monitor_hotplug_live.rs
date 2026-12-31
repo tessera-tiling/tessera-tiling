@@ -150,6 +150,12 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
         skip_unrun("this process has no Accessibility trust");
         return;
     }
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        skip_unrun(
+            "a new display can move the windows of a person; set TESSERA_DISPOSABLE_DESKTOP=1",
+        );
+        return;
+    }
     let known: Vec<_> = client
         .displays()
         .expect("displays")
@@ -159,7 +165,18 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
     let mut helper = virtual_display(1920, 1080, 40);
     let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
     let own = windows.open(&["tessera-live-hotplug"]);
+    let other = windows.open(&["tessera-live-hotplug-beside"]);
     std::thread::sleep(Duration::from_secs(6));
+    let beside = || {
+        client
+            .windows()
+            .expect("windows")
+            .into_iter()
+            .find(|w| w.pid == Some(other))
+            .map(|w| (w.frame, w.title))
+            .expect("the window of the other program is open")
+    };
+    let untouched = beside();
     let area = client
         .displays()
         .expect("displays")
@@ -181,6 +198,7 @@ fn live_a_real_window_lands_on_the_second_virtual_display() {
     std::thread::sleep(Duration::from_secs(1));
     let after = client.window(window.window_id).expect("window after");
     println!("live: window after {:?}", after.frame);
+    assert_eq!(beside(), untouched, "the window of another program changed");
     drop(windows);
     helper.kill().ok();
     helper.wait().ok();

@@ -85,9 +85,19 @@ impl MacHarness {
         width: u32,
         section: SectionId,
     ) -> Self {
+        Self::build_offscreen_with(snapshot, Vec::new(), width, section)
+    }
+
+    /// [`build_offscreen`](Self::build_offscreen) with the session's contributed pages.
+    pub fn build_offscreen_with(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+        width: u32,
+        section: SectionId,
+    ) -> Self {
         use tessera_ui::preferences::pages::permission::UnsupportedProbe;
         let permission = crate::preferences::permission::permission_with(Rc::new(UnsupportedProbe));
-        let harness = Self::with_permission(snapshot, Rc::new(|_| Ok(())), Vec::new(), permission);
+        let harness = Self::with_permission(snapshot, Rc::new(|_| Ok(())), sections, permission);
         harness.app.host.work_area_width.set(Some(width));
         harness.post(WindowInput::Width(width));
         harness.app.build_window(Some(Some(section)));

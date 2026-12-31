@@ -7,7 +7,7 @@
 
 #[cfg(target_os = "macos")]
 #[path = "monitor_width.rs"]
-mod monitor_width;
+pub mod monitor_width;
 
 #[cfg(target_os = "macos")]
 mod native {

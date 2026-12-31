@@ -289,6 +289,11 @@ impl PageView {
         self.view(&self.page)
     }
 
+    /// The tree the page was last brought to.
+    pub(crate) fn tree(&self) -> Option<&Tree> {
+        self.tree.as_ref()
+    }
+
     /// The native view of the node `id`, once it has a peer.
     pub(crate) fn view(&self, id: &NodeId) -> Option<Retained<NSView>> {
         self.body

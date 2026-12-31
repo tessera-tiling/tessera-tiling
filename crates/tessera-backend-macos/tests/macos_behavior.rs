@@ -24,6 +24,8 @@ mod macos_hotkeys;
 mod macos_inventory_off_main;
 #[path = "macos_rules_and_pick.rs"]
 mod macos_rules_and_pick;
+#[path = "probe_limits.rs"]
+mod probe_limits;
 #[path = "session_facets.rs"]
 mod session_facets;
 #[path = "session_inventory.rs"]
