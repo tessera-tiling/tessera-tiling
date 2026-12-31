@@ -77,7 +77,7 @@ define_class!(
         #[unsafe(method(layout))]
         fn layout(&self) {
             let line = self.line_width();
-            let (width, height) = self.arrange();
+            let (width, height) = super::picture::settle_after(self, || self.arrange());
             self.ivars().width.set(width);
             // A card with a shorter text answers for its new width only once it is placed.
             if (self.ivars().height.replace(height) - height).abs() > 0.5
