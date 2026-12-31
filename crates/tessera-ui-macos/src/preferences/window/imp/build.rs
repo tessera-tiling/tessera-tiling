@@ -157,11 +157,14 @@ pub(super) fn mount(
     // The last body gives the document its height; the scroll area does the rest.
     close_column(&page, &line_top, f64::from(view.foot()));
     let scroller = scrollable(&page, mtm, *page_top);
+    pin_below(&scroller, content, top, 0.0);
+    let fit = view.page_view().map(|column| follow_width(&column));
+    // Pictures ask for a frame once they are in the window, and one can be shown from the next turn
+    // of the run loop on: the page takes its width now, and before the floating bar measures it.
+    content.layoutSubtreeIfNeeded();
     if tessera_ui::preferences::page_composition::floating_scroller(section) {
         view.float_over(&scroller);
     }
-    pin_below(&scroller, content, top, 0.0);
-    let fit = view.page_view().map(|column| follow_width(&column));
     Mounted {
         scroller,
         view,
