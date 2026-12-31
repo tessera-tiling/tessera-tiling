@@ -177,8 +177,8 @@ crate::support::qt_tests! {
             assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {mark:?} {rows:?} {note:?} {login:?} {later:?} {main:?}");
         }
         assert_eq!(page.text_of("welcome-main-fill", "visible").as_deref(), Some("true"), "the main button is filled with the accent");
-        // The button paints that share of the accent over the window, not the solid accent, inside
-        // an edge of the accent, in both schemes.
+        // The face is that share of the accent over the window, not the solid accent. The edge is
+        // the accent.
         let channels = |name: &str, property: &str| {
             let text = page.text_of(name, property).unwrap_or_else(|| panic!("no {property} of {name}"));
             let hex = &text[text.len() - 6..];

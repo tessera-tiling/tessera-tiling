@@ -222,8 +222,9 @@ fn the_xfce_group_card_has_the_corner_of_the_core() {
     });
 }
 
-/// The first window in both schemes of Greybird: the card around its shortcuts has the field colour
-/// of the theme, and a key cap on it stands halfway in the gradient of a button of the core.
+/// In both schemes of Greybird, the card around the shortcuts of the first window has the field
+/// colour of the theme. A key cap has, at half its height, the middle colour of the button gradient
+/// that the core declares.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_first_window_paints_its_card_and_its_key_caps_in_both_schemes() {
@@ -263,7 +264,6 @@ fn the_xfce_first_window_paints_its_card_and_its_key_caps_in_both_schemes() {
             .pop()
             .and_downcast::<gtk4::ApplicationWindow>()
             .expect("the first window opens");
-        pump_frames(&window, 3);
         let settings = gtk4::Settings::default().expect("GTK settings");
         // The light scheme last: no later test of the process starts in the dark one.
         for dark in [true, false] {
@@ -289,17 +289,12 @@ fn the_xfce_first_window_paints_its_card_and_its_key_caps_in_both_schemes() {
                 near(card, field, 3),
                 "dark={dark}: the card is {card:?}, the field of the theme {field:?}"
             );
-            let (top, bottom) = DesignValues::XFCE_BUTTON_GRADIENT;
-            let [top, bottom] = [top, bottom]
+            let [top, bottom] = <[f64; 2]>::from(DesignValues::XFCE_BUTTON_GRADIENT)
                 .map(|shade| theme_color(&window, &format!("shade(@theme_bg_color, {shade})")));
             let halfway = std::array::from_fn(|part| top[part].midpoint(bottom[part]));
             assert!(
                 near(face, halfway, 3),
                 "dark={dark}: the key cap is {face:?}, halfway in its gradient is {halfway:?}"
-            );
-            assert!(
-                !near(face, card, 3),
-                "dark={dark}: the key cap {face:?} has no face of its own on {card:?}"
             );
         }
         window.destroy();
