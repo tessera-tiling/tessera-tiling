@@ -9,7 +9,8 @@ impl WindowController {
         self.follow_session();
         if fresh {
             // A window the reader closed opens fresh: on the opening page, search emptied.
-            if self.phase.take_stale() {
+            // A question asked before it opens holds the phase, which is stale all the same.
+            if self.phase.take_stale() || self.phase.is_stale() {
                 self.shell.reopen();
             }
             self.search.clear();
@@ -31,23 +32,24 @@ impl WindowController {
         // The page on the screen stays as it is: built again it would lose its drafts and dialog.
         if fresh || self.shell.selected_nav_row() != before {
             self.show_current(host);
-            if page == Some(SectionId::About.id())
-                && let Some(current) = self.page()
-            {
-                let tree = current.tree();
-                let heading = tree.root().id.keyed("group", "warnings");
-                if tree.get(&heading).is_some_and(|node| {
-                    node.children.iter().any(|card| {
-                        card.children.iter().any(|row| {
-                            row.children.iter().any(|node| {
-                                node.kind == crate::toolkit::component::NodeKind::Button
-                            })
-                        })
+        }
+        // Who asks for About is sent to its problems, also when About is on the screen.
+        if page == Some(SectionId::About.id())
+            && let Some(current) = self.page()
+        {
+            let tree = current.tree();
+            let heading = tree.root().id.keyed("group", "warnings");
+            if tree.get(&heading).is_some_and(|node| {
+                node.children.iter().any(|card| {
+                    card.children.iter().any(|row| {
+                        row.children
+                            .iter()
+                            .any(|node| node.kind == crate::toolkit::component::NodeKind::Button)
                     })
-                }) {
-                    self.focus = Some(heading.clone());
-                    host.apply(WindowCommand::Focus(heading));
-                }
+                })
+            }) {
+                self.focus = Some(heading.clone());
+                host.apply(WindowCommand::Focus(heading));
             }
         }
     }

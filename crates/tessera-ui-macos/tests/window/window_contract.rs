@@ -219,6 +219,33 @@ pub fn a_window_in_the_dock_comes_back_with_its_page() {
     common::spin();
 }
 
+/// The app is hidden and Preferences are asked for: the same window comes back with its page.
+pub fn a_hidden_app_comes_back_with_its_page() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "a_hidden_app_comes_back_with_its_page",
+    );
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let harness = harness();
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open {
+        page: Some("about".into()),
+    });
+    common::spin();
+    let window = harness.window().expect("open window");
+    app.hide(None);
+    common::wait_until("the app hides its window", || {
+        app.isHidden() && !window.isVisible()
+    });
+    harness.post(WindowInput::Open { page: None });
+    assert_eq!(harness.window().as_ref(), Some(&window), "a new window");
+    common::wait_until("the window comes back", || harness.visible());
+    assert_eq!(harness.section(), Some(SectionId::About));
+    window.close();
+    common::spin();
+}
+
 /// The window changes its form while a question is open: the new window shows the question.
 pub fn a_question_stays_open_when_the_form_changes() {
     use tessera_ui::preferences::pages::dialogs::DialogRequest;
