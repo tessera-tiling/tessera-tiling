@@ -73,6 +73,15 @@ public static class Native {
         GetWindowThreadProcessId(h, out process);
         return process;
     }
+    // The visible windows of command-line programs: a start that opens one more has one more window
+    // to arrange.
+    public static int Consoles() {
+        int count = 0;
+        foreach (string name in new[] { "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS" })
+            for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, name, null)) != IntPtr.Zero; )
+                if (IsWindowVisible(h)) count++;
+        return count;
+    }
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long point);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint kind);
     public static IntPtr Top(IntPtr h) { return GetAncestor(h, 2); }
@@ -116,7 +125,7 @@ $log = Join-Path $Dir 'app.err'
 $script:daemon = $null; $script:windows = @(); $script:handles = @()
 $script:seen = [ordered]@{}; $script:chordAt = [DateTime]::UtcNow; $script:before = 0
 $script:toggledAt = [DateTime]::MinValue; $script:quitAt = $null; $script:undrawn = $null
-$script:shown = $null; $script:notice = $null
+$script:shown = $null; $script:notice = $null; $script:actedAt = [DateTime]::UtcNow
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 
 function ToastIds {
@@ -177,6 +186,7 @@ function Named($Root, [string]$Name) {
     $condition = New-Object System.Windows.Automation.PropertyCondition($auto::NameProperty, $Name)
     @($Root.FindAll($tree::Descendants, $condition) | Where-Object { -not $_.Current.IsOffscreen })
 }
+function First-Line($Notice) { ($Notice.body -split "`n")[0].Trim() }
 # The element that draws $Notice, as a banner or in Notification Center: the smallest one around
 # its first line that holds its first button, or the list item of a notice without buttons. It never
 # goes past the list item or the window of the notice, so it holds no notice of another application.
@@ -184,7 +194,7 @@ function Named($Root, [string]$Name) {
 function Drawn($Notice) {
     if (-not $Notice) { return }
     $types = [System.Windows.Automation.ControlType]
-    $line = ($Notice.body -split "`n")[0].Trim()
+    $line = First-Line $Notice
     foreach ($element in Surface) {
         if (-not $element.Current.Name.Contains($line)) { continue }
         $item = $element
@@ -202,6 +212,30 @@ function Drawn($Notice) {
 function Test-Single($Item) {
     $condition = New-Object System.Windows.Automation.PropertyCondition($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
     @($Item.FindAll($tree::Descendants, $condition)).Count -le 1
+}
+# The list item of Notification Center that holds the first line of $Notice and no other notice, also
+# while it is collapsed and hides the buttons.
+function Own-Item($Notice) {
+    $line = First-Line $Notice
+    foreach ($element in Surface) {
+        if (-not $element.Current.Name.Contains($line)) { continue }
+        for ($item = $element; $item; $item = $walker.GetParent($item)) {
+            if ($item.Current.ControlType -ne [System.Windows.Automation.ControlType]::ListItem) { continue }
+            if (Test-Single $item) { return $item }
+            break
+        }
+    }
+}
+# Opens $Item, a notice of Tessera, by a control inside it. Whether there was one to open.
+function Expand-Item($Item) {
+    foreach ($element in @($Item) + @($Item.FindAll($tree::Descendants, $all))) {
+        $pattern = $null
+        if (-not $element.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { continue }
+        if ($pattern.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Collapsed) { continue }
+        $pattern.Expand()
+        return $true
+    }
+    return $false
 }
 # Win+N opens Notification Center and Escape closes it while it is in front. The first time after the
 # shell started, its window still has the name of the shell; a banner has its own name.
@@ -270,7 +304,7 @@ function Test-Same($Item, $At, $Window) {
         return (Window-Of $now) -eq $Window
     } catch { return $false }
 }
-# The Tessera that a button of an old notice started, after the case quit its own.
+# The Tessera that a button of an old notice or the shell started, after the case quit its own.
 function Started {
     if (-not $script:quitAt) { return }
     Get-Process tessera, tessera-gui -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $script:quitAt }
@@ -344,7 +378,7 @@ function Answer($Request) {
             return @([array]::IndexOf([IntPtr[]]$script:handles, $front), [long]$front)
         }
         'swap' {
-            $script:before = @(Toasts).Count; $script:seen.Clear(); $script:chordAt = [DateTime]::UtcNow
+            $script:before = @(Toasts).Count; $script:seen.Clear(); $script:chordAt = [DateTime]::UtcNow; $script:actedAt = $script:chordAt
             [Native]::Chord([uint16[]](0x12, 0x10, 0x0D)); return $true
         }
         'center' { Open-Center; return $true }
@@ -369,14 +403,18 @@ function Answer($Request) {
             $button = Within 6 { Button $Request.label }
             if (-not $button) {
                 $notice = Held { param($body, $actions) $actions -contains $Request.label }
-                $line = if ($notice) { ($notice.body -split "`n")[0].Trim() }
+                $line = if ($notice) { First-Line $notice }
                 $names = @(Surface | ForEach-Object { $_.Current.Name })
                 $lines = if ($line) { @($names | Where-Object { $_.Contains($line) }).Count } else { 0 }
                 throw "no visible button $($Request.label): held=$([bool]$notice) center=$(Test-Center) surface=$($names.Count) lines=$lines labels=$(@($names | Where-Object { $_ -eq $Request.label }).Count)"
             }
+            # The notice is not older than the act that made Tessera show it.
+            $facts = @{ enabled = $button.Current.IsEnabled; age = [int]([DateTime]::UtcNow - $script:actedAt).TotalMilliseconds }
+            $script:actedAt = [DateTime]::UtcNow
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            return $true
+            return $facts
         }
+        'holds' { return [bool](Held { param($body, $actions) $actions -contains $Request.label }) }
         'body' {
             $item = Show-Notice 6 { param($body, $actions) $body -like "*$($Request.text)*" }
             $text = if ($item) { @(Within-Item $item | Where-Object { $_.Current.Name -like "*$($Request.text)*" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Text })[0] }
@@ -386,12 +424,30 @@ function Answer($Request) {
             return $true
         }
         'image' {
-            # The notice that the last `text` found. The application icon is an image too; the hero
+            # Looks in Notification Center at the notice that the last `text` found. `seen` says how
+            # far it got, and never a word of a notice. The application icon is an image too; the hero
             # is the wide one.
-            $item = Show-Notice 6 { param($body, $actions, $xml) $xml -eq $script:notice }
-            $image = if ($item) { @(Within-Item $item | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 })[0] }
-            if (-not $image) { throw "no hero; the offer shows: $(if ($item) { (Within-Item $item | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '@' + (Bounds $_) }) -join ' | ' } else { 'nothing' })" }
-            return @{ name = $image.Current.Name; bounds = @(Bounds $image) }
+            $seen = @{ held = $false; center = $false; line = $false; own = $false; buttons = $false; expanded = $false; looks = 0; parts = '' }
+            $hero = Within 6 {
+                $notice = Held { param($body, $actions, $xml) $xml -eq $script:notice }
+                if (-not $notice) { return }
+                $seen.held = $true
+                if (-not (Test-Center)) { Open-Center; return }
+                $seen.center = $true
+                $line = First-Line $notice
+                if (@(Surface | Where-Object { $_.Current.Name.Contains($line) }).Count) { $seen.line = $true }
+                $own = Own-Item $notice
+                if (-not $own) { return }
+                $seen.own = $true
+                $seen.parts = @(Within-Item $own | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '#' + $_.Current.AutomationId }) -join ' '
+                if (@(Named $own $notice.actions[0]).Count) {
+                    $seen.buttons = $true; $seen.looks++
+                    $image = @(Within-Item $own | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 })[0]
+                    if ($image) { return @{ name = $image.Current.Name; bounds = @(Bounds $image) } }
+                }
+                if (-not $seen.expanded) { $seen.expanded = Expand-Item $own }
+            }
+            return @{ seen = $seen; hero = $hero }
         }
         'quit' {
             # Without a farewell, so the notice stays.
@@ -399,14 +455,22 @@ function Answer($Request) {
             $script:daemon.Kill(); $script:daemon.WaitForExit(); $script:daemon = $null
             return $true
         }
-        'restarted' {
-            $started = Within 10 { Started }
-            if (-not $started) { return $false }
-            $script:daemon = $started
-            # The path of the test program can mix both slashes.
-            if ((Split-Path $started.Path) -ne (Split-Path ([IO.Path]::GetFullPath($App)))) { throw "the button started another Tessera: $($started.Path)" }
+        'normal' {
+            # As a person starts it: the shell gives it no words and the environment of the account,
+            # not the one of this driver.
+            Start-Process explorer.exe -ArgumentList "`"$([IO.Path]::GetFullPath($App))`""
             return $true
         }
+        'started' {
+            $started = Within 10 { Started }
+            if (-not $started) { return $null }
+            $script:daemon = $started
+            # The path of the test program can mix both slashes.
+            if ((Split-Path $started.Path) -ne (Split-Path ([IO.Path]::GetFullPath($App)))) { throw "another Tessera started: $($started.Path)" }
+            $command = [string](Get-CimInstance Win32_Process -Filter "ProcessId=$($started.Id)").CommandLine
+            return @{ file = (Split-Path -Leaf $started.Path); words = ($command -replace '^\s*("[^"]*"|\S+)\s*', '') }
+        }
+        'consoles' { return [Native]::Consoles() }
         'close' { Close-Center; return $true }
         'shot' {
             # Only the notice that the last `text` found, and only while no other window covers it.
