@@ -11,6 +11,9 @@ mod common;
 mod artwork_conformance;
 #[path = "smoke_winui/artwork_playback.rs"]
 mod artwork_playback;
+#[cfg(debug_assertions)]
+#[path = "smoke_winui/artwork_scale_change.rs"]
+mod artwork_scale_change;
 
 #[path = "smoke_winui/count_live.rs"]
 mod count_live;
