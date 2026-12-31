@@ -432,7 +432,7 @@ fn the_windows_of_an_area_stand_on_cards() {
 fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
     let _live = live_window();
     let full = contributed_page_tree();
-    let foot = full
+    let foot_node = full
         .root()
         .children
         .last()
@@ -447,6 +447,7 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
         restore_button(&full.root().id),
     ];
     let table = WinUiTranslation::default();
+    let drawn = DrawnValues::for_design(Design::Windows);
     let above = table.spacing(Spacing::Section)
         + table.metric(Measure::Hairline)
         + table.spacing(Spacing::FilterRow);
@@ -457,7 +458,7 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
             let page = TreeNode::new(full.root().id.clone(), NodeKind::Page);
             let (_owner, window) = open_page(
                 locale,
-                Tree::of(page.with_children([block.clone(), foot.clone()])),
+                Tree::of(page.with_children([block.clone(), foot_node.clone()])),
             );
             let [block, foot, help, button] =
                 settled(window, "the foot of the page", |seen| placed(seen, &ids));
@@ -482,9 +483,18 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
                 line_above(window, block, foot).is_some(),
                 "no line shows above the foot, {case}"
             );
-            if compact {
+            if compact && button.top >= help.bottom {
+                let hints = container_hints(&foot_node, compact, &drawn);
+                let between = hints.line_gap.expect("the foot has a line gap");
                 assert!(
-                    button.top >= help.bottom || button.left >= help.right,
+                    (dip(window, button.top - help.bottom) - f64::from(table.spacing(between)))
+                        .abs()
+                        <= 1.0,
+                    "the lines do not stand {between:?} apart, {case}"
+                );
+            } else if compact {
+                assert!(
+                    button.left >= help.right,
                     "the button covers the help, {case}"
                 );
             } else {
@@ -553,7 +563,8 @@ fn the_foot_stacks_one_pixel_after_the_least_width_of_its_help() {
             let [foot, help, button] =
                 settled(window, "the foot of the page", |seen| placed(seen, &ids));
             let case = format!(
-                "compact {compact}, a text of {width} px: foot {foot:?}, help {help:?},                  button {button:?}"
+                "compact {compact}, a text of {width} px: foot {foot:?}, help {help:?}, \
+                 button {button:?}"
             );
             assert_eq!(button.top < help.bottom, one_line, "{case}");
             let (end, edge) = if one_line {
@@ -562,6 +573,11 @@ fn the_foot_stacks_one_pixel_after_the_least_width_of_its_help() {
                 (button.left, foot.left)
             };
             assert!(dip(window, (end - edge).abs()) <= 1.0, "{case}");
+            if !one_line {
+                let between = table.spacing(hints.line_gap.expect("the foot has a line gap"));
+                let apart = dip(window, button.top - help.bottom);
+                assert!((apart - f64::from(between)).abs() <= 1.0, "{case}");
+            }
             close(window);
         }
     }

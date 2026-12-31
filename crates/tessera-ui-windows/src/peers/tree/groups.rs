@@ -193,6 +193,7 @@ impl Painter<'_, '_> {
                     |index| self.child_hint(kids[index]).keeps_with_previous,
                     |index| self.child_hint(kids[index]).can_break_before,
                 );
+                let mut whole = std::mem::take(&mut views);
                 for (line, run) in lines.into_iter().enumerate() {
                     if let [only] = &kids[run.clone()]
                         && only.kind == NodeKind::Choice
@@ -299,10 +300,18 @@ impl Painter<'_, '_> {
                             .keyed_children(cells),
                     ));
                 }
+                let between = hints
+                    .line_gap
+                    .map_or(gap, |line_gap| self.table.spacing(line_gap));
+                whole.push(KeyedView::new(
+                    "lines",
+                    StackPanel::new()
+                        .spacing(f64::from(between))
+                        .keyed_children(views),
+                ));
                 return StackPanel::new()
-                    .orientation(Orientation::Vertical)
                     .spacing(f64::from(gap))
-                    .keyed_children(views)
+                    .keyed_children(whole)
                     .into();
             }
             _ if hints.shares
