@@ -177,6 +177,10 @@ pub mod test_env {
                     "about_health_strip::the_health_cards_hold_the_glyph_and_gap_the_core_reserves",
                 ),
                 (
+                    "tessera-ui-gtk-toolkit::preferences_window",
+                    "dialog_fit_430::the_add_sheet_is_modal_inside_xfce_owners_at_both_sizes_and_schemes",
+                ),
+                (
                     "tessera-ui-gtk-toolkit::probe",
                     "the_page_head_action_ends_the_head_line",
                 ),

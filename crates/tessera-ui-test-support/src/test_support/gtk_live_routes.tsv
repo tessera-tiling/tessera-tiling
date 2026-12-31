@@ -20,6 +20,7 @@ tessera-ui-gtk-toolkit::preferences_settings	xfce_controls::the_xfce_spacing_pre
 tessera-ui-gtk-toolkit::preferences_window	style_look_parity::each_look_takes_the_accent_it_declares	xfce	xfce
 tessera-ui-gtk-toolkit::preferences_window	style_look_parity::the_item_ring_width_follows_each_look_and_only_the_item_rings	xfce	xfce
 tessera-ui-gtk-toolkit::preferences_window	about_health_strip::the_health_cards_hold_the_glyph_and_gap_the_core_reserves	xfce	xfce
+tessera-ui-gtk-toolkit::preferences_window	dialog_fit_430::the_add_sheet_is_modal_inside_xfce_owners_at_both_sizes_and_schemes	xfce	xfce
 tessera-ui-gtk-toolkit::probe	the_page_head_action_ends_the_head_line	xfce	xfce
 tessera-ui-gtk-toolkit::src_units	palette::cycle_and_add_focus_rings_use_the_custom_accent	xfce	xfce
 tessera-ui-gtk-toolkit::src_units	palette_c::danger_follows_theme_error_colour	xfce	xfce
