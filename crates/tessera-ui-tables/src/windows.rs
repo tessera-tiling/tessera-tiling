@@ -117,14 +117,15 @@ impl Win32Translation {
     }
 
     /// The system inks of the window, `0x00BBGGRR`: primary and secondary text on light,
-    /// the dark theme's field, text, secondary text, and the surface of a card on light.
+    /// the dark theme's field, text, secondary text, and the surface of a card on light and dark.
     pub const INK_LIGHT: u32 = 0x0000_0000;
     pub const TEXT_LIGHT: u32 = 0x001b_1b1b;
     pub const MUTED_LIGHT: u32 = 0x005a_5a5a;
-    pub const FIELD_DARK: u32 = 0x003a_3a3a;
+    pub const FIELD_DARK: u32 = 0x0038_3838;
     pub const INK_DARK: u32 = 0x00ff_ffff;
     pub const MUTED_DARK: u32 = 0x00c8_c8c8;
     pub const CARD_LIGHT: u32 = 0x00fb_fbfb;
+    pub const CARD_DARK: u32 = 0x002b_2b2b;
 
     /// Live Fluent roles in COLORREF byte order.
     #[must_use]
@@ -170,10 +171,11 @@ impl Win32Translation {
             (Color::Danger, false) => 0x001c_2bc4,
             (Color::Danger, true) => 0x00a4_99ff,
             (Color::Field, false) => 0x00ff_ffff,
-            (Color::Field | Color::Card, true) => Self::FIELD_DARK,
+            (Color::Field, true) => Self::FIELD_DARK,
             (Color::Surface, false) => 0x00ff_ffff,
             (Color::Surface, true) => Self::FIELD_DARK,
             (Color::Card, false) => Self::CARD_LIGHT,
+            (Color::Card, true) => Self::CARD_DARK,
             (Color::Sidebar, false) => 0x00ee_eeee,
             (Color::Sidebar, true) => 0x001f_1f1f,
             (Color::Inset | Color::Hover, false) => 0x00f0_f0f0,
@@ -494,6 +496,13 @@ mod color_tests {
                 "{role:?} must update when theme changes"
             );
         }
+    }
+
+    /// The prototype lays white at 6 percent over its dark card for a field and a key cap.
+    #[test]
+    fn the_dark_field_is_a_wash_over_the_dark_card() {
+        let card = T::role(Color::Card, true);
+        assert_eq!(T::role(Color::Field, true), T::blend(card, T::INK_DARK, 6));
     }
 
     #[test]

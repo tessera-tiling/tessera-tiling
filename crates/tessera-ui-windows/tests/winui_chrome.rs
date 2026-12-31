@@ -6,6 +6,8 @@
 #![cfg(windows)]
 
 mod common;
+#[path = "winui_chrome/welcome_fills.rs"]
+mod welcome_fills;
 
 use std::cell::RefCell;
 use std::rc::Rc;
