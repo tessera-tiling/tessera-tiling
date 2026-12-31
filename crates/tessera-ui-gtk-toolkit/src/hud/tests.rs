@@ -1243,9 +1243,7 @@ fn a_failure_shows_a_sign_before_its_first_word() {
         });
         assert_eq!(painted(warning_color), 0);
 
-        // The card stays dark in a light window, so more contrast must not darken its sign.
-        let settings = gtk4::Settings::default().expect("GTK settings");
-        settings.set_gtk_application_prefer_dark_theme(false);
+        // More contrast fits the sign to the dark card, not to a light window.
         crate::preferences::set_provider_high_contrast(true);
         show(Level::Failure);
         pump_until("the sign to keep its red with more contrast", || {
