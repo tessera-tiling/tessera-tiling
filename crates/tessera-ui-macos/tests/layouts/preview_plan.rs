@@ -561,6 +561,47 @@ mod native {
         set_reduce_motion_for_test(None);
     }
 
+    /// Outside a measure, a new width and a new scale each reach the player: the picture that
+    /// follows has their pixels.
+    #[cfg(debug_assertions)]
+    pub fn a_new_size_or_scale_prepares_another_picture() {
+        use tessera_ui_macos::preferences::pictures::{
+            picture_sizes_told_for_native_test, set_picture_scale_for_native_test,
+        };
+        set_reduce_motion_for_test(Some(true));
+        let view = preview_view();
+        let wait_for = |wide: isize, high: isize| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while view.image().is_none_or(|image| {
+                image
+                    .representations()
+                    .iter()
+                    .all(|drawn| (drawn.pixelsWide(), drawn.pixelsHigh()) != (wide, high))
+            }) {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no picture of {wide}x{high} pixels, told {:?}",
+                    picture_sizes_told_for_native_test(&view)
+                );
+                common::spin_for(0.01);
+            }
+        };
+        view.setFrameSize(NSSize::new(320.0, 200.0));
+        set_picture_scale_for_native_test(&view, 1.0);
+        show_raw(&view, FRAME);
+        wait_for(320, 200);
+        view.setFrameSize(NSSize::new(640.0, 400.0));
+        assert_eq!(
+            picture_sizes_told_for_native_test(&view),
+            [(320.0, 200.0), (640.0, 400.0)],
+            "the new size is told at once"
+        );
+        wait_for(640, 400);
+        set_picture_scale_for_native_test(&view, 2.0);
+        wait_for(1280, 800);
+        set_reduce_motion_for_test(None);
+    }
+
     #[cfg(debug_assertions)]
     pub fn closing_during_preparation_returns_the_reservation() {
         use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
@@ -805,6 +846,7 @@ pub use native::empty_picture_does_not_request_repeated_redraws;
 pub use native::playback_ticks_stop_for_still_and_reduced_motion;
 #[cfg(all(target_os = "macos", debug_assertions))]
 pub use native::{
+    a_new_size_or_scale_prepares_another_picture,
     closing_during_preparation_returns_the_reservation,
     visible_frame_does_not_block_a_full_budget_replacement,
 };

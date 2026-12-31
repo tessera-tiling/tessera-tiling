@@ -63,6 +63,8 @@ pub use preferences::widgets::motion::set_reduce_motion_for_test;
 pub use preferences::widgets::{
     FrontOrdered, set_front_tap, set_shown_window_policy, set_unseen_windows_for_test,
 };
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use preferences::window::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
 pub use preferences::window::{MacHarness, ShellFacts, mark_stale_for_test, shell_for_test};
 #[cfg(target_os = "macos")]
