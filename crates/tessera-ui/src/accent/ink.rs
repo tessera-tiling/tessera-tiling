@@ -61,6 +61,15 @@ pub(crate) fn best_mixed_ink(ink: [u8; 3], grounds: &[[u8; 3]]) -> [u8; 3] {
         .1
 }
 
+impl super::AccentPaint {
+    /// The outline of a chosen permission level: the accent of text, at least 3:1 on each of the
+    /// `trays` the level can stand on. The fill alone does not stand out from a dark tray.
+    #[must_use]
+    pub fn level_outline(self, trays: &[[u8; 3]]) -> [u8; 3] {
+        super::legible(self.text(), trays, self.scheme, super::ACCENT_MIN_CONTRAST)
+    }
+}
+
 impl super::AccentPalette<'_> {
     pub(crate) fn layout_card_fill(&self) -> [u8; 3] {
         layout_card_fill(self.accent)

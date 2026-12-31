@@ -253,6 +253,22 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                             }),
                             "a free level looks like its card, dark={dark}"
                         );
+                        assert!(
+                            wait_until(|| {
+                                let tray =
+                                    super::badge_contrast::painted_pill_colors(window, &label).fill;
+                                let edge = super::badge_contrast::painted_at_left(
+                                    window,
+                                    picked.upcast_ref(),
+                                    0.0,
+                                );
+                                tessera_ui::wcag::contrast_ratio(
+                                    edge.map(f64::from),
+                                    tray.map(f64::from),
+                                ) >= 3.0
+                            }),
+                            "the edge of the chosen level reads less than 3:1 on its tray, dark={dark}"
+                        );
                     }
                     let actual = label.color();
                     for (channel, byte) in [actual.red(), actual.green(), actual.blue()]

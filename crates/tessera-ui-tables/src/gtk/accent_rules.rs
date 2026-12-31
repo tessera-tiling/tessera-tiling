@@ -40,6 +40,12 @@ pub fn level_grounds(window: [u8; 3], card: [u8; 3], text: [u8; 3], dark: bool) 
     ]
 }
 
+/// The outline of a chosen permission level. An inset shadow leaves `outline` to the focus ring.
+pub fn level_outline(color: &str) -> String {
+    let width = DesignValues::LEVEL_OUTLINE_PX;
+    format!("box-shadow: inset 0 0 0 {width}px {color};")
+}
+
 /// Rules for permission controls and secondary labels. `grounds` are the [`level_grounds`].
 pub fn preference_rules(
     w: &str,
@@ -52,11 +58,12 @@ pub fn preference_rules(
     // A free level shows the ground of its control, which each look declares for itself.
     let plain = tessera_ui::wcag::readable(Color::Text, text, grounds, false);
     let (fill, ink) = paint.permission(true, text);
+    let outline = level_outline(&to_hex(paint.level_outline(grounds)));
     let [plain, fill, ink, secondary] = [plain, fill, ink, secondary].map(to_hex);
     format!(
         "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: transparent; color: {plain}; opacity: 1; }}\n\
 {w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}\n\
-{w} {level}:checked, {w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; }}\n\
+{w} {level}:checked, {w} button.permission-level:checked {{ background-image: none; background-color: {fill}; color: {ink}; opacity: 1; {outline} }}\n\
 {w} button.permission-level:checked label {{ color: {ink}; opacity: 1; }}\n\
 {w} label.tessera-secondary, {w} label.dim-label {{ color: {secondary}; opacity: 1; }}\n"
     )
@@ -155,6 +162,49 @@ mod tests {
             for tray in trays(window, card, text, 0.08) {
                 let ratio = contrast_ratio(ink.map(f64::from), tray.map(f64::from));
                 assert!(ratio >= 4.5, "{ink:?} on {tray:?} dark={dark}: {ratio}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_chosen_level_stands_out_from_every_tray_in_every_accent() {
+        let steps = [0, 51, 102, 153, 204, 255];
+        let accents = steps
+            .iter()
+            .flat_map(|&r| steps.iter().flat_map(move |&g| steps.map(|b| [r, g, b])))
+            .chain([[53, 132, 228], [45, 112, 194], [230, 97, 0], [20, 91, 166]]);
+        for accent in accents {
+            for dark in [false, true] {
+                let xfce = |role| crate::gtk::XfceGreybird::rgb(role, dark);
+                for role in [
+                    &|role: Color| role.srgb(dark),
+                    &xfce as &dyn Fn(Color) -> [u8; 3],
+                ] {
+                    let [window, card, sidebar, text] = [
+                        Color::WindowBackground,
+                        Color::Card,
+                        Color::Sidebar,
+                        Color::Text,
+                    ]
+                    .map(role);
+                    let paint = AccentPaint::in_preferences(accent, dark, window, card, sidebar);
+                    let grounds = level_grounds(window, card, text, dark);
+                    let css = preference_rules("window", "button", paint, text, text, &grounds);
+                    let chosen = "button.permission-level:checked {";
+                    assert_eq!(
+                        declared(&css, chosen, "background-color:"),
+                        paint.action(true).0,
+                        "the accent stays the fill"
+                    );
+                    let mark = declared(&css, chosen, "box-shadow: inset");
+                    for tray in trays(window, card, text, if dark { 0.08 } else { 0.06 }) {
+                        let ratio = contrast_ratio(mark.map(f64::from), tray.map(f64::from));
+                        assert!(
+                            ratio >= 3.0,
+                            "{accent:?} marked {mark:?} on {tray:?} dark={dark}: {ratio}"
+                        );
+                    }
+                }
             }
         }
     }
