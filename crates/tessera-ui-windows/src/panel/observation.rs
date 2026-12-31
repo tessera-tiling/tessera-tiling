@@ -3,7 +3,7 @@
 use super::*;
 use std::sync::Mutex;
 use std::time::Duration;
-use tessera_ui::{EnvironmentAppearance, toolkit::names::ColorScheme};
+use tessera_ui::EnvironmentAppearance;
 use tessera_ui_platform_windows::{WindowsEnvironmentAppearance, contrast_theme};
 use tessera_ui_test_support::conformance::guide::{Value, fixture, json, verify};
 use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_IsDialogPropertyId};
@@ -134,17 +134,26 @@ fn terminal(guide: &mut Guide) -> PanelEvent {
     .unwrap()
 }
 
+/// The panel has colours of its own in both appearances, so one desktop shows the two; a contrast
+/// theme replaces them.
 #[test]
 #[ignore = "requires an isolated Windows VM desktop"]
 fn shortcuts_panel_reads_winui_elements() {
+    let desktop = WindowsEnvironmentAppearance::default().color_scheme();
     let palette = contrast_theme().map(contrast);
-    let mode = if palette.is_some() {
-        "contrast"
-    } else if WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark {
-        "dark"
+    let modes: &[&str] = if palette.is_some() {
+        &["contrast"]
     } else {
-        "light"
+        &["light", "dark"]
     };
+    for mode in modes {
+        eprintln!("shortcuts panel: {mode} on a {desktop:?} desktop");
+        reads_winui_elements(mode, palette);
+        wait_until(WAIT, || process_window().is_none().then_some(())).unwrap();
+    }
+}
+
+fn reads_winui_elements(mode: &str, palette: Option<Contrast>) {
     let mut panel = fixture(mode);
     let mut guide = Guide::new();
     guide.show(&panel);
