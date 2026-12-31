@@ -100,7 +100,7 @@ pub enum WindowInput {
         held: bool,
     },
     /// The reader (or the app) asked for the window, optionally on the page of `page` (a section
-    /// slug or the permissions page).
+    /// slug or the permissions page). An open window that shows this page only comes forward.
     Open {
         page: Option<String>,
     },
@@ -180,8 +180,8 @@ pub enum WindowInput {
 #[derive(Debug, PartialEq)]
 pub enum WindowCommand {
     /// Bring the window to the reader: create it when there is none, restore it when it is
-    /// minimized, and raise it with the focus. Where the system lets no program restore a window,
-    /// show the same page in a new one.
+    /// minimized, and raise it with the focus. A toolkit that cannot ask the system for that shows
+    /// the same page in a new window, unless the reader works in the open one.
     Present,
     /// Show the page of `0` ([`WindowController::page`]) and select its sidebar row.
     Show(SectionId),
@@ -427,13 +427,6 @@ impl WindowController {
     #[must_use]
     pub const fn is_open(&self) -> bool {
         self.open
-    }
-
-    /// The page that a request for `page` must open: none when it is on the screen, because
-    /// opening it again builds it anew, without its drafts and its dialog.
-    #[must_use]
-    pub fn page_to_open(&self, page: Option<SectionId>) -> Option<SectionId> {
-        page.filter(|page| !self.open || self.shell.permission_open() || self.shown() != *page)
     }
 
     /// The text in the search field.

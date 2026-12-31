@@ -70,7 +70,10 @@ impl WindowController {
                     && model.welcome.is_none()
                     && let Some(handle) = model.debug.integration
                 {
-                    if self.page_to_open(Some(SectionId::Session)).is_some() {
+                    if !self.open
+                        || self.shell.permission_open()
+                        || self.shown() != SectionId::Session
+                    {
                         self.open(Some(SectionId::Session.id()), host);
                     }
                     match handle.fresh_status() {

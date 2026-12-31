@@ -181,9 +181,8 @@ impl Host {
             (self.close)();
         }
         self.welcome = Default::default();
-        let page = self.controller.page_to_open(section.into());
         self.handle_input(WindowInput::Open {
-            page: page.map(|page| page.id().to_owned()),
+            page: section.into().map(|page| page.id().to_owned()),
         });
     }
 

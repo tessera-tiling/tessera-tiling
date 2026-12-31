@@ -16,14 +16,20 @@ impl WindowController {
             self.focus = None;
             self.open = true;
         }
+        let before = self.shell.selected_nav_row();
         if let Some(slug) = page {
             self.shell.open_page(slug);
         } else if fresh {
             // Opens only while it is listed: nothing works until the reader has seen it.
             self.shell.open_page(crate::PERMISSIONS_PAGE);
         }
+        if page.is_some() {
+            // A page that is not offered may lead back to the one on the screen.
+            self.resolve_current();
+        }
         host.apply(WindowCommand::Present);
-        if fresh || page.is_some() {
+        // The page on the screen stays as it is: built again it would lose its drafts and dialog.
+        if fresh || self.shell.selected_nav_row() != before {
             self.show_current(host);
             if page == Some(SectionId::About.id())
                 && let Some(current) = self.page()

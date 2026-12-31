@@ -2371,6 +2371,7 @@ pub(super) mod with_pages {
             tessera_i18n::ids::UI_PRO_ENDED
         ))));
         assert!(!host.contains(&WindowCommand::Present));
+        host.clear();
         window.handle(
             WindowInput::Open {
                 page: Some("rules".into()),
@@ -2378,6 +2379,7 @@ pub(super) mod with_pages {
             &mut host,
         );
         assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+        assert_eq!(host, [WindowCommand::Present], "that page is there already");
     }
 
     struct SpyPages(Rc<std::cell::Cell<u32>>);
@@ -2419,18 +2421,39 @@ pub(super) mod with_pages {
     #[test]
     fn a_request_for_the_page_on_screen_keeps_that_page() {
         let (mut window, mut host, left) = spied();
-        let shown = window.shown();
+        let shown = window.shown().id().to_owned();
         for page in [None, Some(shown)] {
             host.clear();
-            let page = window.page_to_open(page).map(|page| page.id().to_owned());
             window.handle(WindowInput::Open { page }, &mut host);
             assert_eq!(host, [WindowCommand::Present]);
         }
         assert_eq!(left.get(), 0);
-        let other = Some(other_section());
-        assert_eq!(window.page_to_open(other), other);
-        window.handle(WindowInput::Closed, &mut host);
-        assert_eq!(window.page_to_open(Some(shown)), Some(shown));
+
+        let other = other_section();
+        for closed in [false, true] {
+            if closed {
+                window.handle(WindowInput::Closed, &mut host);
+            }
+            host.clear();
+            let page = Some(other.id().to_owned());
+            window.handle(WindowInput::Open { page }, &mut host);
+            assert!(
+                host.contains(&WindowCommand::Show(other)),
+                "closed: {closed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_for_the_permissions_page_on_screen_only_raises_it() {
+        let mut window = super::controller();
+        let mut host = Vec::new();
+        window.set_permission_listed(true);
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        host.clear();
+        let page = Some(crate::PERMISSIONS_PAGE.to_owned());
+        window.handle(WindowInput::Open { page }, &mut host);
+        assert_eq!(host, [WindowCommand::Present]);
     }
 
     #[test]

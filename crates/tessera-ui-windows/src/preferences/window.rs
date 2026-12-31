@@ -254,9 +254,8 @@ impl WinUiApp {
         open_windows: OpenWindows,
         channel: OwnerChannel,
     ) {
-        self.port.refresh(model, open_windows, channel);
-        self.rebuild_search_index();
-        self.follow_language();
+        // The page may be on the screen already, and then only this shows what changed.
+        self.reload(model, open_windows, channel);
         self.post(WindowInput::Open {
             page: Some(page.id().to_owned()),
         });
