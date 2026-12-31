@@ -9,7 +9,6 @@ use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui_test_support::conformance::{RowRing, assert_row_ring_conforms};
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::Accessibility::UIA_ListItemControlTypeId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_UP};
 
 use super::winui_reorder_live::{open_cycle, seek_items};
@@ -66,7 +65,7 @@ impl RowRing for Cycle {
             (VK_UP, VK_DOWN)
         };
         tab_to(self.window, "a row of the cycle", |at| {
-            at.kind == UIA_ListItemControlTypeId
+            self.rows.iter().any(|(name, _)| *name == at.name)
         });
         press(self.window, away);
         let name = self.rows[row].0.clone();
