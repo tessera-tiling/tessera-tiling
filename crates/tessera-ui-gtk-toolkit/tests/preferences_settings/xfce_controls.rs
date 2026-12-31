@@ -228,7 +228,8 @@ fn the_xfce_group_card_has_the_corner_of_the_core() {
     });
 }
 
-/// The line that sets the last group of the sidebar apart has the colour of the other lines.
+/// The line that sets the last group of the sidebar apart has the colour of the other lines, in
+/// both schemes.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_sidebar_separator_has_the_line_colour() {
@@ -248,13 +249,24 @@ fn the_xfce_sidebar_separator_has_the_line_colour() {
             .into_iter()
             .find(|widget| widget.is_mapped() && widget.is::<gtk4::Separator>())
             .expect("a line stands over the last group");
-        let (bytes, width, _) = paint(&open.window, &line);
-        let found = rgb(&bytes, width, width / 2, 0);
-        let wanted = theme_color(&open.window, "@borders");
-        assert!(
-            near(found, wanted, 3),
-            "the line is {found:?}, not {wanted:?}"
-        );
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        for (theme, dark) in [("Greybird", false), ("Greybird-dark", true)] {
+            settings.set_gtk_application_prefer_dark_theme(dark);
+            settings.set_gtk_theme_name(Some(theme));
+            settle_until("the window follows the theme", || {
+                open.window.has_css_class(DARK_CLASS) == dark
+            });
+            pump_frames(&open.window, 3);
+            let (bytes, width, _) = paint(&open.window, &line);
+            let found = rgb(&bytes, width, width / 2, 0);
+            let wanted = theme_color(&open.window, "@borders");
+            assert!(
+                near(found, wanted, 3),
+                "{theme}: the line is {found:?}, not {wanted:?}"
+            );
+        }
+        settings.set_gtk_application_prefer_dark_theme(false);
+        settings.set_gtk_theme_name(Some("Greybird"));
         open.window.destroy();
     });
 }
