@@ -286,27 +286,41 @@ fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
     drop(adapter);
 }
 
-/// Screen rectangles of the pictures (UI Automation images) the live window shows.
-fn picture_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
+/// Adds the screen rectangles of the images under `parent` in the raw view to `out`, outermost
+/// first. The layout pictures are decorative, so the control view that `FindAll` reads can leave
+/// them out.
+fn raw_images(
+    walker: &windows::Win32::UI::Accessibility::IUIAutomationTreeWalker,
+    parent: &IUIAutomationElement,
+    out: &mut Vec<windows::Win32::Foundation::RECT>,
+) -> windows::core::Result<()> {
     use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
-    with_uia(window, |automation, root| {
-        // SAFETY: plain queries over the live UI Automation tree.
-        unsafe {
-            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-            let mut rects = Vec::new();
-            for index in 0..all.Length()? {
-                let element = all.GetElement(index)?;
-                if element.CurrentControlType()? == UIA_ImageControlTypeId
-                    && !element.CurrentIsOffscreen()?.as_bool()
-                {
-                    let rect = element.CurrentBoundingRectangle()?;
-                    if rect.right > rect.left && rect.bottom > rect.top {
-                        rects.push(rect);
-                    }
-                }
+    // SAFETY: the walker and its elements stay live throughout the traversal.
+    unsafe {
+        let mut child = walker.GetFirstChildElement(parent);
+        while let Ok(element) = child {
+            if element.CurrentControlType()? == UIA_ImageControlTypeId
+                && !element.CurrentIsOffscreen()?.as_bool()
+            {
+                out.push(element.CurrentBoundingRectangle()?);
             }
-            Ok(rects)
+            raw_images(walker, &element, out)?;
+            child = walker.GetNextSiblingElement(&element);
         }
+    }
+    Ok(())
+}
+
+/// Screen rectangles of the layout pictures the live window shows. The symbols of the sidebar and
+/// of the controls are images too, but smaller than any layout picture: a page that has not drawn
+/// its pictures yet answers none.
+fn picture_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
+    with_uia(window, |automation, root| {
+        let mut rects = Vec::new();
+        // SAFETY: a plain query of the live automation object.
+        raw_images(&unsafe { automation.RawViewWalker()? }, root, &mut rects)?;
+        rects.retain(|rect| rect.right - rect.left >= 40 && rect.bottom - rect.top >= 20);
+        Ok(rects)
     })
     .unwrap_or_default()
 }
@@ -406,30 +420,42 @@ fn pixels_in(window: HWND, areas: &[windows::Win32::Foundation::RECT]) -> Vec<[u
     out
 }
 
+/// The pixel closest to `rgb`, and how far its worst channel is off.
+fn nearest(pixels: &[[u8; 3]], rgb: [u8; 3]) -> Option<([u8; 3], u8)> {
+    pixels
+        .iter()
+        .map(|pixel| {
+            let off = pixel.iter().zip(rgb).map(|(a, b)| a.abs_diff(b)).max();
+            (*pixel, off.unwrap_or(0))
+        })
+        .min_by_key(|(_, off)| *off)
+}
+
 /// The live window's DPI.
 fn raw_cycle_dpi(window: HWND) -> u32 {
     // SAFETY: reads the DPI of this process's own live window.
     unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
 }
 
-/// The cycle rows of the live window: per list item, its widest picture in logical pixels and
-/// the texts it shows, with the item's screen rectangle and that picture's.
+/// The cycle rows of the live window: per list item that shows one of `names`, its widest
+/// picture in logical pixels and the texts it shows, with the item's screen rectangle and that
+/// picture's.
 fn cycle_rows(
     window: HWND,
+    names: &[String],
 ) -> Vec<(
     tessera_ui_test_support::conformance::RealizedCycleRow,
     [i32; 4],
     [i32; 4],
 )> {
-    use windows::Win32::UI::Accessibility::{
-        UIA_ImageControlTypeId, UIA_ListItemControlTypeId, UIA_TextControlTypeId,
-    };
+    use windows::Win32::UI::Accessibility::UIA_ListItemControlTypeId;
     // SAFETY: reads the DPI of this process's own live window.
     let scale = f64::from(unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }) / 96.0;
     with_uia(window, |automation, root| {
         // SAFETY: plain queries over the live UI Automation tree.
         unsafe {
             let all = automation.CreateTrueCondition()?;
+            let walker = automation.RawViewWalker()?;
             let items = root.FindAll(TreeScope_Descendants, &all)?;
             let mut rows = Vec::new();
             for index in 0..items.Length()? {
@@ -438,28 +464,32 @@ fn cycle_rows(
                     continue;
                 }
                 let inside = item.FindAll(TreeScope_Descendants, &all)?;
-                let mut picture = [0.0_f64; 2];
-                let mut widest = [0_i32; 4];
                 let mut shown = Vec::new();
                 for at in 0..inside.Length()? {
                     let element = inside.GetElement(at)?;
-                    let kind = element.CurrentControlType()?;
-                    if kind == UIA_ImageControlTypeId {
-                        let rect = element.CurrentBoundingRectangle()?;
-                        let width = f64::from(rect.right - rect.left) / scale;
-                        if width > picture[0] {
-                            picture = [width, f64::from(rect.bottom - rect.top) / scale];
-                            widest = [rect.left, rect.top, rect.right, rect.bottom];
-                        }
-                    } else if kind == UIA_TextControlTypeId {
+                    if element.CurrentControlType()? == UIA_TextControlTypeId {
                         let text = element.CurrentName()?.display().to_string();
                         if !text.is_empty() {
                             shown.push(text);
                         }
                     }
                 }
-                // The navigation items are list items too; only a cycle row draws a picture.
-                if picture[0] > 0.0 {
+                // The navigation items are list items too; only a cycle row names a layout.
+                if !names.iter().any(|name| shown.contains(name)) {
+                    continue;
+                }
+                let mut images = Vec::new();
+                raw_images(&walker, &item, &mut images)?;
+                if let Some(widest) = images
+                    .iter()
+                    .max_by_key(|image| image.right - image.left)
+                    .map(|image| [image.left, image.top, image.right, image.bottom])
+                    .filter(|[left, _, right, _]| right > left)
+                {
+                    let picture = [
+                        f64::from(widest[2] - widest[0]) / scale,
+                        f64::from(widest[3] - widest[1]) / scale,
+                    ];
                     let place = item.CurrentBoundingRectangle()?;
                     rows.push((
                         tessera_ui_test_support::conformance::RealizedCycleRow { picture, shown },
@@ -472,6 +502,124 @@ fn cycle_rows(
         }
     })
     .unwrap_or_default()
+}
+
+/// The picture the core draws for `layout` in a cycle row at `dpi`, laid over `ground`.
+fn core_row_picture(
+    model: &PreferencesModel,
+    layout: tessera_core::layout::LayoutId,
+    dpi: u32,
+    ground: [u8; 3],
+) -> tessera_ui::thumbnail::Thumbnail {
+    use tessera_ui::EnvironmentAppearance as _;
+    let dark = tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme()
+        == tessera_ui::toolkit::names::ColorScheme::Dark;
+    let [r, g, b] = tessera_ui_platform_windows::system_raw_accent(dark);
+    let drawn = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+        .with_accent(tessera_ui::preview::PreviewColor(r, g, b));
+    let width = f64::from(model.drawn.layouts.row_thumbnail_width);
+    let frame = tessera_ui::preferences::pages::previews::thumbnail_preview(
+        &NodeId::root(Surface::Preferences),
+        "row",
+        layout,
+        &model.drawn,
+        width,
+    )
+    .preview
+    .expect("a thumbnail is a preview");
+    let height = width * frame.aspect;
+    let scale = f64::from(dpi) / 96.0;
+    let mut picture = frame
+        .artwork(
+            &drawn,
+            dark,
+            false,
+            width,
+            height,
+            tessera_ui::preview::artwork::Playback::Still,
+        )
+        .expect("the core draws the layout")
+        .raster(
+            (width * scale).round() as u32,
+            (height * scale).round() as u32,
+        )
+        .expect("the picture rasterizes");
+    for [r, g, b, a] in picture.rgba.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(*a);
+        for (channel, under) in [(r, ground[0]), (g, ground[1]), (b, ground[2])] {
+            *channel = ((u16::from(*channel) * alpha + u16::from(under) * (255 - alpha) + 127)
+                / 255) as u8;
+        }
+        *a = 255;
+    }
+    picture
+}
+
+/// Compares what the window paints in `area`, the picture of the cycle row at `place`, with the
+/// picture of that row's layout. The bare row and the picture of every other row must differ
+/// from the same pixels, so a blank or a wrong picture cannot pass.
+fn row_picture_mismatch(
+    window: HWND,
+    model: &PreferencesModel,
+    place: usize,
+    area: [i32; 4],
+) -> Result<(), String> {
+    use tessera_ui::thumbnail::Thumbnail;
+    use tessera_ui_test_support::conformance::compare_artwork_pixels;
+    use windows::Win32::Foundation::RECT;
+    let [left, top, right, bottom] = area;
+    let dpi = raw_cycle_dpi(window);
+    // The gap between the picture and the name shows the row itself, selected or not.
+    let gap =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows)
+            .layouts
+            .row_gap;
+    let beside = right + (f64::from(gap) * f64::from(dpi) / 96.0 / 2.0) as i32;
+    let middle = (top + bottom) / 2;
+    let bare = RECT {
+        left: beside,
+        top: middle,
+        right: beside + 1,
+        bottom: middle + 1,
+    };
+    let ground = *pixels_in(window, &[bare])
+        .first()
+        .ok_or("the row paints no pixel beside its picture")?;
+    let painted = Thumbnail {
+        width: (right - left) as usize,
+        height: (bottom - top) as usize,
+        rgba: pixels_in(
+            window,
+            &[RECT {
+                left,
+                top,
+                right,
+                bottom,
+            }],
+        )
+        .into_iter()
+        .flat_map(|[r, g, b]| [r, g, b, 255])
+        .collect(),
+    };
+    let cycle = &model.layouts.active_cycle;
+    let expected = core_row_picture(model, cycle[place], dpi, ground);
+    compare_artwork_pixels(&painted, &expected)?;
+    let mut blank = expected;
+    for pixel in blank.rgba.as_chunks_mut::<4>().0 {
+        *pixel = [ground[0], ground[1], ground[2], 255];
+    }
+    if compare_artwork_pixels(&painted, &blank).is_ok() {
+        return Err("the picture cannot be told from the bare row".to_owned());
+    }
+    for (other, layout) in cycle.iter().enumerate().filter(|(at, _)| *at != place) {
+        if compare_artwork_pixels(&painted, &core_row_picture(model, *layout, dpi, ground)).is_ok()
+        {
+            return Err(format!(
+                "the picture also matches the layout of row {other}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -488,6 +636,16 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
         model.layouts.active_cycle = ids[..3].to_vec();
         model.selected_layout = ids[1];
     }
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    shape(&mut model);
+    let names: Vec<String> = model
+        .layouts
+        .active_cycle
+        .iter()
+        .map(|id| localizer.text(tessera_ui::preferences::layout_message(*id)))
+        .collect();
     let open = open_live_sending(
         tessera_ui::SectionId::Layouts,
         common::Sent::default(),
@@ -497,7 +655,7 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
     // two probes agree on every row's place and picture.
     let mut last = Vec::new();
     let rows = wait_until(APPEAR, || {
-        let rows = cycle_rows(open.1);
+        let rows = cycle_rows(open.1, &names);
         let drawn: Vec<_> = rows
             .iter()
             .map(|(row, place, _)| (row.picture, *place))
@@ -514,15 +672,44 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
                     .map(|(row, place, widest)| (row.picture, *place, *widest))
                     .collect::<Vec<_>>()
             );
-            rows.into_iter().map(|(row, _, _)| row).collect::<Vec<_>>()
+            rows.into_iter()
+                .map(|(row, _, widest)| (row, widest))
+                .collect::<Vec<_>>()
         })
     })
-    .expect("the page shows the three cycle rows with their pictures");
+    .unwrap_or_else(|| {
+        panic!(
+            "the three cycle rows and their pictures do not settle: rows with a picture {last:?}, \
+             pictures of the window {:?}, elements {}",
+            picture_bounds(open.1),
+            common::uia::tree_dump(open.1)
+        )
+    });
+    let order: Vec<_> = rows
+        .iter()
+        .filter_map(|(row, _)| names.iter().find(|name| row.shown.contains(name)))
+        .collect();
+    tessera_ui_test_support::assert_eq!(
+        order,
+        names.iter().collect::<Vec<_>>(),
+        "the rows stand in cycle order"
+    );
+    // A picture has its size before its frame is shown: wait for the paint, not the layout.
+    let mut mismatch = None;
+    let painted = wait_until(APPEAR, || {
+        mismatch = rows.iter().enumerate().find_map(|(place, (_, area))| {
+            row_picture_mismatch(open.1, &model, place, *area)
+                .err()
+                .map(|error| format!("row {place}: {error}"))
+        });
+        mismatch.is_none().then_some(())
+    });
+    assert!(
+        painted.is_some(),
+        "every row paints the picture of its layout: {mismatch:?}"
+    );
     destroy_live(Some(open));
-    let localizer = Localizer::with_locale("en");
-    let mut model = PreferencesModel::new(&localizer);
-    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    shape(&mut model);
+    let rows: Vec<_> = rows.into_iter().map(|(row, _)| row).collect();
     tessera_ui_test_support::conformance::assert_cycle_rows_conform(&model, &rows);
 }
 
@@ -542,9 +729,9 @@ impl LiveAccent {
         use windows::core::PCWSTR;
 
         let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported colour");
-        let face = tessera_ui::accent::accent_fill(raw).0;
         let paints = |title: &str, expected: [u8; 3]| {
             let wide: Vec<u16> = title.encode_utf16().chain([0]).collect();
+            let mut closest = None;
             wait_until(Duration::from_secs(10), || {
                 let mut area = RECT::default();
                 // SAFETY: the title buffer and the out parameter live through these synchronous queries.
@@ -553,24 +740,27 @@ impl LiveAccent {
                     GetWindowRect(window, &mut area).ok()?;
                     window
                 };
-                pixels_in(window, &[area])
-                    .iter()
-                    .any(|pixel| pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2))
-                    .then_some(())
+                closest = Some((area, nearest(&pixels_in(window, &[area]), expected)));
+                closest?.1.filter(|(_, off)| *off <= 2).map(|_| ())
             })
-            .is_some()
+            .ok_or(closest)
         };
         let runtime = tessera_ui_windows::WinUiRuntimeAdapter::new();
         let mut guide = runtime.create_panel().expect("shortcuts panel");
         let mut panel = fixture("dark");
         assert_eq!(guide.accent(), Some(raw));
         panel.paint_with(raw);
+        // The core lightens a fill that is too dark for the ground of the panel.
+        let face = panel.fill;
         let area = common::work_area::primary_work_area();
         guide.place_within(area);
         guide.show(&panel);
         let panel_paints = paints(&panel.title, face);
         guide.close();
-        assert!(panel_paints, "the next shortcuts panel must paint {face:?}");
+        assert!(
+            panel_paints.is_ok(),
+            "the next shortcuts panel must paint {face:?}: {panel_paints:?}"
+        );
 
         let en = std::sync::Arc::new(Localizer::with_locale("en"));
         let notice = Hud::tree(&HudNotice::layout_card(
@@ -585,7 +775,10 @@ impl LiveAccent {
         let face = tessera_ui::accent::layout_card_fill(raw);
         let card_paints = paints(&spoken_text(&notice, &en), face);
         hud.destroy();
-        assert!(card_paints, "the next layout card must paint {face:?}");
+        assert!(
+            card_paints.is_ok(),
+            "the next layout card must paint {face:?}: {card_paints:?}"
+        );
         common::uia::bring_to_foreground(preferences);
     }
 }
@@ -607,7 +800,7 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
         // The repaint lands on the WinUI thread: wait until three captures in a row agree.
         let mut last = Vec::new();
         let mut agreeing = 0;
-        let _ = wait_until(Duration::from_secs(10), || {
+        let still = wait_until(Duration::from_secs(10), || {
             let now = picture_pixels(window);
             agreeing = if !now.is_empty() && now == last {
                 agreeing + 1
@@ -617,6 +810,12 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             last = now;
             (agreeing >= 2).then_some(())
         });
+        if still.is_none() {
+            eprintln!(
+                "accent: the pictures did not hold still, {} pixels",
+                last.len()
+            );
+        }
         self.assert_next_panel_and_card(window);
     }
 
@@ -643,12 +842,12 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             let buttons = rules_new_button_bounds(window);
             (!buttons.is_empty()).then_some(buttons)
         })?;
+        let mut closest = None;
         let painted = wait_until(Duration::from_secs(10), || {
-            pixels_in(window, &buttons)
-                .iter()
-                .any(|pixel| pixel.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1))
-                .then_some(accent)
+            closest = nearest(&pixels_in(window, &buttons), accent);
+            closest.filter(|(_, off)| *off <= 1).map(|_| accent)
         });
+        eprintln!("accent: button {buttons:?} needs {accent:?}, closest {closest:?}");
         adapter.activate_action(&preferences_page_action(tessera_ui::SectionId::Layouts));
         painted
     }
@@ -671,17 +870,21 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             .iter()
             .find_map(|(key, value)| (*key == rgb).then_some(*value))
         else {
+            eprintln!("accent: no raw accent is known for {rgb:?}, in force {current:?}");
             return false;
         };
         drop(accents);
         let drawn = DrawnValues::for_design(tessera_ui::Design::Windows)
             .with_accent(PreviewColor(raw[0], raw[1], raw[2]));
-        picture_bounds(window).into_iter().any(|rect| {
+        let pictures = picture_bounds(window);
+        eprintln!(
+            "accent: looking for {rgb:?} from {raw:?}, dark {}, in {} pictures",
+            self.dark(),
+            pictures.len()
+        );
+        pictures.into_iter().any(|rect| {
             let width = (rect.right - rect.left) as u32;
             let height = (rect.bottom - rect.top) as u32;
-            if width < 40 || height < 20 {
-                return false;
-            }
             let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
                 &NodeId::root(Surface::Preferences),
                 "tall",
@@ -713,19 +916,21 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
             };
             let body = main.body.rect;
             let pixels = pixels_in(window, &[rect]);
-            [0.35, 0.5, 0.65].into_iter().all(|part| {
+            let samples = [0.35, 0.5, 0.65].map(|part| {
                 let x = ((plan.fit.left + (body.x + body.width * part) * plan.fit.scale) / w
                     * f64::from(width)) as usize;
                 let y = ((plan.fit.top + (body.y + body.height * 0.5) * plan.fit.scale) / h
                     * f64::from(height)) as usize;
-                let Some(actual) = pixels.get(y * width as usize + x) else {
-                    return false;
-                };
-                let at = (y * width as usize + x) * 4;
-                let Some(want) = expected.rgba.get(at..at + 4) else {
-                    return false;
-                };
-                want[3] == 255 && actual.iter().zip(want).all(|(a, b)| a.abs_diff(*b) <= 3)
+                let at = y * width as usize + x;
+                (
+                    pixels.get(at).copied(),
+                    expected.rgba.as_chunks::<4>().0.get(at).copied(),
+                )
+            });
+            eprintln!("accent: picture {rect:?}, painted and wanted {samples:?}");
+            samples.into_iter().all(|sample| {
+                matches!(sample, (Some(actual), Some([r, g, b, 255]))
+                    if actual.iter().zip([r, g, b]).all(|(a, b)| a.abs_diff(b) <= 3))
             })
         })
     }

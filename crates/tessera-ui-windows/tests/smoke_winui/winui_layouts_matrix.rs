@@ -17,8 +17,10 @@ use tessera_ui::preferences::{
     AboutState, ArrangementChoice, OpenWindowRow, OpenWindows, PreferencesModel,
 };
 use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
-use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::{Axis, LayoutSpec};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{WinUiProviderFactory, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -1035,14 +1037,33 @@ fn near(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
         .all(|(x, y)| x.abs_diff(y) <= 3)
 }
 
-/// A preset chip is a pill: its face leaves the corner of its box free.
+/// A preset chip is a pill: its face leaves the corner of its box free. The core pages show chips
+/// only as segments and levels, which have shapes of their own, so the test declares this one.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_preset_chip_is_round_at_its_corners() {
     let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
-    let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
-    let window = open_section(&adapter, SectionId::Layouts);
+    let facts = UiSessionFacts::new(Platform::Windows).with_scheme(SchemeChoice::Dark);
+    let _provider = WinUiProviderFactory::SYSTEM
+        .open(&facts)
+        .expect("the WinUI provider opens");
+    let page = NodeId::root(Surface::Preferences).child("chip-test");
+    let presets = page.child("presets");
+    let chips = ["50%", "60%"].map(|size| {
+        TreeNode::new(presets.keyed("preset", size), NodeKind::Chip)
+            .with_text(TextRef::verbatim(size))
+            .with_state(NodeState::Checked(false))
+    });
+    let row = TreeNode::new(presets, NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(chips);
+    let tree = Tree::of(TreeNode::new(page, NodeKind::Page).with_child(row));
+    let _owner = platform::open_trees(&model(&localizer), vec![tree]).expect("the page opens");
+    let window = wait_until(TIMEOUT, process_window).expect("the preferences window appears");
     let (_, chip) = wait_until(TIMEOUT, || seek(window, "50%"))
         .unwrap_or_else(|| panic!("the chip is on screen: {:?}", names(window)));
     // SAFETY: the Preferences window is live.
