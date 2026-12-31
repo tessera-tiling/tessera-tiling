@@ -251,10 +251,12 @@ fn what_a_window_reports_starts_a_turn() {
 
 #[test]
 fn a_card_goes_away_by_itself() {
-    let (runtime, hud) = hud_of_the_shell(Duration::from_millis(50));
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
     hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
     turns_until(&mut state, &runtime.shared, |state| !state.slots.is_empty());
+    // Only now: a first turn slower than this would end the card before the test sees it.
+    hud.set_timeout(Duration::from_millis(50));
     turns_until(&mut state, &runtime.shared, |state| state.slots.is_empty());
     run_posts(&mut state, &runtime.shared);
     assert_eq!(due(&state, &runtime.shared), None);
