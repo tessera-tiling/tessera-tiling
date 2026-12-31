@@ -59,6 +59,10 @@ windows = { workspace = true, features = [
   "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
 ] }
+# The preview reads which texts WinUI cuts.
+windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0", features = [
+  "test",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tessera-ui-macos.workspace = true

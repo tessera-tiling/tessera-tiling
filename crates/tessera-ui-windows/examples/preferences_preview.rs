@@ -13,6 +13,8 @@
 //!     states press the Rules page's own controls to reach the rule editor, as the Qt preview
 //!     does
 //!   TESSERA_PREVIEW_SWITCH_TO=<page>,<page>  opens each page five seconds after the one before
+//!   TESSERA_PREVIEW_TEXTS=<file>      writes once a second whether each text on screen is cut
+//!   TESSERA_PREVIEW_CUT=<text>        gives that text half its width, for a check that needs a cut one
 //!
 //! The preview accepts every edit and keeps the window up until the process is stopped.
 
@@ -508,6 +510,35 @@ pub(crate) mod imp {
         Ok(())
     }
 
+    /// Writes a line for each text on screen, once a second: 1 when it is cut and 0 when it is not, its
+    /// width, the width that its words need, and the text. UI Automation can call a text whole that
+    /// ends in an ellipsis.
+    fn keep_texts(
+        adapter: &Rc<Win32RuntimeAdapter>,
+        path: std::path::PathBuf,
+        mut cut: Option<String>,
+    ) {
+        use windows_reactor::test::inspection;
+        if cut.as_deref().is_some_and(inspection::halve) {
+            cut = None;
+        } else {
+            let mut lines = String::new();
+            for shown in inspection::texts() {
+                let text = shown.text.replace(['|', '\r', '\n'], " ");
+                let cut = u8::from(shown.cut);
+                lines += &format!("{cut}|{:.1}|{:.1}|{text}\n", shown.width, shown.need);
+            }
+            // The reader can hold the file open: the next second writes it again.
+            let fresh = path.with_extension("new");
+            let _ = std::fs::write(&fresh, lines).and_then(|()| std::fs::rename(&fresh, &path));
+        }
+        let later = Rc::clone(adapter);
+        adapter.once_after(
+            Duration::from_secs(1),
+            Box::new(move || keep_texts(&later, path, cut)),
+        );
+    }
+
     /// Opens the window with the sections of `extension`, in the state it leaves.
     pub fn main(
         tessera_ui_test_support::test_support::extension::PreviewExtension {
@@ -662,6 +693,10 @@ pub(crate) mod imp {
                 Duration::from_secs(5 * (at as u64 + 1)),
                 Box::new(move || later.activate_action(&action)),
             );
+        }
+        if let Some(path) = std::env::var_os("TESSERA_PREVIEW_TEXTS") {
+            let cut = std::env::var("TESSERA_PREVIEW_CUT").ok();
+            keep_texts(&adapter, path.into(), cut.filter(|text| !text.is_empty()));
         }
         adapter.run(&[]);
     }

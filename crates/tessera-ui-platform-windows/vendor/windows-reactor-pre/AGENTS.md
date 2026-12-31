@@ -10,6 +10,8 @@ The local `TextBlock::automation_raw` binding sets WinUI `AutomationProperties.A
 
 An image can take prepared pixels: `Image::source_pixels` with a `PixelImage` (`src/declaration.rs`), blue first and multiplied by alpha. `src/native/winui/images.rs` `pixel_bitmap` copies them into a `WriteableBitmap`, so there is nothing to load or decode, and the image counts as open from the start; `src/native/bindings.rs` has the bitmap and its buffer for it.
 
+With the feature `test`, `src/native/winui/inspection.rs` also reads every text block of the windows and dialogs and says whether its words need more room than it has (`texts`). The preview writes that answer for the parity gate, because UI Automation can call a text whole that ends in an ellipsis. `src/native/bindings.rs` has `DesiredSize` for it.
+
 A title bar the content extends into keeps `TitleBarTheme::Legacy` (`src/native/winui/window/mod.rs` `apply_title_bar_theme`). With any other theme the App SDK repaints it on a worker thread at each change of the system colours, and that repaint crashes (microsoft/WindowsAppSDK#7084). `WindowVisuals::caption_buttons` colours its buttons on the UI thread instead; `src/native/bindings.rs` has the setters of `IAppWindowTitleBar` for it. A contrast theme still replaces those colours with its own.
 
 ## Key Files
