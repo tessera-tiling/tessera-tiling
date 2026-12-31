@@ -20,6 +20,8 @@ pub use drop_edge::assert_cycle_drop_edge;
 
 mod keyboard;
 pub use keyboard::KeyboardWindow;
+mod keyed_window;
+pub use keyed_window::KeyedWindow;
 mod live_hud;
 mod notice_press;
 mod pixels;
