@@ -43,17 +43,29 @@ fn main() {
     const CASE: &str = "smoke_macos_live_move";
     let started = std::time::Instant::now();
     let selected = std::env::args().nth(1);
-    // These two report under their own name, so that a pass says which scenario ran.
+    // Each scenario reports under its own name, so that a pass says which one ran.
     let (case, needs) = match selected.as_deref() {
         Some(name @ ("system_notice_answers_live" | "swap_offer_live")) => {
             (name, "a session of the Smoke bundle")
+        }
+        Some(
+            name @ ("windows_return"
+            | "limit_gap_live"
+            | "put_windows_back_live"
+            | "notice_card_focus_live"
+            | "notice_buttons_live"),
+        ) => (name, "second display"),
+        // The default scenario moves windows: a misspelled name must not start it.
+        Some(name) if !name.starts_with('-') => {
+            eprintln!("smoke_macos_live_move: unknown scenario {name}; nothing was run");
+            std::process::exit(2);
         }
         _ => (CASE, "second display"),
     };
     let Some(mut report) =
         Report::from_env("tessera-app::smoke_macos_live_move", &[case]).expect("open test report")
     else {
-        if let Some(reason) = run(None, started) {
+        if let Some(reason) = run(case, None, started) {
             tessera_ui_test_support::test_support::test_env::exit_unrun(case, needs, &reason);
         }
         return;
@@ -73,11 +85,11 @@ fn main() {
         report
             .case(case, Outcome::Unrun(reason), started.elapsed())
             .expect("write test report");
-        let _ = run(None, started);
+        let _ = run(case, None, started);
         return;
     }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run(Some(&mut report), started)
+        run(case, Some(&mut report), started)
     })) {
         Ok(reason) => {
             let outcome = reason.as_deref().map_or(Outcome::Passed, Outcome::Unrun);
@@ -103,6 +115,7 @@ fn main() {
 }
 
 fn run(
+    case: &str,
     mut report: Option<&mut tessera_ui_test_support::report::Report>,
     started: std::time::Instant,
 ) -> Option<String> {
@@ -110,7 +123,7 @@ fn run(
         if let Some(report) = &mut report {
             report
                 .case(
-                    "smoke_macos_live_move",
+                    case,
                     tessera_ui_test_support::report::Outcome::Unrun(
                         "cannot observe the active witness window",
                     ),
