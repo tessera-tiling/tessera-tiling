@@ -205,3 +205,41 @@ fn the_tester_names_the_monitor(
     assert_eq!(text(place.child("what")).as_deref(), Some(what));
     assert_eq!(text(place.child("why")).as_deref(), Some(why));
 }
+
+/// The editor hides the workspace where the system sends no window to one. An edit keeps it, also
+/// when the monitor goes.
+#[rstest]
+#[case::another_application(false, "org.slack.Beta")]
+#[case::no_monitor(true, "org.slack.Slack")]
+fn a_saved_edit_keeps_the_hidden_workspace(
+    #[values(Platform::MacOs, Platform::Windows)] platform: Platform,
+    #[case] any_monitor: bool,
+    #[case] renamed: &str,
+) {
+    let workspace = RuleDestination::named(WorkspaceId::new(1));
+    let mut destination = on_monitor("two");
+    destination.workspace = workspace.workspace;
+    let rules = [("org.slack.Slack", destination.clone())];
+    let (mut state, asked) =
+        Session::default().page_over(session(platform, &["one", "two"], &rules));
+    let row = rows(&state, "areas").remove(0);
+
+    press(&mut state, &rules::control_id(&row, "edit"));
+    let then = dialog_id().child("then");
+    let area = then.child("area");
+    assert!(missing(state.dialog().unwrap(), &area.child("choice")));
+    type_app(&mut state, renamed);
+    if any_monitor {
+        state.on_event(&then.child("monitor").child("choice"), Edit::Choice(0));
+        destination = workspace;
+    }
+    press(&mut state, &save_id());
+
+    let asked = asked.borrow();
+    let [PreferencesChange::ReplaceRule { app, effect, .. }] = &asked[..] else {
+        panic!("one rule is rewritten: {asked:?}");
+    };
+    assert_eq!(app, renamed);
+    assert_eq!(*effect, RuleEffect::Workspace(destination));
+    assert!(state.dialog().is_none(), "the editor closes");
+}

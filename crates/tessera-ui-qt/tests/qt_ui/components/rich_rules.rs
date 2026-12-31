@@ -123,6 +123,19 @@ crate::support::qt_tests! {
         warns_about_the_later_rule(&page);
     }
 
+    fn a_rule_for_a_workspace_this_session_cannot_use_says_so_in_its_row() {
+        let page = Session::with(&[]).assigned(&[("a", 0)]).without_areas().open();
+        let reason = page.held.borrow().general.workspace_assignments_unsupported.clone();
+        let reason = reason.expect("the session gives a reason");
+        assert!(page.visible("rules-areas-idle-0"));
+        assert_eq!(page.text("rules-areas-idle-0", "text"), reason);
+        assert_eq!(
+            page.root.accessible_description("rules-areas-row-0"),
+            Some(reason),
+            "a screen reader says it with the rule"
+        );
+    }
+
     fn an_area_rule_row_has_move_controls_and_an_exception_has_none() {
         let page = Session::with(&[])
             .assigned(&[("a", 0), ("b", 1), ("c", 2)])

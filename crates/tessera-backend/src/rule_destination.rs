@@ -87,6 +87,18 @@ impl RuleDestinationCapability {
             || self.workspace && matches!(destination.workspace, DestinationWorkspace::Named(_))
     }
 
+    /// Whether an edit may turn the saved destination `held` into `edited`. Leaving a part out
+    /// asks the system for nothing new, so what stays may be a part only another system obeys.
+    pub fn accepts_edit(self, held: Option<&RuleDestination>, edited: &RuleDestination) -> bool {
+        self.supports_any(edited)
+            || held.is_some_and(|held| {
+                edited.has_effect()
+                    && (edited.monitor == held.monitor || edited.monitor == DestinationMonitor::Any)
+                    && (edited.workspace == held.workspace
+                        || edited.workspace == DestinationWorkspace::Current)
+            })
+    }
+
     pub fn plan(
         self,
         destination: &RuleDestination,

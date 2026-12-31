@@ -476,6 +476,64 @@ mod native {
         spin_pooled();
     }
 
+    /// The list of the rules chooses a monitor on macOS, and VoiceOver hears it so after a move.
+    fn a_moved_monitor_rule_is_announced_as_one(mtm: MainThreadMarker) {
+        let mut model = area_rules_model();
+        model.general.workspace_assignments_unsupported = Some("no workspaces".to_owned());
+        for (row, key) in model
+            .workspace_assignment_rows
+            .iter_mut()
+            .zip(["one", "two"])
+        {
+            let monitor = tessera_core::rules::StableMonitor::new(key, format!("Display {key}"));
+            row.destination = tessera_core::rules::RuleDestination::current_on(
+                monitor.expect("a monitor has a key and a name"),
+            );
+        }
+        let saved = Rc::new(std::cell::RefCell::new(model.clone()));
+        let (shown_model, moved) = (Rc::clone(&saved), saved);
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            model,
+            Rc::new(move || shown_model.borrow().clone()),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(move |change: PreferencesChange| {
+                tessera_ui_test_support::conformance::rapid_moves::advance(
+                    &mut moved.borrow_mut(),
+                    &change,
+                );
+                Ok(())
+            }),
+        );
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let content = window.contentView().expect("content");
+        let sentence = Localizer::with_locale("en").text_with_pairs(
+            "ui-rules-edit-for",
+            &[("app", "com.example.first".to_owned())],
+        );
+        let button = labelled(&content, &sentence).expect("the rule offers Edit");
+        assert!(window.makeFirstResponder(Some(&button)));
+        crate::common::take_posted();
+
+        let option = NSEventModifierFlags::Option | NSEventModifierFlags::Function;
+        send_key(&window, 125, option);
+        spin_pooled();
+
+        let posted = crate::common::take_posted();
+        assert!(
+            posted
+                .iter()
+                .any(|text| text.ends_with("is now monitor rule 2.")),
+            "{posted:?}"
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
     /// A row button draws its symbol alone, as the tree declares it (a symbol and no text,
     /// pages/rules.rs), and is named by the sentence, which a screen reader speaks.
     fn the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence(mtm: MainThreadMarker) {
@@ -570,6 +628,10 @@ mod native {
             (
                 "option_and_an_arrow_move_the_rule_that_holds_the_focus",
                 Box::new(move || option_and_an_arrow_move_the_rule_that_holds_the_focus(mtm)),
+            ),
+            (
+                "a_moved_monitor_rule_is_announced_as_one",
+                Box::new(move || a_moved_monitor_rule_is_announced_as_one(mtm)),
             ),
         ];
         let mut failed = Vec::new();

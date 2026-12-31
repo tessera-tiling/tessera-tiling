@@ -194,3 +194,32 @@ fn an_unavailable_monitor_does_not_make_a_monitor_only_rule_savable() {
     assert!(!no_monitor.supports_any(&monitor_only));
     assert!(no_monitor.supports_any(&saved()));
 }
+
+#[test]
+fn an_edit_may_leave_a_part_out_but_not_ask_for_an_unavailable_one() {
+    let no_workspace = RuleDestinationCapability {
+        workspace: false,
+        ..FULL
+    };
+    let workspace = |raw| RuleDestination::named(WorkspaceId::new(raw));
+    let held = saved();
+    let accepts = |held: Option<&RuleDestination>, edited: RuleDestination| {
+        no_workspace.accepts_edit(held, &edited)
+    };
+
+    assert!(
+        accepts(Some(&held), workspace(2)),
+        "the monitor is left out"
+    );
+    assert!(
+        accepts(Some(&workspace(2)), workspace(2)),
+        "nothing changed"
+    );
+    assert!(!accepts(Some(&held), workspace(1)), "another workspace");
+    assert!(!accepts(None, workspace(2)), "a new destination");
+    let nothing = RuleDestination {
+        workspace: DestinationWorkspace::Current,
+        monitor: DestinationMonitor::Any,
+    };
+    assert!(!accepts(Some(&held), nothing), "no destination is left");
+}

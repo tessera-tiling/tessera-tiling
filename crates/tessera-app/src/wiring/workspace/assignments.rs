@@ -108,8 +108,17 @@ impl App {
 }
 
 pub(in crate::wiring) fn supports_destination(app: &App, destination: &RuleDestination) -> bool {
+    accepts_destination_edit(app, None, destination)
+}
+
+/// Whether an edit may turn the saved destination `held` into `edited` on this system.
+pub(in crate::wiring) fn accepts_destination_edit(
+    app: &App,
+    held: Option<&RuleDestination>,
+    edited: &RuleDestination,
+) -> bool {
     tessera_backend::RuleDestinationCapability::from_report(&app.backend.capabilities())
-        .supports_any(destination)
+        .accepts_edit(held, edited)
 }
 
 /// The assignments one observation decided, before they are committed.
