@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Live: the widths and the gaps the core gives the parts of a row, measured on the native
-//! elements of a WinUI window. Off Windows it is UNRUN.
+//! Live: the widths, the gaps and the cards the core gives the parts of a row, measured on the
+//! native elements of a WinUI window. Off Windows it is UNRUN.
 #![cfg(windows)]
 
 mod common;
@@ -9,14 +9,18 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use common::uia::{
-    dip, largest_live_named, live_window, process_window, scroll_until, wait_until, with_uia,
+    Printed, dip, largest_live_named, live_window, process_window, px, scroll_until, wait_until,
+    with_uia,
 };
 use tessera_i18n::Localizer;
 use tessera_i18n::ids::{UI_RULES_MODE_FLOAT_UNLISTED, UI_RULES_MODE_TILE_UNLISTED_HINT};
+use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::rows::row_help;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{
+    AppGlyph, Look, NodeKind, NodeState, Symbol, TextRef, Tree, TreeNode,
+};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Axis, LayoutSpec, TranslationTable, container_hints};
@@ -261,4 +265,137 @@ fn the_options_of_a_rule_default_stand_together() {
         "the second option is {apart} px under the help of the first, not {gap}"
     );
     close(window);
+}
+
+/// A window of an area as the core declares it: what the row says, then what it offers.
+fn area_window(row: &NodeId, name: &str) -> TreeNode {
+    let (says, controls) = (row.child("says"), row.child("controls"));
+    let line = |id: &NodeId| {
+        TreeNode::new(id.clone(), NodeKind::Group).with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            gap: Some(Spacing::RowPadH),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+    };
+    TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_look(Look::WindowRow)
+        .with_child(
+            line(&says).with_children([
+                TreeNode::new(says.child("select"), NodeKind::Switch).with_look(Look::Checkbox),
+                TreeNode::new(says.child("icon"), NodeKind::Diagram)
+                    .with_symbol(Symbol::Application(AppGlyph::Window)),
+                TreeNode::new(says.child("name"), NodeKind::Info)
+                    .with_text(TextRef::verbatim(name)),
+            ]),
+        )
+        .with_child(
+            line(&controls).with_child(
+                TreeNode::new(controls.child("rule"), NodeKind::Button)
+                    .with_text(TextRef::verbatim("Rule")),
+            ),
+        )
+}
+
+/// Each window of an area stands on a card of its own with the padding and the least height of
+/// the core, and the icon of its application in the tinted tile, in both schemes and both widths.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_windows_of_an_area_stand_on_cards() {
+    let _live = live_window();
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let look = drawn
+        .look_box(Look::WindowRow)
+        .expect("the core sizes a window row");
+    let table = WinUiTranslation::default();
+    let gap = f64::from(table.spacing(Spacing::ListRowGap));
+    let side = f64::from(table.metric(Measure::AppTileSize));
+    for (choice, scheme) in [
+        (SchemeChoice::Light, &drawn.light),
+        (SchemeChoice::Dark, &drawn.dark),
+    ] {
+        let _scheme = platform::notice_test_scheme(choice);
+        let [red, green, blue, _] =
+            Win32Translation::color(scheme.accent_soft, choice == SchemeChoice::Dark).to_le_bytes();
+        let tint = [red, green, blue].map(i32::from);
+        for compact in [false, true] {
+            let _area = compact.then(common::work_area::narrow_work_area);
+            let list = page().child("windows");
+            let rows = [list.keyed("row", "1"), list.keyed("row", "2")];
+            let says = rows[0].child("says");
+            let ids = [
+                rows[0].clone(),
+                rows[1].clone(),
+                says.child("select"),
+                says.child("icon"),
+                rows[0].child("controls").child("rule"),
+            ]
+            .map(|id| id.to_string());
+            let (_owner, window) = open(vec![
+                TreeNode::new(list, NodeKind::List)
+                    .with_look(Look::RowList)
+                    .with_layout(LayoutSpec {
+                        gap: None,
+                        flush: true,
+                        ..LayoutSpec::of(NodeKind::List)
+                    })
+                    .with_children(
+                        rows.iter()
+                            .zip(["One", "Two"])
+                            .map(|(id, name)| area_window(id, name)),
+                    ),
+            ]);
+            let [row, next, select, icon, rule] = settled(window, "the window rows", |seen| {
+                let bounds = |id: &String| {
+                    seen.iter()
+                        .find(|seen| seen.id == *id && seen.rect.right > seen.rect.left)
+                        .map(|seen| seen.rect)
+                };
+                let [row, next, select, icon, rule] = ids.each_ref().map(bounds);
+                Some([row?, next?, select?, icon?, rule?])
+            });
+            let case = format!("{choice:?}, compact {compact}: row {row:?}, icon {icon:?}");
+            assert!(
+                dip(window, select.left - row.left) >= f64::from(look.padding_inline) - 1.0,
+                "the row brings no padding, {case}"
+            );
+            assert!(
+                dip(window, row.bottom - row.top) >= f64::from(look.min_height.unwrap_or(0)) - 1.0,
+                "the row is too low, {case}"
+            );
+            assert!(
+                (dip(window, next.top - row.bottom) - gap).abs() <= 1.0,
+                "the next row {next:?} is not {gap} px below, {case}"
+            );
+            assert!(
+                rule.right <= row.right && rule.bottom <= row.bottom,
+                "the action {rule:?} leaves its card, {case}"
+            );
+            assert!(
+                (dip(window, icon.right - icon.left) - side).abs() <= 1.0,
+                "the tile is not {side} px wide, {case}"
+            );
+            // The first frames of a window hold no paint yet.
+            let mut last = None;
+            wait_until(APPEAR, || {
+                let printed = Printed::of(window);
+                let inside = px(window, 4);
+                let [face, ground, tile] = [
+                    (row.right - inside, (row.top + row.bottom) / 2),
+                    (row.left - inside, (row.top + row.bottom) / 2),
+                    (icon.left + inside, (icon.top + icon.bottom) / 2),
+                ]
+                .map(|(x, y)| printed.at(x, y));
+                last = Some((face, ground, tile));
+                let tinted = tile
+                    .iter()
+                    .zip(tint)
+                    .all(|(got, want)| (got - want).abs() <= 3);
+                (face != ground && tinted).then_some(())
+            })
+            .unwrap_or_else(|| {
+                panic!("card face, ground and tile are {last:?}, the tint is {tint:?}, {case}")
+            });
+            close(window);
+        }
+    }
 }

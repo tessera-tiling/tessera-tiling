@@ -12,6 +12,14 @@ impl Painter<'_, '_> {
         if let Some(selector) = paint::monitor_paint(node) {
             return self.monitor_selector(node, &selector);
         }
+        // The windows of an area are rows of their own card, as the rows of a flush card are.
+        if node.kind == NodeKind::List
+            && !node.children.is_empty()
+            && node.children.iter().all(|row| row.look == Look::WindowRow)
+        {
+            let gap = LayoutSpec::of(NodeKind::Group).gap;
+            return self.row_cards(&node.children, spacing(&self.table, gap));
+        }
         let drawn = DrawnValues::for_design(Design::Windows);
         let hints = container_hints(node, self.compact, &drawn);
         if frames_rows(node, self.in_card.get(), hints.axis) {
