@@ -266,7 +266,9 @@ pub(super) fn run() -> Option<String> {
     }
     match result.borrow_mut().take() {
         Some(Ok(())) => {
-            println!("test live_move_window_to_monitor_through_the_areas_action ... ok")
+            println!("test live_move_window_to_monitor_through_the_areas_action ... ok");
+            // The runner of the signed bundle reads the verdict from this line.
+            println!("test result: ok. 1 passed; 0 failed");
         }
         Some(Err(message)) => panic!("{message}"),
         None => panic!("the AppKit loop ended before the check ran"),

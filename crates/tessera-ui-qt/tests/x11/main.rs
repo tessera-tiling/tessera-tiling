@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Qt tests that need an X server: the HUD card as an X window of its own (size, position,
-//! stacking) and a chord another client holds on
-//! the root window. They run on the xcb platform inside the private server of
+//! stacking), a chord another client holds on the root window, the real pointer on a control and a
+//! window of another application in front. They run on the xcb platform inside the private server of
 //! the `x11` live session, never on a user's display, in one binary because Qt runs once per
 //! process. A module whose prerequisite is missing prints `UNRUN <prerequisite>`.
 //!
@@ -18,7 +18,11 @@ mod hud;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud_position;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod main_pane;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod preferences_stacking;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod pro_background;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod shortcut;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
@@ -50,7 +54,7 @@ fn main() -> std::process::ExitCode {
         Option<support::unrun::Unrun>,
         &'static [(&'static str, fn())],
     );
-    let groups: [Group; 6] = [
+    let groups: [Group; 8] = [
         (
             "accent_click",
             x11::unrun_reason(KIRIGAMI, &["xdotool"]),
@@ -72,6 +76,11 @@ fn main() -> std::process::ExitCode {
             hud_position::TESTS,
         ),
         (
+            "main_pane",
+            x11::unrun_reason(KIRIGAMI, &["xdotool"]),
+            main_pane::TESTS,
+        ),
+        (
             "preferences_stacking",
             x11::unrun_reason(KIRIGAMI, &["xprop"]),
             preferences_stacking::TESTS,
@@ -80,6 +89,12 @@ fn main() -> std::process::ExitCode {
             "shortcut",
             x11::unrun_reason(KIRIGAMI_AND_QUICK, &["xdotool"]),
             shortcut::TESTS,
+        ),
+        // It registers sections for the whole process.
+        (
+            "pro_background",
+            x11::unrun_reason(KIRIGAMI, &["xdotool", "xterm"]),
+            pro_background::TESTS,
         ),
     ];
     let mut tests: Vec<(&str, fn())> = Vec::new();

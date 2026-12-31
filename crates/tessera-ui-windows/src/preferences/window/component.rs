@@ -27,7 +27,7 @@ use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
-use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
+use tessera_ui::toolkit::names::{ColorSpec, Measure};
 use tessera_ui::toolkit::recorder::CaptureReport as Report;
 use tessera_ui::{OpenError, OpenRequest};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;

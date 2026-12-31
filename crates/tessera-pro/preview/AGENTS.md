@@ -18,7 +18,7 @@
 |---|---|
 | `examples/` | One preview program per provider (see `examples/AGENTS.md`) |
 | `src/` | `lib.rs` only |
-| `tests/` | `qt_declared_nodes.rs` (needs `probe`), `winui_profiles_by_keyboard.rs` (Windows, real keys to its own window) |
+| `tests/` | `qt_declared_nodes.rs` (needs `probe`), `macos_sync_folder_geometry.rs` (the buttons of the sync folder on AppKit), `winui_profiles_by_keyboard.rs` (Windows, real keys to its own window: Context profiles, and Rename in Window sessions while a shortcut is recorded) |
 
 ## For AI Agents
 - The licensed state is the default fixture. Only the Activate (`pro`) capture uses the Free state; the feature pages show the licensed sample data.

@@ -39,7 +39,7 @@ impl PreferencesWindow {
                 keycap.gap,
                 keycap.text_percent,
             );
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let dark = crate::peers::tree::is_dark();
         let ink = crate::peers::tree::ink(
             ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
             dark,

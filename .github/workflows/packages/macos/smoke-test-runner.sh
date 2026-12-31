@@ -75,7 +75,13 @@ if kill -0 "$opener" 2>/dev/null; then
 else
     opener=""
     status=101
-    grep -q -e '^test result: ok\.' -e '^case result: ok\.' "$work/stdout.log" && status=0
+    if grep -q -e '^test result: ok\.' -e '^case result: ok\.' "$work/stdout.log"; then
+        status=0
+        # A case that could not run is no pass: the exit code of a run that did not happen.
+        ! grep -Eq '^case result: ok\..* [1-9][0-9]* unrun' "$work/stdout.log" || status=3
+    elif grep -q '^UNRUN: ' "$work/stderr.log" && ! grep -q 'panicked at' "$work/stderr.log"; then
+        status=3
+    fi
 fi
 cat "$work/stdout.log"
 cat "$work/stderr.log" >&2

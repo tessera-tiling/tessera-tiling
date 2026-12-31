@@ -13,7 +13,7 @@ use windows_reactor::CaptionButtonColors;
 
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
-pub(super) fn is_dark() -> bool {
+pub(crate) fn is_dark() -> bool {
     match theme::current() {
         SchemeChoice::Dark => true,
         SchemeChoice::Light => false,
@@ -365,10 +365,10 @@ pub(super) struct TagPaint {
 
 /// The scheme a picture is drawn in: that of the ground under it.
 pub(super) fn picture_scheme() -> ColorScheme {
-    match theme::contrast() {
-        Some(contrast) if contrast.is_dark() => ColorScheme::Dark,
-        Some(_) => ColorScheme::Light,
-        None => WindowsEnvironmentAppearance::default().color_scheme(),
+    if theme::contrast().map_or_else(is_dark, |contrast| contrast.is_dark()) {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
     }
 }
 
