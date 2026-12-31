@@ -54,6 +54,27 @@ impl Painter<'_, '_> {
             .into()
     }
 
+    /// `view` under the line the core draws above a part that is not the first, with the space
+    /// the core keeps between the two.
+    pub(in crate::peers::tree) fn under_line(
+        &self,
+        index: usize,
+        hint: &ChildHint,
+        view: View,
+    ) -> View {
+        let Some(pad) = hint.divider_pad.filter(|_| hint.ruled && index > 0) else {
+            return view;
+        };
+        let line = f64::from(self.table.metric(Measure::Hairline));
+        let pad = f64::from(self.table.spacing(pad));
+        Border::new()
+            .border_thickness(Thickness::new(0.0, line, 0.0, 0.0))
+            .border_brush(ThemeBrush::CardStroke)
+            .padding(Thickness::new(0.0, pad, 0.0, 0.0))
+            .content(view)
+            .into()
+    }
+
     pub(in crate::peers::tree) fn in_card_group(&self, node: &TreeNode) -> View {
         let outer = self.in_card.replace(true);
         let view = self.group(node);

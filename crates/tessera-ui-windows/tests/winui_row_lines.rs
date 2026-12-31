@@ -125,6 +125,19 @@ fn named(seen: &[Seen], kind: UIA_CONTROLTYPE_ID, name: &str) -> Option<RECT> {
         .map(|seen| seen.rect)
 }
 
+/// The bounds of the nodes `ids`, once every one has a place.
+fn placed<const N: usize>(seen: &[Seen], ids: &[NodeId; N]) -> Option<[RECT; N]> {
+    let mut places = [RECT::default(); N];
+    for (place, id) in places.iter_mut().zip(ids) {
+        let id = id.to_string();
+        *place = seen
+            .iter()
+            .find(|seen| seen.id == id && seen.rect.right > seen.rect.left)?
+            .rect;
+    }
+    Some(places)
+}
+
 /// The help under a title breaks at the line length of the core in a wide window and at the end
 /// of its row in a narrow one, and starts where the title starts.
 #[test]
@@ -334,8 +347,7 @@ fn the_windows_of_an_area_stand_on_cards() {
                 says.child("select"),
                 says.child("icon"),
                 rows[0].child("controls").child("rule"),
-            ]
-            .map(|id| id.to_string());
+            ];
             let (_owner, window) = open(vec![
                 TreeNode::new(list, NodeKind::List)
                     .with_look(Look::RowList)
@@ -350,15 +362,8 @@ fn the_windows_of_an_area_stand_on_cards() {
                             .map(|(id, name)| area_window(id, name)),
                     ),
             ]);
-            let [row, next, select, icon, rule] = settled(window, "the window rows", |seen| {
-                let bounds = |id: &String| {
-                    seen.iter()
-                        .find(|seen| seen.id == *id && seen.rect.right > seen.rect.left)
-                        .map(|seen| seen.rect)
-                };
-                let [row, next, select, icon, rule] = ids.each_ref().map(bounds);
-                Some([row?, next?, select?, icon?, rule?])
-            });
+            let [row, next, select, icon, rule] =
+                settled(window, "the window rows", |seen| placed(seen, &ids));
             let case = format!("{choice:?}, compact {compact}: row {row:?}, icon {icon:?}");
             assert!(
                 dip(window, select.left - row.left) >= f64::from(look.padding_inline) - 1.0,
@@ -407,7 +412,8 @@ fn the_windows_of_an_area_stand_on_cards() {
 }
 
 /// The help and the button at the foot of a page share one line, the button at its end; in the
-/// narrow form they stay inside the page and never cover each other.
+/// narrow form they stay inside the page and never cover each other. A line sets them apart from
+/// the page above, with the space the core keeps around it.
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
@@ -419,28 +425,31 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
         .last()
         .expect("the page has a foot")
         .clone();
+    let block = TreeNode::new(full.root().id.child("block"), NodeKind::Info)
+        .with_text(TextRef::verbatim("Block"));
     let ids = [
+        block.id.clone(),
         foot.id.clone(),
         foot.id.child("restore-help"),
         foot.id.child("restore-page"),
-    ]
-    .map(|id| id.to_string());
+    ];
+    let table = WinUiTranslation::default();
+    let above = table.spacing(Spacing::Section)
+        + table.metric(Measure::Hairline)
+        + table.spacing(Spacing::FilterRow);
     for compact in [false, true] {
         let _area = compact.then(common::work_area::narrow_work_area);
         for locale in ["en", "de", "ru"] {
             let page = TreeNode::new(full.root().id.clone(), NodeKind::Page);
-            let (_owner, window) = open_page(locale, Tree::of(page.with_child(foot.clone())));
-            let [foot, help, button] = settled(window, "the foot of the page", |seen| {
-                let bounds = |id: &String| {
-                    seen.iter()
-                        .find(|seen| seen.id == *id && seen.rect.right > seen.rect.left)
-                        .map(|seen| seen.rect)
-                };
-                let [foot, help, button] = ids.each_ref().map(bounds);
-                Some([foot?, help?, button?])
-            });
+            let (_owner, window) = open_page(
+                locale,
+                Tree::of(page.with_children([block.clone(), foot.clone()])),
+            );
+            let [block, foot, help, button] =
+                settled(window, "the foot of the page", |seen| placed(seen, &ids));
             let case = format!(
-                "{locale}, compact {compact}: foot {foot:?}, help {help:?}, button {button:?}"
+                "{locale}, compact {compact}: block {block:?}, foot {foot:?}, help {help:?}, \
+                 button {button:?}"
             );
             let near = |a: i32, b: i32| dip(window, (a - b).abs()) <= 1.0;
             assert!(
@@ -451,6 +460,18 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
                 help.right <= foot.right && button.right <= foot.right,
                 "a part leaves the page, {case}"
             );
+            assert!(
+                (dip(window, foot.top - block.bottom) - f64::from(above)).abs() <= 1.0,
+                "the foot is not {above} px under the block, {case}"
+            );
+            wait_until(APPEAR, || {
+                let printed = Printed::of(window);
+                let ground = printed.at(foot.left, foot.top - 1);
+                (block.bottom..foot.top)
+                    .any(|y| printed.at(foot.left, y) != ground)
+                    .then_some(())
+            })
+            .unwrap_or_else(|| panic!("no line stands above the foot, {case}"));
             if compact {
                 assert!(
                     button.top >= help.bottom || button.left >= help.right,
