@@ -386,6 +386,11 @@ pub fn run() {
     ));
     assert!(common::run_case(
         mtm,
+        "swap_offer_provider_shows_the_whole_offer_in_every_language",
+        || swap_offer_provider_shows_the_whole_offer_in_every_language(mtm)
+    ));
+    assert!(common::run_case(
+        mtm,
         "the_hud_panel_plays_the_core_timeline",
         || the_hud_panel_plays_the_core_timeline(mtm)
     ));
