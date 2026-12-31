@@ -324,13 +324,18 @@ impl Posted<'_> {
     }
 
     /// Shows the whole comparison with the action of macOS. It has to be absent before and drawn
-    /// after: that macOS took the press does not prove that the notice grew.
+    /// after: that macOS took the press does not prove that the notice grew. Of a verified notice a
+    /// missing or wrong picture is a failure. Only what was not seen is UNRUN.
     fn expand(&self) -> Result<(), String> {
-        let unseen = |unseen: Unseen| self.unrun(None, Duration::ZERO, &unseen.to_string());
-        if !stays_compact(&self.mark, LIMIT).map_err(unseen)? {
-            let why = "the notice shows the whole comparison before it expands";
-            return Err(self.unrun(None, Duration::ZERO, why));
-        }
+        let unseen = |unseen: Unseen| match unseen {
+            Unseen::NoTarget(_) => panic!("{}: the comparison: {unseen}", self.mark),
+            _ => self.unrun(None, Duration::ZERO, &unseen.to_string()),
+        };
+        assert!(
+            stays_compact(&self.mark, LIMIT).map_err(unseen)?,
+            "{}: the notice shows the whole comparison before it expands",
+            self.mark
+        );
         self.press(Press::Expand, None)?;
         look(&self.mark, LIMIT, |drawn| {
             whole_comparison(drawn)?.then_some(())

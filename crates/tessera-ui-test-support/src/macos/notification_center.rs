@@ -130,13 +130,22 @@ unsafe extern "C-unwind" {
 /// `kAXValueCGSizeType` of `AXValue.h`.
 const SIZE_KIND: u32 = 2;
 
-fn attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
+/// The value of an attribute, or why macOS gives none.
+fn ask(element: &AXUIElement, name: &str) -> Result<CFRetained<CFType>, AXError> {
     let mut out: *const CFType = std::ptr::null();
     // SAFETY: `out` outlives the call.
-    let _ =
+    let code =
         unsafe { element.copy_attribute_value(&CFString::from_str(name), NonNull::from(&mut out)) };
     // SAFETY: "Copy" rule: a value that is there comes with one retain count.
-    NonNull::new(out.cast_mut()).map(|value| unsafe { CFRetained::from_raw(value) })
+    let value = NonNull::new(out.cast_mut()).map(|value| unsafe { CFRetained::from_raw(value) });
+    match code {
+        AXError::Success => value.ok_or(AXError::NoValue),
+        _ => Err(code),
+    }
+}
+
+fn attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
+    ask(element, name).ok()
 }
 
 fn members(array: CFRetained<CFArray>) -> Vec<CFRetained<CFType>> {
@@ -201,12 +210,81 @@ const NOTICES: [&str; 4] = [
     "AXNotificationCenterAlertStack",
 ];
 
-/// Whether `sender`, the stacking identifier of a notice, names [`BUNDLE`] itself and not a bundle
-/// whose name begins with it.
-fn is_ours(sender: &str) -> bool {
-    sender
-        .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')))
-        .any(|part| part == BUNDLE)
+/// What the search asks an element of Notification Center.
+trait Node: Sized {
+    fn subrole(&self) -> String;
+    /// The stacking identifier, `None` when the answer is not text.
+    fn sender(&self) -> Result<Option<String>, AXError>;
+    fn children(&self) -> Vec<Self>;
+    /// The element and everything in it, words included: only for a notice of [`BUNDLE`].
+    fn read(&self) -> Vec<Drawn>;
+}
+
+impl Node for CFRetained<AXUIElement> {
+    fn subrole(&self) -> String {
+        text(self, "AXSubrole")
+    }
+    fn sender(&self) -> Result<Option<String>, AXError> {
+        ask(self, "AXStackingIdentifier")
+            .map(|value| value.downcast_ref::<CFString>().map(ToString::to_string))
+    }
+    fn children(&self) -> Vec<Self> {
+        elements(self, "AXChildren")
+    }
+    fn read(&self) -> Vec<Drawn> {
+        let mut drawn = Vec::new();
+        collect(self.clone(), &mut drawn);
+        drawn
+    }
+}
+
+/// Who sent a notice, as far as macOS says.
+#[derive(Debug, PartialEq)]
+enum Sender {
+    Ours,
+    Other,
+    /// macOS names no sender for the notice.
+    Unnamed,
+    /// The question failed. Holds the answer.
+    Unread(String),
+}
+
+impl Sender {
+    /// Only the exact name of [`BUNDLE`] is ours: the identifier of another application can hold
+    /// that name too. macOS does not document this value, so anything else stays unread.
+    fn of(answer: Result<Option<String>, AXError>) -> Self {
+        match answer {
+            Ok(Some(name)) if name == BUNDLE => Self::Ours,
+            Ok(Some(name)) if !name.is_empty() => Self::Other,
+            Ok(Some(_)) | Err(AXError::AttributeUnsupported | AXError::NoValue) => Self::Unnamed,
+            Ok(None) => Self::Unread("an answer that is not text".into()),
+            Err(code) => Self::Unread(format!("error {}", code.0)),
+        }
+    }
+}
+
+/// The sender of a notice. It is ours only when every notice inside it, as in a stack, is ours too.
+fn attributed(notice: &impl Node) -> Sender {
+    let sender = Sender::of(notice.sender());
+    if sender != Sender::Ours {
+        return sender;
+    }
+    notice
+        .children()
+        .iter()
+        .find_map(stranger)
+        .unwrap_or(Sender::Ours)
+}
+
+/// The sender of the first notice in `element` that is not ours.
+fn stranger<E: Node>(element: &E) -> Option<Sender> {
+    if NOTICES.contains(&element.subrole().as_str()) {
+        let sender = Sender::of(element.sender());
+        if sender != Sender::Ours {
+            return Some(sender);
+        }
+    }
+    element.children().iter().find_map(stranger)
 }
 
 /// What one look at the screen met.
@@ -218,32 +296,32 @@ struct Search {
     unmarked: usize,
     /// Notices of other senders, left unread.
     others: usize,
-    /// Notices that name no sender, left unread.
+    /// Notices without a sender, left unread.
     unnamed: usize,
+    /// Why the sender of a notice is not known, when the question failed. It was left unread.
+    unread: Option<String>,
 }
 
-/// Reads only the shape of the tree until a notice names this bundle as its sender. macOS does not
-/// document `AXStackingIdentifier`, so a notice without it stays unread.
-fn search(element: CFRetained<AXUIElement>, mark: &str, found: &mut Search) {
-    if NOTICES.contains(&text(&element, "AXSubrole").as_str()) {
-        let sender = text(&element, "AXStackingIdentifier");
-        if is_ours(&sender) {
-            let mut drawn = Vec::new();
-            collect(element, &mut drawn);
+/// Reads only the shape of the tree until a notice names this bundle as its sender.
+fn search<E: Node>(element: &E, mark: &str, found: &mut Search) {
+    if !NOTICES.contains(&element.subrole().as_str()) {
+        for child in element.children() {
+            search(&child, mark, found);
+        }
+        return;
+    }
+    match attributed(element) {
+        Sender::Ours => {
+            let drawn = element.read();
             if drawn.iter().any(|one| one.says(mark)) {
                 found.marked.push(drawn);
             } else {
                 found.unmarked += 1;
             }
-        } else if sender.is_empty() {
-            found.unnamed += 1;
-        } else {
-            found.others += 1;
         }
-        return;
-    }
-    for child in elements(&element, "AXChildren") {
-        search(child, mark, found);
+        Sender::Other => found.others += 1,
+        Sender::Unnamed => found.unnamed += 1,
+        Sender::Unread(why) => found.unread = Some(why),
     }
 }
 
@@ -257,7 +335,7 @@ fn on_screen(mark: &str) -> Search {
         // SAFETY: a live element and a positive timeout.
         let _ = unsafe { root.set_messaging_timeout(1.0) };
         for window in elements(&root, "AXWindows") {
-            search(window, mark, &mut found);
+            search(&window, mark, &mut found);
         }
     }
     found
@@ -285,8 +363,12 @@ fn held_back_by_focus() -> bool {
 pub enum Unseen {
     /// A Focus mode is on, so macOS put the notice in the history without a banner.
     HeldByFocus,
-    /// This many notices name no sender, so none of them was read.
+    /// macOS names no sender for this many notices, so none of them was read.
     Unnamed(usize),
+    /// The question for the sender of a notice failed, so it was not read. Holds the answer.
+    Unread(String),
+    /// The notice was there, and right before the press it was no longer the same.
+    Changed,
     /// More than one notice, or more than one target in it, fits. Holds what was read.
     Ambiguous(String),
     /// No notice of [`BUNDLE`] says the mark. Holds how many other notices stood there.
@@ -303,8 +385,15 @@ impl std::fmt::Display for Unseen {
             ),
             Self::Unnamed(count) => write!(
                 f,
-                "UNRUN: {count} notices name no sender, so none of them was read"
+                "UNRUN: macOS names no sender for {count} notices, so none of them was read"
             ),
+            Self::Unread(why) => write!(
+                f,
+                "UNRUN: macOS did not say who sent a notice ({why}), so it was not read"
+            ),
+            Self::Changed => {
+                f.write_str("UNRUN: the notice changed before the press, so nothing was pressed")
+            }
             Self::Ambiguous(read) => write!(f, "more than one fits:\n{read}"),
             Self::Absent(read) => write!(f, "UNRUN: the notice was not seen, only {read}"),
             Self::NoTarget(read) => write!(f, "the notice does not have it:\n{read}"),
@@ -318,14 +407,17 @@ fn listed(drawn: &[Drawn]) -> String {
 }
 
 impl Search {
-    fn unseen(&self) -> Unseen {
+    fn unseen(&self, held_back: impl Fn() -> bool) -> Unseen {
         match self.marked.as_slice() {
-            [] if held_back_by_focus() => Unseen::HeldByFocus,
-            [] if self.unnamed > 0 => Unseen::Unnamed(self.unnamed),
-            [] => Unseen::Absent(format!(
-                "{} notices of this bundle with other words, {} of other senders",
-                self.unmarked, self.others
-            )),
+            [] if held_back() => Unseen::HeldByFocus,
+            [] => match &self.unread {
+                Some(why) => Unseen::Unread(why.clone()),
+                None if self.unnamed > 0 => Unseen::Unnamed(self.unnamed),
+                None => Unseen::Absent(format!(
+                    "{} notices of this bundle with other words, {} of other senders",
+                    self.unmarked, self.others
+                )),
+            },
             [one] => Unseen::NoTarget(listed(one)),
             more => Unseen::Ambiguous(
                 more.iter()
@@ -353,7 +445,7 @@ pub fn look<T>(
             return Ok(picked);
         }
         if Instant::now() >= deadline {
-            return Err(found.unseen());
+            return Err(found.unseen(held_back_by_focus));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -444,19 +536,45 @@ fn targets(drawn: &[Drawn], press: Press) -> Vec<(usize, String)> {
     }
 }
 
-/// Presses the notice that says `mark`, once, and gives the answer of macOS: see [`ran`]. The
-/// target comes from the same look that read the mark, and two candidates are refused.
+/// The one target of `press` in a notice, with the action to run on it. Two candidates are refused.
+fn target(
+    drawn: &[Drawn],
+    press: Press,
+) -> Option<Result<(CFRetained<AXUIElement>, String), Unseen>> {
+    match targets(drawn, press).as_slice() {
+        [] => None,
+        [(index, action)] => Some(Ok((drawn[*index].element.clone(), action.clone()))),
+        more => Some(Err(Unseen::Ambiguous(format!(
+            "{press:?} can be any of {more:?} in\n{}",
+            listed(drawn)
+        )))),
+    }
+}
+
+/// The target of `press`, only while `notice` still is of [`BUNDLE`] and still says `mark`.
+fn confirmed(
+    notice: &impl Node,
+    mark: &str,
+    press: Press,
+) -> Result<(CFRetained<AXUIElement>, String), Unseen> {
+    if attributed(notice) != Sender::Ours {
+        return Err(Unseen::Changed);
+    }
+    let drawn = notice.read();
+    if !drawn.iter().any(|one| one.says(mark)) {
+        return Err(Unseen::Changed);
+    }
+    target(&drawn, press).unwrap_or(Err(Unseen::Changed))
+}
+
+/// Presses the notice that says `mark`, once, and gives the answer of macOS: see [`ran`]. Right
+/// before the press the notice is asked again for its sender, its words and the target.
 pub fn press(mark: &str, press: Press, limit: Duration) -> Result<AXError, Unseen> {
-    let (element, action) = look(mark, limit, |drawn| {
-        match targets(drawn, press).as_slice() {
-            [] => None,
-            [(index, action)] => Some(Ok((drawn[*index].element.clone(), action.clone()))),
-            more => Some(Err(Unseen::Ambiguous(format!(
-                "{press:?} can be any of {more:?} in\n{}",
-                listed(drawn)
-            )))),
-        }
+    let notice = look(mark, limit, |drawn| {
+        // The first element is the notice itself.
+        Some(target(drawn, press)?.map(|_| drawn[0].element.clone()))
     })??;
+    let (element, action) = confirmed(&notice, mark, press)?;
     // SAFETY: a live element and one of its own actions.
     Ok(unsafe { element.perform_action(&CFString::from_str(&action)) })
 }
@@ -543,15 +661,157 @@ mod tests {
         );
     }
 
+    /// One element of a center without a screen. Clones share the count of reads.
+    #[derive(Clone)]
+    struct Fake {
+        subrole: &'static str,
+        sender: Result<Option<&'static str>, AXError>,
+        words: &'static str,
+        children: Vec<Self>,
+        reads: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+
+    const OURS: Result<Option<&str>, AXError> = Ok(Some(BUNDLE));
+
+    impl Fake {
+        fn notice(sender: Result<Option<&'static str>, AXError>, words: &'static str) -> Self {
+            Self {
+                subrole: NOTICES[0],
+                sender,
+                words,
+                children: Vec::new(),
+                reads: std::rc::Rc::default(),
+            }
+        }
+        /// A stack of notices, whose own sender is ours.
+        fn stack(children: Vec<Self>) -> Self {
+            Self {
+                subrole: NOTICES[2],
+                children,
+                ..Self::notice(OURS, "check")
+            }
+        }
+    }
+
+    impl Node for Fake {
+        fn subrole(&self) -> String {
+            self.subrole.into()
+        }
+        fn sender(&self) -> Result<Option<String>, AXError> {
+            self.sender.map(|name| name.map(str::to_owned))
+        }
+        fn children(&self) -> Vec<Self> {
+            self.children.clone()
+        }
+        fn read(&self) -> Vec<Drawn> {
+            self.reads.set(self.reads.get() + 1);
+            vec![drawn("AXGroup", self.subrole, self.words, &["AXPress"])]
+        }
+    }
+
+    /// One look for "check" at a window with these notices.
+    fn seen(notices: &[Fake]) -> Search {
+        let window = Fake {
+            subrole: "AXSystemDialog",
+            children: notices.to_vec(),
+            ..Fake::notice(Err(AXError::AttributeUnsupported), "")
+        };
+        let mut found = Search::default();
+        search(&window, "check", &mut found);
+        found
+    }
+
     #[test]
-    fn only_the_exact_bundle_is_read() {
-        for ours in [BUNDLE, &format!("bundleIdentifier={BUNDLE},thread=")] {
-            assert!(is_ours(ours), "{ours}");
+    fn an_unknown_sender_keeps_its_reason_and_its_words() {
+        let unseen = |sender| {
+            let notice = Fake::notice(sender, "check");
+            let unseen = seen(std::slice::from_ref(&notice)).unseen(|| false);
+            assert_eq!(notice.reads.get(), 0, "{sender:?}");
+            assert!(unseen.to_string().starts_with("UNRUN"), "{sender:?}");
+            unseen
+        };
+        for nobody in [
+            Err(AXError::AttributeUnsupported),
+            Err(AXError::NoValue),
+            Ok(Some("")),
+        ] {
+            assert!(matches!(unseen(nobody), Unseen::Unnamed(1)), "{nobody:?}");
         }
-        for foreign in ["NoGrant", ".quiet", "-2"].map(|end| format!("id={BUNDLE}{end}")) {
-            assert!(!is_ours(&foreign), "{foreign}");
+        for failed in [
+            Err(AXError::CannotComplete),
+            Err(AXError::InvalidUIElement),
+            Err(AXError::Failure),
+            Ok(None),
+        ] {
+            assert!(matches!(unseen(failed), Unseen::Unread(_)), "{failed:?}");
         }
-        assert!(!is_ours(""));
+    }
+
+    #[test]
+    fn only_a_notice_of_the_exact_bundle_is_read() {
+        let strangers = [
+            "com.example.other",
+            "app.tesseratiling.SmokeNoGrant",
+            "app.tesseratiling.Smoke.quiet",
+            // The conversation of another application can have any name.
+            "com.example.other;app.tesseratiling.Smoke",
+        ]
+        .map(|name| Fake::notice(Ok(Some(name)), "check"));
+        let unnamed = Fake::notice(Err(AXError::AttributeUnsupported), "check");
+        let ours = Fake::notice(OURS, "check");
+
+        let mut all = strangers.to_vec();
+        all.extend([unnamed.clone(), ours.clone()]);
+        let found = seen(&all);
+        assert_eq!((found.marked.len(), found.unmarked), (1, 0));
+        assert_eq!((found.others, found.unnamed), (4, 1));
+        assert_eq!(ours.reads.get(), 1);
+        for unread in strangers.iter().chain([&unnamed]) {
+            assert_eq!(unread.reads.get(), 0, "{:?}", unread.sender);
+        }
+    }
+
+    #[test]
+    fn a_stack_with_a_notice_of_unknown_sender_is_not_read() {
+        let ours = || Fake::notice(OURS, "check");
+        for stranger in [Ok(Some("com.example.other")), Err(AXError::NoValue)] {
+            let mixed = Fake::stack(vec![ours(), Fake::notice(stranger, "check")]);
+            assert!(seen(std::slice::from_ref(&mixed)).marked.is_empty());
+            assert_eq!(mixed.reads.get(), 0, "{stranger:?}");
+        }
+        assert_eq!(seen(&[Fake::stack(vec![ours(), ours()])]).marked.len(), 1);
+    }
+
+    #[test]
+    fn a_verified_notice_that_is_wrong_is_a_failure_and_not_unrun() {
+        let ours = || Fake::notice(OURS, "check");
+        let wrong = seen(&[ours()]).unseen(|| false);
+        assert!(matches!(wrong, Unseen::NoTarget(_)), "{wrong}");
+        assert!(!wrong.to_string().contains("UNRUN"), "{wrong}");
+        let twice = seen(&[ours(), ours()]).unseen(|| false);
+        assert!(matches!(twice, Unseen::Ambiguous(_)), "{twice}");
+    }
+
+    #[test]
+    fn a_notice_that_changed_before_the_press_is_not_pressed() {
+        let same = Fake::notice(OURS, "check");
+        let (_, action) = confirmed(&same, "check", Press::Text).unwrap();
+        assert_eq!(action, "AXPress");
+
+        for sender in [
+            Ok(Some("com.example.other")),
+            Err(AXError::NoValue),
+            Err(AXError::InvalidUIElement),
+        ] {
+            let changed = Fake::notice(sender, "check");
+            let refused = confirmed(&changed, "check", Press::Text).err();
+            assert!(matches!(refused, Some(Unseen::Changed)), "{sender:?}");
+            assert_eq!(changed.reads.get(), 0, "{sender:?}");
+        }
+        let replaced = confirmed(&Fake::notice(OURS, "newer"), "check", Press::Text).err();
+        assert!(matches!(replaced, Some(Unseen::Changed)));
+        let without_it = confirmed(&same, "check", Press::Button("Undo")).err();
+        assert!(matches!(without_it, Some(Unseen::Changed)));
     }
 
     #[test]
