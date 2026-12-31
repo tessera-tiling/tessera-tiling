@@ -954,10 +954,9 @@ QQC2.ScrollView {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             visible: Ui.part(row.copy, "in-use") !== null
-                                            wrapMode: Text.Wrap
                                             elide: Text.ElideRight
                                             font: Kirigami.Theme.smallFont
-                                            color: root.pictureStroke
+                                            color: Ui.ink(Ui.part(row.copy, "in-use"))
                                             text: Ui.text(Ui.part(row.copy, "in-use"))
                                             Accessible.ignored: true
                                         }
@@ -1220,7 +1219,9 @@ QQC2.ScrollView {
                                     readonly property var badge: Ui.part(Ui.part(detail.head, "heading"), "badge")
                                     visible: badge !== null
                                     text: Ui.text(badge)
-                                    tone: root.pictureStroke
+                                    values: badge?.tag ?? null
+                                    basePoints: Translation.fontPointSizeCardTitle
+                                    tone: Ui.tagInk
                                 }
 
                             }

@@ -11,6 +11,8 @@ Rectangle {
 
     property alias text: label.text
     property var values: null
+    // The size the text share of `values` counts from: that of the text the pill stands beside.
+    property real basePoints: Translation.fontPointSizeBody
     property real maximumRadius: values?.radius ?? Translation.measureControlRadius
     property color ink: tone
     property color fill: "transparent"
@@ -35,7 +37,7 @@ Rectangle {
         width: Math.max(0, root.width - 2 * root.inlinePadding)
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        font.pointSize: root.values ? Translation.fontPointSizeBody * root.values.textPercent / 100 : Translation.fontPointSizeTag
+        font.pointSize: root.values ? root.basePoints * root.values.textPercent / 100 : Translation.fontPointSizeTag
         font.weight: root.values ? root.values.weight : Font.DemiBold
         color: root.ink
         Accessible.ignored: true

@@ -230,8 +230,9 @@ QtObject {
     }
 
     // The colour of the text of `node`, the role the core declares for it, else the text colour.
+    // An accent text takes the accent that reads as text, not the one of a face.
     function ink(node) {
-        return Translation["color" + (node?.ink ?? "Text")];
+        return node?.ink === "Accent" ? tagInk : Translation["color" + (node?.ink ?? "Text")];
     }
 
     // The level a heading draws at on the scale of the QML headings (`Kirigami.Heading`): the
