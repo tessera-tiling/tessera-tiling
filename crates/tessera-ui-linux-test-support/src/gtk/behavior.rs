@@ -13,15 +13,20 @@ use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
 mod accent_overlays;
+mod cycle_list;
 mod drop_edge;
+pub use cycle_list::{assert_cycle_row_ring, assert_one_cycle_border};
 pub use drop_edge::assert_cycle_drop_edge;
 
 mod keyboard;
 pub use keyboard::KeyboardWindow;
 mod live_hud;
 mod notice_press;
+mod pixels;
 mod rapid_moves;
 pub use rapid_moves::check as assert_rapid_moves;
+mod selected_page;
+pub use selected_page::{assert_selected_page_at_both_scales, check_selected_pages};
 mod session_recorder;
 mod shown_reason;
 pub use live_hud::{LiveHud, assert_hud_window_plays_timeline};
