@@ -102,6 +102,9 @@ impl qobject::StyleCatalog {
             values[name] = value.into();
         }
         values["spacingSidebarSepInset"] = DesignValues::SIDEBAR_SEPARATOR_INSET.into();
+        values["spacingCaptionRuleAbove"] = DesignValues::QT_CAPTION_RULE_ABOVE.into();
+        values["spacingCaptionPadTop"] = DesignValues::QT_CAPTION_PAD_TOP.into();
+        values["spacingCaptionPadBottom"] = DesignValues::QT_CAPTION_PAD_BOTTOM.into();
         values["measureStepperWidth"] =
             DesignValues::qt_stepper_width(table.control_size(ControlSize::Compact)).into();
         values["measureTitleCaptionMinWidth"] = DesignValues::QT_TITLE_CAPTION_MIN_WIDTH.into();

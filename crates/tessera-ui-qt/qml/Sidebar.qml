@@ -403,7 +403,7 @@ Rectangle {
             // opens, or the line that sets the untitled last group apart.
             readonly property bool opensGroup: item.model.caption !== ""
             readonly property bool opensUntitled: item.model.separator
-            readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? Translation.spacingSidebarSepAbove + Translation.measureSidebarSep + Translation.spacingSidebarSepBelow : 0)
+            readonly property real captionHeight: item.opensGroup ? caption.y + caption.implicitHeight : (item.opensUntitled ? Translation.spacingSidebarSepAbove + Translation.measureSidebarSep + Translation.spacingSidebarSepBelow : 0)
             implicitHeight: Math.max(Translation.values.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
             topPadding: item.captionHeight + item.verticalPadding
             // The control puts its background below this inset. A style sets the place and size
@@ -454,7 +454,7 @@ Rectangle {
 
                 objectName: item.opensGroup ? "group-header-" + item.model.caption : ""
                 visible: item.opensGroup
-                y: 0
+                y: Translation.spacingCaptionRuleAbove + Translation.measureSidebarSep
                 width: item.width
                 height: item.opensGroup ? implicitHeight : 0
                 text: item.model.caption
@@ -463,8 +463,8 @@ Rectangle {
                 // The theme's disabled ink is too faint for a caption on the light sidebar.
                 color: Ui.mutedText
                 leftPadding: Translation.values.spacingRelated
-                topPadding: Translation.values.spacingRelated
-                bottomPadding: Translation.values.spacingNavBand
+                topPadding: Translation.spacingCaptionPadTop
+                bottomPadding: Translation.spacingCaptionPadBottom
                 // The caption names its group for a screen reader.
                 Accessible.role: Accessible.Heading
                 Accessible.name: item.model.caption
@@ -477,7 +477,7 @@ Rectangle {
 
                 objectName: item.opensGroup ? "group-rule-" + item.index : (item.opensUntitled ? "group-separator" : "")
                 visible: item.opensGroup || item.opensUntitled
-                y: Translation.spacingSidebarSepAbove
+                y: item.opensGroup ? Translation.spacingCaptionRuleAbove : Translation.spacingSidebarSepAbove
                 height: Translation.measureSidebarSep
                 x: item.opensUntitled ? Translation.spacingSidebarSepInset : 0
                 width: item.width - 2 * x

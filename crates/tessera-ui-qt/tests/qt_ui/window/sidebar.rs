@@ -448,6 +448,33 @@ crate::support::qt_tests! {
         keep_both_schemes(open.root, "sidebar-line");
     }
 
+    /// The rule over a caption stands between the row above and the words, at the distances the
+    /// core declares.
+    fn the_caption_rule_stands_over_the_caption_in_the_core_geometry() {
+        use tessera_ui::toolkit::design_values::DesignValues;
+        let open = open();
+        let pages = open.state.pages();
+        let first = (1..pages.len())
+            .find(|&at| !pages[at].group.is_empty() && pages[at].group != pages[at - 1].group)
+            .expect("the sidebar has a second titled group");
+        let rect = |name: &str| {
+            open.root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the sidebar draws no {name}"))
+        };
+        let above = rect(&format!("section-{}", first - 1));
+        let rule = rect(&format!("group-rule-{first}"));
+        let header = format!("group-header-{}", pages[first].group);
+        for (what, found, wanted) in [
+            ("over the rule", rule[1] - (above[1] + above[3]), DesignValues::QT_CAPTION_RULE_ABOVE),
+            ("from the rule to the caption", rect(&header)[1] - (rule[1] + rule[3]), 0),
+            ("over the words", open.number(&header, "topPadding"), DesignValues::QT_CAPTION_PAD_TOP),
+            ("under the words", open.number(&header, "bottomPadding"), DesignValues::QT_CAPTION_PAD_BOTTOM),
+        ] {
+            assert!((found - f64::from(wanted)).abs() <= 0.5, "{what}: {found}, the core declares {wanted}");
+        }
+    }
+
     /// `tessera --preferences` run again on an open window replaces the state and refreshes
     /// the window: the captions stay with their groups, once and again.
     fn the_group_captions_keep_their_place_after_a_refresh() {

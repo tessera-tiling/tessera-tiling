@@ -47,6 +47,9 @@ QtObject {
     // The line over the untitled last group stops this far from each end of its row
     // (`.nav-sep`); the rule over a caption spans the row.
     readonly property real spacingSidebarSepInset: values.spacingSidebarSepInset
+    readonly property real spacingCaptionRuleAbove: values.spacingCaptionRuleAbove
+    readonly property real spacingCaptionPadTop: values.spacingCaptionPadTop
+    readonly property real spacingCaptionPadBottom: values.spacingCaptionPadBottom
     // Horizontal inset Kirigami.PromptDialog applies around its body on each side.
     readonly property real spacingPromptBodyInset: values.spacingPromptBodyInset
 
