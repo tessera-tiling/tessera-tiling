@@ -568,7 +568,8 @@ Item {
             case "Button": return formButton;
             case "Group": return formGroup;
             case "ShortcutRecorder": return formRecorder;
-            case "Info": case "Note": return formText;
+            case "Info": return entry.tag ? formNode : formText;
+            case "Note": return formText;
             default: return null;
             }
         }
@@ -645,7 +646,7 @@ Item {
             text: Ui.text(entry)
             wrapMode: Text.Wrap
             font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
+            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : entry && entry.level === "success" ? Translation.stateText(Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
         }
     }
@@ -690,7 +691,8 @@ Item {
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             enabled: entry ? entry.enabled : false
-            icon.source: entry && entry.link ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
+            // A button with no words shows its symbol.
+            icon.source: entry && (entry.link || text === "") ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
             icon.color: "transparent"
             icon.width: Translation.iconSmall
             icon.height: Translation.iconSmall

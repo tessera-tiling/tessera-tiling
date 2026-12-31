@@ -174,6 +174,7 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child(features)
         .with_child(foot)
         .with_children(lists(&content.child("tree-panel")))
+        .with_child(marked(&content.child("tree-panel")))
         .with_child({
             let group = content.child("tree-panel").child("listener");
             let card = group.child("card");
@@ -268,6 +269,43 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
         TreeNode::new(access.clone(), NodeKind::Group)
             .with_child(card_at(access.child("card"), vec![levels]).with_look(Look::Boxed)),
     ]
+}
+
+/// The line of the name and the tag of the row [`marked`] declares.
+fn marked_title(page: &NodeId) -> NodeId {
+    page.child("marked")
+        .keyed("row", "marked")
+        .child("copy")
+        .child("title")
+}
+
+/// A row with a tag beside its name and a button that is only a symbol, as the Profiles page
+/// declares the profile in use.
+fn marked(page: &NodeId) -> TreeNode {
+    let card = page.child("marked");
+    let row = card.keyed("row", "marked");
+    let title = marked_title(page);
+    let line = |id: NodeId| {
+        TreeNode::new(id, NodeKind::Group).with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::Tight),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+    };
+    let name = TreeNode::new(title.child("name"), NodeKind::Info)
+        .with_text(TextRef::verbatim("marked".to_owned()));
+    let tag = TreeNode::new(title.child("in-use"), NodeKind::Info)
+        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+        .with_look(Look::Tag(TagTone::Brand));
+    let edit = TreeNode::new(row.child("controls").child("edit"), NodeKind::Button)
+        .with_accessible_name(TextRef::verbatim("Edit marked".to_owned()))
+        .with_symbol(Symbol::Edit)
+        .with_look(Look::Borderless);
+    let controls = line(row.child("controls")).with_child(edit);
+    let row = form_row(row, [line(title).with_children([name, tag])], [controls]);
+    card_at(card, vec![row]).with_look(Look::RowList)
 }
 
 /// The kinds of control a page may hold outside any row, by the last segment of their ids.
@@ -856,6 +894,21 @@ QQC2.ApplicationWindow {{
             HEARD.with_borrow(Vec::clone),
             NESTED.map(|key| (line.child(key).to_string(), Edit::Press))
         );
+    }
+
+    /// A tag beside the name of a row is a pill, and a button with no words is its symbol with
+    /// the name the core gives it.
+    fn a_row_draws_a_tag_beside_its_name_and_a_button_that_is_a_symbol() {
+        if !in_the_child("a_row_draws_a_tag_beside_its_name_and_a_button_that_is_a_symbol") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let tag = marked_title(&page()).child("in-use").to_string();
+        let [_, _, width, height] = open.root.item_rect(&tag).expect("the tag is drawn as a pill");
+        assert!(width > 0.0 && height > 0.0, "the tag has an area: {width} x {height}");
+        let edit = "settings-row-marked-edit";
+        assert!(open.text(edit, "icon.source").starts_with("image://tessera-symbol/"));
+        assert_eq!(open.root.accessible_name(edit).as_deref(), Some("Edit marked"));
     }
 
     fn every_text_a_contributed_page_declares_is_drawn() {
