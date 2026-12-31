@@ -121,11 +121,7 @@ fn url_to_path(url: &objc2_foundation::NSURL) -> Option<PathBuf> {
 /// The shared Windows chooser over the preferences window.
 #[cfg(windows)]
 fn choose_windows(initial: Option<PathBuf>) -> FolderChoice {
-    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
-
     // shortcut: title search instead of a native handle from winit, as the HUD dress does.
-    let title: Vec<u16> = "Tessera\0".encode_utf16().collect();
-    // SAFETY: `title` is valid NUL-terminated UTF-16 and no other pointer is passed.
-    let owner = unsafe { FindWindowW(None, windows::core::PCWSTR(title.as_ptr())) }.ok();
-    tessera_ui_platform_windows::folder::choose_folder(owner, initial)
+    let owner = crate::platform::own_windows(tessera_ui::application::ICED_PANE_TITLE);
+    tessera_ui_platform_windows::folder::choose_folder(owner.first().copied(), initial)
 }
