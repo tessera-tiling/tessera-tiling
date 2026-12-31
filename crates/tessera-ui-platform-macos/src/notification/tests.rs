@@ -154,6 +154,65 @@ fn native_notification_content_keeps_the_attachment_file() {
     assert_eq!(std::fs::read(native_path).unwrap(), png);
 }
 
+/// The file and the crop that a real offer hands to the attachment. What Notification Center draws
+/// of them needs a live session.
+#[cfg(target_os = "macos")]
+#[test]
+fn swap_picture_native_offer_attaches_the_whole_comparison_with_the_suggested_crop() {
+    use tessera_ui::hud::{HudNotice, HudPictureSource};
+    use tessera_ui::preferences::LAYOUT_ENTRIES;
+    use tessera_ui::toolkit::component::Level;
+
+    let layout = |key: &str| {
+        let entry = LAYOUT_ENTRIES.iter().find(|entry| entry.id.key() == key);
+        HudPictureSource::BuiltIn(entry.expect("a shipped layout").id)
+    };
+    let mut notice = HudNotice::told(Level::Info, "A layout fits");
+    notice.comparison = Some((layout("tall"), layout("wide")));
+    let tree = tessera_ui::toolkit::tray::notification_of("Tessera", notice);
+    let root = tempfile::tempdir().unwrap();
+    let backend = UserNotificationCenterBackend::new(std::sync::Arc::new(
+        tessera_ui::application::UnsupportedOpener,
+    ))
+    .with_picture_directory(Some(root.path().join("pictures")));
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let (path, crop) = backend
+        .picture(&tree, &localizer)
+        .expect("an offer has a picture");
+
+    let dark = crate::thumbnail::is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let expected = tree
+        .root()
+        .notice_picture
+        .as_ref()
+        .unwrap()
+        .raster(
+            tessera_ui::notification::PicturePlatform::Macos,
+            &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+            dark,
+            false,
+        )
+        .unwrap();
+    let file = std::io::BufReader::new(std::fs::File::open(&path).unwrap());
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!((info.width, info.height), (364, 180));
+    assert!(
+        pixels == expected.pixels.rgba,
+        "the file is another picture"
+    );
+    assert_eq!(crop, expected.suggested_crop);
+    assert!(
+        crop[0] > 0.5,
+        "the crop is not the suggested side: {crop:?}"
+    );
+
+    let attachment = imp::attachment(&path, crop).expect("macOS takes the picture");
+    let taken = attachment.URL().path().expect("a file").to_string();
+    assert_eq!(std::fs::read(taken).unwrap(), std::fs::read(&path).unwrap());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn picture_asset_cycle_replaces_expires_and_falls_back_without_duplicate() {
