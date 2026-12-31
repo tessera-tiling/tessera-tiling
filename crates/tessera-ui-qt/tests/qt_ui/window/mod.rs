@@ -19,6 +19,7 @@ mod spacing;
 mod subtitle_gap;
 mod text_catalog;
 mod text_room;
+mod whole_texts;
 mod window_icon;
 
 /// The tests of this group.
@@ -41,6 +42,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         subtitle_gap::TESTS,
         text_catalog::TESTS,
         text_room::TESTS,
+        whole_texts::TESTS,
         window_icon::TESTS,
     ]
     .concat()
