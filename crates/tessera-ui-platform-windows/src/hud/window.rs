@@ -118,9 +118,9 @@ pub(crate) struct HudShow {
     comparison: Option<Comparison>,
     /// The window of the shadow and the badge around the card.
     pub(super) around: Option<Around>,
-    /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
-    /// stands below the top of the title: in the middle of its first line.
-    sign: Option<(Level, String, f64)>,
+    /// The sign of a warning or a failure, the picture before the title, and how far it stands
+    /// below the top of the title: in the middle of its first line.
+    sign: Option<(Level, EncodedImage, f64)>,
     /// What starts the title: the room of the sign, if there is one.
     lead: String,
     /// The space between two lines of the card, in logical pixels.
@@ -393,13 +393,13 @@ impl Component for HudWindow {
                 )
                 .foreground(brush(text)),
         )];
-        if let Some((level, svg, above)) = &show.sign {
+        if let Some((level, picture, above)) = &show.sign {
             let side = f64::from(card.sign);
             title.push(KeyedView::new(
                 "sign",
                 Image::new()
                     .automation_id(format!("{level:?}"))
-                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .source_data(picture.clone())
                     .width(side)
                     .height(side)
                     .stretch(Stretch::Uniform)

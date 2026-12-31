@@ -258,7 +258,7 @@ impl PreferencesWindow {
         // for the taskbar and assistive technology. The `Title` of the control would replace that
         // title, so the name stands in its header. Narrow, the name would push the header under
         // the caption buttons.
-        let mark = title_bar_mark_icon();
+        let mark = title_bar_mark_icon(&localizer);
         let title_bar = TitleBar::new()
             .preferred_height(WindowTitleBarHeight::Standard)
             .grid_row(0);
@@ -269,19 +269,22 @@ impl PreferencesWindow {
                 StackPanel::new()
                     .orientation(windows_reactor::Orientation::Horizontal)
                     .spacing(gap)
-                    .keyed_children([
-                        KeyedView::new("mark", mark),
-                        KeyedView::new(
-                            "name",
-                            TextBlock::new()
-                                .text(ShellText::Brand.text(&localizer, 0))
-                                .font_size(font)
-                                .vertical_alignment(VerticalAlignment::Center),
-                        ),
-                    ]),
+                    .keyed_children(
+                        mark.map(|mark| KeyedView::new("mark", mark))
+                            .into_iter()
+                            .chain([KeyedView::new(
+                                "name",
+                                TextBlock::new()
+                                    .text(ShellText::Brand.text(&localizer, 0))
+                                    .font_size(font)
+                                    .vertical_alignment(VerticalAlignment::Center),
+                            )]),
+                    ),
             )
-        } else {
+        } else if let Some(mark) = mark {
             title_bar.left_header(mark)
+        } else {
+            title_bar
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),

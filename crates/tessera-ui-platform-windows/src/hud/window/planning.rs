@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
-fn encode_frame(frame: tessera_ui::preview::artwork::PaintedFrame) -> Option<EncodedImage> {
-    let image = frame.pixels;
+fn encode(image: &tessera_ui::thumbnail::Thumbnail) -> Option<EncodedImage> {
     let mut bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(
@@ -67,7 +66,7 @@ fn comparison_of(
                 reduced,
             )
         })
-        .and_then(|frames| frames.map(encode_frame));
+        .and_then(|frames| frames.map(|frame| encode(&frame.pixels)));
     Comparison {
         _held: frames.is_some().then(super::probe::Held::new),
         frames,
@@ -114,9 +113,10 @@ pub(crate) fn plan_show(
                 f64::from(card.thumbnail_height()),
             )
         });
-    let sign = parts
-        .sign()
-        .map(|level| (level, sign_picture(level, &card, contrast)));
+    let sign = parts.sign().and_then(|level| {
+        let picture = sign_picture(parts.title, drawn, localizer, contrast, stage.dpi)?;
+        Some((level, encode(&picture)?))
+    });
     // Lengths of the text are logical, as its font sizes are.
     let device = |logical: u32| scale_dpi(logical, stage.dpi);
     let room = if parts.comparison.is_some() {

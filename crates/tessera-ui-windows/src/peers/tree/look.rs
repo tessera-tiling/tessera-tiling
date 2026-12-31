@@ -197,25 +197,26 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
     Color::rgb(color.0, color.1, color.2)
 }
 
-/// The approved compact Tessera mark in the title bar.
-pub(crate) fn title_bar_mark_icon() -> Image {
-    Image::new()
-        .source_data(EncodedImage::new(
-            include_bytes!("../../../../tessera-ui/assets/menubar/tessera-menubar-18.png").to_vec(),
-        ))
-        .width(f64::from(
-            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
-        ))
-        .height(f64::from(
-            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
-        ))
-        .margin(Thickness::new(
-            tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
-            0.0,
-            0.0,
-            0.0,
-        ))
-        .vertical_alignment(VerticalAlignment::Center)
+/// The approved compact Tessera mark in the title bar, at the scale of the window.
+pub(crate) fn title_bar_mark_icon(localizer: &Localizer) -> Option<Image> {
+    let mark = TreeNode::new(
+        NodeId::root(tessera_ui::toolkit::id::Surface::Preferences).child("title-mark"),
+        NodeKind::Diagram,
+    )
+    .with_symbol(Symbol::BrandMark)
+    .with_decorative(true);
+    let resolved = resolved_nodes(&mark, localizer, false);
+    let image = symbol_image(resolved.get(&mark.id)?, localizer)?;
+    Some(
+        image
+            .margin(Thickness::new(
+                DesignValues::WINDOWS_LAYOUT_MARK_INSET,
+                0.0,
+                0.0,
+                0.0,
+            ))
+            .vertical_alignment(VerticalAlignment::Center),
+    )
 }
 
 pub(crate) fn weight(weight: Weight) -> FontWeight {
