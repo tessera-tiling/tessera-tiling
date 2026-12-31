@@ -189,6 +189,39 @@ fn panel_overlays_and_filtered_rows_keep_their_places_after_switching() {
     );
 }
 
+/// A panel that draws the page head itself keeps every band that waits for an answer there.
+#[test]
+fn a_panel_keeps_the_swap_offer_and_its_undo_from_the_page_head() {
+    use tessera_ui::preferences::pages::notices::state::NoticesState;
+    use tessera_ui::preferences::{SwapOfferRow, SwapUndoRow};
+
+    let page = window().child("content").keyed("page", Layouts.id());
+    let head = page.child("page-head");
+    let mut notices = NoticesState::new(window(), window().child("content"), true, false);
+    notices.offer_swap(
+        &Some(SwapOfferRow {
+            id: "offer".to_owned(),
+            layout: "Wide".to_owned(),
+            conflict: "Music needs more room.".to_owned(),
+            outside_cycle: false,
+        }),
+        &Some(SwapUndoRow {
+            id: "before".to_owned(),
+            receipt: "Music and Messages swapped places.".to_owned(),
+        }),
+    );
+    let bands = notices.swap_bands_under(&head);
+    assert_eq!(bands.len(), 2);
+    let title = TreeNode::new(head.child("title"), NodeKind::Info);
+    let mut root = TreeNode::new(page, NodeKind::Page).with_child(
+        TreeNode::new(head.clone(), NodeKind::Group)
+            .with_child(title)
+            .with_children(bands.clone()),
+    );
+    composition::place_panel_overlays(&mut root, |id| *id == head);
+    assert_eq!(root.children[0].children, bands);
+}
+
 #[test]
 fn settings_groups_keep_actions_at_the_first_button_and_only_fold_compatible_rows() {
     use tessera_ui::toolkit::component::settings::{first_settings_button, settings_group_is_line};

@@ -203,14 +203,16 @@ impl SwapWitness {
         self.outputs.iter().all(|&output| {
             let old_key = before.area_key(before.workspace, output);
             let new_key = state.area_key(state.workspace, output);
+            // The order of the tiled windows is compared below. The rank also holds windows
+            // without a tile, such as the card that shows the offer itself.
             let old_area = before
                 .areas
                 .get(&old_key)
-                .map(|area| (&area.rank, &area.weights, &area.bsp, area.previous_main));
+                .map(|area| (&area.weights, &area.bsp, area.previous_main));
             let new_area = state
                 .areas
                 .get(&new_key)
-                .map(|area| (&area.rank, &area.weights, &area.bsp, area.previous_main));
+                .map(|area| (&area.weights, &area.bsp, area.previous_main));
             let old_members = before.tiled_window_ids(output);
             old_key == new_key
                 && before.output(output) == state.output(output)
@@ -280,7 +282,14 @@ impl SwapInverse {
             match self.before.before.areas.get(&key) {
                 Some(old) => {
                     let area = restored.areas.entry(key).or_default();
+                    let added: Vec<_> = area
+                        .rank
+                        .iter()
+                        .copied()
+                        .filter(|id| !old.rank.contains(id))
+                        .collect();
                     area.rank.clone_from(&old.rank);
+                    area.rank.extend(added);
                     area.weights.clone_from(&old.weights);
                     area.bsp.clone_from(&old.bsp);
                     area.previous_main = old.previous_main;
@@ -328,6 +337,7 @@ pub struct SwapSearchPlan {
     pub choices: Vec<(SwapChoice, usize)>,
     pub witness: SwapWitness,
     target: OutputId,
+    pair: [WindowId; 2],
 }
 
 impl SwapSearchPlan {
@@ -407,6 +417,7 @@ impl SwapSearchPlan {
             choices,
             witness,
             target: refusal.output,
+            pair: [left.window, right.window],
         })
     }
     /// Builds one eligible candidate without changing the live session.
@@ -426,6 +437,19 @@ impl SwapSearchPlan {
             }
             SwapChoice::Custom(key) => {
                 candidate.set_layout_choice(Some(self.target), LayoutChoice::Custom(key.clone()))
+            }
+        }
+        // A BSP tree kept from earlier did not follow a swap made under another layout.
+        if *choice == SwapChoice::Builtin(LayoutId::Bsp)
+            && self.staged.effective(Some(self.target)).layout() != LayoutId::Bsp
+        {
+            let key = candidate.area_key(candidate.workspace, self.target);
+            if let Some(tree) = candidate
+                .areas
+                .get_mut(&key)
+                .and_then(|area| area.bsp.as_mut())
+            {
+                tree.swap_windows(self.pair[0], self.pair[1]);
             }
         }
         Some(candidate)

@@ -953,10 +953,8 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
     let items = sink.borrow();
     let login = welcome::login();
     let row = items.iter().find(|item| item.id == login).unwrap();
-    assert_eq!(
-        crate::surface_draw::focus_offset(&items, &login),
-        Some(row.frame.1)
-    );
+    assert_eq!(crate::surface_draw::focus_offset(&items, &login), None);
+    assert!(row.frame.1 + row.frame.3 <= host.size.1, "{row:?}");
     for dark in [false, true] {
         let plain = render(&items, host.size, dark);
         for button in [welcome::later_button(), welcome::main_button()] {
@@ -964,6 +962,53 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
             let focused = render_focus(&items, host.size, dark, Some(&button));
             assert!(plain != focused, "missing focus on {button}, dark={dark}");
         }
+    }
+}
+
+/// On a low screen the content of the first window scrolls, and the line of all shortcuts, the
+/// login choice and the buttons are painted at its foot as on a tall one.
+#[test]
+fn the_first_window_paints_its_answers_whole_on_a_low_screen() {
+    use tessera_ui::preferences::{Welcome, welcome};
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    model.welcome = Some(Welcome {
+        can_arrange: true,
+        needs_permission: false,
+        start_at_login: Some(true),
+    });
+    let mut host = host_of(model, sink.clone());
+    host.present(None);
+    let answers = welcome::answers();
+    // The pixels of the foot of the window: the answers and the margin under them.
+    let mut foot = |height: u32, without: Option<&NodeId>| {
+        let size = (welcome::WIDTH, height);
+        host.resized(size.0, size.1);
+        let mut items = sink.borrow().clone();
+        let pinned: Vec<_> = items
+            .iter()
+            .filter(|item| item.id.is_under(&answers))
+            .map(|item| item.frame)
+            .collect();
+        let top = pinned.iter().map(|frame| frame.1).min().expect("answers");
+        let end = pinned.iter().map(|frame| frame.1 + frame.3).max().unwrap();
+        let margin = pinned.iter().map(|frame| frame.0).min().unwrap();
+        let tall = end - top + margin;
+        assert!(tall < height, "the answers are {tall} high in {height}");
+        items.retain(|item| Some(&item.id) != without);
+        render(&items, size, false).split_off(((height - tall) * size.0 * 4) as usize)
+    };
+    let low = foot(480, None);
+    assert!(
+        low == foot(welcome::HEIGHT, None),
+        "the foot of a low window differs from that of a tall one"
+    );
+    for part in [
+        welcome::login(),
+        welcome::later_button(),
+        welcome::main_button(),
+    ] {
+        assert!(low != foot(480, Some(&part)), "{part} is not painted");
     }
 }
 

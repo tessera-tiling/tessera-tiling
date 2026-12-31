@@ -328,6 +328,9 @@ pub struct KeycapValues {
     pub bottom_border_width: u32,
     /// Fill and label system colours.
     pub fill: Color,
+    /// The face of a key in the dark scheme, over its ground; `None` keeps the one the library
+    /// draws.
+    pub dark_face: Option<ColorSpec>,
     /// Label colour.
     pub ink: Color,
     /// Label weight.

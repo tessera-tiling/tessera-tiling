@@ -77,8 +77,8 @@ fn bounds(window: HWND, name: &str) -> Option<RECT> {
     })
 }
 
-/// The composed screen inside `rect`.
-fn screen(rect: RECT) -> Vec<u8> {
+/// The composed screen inside `rect` as BGRX, row by row from the top.
+pub(super) fn screen(rect: RECT) -> Vec<u8> {
     shot(rect, None)
 }
 

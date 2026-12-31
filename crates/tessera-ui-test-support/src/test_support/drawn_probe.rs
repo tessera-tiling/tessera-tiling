@@ -13,6 +13,7 @@ use crate::toolkit::drawn::{
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;
+use crate::toolkit::names::ColorSpec;
 
 mod seeds;
 use seeds::*;
@@ -183,6 +184,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         shape: probe_small(500),
         bottom_border_width: 210,
         fill: Color::Danger,
+        dark_face: Some(ColorSpec::role(Color::Danger).alpha(9)),
         ink: Color::OnAccent,
         weight: Weight::Bold,
         text_percent: 658,
@@ -205,6 +207,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         shape: probe_small(771),
         bottom_border_width: 775,
         fill: Color::Text,
+        dark_face: Some(ColorSpec::role(Color::Success).alpha(11)),
         ink: Color::WindowBackground,
         weight: Weight::Bold,
         text_percent: 776,

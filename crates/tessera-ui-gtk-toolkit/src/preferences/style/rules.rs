@@ -8,7 +8,7 @@ use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure};
+use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure, Text};
 
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
@@ -439,6 +439,9 @@ pub fn xfce_rules() -> String {
     let control_h = format!("{}px", table.metric(Measure::ControlHeight));
     let slider_w = format!("{}px", table.metric(Measure::SliderPreferredWidth));
     let body_px = XFCE_BODY_FONT;
+    // The rule for a heading gives it the body size; the title of a window keeps its share of it.
+    let title_class = GnomeHig.text_size_class(Text::Title);
+    let title_em = f64::from(Text::Title.em_permille()) / 1000.0;
     // Plain list cards; the area, catalog, and detail cards keep their own look.
     let plain_card = ".tessera-drawn-card:not(.tessera-area-card):not(.tessera-catalog-card):not(.tessera-catalog):not(.tessera-detail):not(.tessera-shortcut-row)";
     format!(
@@ -448,6 +451,7 @@ pub fn xfce_rules() -> String {
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: {sidebar}; background-image: none; }}
 {window} .heading {{ color: {fg}; font-size: {body_px}; }}
 {window} .heading.{CARD_TITLE_CLASS} {{ font-size: {XFCE_CARD_TITLE_FONT}; }}
+{window} .heading.{title_class} {{ font-size: {title_em}em; }}
 {window} .tessera-search-bar {{ padding: {XFCE_SEARCH_BAR_PADDING}; }}
 {window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ min-width: {NO_MIN_SIZE}; padding-right: {NO_PADDING}; }}
 {window} .tessera-sidebar .navigation-sidebar row {{ min-height: {nav_row}; min-width: {NO_MIN_SIZE}; margin: {XFCE_NAV_ROW_MARGIN}; font-size: {body_px}; }}

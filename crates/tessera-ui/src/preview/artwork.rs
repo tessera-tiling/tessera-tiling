@@ -288,6 +288,16 @@ pub(crate) static FONT_SCAN: std::sync::OnceLock<std::thread::ThreadId> =
 pub(crate) static FONT_PRELOAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
     std::sync::Mutex::new(None);
 
+static RASTERIZATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// SVG parses and rasterizations this process has done; each one is both. Playback tests
+/// read it to prove that presenting a prepared frame does no such work.
+#[doc(hidden)]
+#[must_use]
+pub fn rasterizations() -> u64 {
+    RASTERIZATIONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn artwork_fonts() -> &'static usvg::FontdbResolver {
     static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
         usvg::FontdbResolver::new(|| {
@@ -323,6 +333,7 @@ pub(crate) fn load_artwork_fonts() {
 
 /// Draws `svg`, centred and fitted, over what `pixels` already holds.
 fn draw(svg: &str, pixels: &mut tiny_skia::Pixmap) -> Option<()> {
+    RASTERIZATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let resolvers = usvg::Resolvers {
         font: artwork_fonts(),
         ..Default::default()

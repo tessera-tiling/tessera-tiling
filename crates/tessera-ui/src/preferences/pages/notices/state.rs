@@ -521,29 +521,8 @@ impl NoticesState {
         if input != Edit::Press {
             return None;
         }
-        if matches!(node.key("banner"), Some("swap-offer" | "swap-undo")) {
-            use crate::preferences::SwapAnswer;
-            let (row_id, answer) = match (node.key("banner"), node.name()) {
-                (Some("swap-offer"), Some("action")) => {
-                    (&self.swap_offer.as_ref()?.id, SwapAnswer::Apply)
-                }
-                (Some("swap-offer"), Some("dismiss")) => {
-                    (&self.swap_offer.as_ref()?.id, SwapAnswer::Dismiss)
-                }
-                (Some("swap-undo"), Some("action")) => {
-                    (&self.swap_undo.as_ref()?.id, SwapAnswer::Undo)
-                }
-                _ => return None,
-            };
-            if node.key("offer") != Some(row_id.as_str()) {
-                return None;
-            }
-            return Some(NoticesRequest::Resend(vec![
-                PreferencesChange::AnswerSwap {
-                    id: row_id.clone(),
-                    answer,
-                },
-            ]));
+        if let Some(answer) = self.swap_answer(node) {
+            return Some(NoticesRequest::Resend(vec![answer]));
         }
         if node.key("banner") == Some("layout-suggestion") {
             let output = match node.name() {

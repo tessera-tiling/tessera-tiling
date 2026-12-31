@@ -6,7 +6,7 @@
 //! unique name of the sender on each message, and it never gives that name twice. The bus also says
 //! who the server is, because another program can answer in its place.
 
-use tessera_ui::notification::DELIVERY_REPLY_TIMEOUT;
+use tessera_ui::notification::{DELIVERY_REPLY_TIMEOUT, PictureDelivery, retry_without_picture};
 
 use dbus::arg::PropMap;
 use dbus::channel::{BusType, Channel};
@@ -75,8 +75,22 @@ pub(super) struct Shown {
 }
 
 impl Shown {
-    /// Sends `card` to the notification server. It listens first, so no answer is lost.
+    /// Sends `card` to the notification server. A server that refuses the picture gets the same
+    /// notice once more without it.
     pub(super) fn send(
+        card: &notify_rust::Notification,
+        picture: Option<&tessera_ui::thumbnail::Thumbnail>,
+    ) -> Result<Self, Error> {
+        match Self::post(card, picture) {
+            Err(error) if picture.is_some() && retry_without_picture(delivery(&error)) => {
+                Self::post(card, None)
+            }
+            sent => sent,
+        }
+    }
+
+    /// One `Notify` call. It listens first, so no answer is lost.
+    fn post(
         card: &notify_rust::Notification,
         picture: Option<&tessera_ui::thumbnail::Thumbnail>,
     ) -> Result<Self, Error> {
@@ -151,6 +165,19 @@ impl Shown {
             }
             _ => None,
         }
+    }
+}
+
+/// An error that refuses the message itself proves that nothing was shown. After any other one the
+/// server may have the notice.
+fn delivery(error: &Error) -> PictureDelivery {
+    match error.name() {
+        Some(
+            "org.freedesktop.DBus.Error.InvalidArgs"
+            | "org.freedesktop.DBus.Error.LimitsExceeded"
+            | "org.freedesktop.DBus.Error.NotSupported",
+        ) => PictureDelivery::RejectedBeforeDelivery,
+        _ => PictureDelivery::Uncertain,
     }
 }
 
