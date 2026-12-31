@@ -84,6 +84,10 @@ mod native {
             common::spin_for(0.01);
         }
     }
+    /// Turns of 0.05 s that reach past the 2.2 s for which an animated picture holds its opening
+    /// still. A shorter look takes a picture that is about to move for one at rest.
+    const PAST_THE_HOLD: usize = 60;
+
     /// The pictures `view` shows over `frames` turns of the run loop, the first one straight away.
     fn shown_over(view: &NSImageView, frames: usize) -> Vec<Vec<[u8; 4]>> {
         let mut seen = vec![pixels(&view.image().expect("an image"))];
@@ -266,8 +270,7 @@ mod native {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
         show(&view, FRAME);
-        // It opens on every window in place and holds them for 2.2 s before they fade.
-        let seen = shown_over(&view, 60);
+        let seen = shown_over(&view, PAST_THE_HOLD);
         set_reduce_motion_for_test(None);
         let mut distinct = seen.clone();
         distinct.dedup();
@@ -283,7 +286,7 @@ mod native {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
         show(&view, THUMBNAIL);
-        let seen = shown_over(&view, 12);
+        let seen = shown_over(&view, PAST_THE_HOLD);
         set_reduce_motion_for_test(None);
         assert!(
             seen.windows(2).all(|pair| pair[0] == pair[1]),
@@ -297,7 +300,7 @@ mod native {
         set_reduce_motion_for_test(Some(true));
         show(&view, FRAME);
         let settled = pixels(&view.image().expect("settled image"));
-        let seen = shown_over(&view, 8);
+        let seen = shown_over(&view, PAST_THE_HOLD);
         set_reduce_motion_for_test(None);
         assert!(
             seen.iter().all(|picture| *picture == settled),
@@ -382,7 +385,10 @@ mod native {
             return;
         }
         show(&view, FRAME);
-        common::spin_for(0.15);
+        let opened = pixels(&view.image().expect("an image"));
+        common::wait_until("the picture never moved in its window", || {
+            pixels(&view.image().expect("an image")) != opened
+        });
         view.removeFromSuperview();
         common::spin_for(0.1);
         let left = pixels(&view.image().expect("an image"));
@@ -453,6 +459,7 @@ mod native {
 
     #[cfg(debug_assertions)]
     fn the_first_draw_takes_a_picture_that_is_ready() {
+        use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
         use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
@@ -465,16 +472,27 @@ mod native {
             .expect("the picture job starts");
         assert!(view.image().is_none(), "nothing has arrived yet");
         release.send(()).unwrap();
-        // The run loop does not turn from here on: only a draw can take the picture.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while view.image().is_none() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the draw left the place empty"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            view.viewWillDraw();
-        }
+        // The run loop does not turn from here on: only a draw can take the picture. One worker
+        // prepares the pictures in order, so it has sent this one when it reaches the marker.
+        let (marker, reached) = std::sync::mpsc::channel();
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = marker.send(());
+                    }
+                )
+                .is_ok(),
+            "queue marker"
+        );
+        reached
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the picture is sent");
+        assert!(view.image().is_none(), "nothing has drawn yet");
+        view.viewWillDraw();
+        assert!(view.image().is_some(), "the draw left the place empty");
         set_reduce_motion_for_test(None);
     }
 
