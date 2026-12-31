@@ -31,15 +31,22 @@ pub fn run() {
     };
     let background = own.open(&["tessera-active-a"]);
     settled(background);
+    let beside = || {
+        client
+            .windows()
+            .expect("windows")
+            .into_iter()
+            .find(|w| w.pid == Some(background))
+            .map(|w| (w.frame, w.title))
+            .expect("the background window is still listed")
+    };
+    let untouched = beside();
     let front = own.open(&["tessera-active-b"]);
     settled(front);
     let windows = client.windows().expect("windows");
     let focused: Vec<_> = windows.iter().filter(|w| w.focused).collect();
-    assert!(
-        windows.iter().any(|w| w.pid == Some(background)),
-        "the background window is still listed"
-    );
     assert_eq!(focused.len(), 1, "exactly one active window");
     assert_eq!(focused[0].pid, Some(front), "the frontmost app owns it");
+    assert_eq!(beside(), untouched, "the background window changed");
     println!("macos_active_window_live: ok");
 }

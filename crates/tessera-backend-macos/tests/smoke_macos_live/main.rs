@@ -20,6 +20,8 @@ mod macos_input_source_live;
 mod macos_reconcile_probe;
 #[cfg(target_os = "macos")]
 mod macos_screen_windows_live;
+#[cfg(target_os = "macos")]
+mod probe_limits;
 
 #[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {

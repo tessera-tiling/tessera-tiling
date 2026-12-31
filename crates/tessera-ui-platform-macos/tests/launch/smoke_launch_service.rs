@@ -9,6 +9,7 @@
 #![deny(unsafe_code)]
 
 // The live cases of this crate share one test program.
+mod smoke_login_item;
 #[allow(unsafe_code)]
 mod smoke_notification;
 
