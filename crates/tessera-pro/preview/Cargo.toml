@@ -25,6 +25,10 @@ tessera-i18n.workspace = true
 tessera-settings.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# The runner of the programs with a main of their own.
+tessera-backend-test-support.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 tessera-ui-gtk-toolkit.workspace = true
 tessera-ui-adwaita.workspace = true

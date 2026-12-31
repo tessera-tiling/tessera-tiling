@@ -6416,6 +6416,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "serde_json",
  "tempfile",
+ "tessera-backend-test-support",
  "tessera-config",
  "tessera-core",
  "tessera-i18n",
