@@ -23,13 +23,8 @@ fn modifier_refusal_names_the_windows_key_in_every_language() {
         )
         .with_text(reason);
         let (channel, _owner) = OwnerChannel::detached();
-        let input = WinUiInit::new(
-            model,
-            OpenWindows::Unsupported,
-            channel,
-            SectionId::Application,
-        )
-        .with_trees(vec![Tree::new(note).unwrap()]);
+        let input = WinUiInit::new(model, OpenWindows::Unsupported, channel, None)
+            .with_trees(vec![Tree::new(note).unwrap()]);
         let host = ComponentHost::mount(
             RecordingAdapter::new(),
             [component::<PreferencesWindow>("window", input)],

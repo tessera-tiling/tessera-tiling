@@ -769,9 +769,14 @@ fn every_searchable_control_kind_binds_the_focus_reference() {
         let target = tree.id.clone();
         let model = PreferencesModel::new(&localizer);
         let (channel, _owner) = OwnerChannel::detached();
-        let input = WinUiInit::new(model, OpenWindows::Unsupported, channel, SectionId::Spacing)
-            .with_trees(vec![Tree::new(tree).expect("valid tree")])
-            .with_focus_probe(target);
+        let input = WinUiInit::new(
+            model,
+            OpenWindows::Unsupported,
+            channel,
+            Some(SectionId::Spacing),
+        )
+        .with_trees(vec![Tree::new(tree).expect("valid tree")])
+        .with_focus_probe(target);
         let mut host = ComponentHost::mount(
             RecordingAdapter::new(),
             [component::<PreferencesWindow>("window", input)],

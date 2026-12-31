@@ -258,10 +258,10 @@ impl WinUiApp {
         self.picker.finish(outcome);
     }
 
-    /// Refreshes the snapshot and opens (or raises) the window on `page`.
+    /// Refreshes the snapshot and opens (or raises) the window, on `page` when there is one.
     pub fn open_page(
         &self,
-        page: SectionId,
+        page: Option<SectionId>,
         model: PreferencesModel,
         open_windows: OpenWindows,
         channel: OwnerChannel,
@@ -269,7 +269,7 @@ impl WinUiApp {
         // The page may be on the screen already, and then only this shows what changed.
         self.reload(model, open_windows, channel);
         self.post(WindowInput::Open {
-            page: Some(page.id().to_owned()),
+            page: page.map(|page| page.id().to_owned()),
         });
     }
 

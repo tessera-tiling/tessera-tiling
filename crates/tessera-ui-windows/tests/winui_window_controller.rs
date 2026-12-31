@@ -18,8 +18,8 @@ use tessera_ui::preferences::pages::about::{self, Action};
 use tessera_ui::preferences::pages::areas::follow_control;
 use tessera_ui::preferences::pages::dialogs::window_id;
 use tessera_ui::preferences::pages::layouts;
-use tessera_ui::preferences::pages::rules;
 use tessera_ui::preferences::pages::shortcuts::{filter_key, keycap_titles_on};
+use tessera_ui::preferences::pages::{rule_editor, rules};
 use tessera_ui::preferences::sections::{
     ShortcutFilter, describe_command_shortcuts, shortcut_filter_choices,
 };
@@ -683,4 +683,66 @@ fn a_repeated_order_key_moves_the_same_layout_until_the_keyboard_is_back_on_it()
 #[test]
 fn a_repeated_order_key_moves_the_same_rule_until_the_keyboard_is_back_on_it() {
     assert_a_repeat_moves_the_same_row(SectionId::Rules);
+}
+
+/// The tray asks for Preferences, or for the page on the screen, while a rule is being written.
+#[test]
+fn a_request_for_an_open_window_keeps_the_page_and_the_rule_in_the_editor() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let rig = TestRig::new(model.clone());
+    rig.open(SectionId::Rules);
+    let add_rule = rules::new_id(&rules::page_id(&content_id()));
+    rig.app.post(WindowInput::Edit(add_rule, Edit::Press));
+    let field = rule_editor::dialog_id(&window_id())
+        .child("when")
+        .child("app")
+        .child("entry");
+    let text = |rig: &TestRig| Some(rig.app.page_dialog()?.get(&field)?.state.clone());
+    rig.app.post(WindowInput::Edit(
+        field.clone(),
+        Edit::Text("firef".to_owned()),
+    ));
+    let written = Some(NodeState::Text("firef".to_owned()));
+    assert_eq!(text(&rig), written);
+
+    model.tiling_enabled = !model.tiling_enabled;
+    for page in [None, Some(SectionId::Rules)] {
+        let (channel, _owner) = OwnerChannel::detached();
+        rig.app
+            .open_page(page, model.clone(), OpenWindows::Unsupported, channel);
+        assert_eq!(rig.app.shown(), SectionId::Rules, "{page:?}");
+        assert_eq!(text(&rig), written, "{page:?}");
+    }
+
+    let (channel, _owner) = OwnerChannel::detached();
+    let other = Some(SectionId::Application);
+    rig.app
+        .open_page(other, model, OpenWindows::Unsupported, channel);
+    assert_eq!(rig.app.shown(), SectionId::Application);
+    assert!(
+        rig.app.page_dialog().is_none(),
+        "another page has no editor"
+    );
+}
+
+/// The page that stays shows what changed in the session.
+#[test]
+fn a_request_for_an_open_window_brings_the_session_to_the_page_that_stays() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.follow_space_thrown_windows = false;
+    let rig = TestRig::new(model.clone());
+    rig.open(SectionId::Session);
+    let follows = |rig: &TestRig| {
+        rig.nodes_of(NodeKind::Switch)
+            .into_iter()
+            .find(|node| follow_control(&node.id).is_some())
+            .map(|node| node.state)
+    };
+    assert_eq!(follows(&rig), Some(NodeState::Checked(false)));
+
+    model.general.follow_space_thrown_windows = true;
+    let (channel, _owner) = OwnerChannel::detached();
+    rig.app
+        .open_page(None, model, OpenWindows::Unsupported, channel);
+    assert_eq!(follows(&rig), Some(NodeState::Checked(true)));
 }

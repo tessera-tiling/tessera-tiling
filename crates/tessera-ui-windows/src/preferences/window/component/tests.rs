@@ -29,7 +29,7 @@ fn refusal(section: SectionId, control: impl Fn(&TreeNode) -> bool, input: &str,
         .into_iter()
         .collect();
     let (channel, _owner) = OwnerChannel::detached();
-    let init = WinUiInit::new(model, OpenWindows::Unsupported, channel, section);
+    let init = WinUiInit::new(model, OpenWindows::Unsupported, channel, Some(section));
     tessera_ui_platform_windows::shell::open_window(
         "preferences",
         Box::new(move || {

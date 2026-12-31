@@ -11,7 +11,7 @@ use common::uia::{
     stepper_part, wait_until, with_uia,
 };
 use tessera_ui::preferences::navigation::preferences_page_action;
-use tessera_ui::preferences::pages::rules;
+use tessera_ui::preferences::pages::{rule_editor, rules};
 use tessera_ui::preferences::{PreferencesChange, WorkspaceAssignmentRow};
 use tessera_ui::toolkit::component::NodeState;
 use tessera_ui::{ActionBus as _, PreferencesHost as _};
@@ -406,4 +406,35 @@ fn a_rule_moved_by_keys_is_heard_in_the_live_window() {
     let _live = common::uia::live_window();
     let mut reader = LiveReader::open();
     assert_moved_rule_is_heard(&mut reader, &Localizer::with_locale("en"));
+}
+
+/// The tray asks for Preferences, or for the page on the screen, while a rule is being written.
+#[test]
+fn a_request_for_preferences_keeps_the_rule_in_the_editor_of_the_live_window() {
+    const WRITTEN: &str = "firef";
+    let _live = common::uia::live_window();
+    let mut reader = LiveReader::open();
+    reader.show(SectionId::Rules);
+    reader.add_rule();
+    let field = rule_editor::dialog_id(&window_id())
+        .child("when")
+        .child("app")
+        .child("entry");
+    let editor = reader.tree();
+    reader.change(editor.get(&field).expect("the field"), WRITTEN);
+    let written = Some(ReadValue::Text(WRITTEN.to_owned()));
+    assert_eq!(reader.value(&field), written);
+    for action in [
+        tessera_ui::PREFERENCES_ACTION.to_owned(),
+        preferences_page_action(SectionId::Rules),
+    ] {
+        reader.adapter.activate_action(&action);
+        // No event says that the window has answered a request that changes nothing.
+        common::uia::pump_for(Duration::from_secs(1));
+        assert!(
+            LiveReader::ask(Message::ReadDialog).is_some(),
+            "{action} closed the editor"
+        );
+        assert_eq!(reader.value(&field), written, "{action}");
+    }
 }

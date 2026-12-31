@@ -15,7 +15,7 @@ use common::uia::{
     toggle_named_switch, wait_until, with_uia,
 };
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::preferences::{
     OpenWindows, PreferencesChange, PreferencesModel, PreferencesWindowPolicy,
@@ -123,8 +123,12 @@ fn the_provider_action_opens_the_winui_window_and_close_keeps_the_process_alive(
         Some(false),
         "the switch redraws from the returned model"
     );
-    // The first page is Application; its description comes from the core's page head only.
+    // The description of a page comes from the core's page head only.
+    adapter.activate_action(&preferences_page_action(SectionId::Application));
     let description = localizer.text(page_description_id(SectionId::Application, &held_model));
+    let _ = wait_until(APPEAR, || {
+        has_named_element(window, &description).then_some(())
+    });
     assert_eq!(
         named_element_count(window, &description),
         1,

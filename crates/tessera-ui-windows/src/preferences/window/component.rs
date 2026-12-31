@@ -65,7 +65,7 @@ pub(crate) struct WinUiInit {
     model: PreferencesModel,
     open_windows: OpenWindows,
     channel: OwnerChannel,
-    first_page: SectionId,
+    first_page: Option<SectionId>,
     custom_trees: Option<Vec<Tree>>,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
     #[cfg(test)]
@@ -77,7 +77,7 @@ impl WinUiInit {
         model: PreferencesModel,
         open_windows: OpenWindows,
         channel: OwnerChannel,
-        first_page: SectionId,
+        first_page: Option<SectionId>,
     ) -> Self {
         Self {
             model,
@@ -349,7 +349,7 @@ impl Component for PreferencesWindow {
             platform,
         );
         app.post(WindowInput::Open {
-            page: Some(input.first_page.id().to_owned()),
+            page: input.first_page.map(|page| page.id().to_owned()),
         });
         let welcome = input.model.welcome.is_some();
         if let Some(change) = tessera_ui::preferences::welcome::opened(input.model.welcome) {
@@ -389,8 +389,8 @@ impl Component for PreferencesWindow {
         window
     }
 
-    /// The window is declared again (a new open of a window the close box hid): it takes the
-    /// new trees and model and opens on the new first page, as a fresh window would.
+    /// The window is declared again (a new open, also of a window the close box hid): it takes the
+    /// new trees and model and turns to the page that was asked for.
     fn input_changed(&mut self, input: &WinUiInit, context: &ComponentContext<Self>) {
         guarded_winui("winui input", (), || {
             self.custom_trees = input.custom_trees.clone();
