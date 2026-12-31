@@ -137,6 +137,7 @@ impl GtkFactory {
             return self.control(node, built);
         }
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        root.add_css_class("tessera-option");
         let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         root.append(&radio);
         root.append(&lines);

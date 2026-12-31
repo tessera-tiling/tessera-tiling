@@ -194,6 +194,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              { padding: 0; margin: 0; }\n\
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child > checkbutton \
              { padding: 0; }\n\
+            window.tessera-adw .tessera-option > checkbutton \
+            { padding-top: %OPTION_PAD%; padding-bottom: %OPTION_PAD%; }\n\
             window.tessera-adw .tessera-stepper \
             { border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\
             window.tessera-adw .tessera-stepper > button.tessera-stepper-button \

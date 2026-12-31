@@ -273,6 +273,78 @@ fn native_failure_announcements() {
     });
 }
 
+/// The number field, the stepper and the tray of a filter take the tint that the core gives the
+/// scheme, and an option of the Rules page is as high as the least target.
+#[test]
+#[ignore = "needs x11-bare: the controls are painted on a GTK display"]
+fn the_fields_paint_the_tint_of_their_scheme_and_an_option_is_one_target_high() {
+    use tessera_ui::toolkit::design_values::DesignValues;
+    use tessera_ui::toolkit::layout::TranslationTable;
+
+    const TEST: &str = "the_fields_paint_the_tint_of_their_scheme_and_an_option_is_one_target_high";
+    if !support::test_env::require_profile(TEST, &["x11-bare", "x11", "all", "gnome-wayland"])
+        || !support::libadwaita_or_unrun(TEST)
+    {
+        return;
+    }
+    support::synced(|| {
+        let (adw, look, app) = style_session("AdwControls", "Fields");
+        let mut model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        // A disabled number field is painted fainter.
+        model.floating.float_small_windows = true;
+        apply_and_check(&adw, "Greybird", ColorScheme::Light);
+        let window = support::open_preferences(&app, look).model(model).open();
+        window.set_default_size(1120, 800);
+        assert!(wait_until(|| window.is_mapped() && window.width() > 0));
+        let tray = AREA_SEGMENT_STYLE.trim_start_matches('.');
+        for (theme, scheme, dark) in [
+            ("Greybird", ColorScheme::Light, false),
+            ("Greybird-dark", ColorScheme::Dark, true),
+        ] {
+            apply_and_check(&adw, theme, scheme);
+            for (section, name, from_end) in [
+                (SectionId::Rules, "spinbutton", None),
+                (SectionId::Layouts, "tessera-stepper", None),
+                // The chosen part of a filter covers the tray, and it is not the last one here.
+                (SectionId::Shortcuts, tray, Some(2)),
+            ] {
+                section_stack(window.upcast_ref()).set_visible_child_name(section.id());
+                settle();
+                let widget = descendants(window.upcast_ref())
+                    .into_iter()
+                    .find(|widget| {
+                        widget.is_mapped()
+                            && (widget.css_name() == name || widget.has_css_class(name))
+                    })
+                    .unwrap_or_else(|| panic!("{theme}: no {name}"));
+                let bounds = widget.compute_bounds(&widget).expect("bounds of the field");
+                let x = from_end.map_or(4, |end| bounds.width() as usize - end);
+                let painted = alpha_at(&widget, x, bounds.height() as usize / 2);
+                let share = f64::from(painted) / 255.0 / f64::from(widget.color().alpha());
+                let tint = DesignValues::adwaita_field_tint(dark);
+                assert!(
+                    (share - tint).abs() < 0.005,
+                    "{theme}: the ground of the {name} is {share:.3} of the text, not {tint}"
+                );
+            }
+        }
+
+        let options = shown(&window, SectionId::Rules, "tessera-option");
+        assert_eq!(options.len(), 2, "the defaults for the unmatched windows");
+        let least = tessera_ui_tables::adwaita::Libadwaita
+            .metric(tessera_ui::toolkit::names::Measure::MinTarget);
+        for option in options {
+            let radio = option.first_child().expect("the radio of the option");
+            let bounds = radio.compute_bounds(&option).expect("bounds of the radio");
+            assert_eq!(bounds.height() as u32, least, "the height of an option");
+        }
+        window.close();
+    });
+}
+
 /// The dark card of the first window is painted once, and its key caps stand on it with the face
 /// that the core declares.
 #[test]

@@ -220,6 +220,8 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("ROW_SUBTITLE_FONT", "13.5px"),
     ("ADD_ROW_PAD_V", "11px"),
     ("ADD_ROW_PAD_H", "14px"),
+    // Around a text line of 20 px it leaves the 24 px of `Measure::MinTarget`; libadwaita has 4.
+    ("OPTION_PAD", "2px"),
     ("CHIP_FONT", "12px"),
     ("BUTTON_SIDE", "30px"),
     ("STEPPER_FONT", "16px"),
