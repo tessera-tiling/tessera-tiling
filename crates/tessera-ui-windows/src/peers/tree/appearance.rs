@@ -5,7 +5,7 @@ use super::*;
 use crate::preferences::WinUiThemePalette;
 
 #[test]
-fn permission_segments_surround_the_label_with_chip_padding() {
+fn the_face_of_a_permission_segment_fills_it_past_the_glyph_of_the_radio_button() {
     let drawn = DrawnValues::for_design(Design::Windows);
     for checked in [true, false] {
         let expected = WinUiThemePalette::level_label("See".to_owned(), checked)
@@ -13,8 +13,9 @@ fn permission_segments_surround_the_label_with_chip_padding() {
                 f64::from(drawn.chip.padding_inline),
                 f64::from(drawn.chip.padding_block),
             ))
+            .min_width(44.0)
             .corner_radius(f64::from(drawn.control_radius));
-        assert_eq!(level_segment("See".to_owned(), checked), expected);
+        assert_eq!(level_segment("See".to_owned(), checked, 72), expected);
     }
 }
 
@@ -36,6 +37,18 @@ fn a_permission_segment_asks_for_the_least_width_of_the_core() {
     assert_eq!(
         asked_width(&level, "I", &table),
         least_width(&level, &table)
+    );
+    let word = "Изменение и ещё одно слово";
+    assert_eq!(
+        asked_width(&level, word, &table),
+        RADIO_LEAD
+            + 2 * DrawnValues::for_design(Design::Windows).chip.padding_inline
+            + text::text_width(
+                word,
+                (f64::from(Win32Translation::FONT_PIXELS) * text_scale()).ceil() as u32,
+                Weight::Regular.css().into(),
+            ),
+        "a long word keeps its glyph and its padding"
     );
 }
 

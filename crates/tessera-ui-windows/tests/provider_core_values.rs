@@ -2296,9 +2296,12 @@ fn permission_level_colors() {
                 WinUiThemePalette::brush(Color::Text),
             )
         };
-        let expected = Border::new()
-            .background(ground)
-            .content(TextBlock::new().text("See").foreground(text));
+        let expected = Border::new().background(ground).content(
+            TextBlock::new()
+                .text("See")
+                .foreground(text)
+                .horizontal_alignment(windows_reactor::HorizontalAlignment::Center),
+        );
         assert_eq!(
             WinUiThemePalette::level_label("See".to_owned(), checked),
             expected

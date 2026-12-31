@@ -92,7 +92,8 @@ use super::{
     COMPACT_CLASS, Core, FoldParts, GtkBoard, GtkCard, GtkControl, GtkDiagram, GtkDialog,
     GtkHudWindow, GtkList, GtkRecorder, GtkSearch, GtkToast, GtkWindow, Host, LookTable, ROW_CLASS,
     Registry, Shell, Slots, SniTrayBackend, Surface, SystemNotificationBackend, TextSink,
-    ValueGuard, hud, px, row_gap, set_verdict_role_class, text_scale_percent, text_scaled,
+    ValueGuard, hud, number_box_px, px, row_gap, set_verdict_role_class, text_scale_percent,
+    text_scaled,
 };
 use crate::hud::HudWindow;
 use crate::preferences::pictures::picture::{Picture, WeakPicture};

@@ -68,6 +68,8 @@ pub enum Symbol {
     MoveLater,
     /// The magnifier at the start of a search field.
     Search,
+    /// The bell of the button that shows a test notice.
+    Notice,
     /// The mark that clears what a field holds.
     Clear,
     /// The glyph a banner of this level leads with: a shape per level, so the colour is not the

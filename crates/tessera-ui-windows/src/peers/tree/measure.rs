@@ -2,6 +2,7 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
+use tessera_ui::toolkit::layout::text_scaled_length;
 use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 /// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
@@ -153,6 +154,13 @@ pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation)
         (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
         (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
         (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),
+        // A permission level: its face past the glyph of the radio button.
+        (NodeKind::Chip, _) if least_width(node, table) > 0 => {
+            let size = text_scaled_length(Win32Translation::FONT_PIXELS, text_scale());
+            let face = text::text_width(text, size, Weight::Regular.css().into())
+                + 2 * drawn.chip.padding_inline;
+            (RADIO_LEAD + face).max(least_width(node, table))
+        }
         _ => chip_width(text).max(least_width(node, table)),
     }
 }

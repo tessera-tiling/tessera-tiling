@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// Shows the step buttons of a number field, or not, as the core says; the arrow keys step it
+/// either way.
+fn show_steppers(spin: &gtk4::SpinButton) {
+    let mut child = spin.first_child();
+    while let Some(widget) = child {
+        if widget.is::<gtk4::Button>() {
+            widget.set_visible(tessera_ui::toolkit::layout::NUMBER_STEPPERS_VISIBLE);
+        }
+        child = widget.next_sibling();
+    }
+}
+
 impl AdwFactory {
     pub(super) fn realize_list_row(&mut self, node: &ResolvedNode) -> AdwControl {
         let link = Rc::new(Link::new(self.adw.clone()));
@@ -213,6 +225,15 @@ impl AdwFactory {
         self.row_peer(node, row, Some(input), offset, Some(held))
     }
 
+    /// The number field that stands in no libadwaita row.
+    fn plain_number(&mut self, node: &ResolvedNode) -> AdwControl {
+        let control = self.gtk.number(node).into();
+        if let Some(spin) = self.gtk.control_of(&node.id).and_downcast() {
+            show_steppers(&spin);
+        }
+        control
+    }
+
     pub(super) fn realize_number(&mut self, node: &ResolvedNode) -> AdwControl {
         if node.value_box_width().is_some() || node.stepper {
             // No libadwaita row takes the place of this row: its title, unit and note stay where
@@ -221,10 +242,10 @@ impl AdwFactory {
             if let Some(parent) = node.parent.as_ref() {
                 self.links.remove(parent);
             }
-            return self.gtk.number(node).into();
+            return self.plain_number(node);
         }
         if !is_row_control(node) {
-            return self.gtk.number(node).into();
+            return self.plain_number(node);
         }
         let row = Self::row(node, "AdwSpinRow");
         row.set_property("adjustment", gtk4::Adjustment::default());
@@ -248,18 +269,14 @@ impl AdwFactory {
             let table = tessera_ui_tables::adwaita::Libadwaita;
             let px = |name| i32::try_from(table.metric(name)).unwrap_or(i32::MAX);
             spin.set_width_chars(0);
-            spin.set_size_request(px(Measure::NumberBoxWidth), px(Measure::ControlHeight));
+            spin.set_size_request(
+                tessera_ui_gtk_toolkit::peers::number_box_px(&table),
+                px(Measure::ControlHeight),
+            );
             // The filled row gives its suffix room: the box keeps the width of the table.
             spin.set_hexpand(false);
             spin.set_halign(gtk4::Align::End);
-            // The number field has no steppers; the arrow keys still step it.
-            let mut child = spin.first_child();
-            while let Some(widget) = child {
-                if widget.is::<gtk4::Button>() {
-                    widget.set_visible(tessera_ui::toolkit::layout::NUMBER_STEPPERS_VISIBLE);
-                }
-                child = widget.next_sibling();
-            }
+            show_steppers(&spin);
         }
         let knob_pair = if node.box_only {
             None

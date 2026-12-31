@@ -164,7 +164,6 @@ impl TranslationTable for AppKitTable {
             Measure::FooterHeight => 44,
             Measure::ValueWidth => 76,
             Measure::EntryMinWidth => 140,
-            Measure::SliderPreferredWidth => 160,
             Measure::PopupMaxWidth => 360,
             Measure::CardRadius => 9,
             Measure::GroupTitleBand => self.text(Text::Heading).ceil() as u32,

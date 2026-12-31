@@ -3,7 +3,7 @@
 use tessera_ui::toolkit::{
     component::Look,
     design_values::DesignValues,
-    layout::{ShellFrame, TranslationTable},
+    layout::{ShellFrame, TranslationTable, number_box_width},
     names::{ControlSize, Measure, Spacing, Text},
 };
 
@@ -91,7 +91,10 @@ impl QtTable {
             ("measureSliderGroove", 7.0),
             (
                 "measureNumericWidth",
-                f64::from(self.metric(Measure::NumberBoxWidth)),
+                f64::from(number_box_width(
+                    self.metric(Measure::NumberBoxWidth),
+                    self.body / Self::REFERENCE.body,
+                )),
             ),
             ("measureSwitchWidth", 36.0),
             ("measureSwitchHeight", 18.0),
@@ -275,7 +278,6 @@ impl TranslationTable for QtTable {
             Measure::CardMinWidth => (self.grid * 10.0).round() as u32,
             Measure::EntryMinWidth => (self.grid * 8.0).round() as u32,
             Measure::AgentCommandMinWidth => (self.grid * 9.0).round() as u32,
-            Measure::SliderPreferredWidth => (self.grid * 5.0).round() as u32,
             Measure::PopupMaxWidth => (self.grid * 24.0).round() as u32,
             Measure::CardRadius => 5,
             Measure::CharPx => (self.grid / 2.0).round() as u32,

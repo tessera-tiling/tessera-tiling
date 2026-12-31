@@ -24,7 +24,7 @@ impl GtkFactory {
         field.set_valign(row_align());
         // As wide as the core says, whatever width the digits of its range could ask for.
         field.set_width_chars(0);
-        field.set_width_request(px(self.table.metric(Measure::NumberBoxWidth)));
+        field.set_width_request(number_box_px(&self.table));
         // One event for what the reader did to either; the other follows without reporting.
         let quiet = Rc::clone(&self.quiet);
         let send = Rc::new(self.reporter(node));

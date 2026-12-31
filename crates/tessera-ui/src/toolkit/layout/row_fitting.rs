@@ -13,6 +13,12 @@ pub const fn fitted_row_axis(compact: bool) -> Axis {
 
 pub const NUMBER_STEPPERS_VISIBLE: bool = false;
 
+/// The width of the box of a number: `least`, the width its system declares, grown by the text
+/// scale of the reader, so a larger font cuts no digit.
+pub fn number_box_width(least: u32, text_scale: f64) -> u32 {
+    text_scaled_length(least, text_scale)
+}
+
 pub struct ComboRowForm {
     pub axis: Axis,
     pub expand_value: bool,

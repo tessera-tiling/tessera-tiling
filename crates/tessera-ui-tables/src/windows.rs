@@ -51,6 +51,8 @@ impl Win32Translation {
     pub const RADIO_GLYPH: u32 = 20;
     pub const RADIO_LINE: u32 = 1;
     pub const RADIO_DOT: u32 = 12;
+    /// The space between the glyph and the content (`RadioButtonPadding`, `8,6,0,0`).
+    pub const RADIO_CONTENT_GAP: u32 = 8;
 
     /// The page's 14 px body font at 96 dpi, and the page title: its font at `2em`
     /// (`28 px`), with the height of one of its lines (`36 px`).

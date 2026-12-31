@@ -95,24 +95,29 @@ Item {
 
         }
 
-        RowLayout {
+        // The arrow after the words is a part of the button. No `text` here: the desktop style
+        // paints a button's own text under the content item.
+        QQC2.ToolButton {
             id: link
+            readonly property string nodeId: cell.keyLink?.id ?? ""
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-            spacing: line.columnSpacing
-            QQC2.ToolButton {
-                readonly property string nodeId: cell.keyLink?.id ?? ""
-                objectName: row.objectName + "-link"
-                text: Ui.text(cell.keyLink)
-                flat: true
-                Accessible.name: text
-                onClicked: cell.controller.press(cell.keyLink.id)
-            }
+            objectName: row.objectName + "-link"
+            Accessible.name: Ui.text(cell.keyLink)
+            onClicked: cell.controller.press(cell.keyLink.id)
 
-            Kirigami.Icon {
-                objectName: "mouse-link-arrow"
-                source: "go-next"
-                implicitWidth: Kirigami.Units.iconSizes.small
-                implicitHeight: implicitWidth
+            contentItem: RowLayout {
+                spacing: line.columnSpacing
+                QQC2.Label {
+                    textFormat: Text.PlainText
+                    text: Ui.text(cell.keyLink)
+                    Accessible.ignored: true
+                }
+                Kirigami.Icon {
+                    objectName: "mouse-link-arrow"
+                    source: "go-next"
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: implicitWidth
+                }
             }
         }
     }

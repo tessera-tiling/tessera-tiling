@@ -222,14 +222,27 @@ pub(crate) fn weight(weight: Weight) -> FontWeight {
     FontWeight::new(weight.css()).unwrap_or(FontWeight::NORMAL)
 }
 
-/// One pressed or free segment of a permission level.
-pub(super) fn level_segment(text: String, checked: bool) -> Border {
+/// The text scale the reader chose in the system, never below 1.
+pub(crate) fn text_scale() -> f64 {
+    windows::UI::ViewManagement::UISettings::new()
+        .and_then(|settings| settings.TextScaleFactor())
+        .unwrap_or(1.0)
+}
+
+/// The room the native glyph of a radio button takes before its content.
+pub(super) const RADIO_LEAD: u32 =
+    Win32Translation::RADIO_GLYPH + Win32Translation::RADIO_CONTENT_GAP;
+
+/// One pressed or free segment of a permission level. The face fills a segment `width` wide,
+/// past the glyph of the radio button.
+pub(super) fn level_segment(text: String, checked: bool, width: u32) -> Border {
     let drawn = DrawnValues::for_design(Design::Windows);
     crate::preferences::WinUiThemePalette::level_label(text, checked)
         .padding(Thickness::xy(
             f64::from(drawn.chip.padding_inline),
             f64::from(drawn.chip.padding_block),
         ))
+        .min_width(f64::from(width.saturating_sub(RADIO_LEAD)))
         .corner_radius(f64::from(drawn.control_radius))
 }
 

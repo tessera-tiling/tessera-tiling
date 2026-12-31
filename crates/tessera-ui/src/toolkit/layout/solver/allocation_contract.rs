@@ -153,3 +153,10 @@ fn allocation_keeps_native_content_width_and_rtl_on_its_own_line() {
     assert_eq!(text_scaled_length(31, desktop_text_scale(Some(120.0))), 39);
     assert_eq!(text_scaled_length(31, desktop_text_scale(Some(72.0))), 31);
 }
+
+#[test]
+fn a_number_box_grows_with_the_text_and_is_never_under_its_declared_width() {
+    for (scale, expected) in [(0.8, 76), (1.0, 76), (1.5, 114), (2.25, 171)] {
+        assert_eq!(number_box_width(76, scale), expected, "text scale {scale}");
+    }
+}

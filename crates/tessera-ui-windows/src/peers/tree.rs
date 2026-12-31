@@ -140,6 +140,7 @@ pub(crate) fn render_inspectable(
         on_card: Cell::new(false),
         segmented: Cell::new(false),
         levels: Cell::new(false),
+        segment: Cell::new(None),
         focus: None,
         focus_button: None,
         typed: None,
@@ -174,6 +175,7 @@ pub(crate) fn render_with_focus(
         on_card: Cell::new(false),
         segmented: Cell::new(false),
         levels: Cell::new(false),
+        segment: Cell::new(None),
         focus,
         focus_button,
         typed,
@@ -218,6 +220,8 @@ struct Painter<'a, 'ctx> {
     /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
     segmented: Cell<bool>,
     levels: Cell<bool>,
+    /// The width of the segment being drawn, where the segments share the line of their group.
+    segment: Cell<Option<u32>>,
     /// The text field a dialog focuses when it opens, and the reference that reaches it.
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.

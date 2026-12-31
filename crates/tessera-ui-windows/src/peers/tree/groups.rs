@@ -3,7 +3,9 @@
 
 mod layout;
 use super::*;
-use tessera_ui::toolkit::layout::{CompactWrap, TrackShare, WrapTrack, segments_share_line};
+use tessera_ui::toolkit::layout::{
+    CompactWrap, TrackShare, WrapTrack, segment_widths, segments_share_line,
+};
 
 impl Painter<'_, '_> {
     pub(super) fn group(&self, node: &TreeNode) -> View {
@@ -204,6 +206,29 @@ impl Painter<'_, '_> {
                         ));
                         continue;
                     }
+                    if equal {
+                        let own: Vec<i32> = widths[run.clone()].iter().map(|&w| w as i32).collect();
+                        let room = self.room.get() as i32 - 2 * self.padding(node) as i32;
+                        let parts = segment_widths(&own, room, gap as i32);
+                        let cells: Vec<KeyedView> = kids[run]
+                            .iter()
+                            .zip(parts)
+                            .map(|(child, part)| {
+                                self.segment.set(Some(part as u32));
+                                let view = self.member(child, &node.children);
+                                self.segment.set(None);
+                                KeyedView::new(child.id.to_string(), view)
+                            })
+                            .collect();
+                        views.push(KeyedView::new(
+                            format!("line-{line}"),
+                            StackPanel::new()
+                                .orientation(Orientation::Horizontal)
+                                .spacing(f64::from(gap))
+                                .keyed_children(cells),
+                        ));
+                        continue;
+                    }
                     let run = &kids[run];
                     let tracks = WrapTrack::for_line(
                         run.iter()
@@ -212,9 +237,6 @@ impl Painter<'_, '_> {
                     let columns = || {
                         run.iter().map(|child| {
                             let hint = self.child_hint(child);
-                            if equal {
-                                return GridLength::Star(1.0);
-                            }
                             match tracks.track(child.kind, hint.size, hint.keeps_widest) {
                                 TrackShare::Equal => GridLength::Star(1.0),
                                 TrackShare::Intrinsic => GridLength::Auto,
@@ -249,7 +271,7 @@ impl Painter<'_, '_> {
                         ));
                         continue;
                     }
-                    if equal || tracks == WrapTrack::Fill {
+                    if tracks == WrapTrack::Fill {
                         let cells = run.iter().enumerate().map(|(column, child)| {
                             KeyedView::new(
                                 child.id.to_string(),

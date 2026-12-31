@@ -38,7 +38,7 @@ fn xfce_spin_button_shows_its_whole_value() {
             .first_child()
             .and_downcast::<gtk4::Text>()
             .expect("the text of the spin button");
-        let digits = spin.create_pango_layout(Some("10"));
+        let digits = spin.create_pango_layout(Some("5000"));
         let (wanted, _) = digits.pixel_size();
         assert!(
             text.width() >= wanted,

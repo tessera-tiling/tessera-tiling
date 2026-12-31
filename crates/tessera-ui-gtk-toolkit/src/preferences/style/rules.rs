@@ -476,7 +476,7 @@ pub fn xfce_rules() -> String {
 {window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {description_font}%; }}
 {window} spinbutton {{ min-width: {NO_MIN_SIZE}; min-height: {control_h}; padding: {NO_PADDING}; border-radius: {radius}; }}
 {window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
-{window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
+{window} spinbutton > button:not(.tessera-icon-button) {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
 {window} scale {{ min-width: {slider_w}; min-height: {XFCE_SCALE_HEIGHT}; margin: {NO_MARGIN}; padding: {NO_PADDING}; }}
 {window} scale > trough {{ min-height: {XFCE_TROUGH_HEIGHT}; }}
 {window} scale > trough > slider {{ min-width: {XFCE_KNOB_SIZE}; min-height: {XFCE_KNOB_SIZE}; margin: {XFCE_KNOB_MARGIN} 0; }}

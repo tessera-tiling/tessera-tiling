@@ -109,14 +109,25 @@ Item {
                 text: Ui.text(cell.description)
             }
             Flow {
+                id: levels
                 Layout.fillWidth: true
+                readonly property bool shared: Ui.compact && Ui.part(cell.node, "level").sharesLine
+                // The width each segment needs by itself, in order.
+                readonly property string own: {
+                    const widths = [];
+                    for (const part of children) {
+                        if (part.own !== undefined)
+                            widths.push(Math.ceil(part.own));
+                    }
+                    return JSON.stringify(widths);
+                }
                 Repeater {
                     model: Ui.part(cell.node, "level").children
                     ActionButton {
                         required property var modelData
-                        // An equal part of the line where the core shares it, never under the text or the least.
-                        readonly property var strip: Ui.part(cell.node, "level")
-                        width: Math.max(implicitWidth, Ui.measure(modelData.size), Ui.compact && strip.sharesLine ? Math.floor((parent?.width ?? 0) / strip.children.length) : 0)
+                        required property int index
+                        readonly property real own: Math.max(implicitWidth, Ui.measure(modelData.size))
+                        width: levels.shared ? ShellActions.segmentWidth(levels.own, levels.width, index) : own
                         // `Ui.redraw` gives the focus back by this name.
                         objectName: modelData.id
                         text: Ui.text(modelData)
@@ -703,8 +714,7 @@ Item {
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             enabled: entry ? entry.enabled : false
-            // A button with no words shows its symbol.
-            icon.source: entry && (entry.link || text === "") ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
+            icon.source: Ui.symbolSource(entry?.symbolArt, Ui.dark, Screen.devicePixelRatio)
             icon.color: "transparent"
             icon.width: Translation.iconSmall
             icon.height: Translation.iconSmall
@@ -716,7 +726,7 @@ Item {
     Component {
         id: formSwitch
 
-        QQC2.Switch {
+        PillSwitch {
             id: toggle
             readonly property var entry: parent ? parent.entry : null
             readonly property string nodeId: entry?.id ?? ""

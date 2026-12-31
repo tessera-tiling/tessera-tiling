@@ -72,6 +72,16 @@ impl ShellActions {
         QString::from(serde_json::Value::Object(result).to_string().as_str())
     }
 
+    /// The width of the segment at `index` in a line of `room`; `own` lists what each needs.
+    pub fn segment_width(&self, own: &QString, room: i32, index: i32) -> i32 {
+        let own: Vec<i32> = serde_json::from_str(&own.to_string()).expect("segment widths");
+        let widths = layout::segment_widths(&own, room, 0);
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| widths.get(index).copied())
+            .unwrap_or_default()
+    }
+
     pub fn collapsible_title_width(&self, intrinsic: f64, room: f64) -> f64 {
         layout::collapsible_title_width(intrinsic, room)
     }

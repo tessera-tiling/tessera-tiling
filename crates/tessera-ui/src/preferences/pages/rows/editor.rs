@@ -4,7 +4,7 @@
 
 use crate::preferences::edit::{ControlId, action_of, slider_bounds};
 use crate::toolkit::component::{
-    ChoiceOption, Look, NodeKind, NodeState, NumberState, TextArg, TextRef, TreeNode,
+    ChoiceOption, Look, NodeKind, NodeState, NumberState, Symbol, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, LayoutSpec, SizeRule, Weight};
@@ -115,6 +115,9 @@ pub(super) fn control_node(
                 ..LayoutSpec::of(NodeKind::Group)
             })
             .with_children([notes, node]);
+    }
+    if ControlId::parse(&control.id) == Some(ControlId::TestNotification) {
+        node = node.with_symbol(Symbol::Notice);
     }
     // A colour is a small swatch at the end of its row, not a field that fills it.
     if kind == NodeKind::Color {

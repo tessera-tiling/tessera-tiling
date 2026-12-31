@@ -43,6 +43,14 @@ pub(crate) fn text_scaled(width: u32) -> u32 {
     tessera_ui::toolkit::layout::text_scaled_length(width, text_scale())
 }
 
+/// The width of the box of a number in `table`, at the desktop text scale.
+pub fn number_box_px(table: &impl TranslationTable) -> i32 {
+    px(tessera_ui::toolkit::layout::number_box_width(
+        table.metric(Measure::NumberBoxWidth),
+        text_scale(),
+    ))
+}
+
 /// The desktop text scale (`Xft.dpi` over 96), never below 1.
 pub(super) fn text_scale() -> f64 {
     tessera_ui::toolkit::layout::desktop_text_scale(

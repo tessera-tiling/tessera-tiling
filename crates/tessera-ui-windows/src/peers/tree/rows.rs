@@ -33,8 +33,13 @@ impl Painter<'_, '_> {
     pub(super) fn radio(&self, node: &TreeNode, checked: bool) -> View {
         let id = node.id.clone();
         let edit = tessera_ui::toolkit::event::routing::checked_edit(node.kind);
+        // A segment is as wide as its part of the line, or the least of the core.
+        let width = self
+            .segment
+            .get()
+            .unwrap_or_else(|| least_width(node, &self.table));
         let label: View = if node.kind == NodeKind::Chip {
-            level_segment(self.text(node), checked).into()
+            level_segment(self.text(node), checked, width).into()
         } else {
             TextBlock::new().text(self.text(node)).into()
         };
@@ -45,8 +50,8 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
             .content(label)
-            // The style of WinUI asks for 120 px; a segment asks for the least of the core.
-            .min_width(f64::from(least_width(node, &self.table)))
+            // The style of WinUI asks for 120 px.
+            .min_width(f64::from(width))
             .on_checked(
                 self.context
                     .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),
@@ -475,8 +480,11 @@ impl crate::preferences::WinUiThemePalette {
             let (track, _, _) = DrawnValues::for_design(Design::Windows).levels();
             (Self::brush(track), Self::brush(Role::Text))
         };
-        Border::new()
-            .background(fill)
-            .content(TextBlock::new().text(text).foreground(ink))
+        Border::new().background(fill).content(
+            TextBlock::new()
+                .text(text)
+                .foreground(ink)
+                .horizontal_alignment(HorizontalAlignment::Center),
+        )
     }
 }
