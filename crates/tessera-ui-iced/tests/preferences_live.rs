@@ -4,6 +4,7 @@
 //! capture it. No harness: winit wants the main thread. A session without a display prints
 //! `UNRUN` and exits 0; UNRUN is never a pass. The section is `TESSERA_LIVE_SECTION` (default
 //! `application`); the width is `TESSERA_LIVE_WIDTH` (default: the window's own).
+//! Standard error gets one line for each picture frame prepared (`first-frame ... prepare_ms=`).
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -34,6 +35,7 @@ fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     }
 }
 fn main() -> ExitCode {
+    tessera_ui_test_support::first_frame::print();
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::preferences_live",
         &["preferences_live"],

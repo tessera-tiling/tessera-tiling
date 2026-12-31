@@ -588,6 +588,13 @@ pub fn assert_page_notices<I: PartialEq>(
 mod notice_events;
 #[cfg(any(target_os = "linux", windows))]
 pub use notice_events::NoticeEvents;
+mod keyed_edits;
+pub use keyed_edits::{
+    KeyedReader, ReadValue, area_rules, assert_changed_values_are_read, assert_moved_rule_is_heard,
+    assert_rule_result_is_heard, changeable, model_value,
+};
+mod row_ring;
+pub use row_ring::{RING_ACCENT, RowRing, assert_row_ring_conforms};
 mod reader;
 pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};
 pub mod session_recorder;

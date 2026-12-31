@@ -33,6 +33,21 @@ use tessera_ui_test_support::conformance::{
 
 use support::conformance::{application, hud_text, selected_of, text_of};
 
+#[path = "provider_core_values/cycle_list.rs"]
+mod cycle_list;
+#[path = "provider_core_values/keyed_edits.rs"]
+mod keyed_edits;
+#[path = "provider_core_values/notice_click.rs"]
+mod notice_click;
+#[path = "provider_core_values/reader.rs"]
+mod reader;
+#[path = "provider_core_values/reduced_motion.rs"]
+mod reduced_motion;
+#[path = "provider_core_values/selected_page.rs"]
+mod selected_page;
+#[path = "provider_core_values/whole_texts.rs"]
+mod whole_texts;
+
 #[test]
 #[ignore = "needs a GTK display"]
 fn rapid_move_native_conformance() {

@@ -48,6 +48,9 @@ pub enum PictureEvent {
     Failed {
         ticket: u64,
     },
+    /// The time of [`PictureAction::wake_ms`] is over. An adapter may send this late, to keep the
+    /// pace of its surface, but never leaves it out: the player decides which frame is due by then,
+    /// or that none is.
     Wake,
 }
 
