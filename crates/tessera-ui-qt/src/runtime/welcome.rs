@@ -54,6 +54,10 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
         (&value["margin"], &value["gap"]),
         (&json!("page"), &json!("related"))
     );
+    assert_eq!(
+        (&value["freeWidth"], &value["freeHeight"]),
+        (&json!(welcome::FREE_WIDTH), &json!(welcome::FREE_HEIGHT))
+    );
     assert_eq!(value["notice"], Value::Null);
     assert_eq!(value["head"]["symbol"], "ownapplication");
     assert_eq!(
@@ -245,6 +249,8 @@ fn payload(
     let row = model.drawn.look_box(Look::ReadRow);
     Some(json!({
         "width": welcome::WIDTH,
+        "freeWidth": welcome::FREE_WIDTH,
+        "freeHeight": welcome::FREE_HEIGHT,
         "margin": space(margin),
         "gap": gap(&content),
         "buttonGap": gap(footer),

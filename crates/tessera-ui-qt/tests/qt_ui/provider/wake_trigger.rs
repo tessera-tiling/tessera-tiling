@@ -146,7 +146,7 @@ crate::support::qt_tests! {
             ).collect::<Vec<_>>()),
             "spoken": label,
         });
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
             "width": 640, "title": "Welcome to Tessera",
             "head": {"symbol": "ownapplication", "size": "brandmarksize", "weight": DrawnValues::DEFAULT.page_heading_weight.css(), "title": "Welcome to Tessera", "intro": "Intro"},
@@ -205,6 +205,15 @@ crate::support::qt_tests! {
             }
         }
         support::fixtures::keep_both_schemes(page, "welcome");
+        // On a screen of 800 px both sizes end at the room the core leaves free.
+        let [large, small, _] = [(300, 500), (400, 600), (0, 0)].map(|(width, height)| {
+            payload["freeWidth"] = width.into();
+            payload["freeHeight"] = height.into();
+            assert!(page.set_text("welcome", "payload", &payload.to_string()));
+            support::settle();
+            [size("width"), size("height")]
+        });
+        assert_eq!([large[0] - small[0], large[1] - small[1]], [100.0, 100.0]);
         // On a low screen the content scrolls, and the line of all shortcuts and the answers stay
         // whole in the window.
         assert!(page.set_text("welcome", "height", "300"));

@@ -349,6 +349,24 @@ crate::support::qt_tests! {
         assert_eq!(*panel.changes.borrow(), [PreferencesChange::SetMainPaneRatio(60)]);
     }
 
+    /// The page picks each main-pane control by what its node is, so other ids change nothing.
+    fn the_main_pane_controls_do_not_depend_on_their_ids() {
+        let mut model = gallery_model();
+        let paned = LayoutId::ALL.iter().copied().find(|id| id.uses_main_pane_ratio()).unwrap();
+        model.layouts.active_cycle = vec![paned];
+        model.selected_layout = paned;
+        let panel = open_panel(GALLERY_URL, model);
+        let data = panel
+            .text("layouts-controller", "data")
+            .replace("session.main-pane-count", "session.first")
+            .replace("session.main-pane-ratio", "session.second");
+        assert!(panel.root.set_text("layouts-controller", "data", &data));
+        support::settle();
+        assert!(!panel.exists("layout-knob-session.main-pane-count"));
+        assert_eq!(panel.text("layout-knob-session.first", "value"), "2");
+        assert_eq!(panel.text("layout-knob-session.second-slider", "value"), "70");
+    }
+
     /// A layout with no main pane says so instead of showing the controls.
     fn a_layout_with_no_main_pane_says_so_instead_of_the_controls() {
         let mut model = gallery_model();

@@ -149,6 +149,27 @@ crate::support::qt_tests! {
         }
     }
 
+    fn the_colour_table_takes_the_fills_of_a_notice_from_the_core() {
+        use tessera_ui::toolkit::names::Color;
+        let probe = QmlProbe::write_file(
+            "NoticeFills.qml",
+            "import QtQuick\nimport app.tesseratiling.tessera\n\
+             Window {\n objectName: \"wrapper\"\n visible: true\n \
+             property color toast: Translation.colorToastFill\n \
+             property color error: Translation.colorToastErrorFill\n \
+             property color osd: Translation.colorToastOsdFill\n}\n",
+        );
+        let root = shim::load_with(&probe.url, &[])
+            .unwrap_or_else(|error| panic!("{} does not load: {error}", probe.url));
+        for (name, role) in [
+            ("toast", Color::ToastFill),
+            ("error", Color::ToastErrorFill),
+            ("osd", Color::ToastOsdFill),
+        ] {
+            assert_eq!(root.text("wrapper", name), tessera_ui::accent::to_hex(role.srgb(false)), "{name}");
+        }
+    }
+
     fn outlines_are_as_strong_as_native_frames_in_a_light_high_contrast_scheme() {
         check_high_contrast(false);
     }

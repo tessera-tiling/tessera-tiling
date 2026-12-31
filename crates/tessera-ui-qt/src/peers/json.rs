@@ -164,6 +164,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         },
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
+        // A number the core draws as minus, the box and plus.
+        "stepper": node.stepper,
         "decorative": node.decorative,
         "text": record.text,
         // The command a note sets in monospace: the core states it, QML does not repeat it.

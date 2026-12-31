@@ -10,7 +10,7 @@ use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::{TagTone, Tree};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::{ControlSize, Text};
+use tessera_ui::toolkit::names::{Color, ControlSize, Text};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
@@ -108,6 +108,10 @@ impl qobject::StyleCatalog {
         values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
         values["opacityVerdictAccent"] = DesignValues::QT_VERDICT_ACCENT_ALPHA.into();
         values["ruleTileTint"] = format!("color{:?}", DesignValues::RULE_TILE_TINT).into();
+        // The fills of a notice are the same in both schemes.
+        for fill in [Color::ToastFill, Color::ToastErrorFill, Color::ToastOsdFill] {
+            values[format!("color{fill:?}")] = tessera_ui::accent::to_hex(fill.srgb(false)).into();
+        }
         let body = QtTable::BODY_POINTS;
         let points = |permille| body * (f64::from(permille) / 1000.0);
         let (toast_points, toast_line_height) = DesignValues::qt_toast_type(body);
@@ -115,6 +119,7 @@ impl qobject::StyleCatalog {
             "brand": points(Text::BRAND_EM),
             "navCaption": DesignValues::QT_NAV_CAPTION_POINTS,
             "title": body * DesignValues::QT_TITLE_EM,
+            "titleLineHeight": DesignValues::qt_title_line_px(body),
             "cardTitle": points(Text::CARD_TITLE_EM),
             "caption": points(Text::CAPTION_EM),
             "key": points(Text::STATUS_EM),
@@ -153,7 +158,6 @@ impl qobject::StyleCatalog {
         card: &QString,
         sidebar: &QString,
     ) -> QString {
-        use tessera_ui::toolkit::names::Color;
         let rgb = |color: &QString, role: Color| {
             parse_hex_rgb(&color.to_string()).unwrap_or_else(|| role.srgb(dark))
         };

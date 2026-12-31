@@ -587,3 +587,8 @@ fn welcome_action_columns_follow_the_breakpoint() {
     assert!(welcome::stack_actions(460));
     assert!(!welcome::stack_actions(461));
 }
+
+#[test]
+fn welcome_window_leaves_page_margins_free_on_a_small_screen() {
+    assert_eq!((welcome::FREE_WIDTH, welcome::FREE_HEIGHT), (44, 88));
+}

@@ -1272,8 +1272,9 @@ QQC2.ScrollView {
                             Layout.maximumWidth: detail.width - detail.leftPadding - detail.rightPadding
                             visible: detail.knobs !== null
 
-                            readonly property var countNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-count") ?? null
-                            readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-ratio") ?? null
+                            // The core says which number is a stepper; the other one is a slider.
+                            readonly property var countNode: Ui.parts(detail.knobs, "row").find(n => Ui.part(n, "control")?.stepper) ?? null
+                            readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.kind === "Number" && !n.stepper) ?? null
 
                             QQC2.Label {
                                 textFormat: Text.PlainText
@@ -1306,7 +1307,7 @@ QQC2.ScrollView {
 
                                         QQC2.Label {
                                             textFormat: Text.PlainText
-                                            objectName: "layout-knob-session.main-pane-count-label"
+                                            objectName: "layout-knob-" + modelData.key + "-label"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             wrapMode: Text.Wrap
@@ -1319,7 +1320,7 @@ QQC2.ScrollView {
                                         RowLayout {
                                             readonly property var refusal: Ui.part(modelData, "reason")
                                             readonly property string nodeId: refusal?.id ?? ""
-                                            objectName: "layout-knob-session.main-pane-count-error"
+                                            objectName: "layout-knob-" + modelData.key + "-error"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             visible: refusal !== null
@@ -1349,7 +1350,7 @@ QQC2.ScrollView {
                                     Stepper {
                                         // The node this box draws, read by the peer-frame test.
                                         readonly property string nodeId: target
-                                        objectName: "layout-knob-session.main-pane-count"
+                                        objectName: "layout-knob-" + modelData.key
                                         target: box.id
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.minimumWidth: 0
@@ -1374,7 +1375,7 @@ QQC2.ScrollView {
 
                             LimitLine {
                                 readonly property string nodeId: Ui.part(detail.knobs, "main-pane-count-limit")?.id ?? ""
-                                objectName: "layout-knob-session.main-pane-count-limit"
+                                objectName: "layout-knob-" + (knobsColumn.countNode?.key ?? "") + "-limit"
                                 text: Ui.text(Ui.part(detail.knobs, "main-pane-count-limit"))
                             }
 
@@ -1397,7 +1398,7 @@ QQC2.ScrollView {
 
                                         QQC2.Label {
                                             textFormat: Text.PlainText
-                                            objectName: "layout-knob-session.main-pane-ratio-label"
+                                            objectName: "layout-knob-" + modelData.key + "-label"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             wrapMode: Text.Wrap
@@ -1409,7 +1410,7 @@ QQC2.ScrollView {
                                         // the label, never inside the knob.
                                         QQC2.Label {
                                             textFormat: Text.PlainText
-                                            objectName: "layout-knob-session.main-pane-ratio-unit"
+                                            objectName: "layout-knob-" + modelData.key + "-unit"
                                             visible: modelData.number !== null
                                             text: modelData.number ? StyleCatalog.ratioReadout(modelData.number.value, Ui.tr("ui-unit-percent")) : ""
                                             Accessible.ignored: true
@@ -1417,7 +1418,7 @@ QQC2.ScrollView {
                                     }
 
                                     RatioSlider {
-                                        objectName: "layout-knob-session.main-pane-ratio-slider"
+                                        objectName: "layout-knob-" + modelData.key + "-slider"
                                         readonly property color markGround: Ui.surfaceBackground
                                         fill: Ui.freeAccent ? Ui.accentMark(markGround) : root.pictureStroke
                                         Layout.fillWidth: true

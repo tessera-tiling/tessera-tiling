@@ -142,9 +142,9 @@ QtObject {
     readonly property color colorOnSelection: Kirigami.Theme.highlightedTextColor
     readonly property color colorSurface: Kirigami.Theme.backgroundColor
     readonly property color colorOverlayAccent: Kirigami.Theme.highlightColor
-    readonly property color colorToastFill: Qt.rgba(38 / 255, 38 / 255, 43 / 255, 1)
-    readonly property color colorToastErrorFill: Qt.rgba(92 / 255, 31 / 255, 27 / 255, 1)
-    readonly property color colorToastOsdFill: Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
+    readonly property color colorToastFill: values.colorToastFill
+    readonly property color colorToastErrorFill: values.colorToastErrorFill
+    readonly property color colorToastOsdFill: values.colorToastOsdFill
     readonly property color colorSelection: Kirigami.Theme.highlightColor
     readonly property color colorHover: Kirigami.Theme.hoverColor
     readonly property color colorFocus: Kirigami.Theme.focusColor
