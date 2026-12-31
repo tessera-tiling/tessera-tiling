@@ -280,7 +280,7 @@ fn marked_title(page: &NodeId) -> NodeId {
 }
 
 /// A row with a number that is only drawn, a tag beside its name and a button that is only a
-/// symbol, as the Profiles page declares the profile in use.
+/// symbol, as the Profiles page declares the profile in use. Under it, a row with a text field.
 fn marked(page: &NodeId) -> TreeNode {
     let card = page.child("marked");
     let row = card.keyed("row", "marked");
@@ -297,7 +297,7 @@ fn marked(page: &NodeId) -> TreeNode {
     let name = TreeNode::new(title.child("name"), NodeKind::Info)
         .with_text(TextRef::verbatim("marked".to_owned()))
         .with_layout(LayoutSpec {
-            weight: Weight::Bold,
+            weight: Weight::Semibold,
             ..LayoutSpec::of(NodeKind::Info)
         });
     let tag = TreeNode::new(title.child("in-use"), NodeKind::Info)
@@ -322,7 +322,15 @@ fn marked(page: &NodeId) -> TreeNode {
         [controls],
     );
     row.layout.compact = Compact::Stack;
-    card_at(card, vec![row]).with_look(Look::RowList)
+    let typed = card.keyed("row", "typed");
+    let title = TreeNode::new(typed.child("copy").child("title"), NodeKind::Info)
+        .with_text(TextRef::verbatim("typed".to_owned()));
+    let field = TreeNode::new(typed.child("field"), NodeKind::TextField)
+        .with_accessible_name(TextRef::verbatim("typed".to_owned()))
+        .with_state(NodeState::Text("words".to_owned()));
+    let mut typed = form_row(typed, [title], [field]);
+    typed.layout.compact = Compact::Stack;
+    card_at(card, vec![row, typed]).with_look(Look::RowList)
 }
 
 /// The kinds of control a page may hold outside any row, by the last segment of their ids.
@@ -948,6 +956,25 @@ QQC2.ApplicationWindow {{
         assert!((edit_x - place_x).abs() <= 1.0, "narrow: {edit_x} is not {place_x}");
     }
 
+    /// The core gives a text field the whole width of a row that stacks.
+    fn a_text_field_fills_a_stacked_row() {
+        if !in_the_child("a_text_field_fills_a_stacked_row") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let part = |name: &str| {
+            let name = format!("settings-row-typed-{name}");
+            open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+        };
+        let ([title_x, ..], [field_x, ..]) = (part("title"), part("field"));
+        assert!(field_x > title_x + 100.0, "wide: the field stands beside the words");
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        let ([title_x, _, title_width, _], [x, _, width, _]) = (part("title"), part("field"));
+        assert!((x - title_x).abs() <= 1.0, "narrow: {x} is not {title_x}");
+        assert!((width - title_width).abs() <= 1.0, "narrow: {width} is not {title_width}");
+    }
+
     /// The name and the order number of a row take the weight and the ink the core declares.
     fn the_texts_of_a_row_take_the_weight_and_the_ink_of_the_core() {
         if !in_the_child("the_texts_of_a_row_take_the_weight_and_the_ink_of_the_core") {
@@ -955,8 +982,9 @@ QQC2.ApplicationWindow {{
         }
         let open = open("1120", "6000");
         let (name, place) = ("settings-row-marked-name", "settings-row-marked-place");
-        assert_eq!(open.text(name, "font.weight"), Weight::Bold.css().to_string());
-        assert_eq!(open.text(place, "font.weight"), Weight::Semibold.css().to_string());
+        for text in [name, place] {
+            assert_eq!(open.text(text, "font.weight"), Weight::Semibold.css().to_string(), "{text}");
+        }
         let (plain, muted) = (&["panel", "copy", "name"], &["panel", "copy", "terms"]);
         assert_eq!(open.text(name, "color"), open.text(&object(plain), "color"));
         assert_eq!(open.text(place, "color"), open.text(&object(muted), "color"));

@@ -510,7 +510,8 @@ Item {
                 id: line
                 readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, cell.trailingSwitch)
                 // The declared alignment of a line row is for its line: once the row stacks, its parts start at the leading edge.
-                readonly property int partAlignment: cell.node.axis === "horizontal" && !across ? Qt.AlignLeading : Ui.alignment(cell.node, across)
+                readonly property bool stacked: cell.node.axis === "horizontal" && !across
+                readonly property int partAlignment: stacked ? Qt.AlignLeading : Ui.alignment(cell.node, across)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: (row.implicitHeight - implicitHeight) / 2
@@ -555,6 +556,8 @@ Item {
                         required property int index
                         entry: cell.formControls[index] ?? null
                         Layout.alignment: line.partAlignment
+                        // A wider group would spread its parts, so it keeps its own width.
+                        Layout.fillWidth: line.stacked && entry?.kind !== "Group" && (entry?.fillsStack ?? false)
                     }
                 }
             }
