@@ -474,17 +474,13 @@ mod tests {
         );
     }
 
-    /// The prototype lays black at 6% behind a field in the light scheme and white at 8% in the
-    /// dark one.
+    /// The prototype lays black at 6% behind a field in light, and white at 8% in dark.
     #[test]
     fn a_field_takes_the_ground_of_its_scheme() {
         let css = Libadwaita.field_css(".tray");
-        for (scope, tint) in [
-            ("window.tessera-adw", "0.06"),
-            ("window.tessera-adw.tessera-dark", "0.08"),
-        ] {
+        for (scope, tint) in [("", "0.06"), (".tessera-dark", "0.08")] {
             let rule = format!(
-                "{scope} spinbutton, {scope} .tessera-stepper, {scope} .tray {{ background-color: alpha(currentColor, {tint}); }}"
+                "window.tessera-adw{scope} spinbutton, window.tessera-adw{scope} .tessera-stepper, window.tessera-adw{scope} .tray {{ background-color: alpha(currentColor, {tint}); }}"
             );
             assert!(css.contains(&rule), "{rule} is missing: {css}");
         }
