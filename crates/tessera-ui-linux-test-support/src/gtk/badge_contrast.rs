@@ -15,7 +15,7 @@ pub fn painted_badge_contrast(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widg
 #[derive(Debug)]
 pub struct PillColors {
     ink: [u8; 3],
-    fill: [u8; 3],
+    pub(super) fill: [u8; 3],
 }
 
 impl PillColors {
@@ -47,6 +47,18 @@ pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>
         ink: tessera_ui_gtk_toolkit::platform::rgba_bytes(&badge.color()),
         fill: [red, green, blue],
     }
+}
+
+/// The pixel `window` paints just left of `widget`: the ground the widget stands on.
+pub(super) fn painted_beside(window: &gtk4::Widget, widget: &gtk4::Widget) -> [u8; 3] {
+    let bounds = widget
+        .compute_bounds(window)
+        .expect("the widget is inside the window");
+    let stride = usize::try_from(window.width()).expect("positive width");
+    let (x, y) = (bounds.x() - 3.0, bounds.y() + bounds.height() / 2.0);
+    let [blue, green, red, _] =
+        painted_pixels(window).as_chunks::<4>().0[y as usize * stride + x as usize];
+    [red, green, blue]
 }
 
 /// The contrast of the outline just outside the painted left edge of `badge`, against the row

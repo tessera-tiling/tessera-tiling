@@ -198,7 +198,8 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                     let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
                     assert_eq!(chosen, level == picked.upcast_ref::<gtk4::Widget>());
                     let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
-                    let painted = wait_until(|| super::behavior::paints(level, fill));
+                    // A free level paints no fill: `fill` is then the card, which must not show.
+                    let painted = wait_until(|| super::behavior::paints(level, fill) == chosen);
                     if !painted {
                         use gtk4::gdk::prelude::PaintableExt;
                         let snapshot = gtk4::Snapshot::new();
@@ -235,6 +236,21 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                         );
                     }
                     assert!(painted, "level fill {chosen} {dark}");
+                    if !chosen {
+                        let strip =
+                            tessera_ui::toolkit::names::AREA_SEGMENT_STYLE.trim_start_matches('.');
+                        let tray = std::iter::successors(level.parent(), |w| w.parent())
+                            .find(|widget| widget.has_css_class(strip))
+                            .expect("the levels stand in their tray");
+                        let window = open.window.upcast_ref::<gtk4::Widget>();
+                        assert!(
+                            wait_until(|| {
+                                super::badge_contrast::painted_pill_colors(window, &label).fill
+                                    != super::badge_contrast::painted_beside(window, &tray)
+                            }),
+                            "a free level looks like its card, dark={dark}"
+                        );
+                    }
                     let actual = label.color();
                     for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
                         .into_iter()

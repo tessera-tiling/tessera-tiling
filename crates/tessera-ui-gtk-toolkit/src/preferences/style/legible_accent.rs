@@ -295,15 +295,17 @@ mod tests {
                     read("label.tessera-secondary", "color:"),
                     &grounds,
                     |chosen| {
-                        let selector = if chosen {
-                            "button.permission-level:checked {"
+                        if chosen {
+                            let selector = "button.permission-level:checked {";
+                            (
+                                read(selector, "background-color:"),
+                                read(selector, "; color:"),
+                            )
                         } else {
-                            "button.permission-level:not(:checked) {"
-                        };
-                        (
-                            read(selector, "background-color:"),
-                            read(selector, "; color:"),
-                        )
+                            // The tray shows through a free level: only its ink is a value.
+                            let selector = "button.permission-level:not(:checked) {";
+                            (ground, read(selector, "; color:"))
+                        }
                     },
                 );
             }
