@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The sample data every reference page shares.
 
-use super::{hold_shortcut, pro_licensed};
-use crate::preferences::PreferencesModel;
+use super::{hold_shortcut, integration, pro_licensed};
+use crate::preferences::{PreferencesModel, SessionKind, WindowManagerId};
 
 /// The facts the reference pages share, set on the model of a provider's
 /// wiring before a state's `prepare`: the Application page starts at login with the overlay as
@@ -10,7 +10,8 @@ use crate::preferences::PreferencesModel;
 /// and three area rules, the layout cycle is (Columns before Maximized), and the Layouts page
 /// lists the prototype's two monitors by name and connector: a large one measured, with
 /// Centered suggested for it, and a portrait one estimated. The session holds a licence, so every Pro page is offered with the
-/// prototype's sample data: two custom scripts.
+/// prototype's sample data: two custom scripts. The log folder and the integration follow the
+/// session the About facts of the model name, so a preview sets those first.
 pub fn reference(model: &mut PreferencesModel) {
     use crate::preferences::{CustomLayoutRow, CustomLayoutStatus};
     use tessera_core::layout::LayoutId as L;
@@ -29,6 +30,18 @@ pub fn reference(model: &mut PreferencesModel) {
     // without areas lists no such command, so its pages count no conflict.
     model.shortcuts.registration = crate::ShortcutRegistration::Registered;
     hold_shortcut(model, tessera_core::actions::ids::THROW_SPACE_RIGHT);
+    model.debug.log_folder = match model.about.session {
+        SessionKind::Unreported => None,
+        SessionKind::Desktop { .. } => Some("~/.local/state/tessera/".to_owned()),
+        SessionKind::MacosAqua { .. } => Some("~/Library/Logs/Tessera/".to_owned()),
+        SessionKind::Windows { .. } => Some(r"%LOCALAPPDATA%\Tessera\Logs\".to_owned()),
+    };
+    if matches!(
+        model.about.window_manager,
+        WindowManagerId::GnomeShell | WindowManagerId::KWin
+    ) {
+        integration(model, crate::IntegrationState::Connected);
+    }
     model.debug.diagnostic_summary = Some(crate::preferences::DiagnosticSummary {
         outputs: model.outputs.clone(),
         window_count: 9,

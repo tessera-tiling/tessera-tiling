@@ -10,7 +10,7 @@ use tessera_pro::preferences::sync_pane::SyncPaneModel;
 use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSessionsPaneModel};
 use tessera_pro::preferences::{self, profiles, sync, window_sessions};
 use tessera_ui::extension::set_page_state;
-use tessera_ui::preferences::PreferencesModel;
+use tessera_ui::preferences::{PreferencesModel, SessionKind};
 use tessera_ui_test_support::test_support::extension::PreviewExtension;
 
 /// Selects the state for a provider capture from `TESSERA_PREVIEW_PAGE`.
@@ -62,19 +62,26 @@ pub fn reference(model: &mut PreferencesModel) {
     let five_minutes_ago = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |now| now.as_secs() - 5 * 60);
+    let (folder, own, other) = match model.about.session {
+        SessionKind::MacosAqua { .. } => ("~/Sync/tessera", "desk · macOS", "Windows"),
+        SessionKind::Windows { .. } => (r"C:\Users\ana\Sync\tessera", "desk · Windows", "macOS"),
+        SessionKind::Desktop { .. } | SessionKind::Unreported => {
+            ("~/Sync/tessera", "desk · Linux", "macOS")
+        }
+    };
     set_page_state(
         model,
         sync::SECTION,
         &SyncPaneModel {
             enabled: true,
-            folder: Some("~/Sync/tessera".to_owned()),
-            machine: Some("desk · Linux".to_owned()),
+            folder: Some(folder.to_owned()),
+            machine: Some(own.to_owned()),
             last_export_minutes: Some(3),
             last_import_minutes: Some(5),
             machines: vec![tessera_pro::preferences::sync_pane::SyncComputer {
                 label: "laptop".into(),
                 machine: "8c41d07e".into(),
-                system: Some("macOS".into()),
+                system: Some(other.into()),
                 format: 2,
                 imported_at: Some(five_minutes_ago),
                 ..Default::default()
@@ -230,6 +237,32 @@ mod tests {
         assert_eq!(sync.machine.as_deref(), Some("desk · Linux"));
         assert_eq!(sync.machines[0].label, "laptop");
         assert_eq!(sync.conflicts.len(), 2);
+    }
+
+    /// The folder and the computers are the ones the prototype shows on that system.
+    #[test]
+    fn the_sync_sample_follows_the_system_of_the_session() {
+        use tessera_ui::preferences::SessionKind;
+        for (session, wanted) in [
+            (
+                SessionKind::Windows { major: 11 },
+                [r"C:\Users\ana\Sync\tessera", "desk · Windows", "macOS"],
+            ),
+            (
+                SessionKind::MacosAqua { major: 27 },
+                ["~/Sync/tessera", "desk · macOS", "Windows"],
+            ),
+        ] {
+            let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+            model.about.session = session;
+            super::reference(&mut model);
+            let sync: tessera_pro::preferences::sync_pane::SyncPaneModel =
+                tessera_ui::extension::page_state(&model, tessera_pro::preferences::sync::SECTION);
+            assert_eq!(
+                [sync.folder, sync.machine, sync.machines[0].system.clone()],
+                wanted.map(|text| Some(text.to_owned()))
+            );
+        }
     }
 
     /// A switch back to Activate also drops the seeded feature pages.

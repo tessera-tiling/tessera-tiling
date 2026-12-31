@@ -6,6 +6,7 @@ mod common;
 mod about_content;
 mod accessibility_and_model_invariants;
 mod anchor_node;
+mod capture_facts;
 mod capture_states;
 mod conformance_role_in;
 mod core_declares;

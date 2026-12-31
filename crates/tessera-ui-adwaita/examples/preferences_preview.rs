@@ -206,10 +206,6 @@ pub(crate) mod imp {
         (extension.reference)(&mut model);
         if let Some(state) = state {
             (state.prepare)(&mut model);
-            // The table names the script of KWin; this look belongs to GNOME.
-            if model.debug.integration.is_some() {
-                capture::missing_gnome_integration(&mut model);
-            }
         }
         tessera_ui::plugin::notify_accent(
             (!model.general.accent_follow)
@@ -529,6 +525,16 @@ pub(crate) mod imp {
         model.drawn = DrawnValues::for_design(Design::Gnome);
         model.active_tab = section;
         tessera_ui::preferences::preview_monitors(&mut model);
+        model.about = AboutPaneModel {
+            ui_provider: "GTK 4 · libadwaita".to_owned(),
+            toolkit_version: String::new(),
+            session: SessionKind::Desktop {
+                desktop: Some(vec!["GNOME".to_owned()]),
+                display: Some(DisplayServer::Wayland),
+            },
+            window_manager: WindowManagerId::GnomeShell,
+            language: tessera_i18n::language_name(localizer.locale()),
+        };
         // The Pro pages and the prototype's sample rows; the fixture below keeps its own facts.
         capture::reference(&mut model);
         model.workspace_layout_rows = vec![
@@ -623,16 +629,6 @@ pub(crate) mod imp {
             accelerator: "<Alt><Shift>M".to_owned(),
             owner: "GNOME Shell".to_owned(),
         }];
-        model.about = AboutPaneModel {
-            ui_provider: "GTK 4 · libadwaita".to_owned(),
-            toolkit_version: String::new(),
-            session: SessionKind::Desktop {
-                desktop: Some(vec!["GNOME".to_owned()]),
-                display: Some(DisplayServer::Wayland),
-            },
-            window_manager: WindowManagerId::GnomeShell,
-            language: tessera_i18n::language_name(localizer.locale()),
-        };
         model.fill_desktop_copy(tessera_ui::Desktop::named_by("GNOME"));
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),

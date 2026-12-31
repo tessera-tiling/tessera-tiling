@@ -479,27 +479,41 @@ fn broken_configuration(model: &mut PreferencesModel) {
     });
 }
 
-/// Reference session without an answering integration. Its provider can never write files.
+/// Reference session without an answering integration.
 pub fn missing_integration(model: &mut PreferencesModel) {
-    missing(
-        model,
-        crate::IntegrationKind::script(),
-        "~/.local/share/kwin/scripts/tessera-kwin-wayland",
-    );
+    model.debug.backend = Some(crate::preferences::BackendFacts::default());
+    integration(model, crate::IntegrationState::Absent);
 }
 
-/// The same session on GNOME, whose integration has its own words.
-pub fn missing_gnome_integration(model: &mut PreferencesModel) {
+/// The integration of the session in `state`: the extension of GNOME Shell where the model names
+/// it, and the script of KWin otherwise. Its provider can never write files.
+fn integration(model: &mut PreferencesModel, state: crate::IntegrationState) {
     use tessera_i18n::ids;
-    missing(
-        model,
-        crate::IntegrationKind::new(
-            ids::UI_INTEGRATION_GNOME_TITLE,
-            ids::UI_INTEGRATION_GNOME_DESCRIPTION,
-            ids::UI_SECTION_INTEGRATION,
-        ),
-        "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
-    );
+    let (kind, location) =
+        if model.about.window_manager == crate::preferences::WindowManagerId::GnomeShell {
+            (
+                crate::IntegrationKind::new(
+                    ids::UI_INTEGRATION_GNOME_TITLE,
+                    ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+                    ids::UI_SECTION_INTEGRATION,
+                ),
+                "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
+            )
+        } else {
+            (
+                crate::IntegrationKind::script(),
+                "~/.local/share/kwin/scripts/tessera-kwin-wayland",
+            )
+        };
+    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
+        crate::integration::wire::Detached {
+            status: crate::IntegrationStatus {
+                kind,
+                state,
+                location: location.into(),
+            },
+        },
+    )));
 }
 
 /// The first question of a session that can arrange windows.
@@ -523,17 +537,4 @@ fn first_start_missing(model: &mut PreferencesModel) {
         start_at_login: Some(true),
         needs_permission,
     });
-}
-
-fn missing(model: &mut PreferencesModel, kind: crate::IntegrationKind, location: &str) {
-    model.debug.backend = Some(crate::preferences::BackendFacts::default());
-    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
-        crate::integration::wire::Detached {
-            status: crate::IntegrationStatus {
-                kind,
-                state: crate::IntegrationState::Absent,
-                location: location.into(),
-            },
-        },
-    )));
 }

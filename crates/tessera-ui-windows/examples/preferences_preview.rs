@@ -512,6 +512,13 @@ pub(crate) mod imp {
         let localizer = Localizer::with_locale(&lang);
         let mut model = PreferencesModel::from_config(Settings::default(), &localizer);
         tessera_ui::preferences::preview_monitors(&mut model);
+        model.about = AboutPaneModel {
+            ui_provider: "Win32".to_owned(),
+            toolkit_version: String::new(),
+            session: SessionKind::Windows { major: 11 },
+            window_manager: WindowManagerId::Named("DWM".to_owned()),
+            language: tessera_i18n::language_name(&lang),
+        };
         tessera_ui::preferences::capture::reference(&mut model);
 
         // A state of the shared capture table that drives no control: its facts and its page,
@@ -591,13 +598,6 @@ pub(crate) mod imp {
         );
         model.application.autostart = tessera_ui::autostart::AutostartState::Enabled;
         model.shortcuts.registration = tessera_ui::ShortcutRegistration::Registered;
-        model.about = AboutPaneModel {
-            ui_provider: "Win32".to_owned(),
-            toolkit_version: String::new(),
-            session: SessionKind::Windows { major: 11 },
-            window_manager: WindowManagerId::Named("DWM".to_owned()),
-            language: tessera_i18n::language_name(&lang),
-        };
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),
             window_count: 9,

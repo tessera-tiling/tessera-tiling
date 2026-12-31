@@ -55,6 +55,23 @@ pub(crate) mod imp {
     use tessera_ui_qt::platform::shim;
     use tessera_ui_qt::preferences::window::Services;
     use tessera_ui_qt::runtime::PREFERENCES_URL;
+
+    /// The facts of a Plasma session on Wayland. The interface has the name the application gives it.
+    fn about(localizer: &tessera_i18n::Localizer) -> AboutPaneModel {
+        use tessera_ui::UiProviderFactory as _;
+        let toolkit = tessera_ui_qt::QtProvider.toolkit().unwrap_or_default();
+        AboutPaneModel {
+            ui_provider: tessera_ui::Desktop::Plasma.about_provider(&toolkit),
+            toolkit_version: String::new(),
+            session: SessionKind::Desktop {
+                desktop: Some(vec!["Plasma".to_owned()]),
+                display: Some(DisplayServer::Wayland),
+            },
+            window_manager: WindowManagerId::KWin,
+            language: tessera_i18n::language_name(localizer.locale()),
+        }
+    }
+
     fn hud_count_state(name: &str) -> Option<bool> {
         match name {
             "10-aviso-na-tela-troca-de-layout" => Some(false),
@@ -438,6 +455,7 @@ pub(crate) mod imp {
         let mut prefs = UiModel::for_locale(&lang).preferences;
         prefs.drawn = DrawnValues::for_design(Design::Kde);
         tessera_ui::preferences::preview_monitors(&mut prefs);
+        prefs.about = about(&localizer);
         tessera_ui::preferences::capture::reference(&mut prefs);
         reference(&mut prefs);
         // Reuse the shared fixtures for static states and native moves.
@@ -554,16 +572,6 @@ pub(crate) mod imp {
         let _ = prefs
             .floating
             .set_rule_titles(1, vec![tr(&lang, "^Caixa de ferramentas")]);
-        prefs.about = AboutPaneModel {
-            ui_provider: localizer.text("ui-ui-style-qt"),
-            toolkit_version: String::new(),
-            session: SessionKind::Desktop {
-                desktop: Some(vec!["Plasma".to_owned()]),
-                display: Some(DisplayServer::Wayland),
-            },
-            window_manager: WindowManagerId::KWin,
-            language: tessera_i18n::language_name(localizer.locale()),
-        };
         // The desktop a Plasma session reports in `XDG_CURRENT_DESKTOP`, as the app reads it.
         prefs.fill_desktop_copy(tessera_ui::Desktop::named_by("KDE"));
         prefs.debug.diagnostic_summary = Some(DiagnosticSummary {
@@ -1091,6 +1099,16 @@ pub(crate) mod imp {
                 super::scheme(Some("dark"), Some("kde"), Some(dark)),
                 Scheme::Platform
             );
+        }
+
+        #[test]
+        fn the_about_page_names_the_interface_as_the_application_does() {
+            use tessera_ui::preferences::{AboutField, AboutState};
+            let localizer = std::rc::Rc::new(tessera_i18n::Localizer::with_locale("en"));
+            let mut prefs = UiModel::for_locale("en").preferences;
+            prefs.about = super::about(&localizer);
+            let state = AboutState::new(prefs, localizer);
+            assert_eq!(state.fact(AboutField::Interface), "Qt 6 · Kirigami");
         }
 
         #[test]
