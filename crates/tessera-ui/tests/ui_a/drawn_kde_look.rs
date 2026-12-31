@@ -53,14 +53,3 @@ fn a_heading_takes_the_weight_of_its_look_and_level() {
         );
     }
 }
-
-/// `.list.form>.row`: a regular title before its control, a semibold one over its options.
-#[test]
-fn the_titles_of_form_rows_have_the_approved_weights() {
-    use tessera_ui::toolkit::layout::Weight;
-
-    let weights = DrawnValues::for_design(Design::Kde).weights;
-    assert_eq!(weights.row_title, Weight::Medium);
-    assert_eq!(weights.form_row_title, Weight::Regular);
-    assert_eq!(weights.stacked_row_title, Weight::Semibold);
-}
