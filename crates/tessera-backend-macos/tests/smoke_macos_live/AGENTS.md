@@ -12,7 +12,7 @@ Live smokes that need `NSScreen`, `NSWindow` or the Accessibility client on the 
 | `main.rs` | Runner executing the cases on the main thread |
 | `macos_displays_live.rs` | Real `NSScreen`/CoreGraphics check of `AxClient::displays` |
 | `macos_screen_windows_live.rs` | Real `CGWindowListCopyWindowInfo` check of `AxClient::screen_windows` |
-| `macos_fullscreen_live.rs` | Real native fullscreen on a window of a child process |
+| `macos_fullscreen_live.rs` | Real native fullscreen on a window of a child process; with `TESSERA_LIVE_SCENARIO=fixed_width`, a window of fixed width in a wider and taller tile |
 | `macos_reconcile_probe.rs` | Measurement, not a test: the time of each step from a window event to a confirmed frame |
 | `macos_client_limits.rs` | Measurement, not a test: the smallest and largest window size of a real client, on an instance the run starts itself |
 | `client_limits.rs` | What that run asks for and what the answers prove, without any reads (tested in `../src_units/client_limits.rs`) |

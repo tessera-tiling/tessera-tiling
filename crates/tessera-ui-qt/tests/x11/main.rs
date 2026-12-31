@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Qt tests that need an X server: the HUD card as an X window of its own (size, position,
-//! stacking), a chord another client holds on the root window, the real pointer on a control and a
-//! window of another application in front. They run on the xcb platform inside the private server of
-//! the `x11` live session, never on a user's display, in one binary because Qt runs once per
-//! process. A module whose prerequisite is missing prints `UNRUN <prerequisite>`.
+//! stacking), a chord another client holds on the root window, the real pointer on a control, the
+//! keyboard in the folder dialog and a window of another application in front. They run on the xcb
+//! platform inside the private server of the `x11` live session, never on a user's display, in one
+//! binary because Qt runs once per process. A module whose prerequisite is missing prints
+//! `UNRUN <prerequisite>`.
 //!
 //! # What this does not prove
 //!
@@ -13,6 +14,8 @@
 mod accent_click;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod capped_window;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod folder_dialog;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
@@ -47,6 +50,14 @@ const KIRIGAMI_AND_QUICK: &[&str] = &[
     "org/kde/kquickcontrols",
 ];
 
+/// The folder dialog comes from Qt's own module.
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+const KIRIGAMI_AND_DIALOGS: &[&str] = &[
+    "org/kde/kirigami",
+    "org/kde/kirigamiaddons/formcard",
+    "QtQuick/Dialogs",
+];
+
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
     type Group = (
@@ -54,7 +65,7 @@ fn main() -> std::process::ExitCode {
         Option<support::unrun::Unrun>,
         &'static [(&'static str, fn())],
     );
-    let groups: [Group; 8] = [
+    let groups: [Group; 9] = [
         (
             "accent_click",
             x11::unrun_reason(KIRIGAMI, &["xdotool"]),
@@ -90,7 +101,12 @@ fn main() -> std::process::ExitCode {
             x11::unrun_reason(KIRIGAMI_AND_QUICK, &["xdotool"]),
             shortcut::TESTS,
         ),
-        // It registers sections for the whole process.
+        // These two register the same sections for the whole process.
+        (
+            "folder_dialog",
+            x11::unrun_reason(KIRIGAMI_AND_DIALOGS, &["xdotool"]),
+            folder_dialog::TESTS,
+        ),
         (
             "pro_background",
             x11::unrun_reason(KIRIGAMI, &["xdotool", "xterm"]),

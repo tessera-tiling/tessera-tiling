@@ -13,6 +13,8 @@
 //! `NSScreen.screens` order) opens the window on that display.
 //! `TESSERA_LIVE_SCENARIO=two_displays` opens one window per display (0 and 1) and puts both in
 //! the mode at once; `TESSERA_FULLSCREEN_HOLD_DIR` holds them there (see `drive_two_displays`).
+//! `TESSERA_LIVE_SCENARIO=fixed_width` opens a window whose width cannot change and gives it a
+//! taller and wider frame.
 //! `harness = false`: `NSWindow` is main-thread only, and libtest runs tests off the main thread.
 #![allow(unsafe_code)]
 
@@ -368,6 +370,33 @@ mod native {
         println!("macos_window_ops_live: ok");
     }
 
+    /// A window of fixed width takes the whole height of a tile that is wider than the window.
+    fn drive_fixed_width() {
+        let client = Arc::new(SystemAxClient::new());
+        assert!(client.is_process_trusted(), "needs Accessibility trust");
+        let session = MacOsAxSession::new(Arc::clone(&client));
+        let before = wait_for(&client, "the window to be listed", |_| true);
+        let displays = client.displays().expect("the displays read");
+        let work = displays
+            .iter()
+            .find(|d| contains(d.full_area, before.frame))
+            .and_then(|d| d.work_area.clone().ok())
+            .expect("the work area of the window");
+        let (x, y, width) = (before.frame.x(), work.y(), before.frame.width());
+        let tile = Rect::new(x, y, width + 200, work.height()).expect("a tile");
+        let answer = session
+            .geometry_request()
+            .expect("a trusted session moves windows")
+            .request(before.window_id, tile)
+            .expect("the request");
+        println!("fixed width: tile {tile:?}, answer {answer:?}");
+        let filled = Rect::new(x, y, width, work.height()).expect("the filled frame");
+        wait_for(&client, "the window to fill the height", |w| {
+            w.frame == filled
+        });
+        println!("macos_fixed_width_live: ok");
+    }
+
     fn contains(area: Rect, frame: Rect) -> bool {
         frame.x() >= area.x()
             && frame.y() >= area.y()
@@ -413,12 +442,10 @@ mod native {
         HOST.store(pid, Ordering::SeqCst);
         HOST_STATE.with_borrow_mut(|s| *s = Some(state.clone()));
         let capture_dir = std::env::var_os("TESSERA_FULLSCREEN_CAPTURE_DIR").map(PathBuf::from);
-        let outcome = std::panic::catch_unwind(|| {
-            if scenario == "window_ops" {
-                drive_window_ops();
-            } else {
-                drive(capture_dir);
-            }
+        let outcome = std::panic::catch_unwind(|| match scenario.as_str() {
+            "window_ops" => drive_window_ops(),
+            "fixed_width" => drive_fixed_width(),
+            _ => drive(capture_dir),
         });
         close_host(&state);
         if outcome.is_err() {
@@ -450,6 +477,12 @@ mod native {
                 "--env",
                 &format!("TESSERA_FULLSCREEN_ON_DISPLAY={display}"),
             ])
+            .args(
+                std::env::var("TESSERA_LIVE_SCENARIO")
+                    .map(|name| ["--env".to_owned(), format!("TESSERA_LIVE_SCENARIO={name}")])
+                    .into_iter()
+                    .flatten(),
+            )
             .arg(&bundle)
             // The host instance runs this one case in its own process (the runner runs a single
             // selected case in place), so LaunchServices keeps owning it and no other live case starts.
@@ -518,6 +551,10 @@ mod native {
         };
         window.setTitle(&NSString::from_str(TITLE));
         window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenPrimary);
+        if std::env::var("TESSERA_LIVE_SCENARIO").as_deref() == Ok("fixed_width") {
+            window.setContentMinSize(NSSize::new(frame.size.width, 200.0));
+            window.setContentMaxSize(NSSize::new(frame.size.width, f64::from(f32::MAX)));
+        }
         // A solid fill, so the window is unmistakable in a capture.
         window.setBackgroundColor(Some(&NSColor::systemBlueColor()));
         window.makeKeyAndOrderFront(None);
