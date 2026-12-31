@@ -77,7 +77,7 @@ pub(super) fn apply_pane(
                 a11y::adapter::update(window, panes.scenes[&key].tree());
                 return Task::none();
             }
-            open(panes, key, shared)
+            open(panes, key, false, shared)
         }
         PaneCommand::Raise(key) => panes.raise(key),
         PaneCommand::Focus(key, id) => {
@@ -109,7 +109,12 @@ pub(super) fn apply_pane(
 }
 
 /// Opens a window for the scene of `key`.
-pub(super) fn open(panes: &mut Panes, key: u64, shared: &Arc<Shared>) -> Task<Message> {
+pub(super) fn open(
+    panes: &mut Panes,
+    key: u64,
+    maximized: bool,
+    shared: &Arc<Shared>,
+) -> Task<Message> {
     let scene = &panes.scenes[&key];
     let (size, tree) = (scene.size, scene.tree());
     let position = panes
@@ -120,6 +125,7 @@ pub(super) fn open(panes: &mut Panes, key: u64, shared: &Arc<Shared>) -> Task<Me
     let (window, task) = window::open(window::Settings {
         size,
         position,
+        maximized,
         visible: false,
         ..window::Settings::default()
     });

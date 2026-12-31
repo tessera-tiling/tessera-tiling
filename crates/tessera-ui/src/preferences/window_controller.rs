@@ -429,6 +429,13 @@ impl WindowController {
         self.open
     }
 
+    /// The page that a request for `page` must open: none when it is on the screen, because
+    /// opening it again builds it anew, without its drafts and its dialog.
+    #[must_use]
+    pub fn page_to_open(&self, page: Option<SectionId>) -> Option<SectionId> {
+        page.filter(|page| !self.open || self.shell.permission_open() || self.shown() != *page)
+    }
+
     /// The text in the search field.
     #[must_use]
     pub fn search(&self) -> &str {

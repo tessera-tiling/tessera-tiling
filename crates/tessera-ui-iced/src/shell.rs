@@ -133,7 +133,7 @@ enum Message {
     /// The system minimized the window, or restored it.
     Minimized(window::Id, bool),
     /// The system restores no window: the one of this pane key is shown in a new one.
-    Reopen(u64),
+    Reopen(u64, raise::Place),
     /// The window has drawn a picture that waited for it.
     Redrawn(window::Id),
     /// A turn of the loop: something was posted, or the armed timer went off.
@@ -292,8 +292,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         return Task::none();
     }
-    if let Message::Reopen(key) = message {
-        return raise::reopen(&mut state.panes, key, shared);
+    if let Message::Reopen(key, place) = message {
+        return raise::reopen(&mut state.panes, key, place, shared);
     }
     if let Message::Redrawn(window) = message {
         if let Some(scene) = state.panes.scene_of(window) {

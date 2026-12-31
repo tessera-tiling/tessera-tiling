@@ -159,7 +159,7 @@ impl Scene {
             return native;
         };
         native.chain(iced::widget::operation::scroll_to(
-            surface_draw::WELCOME_SCROLL,
+            surface_draw::scroll_id(&self.items),
             iced::widget::scrollable::AbsoluteOffset { x: 0., y: y as f32 },
         ))
     }

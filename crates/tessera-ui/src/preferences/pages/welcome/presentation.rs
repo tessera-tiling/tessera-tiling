@@ -11,14 +11,15 @@ use crate::toolkit::{
 #[derive(Debug, PartialEq, Eq)]
 pub enum Destination {
     Welcome,
-    Preferences(SectionId),
+    /// The page asked for. Without one an open window keeps the page that it shows.
+    Preferences(Option<SectionId>),
 }
 
 pub fn destination(page: Option<SectionId>, pending: bool) -> Destination {
-    match page {
-        Some(page) => Destination::Preferences(page),
-        None if pending => Destination::Welcome,
-        None => Destination::Preferences(SectionId::Application),
+    if page.is_none() && pending {
+        Destination::Welcome
+    } else {
+        Destination::Preferences(page)
     }
 }
 

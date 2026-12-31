@@ -1,7 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A request for a window that is open brings it to the reader, whatever hides it.
 
+use iced::Vector;
+use iced::advanced::widget::Id;
+use iced::advanced::widget::operation::{Operation, Outcome, Scrollable};
+use iced::widget::{operation, scrollable::AbsoluteOffset};
+
 use super::*;
+
+/// Where the reader was in a window. iced keeps it with the window and no scene holds it.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Place {
+    maximized: bool,
+    /// How far each scroller is scrolled.
+    scrolled: Vec<(Id, Vector)>,
+}
+
+impl Operation<Self> for Place {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Self>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _: iced::Rectangle,
+        _: iced::Rectangle,
+        offset: Vector,
+        _: &mut dyn Scrollable,
+    ) {
+        self.scrolled.extend(id.map(|id| (id.clone(), offset)));
+    }
+
+    fn finish(&self) -> Outcome<Self> {
+        Outcome::Some(self.clone())
+    }
+}
 
 impl Panes {
     /// The open window of `key`, then the dialog that is open over it.
@@ -22,7 +56,18 @@ impl Panes {
             return Task::none();
         };
         window::is_minimized(window).then(move |answer| match answer {
-            None => Task::done(Message::Reopen(key)),
+            None => iced::advanced::widget::operate(Place::default()).then(move |place: Place| {
+                window::is_maximized(window).map(move |maximized| {
+                    let scrolled = place.scrolled.clone();
+                    Message::Reopen(
+                        key,
+                        Place {
+                            maximized,
+                            scrolled,
+                        },
+                    )
+                })
+            }),
             Some(_) => stack.iter().fold(Task::none(), |task, (_, window)| {
                 task.chain(window::minimize(*window, false))
                     .chain(window::gain_focus(*window))
@@ -31,16 +76,37 @@ impl Panes {
     }
 }
 
-/// Shows the scene of `key` and that of its dialog in new windows, because Wayland lets no window
-/// come back by itself. The reader who works in one of them has it in front already.
-pub(super) fn reopen(panes: &mut Panes, key: u64, shared: &Arc<Shared>) -> Task<Message> {
-    let stack = panes.stack(key);
+/// Shows the scene of `asked` and that of its dialog in new windows, because Wayland lets no
+/// window come back by itself. The reader who works in one of them has it in front already.
+/// The scene holds what the reader typed; the rest of their `place` goes along.
+pub(super) fn reopen(
+    panes: &mut Panes,
+    asked: u64,
+    place: Place,
+    shared: &Arc<Shared>,
+) -> Task<Message> {
+    let stack = panes.stack(asked);
     if stack.iter().any(|(key, _)| panes.scenes[key].active) {
         return Task::none();
     }
-    let reopened = stack.into_iter().flat_map(|(key, old)| {
+    let front = stack
+        .last()
+        .and_then(|(key, _)| panes.scenes[key].focus.clone());
+    let mut closed = Vec::new();
+    // One after the other: the dialog must come on top, where nothing raises it later.
+    let mut shown = Task::none();
+    for (key, old) in stack {
         panes.windows.remove(&old);
-        [pane::open(panes, key, shared), pane::close(old)]
-    });
-    Task::batch(reopened.collect::<Vec<_>>())
+        closed.push(pane::close(old));
+        let maximized = place.maximized && key == asked;
+        shown = shown.chain(pane::open(panes, key, maximized, shared));
+    }
+    for (id, Vector { x, y }) in place.scrolled {
+        shown = shown.chain(operation::scroll_to(id, AbsoluteOffset { x, y }));
+    }
+    if let Some(id) = front {
+        shown = shown.chain(operation::focus(id.to_string()));
+    }
+    closed.push(shown);
+    Task::batch(closed)
 }

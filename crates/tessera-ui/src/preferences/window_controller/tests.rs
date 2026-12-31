@@ -2415,6 +2415,24 @@ pub(super) mod with_pages {
         assert!(host.contains(&WindowCommand::Show(other_section())));
     }
 
+    /// A page that is dropped takes its drafts and what it runs with it.
+    #[test]
+    fn a_request_for_the_page_on_screen_keeps_that_page() {
+        let (mut window, mut host, left) = spied();
+        let shown = window.shown();
+        for page in [None, Some(shown)] {
+            host.clear();
+            let page = window.page_to_open(page).map(|page| page.id().to_owned());
+            window.handle(WindowInput::Open { page }, &mut host);
+            assert_eq!(host, [WindowCommand::Present]);
+        }
+        assert_eq!(left.get(), 0);
+        let other = Some(other_section());
+        assert_eq!(window.page_to_open(other), other);
+        window.handle(WindowInput::Closed, &mut host);
+        assert_eq!(window.page_to_open(Some(shown)), Some(shown));
+    }
+
     #[test]
     fn navigating_away_tells_the_page_it_is_left() {
         let (mut window, mut host, left) = spied();
