@@ -276,7 +276,7 @@ struct PeersGuard {
     previous: Option<Vec<u8>>,
 }
 
-fn reload_extension() {
+pub fn reload_extension() {
     converge_extension(
         "DisableExtension",
         "the extension to read as inactive",

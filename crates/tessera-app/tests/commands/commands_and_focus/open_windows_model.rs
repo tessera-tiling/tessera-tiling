@@ -194,6 +194,18 @@ fn two_windows() -> Vec<WindowDebugInfo> {
     ]
 }
 
+/// The fake backend over `shared` that also inspects its windows 1 and 2.
+pub(super) fn inspecting_two_windows(shared: Arc<common::Shared>) -> &'static dyn BackendFactory {
+    // Leaked for the same reason as in `inspecting_session_in`.
+    Box::leak(Box::new(InspectingFactory {
+        shared,
+        script: Arc::new(Script {
+            windows: Mutex::new(two_windows()),
+            ..Script::default()
+        }),
+    }))
+}
+
 #[test]
 fn the_open_window_list_comes_from_the_inspection_facet() {
     let mut windows = two_windows();

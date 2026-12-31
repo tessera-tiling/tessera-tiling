@@ -4,7 +4,9 @@
 //! `tessera-ui-qt` (`runtime`), `tessera-ui-windows` and `tessera-ui-macos` (`native_loop`).
 
 use std::rc::Rc;
+use std::sync::Mutex;
 
+use gtk4::glib;
 use gtk4::prelude::*;
 use tessera_app_test_support::harness::adwaita::{adwaita_look, libadwaita_or_unrun};
 use tessera_app_test_support::harness::gtk_loop::find_widget;
@@ -76,6 +78,34 @@ impl GapPage for GtkPage {
     }
 }
 
+/// The critical messages of GTK, GObject and libadwaita since `record_criticals`.
+static CRITICALS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// GLib takes one log writer per process, so only one test of this program calls this.
+fn record_criticals() {
+    glib::log_set_writer_func(|level, fields| {
+        let field = |key: &str| {
+            fields
+                .iter()
+                .find(|field| field.key() == key)
+                .and_then(|field| field.value_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let domain = field("GLIB_DOMAIN");
+        if level == glib::LogLevel::Critical
+            && matches!(domain.as_str(), "Gtk" | "GLib-GObject" | "Adwaita")
+        {
+            CRITICALS
+                .lock()
+                .expect("the log list is not poisoned")
+                .push(format!("{domain}: {}", field("MESSAGE")));
+        }
+        glib::log_writer_default(level, fields)
+    });
+}
+
+/// The toast that offers Undo comes and goes, and the window logs no critical message.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gnome_undo_of_the_gap_moves_the_windows_back() {
@@ -83,6 +113,7 @@ fn gnome_undo_of_the_gap_moves_the_windows_back() {
     if !require_profile(TEST, &["gnome-wayland"]) {
         return;
     }
+    record_criticals();
     // First: the check of libadwaita otherwise starts GTK on a thread of its own.
     gtk4::init().expect("GTK display is available");
     if !libadwaita_or_unrun(TEST) {
@@ -101,6 +132,8 @@ fn gnome_undo_of_the_gap_moves_the_windows_back() {
     });
     drop(windows);
     assert_eq!(result, Ok(()));
+    let criticals = CRITICALS.lock().expect("the log list is not poisoned");
+    assert!(criticals.is_empty(), "{criticals:#?}");
 }
 
 #[test]
