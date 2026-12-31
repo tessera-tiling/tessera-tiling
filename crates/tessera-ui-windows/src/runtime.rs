@@ -39,11 +39,25 @@ pub struct Win32RuntimeAdapter {
     /// Keeps the wake that carries system appearance changes to this loop.
     #[cfg(windows)]
     appearance_wake: RefCell<Option<tessera_ui::WakeRegistration>>,
+    /// Shows a failed start of Preferences; `None` is the native error box.
+    fatal_alert: Option<Rc<dyn tessera_ui::FatalAlert>>,
 }
 
 impl Win32RuntimeAdapter {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Reports a failed start of Preferences through `alert` instead of the native error box.
+    pub fn with_fatal_alert(mut self, alert: Rc<dyn tessera_ui::FatalAlert>) -> Self {
+        self.fatal_alert = Some(alert);
+        self
+    }
+
+    fn fatal_alert(&self) -> Rc<dyn tessera_ui::FatalAlert> {
+        self.fatal_alert
+            .clone()
+            .unwrap_or_else(|| Rc::new(tessera_ui_platform_windows::WindowsFatalAlert))
     }
 
     /// Follows the Windows system appearance on this loop's thread: the core reads its accent
@@ -278,7 +292,9 @@ impl PreferencesHost for Win32RuntimeAdapter {
                         true
                     })
                 });
+            let alert = self.fatal_alert();
             self.add_action(tessera_ui::PREFERENCES_ACTION, {
+                let alert = Rc::clone(&alert);
                 let snapshot = Rc::clone(&snapshot);
                 let open_windows = Rc::clone(&open_windows);
                 let sections = sections.clone();
@@ -292,10 +308,12 @@ impl PreferencesHost for Win32RuntimeAdapter {
                         tessera_ui::SectionId::Application,
                         requests.clone(),
                         trigger.clone(),
+                        &*alert,
                     )
                 })
             });
             for section in tessera_ui::SectionId::all().iter().copied() {
+                let alert = Rc::clone(&alert);
                 let snapshot = Rc::clone(&snapshot);
                 let open_windows = Rc::clone(&open_windows);
                 let sections = sections.clone();
@@ -315,6 +333,7 @@ impl PreferencesHost for Win32RuntimeAdapter {
                             section,
                             requests.clone(),
                             trigger.clone(),
+                            &*alert,
                         )
                     }),
                 );
@@ -360,7 +379,7 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     };
                     if let Some(reason) = failure {
                         tracing::error!(%reason, "restore layouts failed");
-                        let _ = tessera_ui_platform_windows::show_fatal_alert(
+                        let _ = alert.show_fatal_alert(
                             &localizer.text("ui-reset-layouts-confirm-title"),
                             &reason,
                         );

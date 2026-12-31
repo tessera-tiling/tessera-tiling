@@ -97,58 +97,21 @@ pub fn suggest_builtin_swap_layout(
     state: &crate::Session,
     refusal: &crate::error::ExchangeRefusal,
 ) -> Option<(LayoutId, SwapScore)> {
-    use crate::commands::stage_swap;
-    use crate::model::ArrangementMode;
-
     let [left, right] = refusal.destinations.as_slice() else {
         return None;
     };
-    let staged = stage_swap(state, left.window, right.window).ok()?;
-    let outputs = match state.policy.arrangement {
-        ArrangementMode::Shared => state.tiled_outputs(),
-        ArrangementMode::IndependentPerOutput => {
-            let mut outputs = vec![refusal.output];
-            for destination in &refusal.destinations {
-                if !outputs.contains(&destination.output) {
-                    outputs.push(destination.output);
-                }
-            }
-            outputs
-        }
-    };
-    let before: Vec<_> = outputs
+    let plan = super::SwapSearchPlan::new(state, refusal, Vec::new()).ok()?;
+    let before: Vec<_> = plan
+        .outputs
         .iter()
         .map(|&output| Some((output, state.placements_for_output(output).ok()?)))
         .collect::<Option<_>>()?;
     let mut best: Option<(LayoutId, SwapScore)> = None;
-    let mut outside = LayoutId::ALL;
-    outside.sort_unstable_by_key(|layout| layout.key());
-    let cycle = state.configured_layouts();
-    for layout in cycle
-        .iter()
-        .copied()
-        .chain(outside.into_iter().filter(|layout| !cycle.contains(layout)))
-    {
-        if layout == refusal.layout || layout == LayoutId::Floating {
+    for (choice, _) in &plan.choices {
+        let super::SwapChoice::Builtin(layout) = *choice else {
             continue;
-        }
-        let mut candidate = staged.clone();
-        candidate.set_output_layout(refusal.output, layout);
-        if refusal.destinations.iter().any(|destination| {
-            candidate.window(destination.window).is_none_or(|window| {
-                window.output() != destination.output
-                    || destination.rank.is_some_and(|rank| {
-                        rank.checked_sub(1).and_then(|index| {
-                            candidate
-                                .tiled_window_ids(destination.output)
-                                .get(index)
-                                .copied()
-                        }) != Some(destination.window)
-                    })
-            })
-        }) {
-            continue;
-        }
+        };
+        let candidate = plan.candidate(choice)?;
         let Some(score) = swap_score(&candidate, &before, left.window, right.window) else {
             continue;
         };

@@ -147,7 +147,7 @@ fn pixel(x: i32, y: i32) -> (u8, u8, u8) {
 
 /// The screen pixels of `rect`, row by row, copied at one instant: a pixel at a time is too
 /// slow to read a whole button before its toast is gone.
-fn grab(rect: RECT) -> Vec<Vec<(u8, u8, u8)>> {
+pub(super) fn grab(rect: RECT) -> Vec<Vec<(u8, u8, u8)>> {
     use windows::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,

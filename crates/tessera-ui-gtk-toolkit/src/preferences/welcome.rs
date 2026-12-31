@@ -93,6 +93,7 @@ impl Host {
                 .default_width(welcome::WIDTH as i32)
                 .default_height(welcome::HEIGHT as i32)
                 .build();
+            look.dress(&window, &model.drawn);
             super::style::install(
                 &window,
                 &model.drawn,

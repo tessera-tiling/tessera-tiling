@@ -8,6 +8,7 @@ pub use tessera_backend_test_support::report;
 pub use tessera_backend_test_support::windows_live;
 pub mod adapters;
 pub mod conformance;
+pub mod first_frame;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod test_support;

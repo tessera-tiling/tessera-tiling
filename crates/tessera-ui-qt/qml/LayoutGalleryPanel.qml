@@ -75,8 +75,12 @@ QQC2.ScrollView {
     readonly property var page: model.tree
     readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
-    // The layout suggested for a monitor; it exists only until the reader answers it.
-    readonly property var suggestion: Ui.parts(Ui.part(page, "page-head"), "banner").find(band => band.key === "layout-suggestion") ?? null
+    // What waits for an answer: the layout suggested for a monitor, the layout that has room for
+    // a refused swap, and the Undo of an accepted one. Each exists only until it is answered.
+    readonly property var pageHead: Ui.part(page, "page-head")
+    readonly property var swapOffer: Ui.part(pageHead, "swap-offer")
+    readonly property var swapUndo: Ui.part(pageHead, "swap-undo")
+    readonly property var suggestion: Ui.parts(pageHead, "banner").find(band => band.key === "layout-suggestion") ?? null
     // The custom layouts that fail, and why; it exists only while one does.
     readonly property var failure: Ui.part(page, "banner")
     // The top of the page: the column of the cycle beside the card of the layout shown.
@@ -645,9 +649,9 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        // The groups that hold the suggestion and the monitors draw nothing of their own.
+        // The groups that hold the bands and the monitors draw nothing of their own.
         Item {
-            readonly property string nodeId: root.suggestion ? Ui.part(root.page, "page-head").id : ""
+            readonly property string nodeId: root.suggestion || root.swapOffer || root.swapUndo ? root.pageHead.id : ""
         }
         Item {
             readonly property string nodeId: Ui.part(Ui.part(root.page, "suggestions"), "card")?.id ?? ""
@@ -656,6 +660,16 @@ QQC2.ScrollView {
         Band {
             objectName: "layouts-suggestion"
             band: root.suggestion
+        }
+
+        Band {
+            objectName: "layouts-swap-offer"
+            band: root.swapOffer
+        }
+
+        Band {
+            objectName: "layouts-swap-undo"
+            band: root.swapUndo
         }
 
         Band {

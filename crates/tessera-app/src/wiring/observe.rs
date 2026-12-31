@@ -304,7 +304,13 @@ impl App {
         if let Err(error) = self.restore_late_workspaces(&workspaces) {
             crate::runtime::hud_controller::report(&self.localizer, &error);
         }
+        let focused_before = self.state.active_window();
         let delta = self.state.observe(change);
+        let focused = self.state.active_window();
+        if focused != focused_before {
+            // A shortcut acts on this window, which lags behind the system's foreground window.
+            tracing::debug!(window = focused.map_or(0, WindowId::raw), "focus observed");
+        }
         for &window in &delta.windows_changed {
             if let Some(output) = self.state.disprove_observed_limits(window)
                 && self.custom_layout_of(Some(output)).is_none()

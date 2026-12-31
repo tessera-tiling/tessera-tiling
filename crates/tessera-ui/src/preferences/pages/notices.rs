@@ -254,10 +254,7 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
         "the shape hint stays inactive while swap actions are available"
     );
     assert_eq!(notices.swap_bands_under(&parent).len(), 2);
-    let old = parent
-        .keyed("banner", "swap-offer")
-        .keyed("offer", "old")
-        .child("action");
+    let old = parent.keyed("swap-offer", "old").child("action");
     assert_eq!(
         notices.on_event(&old, Edit::Press),
         Some(NoticesRequest::Resend(vec![
@@ -269,10 +266,7 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
     );
     notices.offer_swap(&offer("new"), &undo);
     assert_eq!(notices.on_event(&old, Edit::Press), None);
-    let dismiss = parent
-        .keyed("banner", "swap-offer")
-        .keyed("offer", "new")
-        .child("dismiss");
+    let dismiss = parent.keyed("swap-offer", "new").child("dismiss");
     assert_eq!(
         notices.on_event(&dismiss, Edit::Press),
         Some(NoticesRequest::Resend(vec![
@@ -282,10 +276,29 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
             }
         ]))
     );
-    let undo_button = parent
-        .keyed("banner", "swap-undo")
-        .keyed("offer", "prior")
-        .child("action");
+    notices.say(Level::Info, TextRef::verbatim("delivered notice"));
+    assert!(notices.toast().is_some());
+    notices.expire();
+    assert!(
+        notices.toast().is_none(),
+        "expiry retires the delivered notice only"
+    );
+    assert_eq!(
+        notices.swap_bands_under(&parent).len(),
+        2,
+        "expiry keeps the current offer and its Undo in the Layouts band"
+    );
+    assert_eq!(notices.on_event(&old, Edit::Press), None);
+    assert_eq!(
+        notices.on_event(&dismiss, Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::AnswerSwap {
+                id: "new".into(),
+                answer: SwapAnswer::Dismiss
+            }
+        ]))
+    );
+    let undo_button = parent.keyed("swap-undo", "prior").child("action");
     assert_eq!(
         notices.on_event(&undo_button, Edit::Press),
         Some(NoticesRequest::Resend(vec![
@@ -304,7 +317,7 @@ fn swap_offer_bands_keep_undo_and_reject_stale_buttons() {
 fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> TreeNode {
     use crate::toolkit::component::TextArg;
     let text = |key| TextRef::new(tessera_i18n::Message::from_bundle(key));
-    let id = parent.keyed("banner", "swap-offer").keyed("offer", &row.id);
+    let id = parent.keyed("swap-offer", &row.id);
     let suggested = text("ui-swap-offer-description-suggested")
         .arg("layout", TextArg::Data(row.layout.clone()));
     let mut band = banner_row(
@@ -330,7 +343,7 @@ fn swap_offer_band(parent: &NodeId, row: &crate::preferences::SwapOfferRow) -> T
 }
 
 fn swap_undo_band(parent: &NodeId, row: &crate::preferences::SwapUndoRow) -> TreeNode {
-    let id = parent.keyed("banner", "swap-undo").keyed("offer", &row.id);
+    let id = parent.keyed("swap-undo", &row.id);
     let mut band = banner_row(
         id,
         Level::Info,
