@@ -92,6 +92,7 @@ impl Xfce {
         let display = std::env::var("DISPLAY").unwrap();
         let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
         let root = conn.setup().roots[screen].root;
+        common::x11::require_monitor(&conn, root, "xfce_swap_offer", xfce_work());
         tessera_ui_linux_test_support::gtk::x11::require_free_keyboard(
             "xfce_swap_offer",
             Some(&display),

@@ -15,7 +15,7 @@ Unix and live-session helpers of the harness, declared in `../unix.rs`. `macos_a
 | `preferences_control.rs` | A preferences window as a raw client of the control socket |
 | `shell_control.rs` | `RecordingShell`: a `ShellControl` that records steps and fails those it is told to |
 | `ui_plugin.rs` | Builds the GTK or iced UI plugin, or takes a prebuilt one, for tests that start the real binary |
-| `x11.rs` | Connection to the X display of a test, with shared property reads |
+| `x11.rs` | Connection to the X display of a test, with shared property reads; `require_monitor` ends a live case as `UNRUN` when its monitor is missing |
 | `x11_session.rs` | A window manager and a titled client on one X display |
 
 ## For AI Agents

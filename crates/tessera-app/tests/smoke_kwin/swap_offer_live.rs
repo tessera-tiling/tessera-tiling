@@ -364,6 +364,15 @@ impl Drop for Accessibility {
     }
 }
 
+/// The X display of the session, which has the monitor that the cases work on.
+fn second_monitor() -> (String, RustConnection, u32) {
+    let display = xwayland_display();
+    let (conn, screen) = x11rb::connect(Some(&display)).expect("XWayland display");
+    let root = conn.setup().roots[screen].root;
+    common::x11::require_monitor(&conn, root, "kde_swap_offer", plasma_work());
+    (display, conn, root)
+}
+
 struct Plasma {
     _accessibility: Accessibility,
     dir: tempfile::TempDir,
@@ -380,12 +389,9 @@ struct Plasma {
 }
 impl Plasma {
     fn new() -> Self {
-        let accessibility = Accessibility::start();
-        let display = xwayland_display();
-        let (conn, screen) = x11rb::connect(Some(&display)).expect("XWayland display");
-        let root = conn.setup().roots[screen].root;
+        let (display, conn, root) = second_monitor();
         Self {
-            _accessibility: accessibility,
+            _accessibility: Accessibility::start(),
             dir: tempfile::tempdir().unwrap(),
             display,
             conn,
@@ -829,6 +835,8 @@ fn capture_theme(scheme: &str, case: &str) {
     if !common::test_env::require_profile("kde_swap_offer_live", &["kwin-wayland"]) {
         return;
     }
+    // `UNRUN` drops nothing, so look for the monitor before the scheme changes.
+    second_monitor();
     let _scheme = ColorScheme::set(scheme);
     show_offer(case);
 }
