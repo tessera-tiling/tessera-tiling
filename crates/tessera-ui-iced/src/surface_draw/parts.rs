@@ -2,6 +2,8 @@
 //! The small parts a control is drawn from: the title bar, a key cap, a shaped text, a slider, a
 //! stepper and the line of a refusal.
 
+use iced::advanced::widget::tree::{self, Tree};
+use iced::advanced::{Clipboard, Layout, Shell, layout, mouse, renderer};
 use iced::widget::{column, slider};
 use tessera_ui::toolkit::component::NumberState;
 use tessera_ui::toolkit::design_values::DesignValues;
@@ -73,10 +75,78 @@ pub(super) fn number_slider<'a>(
     let bar = slider(track, value as f32, move |value| {
         Msg(id.clone(), IcedInput::Number(value.round() as u32))
     });
-    row![bar.step(step as f32), words(value.to_string()).size(BODY)]
+    let bar: Element<'a, Msg> = Element::new(PointerSlider(bar.step(step as f32).into()));
+    row![bar, words(value.to_string()).size(BODY)]
         .spacing(DesignValues::ICED_SLIDER_VALUE_GAP)
         .align_y(iced::Alignment::Center)
         .into()
+}
+
+/// iced's slider for the pointer alone. iced takes the up and down arrows wherever the pointer rests
+/// on it, focused or not, and from a value between two steps passes over the next one: the window
+/// hands the arrows to the focused control.
+struct PointerSlider<'a>(Element<'a, Msg>);
+
+impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for PointerSlider<'_> {
+    fn tag(&self) -> tree::Tag {
+        self.0.as_widget().tag()
+    }
+    fn state(&self) -> tree::State {
+        self.0.as_widget().state()
+    }
+    fn size(&self) -> iced::Size<Length> {
+        self.0.as_widget().size()
+    }
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.0.as_widget_mut().layout(tree, renderer, limits)
+    }
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &iced::Rectangle,
+    ) {
+        let bar = self.0.as_widget();
+        bar.draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &iced::Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Msg>,
+        viewport: &iced::Rectangle,
+    ) {
+        if let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { .. }) = event {
+            return;
+        }
+        self.0.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &iced::Rectangle,
+        renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        let bar = self.0.as_widget();
+        bar.mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
 }
 
 /// The words of a refusal after the sign of its severity, both in `ink`.

@@ -24,6 +24,9 @@ Parts of the daemon loop (`../shell.rs`).
 | `menu.rs` | The menu of a drop-down and its keyboard preview |
 | `pane.rs` | Carries out the commands of a pane window |
 | `turns.rs` | What starts a turn of the loop: a post from any thread, and the one timer armed |
+| `tests/page/main_pane_slider.rs` | The main pane slider under the pointer and the arrow keys, what it shows, says and paints |
+| `tests/page/nav_badge.rs` | The conflict badge of the selected row, as a window without the focus paints it |
+| `tests/page.rs` | The preferences window as the loop drives it, for the two above |
 | `tests/turns.rs` | Every work that waits starts a turn by itself, and an idle daemon sleeps |
 | `welcome.rs` | The focus order of the Welcome window |
 
