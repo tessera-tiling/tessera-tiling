@@ -16,7 +16,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{build_search_index, search_node};
 use tessera_ui::preferences::pages::about::{self, Action};
 use tessera_ui::preferences::pages::areas::follow_control;
-use tessera_ui::preferences::pages::dialogs::window_id;
+use tessera_ui::preferences::pages::dialogs::{DialogRequest, window_id};
 use tessera_ui::preferences::pages::layouts;
 use tessera_ui::preferences::pages::shortcuts::{filter_key, keycap_titles_on};
 use tessera_ui::preferences::pages::{rule_editor, rules};
@@ -749,4 +749,24 @@ fn a_request_for_an_open_window_brings_the_session_to_the_page_that_stays() {
     rig.app
         .open_page(None, model, OpenWindows::Unsupported, channel);
     assert_eq!(follows(&rig), Some(NodeState::Checked(true)));
+}
+
+/// WinUI closes the dialog of a question itself, and the close box takes a question along.
+#[test]
+fn a_question_that_has_ended_keeps_no_key_from_the_window() {
+    let rig = TestRig::new(PreferencesModel::new(&Localizer::with_locale("en")));
+    for (end, how) in [
+        (WindowInput::QuestionClosed, "an answer"),
+        (WindowInput::Closed, "the close box"),
+    ] {
+        rig.open(SectionId::Rules);
+        assert!(!rig.app.has_modal());
+        rig.app.post(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+        assert!(rig.app.has_modal());
+        rig.app.post(end);
+        assert!(!rig.app.has_modal(), "the question is over after {how}");
+    }
 }

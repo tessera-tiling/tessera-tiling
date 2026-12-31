@@ -59,7 +59,6 @@ pub struct WinUiHost {
     pub(super) section: Option<SectionId>,
     pub(super) toast: bool,
     pub(super) toast_lifetime: Option<Duration>,
-    pub(super) question: bool,
     pub(super) question_gen: u64,
     pub(super) focused: Option<NodeId>,
     pub(super) focus_seq: u64,
@@ -99,11 +98,6 @@ impl WinUiHost {
     #[must_use]
     pub const fn toast_lifetime(&self) -> Option<Duration> {
         self.toast_lifetime
-    }
-
-    #[must_use]
-    pub const fn question_open(&self) -> bool {
-        self.question
     }
 
     #[must_use]
@@ -162,7 +156,6 @@ impl WindowHost for WinUiHost {
             WindowCommand::Present => self.visible = true,
             WindowCommand::Close => {
                 self.visible = false;
-                self.question = false;
                 self.toast = false;
                 self.armed.clear();
             }
@@ -180,10 +173,8 @@ impl WindowHost for WinUiHost {
                 self.armed.push(*id);
             }
             WindowCommand::OpenQuestion(_) => {
-                self.question = true;
                 self.question_gen = self.question_gen.wrapping_add(1);
             }
-            WindowCommand::CloseQuestion => self.question = false,
             WindowCommand::Focus(node) => {
                 self.focused = Some(node.clone());
                 self.focus_seq = self.focus_seq.wrapping_add(1);
@@ -194,6 +185,7 @@ impl WindowHost for WinUiHost {
                 self.announce_seq = self.announce_seq.wrapping_add(1);
             }
             WindowCommand::Render
+            | WindowCommand::CloseQuestion
             | WindowCommand::AskPermission
             | WindowCommand::Refresh(_)
             | WindowCommand::ClearSearch

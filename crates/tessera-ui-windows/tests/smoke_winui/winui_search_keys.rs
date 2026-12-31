@@ -11,7 +11,7 @@ use tessera_ui::preferences::navigation::{
     SearchMatch, SectionId, build_search_index, preferences_page_action,
 };
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
-use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui::{ActionBus, PreferencesHost, RESET_LAYOUTS_ACTION};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Accessibility::{
@@ -31,7 +31,7 @@ const QUERY: &str = "gap";
 
 struct Open {
     /// Kept: the window belongs to it.
-    _adapter: Win32RuntimeAdapter,
+    adapter: Win32RuntimeAdapter,
     window: HWND,
     texts: Localizer,
     hits: Vec<SearchMatch>,
@@ -66,7 +66,7 @@ fn open_with(page: SectionId, margins: bool, locale: &str) -> Open {
     adapter.activate_action(&preferences_page_action(page));
     let window = uia::wait_until(WAIT, uia::process_window).expect("the window appears");
     Open {
-        _adapter: adapter,
+        adapter,
         window,
         texts,
         hits,
@@ -489,4 +489,44 @@ fn ctrl_k_does_nothing_while_a_question_is_open() {
     open.press(&[VIRTUAL_KEY(u16::from(b'K'))], true);
     uia::pump_for(Duration::from_secs(1));
     assert_eq!(open.focused(), field, "the question keeps the focus");
+}
+
+/// "Restore layouts…" in the tray asks each time, and the search has its key again afterwards.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_question_of_the_tray_comes_again_and_leaves_the_search_its_key() {
+    let _live = uia::live_window();
+    let open = open(SectionId::Rules);
+    for (button, changes) in [
+        ("ui-reset-layouts-cancel", 0),
+        ("ui-reset-layouts-confirm", 1),
+    ] {
+        let button = open.texts.text(button);
+        // The action returns with the answer, so another thread presses the button.
+        let reader = std::thread::spawn(move || {
+            let mut pressed = false;
+            uia::wait_until(WAIT, || {
+                let window = uia::process_window()?;
+                let there = uia::has_named_element(window, &button);
+                pressed |= there && uia::invoke_named(window, &button);
+                (pressed && !there).then_some(())
+            })
+            .is_some()
+        });
+        open.adapter.activate_action(RESET_LAYOUTS_ACTION);
+        assert!(
+            reader.join().expect("the reader thread ends"),
+            "the question of the tray comes and goes"
+        );
+        assert_eq!(
+            open.sent.borrow().len(),
+            changes,
+            "{:?}",
+            open.sent.borrow()
+        );
+    }
+    open.press(&[VIRTUAL_KEY(u16::from(b'K'))], true);
+    open.wait_for("Ctrl+K puts the focus into the search field", || {
+        open.in_search()
+    });
 }

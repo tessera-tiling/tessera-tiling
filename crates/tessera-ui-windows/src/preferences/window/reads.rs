@@ -215,7 +215,7 @@ impl WinUiApp {
     /// Whether any modal surface (controller question or page dialog) is open.
     #[must_use]
     pub fn has_modal(&self) -> bool {
-        self.host.borrow().question_open() || self.page_dialog().is_some()
+        self.controller.borrow().asks()
     }
 }
 

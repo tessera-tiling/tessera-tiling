@@ -292,8 +292,7 @@ impl PreferencesWindow {
                 self.app.post(WindowInput::PageTargetOpened(id, outcome));
             }
             Message::QuestionClosed(generation, result) => {
-                if generation != self.app.host().question_gen() || !self.app.host().question_open()
-                {
+                if generation != self.app.host().question_gen() || self.app.question().is_none() {
                     return;
                 }
                 if let Some(ask) = self.external_ask.take() {
@@ -384,8 +383,7 @@ impl PreferencesWindow {
 
     pub(super) fn handle_external_ask(&mut self, question: ConfirmDialog, reply: Sender<NodeId>) {
         use tessera_ui::preferences::pages::dialogs::external_question_may_open;
-        if !external_question_may_open(self.external_ask.is_some(), self.app.host().question_open())
-        {
+        if !external_question_may_open(self.external_ask.is_some(), self.app.question().is_some()) {
             let _ = reply.send(question.cancel.0);
             return;
         }
