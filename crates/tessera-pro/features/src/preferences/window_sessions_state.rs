@@ -39,7 +39,7 @@ pub struct WindowSessionsPageState {
     unsaved: UnsavedInputs,
     draft: SessionsDraft,
     refusal: Option<TextRef>,
-    /// The recorder Escape stopped; the next input clears it.
+    /// The recorder Escape stopped, or the field Rename opened; the next input clears it.
     focus: Option<NodeId>,
     tree: Tree,
 }
@@ -192,6 +192,7 @@ impl WindowSessionsPageState {
                     return Some(change(sessions_change(&WindowSessionChange::Restore(name))));
                 }
                 if let Some(name) = of(page::rename_id) {
+                    self.focus = Some(page::rename_field_id(&id, &name));
                     self.draft.renaming = Some((name.clone(), name));
                     return Some(self.rebuild());
                 }

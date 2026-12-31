@@ -27,7 +27,7 @@ use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern, TreeScope_Descendants,
-    UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_EditControlTypeId, UIA_ValuePatternId,
+    UIA_ButtonControlTypeId, UIA_EditControlTypeId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_END,
@@ -165,8 +165,8 @@ fn the_profiles_page_works_with_the_keyboard_only() {
         .unwrap_or_else(|| panic!("after the answer the profiles are {:?}", order()));
 }
 
-/// A click on Rename ends the recording of a shortcut, and the letters typed next are the new name,
-/// not a shortcut.
+/// A click on Rename ends the recording of a shortcut and focuses the field of the name: the letters
+/// typed next are the new name, not a shortcut.
 #[test]
 fn rename_stops_a_recording_and_takes_the_typed_text() {
     const SESSION: &str = "work";
@@ -209,22 +209,21 @@ fn rename_stops_a_recording_and_takes_the_typed_text() {
     let window = wait_until(WAIT, process_window).expect("the window appears");
     let keys = Keys(window);
     // The session is the first of the list, so its control is the first of that name.
-    let click = |name: &str, kind: UIA_CONTROLTYPE_ID| {
+    let click = |name: &str| {
         let at = scroll_until(window, WAIT, |automation, root| {
-            first_on_screen(automation, root, name, kind)
+            first_button_on_screen(automation, root, name)
         })
-        .unwrap_or_else(|| panic!("{name:?} of type {} is on screen", kind.0));
+        .unwrap_or_else(|| panic!("the button {name:?} is on screen"));
         assert!(bring_to_foreground(window));
         assert!(
             click_at((at.left + at.right) / 2, (at.top + at.bottom) / 2),
             "{name:?} is clicked"
         );
     };
-    click(&recorder, UIA_ButtonControlTypeId);
+    click(&recorder);
     keys.shows(&prompt, "the shortcut is recorded");
-    click(&rename, UIA_ButtonControlTypeId);
+    click(&rename);
     keys.hides(&prompt, "Rename ends the recording");
-    click(&rename, UIA_EditControlTypeId);
     wait_until(WAIT, || {
         (keys.typed().as_deref() == Some(SESSION)).then_some(())
     })
@@ -254,13 +253,11 @@ fn rename_stops_a_recording_and_takes_the_typed_text() {
     assert!(!changed, "no shortcut changes: {:?}", sent.borrow());
 }
 
-/// The place of the first element with this name and control type, in tree order, when it is on
-/// screen.
-fn first_on_screen(
+/// The place of the first button with this name, in tree order, when it is on screen.
+fn first_button_on_screen(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
     name: &str,
-    kind: UIA_CONTROLTYPE_ID,
 ) -> windows::core::Result<RECT> {
     // SAFETY: plain reads over the live UI Automation tree.
     unsafe {
@@ -270,7 +267,7 @@ fn first_on_screen(
         )?;
         for index in 0..all.Length()? {
             let element = all.GetElement(index)?;
-            if element.CurrentControlType()? != kind {
+            if element.CurrentControlType()? != UIA_ButtonControlTypeId {
                 continue;
             }
             if element.CurrentIsOffscreen()?.as_bool() {
