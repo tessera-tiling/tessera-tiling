@@ -11,7 +11,6 @@ Parts of the Preferences window host (`../preferences.rs`).
 |---|---|
 | `measure.rs` | The size each node draws at, given to the solver before iced lays out. |
 | `search.rs` | The keys that start the search and the result Return opens. |
-| `integration.rs` | The integration change that runs beside the open window, and the turn of the loop that reads it. |
 | `sheet.rs` | The dialog window: a question of the core or the sheet of the page. |
 | `snapshot.rs` | Renders the window off-screen with tiny-skia, without a display, and checks the pixels. Test builds only. |
 | `tests.rs` | Tests of measuring and of the drawn window shell, sidebar and rows. |
