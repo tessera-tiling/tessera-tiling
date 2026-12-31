@@ -135,15 +135,9 @@ $names = @($all | Where-Object {{ $_.Current.Name }} | ForEach-Object {{ $_.Curr
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-/// Whether the texts of a banner, as [`banner_description`] joins them, name Tessera or the sender
-/// of a test. Another application's banner is never dismissed.
-fn is_test_banner(description: &str) -> bool {
-    description
-        .split(" | ")
-        .any(|text| matches!(text, "Tessera" | "Tessera test"))
-}
-
-fn log_and_close_banner(window: HWND) -> bool {
+/// Dismisses a banner that Tessera or the sender of a test posted, and no other. Returns the exit
+/// code of the script: 0 after the press, 3 on a desktop whose banner names it does not know.
+fn log_and_close_banner(window: HWND) -> Option<i32> {
     let script = format!(
         "$bannerHandle = [IntPtr]{}\n{}",
         window.0 as isize,
@@ -159,7 +153,8 @@ fn log_and_close_banner(window: HWND) -> bool {
             &script,
         ])
         .status()
-        .is_ok_and(|status| status.success())
+        .ok()?
+        .code()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -195,12 +190,16 @@ pub fn wait_for_clear_desktop() {
             );
             if disposable && !tried_close {
                 tried_close = true;
-                let description = banner_description().unwrap_or_default();
-                closed = is_test_banner(&description) && log_and_close_banner(window);
-                if !closed {
-                    eprintln!(
-                        "Windows notification not dismissed ({description:?}); waiting for it to clear"
-                    );
+                match log_and_close_banner(window) {
+                    Some(0) => closed = true,
+                    Some(3) => crate::live_session::exit_unrun(
+                        std::thread::current()
+                            .name()
+                            .unwrap_or("wait_for_clear_desktop"),
+                        "a Windows desktop in English",
+                        "a notification covers the desktop, and its window name is known in English only",
+                    ),
+                    _ => eprintln!("Windows notification not dismissed; waiting for it to clear"),
                 }
             }
         }
@@ -232,23 +231,6 @@ pub fn wait_for_clear_desktop() {
 mod tests {
     use super::*;
     use crate::assert_eq;
-
-    #[test]
-    fn only_a_banner_of_tessera_or_its_test_sender_is_dismissed() {
-        for description in [
-            "New notification | Tessera | A layout suggestion for DISPLAY2 is waiting in Preferences",
-            "Tessera test | Foreground test",
-        ] {
-            assert!(is_test_banner(description), "{description}");
-        }
-        for description in [
-            "",
-            "Outlook | Tessera release notes",
-            "Tessera Weekly | News",
-        ] {
-            assert!(!is_test_banner(description), "{description}");
-        }
-    }
 
     #[test]
     fn notification_grid_covers_the_work_area_corner_at_each_scale() {
