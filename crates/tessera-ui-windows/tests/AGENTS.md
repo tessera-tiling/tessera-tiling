@@ -28,9 +28,9 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `common/` | Fixtures the integration tests share, included by `mod common;` in the test targets under `tests/` (not a test target itself). Each test binary uses a subset, hence `#![allow(dead_code)]` |
+| `common/` | Fixtures the integration tests share, included by `mod common;` in the test targets under `tests/` (not a test target itself). Each test binary uses a subset, hence `#![allow(dead_code)]`. `witness.rs` (a window of another process in front) is not in `mod.rs`: a binary that needs it includes it by `#[path]` |
 | `smoke_winui/` | Live Windows tests of WinUI, UI Automation, HUD and tray. `smoke_winui.rs` builds them as one binary |
-| `winui_nav_badge/` | The painted failure tag of a custom layout. `winui_nav_badge.rs` builds it with the badge cases as one binary |
+| `winui_nav_badge/` | The painted failure tag of a custom layout, and the badge of the selected row in a window without focus. `winui_nav_badge.rs` builds them with the badge cases as one binary |
 | `src_units/` | Test binary for behaviour of the crate modules through its public API |
 
 ## For AI Agents

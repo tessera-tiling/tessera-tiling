@@ -216,7 +216,7 @@ impl PreferencesWindow {
             };
             KeyedView::new(entry.slug, row)
         };
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let dark = crate::peers::tree::is_dark();
         let caption = |group: NavGroup| sidebar::caption(group, &localizer, dark);
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
         let menu: Vec<KeyedView> = menu_slots
