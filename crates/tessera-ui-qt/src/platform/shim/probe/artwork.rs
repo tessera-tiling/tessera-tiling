@@ -9,6 +9,7 @@ unsafe extern "C" {
         height: c_int,
         out: *mut u8,
     ) -> c_int;
+    fn tessera_qt_set_right_to_left(on: c_int);
     fn tessera_qt_item_scale(root: *mut c_void, name: *const c_char) -> f64;
     fn tessera_qt_item_accessible_exposed(root: *mut c_void, name: *const c_char) -> c_int;
 }
@@ -23,6 +24,13 @@ impl Root {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Sets the reading direction of the application, which no shipped language does.
+    pub fn set_right_to_left(self, on: bool) {
+        on_app_thread();
+        // SAFETY: live on the GUI thread; the call takes no pointer.
+        unsafe { tessera_qt_set_right_to_left(on.into()) }
     }
 
     pub fn item_scale(self, object_name: &str) -> f64 {

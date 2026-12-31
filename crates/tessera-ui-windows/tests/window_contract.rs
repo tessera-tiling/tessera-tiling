@@ -199,6 +199,21 @@ fn the_winui_app_submits_non_blockingly_and_controller_owns_timeout() {
 }
 
 #[test]
+fn a_new_language_keeps_the_reading_direction_of_the_model() {
+    use tessera_i18n::TextDirection::Rtl;
+    let right_to_left = |locale| Localizer::with_locale(locale).with_text_direction(Rtl);
+    let (app, _owner) = app_for(&right_to_left("en"));
+    let (channel, _keep) = OwnerChannel::detached();
+    app.reload(
+        offering_every_section(&right_to_left("de")),
+        OpenWindows::Unsupported,
+        channel,
+    );
+    let shown = app.localizer();
+    assert_eq!((shown.locale(), shown.text_direction()), ("de", Rtl));
+}
+
+#[test]
 fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
     let _pages = register();

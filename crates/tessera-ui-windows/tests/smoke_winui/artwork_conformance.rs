@@ -10,7 +10,7 @@ use tessera_ui::toolkit::component::TreeNode;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_test_support::conformance::{
     ArtworkCase, ArtworkMotion, RealizedArtwork, RealizedStillArtwork,
-    assert_artwork_conforms_at_scale, assert_artwork_pixels,
+    assert_artwork_conforms_at_scale, assert_artwork_pixels, compare_artwork_pixels,
 };
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -124,6 +124,38 @@ fn screen(rect: RECT) -> Vec<u8> {
     }
 }
 
+/// Rebuild the straight-alpha thumbnail from one black-matte and one
+/// white-matte shot: the compositing `capture` has always used.
+fn matte_pair_thumbnail(black: &[u8], white: &[u8], width: u32, height: u32) -> Thumbnail {
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for (b, w) in black
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(white.as_chunks::<4>().0.iter())
+    {
+        let alpha = 255u16
+            - (0..3)
+                .map(|c| u16::from(w[c].saturating_sub(b[c])))
+                .sum::<u16>()
+                / 3;
+        for c in [2, 1, 0] {
+            rgba.push(
+                ((u16::from(b[c]) * 255 + alpha / 2)
+                    .checked_div(alpha)
+                    .unwrap_or(0))
+                .min(255) as u8,
+            );
+        }
+        rgba.push(alpha as u8);
+    }
+    Thumbnail {
+        width: width as usize,
+        height: height as usize,
+        rgba,
+    }
+}
+
 impl WinUiArtwork {
     fn set(&mut self, case: &ArtworkCase, white: bool) {
         let mut node = TreeNode::new(case.node.id.clone(), case.node.kind)
@@ -157,30 +189,7 @@ impl WinUiArtwork {
         let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
         assert_eq!(dpi, case.scale * 96, "display scale");
         self.window = Some(window);
-        let source = tessera_ui::preview::artwork::PictureSource::of(&case.node);
-        let context = tessera_ui::preview::artwork::PictureContext {
-            dark: case.dark,
-            high_contrast: false,
-            size: (f64::from(case.size.0), f64::from(case.size.1)),
-            playback: tessera_ui::preview::artwork::Playback::At(0),
-        };
-        let duration = source
-            .artwork(context)
-            .expect("neutral picture")
-            .duration_ms;
-        let playback = if case.motion != ArtworkMotion::Normal || self.elapsed >= duration {
-            tessera_ui::preview::artwork::Playback::Still
-        } else {
-            tessera_ui::preview::artwork::Playback::At(self.elapsed)
-        };
-        let expected = source
-            .artwork(tessera_ui::preview::artwork::PictureContext {
-                playback,
-                ..context
-            })
-            .expect("neutral still")
-            .raster(case.size.0 * case.scale, case.size.1 * case.scale)
-            .expect("neutral pixels");
+        let expected = self.expected_frame(case);
         let (opaque, pixel) = expected
             .rgba
             .as_chunks::<4>()
@@ -254,6 +263,36 @@ impl WinUiArtwork {
         self.picture = Some(picture);
         self.case = Some(case.clone());
     }
+
+    /// Neutral pixels for the case at the frozen presentation clock: the Still
+    /// frame once the animation reached its end, else the frame at the clock.
+    /// Moved out of `set` unchanged so `capture` can gate on the same frame.
+    fn expected_frame(&self, case: &ArtworkCase) -> Thumbnail {
+        let source = tessera_ui::preview::artwork::PictureSource::of(&case.node);
+        let context = tessera_ui::preview::artwork::PictureContext {
+            dark: case.dark,
+            high_contrast: false,
+            size: (f64::from(case.size.0), f64::from(case.size.1)),
+            playback: tessera_ui::preview::artwork::Playback::At(0),
+        };
+        let duration = source
+            .artwork(context)
+            .expect("neutral picture")
+            .duration_ms;
+        let playback = if case.motion != ArtworkMotion::Normal || self.elapsed >= duration {
+            tessera_ui::preview::artwork::Playback::Still
+        } else {
+            tessera_ui::preview::artwork::Playback::At(self.elapsed)
+        };
+        source
+            .artwork(tessera_ui::preview::artwork::PictureContext {
+                playback,
+                ..context
+            })
+            .expect("neutral still")
+            .raster(case.size.0 * case.scale, case.size.1 * case.scale)
+            .expect("neutral pixels")
+    }
 }
 
 impl RealizedStillArtwork for WinUiArtwork {
@@ -263,51 +302,70 @@ impl RealizedStillArtwork for WinUiArtwork {
     fn capture(&mut self) -> Thumbnail {
         let case = self.case.as_ref().unwrap().clone();
         let window = self.window.unwrap();
-        let rect = bounds(window, "artwork").expect("artwork bounds");
         let width = case.size.0 * self.scale;
         let height = case.size.1 * self.scale;
+        // Hold the frozen presentation clock across both matte shots so black
+        // and white record the same frame instead of two ticks of a repaint.
+        // The clock is process-global and `set` never writes it; the peer
+        // schedules no wake timer while it is set.
+        #[cfg(debug_assertions)]
+        platform::set_picture_time_for_native_test(Some(window), Some(u64::from(self.elapsed)))
+            .expect("hold picture clock");
+        let expected = self.expected_frame(&case);
+        // Settle one full pair under the shared comparator. Entry shows
+        // black: `show` opens on black, every prior attempt ends on black,
+        // and the tail below flips nothing, so no opening `set` is needed.
+        // Every retry path also ends on black: a white-side failure falls
+        // through to the trailing `set(false)`. Stability alone never passes
+        // a stale shot: the compare below is the real gate.
+        let (black, black_again, white, white_again, actual) =
+            common::uia::wait_until(Duration::from_secs(30), || {
+                let rect = bounds(window, "artwork")?;
+                assert_eq!(
+                    (rect.right - rect.left, rect.bottom - rect.top),
+                    (width as i32, height as i32)
+                );
+                let black = screen(rect);
+                self.set(&case, true);
+                let settled = (|| {
+                    let rect = bounds(window, "artwork")?;
+                    assert_eq!(
+                        (rect.right - rect.left, rect.bottom - rect.top),
+                        (width as i32, height as i32)
+                    );
+                    let white = screen(rect);
+                    common::uia::pump_for(Duration::from_millis(100));
+                    let rect = bounds(window, "artwork")?;
+                    let white_again = screen(rect);
+                    if white_again != white {
+                        return None;
+                    }
+                    let actual = matte_pair_thumbnail(&black, &white, width, height);
+                    compare_artwork_pixels(&actual, &expected).ok()?;
+                    Some((white, white_again, actual))
+                })();
+                self.set(&case, false);
+                let (white, white_again, actual) = settled?;
+                let rect = bounds(window, "artwork")?;
+                assert_eq!(
+                    (rect.right - rect.left, rect.bottom - rect.top),
+                    (width as i32, height as i32)
+                );
+                let black_again = screen(rect);
+                if black_again != black {
+                    return None;
+                }
+                Some((black, black_again, white, white_again, actual))
+            })
+            .expect("mattes must settle on the neutral frame");
+        // The window is black here. Both asserts below verify the exact
+        // verified pair against its own stability re-shots: no new `set` or
+        // `screen` runs in the tail, and only the passed pair is returned.
+        assert_eq!(white, white_again, "white matte must show a settled frame");
         assert_eq!(
-            (rect.right - rect.left, rect.bottom - rect.top),
-            (width as i32, height as i32)
-        );
-        let black = screen(rect);
-        self.set(&case, true);
-        let white = screen(rect);
-        common::uia::pump_for(Duration::from_millis(100));
-        assert_eq!(white, screen(rect), "white matte must show a settled frame");
-        self.set(&case, false);
-        assert_eq!(
-            black,
-            screen(rect),
+            black, black_again,
             "both mattes must show the same settled frame"
         );
-        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
-        for (b, w) in black
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(white.as_chunks::<4>().0.iter())
-        {
-            let alpha = 255u16
-                - (0..3)
-                    .map(|c| u16::from(w[c].saturating_sub(b[c])))
-                    .sum::<u16>()
-                    / 3;
-            for c in [2, 1, 0] {
-                rgba.push(
-                    ((u16::from(b[c]) * 255 + alpha / 2)
-                        .checked_div(alpha)
-                        .unwrap_or(0))
-                    .min(255) as u8,
-                );
-            }
-            rgba.push(alpha as u8);
-        }
-        let actual = Thumbnail {
-            width: width as usize,
-            height: height as usize,
-            rgba,
-        };
         let mut shifted = actual.clone();
         for row in shifted.rgba.chunks_exact_mut(actual.width * 4) {
             row.copy_within(..(actual.width - 2) * 4, 8);
