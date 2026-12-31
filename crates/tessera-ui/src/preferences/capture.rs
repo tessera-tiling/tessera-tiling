@@ -151,6 +151,13 @@ impl State {
         }
     }
 
+    /// Whether pressing buttons is all that reaches the state, which every preview can do.
+    pub fn only_presses(&self) -> bool {
+        self.steps
+            .iter()
+            .all(|step| matches!(step, Step::Press(..) | Step::Wait(_)))
+    }
+
     /// Whether a window of a session with these `terms` has the controls the steps drive.
     pub fn reachable_with(&self, terms: &SessionTerms) -> bool {
         self.notices
@@ -250,7 +257,7 @@ const fn only(notices: SystemNotices, state: State) -> State {
 const SELECT: Text = Text::Id("ui-areas-select-hint");
 
 /// A state that opens `page`, drives it with `steps` and exports the window.
-const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [Step]) -> State {
+pub const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [Step]) -> State {
     State {
         name,
         notices: None,
@@ -263,12 +270,12 @@ const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [St
 }
 
 /// The same with the model prepared.
-const fn with(prepare: fn(&mut PreferencesModel), state: State) -> State {
+pub const fn with(prepare: fn(&mut PreferencesModel), state: State) -> State {
     State { prepare, ..state }
 }
 
 /// The same with a sheet as the shot.
-const fn sheet(shot: &'static str, state: State) -> State {
+pub const fn sheet(shot: &'static str, state: State) -> State {
     State {
         shot: Shot::Sheet(shot),
         ..state
@@ -284,7 +291,8 @@ const fn first(name: &'static str, prepare: fn(&mut PreferencesModel)) -> State 
     }
 }
 
-const fn press(id: &'static str) -> Step {
+/// Presses the first control with the catalog message `id`.
+pub const fn press(id: &'static str) -> Step {
     Step::Press(Text::Id(id), 0)
 }
 
@@ -297,8 +305,23 @@ const fn chip(id: &'static str) -> Step {
     Step::Segment(Text::Id(id))
 }
 
+static CONTRIBUTED: std::sync::OnceLock<&'static [State]> = std::sync::OnceLock::new();
+
+/// Adds the states of the sections that the extensions of this preview contribute. The first call in
+/// a process stays, as for the sections themselves.
+pub fn register_states(states: &'static [State]) {
+    let _ = CONTRIBUTED.set(states);
+}
+
+/// Every state a preview can open: the ones of the core, then the contributed ones.
+pub fn all() -> impl Iterator<Item = &'static State> {
+    STATES
+        .iter()
+        .chain(CONTRIBUTED.get().copied().unwrap_or_default())
+}
+
 pub fn find(name: &str) -> Option<&'static State> {
-    STATES.iter().find(|state| state.name == name)
+    all().find(|state| state.name == name)
 }
 
 /// The model as it is once `change` is saved: for a preview that confirms the edits

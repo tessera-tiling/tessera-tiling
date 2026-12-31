@@ -641,6 +641,23 @@ static QByteArray foreground_color(QQuickItem *item) {
     }
     return QByteArray();
 }
+// Where a text item draws its text in the window, how wide, and the width that Qt needs to draw it whole:
+// three columns, empty for any other item. A wrapped text needs the lines it has.
+static QByteArray text_extent(QQuickItem *item, qreal left) {
+    if (!is_text_item(item)) {
+        return QByteArrayLiteral("\t\t");
+    }
+    const qreal start = item->property("leftPadding").toReal();
+    const qreal room = item->width() - start - item->property("rightPadding").toReal();
+    const qreal content = item->property("contentWidth").toReal();
+    const bool wrapped = item->property("lineCount").toInt() > 1;
+    const qreal need = item->inherits("QQuickText") && !wrapped
+        ? item->property("implicitWidth").toReal() - item->width() + room : content;
+    const qreal drawn = std::min(content, room);
+    const int side = item->property("effectiveHorizontalAlignment").toInt();
+    const qreal before = side & Qt::AlignHCenter ? (room - drawn) / 2 : side & Qt::AlignRight ? room - drawn : 0;
+    return QByteArray::number(left + start + before) + '\t' + QByteArray::number(drawn) + '\t' + QByteArray::number(need);
+}
 // The face of `item`: its own `fill` (the card convention), the `color` of a rectangle, or the
 // `color` of the face a control draws (`background`, then `indicator`); empty when the item
 // paints no face of its own. A text item's `color` is its ink, never its face. The window
@@ -718,7 +735,7 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  clean(item->property("text").toString()) + '\t' + icon + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
                  font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth) + '\t' + corner_radius(item) + '\t' +
-                 loaded_field;
+                 loaded_field + '\t' + text_extent(item, at.x());
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }

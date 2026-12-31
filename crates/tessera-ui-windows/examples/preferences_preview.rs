@@ -179,14 +179,14 @@ pub(crate) mod imp {
         fn cancel(&self) {}
     }
 
-    /// Presses the open Rules page to a regras-editor state through UI Automation, as the
+    /// Presses the open page to the state `which` through UI Automation, as the
     /// `winui_rule_dialog_focus` test presses the same buttons: a worker thread finds this
-    /// process's window, invokes its named controls and waits for the rule editor. A step
+    /// process's window, invokes its named controls and waits for the sheet of the state. A step
     /// that finds no control ends the process, so the gate never dumps a state it did not
     /// reach. The driver builds its localizer from `lang` on its own thread.
-    fn drive_regra_editor(which: &'static str, lang: String) {
+    fn drive_to(which: &'static str, lang: String) {
         std::thread::spawn(move || {
-            if let Err(error) = reach_regra_editor(which, &lang) {
+            if let Err(error) = reach(which, &lang) {
                 eprintln!("TESSERA_PREVIEW_STATE {which} was not reached: {error}");
                 std::process::exit(1);
             }
@@ -370,10 +370,10 @@ pub(crate) mod imp {
         }
     }
 
-    /// Presses the open Rules page to `which` and waits for its rule editor: `lang` is the
+    /// Presses the open page to `which` and waits for the sheet it shows: `lang` is the
     /// preview's locale, so the driver presses the same labels the reader hears.
-    fn reach_regra_editor(which: &'static str, lang: &str) -> Result<(), String> {
-        use tessera_ui::preferences::capture::{Needle, Text};
+    fn reach(which: &'static str, lang: &str) -> Result<(), String> {
+        use tessera_ui::preferences::capture::{Needle, Shot, Step, Text};
 
         let localizer = Localizer::with_locale(lang);
         let window = wait_until(Duration::from_secs(15), preview_window)
@@ -490,7 +490,20 @@ pub(crate) mod imp {
                 )?;
                 dialog(&localizer.text("ui-rules-edit"))?;
             }
-            _ => return Err(format!("unknown TESSERA_PREVIEW_STATE {which}")),
+            _ => {
+                let state = tessera_ui::preferences::capture::find(which)
+                    .ok_or_else(|| format!("unknown TESSERA_PREVIEW_STATE {which}"))?;
+                for step in state.steps {
+                    match step {
+                        Step::Press(text, nth) => press_nth(&text.needle(&localizer), *nth)?,
+                        Step::Wait(ms) => std::thread::sleep(Duration::from_millis(*ms)),
+                        _ => return Err(format!("{which} needs its Windows driver")),
+                    }
+                }
+                if let Shot::Sheet(title) = state.shot {
+                    dialog(&localizer.text(title))?;
+                }
+            }
         }
         Ok(())
     }
@@ -628,20 +641,15 @@ pub(crate) mod imp {
         adapter.activate_action(
             &state.map_or_else(|| preferences_page_action(page), |state| state.action()),
         );
-        // The regras-editor states press the page's own controls once the window is up, as the
-        // Qt preview's probe branch does; any other state with steps needs its Windows driver.
-        if let Some(which) = state
-            .filter(|state| !state.steps.is_empty())
-            .map(|state| state.name)
-        {
-            assert_eq!(page, SectionId::Rules, "{which} is a Rules state");
-            match which {
-                "regras-editor-regra-nova"
-                | "regras-editor-editar-regra"
-                | "regras-editor-regra-escrita-a-mao"
-                | "regras-editor-escolher-janela-com-clique" => drive_regra_editor(which, lang),
-                _ => panic!("TESSERA_PREVIEW_STATE {which} needs its Windows driver"),
-            }
+        // A state that buttons reach is driven once the window is up, as the Qt preview's probe
+        // branch does; any other state with steps needs its Windows driver.
+        if let Some(state) = state.filter(|state| !state.steps.is_empty()) {
+            assert!(
+                state.only_presses(),
+                "TESSERA_PREVIEW_STATE {} needs its Windows driver",
+                state.name
+            );
+            drive_to(state.name, lang);
         }
         for (at, target) in std::env::var("TESSERA_PREVIEW_SWITCH_TO")
             .iter()

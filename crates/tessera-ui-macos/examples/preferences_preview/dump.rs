@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `TESSERA_PREVIEW_DUMP=<file>`: one line per view of the window, for the numeric comparison:
-//! `depth class x y w h hidden radius font size text iconLoaded foreground fill press enabled`,
+//! `depth class x y w h hidden radius font size text iconLoaded foreground fill press enabled
+//! textX textWidth textNeed`,
 //! the rectangle in points from the top-left corner of the content view. `iconLoaded`
 //! is `1` an image view holds an image, `0` it holds none, `-` a view that is not an image view.
 //! `press` is `1` for a view that is no control and answers a click (a card, a row). `enabled` is
-//! `1` or `0` for a control. A segment of a segmented control is a `SegmentButton` row
+//! `1` or `0` for a control. The last three tell where AppKit draws the text of a label or a button, how
+//! wide, and the width that the whole text needs. A segment of a segmented control is a `SegmentButton` row
 //! under the control.
 
 use std::fmt::Write as _;
 
 use objc2::{msg_send, sel};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor,
-    NSColorSpace, NSControl, NSImageView, NSTextField, NSView, NSWindow,
+    NSAppearance, NSAppearanceCustomization, NSAttributedStringNSStringDrawing, NSBezelStyle,
+    NSBox, NSBoxType, NSButton, NSColor, NSColorSpace, NSControl, NSImageView, NSTextAlignment,
+    NSTextField, NSView, NSWindow,
 };
-use objc2_foundation::{NSObjectProtocol, NSRect};
+use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 
 pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String) {
     if view.isHidden() {
@@ -93,7 +96,7 @@ pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String)
     let enabled = control.map_or("-", |control| if control.isEnabled() { "1" } else { "0" });
     let _ = writeln!(
         out,
-        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius}\t{font}\t{}\t{icon_loaded}\t{foreground}\t{fill}\t{}\t{enabled}",
+        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius}\t{font}\t{}\t{icon_loaded}\t{foreground}\t{fill}\t{}\t{enabled}\t{}",
         r.origin.x,
         y,
         r.size.width,
@@ -101,6 +104,7 @@ pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String)
         u8::from(view.isHidden()),
         text.replace(['\n', '\t'], " "),
         u8::from(press),
+        text_extent(view, root),
     );
     if let Some(control) = view.downcast_ref::<objc2_app_kit::NSSegmentedControl>() {
         segments(control, root, depth + 1, out);
@@ -108,6 +112,40 @@ pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String)
     for sub in view.subviews().iter() {
         walk(&sub, root, depth + 1, out);
     }
+}
+
+/// The `textX textWidth textNeed` columns. A cell keeps the same room beside its text at any width, so
+/// its natural width tells that room. A text that wraps needs the width it has.
+fn text_extent(view: &NSView, root: &NSView) -> String {
+    let unmeasured = || "-\t-\t-".to_owned();
+    let (cell, title) = if let Some(field) = view.downcast_ref::<NSTextField>() {
+        (field.cell(), field.attributedStringValue())
+    } else if let Some(button) = view.downcast_ref::<NSButton>() {
+        (button.cell(), button.attributedTitle())
+    } else {
+        return unmeasured();
+    };
+    let Some(cell) = cell.filter(|_| title.length() > 0) else {
+        return unmeasured();
+    };
+    let whole = title.size().width;
+    let area = cell.titleRectForBounds(view.bounds());
+    let pad = if view.downcast_ref::<NSTextField>().is_some() {
+        cell.cellSize().width - whole
+    } else {
+        0.0
+    };
+    let room = area.size.width - pad;
+    let drawn = whole.min(room);
+    let need = if cell.wraps() { drawn } else { whole };
+    let before = match cell.alignment() {
+        NSTextAlignment::Center => (room - drawn) / 2.0,
+        NSTextAlignment::Right => room - drawn,
+        _ => 0.0,
+    };
+    let start = NSPoint::new(area.origin.x + pad / 2.0 + before, area.origin.y);
+    let x = view.convertPoint_toView(start, Some(root)).x;
+    format!("{x:.1}\t{drawn:.1}\t{need:.1}")
 }
 
 /// One row per segment the control draws: AppKit gives a segment no view of its own.

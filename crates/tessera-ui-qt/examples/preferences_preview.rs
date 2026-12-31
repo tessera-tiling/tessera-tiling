@@ -329,6 +329,41 @@ pub(crate) mod imp {
         }
     }
 
+    /// Presses the buttons that the steps of `state` name, by the text that each one shows.
+    #[cfg(feature = "probe")]
+    fn press_steps(
+        root: shim::Root,
+        localizer: &Localizer,
+        state: &tessera_ui::preferences::capture::State,
+    ) {
+        use tessera_ui::preferences::capture::Step;
+        for step in state.steps {
+            let Step::Press(text, nth) = step else {
+                settle();
+                continue;
+            };
+            let needle = text.needle(localizer);
+            let press = || {
+                let dump = root.tree_dump().unwrap_or_default();
+                dump.lines()
+                    .filter_map(|line| {
+                        let fields: Vec<&str> = line.split('\t').collect();
+                        let [_, class, name, _, _, _, _, shown, ..] = fields[..] else {
+                            return None;
+                        };
+                        (class.contains("Button")
+                            && !name.is_empty()
+                            && needle.matches(shown, false))
+                        .then_some(name)
+                    })
+                    .nth(*nth)
+                    .is_some_and(|name| root.emit(name, "clicked"))
+            };
+            assert!(retry(press), "{}: no button shows {needle:?}", state.name);
+            settle();
+        }
+    }
+
     /// Tries `step` until it works: the page's panel loads a moment after the section opens.
     fn retry(step: impl Fn() -> bool) -> bool {
         let until = Instant::now() + Duration::from_secs(10);
@@ -463,7 +498,7 @@ pub(crate) mod imp {
             .ok()
             .and_then(|name| tessera_ui::preferences::capture::find(&name))
             .filter(|state| {
-                state.steps.is_empty() || state.name == "areas-janela-movida-com-desfazer"
+                state.only_presses() || state.name == "areas-janela-movida-com-desfazer"
             });
         if let Some(state) = shared {
             (state.prepare)(&mut prefs);
@@ -772,8 +807,14 @@ pub(crate) mod imp {
                     );
                 }
                 _ if hud_count_state(&which).is_some() => {}
-                _ if shared.is_some() => {}
-                _ => panic!("unknown TESSERA_PREVIEW_STATE {which}"),
+                _ => {
+                    let state =
+                        shared.unwrap_or_else(|| panic!("unknown TESSERA_PREVIEW_STATE {which}"));
+                    #[cfg(feature = "probe")]
+                    press_steps(root, &localizer, state);
+                    #[cfg(not(feature = "probe"))]
+                    let _ = state;
+                }
             }
             #[cfg(feature = "probe")]
             {

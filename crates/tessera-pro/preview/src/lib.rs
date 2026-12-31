@@ -8,10 +8,36 @@ use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles_pane::{ProfileRow, ProfilesPaneModel};
 use tessera_pro::preferences::sync_pane::SyncPaneModel;
 use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSessionsPaneModel};
-use tessera_pro::preferences::{self, profiles, sync, window_sessions};
+use tessera_pro::preferences::{self, agents, profiles, sync, window_sessions};
 use tessera_ui::extension::set_page_state;
-use tessera_ui::preferences::{PreferencesModel, SessionKind};
+use tessera_ui::preferences::capture::{self, Mode, State, Step};
+use tessera_ui::preferences::{PreferencesChange, PreferencesModel, SessionKind};
 use tessera_ui_test_support::test_support::extension::PreviewExtension;
+
+/// The capture states of the Pro pages. The table of the core cannot name them.
+static STATES: &[State] = &[
+    capture::with(
+        agents_on,
+        capture::on("agentes-de-ia-ligado", agents::SECTION, Mode::Reject, &[]),
+    ),
+    capture::with(
+        agents_on,
+        capture::sheet(
+            "ui-mcp-connect-title",
+            capture::on(
+                "agentes-de-ia-conectar-um-agente",
+                agents::SECTION,
+                Mode::Reject,
+                &[capture::press("ui-mcp-connect-button"), Step::Wait(1000)],
+            ),
+        ),
+    ),
+];
+
+/// The agents can connect, and none did yet.
+fn agents_on(model: &mut PreferencesModel) {
+    capture::keep(model, &PreferencesChange::SetMcpEnabled(true));
+}
 
 /// Selects the state for a provider capture from `TESSERA_PREVIEW_PAGE`.
 #[must_use]
@@ -42,6 +68,7 @@ fn with_reference(reference: fn(&mut PreferencesModel)) -> PreviewExtension {
     // A second registration in one process is refused; the first one stays.
     let _ = tessera_ui::register_sections(&preferences::SECTIONS);
     let _ = tessera_ui::extension::register_icons(preferences::ICONS);
+    capture::register_states(STATES);
     PreviewExtension {
         sections: preferences::pages(),
         reference,
@@ -219,6 +246,53 @@ mod tests {
         }
         assert_eq!(extension.sections.len(), 5);
     }
+
+    /// The page of the agents has the button that the sheet state presses, and the press opens the sheet.
+    #[test]
+    fn the_connect_state_opens_its_sheet_from_the_agents_page() {
+        use tessera_pro::preferences::agents_state::AgentsPageState;
+        use tessera_ui::preferences::capture::{Shot, Step, find};
+        use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        let extension = super::for_capture_page("agents");
+        let localizer = Localizer::with_locale("en");
+        let state = find("agentes-de-ia-conectar-um-agente").expect("a contributed state");
+        assert_eq!(state.page.id(), "agents");
+        let mut model = PreferencesModel::new(&localizer);
+        (state.prepare)(&mut model);
+        (extension.reference)(&mut model);
+        let content = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content");
+        let mut page = AgentsPageState::new(content, std::rc::Rc::new(move || model.clone()))
+            .expect("the page builds");
+        let ([Step::Press(button, 0), Step::Wait(_)], Shot::Sheet(title)) =
+            (state.steps, state.shot)
+        else {
+            panic!("the state presses one button and shows a sheet");
+        };
+        let needle = button.needle(&localizer);
+        let buttons: Vec<NodeId> = page
+            .tree()
+            .nodes()
+            .filter(|node| {
+                node.text
+                    .as_ref()
+                    .is_some_and(|text| needle.matches(&text.resolve(&localizer), false))
+            })
+            .map(|node| node.id.clone())
+            .collect();
+        assert_eq!(buttons.len(), 1);
+        page.handle_event(&buttons[0], Edit::Press)
+            .expect("a press");
+        let sheet = page.dialog().expect("the sheet is open");
+        assert!(sheet.nodes().any(|node| {
+            node.text
+                .as_ref()
+                .is_some_and(|text| text.resolve(&localizer) == localizer.text(title))
+        }));
+    }
+
     /// The merged default stays licensed with the licensed Sync pane, so the gate's
     /// non-capture uses keep the licensed fixture.
     #[test]
