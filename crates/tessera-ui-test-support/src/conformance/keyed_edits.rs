@@ -40,7 +40,7 @@ pub trait KeyedReader {
     fn move_later(&mut self, node: &TreeNode);
     /// The value read for `id`; `None` when the interface gives none.
     fn value(&self, id: &NodeId) -> Option<ReadValue>;
-    /// The texts announced since the last call, and the text of each status now exposed.
+    /// The texts announced since the last call, once nothing more comes.
     fn heard(&mut self) -> Vec<String>;
     /// The node whose native control has the keyboard.
     fn focused(&self) -> Option<NodeId>;
@@ -199,11 +199,13 @@ pub fn assert_rule_result_is_heard<H: KeyedReader>(host: &mut H, words: &Localiz
         .collect();
     assert!(!result.is_empty(), "the result has words");
     let heard = host.heard();
-    assert!(
-        heard
-            .iter()
-            .any(|text| result.iter().all(|line| text.contains(line.as_str()))),
-        "the result {result:?} is not in {heard:?}"
+    let said = heard
+        .iter()
+        .filter(|text| result.iter().all(|line| text.contains(line.as_str())));
+    crate::assert_eq!(
+        said.count(),
+        1,
+        "the result {result:?} is not once in {heard:?}"
     );
 }
 
@@ -239,10 +241,10 @@ pub fn assert_moved_rule_is_heard<H: KeyedReader>(host: &mut H, words: &Localize
         &[("rule", String::new()), ("position", "2".to_owned())],
     );
     let heard = host.heard();
-    assert!(
-        heard.iter().any(|text| text.ends_with(place.trim_start())),
-        "{place:?} is not in {heard:?}"
-    );
+    let said = heard
+        .iter()
+        .filter(|text| text.ends_with(place.trim_start()));
+    crate::assert_eq!(said.count(), 1, "{place:?} is not once in {heard:?}");
 
     let last = area_rules(&tree).pop().expect("the page has rules");
     host.move_later(last);

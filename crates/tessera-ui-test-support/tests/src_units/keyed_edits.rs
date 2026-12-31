@@ -30,6 +30,8 @@ enum Fault {
     Stale,
     /// It says nothing when the page changes.
     Mute,
+    /// It says each change twice.
+    Twice,
 }
 
 struct Window {
@@ -87,9 +89,12 @@ impl Window {
     }
 
     fn say(&mut self, text: String) {
-        if self.fault != Fault::Mute {
-            self.heard.push(text);
-        }
+        let times = match self.fault {
+            Fault::Mute => 0,
+            Fault::Twice => 2,
+            Fault::None | Fault::Stale => 1,
+        };
+        self.heard.extend(std::iter::repeat_n(text, times));
     }
 }
 
@@ -177,7 +182,7 @@ impl KeyedReader for Window {
         let now = self.tree();
         let tree = match self.fault {
             Fault::Stale => self.first.as_ref()?,
-            Fault::None | Fault::Mute => &now,
+            Fault::None | Fault::Mute | Fault::Twice => &now,
         };
         model_value(tree.get(id)?, &self.words)
     }
@@ -210,13 +215,14 @@ fn a_value_that_stays_old_for_the_reader_is_refused() {
 
 #[rstest]
 #[case::the_result_of_a_rule(assert_rule_result_is_heard::<Window>, "the result")]
-#[case::the_place_of_a_rule(assert_moved_rule_is_heard::<Window>, "is not in")]
-fn a_window_that_says_nothing_is_refused(
+#[case::the_place_of_a_rule(assert_moved_rule_is_heard::<Window>, "is not once in")]
+fn a_window_that_says_nothing_or_says_it_twice_is_refused(
     #[case] check: fn(&mut Window, &Localizer),
     #[case] refusal: &str,
+    #[values(Fault::Mute, Fault::Twice)] fault: Fault,
 ) {
     expect_refusal(refusal, || {
-        check(&mut Window::new(Fault::Mute), &Localizer::with_locale("en"));
+        check(&mut Window::new(fault), &Localizer::with_locale("en"));
     });
 }
 

@@ -3,6 +3,7 @@
 
 mod layout;
 use super::*;
+pub(crate) use layout::order_key;
 use tessera_ui::toolkit::layout::{CompactWrap, TrackShare, WrapTrack};
 
 impl Painter<'_, '_> {

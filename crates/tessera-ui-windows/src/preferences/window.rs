@@ -33,8 +33,8 @@ use tessera_ui::preferences::window_controller::{
     WindowInput,
 };
 use tessera_ui::preferences::{
-    AboutState, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
-    WindowPicker, WindowSession,
+    AboutState, ClickPickOutcome, OpenWindows, OrderArrow, PickStartError, PreferencesChange,
+    PreferencesModel, WindowPicker, WindowSession,
 };
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
@@ -234,6 +234,18 @@ impl WinUiApp {
             }
         }
         self.busy.set(false);
+    }
+
+    /// The reader pressed Alt and `arrow` while `pressed` had the keyboard. A held key repeats
+    /// before the keyboard is back on the row it moved: that row then moves on, not `pressed`.
+    pub fn order(&self, pressed: NodeId, arrow: OrderArrow) {
+        let node = self.row_under_way().unwrap_or(pressed);
+        self.post(WindowInput::Reorder { node, arrow });
+    }
+
+    /// The window answered the focus generation `seq`.
+    pub fn land_focus(&self, seq: u64) {
+        self.host.borrow_mut().land_focus(seq);
     }
 
     /// Completes a cross-thread change reply on the UI thread.

@@ -57,6 +57,7 @@ mod search_box;
 mod shell_chord;
 #[cfg(test)]
 mod tests;
+mod window_keys;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
 #[derive(Clone)]

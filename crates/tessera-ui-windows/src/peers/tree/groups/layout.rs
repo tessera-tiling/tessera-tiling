@@ -196,21 +196,10 @@ impl Painter<'_, '_> {
             }),
         );
         let sender = self.context.sender();
-        let order = RoutedCallback::with_list_item(
-            |info| {
-                let mods = ChordMods {
-                    control: info.modifiers.contains(InputModifiers::CONTROL),
-                    alt: info.modifiers.contains(InputModifiers::ALT) || info.status.is_menu_down,
-                    shift: info.modifiers.contains(InputModifiers::SHIFT),
-                    super_key: info.modifiers.contains(InputModifiers::WINDOWS),
-                };
-                order_arrow(info.key.0, mods)
-            },
-            move |arrow, at| {
-                ids.get(at)
-                    .is_some_and(|id| sender.send(Message::Order(id.clone(), arrow)))
-            },
-        );
+        let order = RoutedCallback::with_list_item(order_key, move |arrow, at| {
+            ids.get(at)
+                .is_some_and(|id| sender.send(Message::Order(id.clone(), arrow)))
+        });
         self.card_frame(Border::new())
             .on_preview_key_down(order)
             .content(StackPanel::new().keyed_children(views))
@@ -278,6 +267,17 @@ impl Painter<'_, '_> {
         };
         card.min_height(f64::from(min_height)).into()
     }
+}
+
+/// The arrow of a key that moves a row, if it is one.
+pub(crate) fn order_key(info: KeyEventInfo) -> Option<tessera_ui::preferences::OrderArrow> {
+    let mods = ChordMods {
+        control: info.modifiers.contains(InputModifiers::CONTROL),
+        alt: info.modifiers.contains(InputModifiers::ALT) || info.status.is_menu_down,
+        shift: info.modifiers.contains(InputModifiers::SHIFT),
+        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
+    };
+    order_arrow(info.key.0, mods)
 }
 
 fn order_arrow(virtual_key: u32, mods: ChordMods) -> Option<tessera_ui::preferences::OrderArrow> {

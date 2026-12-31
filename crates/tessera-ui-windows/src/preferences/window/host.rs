@@ -63,6 +63,7 @@ pub struct WinUiHost {
     pub(super) question_gen: u64,
     pub(super) focused: Option<NodeId>,
     pub(super) focus_seq: u64,
+    pub(super) focus_landed: u64,
     pub(super) announced: Option<tessera_ui::toolkit::component::TextRef>,
     pub(super) announce_seq: u64,
     pub(super) armed: Vec<TimerId>,
@@ -118,6 +119,17 @@ impl WinUiHost {
     #[must_use]
     pub const fn focus_seq(&self) -> u64 {
         self.focus_seq
+    }
+
+    /// The window answered the focus generation `seq`: its control has the keyboard or refused it.
+    pub fn land_focus(&mut self, seq: u64) {
+        self.focus_landed = self.focus_landed.max(seq);
+    }
+
+    /// Whether the node the core focused last still waits for the keyboard.
+    #[must_use]
+    pub const fn focus_under_way(&self) -> bool {
+        self.focus_landed < self.focus_seq
     }
 
     /// The last text the core asked the screen reader to say.

@@ -206,7 +206,7 @@ impl PreferencesWindow {
                 self.app.post(WindowInput::Drop { node, onto });
             }
             Message::Order(node, arrow) => {
-                self.app.post(WindowInput::Reorder { node, arrow });
+                self.app.order(node, arrow);
             }
             Message::RecorderStep(id, report) => {
                 if let Some(report) = report {
@@ -215,7 +215,13 @@ impl PreferencesWindow {
             }
             Message::FocusPage(seq) => {
                 if self.app.host().focus_seq() == seq {
-                    let _ = self.page_item.request_focus();
+                    let app = Rc::clone(&self.app);
+                    if !self
+                        .page_item
+                        .request_focus_result(move |_| app.land_focus(seq))
+                    {
+                        self.app.land_focus(seq);
+                    }
                 }
             }
             Message::FocusNav => {

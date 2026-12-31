@@ -26,8 +26,8 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomationSelectionPattern, IUIAutomationValuePattern, ToggleState_On,
     TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
     UIA_ComboBoxControlTypeId, UIA_EditControlTypeId, UIA_ListItemControlTypeId,
-    UIA_LiveSettingPropertyId, UIA_RangeValuePatternId, UIA_SelectionPatternId,
-    UIA_SliderControlTypeId, UIA_SpinnerControlTypeId, UIA_ValuePatternId,
+    UIA_RangeValuePatternId, UIA_SelectionPatternId, UIA_SliderControlTypeId,
+    UIA_SpinnerControlTypeId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_A, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_MENU, VK_SPACE, VK_UP,
@@ -187,39 +187,6 @@ impl LiveReader {
         type_text(self.window(), text);
     }
 
-    /// The words of each region that a screen reader follows while it changes.
-    fn statuses(&self) -> Vec<String> {
-        with_uia(self.window(), |automation, root| {
-            // SAFETY: plain reads of the live tree; the indexes stay below the length of each list.
-            unsafe {
-                let every = automation.CreateTrueCondition()?;
-                let all = root.FindAll(TreeScope_Descendants, &every)?;
-                let mut statuses = Vec::new();
-                for index in 0..all.Length()? {
-                    let region = all.GetElement(index)?;
-                    let live = region.GetCurrentPropertyValue(UIA_LiveSettingPropertyId)?;
-                    if i32::try_from(&live).unwrap_or_default() == 0 {
-                        continue;
-                    }
-                    let mut words = vec![region.CurrentName()?.display().to_string()];
-                    let inside = region.FindAll(TreeScope_Descendants, &every)?;
-                    for index in 0..inside.Length()? {
-                        words.push(
-                            inside
-                                .GetElement(index)?
-                                .CurrentName()?
-                                .display()
-                                .to_string(),
-                        );
-                    }
-                    statuses.push(words.join("\n"));
-                }
-                Ok(statuses)
-            }
-        })
-        .unwrap_or_default()
-    }
-
     fn read(&self, node: &TreeNode) -> Option<ReadValue> {
         if node.kind == NodeKind::Color {
             return self.in_picker(node, |reader| {
@@ -329,9 +296,7 @@ impl KeyedReader for LiveReader {
     }
 
     fn heard(&mut self) -> Vec<String> {
-        let mut heard = self.spoken.texts();
-        heard.extend(self.statuses());
-        heard
+        self.spoken.texts()
     }
 
     fn focused(&self) -> Option<NodeId> {

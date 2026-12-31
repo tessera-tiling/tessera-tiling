@@ -38,7 +38,7 @@ use windows_reactor::{
     ColorPicker, ComboBox, CornerRadius, DataItem, DragDropAction, DragDropOperation,
     DragDropPolicy, DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt,
     FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
-    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyedView, ListView,
+    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
     ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
     TextBlock, TextBox, TextTrimming, TextWrapping, Thickness, ToggleSwitch, VerticalAlignment,
@@ -57,6 +57,7 @@ mod surfaces;
 mod symbol;
 mod toasts;
 mod window_row;
+pub(crate) use groups::order_key;
 pub(crate) use labels::cap_face;
 pub(crate) use symbol::{symbol_data, symbol_image};
 pub(crate) use toasts::take_toasts;
@@ -357,7 +358,11 @@ impl Painter<'_, '_> {
 
     fn named(&self, node: &TreeNode, view: View) -> View {
         if !self.expose_ids
-            && (node.kind != NodeKind::Group || node.accessible_name.is_none() || node.decorative)
+            && (node.kind != NodeKind::Group
+                || node.accessible_name.is_none()
+                || node.decorative
+                // The live frame of a result carries the name.
+                || node.look == Look::Verdict)
         {
             return view;
         }

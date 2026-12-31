@@ -25,12 +25,14 @@ use tessera_ui::preferences::sections::{
 };
 use tessera_ui::preferences::window_controller::{TimerId, WindowInput};
 use tessera_ui::preferences::{
-    ModifierNames, OpenWindows, PreferencesChange, PreferencesModel, RuleSource,
+    ModifierNames, OpenWindows, OrderArrow, PreferencesChange, PreferencesModel, RuleSource,
     ShortcutCollisionRow,
 };
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::event::reorder::ordered_rows;
 use tessera_ui::toolkit::layout::{Compact, Span};
 use tessera_ui::{ChangeFailure, SectionId};
+use tessera_ui_test_support::conformance::rapid_moves;
 use tessera_ui_windows::ChangeResponse;
 use tessera_ui_windows::preferences::window::{
     DetachedOwner, OwnerChannel, WinUiApp, WinUiPlatform, content_id,
@@ -629,4 +631,56 @@ fn undo_from_the_sidebar_submits_the_previous_value_once() {
         rig.answer_all(&model, Ok(())),
         [PreferencesChange::SetMainPaneRatio(before)]
     );
+}
+
+fn assert_a_repeat_moves_the_same_row(section: SectionId) {
+    let mut model = rapid_moves::model();
+    let rig = TestRig::new(model.clone());
+    rig.open(section);
+    let opened = rig.app.host().focus_seq();
+    rig.app.land_focus(opened);
+    let row = |place: usize| {
+        let page = Tree::new(rig.app.page_tree().expect("page rendered")).expect("page tree");
+        ordered_rows(&page)
+            .nth(place)
+            .expect("three rows")
+            .id
+            .clone()
+    };
+    let mut press = |pressed: usize, from: usize| {
+        let moved = if section == SectionId::Rules {
+            PreferencesChange::MoveWorkspaceAssignment {
+                index: from,
+                to: from + 1,
+            }
+        } else {
+            let mut cycle = model.layouts.active_cycle.clone();
+            cycle.swap(from, from + 1);
+            PreferencesChange::SetLayoutCycle(cycle)
+        };
+        rapid_moves::advance(&mut model, &moved);
+        rig.app.order(row(pressed), OrderArrow::Down);
+        assert_eq!(rig.answer_all(&model, Ok(())), [moved]);
+    };
+    press(0, 0);
+    // The keyboard is still on the first place, where the neighbour stands now.
+    press(0, 1);
+
+    assert_eq!(rig.app.row_under_way(), Some(row(2)));
+    let landed = rig.app.host().focus_seq();
+    rig.app.land_focus(landed - 1);
+    assert_eq!(rig.app.row_under_way(), Some(row(2)), "an older focus");
+    rig.app.land_focus(landed);
+    assert_eq!(rig.app.row_under_way(), None);
+    press(0, 0);
+}
+
+#[test]
+fn a_repeated_order_key_moves_the_same_layout_until_the_keyboard_is_back_on_it() {
+    assert_a_repeat_moves_the_same_row(SectionId::Layouts);
+}
+
+#[test]
+fn a_repeated_order_key_moves_the_same_rule_until_the_keyboard_is_back_on_it() {
+    assert_a_repeat_moves_the_same_row(SectionId::Rules);
 }

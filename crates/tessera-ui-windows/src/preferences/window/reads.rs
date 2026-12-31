@@ -4,6 +4,7 @@
 use super::*;
 use tessera_ui::preferences::navigation::SearchPresentation;
 use tessera_ui::preferences::pages::driver::active_sheet;
+use tessera_ui::toolkit::event::reorder::ordered_rows;
 
 impl WinUiApp {
     pub(super) fn hold_notice(&self, id: NodeId, held: bool) {
@@ -184,6 +185,19 @@ impl WinUiApp {
         let renderer = self.renderer.borrow();
         let tree = renderer.tree()?;
         Some(tree.root().clone())
+    }
+
+    /// The row that the reader puts in order and that waits for the keyboard after a move.
+    #[must_use]
+    pub fn row_under_way(&self) -> Option<NodeId> {
+        let host = self.host.borrow();
+        let focused = host.focused().filter(|_| host.focus_under_way())?;
+        let renderer = self.renderer.borrow();
+        let tree = renderer.tree()?;
+        tree.root().focus_target(focused)?;
+        ordered_rows(tree)
+            .any(|row| *focused == row.id || focused.is_under(&row.id))
+            .then(|| focused.clone())
     }
 
     /// The controller's open question or sheet tree, if any.

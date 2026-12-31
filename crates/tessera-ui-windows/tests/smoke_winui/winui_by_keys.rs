@@ -332,8 +332,9 @@ fn a_search_says_how_many_results_it_has_and_return_opens_the_first() {
     });
 
     let count = ShellText::ResultCount.text(&words, hits.len());
-    assert!(
-        said.iter().any(|text| text.contains(&count)),
-        "{count:?} is not said, only {said:?}"
+    assert_eq!(
+        said.iter().filter(|text| **text == count).count(),
+        1,
+        "{count:?} is not said once: {said:?}"
     );
 }
