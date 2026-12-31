@@ -102,7 +102,9 @@ function Answer($Request) {
                     if ($name) { @{ button = [bool](Test-Button $element); name = $name } }
                 }
             })
-            return , $said
+            # Windows PowerShell 5.1 can write an array that a function returns as an object with
+            # `value` and `Count`. As a property it stays a plain array.
+            return @{ elements = $said }
         }
         'press' {
             $button = Within 8 {

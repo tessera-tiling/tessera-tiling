@@ -95,7 +95,7 @@ impl Application for WindowsDesktop {
     }
 
     fn said(&mut self, pid: u32) -> Vec<Said> {
-        ask(&json!({ "op": "said", "pid": pid }))
+        ask(&json!({ "op": "said", "pid": pid }))["elements"]
             .as_array()
             .expect("the elements")
             .iter()
