@@ -292,6 +292,14 @@ impl Picture {
         self.prepare_at(dark, width, height, scale, now);
     }
 
+    /// Tells the player whether the window of the picture is minimized.
+    pub(crate) fn occlude(&self, minimized: bool) {
+        let mut state = self.state.lock().unwrap();
+        let now = state.started.elapsed().as_millis();
+        let visible = !minimized;
+        state.event(now, PictureEvent::Occlusion { visible });
+    }
+
     /// When the player asked to be called again.
     pub(crate) fn due(&self) -> Option<Instant> {
         let state = self.state.lock().unwrap();

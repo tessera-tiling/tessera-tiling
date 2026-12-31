@@ -14,6 +14,16 @@ use super::*;
 /// Sleeps as the loop does and runs the turns that a post or the armed timer starts, and no other,
 /// until `done`.
 fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) -> bool) {
+    turns_where(state, shared, None, done);
+}
+
+/// [`turns_until`] on a system that answers `minimized` when it is asked about a window.
+fn turns_where(
+    state: &mut State,
+    shared: &Arc<Shared>,
+    minimized: Option<bool>,
+    done: impl Fn(&State) -> bool,
+) {
     let executor = iced::executor::Default::new().expect("an executor");
     let limit = Instant::now() + Duration::from_secs(5);
     while !done(state) {
@@ -22,7 +32,37 @@ fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) ->
         let mut turn = stream::select(posts, crate::shell::turns::once_at(at)).boxed();
         executor.block_on(turn.next());
         assert!(Instant::now() < limit, "the loop sleeps over waiting work");
-        let _ = update(state, Message::Tick, shared);
+        let task = update(state, Message::Tick, shared);
+        answer(state, shared, task, minimized);
+    }
+}
+
+/// Answers `minimized` to each question of `task`, and hands the loop the messages it gives.
+fn answer(
+    state: &mut State,
+    shared: &Arc<Shared>,
+    task: iced::Task<Message>,
+    minimized: Option<bool>,
+) {
+    use iced_runtime::Action;
+    use iced_runtime::window::Action::GetMinimized;
+    let Some(mut actions) = iced_runtime::task::into_stream(task) else {
+        return;
+    };
+    let mut reported = Vec::new();
+    iced::futures::executor::block_on(async {
+        while let Some(action) = actions.next().await {
+            match action {
+                Action::Window(GetMinimized(_, reply)) => {
+                    let _ = reply.send(minimized);
+                }
+                Action::Output(message @ Message::Minimized(..)) => reported.push(message),
+                _ => {}
+            }
+        }
+    });
+    for message in reported {
+        let _ = update(state, message, shared);
     }
 }
 
@@ -329,7 +369,7 @@ fn picture(plays: bool) -> Item {
 #[test]
 fn a_picture_of_a_window_is_prepared_and_played_by_itself() {
     let drawn = |state: &State| {
-        let (_, _, (width, height), picture) = state.panes.pictures().next()?;
+        let (.., (width, height), picture) = state.panes.pictures().next()?;
         picture.image(false, width, height)
     };
     for plays in [false, true] {
@@ -355,4 +395,52 @@ fn a_picture_of_a_window_is_prepared_and_played_by_itself() {
         }
         a11y::adapter::detach(window);
     }
+}
+
+/// A window that is minimized holds its picture still and the loop sleeps; one that only lost the
+/// focus plays on, and so does one of a system that cannot tell.
+#[test]
+fn a_picture_plays_until_its_window_is_minimized_and_again_when_it_is_restored() {
+    let drawn = |state: &State| {
+        let (.., (width, height), picture) = state.panes.pictures().next()?;
+        picture.image(false, width, height)
+    };
+    let shared = Shared::new();
+    let mut state = State::default();
+    shared.send_pane(PaneCommand::Show {
+        key: 1,
+        parent: None,
+        size: (400, 300),
+        dark: false,
+        items: vec![picture(true)],
+    });
+    run_posts(&mut state, &shared);
+    let window = state.panes.scenes[&1].window.expect("the window opens");
+    let _ = update(&mut state, Message::Rescaled(window, 1.0), &shared);
+    turns_until(&mut state, &shared, |state| drawn(state).is_some());
+
+    let task = update(&mut state, Message::Blur(window), &shared);
+    answer(&mut state, &shared, task, Some(false));
+    for unanswered_or_shown in [None, Some(false)] {
+        let before = drawn(&state);
+        turns_where(&mut state, &shared, unanswered_or_shown, |state| {
+            drawn(state) != before
+        });
+    }
+
+    turns_where(&mut state, &shared, Some(true), |state| {
+        due(state, &shared).is_none()
+    });
+    assert!(state.panes.scenes[&1].minimized);
+    run_posts(&mut state, &shared);
+    assert_eq!(due(&state, &shared), None, "the loop sleeps");
+    let still = drawn(&state);
+    assert!(still.is_some(), "the still picture stays");
+
+    let task = update(&mut state, Message::Focused(window), &shared);
+    answer(&mut state, &shared, task, Some(false));
+    turns_where(&mut state, &shared, Some(false), |state| {
+        drawn(state) != still
+    });
+    a11y::adapter::detach(window);
 }
