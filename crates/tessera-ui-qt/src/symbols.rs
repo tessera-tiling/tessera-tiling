@@ -228,4 +228,40 @@ mod tests {
         drop(retained);
         assert!(raster(&url).is_none(), "a released symbol must be evicted");
     }
+
+    /// The card is dark in a light Plasma theme too, so its sign is fitted to the card.
+    #[test]
+    fn more_contrast_leaves_the_sign_of_a_hud_card_its_colour() {
+        use tessera_ui::toolkit::component::Level;
+        use tessera_ui::toolkit::realize::{Placement, resolve_tree};
+        for level in [Level::Warning, Level::Failure] {
+            let notice = tessera_ui::hud::HudNotice::told(level, "Not saved");
+            let nodes = resolve_tree(
+                &tessera_ui::hud::Hud::tree(&notice),
+                &DrawnValues::for_design(Design::Kde),
+                &tessera_i18n::Localizer::with_locale("en"),
+                Placement::Containers,
+                false,
+            )
+            .expect("the HUD tree resolves");
+            let sign = nodes
+                .iter()
+                .find(|node| node.symbol == Some(Symbol::Level(level)))
+                .expect("the card has a sign");
+            let art = publish(sign).expect("the sign is published");
+            let body = |contrast: u8| {
+                let palette = "WindowBackground=eff0f1";
+                let id = format!("{}/1/{contrast}/0/1/{palette}/18,4,8,16,19,15,18", art.key);
+                let raster = raster(&id).expect("the sign is drawn");
+                let pixels = raster.rgba.as_chunks::<4>().0;
+                pixels
+                    .iter()
+                    .filter(|pixel| pixel[3] == 255)
+                    .max_by_key(|pixel| pixel[..3].iter().map(|c| u32::from(*c)).sum::<u32>())
+                    .copied()
+                    .expect("the sign has opaque pixels")
+            };
+            assert_eq!(body(1), body(0), "{level:?}");
+        }
+    }
 }
