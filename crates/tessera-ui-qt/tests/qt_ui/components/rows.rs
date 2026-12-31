@@ -497,6 +497,29 @@ Window {
         assert_eq!(open.text("probe-help", "visible"), "false");
     }
 
+    /// Red when a reader hears what a closed box is for and not which option it holds.
+    fn a_closed_box_says_its_chosen_option_to_a_reader() {
+        let probe = QmlProbe::write_file(
+            "ChoiceRead.qml",
+            "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+             QQC2.ApplicationWindow {\n width: 700\n height: 300\n visible: true\n \
+             property bool compact: false\n ChoiceRow {\n objectName: \"probe\"\n width: 640\n \
+             label: \"Mode\"\n model: [\"One\", \"Two\", \"Three\"]\n selected: 0\n \
+             help: \"What it does.\"\n }\n}\n",
+        );
+        let open = OpenWindow::builder().open_at(&probe.url);
+        for (selected, said) in [
+            ("0", "One What it does."),
+            ("2", "Three What it does."),
+            ("-1", "What it does."),
+        ] {
+            assert!(open.root.set_text("probe", "selected", selected));
+            support::settle();
+            assert_eq!(open.root.accessible_name("probe-box").as_deref(), Some("Mode"));
+            assert_eq!(open.root.accessible_description("probe-box").as_deref(), Some(said));
+        }
+    }
+
     /// A colour that follows the system has a disabled entry and a swatch in the system accent.
     fn a_colour_that_follows_the_system_draws_the_system_accent() {
         let open = OpenWindow::open();

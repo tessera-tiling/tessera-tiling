@@ -15,6 +15,10 @@ QQC2.ComboBox {
     currentIndex: selected
     onActivated: currentIndex = Qt.binding(() => selected)
     onModelChanged: currentIndex = Qt.binding(() => selected)
+    // The name says what the box is for, and Qt gives a reader no value of a closed box: the
+    // description says the chosen option, then this text.
+    property string hint: ""
+    Accessible.description: [currentIndex < 0 ? "" : displayText, hint].filter(text => text !== "").join(" ")
     // Field height; the style's own box is shorter.
     implicitHeight: Translation.values.measureControlHeight
     Kirigami.Theme.inherit: false
