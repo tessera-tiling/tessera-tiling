@@ -276,7 +276,7 @@ impl Painter<'_, '_> {
             .padding(padding)
             .corner_radius(radius)
             .border_thickness(border)
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .background(cap_face(cap))
             .horizontal_alignment(HorizontalAlignment::Left)
             .vertical_alignment(VerticalAlignment::Center)

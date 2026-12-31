@@ -41,8 +41,8 @@ use windows_reactor::{
     ElementRef, FontWeight, Grid, GridLength, HorizontalAlignment, Icon, InputModifiers,
     KeyEventInfo, KeyedView, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
     NavigationViewPaneDisplayMode, ResourceOverrides, RoutedCallback, ScrollViewer, StackPanel,
-    TextBlock, TextBox, ThemeBrush, Thickness, TitleBar, VerticalAlignment, View, ViewContext,
-    WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
+    TextBlock, TextBox, Thickness, TitleBar, VerticalAlignment, View, ViewContext, WindowBackdrop,
+    WindowTitleBarHeight, WindowVisuals,
 };
 
 mod alerts;

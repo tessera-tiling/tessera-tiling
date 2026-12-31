@@ -164,11 +164,11 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 height: 0,
             };
             let runs = self.runs(children, &sizes, gap);
-            for (number, line) in self
-                .lines(children, &sizes, flow, width)
-                .into_iter()
-                .enumerate()
-            {
+            let lines = self.lines(children, &sizes, flow, width);
+            let mut shared = sizes.clone();
+            self.share_lines(children, &mut shared, &lines, flow, width);
+            for (number, line) in lines.into_iter().enumerate() {
+                let height = shared[line.clone()].iter().map(|size| size.height).max();
                 let run = &sizes[line.clone()];
                 // A child that runs on in the text before it adds nothing along the line.
                 let inline = line
@@ -180,8 +180,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     + self.gaps(&children[line], gap))
                 .saturating_sub(inline);
                 block.width = block.width.max(along);
-                block.height += run.iter().map(|size| size.height).max().unwrap_or(0)
-                    + if number > 0 { flow.line_gap } else { 0 };
+                block.height += height.unwrap_or(0) + if number > 0 { flow.line_gap } else { 0 };
             }
             return block;
         }

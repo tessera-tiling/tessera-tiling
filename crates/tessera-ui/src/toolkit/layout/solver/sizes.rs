@@ -104,15 +104,16 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 // A flow whose children do not share its main extent, or whose main extent is
                 // not known yet (measured, not placed), lays them out each at its own size,
                 // except a `Fill` part of a wrapping row, which takes what its line leaves.
-                let rule = match (size_along(child, axis), child.layout.min_width) {
-                    // A field that fills a wrapping line (`flex: 1; min-width`) starts at its
-                    // least; `share_line` then gives it the room its line leaves.
-                    (SizeRule::Fill, Some(least))
-                        if wrap
-                            && axis == Axis::Horizontal
-                            && child.kind == NodeKind::TextField =>
-                    {
-                        SizeRule::AtLeast(least)
+                let least = self.child(child).line_least(child.kind);
+                let rule = match (size_along(child, axis), least) {
+                    // A part that fills a wrapping line starts at its least; `share_line` then
+                    // gives it the room its line leaves. A note would ask for its whole text.
+                    (SizeRule::Fill, Some(least)) if wrap && axis == Axis::Horizontal => {
+                        if child.kind == NodeKind::Note {
+                            SizeRule::Metric(least)
+                        } else {
+                            SizeRule::AtLeast(least)
+                        }
                     }
                     (SizeRule::Fill, _) if wrap && axis == Axis::Horizontal => SizeRule::Fill,
                     (SizeRule::Fill | SizeRule::Fraction(..), _)
@@ -201,6 +202,38 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 axis.size(main, cross)
             })
             .collect()
+    }
+
+    /// Gives each of the `lines` of a wrapping flow the room it has ([`Self::share_line`]). A note
+    /// that fills its line is as tall as its text at the width it gets there.
+    pub(in crate::toolkit::layout) fn share_lines(
+        &self,
+        children: &[&TreeNode],
+        sizes: &mut [Size],
+        lines: &[Range<usize>],
+        flow: Flow,
+        room: u32,
+    ) {
+        // A grid's short last line keeps the column width its cards were measured at.
+        let full = lines.first().map_or(0, ExactSizeIterator::len);
+        let breakable_kept = children.iter().any(|child| child.layout.can_break_before);
+        for line in lines
+            .iter()
+            .filter(|line| flow.grid.is_none() || line.len() == full)
+        {
+            self.share_line(
+                &children[line.clone()],
+                &mut sizes[line.clone()],
+                room,
+                flow.gap,
+                breakable_kept,
+            );
+        }
+        for (child, size) in children.iter().zip(sizes) {
+            if child.kind == NodeKind::Note && self.child(child).line_least(child.kind).is_some() {
+                size.height = self.natural(child, size.width).height;
+            }
+        }
     }
 
     /// A line of area cards shares its room out equally, as `repeat(auto-fit, minmax(least, 1fr))`

@@ -287,6 +287,7 @@ impl DesignValues {
             Measure::SidebarWidth => Measure::SIDEBAR_WIDTH,
             Measure::FooterHeight => 47,
             Measure::EntryMinWidth => 76,
+            Measure::FootHelpMinWidth => 260,
             Measure::SelectorWidth => 158,
             Measure::AgentCommandMinWidth => 160,
             Measure::IntroChars => 62,

@@ -54,7 +54,7 @@ impl PreferencesWindow {
             ))
             .corner_radius(f64::from(keycap.shape.radius))
             .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(crate::peers::tree::card_stroke())
             .background(crate::peers::tree::cap_face(keycap))
             .content(
                 TextBlock::new()

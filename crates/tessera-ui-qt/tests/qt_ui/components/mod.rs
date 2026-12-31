@@ -5,6 +5,7 @@
 mod about;
 mod app_glyph;
 mod common;
+mod cycle_keys;
 mod dialogs;
 pub(crate) mod fixed_font;
 mod forms;
@@ -46,6 +47,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         &[
             about::TESTS,
             app_glyph::TESTS,
+            cycle_keys::TESTS,
             dialogs::TESTS,
             forms::TESTS,
             gallery::TESTS,

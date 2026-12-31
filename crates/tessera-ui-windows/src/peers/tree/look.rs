@@ -129,6 +129,28 @@ fn fill_bgr(spec: ColorSpec, dark: bool) -> u32 {
     )
 }
 
+/// The line of a card, as translucent as the core gives it.
+pub(crate) fn card_stroke() -> Color {
+    let (alpha, bgr) = Win32Translation::card_stroke(is_dark(), theme::contrast());
+    Color {
+        a: alpha,
+        ..rgb(bgr)
+    }
+}
+
+/// The ink of a text in the accent colour on a card.
+pub(super) fn accent_text() -> Color {
+    if theme::contrast().is_some() {
+        return role(Role::Accent);
+    }
+    let dark = is_dark();
+    let step = DrawnValues::WINDOWS_ACCENT_TEXT_STEP[usize::from(dark)];
+    native_color(
+        tessera_ui_platform_windows::accent_shade(step)
+            .unwrap_or_else(|| accent_paint(dark, Role::Card).text()),
+    )
+}
+
 /// The caption buttons in the scheme of the window ([`PreferencesWindowPolicy::CAPTION_BUTTONS`]).
 pub(crate) fn caption_buttons() -> CaptionButtonColors {
     let roles = PreferencesWindowPolicy::CAPTION_BUTTONS;

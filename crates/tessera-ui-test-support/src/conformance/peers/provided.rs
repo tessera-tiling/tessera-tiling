@@ -225,7 +225,7 @@ pub fn contributed_page_tree() -> Tree {
         .with_subject(TextRef::verbatim("writing"))
         .with_state(NodeState::Text(String::new()));
     page.children.extend([group, badge, shortcut]);
-    let foot = page.id.child("undo-setting-foot");
+    let foot = crate::preferences::window_controller::restore_foot(&page.id);
     page.children.push(
         finished
             .get(&foot)
