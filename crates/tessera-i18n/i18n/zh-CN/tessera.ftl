@@ -1796,6 +1796,20 @@ ui-preferences-license-remove = 移除许可证
 error-profile-not-found = 配置中没有名为 { $name } 的配置方案
 error-profile-invalid = 某个配置方案无效，未被使用
 error-profile-overlay-key = 配置方案 { $name } 设置了 { $key }，配置方案不能更改此项，因此未使用该配置方案。
+error-profile-name-empty = 该配置没有名称。
+error-profile-name-long = name 最多可有 { $max } 个字符。
+error-profile-name-character = name 只能包含 a 到 z、0 到 9 和“-”，不能包含“{ $got }”。
+error-profile-name-taken = 前面的另一个配置已使用相同名称。
+error-profile-range = { $key } 必须在 { $min } 到 { $max } 之间，不能是 { $got }。
+error-profile-number = { $key } 必须是从 0 开始的整数，不能是 { $got }。
+error-profile-time = { $key } 必须是 00:00 到 23:59 之间的时间，不能是 { $got }。
+error-profile-day = days 只能包含 mon, tue, wed, thu, fri, sat 和 sun，不能包含 { $got }。
+error-profile-same-times = from 和 to 必须是不同的时间。
+error-profile-no-condition = 该配置在“when”中没有条件。
+error-profile-empty = { $key } 为空。至少需要一项。
+error-profile-rule-twice = 规则 { $rule } 同时位于 rules-enabled 和 rules-disabled 中。
+error-profile-malformed = Tessera 无法读取 { $key } 的值。
+error-profile-unknown-field = Tessera 不认识字段 { $key }。
 
 ui-preferences-open-config-folder = 在配置文件中编辑
 

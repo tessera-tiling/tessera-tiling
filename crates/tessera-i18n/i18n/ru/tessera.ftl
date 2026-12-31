@@ -1906,6 +1906,20 @@ ui-preferences-license-remove = Удалить лицензию
 error-profile-not-found = в конфигурации нет профиля с именем { $name }
 error-profile-invalid = профиль недействителен и не был использован
 error-profile-overlay-key = Профиль { $name } задаёт { $key }, который профиль не может менять, поэтому профиль не использован.
+error-profile-name-empty = У профиля нет имени.
+error-profile-name-long = В name может быть не более { $max } символов.
+error-profile-name-character = В name допустимы только a–z, 0–9 и «-», но не «{ $got }».
+error-profile-name-taken = Другой профиль выше имеет такое же имя.
+error-profile-range = Значение { $key } должно быть от { $min } до { $max }, а не { $got }.
+error-profile-number = Значение { $key } должно быть целым числом от 0, а не { $got }.
+error-profile-time = Значение { $key } должно быть временем от 00:00 до 23:59, а не { $got }.
+error-profile-day = В days допустимы только mon, tue, wed, thu, fri, sat и sun, но не { $got }.
+error-profile-same-times = Время from и to должно различаться.
+error-profile-no-condition = У профиля нет ни одного условия в «when».
+error-profile-empty = Поле { $key } пустое. Нужен хотя бы один элемент.
+error-profile-rule-twice = Правило { $rule } указано и в rules-enabled, и в rules-disabled.
+error-profile-malformed = Tessera не может прочитать значение { $key }.
+error-profile-unknown-field = Tessera не знает поле { $key }.
 
 ui-preferences-open-config-folder = Изменить в файле конфигурации
 

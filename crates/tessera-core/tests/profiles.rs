@@ -13,6 +13,9 @@ use tessera_core::profiles::{
 };
 use tessera_core::{ApplicationIdentity, IdentityField, RuleSelector};
 
+#[path = "profiles/findings.rs"]
+mod findings;
+
 fn name(text: &str) -> ProfileName {
     ProfileName::parse(text).unwrap()
 }

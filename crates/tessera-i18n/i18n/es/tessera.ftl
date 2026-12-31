@@ -1837,6 +1837,20 @@ ui-preferences-license-remove = Quitar licencia
 error-profile-not-found = no hay ningún perfil llamado { $name } en la configuración
 error-profile-invalid = un perfil no es válido y no se usó
 error-profile-overlay-key = El perfil { $name } define { $key }, que un perfil no puede cambiar, así que el perfil no se usó.
+error-profile-name-empty = El perfil no tiene nombre.
+error-profile-name-long = name puede tener como máximo { $max } caracteres.
+error-profile-name-character = name solo puede tener de la a a la z, de 0 a 9 y «-», no «{ $got }».
+error-profile-name-taken = Otro perfil anterior tiene el mismo nombre.
+error-profile-range = { $key } debe estar entre { $min } y { $max }, no { $got }.
+error-profile-number = { $key } debe ser un número entero a partir de 0, no { $got }.
+error-profile-time = { $key } debe ser una hora entre 00:00 y 23:59, no { $got }.
+error-profile-day = days solo puede tener mon, tue, wed, thu, fri, sat y sun, no { $got }.
+error-profile-same-times = from y to deben ser horas distintas.
+error-profile-no-condition = El perfil no tiene ninguna condición en «when».
+error-profile-empty = { $key } está vacío. Necesita al menos un elemento.
+error-profile-rule-twice = La regla { $rule } está en rules-enabled y en rules-disabled.
+error-profile-malformed = Tessera no puede leer el valor de { $key }.
+error-profile-unknown-field = Tessera no conoce el campo { $key }.
 
 ui-preferences-open-config-folder = Editar en el archivo de configuración
 

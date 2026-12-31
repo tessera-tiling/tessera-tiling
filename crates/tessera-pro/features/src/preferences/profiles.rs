@@ -232,10 +232,11 @@ fn profile_row(page: &NodeId, profiles: &ProfilesPaneModel, index: usize) -> Tre
                     .with_look(Look::Tag(TagTone::Brand))
             })),
     );
+    let found = profiles.findings.get(index).map_or(&[][..], Vec::as_slice);
     let verdict = profiles.verdicts.get(index).map(|verdict| {
         let line = row_help(
             copy.child("verdict"),
-            super::profile_editor::verdict(verdict, profiles.manual && in_use),
+            super::profile_verdict::verdict(verdict, profiles.manual && in_use, found),
         )
         .with_live(Live::Polite);
         if matches!(verdict, Verdict::Failed(_)) {

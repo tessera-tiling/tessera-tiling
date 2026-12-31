@@ -6,7 +6,7 @@
 use crate::i18n::ids as pro_ids;
 use tessera_app::{AppError, PageHost, ProfileFacts};
 use tessera_core::layout::LayoutId;
-use tessera_core::profiles::{Fact, Reason, Trigger};
+use tessera_core::profiles::{Fact, Finding, Reason, Trigger, findings};
 use tessera_i18n::{Localizer, Message, ids};
 use tessera_settings::ProfileOverlay;
 use tessera_ui::preferences::layout_label;
@@ -62,6 +62,8 @@ pub struct ProfilesPaneModel {
     pub entries: Vec<serde_json::Value>,
     pub indices: Vec<usize>,
     pub verdicts: Vec<tessera_core::profiles::Verdict>,
+    /// What the session finds for the conditions of each valid profile.
+    pub findings: Vec<Vec<Finding>>,
     /// The profile in force, `None` when the base configuration applies.
     pub active: Option<String>,
     /// The reader chose the profile; the conditions do not.
@@ -106,6 +108,8 @@ pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
         })
         .collect();
     let verdicts = tessera_core::profiles::verdicts(&rules, &facts.context, host.active_profile());
+    let findings = profiles.iter().map(|p| findings(&p.when, &facts.context));
+    let findings = findings.collect();
     let mut rows: Vec<ProfileRow> = profiles
         .iter()
         .map(|profile| ProfileRow {
@@ -149,6 +153,7 @@ pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
         entries,
         indices,
         verdicts,
+        findings,
         active: host.active_profile().map(|name| name.as_str().to_owned()),
         manual: host.manual_profile().is_some(),
         reason: match explanation.map(|explanation| explanation.reason) {

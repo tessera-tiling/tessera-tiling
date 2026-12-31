@@ -3,6 +3,9 @@
 
 use std::rc::Rc;
 
+use tessera_core::profiles::{
+    Finding, LocalMinute, LocalTime, TimeCondition, Trigger, UnknownReason, Verdict, Weekday,
+};
 use tessera_i18n::Localizer;
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles::{self, SECTION};
@@ -330,13 +333,16 @@ fn row_texts(tree: &Tree, name: &str) -> Vec<String> {
 
 #[test]
 fn each_profile_is_one_row_with_its_order_mark_reason_and_changes() {
-    use tessera_core::profiles::{Trigger, Verdict};
     tessera_pro::i18n::register();
     let state = state(with_profiles(with_evening(), |profiles| {
         profiles.rows[0].changes = vec!["Gap: 4".into(), "Rules: off".into()];
         profiles.verdicts = vec![
             Verdict::Active,
             Verdict::Failed(vec![(Trigger::Time, None)]),
+        ];
+        profiles.findings = vec![
+            vec![Finding::Connected(vec!["DP-1".into(), "DP-2".into()])],
+            vec![Finding::NotInFocus("zoom*".into())],
         ];
     }));
     let tree = state.tree();
@@ -348,23 +354,98 @@ fn each_profile_is_one_row_with_its_order_mark_reason_and_changes() {
             "1",
             "docked",
             "In use",
-            "Applies now",
+            "Applies now: DP-1 and DP-2 connected.",
             "Changes Gap: 4 · Rules: off"
         ]
     );
     assert_eq!(
         row_texts(tree, "evening"),
-        ["2", "evening", "Conditions not met\nTime of day", "Use now"]
+        [
+            "2",
+            "evening",
+            "Does not apply now: zoom* is not in focus.",
+            "Use now"
+        ]
     );
     assert_eq!(
         row_texts(tree, "broken"),
-        ["broken", "Not valid: refused", "Fix…"]
+        [
+            "broken",
+            "Ignored, with an error in the file: refused",
+            "Fix…"
+        ]
     );
     let mark = node(tree, &profiles::row_id(&page(), "docked"))
         .nodes()
         .find(|n| n.look == Look::Tag(TagTone::Brand))
         .cloned();
     assert!(mark.is_some(), "the profile in use has its mark");
+}
+
+/// The sentence of a row whose only condition gives `finding`, in English.
+#[rstest::rstest]
+#[case::missing(Finding::NotConnected(vec!["DP-1".into(), "DP-2".into(), "DP-3".into()]), "DP-1, DP-2 and DP-3 not connected")]
+#[case::none_of(Finding::NoneConnected(vec!["DP-1".into(), "DP-2".into()]), "none of DP-1 and DP-2 is connected")]
+#[case::at_least(Finding::AtLeast { connected: 1, least: 2 }, "monitors connected: 1, at least 2 needed")]
+#[case::at_most(Finding::AtMost { connected: 3, most: 2 }, "monitors connected: 3, at most 2 allowed")]
+#[case::every_day(outside(Weekday::ALL), "Tue 20:00 is outside 08:05–12:00, every day")]
+#[case::working_days(outside(&Weekday::ALL[..5]), "Tue 20:00 is outside 08:05–12:00, Mon to Fri")]
+#[case::some_days(outside(&[Weekday::Mon, Weekday::Sat]), "Tue 20:00 is outside 08:05–12:00, Mon and Sat")]
+#[case::app(Finding::NotInFocus("zoom*".into()), "zoom* is not in focus")]
+#[case::network(Finding::OtherNetwork("Office*".into()), "the network is not Office*")]
+#[case::interface(Finding::OtherInterface("enp*".into()), "the network does not go through enp*")]
+#[case::offline(Finding::NoNetwork, "no network")]
+#[case::macos(Finding::NameUnknown("Office*".into(), UnknownReason::PermissionMissing), "macOS does not tell the Wi-Fi name (Office*)")]
+#[case::windows(Finding::NameUnknown("Office*".into(), UnknownReason::Unsupported), "Tessera cannot read the Wi-Fi name on this system (Office*)")]
+#[case::no_service(Finding::NameUnknown("Office*".into(), UnknownReason::ServiceAbsent), "Network (Service unavailable)")]
+#[case::pending(
+    Finding::Unknown(Trigger::Outputs, UnknownReason::NotYetObserved),
+    "Connected monitors (Not yet observed)"
+)]
+fn a_profile_that_does_not_apply_says_why_with_values(#[case] finding: Finding, #[case] why: &str) {
+    tessera_pro::i18n::register();
+    let state = state(with_profiles(with_evening(), |profiles| {
+        profiles.verdicts = vec![Verdict::Active, Verdict::Failed(Vec::new())];
+        profiles.findings = vec![Vec::new(), vec![finding]];
+    }));
+    assert_eq!(
+        row_texts(state.tree(), "evening")[2],
+        format!("Does not apply now: {why}.")
+    );
+}
+
+fn outside(days: &[Weekday]) -> Finding {
+    let minute = |hour, minute| LocalMinute::from_hm(hour, minute).unwrap();
+    Finding::OutOfTime {
+        now: LocalTime {
+            day: Weekday::Tue,
+            minute: minute(20, 0),
+        },
+        when: TimeCondition {
+            days: days.iter().copied().collect(),
+            from: minute(8, 5),
+            to: minute(12, 0),
+        },
+    }
+}
+
+#[test]
+fn a_profile_names_every_condition_that_fails() {
+    tessera_pro::i18n::register();
+    let state = state(with_profiles(with_evening(), |profiles| {
+        profiles.verdicts = vec![Verdict::Active, Verdict::Failed(Vec::new())];
+        profiles.findings = vec![
+            Vec::new(),
+            vec![
+                Finding::NotInFocus("zoom*".into()),
+                Finding::OtherNetwork("Office*".into()),
+            ],
+        ];
+    }));
+    assert_eq!(
+        row_texts(state.tree(), "evening")[2],
+        "Does not apply now: zoom* is not in focus and the network is not Office*."
+    );
 }
 
 #[test]
@@ -561,7 +642,6 @@ fn editor_model() -> PreferencesModel {
 }
 
 fn with_verdicts(model: PreferencesModel) -> PreferencesModel {
-    use tessera_core::profiles::Verdict;
     with_profiles(model, |p| {
         p.verdicts = vec![Verdict::Active, Verdict::Waiting];
     })

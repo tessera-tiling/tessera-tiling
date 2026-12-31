@@ -1796,6 +1796,20 @@ ui-preferences-license-remove = 라이선스 제거
 error-profile-not-found = 구성에 { $name } 이름의 프로필이 정의되어 있지 않습니다
 error-profile-invalid = 프로필이 올바르지 않아 사용하지 않았습니다
 error-profile-overlay-key = 프로필 { $name }이(가) 프로필로 바꿀 수 없는 { $key }을(를) 설정하므로 이 프로필을 사용하지 않았습니다.
+error-profile-name-empty = 프로필에 이름이 없습니다.
+error-profile-name-long = name은 최대 { $max }자까지 쓸 수 있습니다.
+error-profile-name-character = name에는 a~z, 0~9, “-”만 쓸 수 있으며 “{ $got }”은(는) 쓸 수 없습니다.
+error-profile-name-taken = 앞에 있는 다른 프로필이 같은 이름을 사용합니다.
+error-profile-range = { $key } 값은 { $min }에서 { $max } 사이여야 합니다. 현재 값: { $got }.
+error-profile-number = { $key } 값은 0 이상의 정수여야 합니다. 현재 값: { $got }.
+error-profile-time = { $key } 값은 00:00에서 23:59 사이의 시각이어야 합니다. 현재 값: { $got }.
+error-profile-day = days에는 mon, tue, wed, thu, fri, sat, sun만 쓸 수 있으며 { $got }은(는) 쓸 수 없습니다.
+error-profile-same-times = from과 to는 서로 다른 시각이어야 합니다.
+error-profile-no-condition = 프로필의 “when”에 조건이 없습니다.
+error-profile-empty = { $key } 항목이 비어 있습니다. 하나 이상 필요합니다.
+error-profile-rule-twice = 규칙 { $rule }이(가) rules-enabled와 rules-disabled에 모두 있습니다.
+error-profile-malformed = Tessera가 { $key } 값을 읽을 수 없습니다.
+error-profile-unknown-field = Tessera가 { $key } 필드를 알지 못합니다.
 
 ui-preferences-open-config-folder = 설정 파일에서 편집
 

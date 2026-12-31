@@ -4,7 +4,9 @@
 //! Each provider example uses [`for_capture`] to run with the Pro sections, icons and catalog.
 //! Only Activate uses Free. Feature pages show the licensed sample data.
 
-use tessera_core::profiles::{Trigger, UnknownReason, Verdict};
+use tessera_core::profiles::{
+    Finding, LocalMinute, LocalTime, TimeCondition, Trigger, UnknownReason, Verdict, Weekday,
+};
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles_pane::{ProfileRow, ProfilesPaneModel};
 use tessera_pro::preferences::sync_pane::SyncPaneModel;
@@ -147,6 +149,7 @@ fn reference_free(model: &mut PreferencesModel) {
 
 /// The profiles of the prototype, in the words that the session gives the page.
 fn reference_profiles(model: &mut PreferencesModel) {
+    let minute = |hour, minute| LocalMinute::from_hm(hour, minute).unwrap_or_default();
     let owned = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
     // What the network source of each system says of a Wi-Fi name.
     let wifi = match std::env::consts::OS {
@@ -186,7 +189,7 @@ fn reference_profiles(model: &mut PreferencesModel) {
                 },
                 ProfileRow {
                     name: "broken".to_owned(),
-                    error: Some("a profile is not valid and was not used".to_owned()),
+                    error: Some("priority must be between 0 and 100, not 140.".to_owned()),
                     ..ProfileRow::default()
                 },
             ],
@@ -194,6 +197,27 @@ fn reference_profiles(model: &mut PreferencesModel) {
                 Verdict::Active,
                 Verdict::Failed(vec![(Trigger::Time, None)]),
                 Verdict::Failed(vec![(Trigger::FocusedApp, None), (Trigger::Network, wifi)]),
+            ],
+            findings: vec![
+                vec![Finding::Connected(owned(&["DP-2", "DP-0"]))],
+                vec![Finding::OutOfTime {
+                    now: LocalTime {
+                        day: Weekday::Tue,
+                        minute: minute(14, 32),
+                    },
+                    when: TimeCondition {
+                        days: Weekday::ALL.iter().copied().collect(),
+                        from: minute(18, 0),
+                        to: minute(23, 30),
+                    },
+                }],
+                vec![
+                    Finding::NotInFocus("zoom*".to_owned()),
+                    wifi.map_or_else(
+                        || Finding::OtherNetwork("Office*".to_owned()),
+                        |why| Finding::NameUnknown("Office*".to_owned(), why),
+                    ),
+                ],
             ],
             ..ProfilesPaneModel::default()
         },
@@ -444,6 +468,11 @@ mod tests {
             tessera_ui::extension::page_state(&model, tessera_pro::preferences::profiles::SECTION);
         assert_eq!(profiles.rows.len(), 4);
         assert_eq!(profiles.verdicts.len(), 3, "one for each valid profile");
+        assert_eq!(
+            profiles.findings.len(),
+            3,
+            "one list for each valid profile"
+        );
 
         let extension = super::for_capture_page("sync");
         let mut model = PreferencesModel::new(&Localizer::with_locale("en"));

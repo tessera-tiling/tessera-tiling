@@ -1796,6 +1796,20 @@ ui-preferences-license-remove = ライセンスを削除
 error-profile-not-found = { $name } という名前のプロファイルは設定に定義されていません
 error-profile-invalid = プロファイルが無効なため使われませんでした
 error-profile-overlay-key = プロファイル { $name } は { $key } を設定していますが、プロファイルでは変更できないため、このプロファイルは使われませんでした。
+error-profile-name-empty = プロファイルに名前がありません。
+error-profile-name-long = name は { $max } 文字以内にしてください。
+error-profile-name-character = name に使えるのは a～z、0～9、「-」だけです。「{ $got }」は使えません。
+error-profile-name-taken = 前にある別のプロファイルが同じ名前を使っています。
+error-profile-range = { $key } は { $min } から { $max } の範囲で指定してください。現在の値は { $got } です。
+error-profile-number = { $key } は 0 以上の整数で指定してください。現在の値は { $got } です。
+error-profile-time = { $key } は 00:00 から 23:59 の時刻で指定してください。現在の値は { $got } です。
+error-profile-day = days に使えるのは mon, tue, wed, thu, fri, sat, sun だけです。{ $got } は使えません。
+error-profile-same-times = from と to には異なる時刻を指定してください。
+error-profile-no-condition = プロファイルの「when」に条件がありません。
+error-profile-empty = { $key } が空です。1 つ以上の項目が必要です。
+error-profile-rule-twice = ルール { $rule } が rules-enabled と rules-disabled の両方にあります。
+error-profile-malformed = Tessera は { $key } の値を読み取れません。
+error-profile-unknown-field = Tessera は項目 { $key } を認識できません。
 
 ui-preferences-open-config-folder = 設定ファイルで編集
 

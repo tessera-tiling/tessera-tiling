@@ -1853,6 +1853,20 @@ ui-preferences-license-remove = Remove license
 error-profile-not-found = no profile named { $name } is defined in the configuration
 error-profile-invalid = a profile is not valid and was not used
 error-profile-overlay-key = Profile { $name } sets { $key }, which a profile cannot change, so the profile was not used.
+error-profile-name-empty = The profile has no name.
+error-profile-name-long = name can have at most { $max } characters.
+error-profile-name-character = name can have only a to z, 0 to 9 and “-”, not “{ $got }”.
+error-profile-name-taken = Another profile before this one has the same name.
+error-profile-range = { $key } must be between { $min } and { $max }, not { $got }.
+error-profile-number = { $key } must be a whole number from 0 up, not { $got }.
+error-profile-time = { $key } must be a time between 00:00 and 23:59, not { $got }.
+error-profile-day = days can have only mon, tue, wed, thu, fri, sat and sun, not { $got }.
+error-profile-same-times = from and to must be different times.
+error-profile-no-condition = The profile has no condition in “when”.
+error-profile-empty = { $key } is empty. It needs at least one entry.
+error-profile-rule-twice = The rule { $rule } is in both rules-enabled and rules-disabled.
+error-profile-malformed = Tessera cannot read the value of { $key }.
+error-profile-unknown-field = Tessera does not know the field { $key }.
 
 ui-preferences-open-config-folder = Edit in configuration file
 
