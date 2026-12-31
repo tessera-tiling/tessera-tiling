@@ -426,24 +426,50 @@ fn raw_cycle_dpi(window: HWND) -> u32 {
     unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
 }
 
-/// The cycle rows of the live window: per list item, its widest picture in logical pixels and
-/// the texts it shows, with the item's screen rectangle and that picture's.
+/// Widens `widest` to the widest image under `parent` in the raw view. The picture of a row is
+/// decorative, so it has no element in the control view a reader and `FindAll` see.
+fn widest_raw_image(
+    walker: &windows::Win32::UI::Accessibility::IUIAutomationTreeWalker,
+    parent: &IUIAutomationElement,
+    widest: &mut [i32; 4],
+) -> windows::core::Result<()> {
+    use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
+    // SAFETY: the walker and its elements stay live throughout the traversal.
+    unsafe {
+        let mut child = walker.GetFirstChildElement(parent);
+        while let Ok(element) = child {
+            if element.CurrentControlType()? == UIA_ImageControlTypeId {
+                let rect = element.CurrentBoundingRectangle()?;
+                if rect.right - rect.left > widest[2] - widest[0] {
+                    *widest = [rect.left, rect.top, rect.right, rect.bottom];
+                }
+            }
+            widest_raw_image(walker, &element, widest)?;
+            child = walker.GetNextSiblingElement(&element);
+        }
+    }
+    Ok(())
+}
+
+/// The cycle rows of the live window: per list item that shows one of `names`, its widest
+/// picture in logical pixels and the texts it shows, with the item's screen rectangle and that
+/// picture's.
 fn cycle_rows(
     window: HWND,
+    names: &[String],
 ) -> Vec<(
     tessera_ui_test_support::conformance::RealizedCycleRow,
     [i32; 4],
     [i32; 4],
 )> {
-    use windows::Win32::UI::Accessibility::{
-        UIA_ImageControlTypeId, UIA_ListItemControlTypeId, UIA_TextControlTypeId,
-    };
+    use windows::Win32::UI::Accessibility::UIA_ListItemControlTypeId;
     // SAFETY: reads the DPI of this process's own live window.
     let scale = f64::from(unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }) / 96.0;
     with_uia(window, |automation, root| {
         // SAFETY: plain queries over the live UI Automation tree.
         unsafe {
             let all = automation.CreateTrueCondition()?;
+            let walker = automation.RawViewWalker()?;
             let items = root.FindAll(TreeScope_Descendants, &all)?;
             let mut rows = Vec::new();
             for index in 0..items.Length()? {
@@ -452,28 +478,27 @@ fn cycle_rows(
                     continue;
                 }
                 let inside = item.FindAll(TreeScope_Descendants, &all)?;
-                let mut picture = [0.0_f64; 2];
-                let mut widest = [0_i32; 4];
                 let mut shown = Vec::new();
                 for at in 0..inside.Length()? {
                     let element = inside.GetElement(at)?;
-                    let kind = element.CurrentControlType()?;
-                    if kind == UIA_ImageControlTypeId {
-                        let rect = element.CurrentBoundingRectangle()?;
-                        let width = f64::from(rect.right - rect.left) / scale;
-                        if width > picture[0] {
-                            picture = [width, f64::from(rect.bottom - rect.top) / scale];
-                            widest = [rect.left, rect.top, rect.right, rect.bottom];
-                        }
-                    } else if kind == UIA_TextControlTypeId {
+                    if element.CurrentControlType()? == UIA_TextControlTypeId {
                         let text = element.CurrentName()?.display().to_string();
                         if !text.is_empty() {
                             shown.push(text);
                         }
                     }
                 }
-                // The navigation items are list items too; only a cycle row draws a picture.
-                if picture[0] > 0.0 {
+                // The navigation items are list items too; only a cycle row names a layout.
+                if !names.iter().any(|name| shown.contains(name)) {
+                    continue;
+                }
+                let mut widest = [0_i32; 4];
+                widest_raw_image(&walker, &item, &mut widest)?;
+                if widest[2] > widest[0] {
+                    let picture = [
+                        f64::from(widest[2] - widest[0]) / scale,
+                        f64::from(widest[3] - widest[1]) / scale,
+                    ];
                     let place = item.CurrentBoundingRectangle()?;
                     rows.push((
                         tessera_ui_test_support::conformance::RealizedCycleRow { picture, shown },
@@ -486,6 +511,124 @@ fn cycle_rows(
         }
     })
     .unwrap_or_default()
+}
+
+/// The picture the core draws for `layout` in a cycle row at `dpi`, laid over `ground`.
+fn core_row_picture(
+    model: &PreferencesModel,
+    layout: tessera_core::layout::LayoutId,
+    dpi: u32,
+    ground: [u8; 3],
+) -> tessera_ui::thumbnail::Thumbnail {
+    use tessera_ui::EnvironmentAppearance as _;
+    let dark = tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme()
+        == tessera_ui::toolkit::names::ColorScheme::Dark;
+    let [r, g, b] = tessera_ui_platform_windows::system_raw_accent(dark);
+    let drawn = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+        .with_accent(tessera_ui::preview::PreviewColor(r, g, b));
+    let width = f64::from(model.drawn.layouts.row_thumbnail_width);
+    let frame = tessera_ui::preferences::pages::previews::thumbnail_preview(
+        &NodeId::root(Surface::Preferences),
+        "row",
+        layout,
+        &model.drawn,
+        width,
+    )
+    .preview
+    .expect("a thumbnail is a preview");
+    let height = width * frame.aspect;
+    let scale = f64::from(dpi) / 96.0;
+    let mut picture = frame
+        .artwork(
+            &drawn,
+            dark,
+            false,
+            width,
+            height,
+            tessera_ui::preview::artwork::Playback::Still,
+        )
+        .expect("the core draws the layout")
+        .raster(
+            (width * scale).round() as u32,
+            (height * scale).round() as u32,
+        )
+        .expect("the picture rasterizes");
+    for [r, g, b, a] in picture.rgba.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(*a);
+        for (channel, under) in [(r, ground[0]), (g, ground[1]), (b, ground[2])] {
+            *channel = ((u16::from(*channel) * alpha + u16::from(under) * (255 - alpha) + 127)
+                / 255) as u8;
+        }
+        *a = 255;
+    }
+    picture
+}
+
+/// Compares what the window paints in `area`, the picture of the cycle row at `place`, with the
+/// picture of that row's layout. The bare row and the picture of every other row must differ
+/// from the same pixels, so a blank or a wrong picture cannot pass.
+fn row_picture_mismatch(
+    window: HWND,
+    model: &PreferencesModel,
+    place: usize,
+    area: [i32; 4],
+) -> Result<(), String> {
+    use tessera_ui::thumbnail::Thumbnail;
+    use tessera_ui_test_support::conformance::compare_artwork_pixels;
+    use windows::Win32::Foundation::RECT;
+    let [left, top, right, bottom] = area;
+    let dpi = raw_cycle_dpi(window);
+    // The gap between the picture and the name shows the row itself, selected or not.
+    let gap =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows)
+            .layouts
+            .row_gap;
+    let beside = right + (f64::from(gap) * f64::from(dpi) / 96.0 / 2.0) as i32;
+    let middle = (top + bottom) / 2;
+    let bare = RECT {
+        left: beside,
+        top: middle,
+        right: beside + 1,
+        bottom: middle + 1,
+    };
+    let ground = *pixels_in(window, &[bare])
+        .first()
+        .ok_or("the row paints no pixel beside its picture")?;
+    let painted = Thumbnail {
+        width: (right - left) as usize,
+        height: (bottom - top) as usize,
+        rgba: pixels_in(
+            window,
+            &[RECT {
+                left,
+                top,
+                right,
+                bottom,
+            }],
+        )
+        .into_iter()
+        .flat_map(|[r, g, b]| [r, g, b, 255])
+        .collect(),
+    };
+    let cycle = &model.layouts.active_cycle;
+    let expected = core_row_picture(model, cycle[place], dpi, ground);
+    compare_artwork_pixels(&painted, &expected)?;
+    let mut blank = expected;
+    for pixel in blank.rgba.as_chunks_mut::<4>().0 {
+        *pixel = [ground[0], ground[1], ground[2], 255];
+    }
+    if compare_artwork_pixels(&painted, &blank).is_ok() {
+        return Err("the picture cannot be told from the bare row".to_owned());
+    }
+    for (other, layout) in cycle.iter().enumerate().filter(|(at, _)| *at != place) {
+        if compare_artwork_pixels(&painted, &core_row_picture(model, *layout, dpi, ground)).is_ok()
+        {
+            return Err(format!(
+                "the picture also matches the layout of row {other}"
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -502,6 +645,16 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
         model.layouts.active_cycle = ids[..3].to_vec();
         model.selected_layout = ids[1];
     }
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    shape(&mut model);
+    let names: Vec<String> = model
+        .layouts
+        .active_cycle
+        .iter()
+        .map(|id| localizer.text(tessera_ui::preferences::layout_message(*id)))
+        .collect();
     let open = open_live_sending(
         tessera_ui::SectionId::Layouts,
         common::Sent::default(),
@@ -511,7 +664,7 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
     // two probes agree on every row's place and picture.
     let mut last = Vec::new();
     let rows = wait_until(APPEAR, || {
-        let rows = cycle_rows(open.1);
+        let rows = cycle_rows(open.1, &names);
         let drawn: Vec<_> = rows
             .iter()
             .map(|(row, place, _)| (row.picture, *place))
@@ -528,15 +681,37 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
                     .map(|(row, place, widest)| (row.picture, *place, *widest))
                     .collect::<Vec<_>>()
             );
-            rows.into_iter().map(|(row, _, _)| row).collect::<Vec<_>>()
+            rows.into_iter()
+                .map(|(row, _, widest)| (row, widest))
+                .collect::<Vec<_>>()
         })
     })
     .expect("the page shows the three cycle rows with their pictures");
+    let order: Vec<_> = rows
+        .iter()
+        .filter_map(|(row, _)| names.iter().find(|name| row.shown.contains(name)))
+        .collect();
+    tessera_ui_test_support::assert_eq!(
+        order,
+        names.iter().collect::<Vec<_>>(),
+        "the rows stand in cycle order"
+    );
+    // A picture has its size before its frame is shown: wait for the paint, not the layout.
+    let mut mismatch = None;
+    let painted = wait_until(APPEAR, || {
+        mismatch = rows.iter().enumerate().find_map(|(place, (_, area))| {
+            row_picture_mismatch(open.1, &model, place, *area)
+                .err()
+                .map(|error| format!("row {place}: {error}"))
+        });
+        mismatch.is_none().then_some(())
+    });
+    assert!(
+        painted.is_some(),
+        "every row paints the picture of its layout: {mismatch:?}"
+    );
     destroy_live(Some(open));
-    let localizer = Localizer::with_locale("en");
-    let mut model = PreferencesModel::new(&localizer);
-    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    shape(&mut model);
+    let rows: Vec<_> = rows.into_iter().map(|(row, _)| row).collect();
     tessera_ui_test_support::conformance::assert_cycle_rows_conform(&model, &rows);
 }
 
