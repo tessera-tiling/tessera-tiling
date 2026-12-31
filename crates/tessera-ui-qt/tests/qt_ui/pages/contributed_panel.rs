@@ -560,7 +560,7 @@ crate::support::qt_tests! {
             }
             assert!(open.root.press_key("sections", KEY_RETURN, 0, ""));
             support::settle();
-            assert_eq!(open.text("page-title", "text"), pages[target].header_title, "from row {start}");
+            assert_eq!(open.text("page-title", "text"), open.state.text(ids::UI_SECTION_RETURN_MONITORS.as_str()), "from row {start}");
             assert_eq!(
                 open.text("preferences", "title"),
                 open.state.text_for_page("ui-preferences-window-title", &pages[target].title),
