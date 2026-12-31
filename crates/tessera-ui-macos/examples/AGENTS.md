@@ -11,6 +11,7 @@ Manual preview programs for the AppKit provider. Each example is a no-op off mac
 |---|---|
 | `permission_preview.rs` | Renders the Accessibility permissions page to PNGs in both appearances without showing a window or reaching the system prompt. |
 | `status_menu_preview/main.rs` | Entry point; a no-op off macOS. |
+| `status_menu_preview/late.rs` | Waits, with a limit, for a submenu that opens some time after its key. |
 | `status_menu_preview/imp.rs` | Builds the tray model, opens the menu and captures it, or reports the tray, menu and notice states to the parity gate (`TESSERA_PREVIEW_EVIDENCE`). |
 
 ## Subdirectories

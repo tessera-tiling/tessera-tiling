@@ -50,6 +50,8 @@ use tessera_ui_macos::AppKitHudSurface;
 use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
 use tessera_ui_test_support::macos::{quiet, status_item};
 
+use super::late;
+
 /// What the live status item of a backend shows.
 trait StatusProbe {
     fn attached_menu(&self) -> Option<Retained<objc2_app_kit::NSMenu>>;
@@ -170,6 +172,88 @@ fn menu_windows(app: &NSApplication) -> Vec<Retained<NSWindow>> {
         .collect()
 }
 
+/// The items of `menu` that open its layouts submenu and its help submenu.
+fn submenu_items(menu: &NSMenu) -> Option<[Retained<NSMenuItem>; 2]> {
+    let items: Vec<_> = menu
+        .itemArray()
+        .into_iter()
+        .filter(|item| item.hasSubmenu())
+        .collect();
+    match items.as_slice() {
+        [layouts, .., help] => Some([layouts.clone(), help.clone()]),
+        _ => None,
+    }
+}
+
+/// Whether the submenu of item `which` of [`submenu_items`] is on the screen: its item is chosen
+/// and it has a window of its own.
+fn submenu_open(app: &NSApplication, menu: &NSMenu, which: usize) -> bool {
+    menu_windows(app).len() == 2
+        && submenu_items(menu)
+            .is_some_and(|items| menu.highlightedItem().as_ref() == Some(&items[which]))
+}
+
+/// A step that opens submenu `which` with Right, runs `shot` when it is open or the wait for it is
+/// over, and then `next`.
+fn enter(
+    app: Retained<NSApplication>,
+    menu: Rc<Retained<NSMenu>>,
+    which: usize,
+    shot: impl Fn() + Clone + 'static,
+    next: impl Fn() + Clone + 'static,
+) -> impl Fn() + Clone + 'static {
+    move || {
+        press(&app, RIGHT);
+        let (app, menu) = (app.clone(), Rc::clone(&menu));
+        let (shot, next) = (shot.clone(), next.clone());
+        late::when(
+            after,
+            move || submenu_open(&app, &menu, which),
+            move |_| {
+                let (shot, next) = (shot.clone(), next.clone());
+                // The window of the submenu fades in.
+                after(Duration::from_millis(400), move || {
+                    shot();
+                    next();
+                });
+            },
+        );
+    }
+}
+
+/// Reports the two cells of submenu `which`. One that is not on the screen proves nothing: the key
+/// may not have reached the menu. A menu without that submenu is a fault of the menu.
+fn report_submenu(
+    app: &NSApplication,
+    menu: &NSMenu,
+    which: usize,
+    theme: &str,
+    cells: [&str; 2],
+    worded: bool,
+) {
+    let [area, tray] = cells;
+    let Some(submenu) = submenu_items(menu).and_then(|items| items[which].submenu()) else {
+        report("areas", theme, area, false);
+        report("bandeja", theme, tray, false);
+        return;
+    };
+    if submenu_open(app, menu, which) {
+        report_items("areas", theme, area, worded, &[menu, &submenu]);
+        report("bandeja", theme, tray, worded);
+        return;
+    }
+    let reason = format!(
+        "The submenu did not open within {} s: {} menu windows, chosen item {:?}",
+        late::LIMIT.as_secs(),
+        menu_windows(app).len(),
+        menu.highlightedItem().map(|item| item.title().to_string()),
+    );
+    // The quotes Rust escapes are the ones JSON does.
+    let shown = format!("{{\"reason\":{reason:?}}}\n");
+    write_state("areas", theme, area, &shown);
+    write_state("bandeja", theme, tray, &shown);
+}
+
 /// Reports the cells the open menu stands for at `moment` of `state`: the status line is the one
 /// the core words for that state, and a submenu cell needs that submenu's own window.
 fn report_menu(
@@ -180,41 +264,26 @@ fn report_menu(
     moment: &str,
     line: &str,
 ) {
-    let windows = menu_windows(&NSApplication::sharedApplication(mtm)).len();
+    let app = NSApplication::sharedApplication(mtm);
     let worded = menu
         .itemAtIndex(0)
         .is_some_and(|item| item.title().to_string() == line);
-    let submenus: Vec<_> = menu
-        .itemArray()
-        .into_iter()
-        .filter(|item| item.hasSubmenu())
-        .collect();
-    let chosen = menu.highlightedItem();
-    let open = |submenu: Option<&Retained<NSMenuItem>>| {
-        worded && windows == 2 && submenu.is_some() && submenu == chosen.as_ref()
-    };
-    let alone = worded && windows == 1;
-    let opened = |submenu: Option<&Retained<NSMenuItem>>| submenu.and_then(|item| item.submenu());
+    let alone = worded && menu_windows(&app).len() == 1;
     match (state, moment) {
         ("normal", "status-menu") => {
             report_items("areas", theme, "11-bandeja-menu", alone, &[menu]);
             report("bandeja", theme, "13-bandeja-normal", alone);
         }
         ("normal", "status-menu-layouts") => {
-            let present = open(submenus.first());
-            if let Some(layouts) = opened(submenus.first()) {
-                let cell = "11-bandeja-menu-layout-aberto";
-                report_items("areas", theme, cell, present, &[menu, &layouts]);
-            }
-            report("bandeja", theme, "13-bandeja-submenu-layouts", present);
+            let cells = [
+                "11-bandeja-menu-layout-aberto",
+                "13-bandeja-submenu-layouts",
+            ];
+            report_submenu(&app, menu, 0, theme, cells, worded);
         }
         ("normal", "status-menu-help") => {
-            let present = open(submenus.last());
-            if let Some(help) = opened(submenus.last()) {
-                let cell = "11-bandeja-menu-ajuda-aberta";
-                report_items("areas", theme, cell, present, &[menu, &help]);
-            }
-            report("bandeja", theme, "13-bandeja-submenu-ajuda", present);
+            let cells = ["11-bandeja-menu-ajuda-aberta", "13-bandeja-submenu-ajuda"];
+            report_submenu(&app, menu, 1, theme, cells, worded);
         }
         ("off", _) => report("bandeja", theme, "13-bandeja-organizacao-desativada", alone),
         ("pending", _) => report("bandeja", theme, "13-bandeja-permissao-pendente", alone),
@@ -444,18 +513,26 @@ fn photograph(
         after(ms(700), keys(&[DOWN]));
         after(ms(780), shot("status-menu-first-row"));
         after(ms(850), keys(&[DOWN]));
-        after(ms(1000), keys(&[RIGHT]));
-        after(ms(1600), shot("status-menu-layouts"));
-        // Back out of the submenu, down past "Reorganize windows now" and Preferences onto Help
-        // (this model offers no session/profile rows between them).
-        after(ms(1800), keys(&[LEFT, DOWN, DOWN, DOWN]));
-        after(ms(2000), keys(&[RIGHT]));
-        after(ms(2600), shot("status-menu-help"));
     }
-    let menu_to_close = Rc::clone(menu);
-    after(ms(if all { 2800 } else { 1000 }), move || {
-        menu_to_close.cancelTracking()
-    });
+    let tracked = Rc::clone(menu);
+    let close = move || tracked.cancelTracking();
+    if all {
+        let (app, menu) = (app.clone(), Rc::clone(menu));
+        let leave = keys(&[LEFT, DOWN, DOWN, DOWN]);
+        let help = shot("status-menu-help");
+        let help = enter(app.clone(), Rc::clone(&menu), 1, help, move || {
+            after(ms(200), close.clone());
+        });
+        let layouts = enter(app, menu, 0, shot("status-menu-layouts"), move || {
+            // Back out of the submenu, down past "Reorganize windows now" and Preferences onto Help
+            // (this model offers no session/profile rows between them).
+            after(ms(200), leave.clone());
+            after(ms(400), help.clone());
+        });
+        after(ms(1000), layouts);
+    } else {
+        after(ms(1000), close);
+    }
     if real() {
         if item.is_none() || !backend.click_button() {
             fail("the status item has no button to click");
