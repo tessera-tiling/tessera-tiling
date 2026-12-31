@@ -4,6 +4,8 @@ use std::{fs, time::Duration};
 use tessera_backend_test_support::FakeClock;
 use tessera_ui::PreferencesChange;
 
+mod repeated_refusal;
+
 #[test]
 fn problem_notice_joins_late_refusal_and_cannot_rewrite_the_file() {
     let (_home, mut app) = session_with_config("not-a-setting: 1\n");

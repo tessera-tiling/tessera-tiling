@@ -282,6 +282,33 @@ fn a_problem_alone_has_one_row_and_one_notice(
     }
 }
 
+/// Two problems at the start are one notice: it counts them, names both and has one button.
+#[test]
+fn two_problems_share_one_notice_that_leads_to_the_issues() {
+    use tessera_ui::preferences::navigation::SectionId;
+    let english = Localizer::with_locale("en");
+    let model = with_problems(&[Problem::Shortcuts, Problem::Settings]);
+    let problems = present_problems(&model);
+    assert_eq!(problems, [Problem::Shortcuts, Problem::Settings]);
+    let told = notice(&model, &problems, true, false, false, true, &english);
+    let lines: Vec<_> = told.text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "2 notices at start",
+            "The system refused 2 shortcuts.",
+            "2 settings in the file were not used",
+        ]
+    );
+    let (button, second) = told.actions.expect("a button");
+    assert_eq!(button.label.resolve(&english), "View issues");
+    assert_eq!(
+        button.action,
+        tessera_ui::tray::TrayAction::OpenPage(SectionId::About)
+    );
+    assert!(second.is_none());
+}
+
 /// The name of the setting is in the text of the card, never in its title; the line number and
 /// the reason of the loader stay on the page.
 #[rstest::rstest]
