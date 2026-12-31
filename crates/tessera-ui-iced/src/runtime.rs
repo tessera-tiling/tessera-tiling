@@ -22,6 +22,7 @@ use tessera_ui::preferences::{OpenWindows, WindowPicker, WindowSession};
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
+use tessera_ui::toolkit::realize::{Placement, resolve_tree};
 use tessera_ui::{
     ActionBus, ActionRegistry, AppLifecycle, ChangeFailure, HudHost, HudSurface, PreferencesChange,
     PreferencesHost, PreferencesModel, Timers, UiApplicationHold, UiRuntimeError, WakeRegistration,
@@ -220,25 +221,23 @@ impl HudSurface for RuntimeHud {
                     }),
             }
         });
-        let mut title_node = tessera_ui::toolkit::factory::ResolvedNode::of(
-            parts.title,
-            None,
-            0,
-            tessera_ui::toolkit::factory::Position::Frame(tessera_ui::toolkit::layout::Rect {
-                x: 0,
-                y: 0,
-                width: 0,
-                height: 0,
-            }),
+        let sign_picture = resolve_tree(
+            tree,
+            &self.drawn,
             &self.localizer,
-            Rc::new(self.drawn),
-        );
-        title_node.surface_color = self.drawn.hud.background;
-        let sign_picture = surface_draw::NeutralSymbol::new(
-            &title_node,
-            self.design,
-            self.localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
-        );
+            Placement::Containers,
+            false,
+        )
+        .expect("the HUD tree resolves")
+        .iter()
+        .find(|node| node.id == parts.title.id)
+        .and_then(|title| {
+            surface_draw::NeutralSymbol::new(
+                title,
+                self.design,
+                self.localizer.text_direction() == tessera_i18n::TextDirection::Rtl,
+            )
+        });
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
