@@ -2,6 +2,7 @@
 //! Observe a rule on test-owned macOS windows through the public AX backend.
 
 use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,7 @@ use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_backend::{OutputId, OutputInfo, Snapshot, WindowId, WindowInfo, output_storage_keys};
 use tessera_backend_macos::client::{AxClient, SystemAxClient};
 use tessera_backend_test_support::live_session::{exit_unrun, needs_disposable_desktop, unrun};
-use tessera_backend_test_support::own_windows::OwnWindows;
+use tessera_backend_test_support::own_windows::{OwnWindows, beside_a_person};
 use tessera_core::geometry::Rect;
 
 use crate::undo_live::Desk;
@@ -107,15 +108,21 @@ fn run(name: &str, moves: bool) {
     };
     drop(probe);
     let before = frames(&client);
-    for (key, target) in targets {
-        place(name, &desk, &path, key, source, target);
-    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        for (key, target) in targets {
+            place(name, &desk, &path, key, source, target);
+        }
+    }));
     if moves {
         let after = frames(&client);
         let moved = before
             .iter()
             .filter(|(window, frame)| after.get(*window).is_some_and(|now| now != *frame))
             .count();
+        if let Err(failure) = result {
+            eprintln!("{name}: {moved} windows of other programs changed their place");
+            resume_unwind(failure);
+        }
         if moved > 0 {
             exit_unrun(
                 name,
@@ -127,6 +134,8 @@ fn run(name: &str, moves: bool) {
             "{name}: {} windows of other programs, none moved",
             before.len()
         );
+    } else if let Err(failure) = result {
+        resume_unwind(failure);
     }
 }
 
@@ -147,7 +156,7 @@ fn place(name: &str, desk: &Desk, path: &Path, key: &str, source: OutputId, targ
     let named = key == ABSENT;
     let workspace = if named { "    workspace: 1\n" } else { "" };
     let key = serde_json::to_string(key).unwrap();
-    std::fs::write(path, format!("tiling-enabled: true\nfloat-small-windows: false\nlayouts: [tall]\nenables-layout-hud: false\nfloating-is-blacklist: false\nfloating:\n  - id: '*'\n    window-titles: ['^{title}$']\nworkspace-assignments:\n  - id: '*'\n    window-titles: ['^{title}$']\n{workspace}    monitor: {{key: {key}, name: 'Monitor rule target'}}\n")).unwrap();
+    std::fs::write(path, format!("tiling-enabled: true\nfloat-small-windows: false\nlayouts: [tall]\nenables-layout-hud: false\n{}workspace-assignments:\n  - id: '*'\n    window-titles: ['^{title}$']\n{workspace}    monitor: {{key: {key}, name: 'Monitor rule target'}}\n", beside_a_person(&[&title]))).unwrap();
 
     let mut windows = OwnWindows::default();
     let (mut app, diagnostics) =

@@ -122,6 +122,10 @@ fn live_two_virtual_displays_are_both_offered_as_move_destinations() {
         skip_unrun("needs the real displays; set TESSERA_DISPLAY_LIVE=1 and TESSERA_VDISPLAY_BIN");
         return;
     }
+    if !SystemAxClient::new().is_process_trusted() {
+        skip_unrun("this process has no Accessibility trust");
+        return;
+    }
     let (mut session, _dir) = session_on(displays_only());
     assert!(session.handle(Input::Tick).result.is_ok());
     session.take_preferences_changes();
