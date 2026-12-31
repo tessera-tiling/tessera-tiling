@@ -70,7 +70,7 @@ distribution installs the same texts with those libraries. The Qt and KDE source
 https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
-  470  Apache License 2.0
+  471  Apache License 2.0
   195  MIT License
   25  ISC License
   11  Unicode License v3
@@ -2309,6 +2309,7 @@ Used by:
   - windows-link 0.2.1 (https://github.com/microsoft/windows-rs)
   - windows-numerics 0.101.0 (https://github.com/microsoft/windows-rs)
   - windows-numerics 0.3.1 (https://github.com/microsoft/windows-rs)
+  - windows-pickers 0.101.0 (https://github.com/microsoft/windows-rs)
   - windows-reference 0.100.0 (https://github.com/microsoft/windows-rs)
   - windows-reference 0.101.0 (https://github.com/microsoft/windows-rs)
   - windows-registry 0.101.0 (https://github.com/microsoft/windows-rs)

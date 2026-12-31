@@ -354,7 +354,7 @@ impl WinUiApp {
         }
         #[cfg(windows)]
         {
-            let choice: FolderChoice = crate::platform::folder::choose_folder(
+            let choice: FolderChoice = tessera_ui_platform_windows::folder::choose_folder(
                 crate::platform::window::preferences_window(),
                 initial,
             );
