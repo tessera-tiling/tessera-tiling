@@ -465,7 +465,11 @@ pub fn area_rules_without_effect(model: &PreferencesModel) -> usize {
         .unavailable
         .contains_key("workspaces.assignments")
     {
-        model.workspace_assignment_rows.len()
+        model
+            .workspace_assignment_rows
+            .iter()
+            .filter(|row| row.destination.monitor == tessera_core::DestinationMonitor::Any)
+            .count()
     } else {
         0
     }

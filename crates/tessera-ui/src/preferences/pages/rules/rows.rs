@@ -348,6 +348,12 @@ pub(super) fn rule_row(
                 .with_level(Level::Warning)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_SHADOWED_WARNING))
         });
+    let idle = state.idle_workspace_reason(row).map(|reason| {
+        TreeNode::new(id.child("idle"), NodeKind::Note)
+            .with_symbol(Symbol::Warning)
+            .with_level(Level::Warning)
+            .with_text(TextRef::verbatim(reason))
+    });
     let mut unmoved: Vec<_> = [true, false]
         .into_iter()
         .filter(|_| orderable)
@@ -371,5 +377,6 @@ pub(super) fn rule_row(
         })
         .with_child(copy(state, &id, row, order, unmoved))
         .with_children(shadowed)
+        .with_children(idle)
         .with_child(controls(bindings, index, state, &id, row, orderable))
 }

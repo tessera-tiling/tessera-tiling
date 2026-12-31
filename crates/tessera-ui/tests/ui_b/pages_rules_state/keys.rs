@@ -133,17 +133,24 @@ fn a_second_press_before_the_answer_moves_the_same_rule_again() {
     );
 }
 
-/// Only a system that sends windows to a workspace lists the area rules. The sentence about the
-/// keys stands over that list and nowhere else.
+/// The sentence about the keys stands over the list of the rules that move and nowhere else. A
+/// system that sends no window to a workspace has that list only while it holds a rule.
 #[rstest]
-#[case::linux(Platform::Linux, true)]
-#[case::macos(Platform::MacOs, false)]
-#[case::windows(Platform::Windows, false)]
+#[case::linux(Platform::Linux, true, true)]
+#[case::linux_without_rules(Platform::Linux, false, true)]
+#[case::macos(Platform::MacOs, true, true)]
+#[case::macos_without_rules(Platform::MacOs, false, false)]
+#[case::windows(Platform::Windows, true, true)]
+#[case::windows_without_rules(Platform::Windows, false, false)]
 fn the_page_names_the_order_keys_only_over_rules_that_move(
     #[case] platform: Platform,
+    #[case] rules: bool,
     #[case] listed: bool,
 ) {
     let mut model = model();
+    if !rules {
+        model.workspace_assignment_rows.clear();
+    }
     apply_platform_session(&mut model, &Localizer::with_locale("en"), platform);
     let (state, _) = Session::default().page_over(model);
 
@@ -160,5 +167,5 @@ fn the_page_names_the_order_keys_only_over_rules_that_move(
 
     let over_the_areas = page().child("areas").child("hint").child("more");
     assert_eq!(named, Vec::from_iter(listed.then_some(over_the_areas)));
-    assert_eq!(ordered_rows(state.tree()).count() > 0, listed);
+    assert_eq!(ordered_rows(state.tree()).count() > 0, rules);
 }
