@@ -17,6 +17,8 @@ mod window_sessions_live;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
+mod windows_layouts_live;
+#[cfg(windows)]
 mod windows_restore_live;
 
 #[cfg(any(windows, target_os = "linux"))]
