@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live: the widths, the gaps and the cards the core gives the parts of a row, measured on the
 //! native elements of a WinUI window.
-#![cfg(windows)]
-
-mod common;
 
 use std::rc::Rc;
 use std::time::Duration;
 
-use common::uia::{
+use crate::common;
+use crate::common::uia::{
     Printed, dip, largest_live_named, live_window, process_window, px, scroll_until, wait_until,
     with_uia,
 };
