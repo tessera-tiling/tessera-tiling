@@ -88,17 +88,18 @@ fn a_program_that_needs_a_name_starts_nothing_without_it() {
 }
 
 #[test]
-#[ignore = "child fixture for the_list_of_a_program_that_needs_a_name_leaves_stdout_empty"]
 fn list_fixture() {
-    super::named(&parse(&["--list"]), "program", &["move_live"]);
+    if std::env::var_os("TESSERA_LIST_FIXTURE").is_some() {
+        super::named(&parse(&["--list"]), "program", &["move_live"]);
+    }
 }
 
 /// Nextest starts every name that a program lists on stdout.
 #[test]
 fn the_list_of_a_program_that_needs_a_name_leaves_stdout_empty() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "runner::tests::list_fixture"])
-        .args(["--ignored", "--nocapture"])
+        .args(["--exact", "runner::tests::list_fixture", "--nocapture"])
+        .env("TESSERA_LIST_FIXTURE", "1")
         .output()
         .unwrap();
     let [stdout, stderr] = [output.stdout, output.stderr].map(|b| String::from_utf8(b).unwrap());

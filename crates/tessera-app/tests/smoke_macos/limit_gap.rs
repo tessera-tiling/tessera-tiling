@@ -16,8 +16,11 @@ pub(super) fn run() {
 
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
-        eprintln!("UNRUN: Smoke has no Accessibility trust");
-        std::process::exit(3);
+        tessera_backend_test_support::live_session::exit_unrun(
+            "limit_gap_live",
+            "Accessibility",
+            "Smoke has no Accessibility trust",
+        );
     }
     let config = tempfile::tempdir().expect("private config directory");
     let path = config.path().join("tessera.yml");

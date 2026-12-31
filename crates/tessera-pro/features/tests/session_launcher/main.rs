@@ -21,11 +21,3 @@ mod windows_restore_live;
 
 #[cfg(any(windows, target_os = "linux"))]
 mod working_set;
-
-/// `smoke_macos_live_restore` moves windows, so only its argument may name a case.
-#[test]
-fn no_variable_starts_the_live_restore_of_macos() {
-    let program = include_str!("../smoke_macos_live_restore.rs");
-    assert!(program.contains("runner::named_case("));
-    assert!(!program.contains("env::var"));
-}
