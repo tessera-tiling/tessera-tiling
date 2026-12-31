@@ -37,28 +37,38 @@ struct Driver {
 
 impl Driver {
     fn ask(&mut self, request: &Value) -> Value {
-        writeln!(self.requests, "{request}").expect("the driver takes requests");
+        self.try_ask(request)
+            .unwrap_or_else(|error| panic!("{request}: {error}"))
+    }
+
+    fn try_ask(&mut self, request: &Value) -> Result<Value, String> {
+        writeln!(self.requests, "{request}").map_err(|error| error.to_string())?;
         let mut line = String::new();
         self.answers
             .read_line(&mut line)
-            .expect("the driver answers");
-        let mut answer: Value = serde_json::from_str(&line)
-            .unwrap_or_else(|error| panic!("{request}: {error}: {line:?}"));
-        if let Some(error) = answer.get("error") {
-            panic!("{request}: {error}");
+            .map_err(|error| error.to_string())?;
+        let mut answer: Value =
+            serde_json::from_str(&line).map_err(|error| format!("{error}: {line:?}"))?;
+        match answer.get("error") {
+            Some(error) => Err(error.to_string()),
+            None => Ok(answer["ok"].take()),
         }
-        answer["ok"].take()
     }
 }
 
 impl Drop for Driver {
     fn drop(&mut self) {
-        // After a failed assertion too: the driver closes the windows and the application.
+        // After a failed assertion too: the driver closes the windows, the application and
+        // Notification Center, and answers when it is done. No answer means that it ended before.
         let _ = writeln!(self.requests, "{}", json!({ "op": "stop" }));
         let mut line = String::new();
         let _ = self.answers.read_line(&mut line);
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if line.trim() != r#"{"ok":true}"# {
+            eprintln!("cleanup of the driver: {line:?}");
+            assert!(std::thread::panicking(), "the case left something behind");
+        }
     }
 }
 
@@ -201,12 +211,19 @@ impl Drop for WindowsDesktop {
         if !std::thread::panicking() {
             return;
         }
-        let front = self.ask(&json!({ "op": "focused" }));
-        eprintln!(
-            "focus: fixture={} observed={}",
-            front[0],
-            front[1].as_u64() == self.observed_focus()
-        );
+        // A second panic here would abort the process before the driver cleans up.
+        match self
+            .driver
+            .borrow_mut()
+            .try_ask(&json!({ "op": "focused" }))
+        {
+            Ok(front) => eprintln!(
+                "focus: fixture={} observed={}",
+                front[0],
+                front[1].as_u64() == self.observed_focus()
+            ),
+            Err(error) => eprintln!("focus: {error}"),
+        }
         let Ok(log) = std::fs::read(self.dir.path().join("app.err")) else {
             return;
         };
@@ -371,8 +388,14 @@ impl Desktop for WindowsDesktop {
         let path = self
             .captures
             .join(format!("tessera-swap-windows-{case}.png"));
-        self.ask(&json!({ "op": "shot", "path": path }));
-        eprintln!("{case}: {}", path.display());
+        // An earlier run can have left a picture with this name.
+        let _ = std::fs::remove_file(&path);
+        // The driver answers `true` only after it wrote the file.
+        if self.ask(&json!({ "op": "shot", "path": path })) == Value::Bool(true) {
+            eprintln!("{case}: {}", path.display());
+        } else {
+            eprintln!("{case}: not captured, no notice was drawn");
+        }
     }
 
     fn notice_text(&mut self) -> String {

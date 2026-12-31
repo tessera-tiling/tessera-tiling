@@ -17,6 +17,7 @@ public static class Native {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT value, int size);
 
     // The frame a person sees: Windows adds an invisible border to the window rectangle.
@@ -72,8 +73,22 @@ public static class Native {
         GetWindowThreadProcessId(h, out process);
         return process;
     }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(long point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint kind);
+    public static IntPtr Top(IntPtr h) { return GetAncestor(h, 2); }
+    // Whether the top window `h` is in front all over the rectangle, looked at every 8 pixels and at
+    // the last row and column.
+    public static bool Uncovered(IntPtr h, int x, int y, int width, int height) {
+        if (h == IntPtr.Zero || width <= 0 || height <= 0) return false;
+        for (int top = 0; top < height + 7; top += 8)
+            for (int left = 0; left < width + 7; left += 8)
+                if (Top(WindowFromPoint(((long)(y + Math.Min(top, height - 1)) << 32) | (uint)(x + Math.Min(left, width - 1)))) != h) return false;
+        return true;
+    }
 }
 '@
+# Before any window: the rectangles, clicks and captures are then real pixels at every scale.
+$null = [Native]::SetProcessDPIAware()
 
 if ($Window) {
     $form = New-Object System.Windows.Forms.Form
@@ -100,7 +115,8 @@ $all = [System.Windows.Automation.Condition]::TrueCondition
 $log = Join-Path $Dir 'app.err'
 $script:daemon = $null; $script:windows = @(); $script:handles = @()
 $script:seen = [ordered]@{}; $script:chordAt = [DateTime]::UtcNow; $script:before = 0
-$script:toggledAt = [DateTime]::MinValue
+$script:toggledAt = [DateTime]::MinValue; $script:quitAt = $null; $script:undrawn = $null
+$script:shown = $null; $script:notice = $null
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 
 function ToastIds {
@@ -151,7 +167,7 @@ function Held([scriptblock]$Wanted) {
         $document = [xml]$xml
         $body = [string]@($document.SelectNodes('//binding/text') | ForEach-Object { $_.InnerText })[-1]
         $actions = @($document.SelectNodes('//action') | ForEach-Object { $_.content })
-        if (& $Wanted $body $actions) { return @{ body = $body; actions = $actions } }
+        if (& $Wanted $body $actions $xml) { return @{ body = $body; actions = $actions; xml = $xml } }
     }
 }
 function Within-Item($Item) {
@@ -162,24 +178,38 @@ function Named($Root, [string]$Name) {
     @($Root.FindAll($tree::Descendants, $condition) | Where-Object { -not $_.Current.IsOffscreen })
 }
 # The element that draws $Notice, as a banner or in Notification Center: the smallest one around
-# its first line that holds its first button, or the list item of a notice without buttons. Of the
-# other elements only the name is compared; none is kept or printed.
+# its first line that holds its first button, or the list item of a notice without buttons. It never
+# goes past the list item or the window of the notice, so it holds no notice of another application.
+# Of the other elements only the name is compared; none is kept or printed.
 function Drawn($Notice) {
     if (-not $Notice) { return }
+    $types = [System.Windows.Automation.ControlType]
     $line = ($Notice.body -split "`n")[0].Trim()
     foreach ($element in Surface) {
         if (-not $element.Current.Name.Contains($line)) { continue }
         $item = $element
         for ($depth = 0; $depth -lt 6 -and $item; $depth++) {
-            if ($Notice.actions.Count) { if (@(Named $item $Notice.actions[0]).Count) { return $item } }
-            elseif ($item.Current.ControlType -eq [System.Windows.Automation.ControlType]::ListItem) { return $item }
+            $type = $item.Current.ControlType
+            if ($Notice.actions.Count) { if (@(Named $item $Notice.actions[0]).Count -and (Test-Single $item)) { return $item } }
+            elseif ($type -eq $types::ListItem) { return $item }
+            if ($type -eq $types::ListItem -or $type -eq $types::Window) { break }
             $item = $walker.GetParent($item)
         }
-        if (-not $Notice.actions.Count) { return $element }
+        if (-not $Notice.actions.Count -and (Test-Single $element)) { return $element }
     }
 }
-# Win+N opens Notification Center and Escape closes it while it is in front. The guest is in English.
-function Test-Center { [Native]::Title([Native]::GetForegroundWindow()) -eq 'Notification Center' }
+# Whether $Item is at most one notice: the whole Notification Center lists several.
+function Test-Single($Item) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition($auto::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    @($Item.FindAll($tree::Descendants, $condition)).Count -le 1
+}
+# Win+N opens Notification Center and Escape closes it while it is in front. The first time after the
+# shell started, its window still has the name of the shell; a banner has its own name.
+function Test-Center {
+    $front = [Native]::GetForegroundWindow()
+    $owner = Get-Process -Id ([Native]::ProcessOf($front)) -ErrorAction SilentlyContinue
+    $owner.ProcessName -in 'ShellExperienceHost', 'ShellHost' -and [Native]::Title($front) -ne 'New notification'
+}
 function Open-Center {
     if (Test-Center) { return }
     if (([DateTime]::UtcNow - $script:toggledAt).TotalSeconds -lt 2) { return }
@@ -188,19 +218,23 @@ function Open-Center {
     Start-Sleep -Milliseconds 500
 }
 function Close-Center {
-    if (Test-Center) { [Native]::Chord([uint16[]](0x1B)); Start-Sleep -Milliseconds 500 }
+    for ($try = 0; $try -lt 3 -and (Test-Center); $try++) { [Native]::Chord([uint16[]](0x1B)); Start-Sleep -Milliseconds 500 }
     $script:toggledAt = [DateTime]::MinValue
 }
 # The element of the notice in the history that satisfies $Wanted, in Notification Center when no
 # banner draws it: the notice expires there too, so its real deadline stays. Nothing when the
 # history holds no such notice.
 function Show-Notice([double]$Seconds, [scriptblock]$Wanted) {
+    $script:undrawn = $null
     Within $Seconds {
         if ($Request.text) { Watch-Notices $Request.text }
         $notice = Held $Wanted
         if (-not $notice) { return }
         $item = Drawn $notice
-        if ($item) { return $item }
+        if ($item) { $script:shown = $notice; return $item }
+        # The history holds a notice before its banner is on the screen, and the center hides banners.
+        if (-not $script:undrawn) { $script:undrawn = [DateTime]::UtcNow }
+        if (([DateTime]::UtcNow - $script:undrawn).TotalSeconds -lt 2) { return }
         if (-not (Test-Center)) {
             [Console]::Error.WriteLine('notice: no banner draws it; opening Notification Center')
             Open-Center
@@ -220,14 +254,49 @@ function Bounds($Element) {
     $r = $Element.Current.BoundingRectangle
     @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height)
 }
+# The top window that draws $Element.
+function Window-Of($Element) {
+    while ($Element -and -not $Element.Current.NativeWindowHandle) { $Element = $walker.GetParent($Element) }
+    if ($Element) { [Native]::Top([IntPtr]$Element.Current.NativeWindowHandle) } else { [IntPtr]::Zero }
+}
+# Whether $Item still draws the notice that the last `text` found, at $At and in $Window. What cannot
+# be read any more is not the same.
+function Test-Same($Item, $At, $Window) {
+    try {
+        $now = Drawn (Held { param($body, $actions, $xml) $xml -eq $script:notice })
+        if (-not $now) { return $false }
+        if (-not [System.Windows.Automation.Automation]::Compare($Item, $now)) { return $false }
+        if (((Bounds $now) -join ',') -ne ($At -join ',')) { return $false }
+        return (Window-Of $now) -eq $Window
+    } catch { return $false }
+}
+# The Tessera that a button of an old notice started, after the case quit its own.
+function Started {
+    if (-not $script:quitAt) { return }
+    Get-Process tessera, tessera-gui -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $script:quitAt }
+}
+# Every step runs, also after one that fails; what is left is an error.
 function StopAll {
-    Close-Center
-    foreach ($process in @($script:daemon) + $script:windows) {
-        if ($process -and -not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    $left = @()
+    try { Close-Center } catch { $left += "center: $_" }
+    $owned = @($script:daemon) + $script:windows
+    try { $owned += @(Started) } catch { $left += "search: $_" }
+    foreach ($process in $owned) {
+        if (-not $process) { continue }
+        # A process can end before the kill: only one that still runs is left.
+        $reason = ''; $ended = $false
+        try { if (-not $process.HasExited) { $process.Kill() } } catch { $reason = "$_" }
+        try { $ended = $process.WaitForExit(5000) } catch { $reason = "$_" }
+        if (-not $ended) { $left += "process $($process.Id) still runs $reason" }
     }
+    $script:quitAt = $null
     $script:daemon = $null; $script:windows = @(); $script:handles = @()
     Remove-Item (Join-Path $Dir 'window-*.ready') -ErrorAction SilentlyContinue
-    foreach ($id in ToastIds) { $history.Clear($id) }
+    $ids = @()
+    try { $ids = @(ToastIds) } catch { $left += "history: $_" }
+    foreach ($id in $ids) { try { $history.Clear($id) } catch { $left += "history: $_" } }
+    try { if (Test-Center) { $left += 'Notification Center is still open' } } catch { $left += "center: $_" }
+    if ($left) { throw "cleanup: $($left -join '; ')" }
 }
 function Answer($Request) {
     switch ($Request.op) {
@@ -242,7 +311,10 @@ function Answer($Request) {
             Set-Content -Encoding ascii (Join-Path $Dir 'tessera\tessera.yml') $Request.config
             $script:daemon = Start-Process $App -ArgumentList '--autostart', '--tiling-enabled', '--log' -PassThru -RedirectStandardOutput (Join-Path $Dir 'app.out') -RedirectStandardError $log
             Start-Sleep -Seconds 3
-            if ($script:daemon.HasExited) { throw "Tessera exited: $(Get-Content $log -Raw)" }
+            if ($script:daemon.HasExited) {
+                $others = @(Get-Process tessera, tessera-gui -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) pid=$($_.Id) started=$($_.StartTime.ToUniversalTime().ToString('HH:mm:ss.fff'))Z same-folder=$((Split-Path $_.Path) -eq (Split-Path ([IO.Path]::GetFullPath($App))))" })
+                throw "Tessera exited: code=$($script:daemon.ExitCode) others=[$($others -join '; ')] $(Get-Content $log -Raw)"
+            }
             return $true
         }
         'open' {
@@ -284,6 +356,7 @@ function Answer($Request) {
                 $settings = @(ToastIds | ForEach-Object { try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($_).Setting } catch { 'unreadable' } } | Select-Object -Unique)
                 throw "no visible notice says $($Request.text); chord=$($script:chordAt.ToString('HH:mm:ss.fff'))Z history before=$script:before after=$(@(Toasts).Count) seen=[$($timeline -join '; ')] setting=$($settings -join ',') surface=$(@(Surface).Count) center=$(Test-Center)"
             }
+            $script:notice = $script:shown.xml
             return (@(Within-Item $item | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join "`n")
         }
         'visible' {
@@ -294,7 +367,13 @@ function Answer($Request) {
         'press' {
             $null = Show-Notice 6 { param($body, $actions) $actions -contains $Request.label }
             $button = Within 6 { Button $Request.label }
-            if (-not $button) { throw "no visible button $($Request.label)" }
+            if (-not $button) {
+                $notice = Held { param($body, $actions) $actions -contains $Request.label }
+                $line = if ($notice) { ($notice.body -split "`n")[0].Trim() }
+                $names = @(Surface | ForEach-Object { $_.Current.Name })
+                $lines = if ($line) { @($names | Where-Object { $_.Contains($line) }).Count } else { 0 }
+                throw "no visible button $($Request.label): held=$([bool]$notice) center=$(Test-Center) surface=$($names.Count) lines=$lines labels=$(@($names | Where-Object { $_ -eq $Request.label }).Count)"
+            }
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             return $true
         }
@@ -307,33 +386,45 @@ function Answer($Request) {
             return $true
         }
         'image' {
-            # The offer is the notice with buttons. The application icon is an image too; the hero
+            # The notice that the last `text` found. The application icon is an image too; the hero
             # is the wide one.
-            $item = Show-Notice 6 { param($body, $actions) $actions.Count -gt 0 }
+            $item = Show-Notice 6 { param($body, $actions, $xml) $xml -eq $script:notice }
             $image = if ($item) { @(Within-Item $item | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 })[0] }
             if (-not $image) { throw "no hero; the offer shows: $(if ($item) { (Within-Item $item | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '@' + (Bounds $_) }) -join ' | ' } else { 'nothing' })" }
             return @{ name = $image.Current.Name; bounds = @(Bounds $image) }
         }
         'quit' {
             # Without a farewell, so the notice stays.
+            $script:quitAt = Get-Date
             $script:daemon.Kill(); $script:daemon.WaitForExit(); $script:daemon = $null
             return $true
         }
         'restarted' {
-            $started = Within 10 { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $App } }
-            if ($started) { $script:daemon = $started }
-            return [bool]$started
+            $started = Within 10 { Started }
+            if (-not $started) { return $false }
+            $script:daemon = $started
+            # The path of the test program can mix both slashes.
+            if ((Split-Path $started.Path) -ne (Split-Path ([IO.Path]::GetFullPath($App)))) { throw "the button started another Tessera: $($started.Path)" }
+            return $true
         }
         'close' { Close-Center; return $true }
         'shot' {
-            # Only the notice itself: the rest of the screen can name other applications.
-            $item = Drawn (Held { $true })
+            # Only the notice that the last `text` found, and only while no other window covers it.
+            $item = Drawn (Held { param($body, $actions, $xml) $xml -eq $script:notice })
             if (-not $item) { return $false }
             $at = Bounds $item
+            $window = Window-Of $item
+            if (-not [Native]::Uncovered($window, $at[0], $at[1], $at[2], $at[3])) { return $false }
             $bitmap = New-Object System.Drawing.Bitmap $at[2], $at[3]
             $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
-            $canvas.CopyFromScreen($at[0], $at[1], 0, 0, $bitmap.Size)
-            $bitmap.Save($Request.path); $canvas.Dispose(); $bitmap.Dispose()
+            try {
+                $canvas.CopyFromScreen($at[0], $at[1], 0, 0, $bitmap.Size)
+                # A window that came in between is in the copy, so the copy is dropped.
+                if (-not [Native]::Uncovered($window, $at[0], $at[1], $at[2], $at[3])) { return $false }
+                # Notification Center is one window for every application: its list can have moved.
+                if (-not (Test-Same $item $at $window)) { return $false }
+                $bitmap.Save($Request.path)
+            } finally { $canvas.Dispose(); $bitmap.Dispose() }
             return $true
         }
         'log' { return [string](Get-Content $log -Tail 80 -ErrorAction SilentlyContinue | Out-String) }
