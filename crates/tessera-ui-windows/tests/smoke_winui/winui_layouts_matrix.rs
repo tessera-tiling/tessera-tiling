@@ -1035,16 +1035,56 @@ fn near(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
         .all(|(x, y)| x.abs_diff(y) <= 3)
 }
 
-/// A preset chip is a pill: its face leaves the corner of its box free.
+/// A chip that stands alone is a pill: its face leaves the corner of its box free. No page of the
+/// core has one now, so the painter gets the node by itself.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_preset_chip_is_round_at_its_corners() {
+    use tessera_ui::toolkit::component::{NodeState, TextRef, Tree};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::{Axis, LayoutSpec};
+    use tessera_ui::toolkit::names::Spacing;
+    const CHIP: &str = "50%";
     let _live = crate::common::uia::live_window();
-    let localizer = Localizer::with_locale("en");
-    let adapter = open_host(model(&localizer), OpenWindows::Unsupported);
-    let window = open_section(&adapter, SectionId::Layouts);
-    let (_, chip) = wait_until(TIMEOUT, || seek(window, "50%"))
-        .unwrap_or_else(|| panic!("the chip is on screen: {:?}", names(window)));
+    let _scheme = platform::notice_test_scheme(SchemeChoice::Dark);
+    let row = NodeId::root(Surface::Preferences).child("presets");
+    let tree = Tree::new(
+        TreeNode::new(row.clone(), NodeKind::Group)
+            .with_layout(LayoutSpec {
+                axis: Axis::Horizontal,
+                gap: Some(Spacing::Related),
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            // The text keeps the chip off the edge of the window: the ground is beside it.
+            .with_child(
+                TreeNode::new(row.child("label"), NodeKind::Info)
+                    .with_text(TextRef::verbatim("Size")),
+            )
+            .with_child(
+                TreeNode::new(row.keyed("chip", CHIP), NodeKind::Chip)
+                    .with_text(TextRef::verbatim(CHIP))
+                    .with_state(NodeState::Checked(false)),
+            ),
+    )
+    .expect("a row with one chip");
+    let model = model(&Localizer::with_locale("en"));
+    let _owner = platform::open_trees(&model, vec![tree]).expect("the window of the chip opens");
+    let window = wait_until(TIMEOUT, process_window).expect("the window of the chip appears");
+    let chip = wait_until(TIMEOUT, || {
+        with_uia(window, |automation, root| {
+            let chip = common::uia::largest_live_button(automation, root, CHIP)?;
+            // SAFETY: a plain read of a live element.
+            unsafe { chip.CurrentBoundingRectangle() }
+        })
+    })
+    .unwrap_or_else(|| {
+        let cause = if has_named_element(window, CHIP) {
+            "is in the UI Automation tree but no enabled button of that name is on screen"
+        } else {
+            "is absent from the UI Automation tree"
+        };
+        panic!("the chip {CHIP:?} {cause}: {:?}", names(window))
+    });
     // SAFETY: the Preferences window is live.
     let _ = unsafe { SetForegroundWindow(window) };
     let inset = common::uia::px(window, 3);
