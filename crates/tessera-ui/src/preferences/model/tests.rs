@@ -16,3 +16,11 @@ fn placeholder_defaults_match_loaded_preferences() {
         loaded.follow_space_thrown_windows
     );
 }
+
+#[test]
+fn model_keeps_the_reading_direction_of_its_localizer() {
+    let right_to_left = tessera_i18n::TextDirection::Rtl;
+    let localizer = Localizer::with_locale("en").with_text_direction(right_to_left);
+    let model = PreferencesModel::new(&localizer);
+    assert_eq!(model.localizer().text_direction(), right_to_left);
+}

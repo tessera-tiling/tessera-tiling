@@ -464,6 +464,24 @@ fn the_title_bar_spans_the_window_above_the_sidebar() {
     assert_eq!(sidebar.frame.1, high);
 }
 
+/// The window runs the way its language does: right to left, the sidebar ends at the right edge.
+#[test]
+fn a_right_to_left_language_mirrors_the_window() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    host.session.set_localizer(Rc::new(
+        Localizer::with_locale("en").with_text_direction(tessera_i18n::TextDirection::Rtl),
+    ));
+    host.handle_input(WindowInput::Open { page: None });
+    host.resized(1120, 780);
+    let items = sink.take();
+    let sidebar = items
+        .iter()
+        .find(|item| item.id == window_id().child("window").child("sidebar"))
+        .expect("the sidebar is drawn");
+    assert_eq!(sidebar.frame.0 + sidebar.frame.2, 1120);
+}
+
 /// A section row shows its section's glyph before its name and is as high as the table's
 /// navigation row.
 #[test]

@@ -399,7 +399,11 @@ fn status_shapes_keep_contrast_and_hue_on_high_contrast_grounds() {
         (Symbol::StatusDenied, 3),
         (Symbol::StatusRevoked, 3),
     ] {
-        for design in [crate::Design::Gnome, crate::Design::Kde] {
+        for design in [
+            crate::Design::Gnome,
+            crate::Design::Kde,
+            crate::Design::MacOs,
+        ] {
             for surface in [Surface::Preferences, Surface::Hud] {
                 for dark in [false, true] {
                     for ground in [

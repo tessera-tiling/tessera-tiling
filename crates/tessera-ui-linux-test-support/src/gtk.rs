@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 pub mod accessible;
 #[allow(unused_imports)]
 pub use accessible::*;
+pub mod appearance;
 mod areas;
 #[allow(unused_imports)]
 pub use areas::*;
@@ -48,6 +49,7 @@ pub use row_padding::*;
 mod search_field;
 #[allow(unused_imports)]
 pub use search_field::*;
+pub mod symbol_cases;
 mod tree;
 #[allow(unused_imports)]
 pub use tree::*;

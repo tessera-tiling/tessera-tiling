@@ -30,8 +30,19 @@ crate::support::qt_tests! {
                 assert_eq!(width, f64::from(HUD_BUTTON.width(label, room)), "{text}");
                 assert_eq!(label + 2 * HUD_BUTTON.padding > room, text.len() > 4, "{text}");
                 assert!(width <= root.number("card", "width"), "{text}: inside the card");
+                // A label longer than the room wraps: the core's height is the smallest one.
+                assert_eq!(
+                    root.text_of("hudButton0Label", "truncated").as_deref(),
+                    Some("false"),
+                    "{text}"
+                );
+                let height = root.number("hudButton0", "height");
+                if text.len() > 4 {
+                    assert!(height > f64::from(HUD_BUTTON.height), "{text}: {height}");
+                } else {
+                    assert_eq!(height, f64::from(HUD_BUTTON.height), "{text}");
+                }
             }
-            assert_eq!(root.number("hudButton0", "height"), f64::from(HUD_BUTTON.height));
             assert_eq!(root.number("hudButton0Ground", "radius"), f64::from(HUD_BUTTON.radius));
             assert_eq!(root.text("hudButton0Ground", "color"), color(HUD_BUTTON.fill));
             let label = root.text("hudButton0Label", "color");

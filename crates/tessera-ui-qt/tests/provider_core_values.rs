@@ -248,7 +248,8 @@ mod values {
         factory: QtFactory,
         peer: Option<tessera_ui_qt::peers::QtPeer>,
         case: Option<tessera_ui_test_support::conformance::ArtworkCase>,
-        started: std::time::Instant,
+        /// Length, loop and frame step of the animation the case asks for.
+        timing: (u32, u32, u32),
     }
 
     impl tessera_ui_test_support::conformance::RealizedArtwork for QtPlaybackArtwork {
@@ -297,6 +298,7 @@ mod values {
             );
             assert!(root.set_text("artwork-probe", "pictureWidth", &case.size.0.to_string()));
             assert!(root.set_text("artwork-probe", "pictureHeight", &case.size.1.to_string()));
+            tessera_ui_qt::platform::picture_test_clock::set(0);
             assert!(root.set_text("artwork-probe", "dataJson", &json.to_string()));
             let playback =
                 if case.motion == tessera_ui_test_support::conformance::ArtworkMotion::Normal {
@@ -305,16 +307,16 @@ mod values {
                     tessera_ui::preview::artwork::Playback::Still
                 };
             let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
-            let expected = tessera_ui::preview::artwork::PictureSource::of(&case.node)
+            let frame = tessera_ui::preview::artwork::PictureSource::of(&case.node)
                 .artwork(tessera_ui::preview::artwork::PictureContext {
                     dark: case.dark,
                     high_contrast: false,
                     size: (f64::from(case.size.0), f64::from(case.size.1)),
                     playback,
                 })
-                .unwrap()
-                .raster(width, height)
                 .unwrap();
+            let expected = frame.raster(width, height).unwrap();
+            self.timing = (frame.duration_ms, frame.loop_ms, frame.frame_ms);
             assert!(
                 support::until(|| {
                     root.text_of("picture", "ready").as_deref() == Some("true")
@@ -335,21 +337,33 @@ mod values {
                 "the displayed picture did not reach its initial frame"
             );
             self.case = Some(case.clone());
-            self.started = std::time::Instant::now();
         }
 
         fn advance(&mut self, elapsed_ms: u32) {
-            let deadline = self.started + std::time::Duration::from_millis(u64::from(elapsed_ms));
-            while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
-                if remaining.is_zero() {
-                    break;
-                }
-                shim::process_events(remaining.min(std::time::Duration::from_millis(5)));
-            }
+            use tessera_ui::preview::artwork::Playback;
+            use tessera_ui_qt::platform::picture_test_clock;
+            let (duration, loop_ms, frame_ms) = self.timing;
+            let still = self.case.as_ref().unwrap().motion
+                != tessera_ui_test_support::conformance::ArtworkMotion::Normal;
+            let wanted = Playback::scheduled(duration, loop_ms, frame_ms, elapsed_ms.into(), still);
+            picture_test_clock::set(elapsed_ms.into());
+            assert!(
+                support::until(|| still || picture_test_clock::shown() == Some(wanted)),
+                "{wanted:?} was not shown, but {:?}",
+                picture_test_clock::shown()
+            );
         }
 
         fn capture(&mut self) -> tessera_ui::thumbnail::Thumbnail {
             let case = self.case.as_ref().unwrap();
+            eprintln!(
+                "Qt artwork capture: dark={} scale={} motion={:?} fallback={} shown={:?}",
+                case.dark,
+                case.scale,
+                case.motion,
+                case.fallback,
+                tessera_ui_qt::platform::picture_test_clock::shown()
+            );
             let (width, height) = (case.size.0 * case.scale, case.size.1 * case.scale);
             let rgba = self
                 .open
@@ -408,13 +422,149 @@ QQC2.ApplicationWindow {
     }
 }"#);
             let open = OpenWindow::builder().locale("en").open_at(&qml.url);
-            let mut surface = QtPlaybackArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None, started: std::time::Instant::now() };
+            let mut surface = QtPlaybackArtwork { open, factory: QtFactory::new(std::rc::Rc::new(|_| {})), peer: None, case: None, timing: (0, 0, 0) };
             let scale = surface.open.root.item_scale("scale-probe");
             let expected: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
             assert_eq!(scale, f64::from(expected), "Qt window scale");
             tessera_ui_test_support::conformance::assert_artwork_conforms_at_scale(&mut surface, expected);
         }
 
+        fn qt_compact_symbols_show_the_neutral_picture_in_every_appearance() {
+            use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+            use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+            use tessera_ui::toolkit::id::Surface;
+            let qml = QmlProbe::write_file("CompactSymbol.qml", r#"
+import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: probe
+    objectName: "symbol-probe"
+    width: 180; height: 120; visible: true
+    property bool contrast: false
+    property string artJson: "null"
+    Binding { target: StyleCatalog; property: "highContrast"; value: probe.contrast }
+    SymbolIcon {
+        objectName: "symbol"
+        width: implicitWidth; height: implicitHeight
+        art: JSON.parse(probe.artJson)
+    }
+}"#);
+            let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            let root = &open.root;
+            let scale: u32 = std::env::var("QT_SCALE_FACTOR").expect("QT_SCALE_FACTOR").parse().unwrap();
+            use tessera_ui::toolkit::app_glyph::AppGlyph;
+            let symbols = [
+                Symbol::Copy,
+                Symbol::StatusUnknown,
+                Symbol::StatusGranted,
+                Symbol::StatusDenied,
+                Symbol::StatusRevoked,
+                Symbol::BenefitArrange,
+                Symbol::BenefitNoRecording,
+                Symbol::BenefitLocal,
+                Symbol::BrandMark,
+                Symbol::Permission,
+                Symbol::Warning,
+                Symbol::Disclosure,
+                Symbol::Remove,
+                Symbol::Monitor,
+                Symbol::Plus,
+                Symbol::Edit,
+                Symbol::Target,
+                Symbol::Grip,
+                Symbol::Regex,
+                Symbol::MoveEarlier,
+                Symbol::MoveLater,
+                Symbol::Search,
+                Symbol::Clear,
+                Symbol::Level(Level::Info),
+                Symbol::Level(Level::Success),
+                Symbol::Level(Level::Warning),
+                Symbol::Level(Level::Failure),
+                Symbol::Application(AppGlyph::Browser),
+                Symbol::Application(AppGlyph::Terminal),
+                Symbol::Application(AppGlyph::Editor),
+                Symbol::Application(AppGlyph::Calculator),
+                Symbol::Application(AppGlyph::Folder),
+                Symbol::Application(AppGlyph::Music),
+                Symbol::Application(AppGlyph::Window),
+                Symbol::OwnApplication,
+            ];
+            let sections = SectionId::all().iter().copied().map(Symbol::Section);
+            let mut approved = 0;
+            for symbol in symbols.into_iter().chain(sections) {
+                let tree = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Button)
+                    .with_symbol(symbol);
+                let node = ResolvedNode::of(
+                    &tree,
+                    None,
+                    0,
+                    Position::Frame(tessera_ui::toolkit::layout::Rect { x: 0, y: 0, width: 16, height: 16 }),
+                    &Localizer::with_locale("en"),
+                    std::rc::Rc::new(DrawnValues::DEFAULT),
+                );
+                // The core draws no artwork for the rest: the system's glyph stays.
+                let Some(art) = tessera_ui_qt::symbols::publish(&node) else {
+                    continue;
+                };
+                approved += 1;
+                assert!(root.set_text("symbol-probe", "artJson", &serde_json::to_string(&art).unwrap()));
+                for (dark, contrast, rtl) in [
+                    (false, false, false),
+                    (true, false, false),
+                    (false, true, false),
+                    (true, true, false),
+                    (false, false, true),
+                ] {
+                    root.set_right_to_left(rtl);
+                    assert!(root.set_text("symbol-probe", "contrast", &contrast.to_string()));
+                    assert!(root.set_text("symbol", "dark", &dark.to_string()));
+                    let flags = format!(
+                        "/{}/{}/{}/{}/{scale}/",
+                        art.key,
+                        u8::from(dark),
+                        u8::from(contrast),
+                        u8::from(rtl)
+                    );
+                    let shows_flags = || {
+                        root.text_of("symbol-raster", "source").filter(|source| source.contains(&flags))
+                    };
+                    assert!(
+                        support::until(|| shows_flags().is_some()),
+                        "{symbol:?}: no url with {flags}"
+                    );
+                    let source = shows_flags().expect("symbol url");
+                    let id = source.strip_prefix("image://tessera-symbol/").expect("symbol url");
+                    let expected = tessera_ui_qt::symbols::raster(id).expect("neutral raster");
+                    let (width, height) = (expected.width as u32, expected.height as u32);
+                    let shown = std::cell::Cell::new(false);
+                    assert!(
+                        support::until(|| {
+                            let grabbed = root.item_rgba("symbol-raster", width, height);
+                            shown.set(grabbed.is_some());
+                            grabbed.as_ref().is_some_and(|rgba| {
+                                tessera_ui_test_support::conformance::compare_artwork_pixels(
+                                    &tessera_ui::thumbnail::Thumbnail {
+                                        width: expected.width,
+                                        height: expected.height,
+                                        rgba: rgba.clone(),
+                                    },
+                                    &expected,
+                                )
+                                .is_ok()
+                            })
+                        }),
+                        "{symbol:?} dark={dark} contrast={contrast} at {width}x{height}: {}",
+                        shown.get()
+                    );
+                    assert!(!root.item_accessible_exposed("symbol-raster").expect("accessibility"));
+                }
+            }
+            root.set_right_to_left(false);
+            assert!(approved >= 20, "only {approved} approved symbols");
+            support::destroy_loaded_and_flush();
+        }
         fn qt_artwork_still_conforms() {
             let qml = QmlProbe::write_file("Artwork.qml", r#"
 import QtQuick
@@ -531,6 +681,8 @@ QQC2.ApplicationWindow {
     readonly property color nativeLink: Kirigami.Theme.linkColor
     readonly property color nativeHighlight: Kirigami.Theme.highlightColor
     color: Ui.surfaceBackground
+    property string dataJson: "null"
+    readonly property var node: JSON.parse(dataJson)
     Component.onCompleted: { Ui.host = frame; Bus.attach(); }
     Rectangle {
         width: parent.width; height: 100; color: frame.tint
@@ -542,20 +694,54 @@ QQC2.ApplicationWindow {
     }
     StatusBand {
         y: 120; width: parent.width
-        objectName: "status-info"; text: "Information"; symbol: "level(info)"
+        objectName: "status-info"; text: "Information"
+        symbol: frame.node?.symbol ?? ""
+        art: frame.node?.symbolArt ?? null
     }
 }"#);
+        let localizer = Localizer::with_locale("en");
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Kde);
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        let notice = tessera_ui::preferences::pages::notices::banner(
+            &NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+            "information", Level::Info,
+            [tessera_ui::toolkit::component::TextRef::verbatim("Information")], None,
+        );
+        let tree = Tree::new(notice).expect("notice tree");
+        realizer.realize(&tree, &drawn, &localizer, Placement::Containers).expect("notice");
+        let node = node_json(realizer.factory(), tree.root()).expect("notice JSON");
         for (dark, accent) in [(false, (0x3d, 0xae, 0xe9)), (true, (0x23, 0x47, 0x65))] {
             let _scheme = PinnedScheme::new(dark);
             let _accent = PinnedAccent::new(accent);
             let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+            assert!(open.root.set_text("paint", "dataJson", &node.to_string()));
             support::settle();
             let ink = |item, role| parse_hex_rgb(&open.text(item, role)).expect("opaque paint role");
             let tag = || ink("tinted-row", "tagInk");
-            let mark = || ink("status-info-icon", "color");
+            // The approved KDE information emblem is a raster, not a themed mask
+            // (specs/assets/prototype/assets/symbols.js:65-73).
+            let mark = || {
+                use tessera_ui::preview::artwork::{Artwork, Playback};
+                assert_eq!(open.painted_symbol("status-info-icon"), node["symbolArt"]["key"].as_u64().expect("symbol key"));
+                let actual = open.symbol("status-info-icon", "source").1;
+                let expected = Artwork::Status("emblem-information")
+                    .frame(dark, None, None, Playback::Still).unwrap()
+                    .raster(actual.width as u32, actual.height as u32).unwrap();
+                assert_eq!(actual.rgba, expected.rgba, "the information emblem follows the approved artwork");
+                let fill = actual.rgba.as_chunks::<4>().0.iter()
+                    .filter(|pixel| pixel[3] == 255)
+                    .max_by_key(|pixel| pixel[..3].iter().max().unwrap() - pixel[..3].iter().min().unwrap())
+                    .expect("the emblem has opaque fill");
+                let fill = [fill[0], fill[1], fill[2]];
+                let ground = ink("paint", "color");
+                assert!(contrast_ratio(fill.map(f64::from), ground.map(f64::from)) >= 3.0,
+                    "{dark}: the information emblem does not contrast with its ground");
+                assert!(open.root.items_painting("status-info-icon", fill).is_some_and(|n| n > 0),
+                    "{dark}: the information emblem is not painted");
+            };
             assert_eq!(tag(), ink("paint", "nativeLink"), "{dark}: the tag keeps native Link");
-            assert_eq!(mark(), ink("paint", "nativeHighlight"), "{dark}: the sign keeps native Highlight");
-            assert!(open.root.notice_contrast("status-info") > 1.0, "{dark}: the native sign is not drawn");
+            mark();
+
             announce(Announcement::FreeAccent(Some([0x35, 0x84, 0xe4])));
             support::settle();
             let free_tag = tag();
@@ -568,16 +754,12 @@ QQC2.ApplicationWindow {
             assert!(tint.into_iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1), "{dark}: drew {tint:?} instead of the 16% tint {expected:?}");
             assert!(contrast_ratio(free_tag.map(f64::from), tint.map(f64::from)) >= 4.5, "{dark}: the free tag {free_tag:?} fades into its tint {tint:?}");
             assert_eq!(open.root.items_painting("tinted-row-tag", free_tag), Some(1), "{dark}: the free tag ink is not painted");
-            // Kirigami's software renderer does not apply the icon mask tint.
-            // The Breeze Wayland capture verifies the composited pixels separately.
-            let ground = ink("paint", "color");
-            assert!(contrast_ratio(mark().map(f64::from), ground.map(f64::from)) >= 3.0,
-                "{dark}: the free information mark does not contrast with its card");
+            mark();
 
             announce(Announcement::FreeAccent(None));
             support::settle();
             assert_eq!(tag(), ink("paint", "nativeLink"));
-            assert_eq!(mark(), ink("paint", "nativeHighlight"));
+            mark();
         }
     }
 
@@ -605,6 +787,7 @@ Window {
         width: parent.width
         text: probe.node ? Ui.text(Ui.parts(Ui.part(probe.node, "text"), "line")[0]) : ""
         symbol: probe.node?.symbol ?? ""
+        art: probe.node?.symbolArt ?? null
         Component.onCompleted: probe.created++
     }
 }"#);
@@ -617,14 +800,20 @@ Window {
             let node = node_json(realizer.factory(),tree.root()).expect("notice JSON");
             assert!(open.root.set_text("probe","dataJson",&node.to_string()));
             support::settle();
-            let (icon,role) = match level {
-                Level::Info => ("dialog-information-symbolic","highlight"),
-                Level::Warning => ("dialog-warning-symbolic","warning"),
-                Level::Failure => ("dialog-error-symbolic","danger"),
-                Level::Success => ("emblem-ok-symbolic","success"),
+            // The prototype selects KDE emblems by severity (assets/symbols.js:65-73).
+            use tessera_ui::preview::artwork::{Artwork, Playback};
+            let artwork = match level {
+                Level::Info => Artwork::Status("emblem-information"),
+                Level::Warning => Artwork::Status("emblem-warning"),
+                Level::Failure => Artwork::Status("emblem-error"),
+                Level::Success => Artwork::Icon("ok"),
             };
-            assert_eq!(open.text("notice-icon","source"),icon);
-            assert_eq!(open.text("notice-icon","color"),open.text("probe",role));
+            assert_eq!(open.painted_symbol("notice-icon"), node["symbolArt"]["key"].as_u64().expect("symbol key"));
+            let actual = open.symbol("notice-icon", "source").1;
+            let dark = open.text("notice-icon", "dark") == "true";
+            let expected = artwork.frame(dark, None, None, Playback::Still).unwrap()
+                .raster(actual.width as u32, actual.height as u32).unwrap();
+            assert_eq!(actual.rgba, expected.rgba, "the notice shows the approved {level:?} artwork");
             let created = open.text("probe","created");
             assert_eq!(created,"1");
             (created,open.text("probe","spoken"))
@@ -1335,12 +1524,21 @@ Window {
                 let side = window.number("badge", "implicitWidth") as u32;
                 (Symbol::BrandMark, side)
             });
-            // Of the two signs only the triangle of a warning is a polygon.
+            // The prototype uses distinct HUD warning and error artwork (assets/symbols.js:69-72).
             let sign = shown("sign").then(|| {
-                let ops = window.text_of("sign", "ops").unwrap_or_default();
-                let level = if ops.contains("poly") {
+                use tessera_ui::preview::artwork::{Artwork, Playback};
+                let actual = window.symbol("sign", "source").1;
+                let expected = |name| {
+                    Artwork::Status(name)
+                        .frame(true, None, None, Playback::Still)
+                        .expect("the approved HUD sign exists")
+                        .raster(actual.width as u32, actual.height as u32)
+                        .expect("the approved HUD sign paints")
+                };
+                let level = if actual.rgba == expected("hud-warning").rgba {
                     Level::Warning
                 } else {
+                    assert_eq!(actual.rgba, expected("hud-error").rgba, "unknown HUD sign");
                     Level::Failure
                 };
                 (Symbol::Level(level), window.number("sign", "width") as u32)

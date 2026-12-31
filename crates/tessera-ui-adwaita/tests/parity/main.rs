@@ -21,5 +21,6 @@ mod peer_factory;
 mod probe;
 mod rows_conform;
 mod search_and_shortcuts;
+mod symbol_raster;
 mod ui_inventory;
 mod widget_looks;
