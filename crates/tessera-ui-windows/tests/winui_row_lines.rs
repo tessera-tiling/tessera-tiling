@@ -315,6 +315,20 @@ fn area_window(row: &NodeId, name: &str) -> TreeNode {
         )
 }
 
+/// The list of two windows of an area; the second is selected when `picked`.
+fn area_list(list: NodeId, [first, second]: &[NodeId; 2], picked: bool) -> TreeNode {
+    let mut selected = area_window(second, "Two").with_state(NodeState::Checked(picked));
+    selected.layout.selected_fill = Some(DrawnValues::for_design(Design::Windows).selected_fill());
+    TreeNode::new(list, NodeKind::List)
+        .with_look(Look::RowList)
+        .with_layout(LayoutSpec {
+            gap: None,
+            flush: true,
+            ..LayoutSpec::of(NodeKind::List)
+        })
+        .with_children([area_window(first, "One"), selected])
+}
+
 /// Each window of an area stands on a card of its own with the padding and the least height of
 /// the core, and the icon of its application in the tinted tile, in both schemes and both widths.
 #[test]
@@ -348,20 +362,7 @@ fn the_windows_of_an_area_stand_on_cards() {
                 says.child("icon"),
                 rows[0].child("controls").child("rule"),
             ];
-            let (_owner, window) = open(vec![
-                TreeNode::new(list, NodeKind::List)
-                    .with_look(Look::RowList)
-                    .with_layout(LayoutSpec {
-                        gap: None,
-                        flush: true,
-                        ..LayoutSpec::of(NodeKind::List)
-                    })
-                    .with_children(
-                        rows.iter()
-                            .zip(["One", "Two"])
-                            .map(|(id, name)| area_window(id, name)),
-                    ),
-            ]);
+            let (_owner, window) = open(vec![area_list(list, &rows, false)]);
             let [row, next, select, icon, rule] =
                 settled(window, "the window rows", |seen| placed(seen, &ids));
             let case = format!("{choice:?}, compact {compact}: row {row:?}, icon {icon:?}");
@@ -493,5 +494,46 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
             }
             close(window);
         }
+    }
+}
+
+/// The card of a selected window takes the fill of the core up to its border, over the face that
+/// the card of a window beside it shows, in both schemes.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_card_of_a_selected_window_takes_the_fill_of_the_core() {
+    let _live = live_window();
+    let tint = DrawnValues::for_design(Design::Windows).selected_fill();
+    for choice in [SchemeChoice::Light, SchemeChoice::Dark] {
+        let _scheme = platform::notice_test_scheme(choice);
+        let [red, green, blue, _] =
+            Win32Translation::role(tint.color, choice == SchemeChoice::Dark).to_le_bytes();
+        let ink = [red, green, blue].map(i32::from);
+        let list = page().child("windows");
+        let rows = [list.keyed("row", "1"), list.keyed("row", "2")];
+        let (_owner, window) = open(vec![area_list(list, &rows, true)]);
+        let cards = settled(window, "the window rows", |seen| placed(seen, &rows));
+        let inside = px(window, 4);
+        // The first frames of a window hold no paint yet.
+        let mut last = None;
+        wait_until(APPEAR, || {
+            let printed = Printed::of(window);
+            let [face, picked] =
+                cards.map(|card| printed.at(card.right - inside, (card.top + card.bottom) / 2));
+            let percent = i32::from(tint.percent);
+            let wanted: [i32; 3] = std::array::from_fn(|channel| {
+                (face[channel] * (100 - percent) + ink[channel] * percent + 50) / 100
+            });
+            last = Some((face, picked, wanted));
+            let filled = picked
+                .iter()
+                .zip(wanted)
+                .all(|(got, want)| (got - want).abs() <= 2);
+            (picked != face && filled).then_some(())
+        })
+        .unwrap_or_else(|| {
+            panic!("{choice:?}: the face, the selected card and the colour it needs are {last:?}")
+        });
+        close(window);
     }
 }

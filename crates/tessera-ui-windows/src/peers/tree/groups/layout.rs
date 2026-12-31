@@ -118,7 +118,10 @@ impl Painter<'_, '_> {
                 let view = self.member(child, siblings);
                 // A flush row brings no padding: only the gap of its group sets it apart.
                 let view: View = if is_row_card(child) && !child.layout.flush {
-                    self.chrome(Border::new().content(view), true, Some(child.look))
+                    // A titled row paints its own picked fill.
+                    let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
+                    let row = Border::new().content(view);
+                    self.chrome(row, true, Some(child.look), picked)
                 } else {
                     view
                 };
@@ -233,12 +236,14 @@ impl Painter<'_, '_> {
         face
     }
 
-    /// The card of a row: the drawn border, fill, radius and the height of one row.
+    /// The card of a row: the drawn border, fill, radius and the height of one row. `picked` lies
+    /// over the fill and reaches the border.
     pub(in crate::peers::tree) fn chrome(
         &self,
         row: Border,
         full: bool,
         look: Option<Look>,
+        picked: Option<Color>,
     ) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
         let look_box = look.and_then(|look| drawn.look_box(look));
@@ -259,9 +264,15 @@ impl Painter<'_, '_> {
         let min_height = look_box
             .and_then(|value| value.min_height)
             .unwrap_or_else(|| self.table.metric(Measure::SingleRowHeight));
-        self.card_frame(row)
-            .min_height(f64::from(min_height))
-            .into()
+        let card = match picked {
+            Some(fill) => {
+                let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
+                let row = row.background(fill).corner_radius(f64::from(radius));
+                self.card_frame(Border::new()).content(row)
+            }
+            None => self.card_frame(row),
+        };
+        card.min_height(f64::from(min_height)).into()
     }
 }
 
