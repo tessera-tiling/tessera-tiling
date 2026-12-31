@@ -660,7 +660,11 @@ fn assert_a_repeat_moves_the_same_row(section: SectionId) {
         };
         rapid_moves::advance(&mut model, &moved);
         rig.app.order(row(pressed), OrderArrow::Down);
-        assert_eq!(rig.answer_all(&model, Ok(())), [moved]);
+        assert_eq!(
+            rig.answer_all(&model, Ok(())),
+            [moved],
+            "the key at place {pressed} moves the row at place {from}"
+        );
     };
     press(0, 0);
     // The keyboard is still on the first place, where the neighbour stands now.

@@ -111,6 +111,12 @@ pub struct WinUiApp {
     me: Weak<Self>,
 }
 
+/// The order keys that came while a moved row waited for the keyboard. Only a live test reads it.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub static ORDER_KEYS_UNDER_WAY: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 impl WinUiApp {
     /// Builds a closed window coordinator over `model`, `open_windows`, `channel` and `platform`.
     #[must_use]
@@ -239,7 +245,12 @@ impl WinUiApp {
     /// The reader pressed Alt and `arrow` while `pressed` had the keyboard. A held key repeats
     /// before the keyboard is back on the row it moved: that row then moves on, not `pressed`.
     pub fn order(&self, pressed: NodeId, arrow: OrderArrow) {
-        let node = self.row_under_way().unwrap_or(pressed);
+        let under_way = self.row_under_way();
+        #[cfg(debug_assertions)]
+        if under_way.is_some() {
+            ORDER_KEYS_UNDER_WAY.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        let node = under_way.unwrap_or(pressed);
         self.post(WindowInput::Reorder { node, arrow });
     }
 

@@ -10,6 +10,7 @@ use common::uia::{
     bring_to_foreground, named_condition, named_toggle, number_element, process_window,
     stepper_part, wait_until, with_uia,
 };
+use tessera_core::rules::{RuleDestination, StableMonitor};
 use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::preferences::pages::{rule_editor, rules};
 use tessera_ui::preferences::{PreferencesChange, WorkspaceAssignmentRow};
@@ -55,12 +56,13 @@ impl LiveReader {
         let mut model = PreferencesModel::new(&words);
         model.general.ui_style = tessera_settings::UiStyle::new(crate::platform::STYLE);
         model.general.accent_color = "#336699".to_owned();
-        model.workspace_assignment_rows = [("Reader", 1), ("Writer", 2)]
-            .map(|(app, area)| WorkspaceAssignmentRow {
+        // Windows sends no window to a workspace, so the rules that work there name a monitor.
+        model.workspace_assignment_rows = ["Reader", "Writer"]
+            .map(|app| WorkspaceAssignmentRow {
                 id: app.to_owned(),
                 window_titles: Vec::new(),
-                destination: tessera_core::rules::RuleDestination::named(
-                    tessera_core::model::WorkspaceId::new(area),
+                destination: RuleDestination::current_on(
+                    StableMonitor::new("screen", "Screen").expect("a monitor has a key"),
                 ),
                 enabled: true,
             })
