@@ -95,7 +95,8 @@ impl Painter<'_, '_> {
             })
             .map(|child| {
                 let view = self.member(child, siblings);
-                let view: View = if is_row_card(child) {
+                // A flush row brings no padding: only the gap of its group sets it apart.
+                let view: View = if is_row_card(child) && !child.layout.flush {
                     self.chrome(Border::new().content(view), true, Some(child.look))
                 } else {
                     view

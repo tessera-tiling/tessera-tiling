@@ -5,21 +5,26 @@
 
 mod common;
 
+use std::rc::Rc;
 use std::time::Duration;
 
-use common::uia::{dip, live_window, process_window, wait_until, with_uia};
+use common::uia::{
+    dip, largest_live_named, live_window, process_window, scroll_until, wait_until, with_uia,
+};
 use tessera_i18n::Localizer;
-use tessera_ui::Design;
-use tessera_ui::preferences::PreferencesModel;
+use tessera_i18n::ids::{UI_RULES_MODE_FLOAT_UNLISTED, UI_RULES_MODE_TILE_UNLISTED_HINT};
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::rows::row_help;
+use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Axis, LayoutSpec, TranslationTable, container_hints};
-use tessera_ui::toolkit::names::Measure;
+use tessera_ui::toolkit::names::{Measure, Spacing};
+use tessera_ui::{ActionBus as _, Design, PreferencesHost as _};
 use tessera_ui_platform_windows::render::text::text_width;
 use tessera_ui_tables::windows::Win32Translation;
-use tessera_ui_windows::{WinUiTranslation, platform};
+use tessera_ui_windows::{Win32RuntimeAdapter, WinUiTranslation, platform};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Accessibility::{
     TreeScope_Descendants, UIA_CONTROLTYPE_ID, UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
@@ -216,5 +221,44 @@ fn the_permission_levels_stand_together() {
     }
     let width = dip(window, option.right - option.left);
     assert!(width >= 120.0, "a plain option is {width} px wide");
+    close(window);
+}
+
+/// Two options of one row stand the gap of their group apart: a flush option adds no padding.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_options_of_a_rule_default_stand_together() {
+    let _live = live_window();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    let adapter = Win32RuntimeAdapter::new();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Rules));
+    let window = wait_until(APPEAR, process_window).expect("the Rules page opens");
+    let hint = localizer.text(UI_RULES_MODE_TILE_UNLISTED_HINT);
+    let option = localizer.text(UI_RULES_MODE_FLOAT_UNLISTED);
+    let (hint, option) = scroll_until(window, APPEAR, |automation, root| {
+        let bounds = |name: &str| {
+            let element = largest_live_named(automation, root, name)?;
+            // SAFETY: a plain read of a live element.
+            unsafe { element.CurrentBoundingRectangle() }
+        };
+        Ok((bounds(&hint)?, bounds(&option)?))
+    })
+    .expect("both options are on screen");
+    let apart = dip(window, option.top - hint.bottom);
+    let gap = f64::from(WinUiTranslation::default().spacing(Spacing::Related));
+    assert!(
+        (apart - gap).abs() <= 2.0,
+        "the second option is {apart} px under the help of the first, not {gap}"
+    );
     close(window);
 }
