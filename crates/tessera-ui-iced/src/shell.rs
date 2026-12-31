@@ -396,12 +396,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             let event = PaneEvent::Resized(*key, size.width as u32, size.height as u32);
             shared.report(event);
             state.panes.resized(window, size);
-        } else {
-            // A resize can drop what the dress set, so it is applied again.
-            card_window::dress(state);
-            return shape(state, window);
+            return state.panes.ask_minimized(window);
         }
-        return Task::none();
+        // A resize can drop what the dress set, so it is applied again.
+        card_window::dress(state);
+        return shape(state, window);
     }
     if let Message::Moved(window, origin) = message {
         state.panes.moved(window, origin);

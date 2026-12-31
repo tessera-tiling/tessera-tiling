@@ -411,8 +411,40 @@ fn a_picture_plays_until_its_window_is_minimized_and_again_when_it_is_restored()
 
     let task = update(&mut state, Message::Focused(window), &shared);
     answer(&mut state, &shared, task, Some(false));
-    turns_where(&mut state, &shared, Some(false), |state| {
-        drawn(state) != still
+    plays_again(&mut state, &shared, still);
+    a11y::adapter::detach(window);
+}
+
+/// Waits until the picture that was `still` moves. The first new picture is a still of its own.
+fn plays_again(
+    state: &mut State,
+    shared: &Arc<Shared>,
+    still: Option<iced::widget::image::Handle>,
+) {
+    turns_where(state, shared, Some(false), |state| drawn(state) != still);
+    let fresh = drawn(state);
+    turns_where(state, shared, Some(false), |state| drawn(state) != fresh);
+}
+
+/// Windows gives a minimized window no size, and restores it without the focus when the reader
+/// works in another one.
+#[test]
+fn a_window_restored_without_the_focus_plays_its_picture_again() {
+    let shared = Shared::new();
+    let mut state = State::default();
+    let window = open_picture(&mut state, &shared, true);
+    turns_until(&mut state, &shared, |state| drawn(state).is_some());
+    turns_where(&mut state, &shared, Some(true), |state| {
+        due(state, &shared).is_none()
     });
+    let still = drawn(&state);
+
+    let task = update(
+        &mut state,
+        Message::Resized(window, size(400., 300.)),
+        &shared,
+    );
+    answer(&mut state, &shared, task, Some(false));
+    plays_again(&mut state, &shared, still);
     a11y::adapter::detach(window);
 }
