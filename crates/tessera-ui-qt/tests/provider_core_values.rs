@@ -1781,7 +1781,15 @@ Window {
             let ground =
                 tessera_ui::accent::parse_hex_rgb(&self.root().text_of(slider, "markGround")?)?;
             let mark = tessera_ui::accent::AccentPaint::new(accent, self.dark(), ground).mark();
-            (self.root().items_painting(slider, mark)? > 0).then_some(mark)
+            let number = |property| self.root().text_of(slider, property)?.parse::<f64>().ok();
+            // Inside the filled part of the track, left of the handle.
+            let filled = self.root().item_pixel(
+                slider,
+                number("background.x")? + 6.0,
+                number("height")? / 2.0,
+            )?;
+            let [red, green, blue] = mark;
+            (filled == [255, red, green, blue]).then_some(mark)
         }
 
         fn system_part_is_native(&self, part: tessera_ui::accent::AccentPart) -> bool {

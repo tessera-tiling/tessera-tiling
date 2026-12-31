@@ -73,7 +73,7 @@ fn toast_colors(open: &OpenWindow) -> ToastColors {
 
 /// The badge is the core's `.nav-badge`: a borderless pill filled with the core's
 /// error red, padded as the core says, at the end of its row.
-fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
+pub(super) fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
     let values = open.app().drawn().nav_badge;
     let (badge, fill) = (
         format!("section-{index}-badge"),
