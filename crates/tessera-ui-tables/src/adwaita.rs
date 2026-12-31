@@ -279,6 +279,19 @@ impl Libadwaita {
         css
     }
 
+    /// The ground of the fields and trays of the libadwaita look, in both schemes.
+    pub fn field_css(&self, tray: &str) -> String {
+        [(false, String::new()), (true, format!(".{DARK_CLASS}"))]
+            .map(|(dark, scope)| {
+                let w = format!("window.tessera-adw{scope}");
+                let tint = DesignValues::adwaita_field_tint(dark);
+                format!(
+                    "{w} spinbutton, {w} .tessera-stepper, {w} {tray} {{ background-color: alpha(currentColor, {tint}); }}\n"
+                )
+            })
+            .concat()
+    }
+
     /// The rules of the `AdwToast`: size, fill, ink and shadow of the core's drawn toast, so the
     /// notice reads the same as in the other looks.
     pub fn toast_css(&self) -> String {
@@ -459,5 +472,21 @@ mod tests {
             css.contains("window.tessera-adw.tessera-dark toast"),
             "{css}"
         );
+    }
+
+    /// The prototype lays black at 6% behind a field in the light scheme and white at 8% in the
+    /// dark one.
+    #[test]
+    fn a_field_takes_the_ground_of_its_scheme() {
+        let css = Libadwaita.field_css(".tray");
+        for (scope, tint) in [
+            ("window.tessera-adw", "0.06"),
+            ("window.tessera-adw.tessera-dark", "0.08"),
+        ] {
+            let rule = format!(
+                "{scope} spinbutton, {scope} .tessera-stepper, {scope} .tray {{ background-color: alpha(currentColor, {tint}); }}"
+            );
+            assert!(css.contains(&rule), "{rule} is missing: {css}");
+        }
     }
 }

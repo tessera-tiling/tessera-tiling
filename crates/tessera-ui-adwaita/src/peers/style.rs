@@ -99,8 +99,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              window.tessera-adw dropdown.tessera-card-select > button \
              { font-size: %CARD_SELECT_FONT%; padding-left: %CARD_SELECT_PAD%; padding-right: %CARD_SELECT_PAD%; }\n\
              window.tessera-adw dropdown.tessera-card-select > button arrow { margin-left: %CARD_SELECT_ARROW_GAP%; }\n\
-             window.tessera-adw spinbutton { background-color: alpha(currentColor, {FIELD_TINT}); \
-             border: none; box-shadow: none; border-radius: %CONTROL_RADIUS%; }\n\
+             window.tessera-adw spinbutton { border: none; box-shadow: none; border-radius: %CONTROL_RADIUS%; }\n\
              window.tessera-adw spinbutton > text { padding: 0 %SPIN_TEXT_PAD%; }\n\
              window.tessera-adw colorbutton > button.color { padding-left: 0; padding-right: 0; }\n\
              window.tessera-adw scale > trough > slider \
@@ -196,8 +195,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
              window.tessera-adw flowbox > flowboxchild.tessera-flow-child > checkbutton \
              { padding: 0; }\n\
             window.tessera-adw .tessera-stepper \
-            { border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; \
-            background-color: alpha(currentColor, {FIELD_TINT}); }\n\
+            { border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\
             window.tessera-adw .tessera-stepper > button.tessera-stepper-button \
             { min-width: %BUTTON_SIDE%; min-height: %BUTTON_SIDE%; padding: 0; margin: 0; border: none; \
             border-radius: %NONE%; background: none; box-shadow: none; font-size: %STEPPER_FONT%; }\n\
@@ -209,7 +207,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw .tessera-stepper > entry.tessera-stepper-value > text \
             { min-width: %STEPPER_VALUE_WIDTH%; }\n\
             window.tessera-adw {SEG} \
-            { padding: %SEGMENT_PAD%; background-color: alpha(currentColor, {FIELD_TINT}); \
+            { padding: %SEGMENT_PAD%; \
             border: %HAIRLINE% solid {SEPARATOR}; border-radius: %CONTROL_RADIUS%; }\n\
             window.tessera-adw {SEG} flowboxchild { padding: 0; margin: 0; }\n\
             window.tessera-adw {SEG} .tessera-drawn-chip \
@@ -233,10 +231,6 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             window.tessera-adw label.heading { color: {TEXT}; }\n";
     let mut css = table
         .fill_drawn_lengths(css, drawn)
-        .replace(
-            "{FIELD_TINT}",
-            &DesignValues::ADWAITA_FIELD_TINT.to_string(),
-        )
         .replace(
             "{TRACK_TINT}",
             &DesignValues::ADWAITA_TRACK_TINT.to_string(),
@@ -316,6 +310,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         .replace("{CONTROL_RADIUS}", &format!("{}px", drawn.control_radius))
         .replace("{CHIP_BORDER}", &format!("{}px", drawn.chip.border_width))
         .replace("{SEG}", AREA_SEGMENT_STYLE);
+    css.push_str(&table.field_css(AREA_SEGMENT_STYLE));
     css.push_str(&table.toast_css());
     css.push_str(&tessera_ui_gtk_toolkit::preferences::style::level_rules(
         drawn,
