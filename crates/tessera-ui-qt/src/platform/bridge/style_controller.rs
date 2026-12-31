@@ -104,7 +104,6 @@ impl qobject::StyleCatalog {
         values["spacingSidebarSepInset"] = DesignValues::SIDEBAR_SEPARATOR_INSET.into();
         values["measureStepperWidth"] =
             DesignValues::qt_stepper_width(table.control_size(ControlSize::Compact)).into();
-        values["measureTitleCaptionMinWidth"] = DesignValues::QT_TITLE_CAPTION_MIN_WIDTH.into();
         values["measureRecordDash"] = serde_json::json!(DesignValues::QT_RECORDER_DASH);
         values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
         values["opacityVerdictAccent"] = DesignValues::QT_VERDICT_ACCENT_ALPHA.into();

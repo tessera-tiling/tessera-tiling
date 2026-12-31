@@ -336,6 +336,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label }（{ $unit }）
 ui-help-number-commit = Enter 키를 누르거나 입력란을 벗어나면 적용됩니다.
 ui-button-close = 닫기
+ui-window-maximize = 최대화
 ui-label-rule-app = 애플리케이션
 ui-action-scope-all-outputs = 모든 디스플레이
 ui-action-scope-output = 디스플레이 하나

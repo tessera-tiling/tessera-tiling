@@ -139,6 +139,13 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "headerTrail"]
         fn header_trail(self: &ShellActions) -> bool;
+        /// Whether the core lets the window maximize.
+        #[qinvokable]
+        #[cxx_name = "windowMaximizable"]
+        fn window_maximizable(self: &ShellActions) -> bool;
+        #[qinvokable]
+        #[cxx_name = "applicationIcon"]
+        fn application_icon(self: &ShellActions) -> QString;
         /// The level the shell tree declares for the title of the page.
         #[qinvokable]
         #[cxx_name = "pageHeadingLevel"]

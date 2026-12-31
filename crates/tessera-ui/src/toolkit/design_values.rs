@@ -80,7 +80,6 @@ impl DesignValues {
     pub const ICED_CHECK_CAPTION_GAP: u32 = 9;
     pub const ICED_RADIO_SIDE: u32 = 16;
     pub const ICED_RADIO_CAPTION_GAP: u32 = 8;
-    pub const QT_TITLE_CAPTION_MIN_WIDTH: u32 = 48;
     pub const QT_RECORDER_DASH: [u8; 2] = [3, 2];
     pub const QT_RULE_REORDER_MODIFIER: &str = "Alt";
     pub const WINDOWS_LAYOUT_MARK_INSET: f64 = 8.0;

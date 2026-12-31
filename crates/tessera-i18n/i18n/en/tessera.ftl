@@ -339,6 +339,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label } ({ $unit })
 ui-help-number-commit = Applies when you press Enter or leave the field.
 ui-button-close = Close
+ui-window-maximize = Maximize
 ui-label-rule-app = Application
 ui-action-scope-all-outputs = All outputs
 ui-action-scope-output = One output

@@ -336,6 +336,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label }（{ $unit }）
 ui-help-number-commit = 按回车键或离开输入框后生效。
 ui-button-close = 关闭
+ui-window-maximize = 最大化
 ui-label-rule-app = 应用程序
 ui-action-scope-all-outputs = 所有显示器
 ui-action-scope-output = 单个显示器

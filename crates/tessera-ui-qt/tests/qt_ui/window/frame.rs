@@ -102,7 +102,7 @@ crate::support::qt_tests! {
     }
 
     /// The core forbids maximizing and fullscreening the window (`WindowSpec::PREFERENCES`
-    /// declares `maximizable == false` and `fullscreenable == false`): the title bar offers no
+    /// declares `maximizable == false` and `fullscreenable == false`): the window asks for no
     /// maximize button, a state a caller asks for is undone, and the width the core fits stays
     /// the one the window keeps.
     fn the_window_refuses_to_maximize_or_go_fullscreen() {

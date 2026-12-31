@@ -337,6 +337,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label } ({ $unit })
 ui-help-number-commit = Gilt nach der Eingabetaste oder beim Verlassen des Feldes.
 ui-button-close = Schließen
+ui-window-maximize = Maximieren
 ui-label-rule-app = Anwendung
 ui-action-scope-all-outputs = Alle Bildschirme
 ui-action-scope-output = Ein Bildschirm

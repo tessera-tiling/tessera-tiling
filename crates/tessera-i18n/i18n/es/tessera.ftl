@@ -337,6 +337,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label } ({ $unit })
 ui-help-number-commit = Se aplica al pulsar Intro o al salir del campo.
 ui-button-close = Cerrar
+ui-window-maximize = Maximizar
 ui-label-rule-app = Aplicación
 ui-action-scope-all-outputs = Todas las pantallas
 ui-action-scope-output = Una pantalla

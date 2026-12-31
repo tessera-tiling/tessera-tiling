@@ -339,6 +339,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label } ({ $unit })
 ui-help-number-commit = Применяется после нажатия Enter или при уходе из поля.
 ui-button-close = Закрыть
+ui-window-maximize = Развернуть
 ui-label-rule-app = Приложение
 ui-action-scope-all-outputs = Все дисплеи
 ui-action-scope-output = Один дисплей

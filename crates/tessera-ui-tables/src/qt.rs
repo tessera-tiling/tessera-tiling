@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Kirigami lengths in logical pixels, with the font measurements of the current window.
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::{
     component::Look,
     design_values::DesignValues,
+    drawn::DrawnValues,
     layout::{ShellFrame, TranslationTable},
     names::{ControlSize, Measure, Spacing, Text},
 };
@@ -61,10 +63,7 @@ impl QtTable {
     const TITLE_BELOW: f64 = 8.0;
 
     /// KDE-specific chrome beyond the semantic names. Fractional lengths stay unrounded.
-    pub fn chrome(
-        &self,
-        drawn: &tessera_ui::toolkit::drawn::DrawnValues,
-    ) -> [(&'static str, f64); 95] {
+    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 97] {
         use tessera_ui::toolkit::names::Tint;
         [
             (
@@ -106,6 +105,14 @@ impl QtTable {
             (
                 "measurePreviewTitleThickness",
                 drawn.preview.title_bar.line_height,
+            ),
+            (
+                "measureCaptionButtonWidth",
+                f64::from(drawn.window_bar.caption_width),
+            ),
+            (
+                "measureCaptionButtonHeight",
+                f64::from(drawn.window_bar.caption_height),
             ),
             ("measureSwatchHeight", 27.0),
             ("measureSegmentHeight", 28.0),
@@ -286,7 +293,7 @@ impl TranslationTable for QtTable {
             // The solver adds `Spacing::Heading` under the line.
             Measure::GroupTitleBand => Self::TITLE_LINE.ceil() as u32,
             Measure::NavRowHeight => 36,
-            Measure::TitlebarHeight => (self.grid * 2.5).round() as u32,
+            Measure::TitlebarHeight => DrawnValues::for_design(Design::Kde).window_bar.min_height,
             _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
