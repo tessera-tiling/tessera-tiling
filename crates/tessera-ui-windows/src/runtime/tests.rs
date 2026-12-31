@@ -17,6 +17,33 @@ fn run_gives_the_first_activation_before_it_ends() {
     assert_eq!(activations.get(), 1, "run activated the application once");
 }
 
+#[derive(Default)]
+struct RecordedAlert(std::cell::RefCell<Vec<String>>);
+
+impl tessera_ui::FatalAlert for RecordedAlert {
+    fn show_fatal_alert(&self, _: &str, text: &str) -> Result<(), tessera_ui::FatalAlertError> {
+        self.0.borrow_mut().push(text.to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_failed_open_reaches_the_supplied_alert_once() {
+    let alert = Rc::new(RecordedAlert::default());
+    let adapter = Win32RuntimeAdapter::new().with_fatal_alert(alert.clone());
+    let error = tessera_ui_platform_windows::WinUiBootstrapError::Run("no shell".to_owned());
+
+    report_open_failure(
+        &error,
+        &tessera_i18n::Localizer::with_locale("en"),
+        &*adapter.fatal_alert(),
+    );
+
+    let shown = alert.0.borrow();
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].contains("no shell"), "{shown:?}");
+}
+
 static DRAIN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
