@@ -264,8 +264,8 @@ crate::support::qt_tests! {
         );
     }
 
-    /// A long in-use workspace label stays on one line, cut at its end, in the ink of accent
-    /// text; the tag of the layout shown takes the shape and the ink the core declares.
+    /// A long in-use workspace label wraps in its row and is not cut, in the ink of accent text;
+    /// the tag of the layout shown takes the shape and the ink the core declares.
     fn the_in_use_line_and_the_detail_tag_follow_the_core() {
         // The theme's highlight apart from its link: the accent as a face is not its text ink.
         let _accent = PinnedAccent::new((0x3d, 0xae, 0xe9));
@@ -301,8 +301,8 @@ crate::support::qt_tests! {
                 .model(model)
                 .open_at(&probe.url);
             assert_gallery_bounds(&open, &cards, compact, &format!("long in-use at {width} px"));
-            assert_eq!(open.number("layout-in-use-tall", "lineCount"), 1.0, "{width} px");
-            assert_eq!(open.text("layout-in-use-tall", "truncated"), "true", "{width} px");
+            assert!(open.number("layout-in-use-tall", "lineCount") >= 2.0, "{width} px");
+            assert_eq!(open.text("layout-in-use-tall", "truncated"), "false", "{width} px");
             let ink = open.text("ink-probe", "accentText");
             assert_ne!(ink, open.text("ink-probe", "accentFace"), "the theme tells the two apart");
             assert_eq!(open.text("layout-in-use-tall", "color"), ink, "{width} px");

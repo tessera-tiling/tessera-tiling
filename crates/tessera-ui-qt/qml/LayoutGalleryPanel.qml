@@ -881,7 +881,7 @@ QQC2.ScrollView {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             visible: Ui.part(row.copy, "in-use") !== null
-                                            elide: Text.ElideRight
+                                            wrapMode: Text.Wrap
                                             font: Kirigami.Theme.smallFont
                                             color: Ui.ink(Ui.part(row.copy, "in-use"))
                                             text: Ui.text(Ui.part(row.copy, "in-use"))
