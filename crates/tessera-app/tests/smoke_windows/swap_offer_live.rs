@@ -37,28 +37,38 @@ struct Driver {
 
 impl Driver {
     fn ask(&mut self, request: &Value) -> Value {
-        writeln!(self.requests, "{request}").expect("the driver takes requests");
+        self.try_ask(request)
+            .unwrap_or_else(|error| panic!("{request}: {error}"))
+    }
+
+    fn try_ask(&mut self, request: &Value) -> Result<Value, String> {
+        writeln!(self.requests, "{request}").map_err(|error| error.to_string())?;
         let mut line = String::new();
         self.answers
             .read_line(&mut line)
-            .expect("the driver answers");
-        let mut answer: Value = serde_json::from_str(&line)
-            .unwrap_or_else(|error| panic!("{request}: {error}: {line:?}"));
-        if let Some(error) = answer.get("error") {
-            panic!("{request}: {error}");
+            .map_err(|error| error.to_string())?;
+        let mut answer: Value =
+            serde_json::from_str(&line).map_err(|error| format!("{error}: {line:?}"))?;
+        match answer.get("error") {
+            Some(error) => Err(error.to_string()),
+            None => Ok(answer["ok"].take()),
         }
-        answer["ok"].take()
     }
 }
 
 impl Drop for Driver {
     fn drop(&mut self) {
-        // After a failed assertion too: the driver closes the windows and the application.
+        // After a failed assertion too: the driver closes the windows, the application and
+        // Notification Center, and answers when it is done. No answer means that it ended before.
         let _ = writeln!(self.requests, "{}", json!({ "op": "stop" }));
         let mut line = String::new();
         let _ = self.answers.read_line(&mut line);
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if line.trim() != r#"{"ok":true}"# {
+            eprintln!("cleanup of the driver: {line:?}");
+            assert!(std::thread::panicking(), "the case left something behind");
+        }
     }
 }
 
@@ -196,35 +206,35 @@ struct WindowsDesktop {
 impl Drop for WindowsDesktop {
     fn drop(&mut self) {
         // The folder goes with the run, so a failed case says how far Tessera got. It prints only
-        // counts, known relayout causes, levels, modules, codes and panic places: a message can
-        // name a window, a path or a user.
+        // levels, modules, codes, panic places, Tessera's own notice identifiers and whether the
+        // focus agrees: a message can name a window, a path or a user.
         if !std::thread::panicking() {
             return;
+        }
+        // A second panic here would abort the process before the driver cleans up.
+        match self
+            .driver
+            .borrow_mut()
+            .try_ask(&json!({ "op": "focused" }))
+        {
+            Ok(front) => eprintln!(
+                "focus: fixture={} observed={}",
+                front[0],
+                front[1].as_u64() == self.observed_focus()
+            ),
+            Err(error) => eprintln!("focus: {error}"),
         }
         let Ok(log) = std::fs::read(self.dir.path().join("app.err")) else {
             return;
         };
         let mut seen = BTreeMap::<String, usize>::new();
         for line in String::from_utf8_lossy(&log).lines() {
-            let counts: Vec<_> = line
-                .split_whitespace()
-                .filter(|word| {
-                    word.split_once('=').is_some_and(|(key, value)| {
-                        matches!(key, "held" | "admitted" | "placements")
-                            && (value.parse::<usize>().is_ok() || value.parse::<bool>().is_ok())
-                    })
-                })
-                .collect();
-            let causes: Vec<_> = ["relayout=", "causes="]
-                .iter()
-                .filter_map(|key| line.split_once(key))
-                .flat_map(|(_, rest)| rest.split(|c: char| !(c.is_ascii_lowercase() || c == '-')))
-                .filter(|word| CAUSES.contains(word))
-                .collect();
+            if let Some((head, toast)) = line.split_once("handed to Windows toast=") {
+                let at = head.split_whitespace().next().unwrap_or_default();
+                eprintln!("toast handed to Windows at {at}: {toast}");
+            }
             let mut words = line.split_whitespace().skip(1);
-            let field = if !counts.is_empty() || !causes.is_empty() {
-                format!("plan {} {}", counts.join(" "), causes.join(" "))
-            } else if let Some((_, place)) = line.split_once("panicked at ") {
+            let field = if let Some((_, place)) = line.split_once("panicked at ") {
                 format!("panic {place}")
             } else if let (Some(level), Some(target)) = (words.next(), words.next())
                 && target.starts_with("tessera")
@@ -243,28 +253,6 @@ impl Drop for WindowsDesktop {
         }
     }
 }
-
-/// The names of the relayout causes in the log.
-const CAUSES: [&str; 18] = [
-    "window-topology",
-    "output-geometry",
-    "workspace-changed",
-    "workspace-layout",
-    "snapshot",
-    "backend-reopened",
-    "start",
-    "config-reload",
-    "profile-switch",
-    "reset-layouts",
-    "preferences",
-    "window-limit",
-    "screen-padding",
-    "custom-layout",
-    "reevaluate-windows",
-    "overflow",
-    "conciliation-released",
-    "iconify-withdrawn",
-];
 
 impl WindowsDesktop {
     fn new() -> Self {
@@ -299,6 +287,20 @@ impl WindowsDesktop {
 
     fn ask(&self, request: &Value) -> Value {
         self.driver.borrow_mut().ask(request)
+    }
+
+    /// The window of Tessera's last `focus observed` line.
+    fn observed_focus(&self) -> Option<u64> {
+        let log = std::fs::read(self.dir.path().join("app.err")).ok()?;
+        String::from_utf8_lossy(&log)
+            .lines()
+            .rev()
+            .find(|line| line.contains("focus observed window="))?
+            .rsplit_once("window=")?
+            .1
+            .trim()
+            .parse()
+            .ok()
     }
 
     fn work_area(&self) -> Rect {
@@ -360,10 +362,12 @@ impl Desktop for WindowsDesktop {
         self.ask(&json!({ "op": "focus", "index": index }));
     }
 
+    /// The fixture that has the focus both of Windows and of Tessera: a shortcut acts on the
+    /// window that Tessera has observed, which lags behind the foreground window.
     fn focused_window(&mut self) -> Option<usize> {
-        self.ask(&json!({ "op": "focused" }))
-            .as_u64()
-            .and_then(|index| usize::try_from(index).ok())
+        let answer = self.ask(&json!({ "op": "focused" }));
+        let index = usize::try_from(answer[0].as_i64()?).ok()?;
+        (answer[1].as_u64() == self.observed_focus()).then_some(index)
     }
 
     fn press_shortcut(&mut self, name: &str) {
@@ -384,8 +388,14 @@ impl Desktop for WindowsDesktop {
         let path = self
             .captures
             .join(format!("tessera-swap-windows-{case}.png"));
-        self.ask(&json!({ "op": "shot", "path": path }));
-        eprintln!("{case}: {}", path.display());
+        // An earlier run can have left a picture with this name.
+        let _ = std::fs::remove_file(&path);
+        // The driver answers `true` only after it wrote the file.
+        if self.ask(&json!({ "op": "shot", "path": path })) == Value::Bool(true) {
+            eprintln!("{case}: {}", path.display());
+        } else {
+            eprintln!("{case}: not captured, no notice was drawn");
+        }
     }
 
     fn notice_text(&mut self) -> String {
@@ -509,7 +519,7 @@ fn swap_picture_live_notification_center_shows_the_whole_comparison() {
     let image = desktop.ask(&json!({ "op": "image" }));
     desktop.capture("notification-center");
     // Closes it again before an assertion can stop the test.
-    desktop.ask(&json!({ "op": "center" }));
+    desktop.ask(&json!({ "op": "close" }));
     let bounds = rect(&image["bounds"]);
     let ratio = f64::from(bounds.width()) / f64::from(bounds.height());
     assert!(

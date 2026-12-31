@@ -119,6 +119,28 @@ pub(crate) fn deliver(
             .remove(&id);
         return Err(delivery_failed(err));
     }
+    // Accepted by Windows; whether it is on screen is Windows' decision. The fields name the
+    // kind of notice and how long the center keeps it, never its words.
+    let answers = |wanted: tessera_ui::preferences::SwapAnswer| {
+        payload.actions.iter().any(|(_, action)| {
+            matches!(action, tessera_ui::tray::TrayAction::AnswerSwap { answer, .. } if *answer == wanted)
+        })
+    };
+    tracing::debug!(
+        toast = %id,
+        kind = if answers(tessera_ui::preferences::SwapAnswer::Apply) {
+            "swap-offer"
+        } else if answers(tessera_ui::preferences::SwapAnswer::Undo) {
+            "swap-receipt"
+        } else {
+            "notice"
+        },
+        level = ?tree.root().level,
+        actions = payload.actions.len(),
+        picture = picture_sent,
+        lifetime_s = tessera_ui::notification::native_notice_lifetime(payload.hold_longer).as_secs(),
+        "notification handed to Windows"
+    );
     if picture_sent
         && let (Some(assets), Some((path, _, _))) = (&assets, &picture)
         && let Err(error) = assets.retain_for(path, retention)
