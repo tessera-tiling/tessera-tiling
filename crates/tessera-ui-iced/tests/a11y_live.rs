@@ -296,15 +296,6 @@ fn fail<C: Client>(client: &C, step: &Step) -> i32 {
 }
 
 fn main() -> ExitCode {
-    // Before anything that could open a window: a wrong combination runs nothing.
-    #[cfg(target_os = "macos")]
-    let own = match own_windows(&std::env::args().skip(1).collect::<Vec<_>>()) {
-        Ok(own) => own,
-        Err(why) => {
-            println!("UNRUN a11y_live: {why}");
-            return ExitCode::from(3);
-        }
-    };
     // Headless and deterministic: opens no window and is not a native proof.
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     if std::env::args().any(|arg| arg == "--self-check") {
@@ -319,6 +310,16 @@ fn main() -> ExitCode {
     )
     .expect("open test report")
     .map(|report| (report, Instant::now()));
+    // Before anything that could open a window: a wrong combination runs nothing.
+    #[cfg(target_os = "macos")]
+    let own = match own_windows(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        Ok(own) => own,
+        Err(why) => {
+            finish_report(tessera_ui_test_support::report::Outcome::Unrun(why));
+            println!("UNRUN a11y_live: {why}");
+            return ExitCode::from(3);
+        }
+    };
     #[cfg(target_os = "macos")]
     if !own {
         if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {

@@ -1975,7 +1975,7 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]
 fn main() -> std::process::ExitCode {
-    unrun::unrun(
+    unrun::unrun_without_qt(
         "provider_core_values",
         "Qt is unavailable or the Qt tests are not supported on this platform",
     )

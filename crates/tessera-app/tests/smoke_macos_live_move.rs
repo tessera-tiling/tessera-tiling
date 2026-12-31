@@ -17,7 +17,7 @@ mod macos_move;
 #[cfg(not(target_os = "macos"))]
 mod macos_move {
     pub(super) fn precondition(original: bool) -> Option<&'static str> {
-        if original || std::env::args().nth(1).as_deref() == Some("limit_gap_live") {
+        if original || super::selected().as_deref() == Some("limit_gap_live") {
             Some("needs macOS")
         } else if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
             Some("needs TESSERA_DISPOSABLE_DESKTOP=1")
@@ -38,11 +38,16 @@ mod macos_move {
 #[path = "smoke_shared/notice.rs"]
 mod notice_live;
 
+/// The scenario the command line names: the first argument that is no option.
+fn selected() -> Option<String> {
+    std::env::args().skip(1).find(|arg| !arg.starts_with('-'))
+}
+
 fn main() {
     use tessera_ui_test_support::report::{Outcome, Report};
     const CASE: &str = "smoke_macos_live_move";
     let started = std::time::Instant::now();
-    let selected = std::env::args().nth(1);
+    let selected = selected();
     // Each scenario reports under its own name, so that a pass says which one ran.
     let (case, needs) = match selected.as_deref() {
         Some(name @ ("system_notice_answers_live" | "swap_offer_live")) => {
@@ -56,11 +61,11 @@ fn main() {
             | "notice_buttons_live"),
         ) => (name, "second display"),
         // The default scenario moves windows: a misspelled name must not start it.
-        Some(name) if !name.starts_with('-') => {
+        Some(name) => {
             eprintln!("smoke_macos_live_move: unknown scenario {name}; nothing was run");
             std::process::exit(2);
         }
-        _ => (CASE, "second display"),
+        None => (CASE, "second display"),
     };
     let Some(mut report) =
         Report::from_env("tessera-app::smoke_macos_live_move", &[case]).expect("open test report")
@@ -132,7 +137,7 @@ fn run(
                 .expect("write test report");
         }
     };
-    match std::env::args().nth(1).as_deref() {
+    match selected().as_deref() {
         Some("notice_card_focus_live") => {
             notice_live::run(true, on_unavailable);
             None

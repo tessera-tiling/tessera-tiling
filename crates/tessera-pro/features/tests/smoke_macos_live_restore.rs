@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! macOS, live: a restore launches the application a saved session names and places its window.
 //! `harness = false`: AppKit display reads answer only on the process main thread, so the
-//! scenario shared with the libtest suite runs from this `main`.
+//! scenario shared with the libtest suite runs from this `main`. The session moves windows of other
+//! programs, so every scenario needs `TESSERA_DISPOSABLE_DESKTOP=1`.
 
 #[cfg(target_os = "macos")]
 #[path = "session_launcher/agent_live.rs"]
@@ -20,56 +21,69 @@ mod window_sessions_live;
 #[path = "session_launcher/working_set.rs"]
 mod working_set;
 
-const CASE: &str = "smoke_macos_live_restore";
-
 fn main() -> std::process::ExitCode {
-    tessera_backend_test_support::runner::run_cases("tessera-pro", CASE, &[(CASE, case)])
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-pro",
+        "smoke_macos_live_restore",
+        &[(scenario(), case)],
+    )
+}
+
+/// The scenario the variables choose, under the name it reports.
+fn scenario() -> &'static str {
+    const DESK: [&str; 5] = [
+        "desk_live::first_start",
+        "desk_live::reorganize",
+        "desk_live::other_program",
+        "desk_live::custom_layout",
+        "desk_live::profile",
+    ];
+    if let Ok(asked) = std::env::var("TESSERA_DESK_LIVE") {
+        return DESK
+            .into_iter()
+            .find(|name| name.strip_prefix("desk_live::") == Some(asked.as_str()))
+            .unwrap_or_else(|| {
+                eprintln!("TESSERA_DESK_LIVE names no case: {asked}; nothing was run");
+                std::process::exit(2);
+            });
+    }
+    if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
+        "agent_live"
+    } else if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
+        "working_set_live"
+    } else {
+        "window_sessions_live"
+    }
 }
 
 #[cfg(target_os = "macos")]
 fn case() {
     use tessera_backend_macos::client::AxClient;
-    use tessera_backend_test_support::live_session::exit_unrun;
+    use tessera_backend_test_support::live_session::{exit_unrun, needs_disposable_desktop};
+    let name = scenario();
+    needs_disposable_desktop(name);
     if !tessera_backend_macos::client::SystemAxClient::new().is_process_trusted() {
         exit_unrun(
-            CASE,
+            name,
             "Accessibility",
             "this process has no Accessibility trust",
         );
     }
-    if let Err(reason) = run() {
-        exit_unrun(
-            "working_set::working_set_live",
-            "isolated working set fixtures",
-            &reason,
-        );
+    match name {
+        "agent_live" => agent_live::run(),
+        "working_set_live" => {
+            if let Err(reason) = working_set::run() {
+                exit_unrun(name, "isolated working set fixtures", &reason);
+            }
+        }
+        "window_sessions_live" => {
+            window_sessions_live::restore_launches_the_saved_application_and_places_its_window();
+        }
+        desk => desk_live::run(desk.trim_start_matches("desk_live::")),
     }
-}
-
-#[cfg(target_os = "macos")]
-fn run() -> Result<(), String> {
-    if let Ok(case) = std::env::var("TESSERA_DESK_LIVE") {
-        desk_live::run(&case);
-        return Ok(());
-    }
-    if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
-        agent_live::run();
-        println!("test agent_live ... ok");
-        return Ok(());
-    }
-    if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
-        working_set::run()?;
-        println!("test working_set_live ... ok");
-        return Ok(());
-    }
-    window_sessions_live::restore_launches_the_saved_application_and_places_its_window();
-    println!(
-        "test window_sessions_live_launches_the_saved_application_and_places_its_window ... ok"
-    );
-    Ok(())
 }
 
 #[cfg(not(target_os = "macos"))]
 fn case() {
-    tessera_backend_test_support::live_session::exit_unrun(CASE, "macOS", "needs macOS");
+    tessera_backend_test_support::live_session::exit_unrun(scenario(), "macOS", "needs macOS");
 }

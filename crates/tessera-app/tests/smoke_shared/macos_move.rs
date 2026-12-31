@@ -2,6 +2,11 @@
 
 pub(super) fn precondition(original: bool) -> Option<&'static str> {
     use tessera_backend_macos::client::AxClient;
+    // The notice scenarios arrange no window and check for themselves what they need.
+    let notice = super::selected().is_some_and(|name| name.contains("notice"));
+    if !notice && std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        return Some("needs TESSERA_DISPOSABLE_DESKTOP=1");
+    }
     if !original {
         return None;
     }
@@ -15,9 +20,12 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
 }
 
 pub(super) fn run() -> Option<String> {
+    // The session of these scenarios arranges every window it finds, not only those of the test.
+    use tessera_backend_test_support::live_session::needs_disposable_desktop;
     #[path = "../smoke_macos/limit_gap.rs"]
     mod limit_gap;
     if std::env::args().any(|argument| argument == "limit_gap_live") {
+        needs_disposable_desktop("limit_gap_live");
         limit_gap::run();
         return None;
     }
@@ -30,6 +38,7 @@ pub(super) fn run() -> Option<String> {
     #[path = "macos_windows_return.rs"]
     mod windows_return;
     if std::env::args().any(|argument| argument == "windows_return") {
+        needs_disposable_desktop("windows_return");
         windows_return::run();
         return None;
     }
@@ -53,6 +62,7 @@ pub(super) fn run() -> Option<String> {
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_ui::PreferencesChange;
 
+    needs_disposable_desktop("smoke_macos_live_move");
     let Some(helper) = std::env::var_os("TESSERA_VDISPLAY_BIN") else {
         tessera_ui_test_support::test_support::test_env::unrun(
             "smoke_macos_live_move",

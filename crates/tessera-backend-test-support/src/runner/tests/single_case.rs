@@ -15,6 +15,7 @@ fn runner_fixture() {
             "pass" => {}
             "fail" => panic!("fixture failure"),
             "unrun" => live_session::exit_unrun("fixture", "tool", "missing"),
+            "desktop-in-use" => live_session::needs_disposable_desktop("fixture"),
             "marked-unrun" => live_session::mark_unrun("missing fixture"),
             "profile" => {
                 live_session::require_profile("fixture", &["fixture"]);
@@ -22,15 +23,18 @@ fn runner_fixture() {
             _ => unreachable!(),
         }
     }
-    let code = runner::run_cases(
-        "fixture",
-        "fixture",
-        &[("runner::tests::single_case::runner_fixture", body)],
-    );
+    let case = if std::env::var("TESSERA_RUNNER_FIXTURE").as_deref() == Ok("no-match") {
+        "another_case"
+    } else {
+        "runner::tests::single_case::runner_fixture"
+    };
+    let code = runner::run_cases("fixture", "fixture", &[(case, body)]);
     std::process::exit(if code == ExitCode::SUCCESS {
         0
     } else if code == ExitCode::from(3) {
         3
+    } else if code == ExitCode::from(2) {
+        2
     } else {
         1
     });
@@ -63,6 +67,12 @@ fn single_case_results_are_reported_but_child_does_not_report() {
             3,
             "case result: ok. 0 passed; 0 failed; 1 unrun",
         ),
+        (
+            "desktop-in-use",
+            false,
+            3,
+            "case result: ok. 0 passed; 0 failed; 1 unrun",
+        ),
         ("pass", true, 0, ""),
         ("unrun", true, 3, ""),
     ] {
@@ -75,6 +85,7 @@ fn single_case_results_are_reported_but_child_does_not_report() {
             ])
             .env("TESSERA_RUNNER_FIXTURE", mode)
             .env_remove("TESSERA_RUNNER_CHILD")
+            .env_remove("TESSERA_DISPOSABLE_DESKTOP")
             .env_remove("TESSERA_TEST_ENV");
         if child {
             command.env("TESSERA_RUNNER_CHILD", "1");
@@ -107,6 +118,22 @@ fn single_case_results_are_reported_but_child_does_not_report() {
             );
         }
     }
+}
+
+#[test]
+fn a_name_that_matches_no_case_runs_nothing_and_fails() {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "runner::tests::single_case::runner_fixture",
+            "--nocapture",
+        ])
+        .env("TESSERA_RUNNER_FIXTURE", "no-match")
+        .env_remove("TESSERA_RUNNER_CHILD")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("case result:"));
 }
 
 #[test]

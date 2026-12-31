@@ -29,7 +29,7 @@ pub(super) type Tray = Result<Box<dyn TrayHandle>, TrayError>;
 
 /// What the application does before it runs the loop; `None` when the run did not ask for it.
 pub(super) fn requested(runtime: &Rc<IcedRuntime>) -> Option<Tray> {
-    if !std::env::args().skip(1).eq(["--ignored", "app_start"]) {
+    if super::scenario() != "app_start" {
         return None;
     }
     let activated = Rc::clone(runtime);

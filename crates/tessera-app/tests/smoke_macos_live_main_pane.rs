@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! macOS, live: a Preferences main-pane change retiles three real windows once and survives a restart.
 //! `harness = false`: AppKit display reads answer only on the process main thread.
-//! Needs a logged-in session and Accessibility trust for this process; otherwise it prints `UNRUN`.
+//! Needs a logged-in session where nobody works (`TESSERA_DISPOSABLE_DESKTOP=1`) and Accessibility
+//! trust for this process; otherwise it prints `UNRUN`.
 
 const CASE: &str = "smoke_macos_live_main_pane";
 
@@ -21,6 +22,8 @@ fn run() {
     use tessera_core::geometry::Rect;
     use tessera_ui::PreferencesChange;
 
+    // The session arranges every window it finds, not only those of the test.
+    tessera_backend_test_support::live_session::needs_disposable_desktop(CASE);
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
         tessera_ui_test_support::test_support::test_env::exit_unrun(

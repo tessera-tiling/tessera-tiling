@@ -35,10 +35,7 @@ const SETTLE: Duration = Duration::from_secs(2);
 const LIMIT: Duration = Duration::from_secs(60);
 
 pub(super) fn requested() -> Option<ExitCode> {
-    std::env::args()
-        .skip(1)
-        .eq(["--ignored", "pro_withdrawal"])
-        .then(run)
+    (super::scenario() == "pro_withdrawal").then(run)
 }
 
 /// The X server as the window manager keeps it.

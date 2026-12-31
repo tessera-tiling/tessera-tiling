@@ -932,10 +932,17 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {
-    tessera_backend_test_support::live_session::unrun(
+fn main() -> std::process::ExitCode {
+    fn case() {
+        tessera_backend_test_support::live_session::unrun(
+            "native_views",
+            "macOS",
+            "the AppKit runners need macOS",
+        );
+    }
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-ui-macos",
         "native_views",
-        "macOS",
-        "the AppKit runners need macOS",
-    );
+        &[("native_views", case)],
+    )
 }
