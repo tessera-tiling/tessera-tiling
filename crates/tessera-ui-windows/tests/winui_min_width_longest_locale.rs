@@ -288,6 +288,101 @@ fn the_page_header_action_keeps_its_width_at_the_minimum_width_in_german() {
     );
 }
 
+/// The first window in German: its visible frame stands inside the work area of its monitor, no
+/// label is cut, and the login choice and both buttons are whole in it. It holds on any work area;
+/// the printed line says on which one it was read.
+#[test]
+fn the_first_window_stands_in_its_work_area_in_german() {
+    use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("de");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    });
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(tessera_ui::PREFERENCES_ACTION);
+    let window = wait_until(APPEAR, process_window).expect("the first window appears");
+
+    let places = || {
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut frame = RECT::default();
+        // SAFETY: plain queries about the live window into valid out-structures of the sizes given.
+        unsafe {
+            GetMonitorInfoW(
+                MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                &mut info,
+            )
+            .ok()
+            .ok()?;
+            DwmGetWindowAttribute(
+                window,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            )
+            .ok()?;
+        }
+        Some((info.rcWork, frame))
+    };
+    let faults = || {
+        let Some((work, frame)) = places() else {
+            return vec!["the window has no frame or no monitor".to_owned()];
+        };
+        let mut faults = match page_faults(window) {
+            Some((labels, faults)) if labels > 0 => faults,
+            _ => vec!["the window showed no label in UI Automation".to_owned()],
+        };
+        let inside = |part: RECT, room: RECT| {
+            part.left >= room.left
+                && part.top >= room.top
+                && part.right <= room.right
+                && part.bottom <= room.bottom
+        };
+        if !inside(frame, work) {
+            faults.push(format!("{frame:?} stands outside the work area {work:?}"));
+        }
+        for key in ["ui-welcome-login", "ui-welcome-later", "ui-welcome-arrange"] {
+            let name = localizer.text(key);
+            let part = with_uia(window, |automation, root| {
+                // SAFETY: read the live control's screen bounds.
+                unsafe { largest_live_named(automation, root, &name)?.CurrentBoundingRectangle() }
+            });
+            if !part.is_some_and(|part| part.bottom > part.top && inside(part, frame)) {
+                faults.push(format!("{name:?} is not whole in {frame:?}: {part:?}"));
+            }
+        }
+        faults
+    };
+    if wait_until(APPEAR, || faults().is_empty().then_some(())).is_none() {
+        let faults = faults();
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+    let (work, frame) = places().expect("the window has a frame");
+    println!(
+        "first window de: work area {}x{}, frame {frame:?} in {work:?}",
+        work.right - work.left,
+        work.bottom - work.top
+    );
+}
+
 /// Every section in Japanese, whose glyphs are wide and wrap anywhere, at the minimum width and
 /// at the narrow width of the compact layout: no label is cut and nothing scrolls sideways.
 /// The window refuses a width below its minimum, so the narrow pass measures what it allows.
