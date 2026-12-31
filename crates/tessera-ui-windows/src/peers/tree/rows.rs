@@ -389,7 +389,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
@@ -421,7 +421,7 @@ impl Painter<'_, '_> {
             TextBlock::new()
                 .text(self.text(node))
                 .font_weight(weight(values.add_text_weight))
-                .foreground(ThemeBrush::AccentText),
+                .foreground(accent_text()),
         ));
         let button = Button::new()
             .style(ButtonStyle::Subtle)
@@ -457,7 +457,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .content(button)
             .into()
     }

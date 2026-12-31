@@ -4,13 +4,22 @@
 use super::*;
 
 impl DrawnValues {
+    /// The line around a card and a key cap and between two rows, light then dark: its ink and its
+    /// opacity (WinUI `CardStrokeColorDefault`). A contrast theme draws it in the ink of its text.
+    pub const WINDOWS_CARD_STROKE: [(PreviewColor, u8); 2] =
+        [(PreviewColor(0, 0, 0), 0x0F), (PreviewColor(0, 0, 0), 0x19)];
+
+    /// The shade of the system accent a text in the accent colour takes, light then dark, in steps
+    /// lighter than the accent (WinUI `AccentTextFillColorPrimaryBrush`).
+    pub const WINDOWS_ACCENT_TEXT_STEP: [i8; 2] = [-2, 3];
+
     /// The Windows block.
     pub(super) const WINDOWS: Self = {
         const RADIUS: u32 = 4; // --r-ctl, --r-list
         let base = Self::DEFAULT;
         // .window: --r-list: 4px, --row-pad: 10px 12px, --card: #fbfbfb / #2b2b2b
-        // The fill is the translucent card of Fluent, which gives those two over the window and
-        // lets its Mica show through.
+        // The fill is the translucent card of Fluent (`CardBackgroundFillColorDefault`, `#B3FFFFFF`
+        // and `#0DFFFFFF`), which gives those two over the window and lets its Mica show through.
         let card = CardValues {
             radius: RADIUS,
             padding_block: 10,

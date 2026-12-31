@@ -163,7 +163,7 @@ impl Painter<'_, '_> {
             .border_thickness(Thickness::uniform(
                 DesignValues::WINDOWS_APPLICATION_TILE_OUTLINE,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .background(fill(scheme.accent_soft, dark));
         match self.symbol(node) {
             Some(image) => tile

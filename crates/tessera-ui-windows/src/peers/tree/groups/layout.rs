@@ -49,7 +49,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .content(self.group(node))
             .into()
     }
@@ -69,7 +69,7 @@ impl Painter<'_, '_> {
         let pad = f64::from(self.table.spacing(pad));
         Border::new()
             .border_thickness(Thickness::new(0.0, line, 0.0, 0.0))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .padding(Thickness::new(0.0, pad, 0.0, 0.0))
             .content(view)
             .into()
@@ -218,7 +218,7 @@ impl Painter<'_, '_> {
     pub(in crate::peers::tree) fn card_frame(&self, row: Border) -> Border {
         let drawn = DrawnValues::for_design(Design::Windows);
         row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .background(self.card_face())
             .corner_radius(f64::from(drawn.card.radius))
     }

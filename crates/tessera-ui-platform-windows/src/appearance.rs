@@ -236,6 +236,31 @@ fn live_shades() -> Option<[[u8; 3]; 2]> {
     None
 }
 
+/// The shade of the system accent `steps` lighter than it, or darker when negative. `None` off
+/// Windows, when it cannot be read and past the three steps Windows has.
+#[must_use]
+pub fn accent_shade(steps: i8) -> Option<[u8; 3]> {
+    #[cfg(windows)]
+    {
+        use windows::UI::ViewManagement::UIColorType;
+        ui_color(match steps {
+            -3 => UIColorType::AccentDark3,
+            -2 => UIColorType::AccentDark2,
+            -1 => UIColorType::AccentDark1,
+            0 => UIColorType::Accent,
+            1 => UIColorType::AccentLight1,
+            2 => UIColorType::AccentLight2,
+            3 => UIColorType::AccentLight3,
+            _ => return None,
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = steps;
+        None
+    }
+}
+
 #[cfg(windows)]
 fn ui_color(kind: windows::UI::ViewManagement::UIColorType) -> Option<[u8; 3]> {
     let color = windows::UI::ViewManagement::UISettings::new()

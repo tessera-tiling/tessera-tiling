@@ -41,8 +41,8 @@ use windows_reactor::{
     Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
     ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
-    TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness, ToggleSwitch,
-    VerticalAlignment, View, ViewContext,
+    TextBlock, TextBox, TextTrimming, TextWrapping, Thickness, ToggleSwitch, VerticalAlignment,
+    View, ViewContext,
 };
 
 mod bar;
@@ -424,7 +424,7 @@ impl Painter<'_, '_> {
                             item
                         } else {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
-                                .border_brush(ThemeBrush::CardStroke)
+                                .border_brush(card_stroke())
                         };
                         KeyedView::new(child.id.to_string(), self.chrome(item, false, None, None))
                     })
