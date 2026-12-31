@@ -30,8 +30,10 @@ pub use selected_page::{assert_selected_page_at_both_scales, check_selected_page
 mod session_recorder;
 mod shown_reason;
 pub use live_hud::{LiveHud, assert_hud_window_plays_timeline};
-pub use notice_press::assert_notice_press;
+pub use notice_press::{assert_notice_click, assert_notice_press};
 pub use shown_reason::shown_reason;
+mod whole_texts;
+pub use whole_texts::assert_whole_texts;
 
 use super::{OpenPreferences, descendants, pump_frames, settle_layout, wait_until_within};
 

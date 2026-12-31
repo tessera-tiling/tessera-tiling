@@ -35,8 +35,12 @@ use support::conformance::{application, hud_text, selected_of, text_of};
 
 #[path = "provider_core_values/cycle_list.rs"]
 mod cycle_list;
+#[path = "provider_core_values/notice_click.rs"]
+mod notice_click;
 #[path = "provider_core_values/selected_page.rs"]
 mod selected_page;
+#[path = "provider_core_values/whole_texts.rs"]
+mod whole_texts;
 
 #[test]
 #[ignore = "needs a GTK display"]
