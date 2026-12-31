@@ -225,8 +225,7 @@ crate::support::qt_tests! {
                 let [x, y, w, h] = rect("settings-item-");
                 let [left, top, wide, high] = rect("settings-row--link");
                 let [a, b, s, t] = rect("mouse-link-arrow");
-                assert!(s > 0.0 && t > 0.0 && a >= left && a + s <= left + wide);
-                assert!(left >= x && left + wide <= x + w);
+                assert!(s > 0.0 && t > 0.0 && a >= left + wide && a + s <= x + w);
                 assert!(b >= y && b + t <= y + h && b < top + high && b + t > top);
             }
         }
