@@ -95,7 +95,7 @@ This crate must obey `tessera-backend`: it must decide nothing and hold no rule 
 ## Known deviations
 
 - The policy block in `extension/policy.js` is generated from `protocol::extension_policy()`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal. Do not edit the block by hand.
-- `src/client.rs` waits for a reply with `tessera_backend::timing::IPC_COMMAND_DEADLINE` and an `InterleavedEventLimit`, not with the driver of `tessera-backend`. The connector dials once per call and reports the result; `Redialer` (`src/connector.rs`) holds the pace of the retry over `tessera_core::backoff::Backoff`, and `GnomePlatform::tick` (`src/session/platform.rs`) calls it. Both belong in the neutral crate.
+- `src/client.rs` waits for a reply with `tessera_backend::timing::IPC_COMMAND_DEADLINE` and an `InterleavedEventLimit`, not with the driver of `tessera-backend`. This belongs in the neutral crate.
 - The adapter emits no `BackendEvent::PointerEntered`: the extension observes no pointer entry into a window (it only answers `request_pointer` reads), so focus-follows-mouse stays undeclared on GNOME.
 
 ## Manual Notes

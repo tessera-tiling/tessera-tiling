@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -140,9 +140,6 @@ fn build_gnome() -> GnomeWaylandAdapter {
 /// Adapters and once-only flags of this process.
 struct Integrations {
     kwin: KWinWaylandAdapter,
-    /// Kept until the controller quits: dropping the connection would release
-    /// `app.tesseratiling.Tessera.KWin` and the script's next `Hello` would find no daemon.
-    served_kwin: Mutex<Option<zbus::Connection>>,
     gnome: GnomeWaylandAdapter,
     /// Whether this process already dialed the GNOME extension (the outcome lives in the adapter).
     dialed_gnome: AtomicBool,
@@ -152,7 +149,6 @@ struct Integrations {
 // adapters, and the KWin bus name and the extension dial are once-per-process by nature.
 static PROCESS: LazyLock<Integrations> = LazyLock::new(|| Integrations {
     kwin: build_kwin(),
-    served_kwin: Mutex::new(None),
     gnome: build_gnome(),
     dialed_gnome: AtomicBool::new(false),
 });
@@ -193,46 +189,33 @@ type Integration = fn(&SessionFacts<'_>, &crate::ProcessLanguage) -> Result<(), 
 /// What each adapter needs done before selection, so adding a backend adds an entry, not a branch.
 const INTEGRATIONS: [Integration; 2] = [serve_kwin, |facts, _| connect_gnome(facts)];
 
-/// The connection that serves the KWin script, if one does.
-fn served_kwin() -> std::sync::MutexGuard<'static, Option<zbus::Connection>> {
-    PROCESS
-        .served_kwin
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The KWin script endpoint, served on the session bus for a Plasma Wayland session.
 fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Result<(), AppError> {
-    if !PROCESS.kwin.serves(facts) || served_kwin().is_some() {
+    if !PROCESS.kwin.serves(facts) || PROCESS.kwin.serves_endpoint() {
         return Ok(());
     }
     // The adapter is built before the configuration is read; its refusal sink reads this.
     let _ = HELLO_LANGUAGE.set(language.clone());
     let connection = PROCESS
         .kwin
-        .serve(zbus::connection::Builder::session())
+        .serve(zbus::connection::Builder::session)
         .map_err(|error| match error {
             tessera_backend_kwin::KWinIpcError::NameTaken => {
                 AppError::new(crate::message_ids::KWIN_SERVICE_NAME_TAKEN)
             }
             other => AppError::backend_start(other),
         })?;
-    PROCESS.kwin.follow_layout(connection.clone());
-    *served_kwin() = Some(connection);
+    PROCESS.kwin.follow_layout(connection);
     if data_home().is_some_and(|home| kwin_script(home).state() != IntegrationState::Absent) {
         begin_wait(true);
     }
     Ok(())
 }
 
-/// Wakes the script beside the start, so a compositor that does not answer never holds it. A second
-/// Tessera has no endpoint: it ended when the first one held the name.
+/// Wakes the script beside the start, so a compositor that does not answer never holds it.
 pub(super) fn wake_script(chord: tessera_backend::facets::KeyChord) {
-    let Some(bus) = served_kwin().clone() else {
-        return;
-    };
     std::thread::spawn(move || {
-        if let Err(error) = PROCESS.kwin.wake_script(&bus, &chord) {
+        if let Err(error) = PROCESS.kwin.wake_script(&chord) {
             tracing::debug!(%error, "the KWin script was not woken");
         }
     });
@@ -268,7 +251,7 @@ pub(super) fn reset_refusal() {
     PROCESS.kwin.reset_refusal();
 }
 pub(crate) fn wait_for_integrations() {
-    if served_kwin().is_some() {
+    if PROCESS.kwin.serves_endpoint() {
         wait_for_hello(&PROCESS.kwin);
     }
 }
@@ -355,9 +338,8 @@ impl NativePlatform for Native {
     /// The KWin script is told at once, so it looks for the next controller without delay. The
     /// GNOME extension sees its socket close.
     fn leave_integrations() {
-        let connection = served_kwin().take();
-        if let Some(connection) = connection {
-            PROCESS.kwin.leave(connection);
+        if PROCESS.kwin.serves_endpoint() {
+            PROCESS.kwin.leave();
         }
     }
 

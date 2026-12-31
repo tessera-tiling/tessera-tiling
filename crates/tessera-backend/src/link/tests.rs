@@ -71,6 +71,43 @@ fn only_a_refusal_cools_down_at_once() {
 }
 
 #[test]
+fn a_lost_link_is_dialed_at_the_pace_of_the_backoff_until_it_is_up() {
+    let pace = RedialPace::default();
+    let mut now = Instant::now();
+    let dials = Cell::new(0);
+    let dial = |now, answer: Result<u32, &'static str>| {
+        let counted = || {
+            dials.set(dials.get() + 1);
+            answer
+        };
+        pace.dial(now, counted, |_| DialFailure::Contended)
+    };
+    let down = |millis| Redial::Down {
+        detail: "taken".to_owned(),
+        retry_in: Duration::from_millis(millis),
+    };
+    assert_eq!(pace.not_before(), None);
+    for wait in [0, 0, 100, 200] {
+        assert_eq!(pace.due(now), now);
+        assert_eq!(dial(now, Err("taken")), down(wait));
+        now += Duration::from_millis(wait);
+    }
+    assert_eq!(pace.not_before(), Some(now));
+
+    let early = now - Duration::from_millis(50);
+    assert_eq!(dial(early, Ok(7)), down(50));
+    assert_eq!(dials.get(), 4, "no dial runs before the backoff allows");
+
+    assert_eq!(dial(now, Ok(7)), Redial::Connected(7));
+    assert_eq!(pace.not_before(), None);
+    assert_eq!(
+        dial(now, Err("taken")),
+        down(0),
+        "the next loss starts afresh"
+    );
+}
+
+#[test]
 fn a_named_accepted_version_is_dialed_once_more() {
     let mut dials = Vec::new();
     let mut dial = |first: Result<u32, u32>| {

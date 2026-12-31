@@ -309,13 +309,6 @@ impl Shared {
         }
     }
 
-    /// Whether this process serves the script endpoint (its wake pipe exists). Unlike
-    /// [`Self::wake_fd`] it never creates the pipe, so asking does not make a dialling process
-    /// look like the daemon.
-    pub(crate) fn serves_endpoint(&self) -> bool {
-        matches!(self.pipe.get(), Some(Some(_)))
-    }
-
     pub(crate) fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
         self.wake_pipe().map(tessera_backend::WakePipe::wake_fd)
     }

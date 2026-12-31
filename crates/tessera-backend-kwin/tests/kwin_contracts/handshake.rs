@@ -415,7 +415,7 @@ fn serving_a_name_another_peer_owns_is_reported_as_name_taken() {
     };
     let latecomer = KWinIpcClient::with_timeouts(QUICK);
     let error = latecomer
-        .serve(zbus::connection::Builder::session())
+        .serve(zbus::connection::Builder::session)
         .expect_err("the name is taken");
     assert_eq!(error, KWinIpcError::NameTaken);
 }

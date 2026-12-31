@@ -84,12 +84,19 @@ impl KWinIpcClient {
 
     fn pick_connection(&self) -> Result<zbus::Connection, KWinIpcError> {
         let mut bus = locked(&self.pick.bus);
-        if let Some(open) = bus.as_ref() {
+        if let Some(open) = bus.as_ref().filter(|open| !open.is_closed()) {
             return Ok(open.clone());
         }
         let open = future::block_on(zbus::Connection::session())
             .map_err(|error| KWinIpcError::Bus(error.to_string()))?;
         Ok(bus.insert(open).clone())
+    }
+
+    /// Closes the connection of the pick, as a bus that drops it does.
+    #[cfg(feature = "test-doubles")]
+    pub fn lose_pick_connection(&self) {
+        let open = locked(&self.pick.bus).clone().expect("a pick connection");
+        future::block_on(open.close()).expect("the pick connection closes");
     }
 
     /// Starts KWin's click selector; while a pick runs this changes nothing. The outcome comes

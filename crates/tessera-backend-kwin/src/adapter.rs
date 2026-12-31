@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `KWinWaylandAdapter`: the KWin Wayland `BackendFactory`, its probe and the sessions it opens.
 
-use crate::client::KWinIpcClient;
+use crate::client::{BusBuilder, KWinIpcClient};
 use crate::error::KWinIpcError;
 use crate::integrity::{inspect_installed, installed_main_js};
 use crate::session::KWinSessionDriver;
@@ -59,12 +59,14 @@ impl KWinWaylandAdapter {
         }
     }
 
-    /// Serves the script endpoint on the bus `builder` connects to; see [`KWinIpcClient::serve`].
-    pub fn serve(
-        &self,
-        builder: zbus::connection::Builder<'static>,
-    ) -> Result<zbus::Connection, KWinIpcError> {
-        self.client.serve(builder)
+    /// Serves the script endpoint on `bus`; see [`KWinIpcClient::serve`].
+    pub fn serve(&self, bus: BusBuilder) -> Result<zbus::Connection, KWinIpcError> {
+        self.client.serve(bus)
+    }
+
+    /// See [`KWinIpcClient::serves_endpoint`].
+    pub fn serves_endpoint(&self) -> bool {
+        self.client.serves_endpoint()
     }
 
     /// See [`KWinIpcClient::follow_layout`].
@@ -72,17 +74,18 @@ impl KWinWaylandAdapter {
         self.client.follow_layout(bus);
     }
 
-    /// See [`KWinIpcClient::wake_script`].
+    /// See [`KWinIpcClient::wake_script`]; a process that serves no endpoint wakes nothing.
     pub fn wake_script(
         &self,
-        bus: &zbus::Connection,
         chord: &tessera_backend::facets::KeyChord,
     ) -> Result<bool, zbus::Error> {
-        self.client.wake_script(bus, chord)
+        self.client
+            .served_connection()
+            .map_or(Ok(false), |bus| self.client.wake_script(&bus, chord))
     }
     /// Ends the script session and the service of [`Self::serve`]; see [`KWinIpcClient::leave`].
-    pub fn leave(&self, connection: zbus::Connection) {
-        self.client.leave(connection);
+    pub fn leave(&self) {
+        self.client.leave();
     }
 
     /// Borrows the read end of the wakeup pipe for polling.

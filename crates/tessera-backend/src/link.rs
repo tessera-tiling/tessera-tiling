@@ -2,7 +2,7 @@
 //! Observe changes to the identity of a window system.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
@@ -77,6 +77,74 @@ impl DialFailure {
             *backoff = Backoff::with_policy(BackoffPolicy::fixed(MAX_COOLDOWN));
         }
         backoff.record_failure(now);
+    }
+}
+
+/// What one [`RedialPace::dial`] ended in.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Redial<T> {
+    /// The link is up again.
+    Connected(T),
+    /// Still down: why the last dial failed, and how long until the next one may run.
+    Down { detail: String, retry_in: Duration },
+}
+
+/// Dials a lost peer again from a loop that must never sleep: at most one dial per call, and none
+/// before the backoff allows. The pace is the core's default circuit: the delay doubles from its
+/// base up to its cap, and it never gives up, because a peer that comes back has to be found
+/// whenever it does. A refusal will not change by waiting a little, so it goes straight to the cap.
+#[derive(Debug, Default)]
+pub struct RedialPace(Mutex<Pace>);
+
+#[derive(Debug, Default)]
+struct Pace {
+    backoff: Backoff,
+    last_error: String,
+}
+
+impl RedialPace {
+    /// The instant the next dial may run, once dials have failed; `None` while no wait is due.
+    pub fn not_before(&self) -> Option<Instant> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .backoff
+            .next_at()
+    }
+
+    /// The instant the next dial is due: `now` while no wait is.
+    pub fn due(&self, now: Instant) -> Instant {
+        self.not_before().unwrap_or(now)
+    }
+
+    /// One `dial`, unless the backoff says it is too soon at `now`. `failure` names what a failed
+    /// dial means for the pace of the next one.
+    pub fn dial<T, E: std::fmt::Display>(
+        &self,
+        now: Instant,
+        dial: impl FnOnce() -> Result<T, E>,
+        failure: impl FnOnce(&E) -> DialFailure,
+    ) -> Redial<T> {
+        let mut pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if pace.backoff.admit(now) {
+            match dial() {
+                Ok(link) => {
+                    *pace = Pace::default();
+                    return Redial::Connected(link);
+                }
+                Err(error) => {
+                    failure(&error).record(&mut pace.backoff, now);
+                    pace.last_error = error.to_string();
+                }
+            }
+        }
+        Redial::Down {
+            detail: pace.last_error.clone(),
+            retry_in: pace
+                .backoff
+                .next_at()
+                .map_or(Duration::ZERO, |at| at.saturating_duration_since(now)),
+        }
     }
 }
 

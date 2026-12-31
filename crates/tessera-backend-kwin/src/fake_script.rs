@@ -7,7 +7,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::Timeouts;
 use crate::error::KWinIpcError;
 use crate::protocol::{
     BUS_NAME, CommandKind, HelloRequest, INTERFACE, KWIN_NAME, KWinCommand, KWinOutputDto,
@@ -15,6 +14,7 @@ use crate::protocol::{
     PROTOCOL_VERSION, PollRequest, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
     WirePoint,
 };
+use crate::{BusBuilder, Timeouts};
 use tessera_backend::timing::SESSION_LIVENESS;
 use tessera_backend_bridge::WindowStateDto;
 use tessera_backend_bridge::{WireRect, WireScale};
@@ -44,6 +44,14 @@ pub struct OnBus {
     _turn: MutexGuard<'static, ()>,
 }
 
+impl OnBus {
+    /// Ends the connection as a bus that drops it does.
+    pub fn lose_connection(&self) {
+        let service = self.service.clone().expect("the service is on the bus");
+        futures_lite::future::block_on(service.close()).expect("the connection closes");
+    }
+}
+
 impl Drop for OnBus {
     fn drop(&mut self) {
         if let Some(service) = self.service.take() {
@@ -59,10 +67,10 @@ pub struct Occupied(pub &'static str);
 
 /// Serves the daemon on this test's private bus.
 pub fn claim_bus(
-    serve: impl FnOnce(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
+    serve: impl FnOnce(BusBuilder) -> Result<zbus::Connection, KWinIpcError>,
 ) -> Result<OnBus, Occupied> {
     let turn = BUS.lock().unwrap_or_else(PoisonError::into_inner);
-    let service = match serve(zbus::connection::Builder::session()) {
+    let service = match serve(zbus::connection::Builder::session) {
         Ok(service) => service,
         Err(KWinIpcError::NameTaken) => return Err(Occupied(BUS_NAME)),
         Err(error) => panic!("serving {BUS_NAME}: {error}"),

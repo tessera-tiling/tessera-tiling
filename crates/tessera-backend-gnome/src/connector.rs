@@ -6,13 +6,11 @@
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tessera_backend::IpcFault;
-use tessera_backend::link::{DialFailure, redial_at_accepted_version};
+use tessera_backend::link::{DialFailure, Redial, RedialPace, redial_at_accepted_version};
 
 use tessera_backend::facets::Snapshot;
-use tessera_core::backoff::Backoff;
 
 use crate::client::GnomeIpcClient;
 use crate::error::GnomeIpcError;
@@ -25,13 +23,6 @@ pub const SOCKET_NAME: &str = "tessera-gnome.sock";
 /// The extension socket under the user's runtime directory.
 pub fn socket_path(runtime_dir: &Path) -> PathBuf {
     runtime_dir.join(SOCKET_NAME)
-}
-
-/// How long a failed `backoff` holds the next attempt back from `now`.
-fn retry_in(backoff: &Backoff, now: Instant) -> Duration {
-    backoff
-        .next_at()
-        .map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
 /// What a dial ended in; never a silent success.
@@ -119,29 +110,12 @@ impl GnomeConnector {
     }
 }
 
-/// What one [`Redialer::redial`] call ended in.
-#[derive(Debug, Eq, PartialEq)]
-pub enum Redial {
-    /// Handshaken and snapshotted again: the extension's epoch is the new session's.
-    Connected { epoch: u64 },
-    /// Still not connected: why the last dial failed, and how long until the next one may run.
-    Down { detail: String, retry_in: Duration },
-}
-
-/// Dials again from a loop that must never sleep: at most one dial per call, and none before
-/// the backoff allows. The pace is the core's default circuit: the delay doubles from its base
-/// up to its cap, and it never gives up, because a Shell that restarts, or an extension enabled
-/// later, has to be found whenever it comes back. A refusal (another uid, an incompatible
-/// version) will not change by waiting a little, so it goes straight to the cap.
+/// Finds a lost extension again, at the pace of [`RedialPace`]: a Shell that restarts, or an
+/// extension enabled later, is found whenever it comes back.
 pub struct Redialer {
     connector: GnomeConnector,
     verifier: Box<dyn PeerVerifier>,
-    pace: Mutex<Pace>,
-}
-
-struct Pace {
-    backoff: Backoff,
-    last_error: String,
+    pace: RedialPace,
 }
 
 impl Redialer {
@@ -149,50 +123,26 @@ impl Redialer {
         Self {
             connector,
             verifier: Box::new(verifier),
-            pace: Mutex::new(Pace {
-                backoff: Backoff::default(),
-                last_error: String::new(),
-            }),
+            pace: RedialPace::default(),
         }
     }
 
     /// The instant the next dial may run, once a dial has failed; `None` while connected.
     pub fn not_before(&self) -> Option<Instant> {
-        self.pace
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .backoff
-            .next_at()
+        self.pace.not_before()
     }
 
-    /// One dial of the disconnected `client`, unless the backoff says it is too soon.
-    pub fn redial(&self, client: &mut GnomeIpcClient, now: Instant) -> Redial {
-        let mut pace = self
-            .pace
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !pace.backoff.admit(now) {
-            return Redial::Down {
-                detail: pace.last_error.clone(),
-                retry_in: retry_in(&pace.backoff, now),
-            };
-        }
-        match self.connector.dial(client, &*self.verifier) {
-            Ok((epoch, _)) => {
-                pace.backoff = Backoff::default();
-                pace.last_error.clear();
-                Redial::Connected { epoch }
-            }
+    /// One dial of the disconnected `client`, unless the backoff says it is too soon. Gives the
+    /// epoch of the extension.
+    pub fn redial(&self, client: &mut GnomeIpcClient, now: Instant) -> Redial<u64> {
+        let dial = || match self.connector.dial(client, &*self.verifier) {
+            Ok((epoch, _)) => Ok(epoch),
             Err(error) => {
                 client.disconnect();
-                dial_failure(&error).record(&mut pace.backoff, now);
-                pace.last_error = error.to_string();
-                Redial::Down {
-                    detail: pace.last_error.clone(),
-                    retry_in: retry_in(&pace.backoff, now),
-                }
+                Err(error)
             }
-        }
+        };
+        self.pace.dial(now, dial, dial_failure)
     }
 }
 
@@ -218,6 +168,7 @@ mod tests {
     use crate::transport::DefaultPeerVerifier;
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
+    use std::time::Duration;
 
     #[test]
     fn wake_pipe_exhaustion_is_not_retried() {

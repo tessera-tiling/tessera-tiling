@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 #[cfg(unix)]
-use tessera_backend::link::suspend_for_loss;
+use tessera_backend::link::{Redial, suspend_for_loss};
 
-use crate::connector::{Redial, Redialer};
+use crate::connector::Redialer;
 
 use crate::client::bridge::GnomeBridgeClient;
 use crate::client::{GnomeIpcClient, GnomeWakePipe};
@@ -140,7 +140,7 @@ impl GnomePlatform {
         events.extend(core.announce_link_loss(gone));
         let mut client = lock_client(&self.client);
         match redial.redial(&mut client, self.clock.now()) {
-            Redial::Connected { epoch } => {
+            Redial::Connected(epoch) => {
                 core.link_restored();
                 self.outputs_fresh.store(false, Ordering::Release);
                 self.suspended.store(false, Ordering::Release);

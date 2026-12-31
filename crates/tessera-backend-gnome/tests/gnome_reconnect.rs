@@ -261,16 +261,16 @@ fn the_backend_session_finds_an_extension_the_one_dial_could_not_reach() {
 /// still found.
 #[test]
 fn the_redial_backs_off_up_to_the_cap_and_never_gives_up() {
+    use tessera_backend::link::Redial;
     use tessera_backend_gnome::client::GnomeIpcClient;
-    use tessera_backend_gnome::connector::Redial;
 
     let dir = Dir::new("backoff");
     let redialer = Redialer::new(GnomeConnector::new(dir.socket(), UID), VERIFIER);
     let mut client = GnomeIpcClient::new();
     let ms = Duration::from_millis;
-    let retry_in = |redial: Redial| match redial {
+    let retry_in = |redial: Redial<u64>| match redial {
         Redial::Down { retry_in, .. } => retry_in,
-        Redial::Connected { .. } => panic!("no extension is listening"),
+        Redial::Connected(_) => panic!("no extension is listening"),
     };
     let mut now = Instant::now();
     // The first failures pass free; the circuit opens on the threshold and paces every dial after.
@@ -298,9 +298,7 @@ fn the_redial_backs_off_up_to_the_cap_and_never_gives_up() {
     now += ms(10000);
     assert_eq!(
         redialer.redial(&mut client, now),
-        Redial::Connected {
-            epoch: client.epoch()
-        }
+        Redial::Connected(client.epoch())
     );
     assert!(client.is_connected());
     drop(client);
