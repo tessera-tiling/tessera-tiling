@@ -101,6 +101,8 @@ impl ChangePort for SessionPort {
 /// draws from.
 pub struct QtRenderer {
     realizer: Realizer<QtFactory>,
+    /// Counts what can change a peer, or the values it is drawn with.
+    changes: u64,
     drawn: DrawnValues,
     localizer: Rc<Localizer>,
 }
@@ -110,6 +112,7 @@ impl QtRenderer {
     pub fn new(factory: QtFactory, drawn: DrawnValues, localizer: Rc<Localizer>) -> Self {
         Self {
             realizer: Realizer::new(factory),
+            changes: 0,
             drawn,
             localizer,
         }
@@ -129,38 +132,61 @@ impl QtRenderer {
 
     /// The next render draws with `drawn`.
     pub fn set_drawn(&mut self, drawn: DrawnValues) {
+        self.changes += 1;
         self.drawn = drawn;
     }
 
     /// The window speaks `localizer` from the next render on.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) {
+        self.changes += 1;
         self.localizer = localizer;
     }
 
     /// Drops the peers: the next render makes them again (a closed sheet keeps no draft).
     pub fn reset(&mut self) {
+        self.changes += 1;
         self.realizer = Realizer::new(QtFactory::new(Rc::new(|_| {})));
     }
 }
 
 impl PageRenderer for QtRenderer {
     fn render(&mut self, tree: &Tree) -> Result<(), RealizeError> {
+        self.changes += 1;
         self.realizer
             .realize(tree, &self.drawn, &self.localizer, Placement::Containers)
     }
 
     fn refresh(&mut self, node: &NodeId) {
+        self.changes += 1;
         self.realizer.refresh(node);
     }
 }
 
 /// What the page said and where the focus went after the last input, as the controller
 /// commanded it; `seq` counts the inputs that said or moved something.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Heard {
     pub seq: u32,
     pub text: String,
     pub focus: String,
+}
+
+/// Everything a panel reads to draw the page. Two equal ones give the panel the same page.
+#[derive(Debug, PartialEq)]
+pub struct PageRead {
+    /// The page with the notices and the foot it has now.
+    pub tree: Tree,
+    pub heard: Heard,
+    question: Option<Tree>,
+    /// The state of the peers and of the published pictures, of the page and of the question.
+    peers: [(u64, u64); 2],
+}
+
+impl PageRead {
+    /// Takes note of the pictures that writing this page out has published.
+    pub fn published(&mut self, app: &QtApp) {
+        self.peers = app.peers();
+    }
 }
 
 /// One failure band of the window.
@@ -399,6 +425,26 @@ impl QtApp {
     /// The language the window speaks.
     pub fn localizer(&self) -> Rc<Localizer> {
         Rc::clone(&self.localizer.borrow())
+    }
+
+    /// The state of the peers and of the published pictures, of the page and of the question.
+    fn peers(&self) -> [(u64, u64); 2] {
+        [&self.renderer, &self.question].map(|renderer| {
+            let renderer = renderer.borrow();
+            let pictures = renderer.factory().picture_scope.borrow().revision();
+            (renderer.changes, pictures)
+        })
+    }
+
+    /// What a panel would read now; `None` without a page.
+    pub fn page_read(&self) -> Option<PageRead> {
+        let controller = self.controller.borrow();
+        Some(PageRead {
+            tree: controller.finished_page()?,
+            heard: self.heard(),
+            question: controller.question().cloned(),
+            peers: self.peers(),
+        })
     }
 
     /// What the page said and where the focus went after the last input.

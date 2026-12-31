@@ -7,6 +7,7 @@
 
 use std::pin::Pin;
 
+use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use serde_json::json;
 use tessera_ui::SectionId;
@@ -17,11 +18,14 @@ use tessera_ui::toolkit::component::NodeState;
 
 use crate::peers::json::{drawn_json, node_json};
 use crate::platform::bridge;
+use crate::preferences::app::PageRead;
 use crate::preferences::pages::settings::find;
 
 #[derive(Default)]
 pub struct LayoutsControllerRust {
     data: QString,
+    /// What `data` was made from.
+    read: Option<PageRead>,
 }
 
 #[cxx_qt::bridge]
@@ -123,22 +127,28 @@ impl qobject::LayoutsController {
         self.render();
     }
 
-    fn render(self: Pin<&mut Self>) {
+    fn render(mut self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         if app.controller().shown() != SectionId::Layouts {
             return;
         }
-        let Some(tree) = app.controller().finished_page() else {
+        let Some(mut read) = app.page_read() else {
             return;
         };
+        // A draw is told once it is over: a page read since then is read already.
+        if self.read.as_ref() == Some(&read) {
+            return;
+        }
         let factory = app.factory();
-        let heard = app.heard();
+        let heard = &read.heard;
         let data = json!({
-            "tree": node_json(&factory, tree.root()),
+            "tree": node_json(&factory, read.tree.root()),
             "dialog": app.question_json(),
             "drawn": drawn_json(&factory.picture_values()),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
+        read.published(&app);
+        self.as_mut().rust_mut().read = Some(read);
         self.set_data(QString::from(data.to_string()));
     }
 
