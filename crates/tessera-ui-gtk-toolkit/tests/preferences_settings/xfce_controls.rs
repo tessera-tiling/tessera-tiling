@@ -406,18 +406,24 @@ fn the_xfce_spacing_preview_has_one_frame_and_fits_the_column() {
                         let at = (mid_y * w + x) * 4;
                         let [r, g, b, a] = <[u8; 4]>::try_from(&raster.rgba[at..at + 4]).unwrap();
                         // The raster keeps straight alpha; a GTK texture is premultiplied.
-                        [r, g, b].map(|c| ((u16::from(c) * u16::from(a) + 127) / 255) as u8)
+                        let color =
+                            [r, g, b].map(|c| ((u16::from(c) * u16::from(a) + 127) / 255) as u8);
+                        (color, a)
                     })
                 })
                 .expect("the neutral spacing raster")
             };
-            let (want_edge, want_second, want_inner) = (neutral[0], neutral[1], neutral[2]);
+            let [want_edge, want_second, want_inner] = neutral.map(|(color, _)| color);
+            let want_alpha = neutral.map(|(_, alpha)| alpha);
+            let alpha = [0, 1, 6].map(|x| bytes[(mid_y * w + x) * 4 + 3]);
             assert!(
                 near(edge, want_edge, 3)
                     && near(second, want_second, 3)
-                    && near(inner, want_inner, 3),
+                    && near(inner, want_inner, 3)
+                    && near(alpha, want_alpha, 3),
                 "{label}: the frame is the neutral artwork's: edge {edge:?} vs {want_edge:?}, \
-                 second {second:?} vs {want_second:?}, inside {inner:?} vs {want_inner:?}; \
+                 second {second:?} vs {want_second:?}, inside {inner:?} vs {want_inner:?}, \
+                 alpha {alpha:?} vs {want_alpha:?}; \
                  texture {w}x{h}, scale {}, bounds {:?} ({chain:?})",
                 picture.scale_factor(),
                 picture.compute_bounds(&open.window),
