@@ -21,7 +21,6 @@
 //! control it names.
 
 mod anchors;
-mod page_memory;
 mod panel;
 mod presentation;
 mod query;
@@ -40,7 +39,6 @@ use self::tables::{
 use super::{ShortcutAction, ShortcutActionExt};
 
 pub use self::anchors::{Caption, Presence, SearchAnchor, show_icon_ids_on};
-pub use self::page_memory::{PageMemory, last_preference_page};
 pub use self::panel::SectionPanel;
 pub use self::presentation::{SearchHitRow, SearchPopupUpdate, SearchPresentation};
 pub use self::query::{
@@ -148,11 +146,6 @@ impl SectionId {
     /// Navigation group this section belongs to.
     pub const fn group(self) -> NavGroup {
         self.descriptor().group
-    }
-
-    /// Whether the reader goes to the section to read it (Help) rather than to return to it.
-    pub const fn is_help(self) -> bool {
-        matches!(self, Self::About)
     }
 
     /// The section whose slug ([`Self::id`]) is `id`.

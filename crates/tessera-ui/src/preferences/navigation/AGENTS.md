@@ -4,7 +4,7 @@
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Section table, local search, anchors and page memory of the Preferences window.
+Section table, local search and anchors of the Preferences window.
 
 ## Key Files
 | File | Description |
@@ -14,7 +14,6 @@ Section table, local search, anchors and page memory of the Preferences window.
 | `anchors.rs` | `SearchAnchor`, `Presence`, `Caption` |
 | `search.rs` | `SearchIndex`, `SearchEntry`, `SearchMatch` |
 | `query.rs` | `NavigationSearch`: the query state the core holds; node ids of the search entry |
-| `page_memory.rs` | `PageMemory`, `last_preference_page` |
 | `panel.rs` | `SectionPanel`: the view that draws the page of a section, its role, title and inline flag |
 | `section_registry.rs` | The core section order and the registry of extension sections |
 
@@ -26,7 +25,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - There is exactly one section table; do not add a second.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^preferences_navigation::/)) or (binary(=ui_b) and test(/^navigation_query::/)) or (binary(=ui_b) and test(/^preferences_last_page::/)) or (binary(=ui_c) and test(/^search_index_parity::/))'`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^preferences_navigation::/)) or (binary(=ui_b) and test(/^navigation_query::/)) or (binary(=ui_b) and test(/^preferences_page_actions::/)) or (binary(=ui_c) and test(/^search_index_parity::/))'`.
 
 ## Dependencies
 

@@ -25,7 +25,7 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::integration::{Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJob};
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
-use tessera_ui::preferences::navigation::{PageMemory, SectionId, build_search_index};
+use tessera_ui::preferences::navigation::{SectionId, build_search_index};
 use tessera_ui::preferences::pages::driver::Follow;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
 use tessera_ui::preferences::pages::page_set::PageSet;
@@ -222,8 +222,6 @@ pub(crate) struct App {
     job: RefCell<Option<IntegrationJob>>,
     /// Whether the controller has asked a question that it has not closed yet.
     question_open: Cell<bool>,
-    /// The last preference page the reader saw: a hidden window opens on it again.
-    memory: PageMemory,
     /// How long the controller keeps the last toast it floated, and whether the command before
     /// is that toast (its timer is the one that follows).
     toast_lifetime: Cell<Option<Duration>>,
@@ -277,7 +275,6 @@ impl App {
                 heard: RefCell::default(),
                 job: RefCell::default(),
                 question_open: Cell::new(false),
-                memory: PageMemory::default(),
                 toast_lifetime: Cell::new(None),
                 after_toast: Cell::new(false),
                 me: me.clone(),
@@ -386,12 +383,9 @@ impl App {
     pub(crate) fn open(&self, look: &dyn GtkLook, page: Option<&str>) {
         self.follow_language();
         let visible = self.ui().is_some_and(|ui| ui.visible());
-        let page = tessera_ui::preferences::page_composition::opening_page(
-            visible,
-            page,
-            || self.ui().and(self.memory.recall()),
-            || (self.session.snapshot_provider)().active_tab,
-        )
+        let page = tessera_ui::preferences::page_composition::opening_page(visible, page, || {
+            (self.session.snapshot_provider)().active_tab
+        })
         .map(str::to_owned);
         if visible {
             // A window on screen comes forward as it is, showing what changed outside it.

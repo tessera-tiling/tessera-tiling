@@ -13,26 +13,17 @@ fn window() -> NodeId {
 }
 
 #[test]
-fn reopening_uses_memory_before_reading_the_snapshot() {
-    let fallback = || panic!("an existing selection does not need a snapshot");
+fn a_closed_window_opens_on_the_page_asked_for_or_the_one_the_model_names() {
+    let unread = || panic!("this request does not need a snapshot");
+    assert_eq!(composition::opening_page(true, None, unread), None);
+    for visible in [true, false] {
+        assert_eq!(
+            composition::opening_page(visible, Some("rules"), unread),
+            Some("rules")
+        );
+    }
     assert_eq!(
-        composition::opening_page(true, None, || Some(Mouse), fallback),
-        None
-    );
-    assert_eq!(
-        composition::opening_page(true, Some("rules"), || Some(Mouse), fallback),
-        Some("rules")
-    );
-    assert_eq!(
-        composition::opening_page(false, Some("rules"), || panic!("explicit page"), fallback),
-        Some("rules")
-    );
-    assert_eq!(
-        composition::opening_page(false, None, || Some(Mouse), fallback),
-        Some("mouse")
-    );
-    assert_eq!(
-        composition::opening_page(false, None, || None, || Spacing),
+        composition::opening_page(false, None, || Spacing),
         Some("spacing")
     );
 }
