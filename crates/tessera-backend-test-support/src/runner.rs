@@ -109,7 +109,8 @@ const CHILD: &str = "TESSERA_RUNNER_CHILD";
 const CASE_TIMEOUT_SECONDS: u64 = 180;
 
 /// Runs the selected `cases` and returns the process exit code: 2 for an option the runner does not
-/// know or for names that match no case, 1 when a case failed, else 3 when a case could not run (a missing precondition), else 0.
+/// know or for names that match no case, 1 when a case failed, else 3 when a case could not run (a
+/// missing precondition), else 0.
 ///
 /// Each case runs in its own child process, the test binary run again with `--exact <case>`: an
 /// AppKit or Qt application is process-global state (windows, activation policy, run loop), so the
