@@ -26,7 +26,11 @@ static REPORT: std::sync::Mutex<
 fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
         report
-            .case("smoke_hud_live", outcome, started.elapsed())
+            .case(
+                &tessera_ui_test_support::report::scenario("smoke_hud_live"),
+                outcome,
+                started.elapsed(),
+            )
             .expect("write test report");
     }
 }
@@ -47,7 +51,7 @@ mod card_room;
 fn main() -> ExitCode {
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::smoke_hud_live",
-        &["smoke_hud_live"],
+        &[&tessera_ui_test_support::report::scenario("smoke_hud_live")],
     )
     .expect("open test report")
     .map(|report| (report, std::time::Instant::now()));
