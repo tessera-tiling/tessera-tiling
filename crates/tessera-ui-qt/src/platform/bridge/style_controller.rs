@@ -255,6 +255,11 @@ impl qobject::StyleCatalog {
         focus_ring::width(increased_contrast)
     }
 
+    /// The core's focus ring colour, as `#rrggbb` ([`focus_ring::color`]).
+    pub fn ring_color(&self, dark: bool) -> QString {
+        QString::from(tessera_ui::accent::to_hex(focus_ring::color(dark)).as_str())
+    }
+
     /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
     /// each scheme, the measures and the time it stays, all from the core
     /// (`preferences/toast.rs`).
