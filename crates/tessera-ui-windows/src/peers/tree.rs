@@ -57,6 +57,7 @@ mod surfaces;
 mod symbol;
 mod toasts;
 mod window_row;
+pub(crate) use labels::cap_face;
 pub(crate) use symbol::{symbol_data, symbol_image};
 pub(crate) use toasts::take_toasts;
 

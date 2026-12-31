@@ -484,7 +484,7 @@ impl Painter<'_, '_> {
                     .corner_radius(f64::from(keycap.shape.radius))
                     .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
                     .border_brush(ThemeBrush::CardStroke)
-                    .background(ThemeBrush::CardBackground)
+                    .background(cap_face(keycap))
                     .content(super::labels::key_label(key)),
             )])
         });

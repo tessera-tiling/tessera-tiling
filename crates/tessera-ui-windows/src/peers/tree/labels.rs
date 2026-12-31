@@ -260,8 +260,8 @@ impl Painter<'_, '_> {
 
     /// A key the core names, drawn as the shortcut recorder draws its key caps.
     pub(super) fn keycap(&self, node: &TreeNode) -> View {
-        let (padding, radius, border) =
-            keycap_frame(DrawnValues::for_design(Design::Windows).keycap);
+        let cap = DrawnValues::for_design(Design::Windows).keycap;
+        let (padding, radius, border) = keycap_frame(cap);
         let label = key_label(self.text(node)).automation_raw(node.decorative);
         let label = if self.expose_ids {
             label.automation_id(format!("{}#keycap", node.id))
@@ -273,7 +273,7 @@ impl Painter<'_, '_> {
             .corner_radius(radius)
             .border_thickness(border)
             .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
+            .background(cap_face(cap))
             .horizontal_alignment(HorizontalAlignment::Left)
             .vertical_alignment(VerticalAlignment::Center)
             .content(label)
@@ -282,12 +282,18 @@ impl Painter<'_, '_> {
 }
 
 use tessera_ui::toolkit::component::note_ink;
+use tessera_ui::toolkit::names::ColorSpec;
 
 /// The name of a key in its cap, in the ink of the core and not in the default of the theme, which
 /// is darker in the light scheme.
 pub(super) fn key_label(key: String) -> TextBlock {
     let cap = DrawnValues::for_design(Design::Windows).keycap;
     TextBlock::new().text(key).foreground(role(cap.ink))
+}
+
+/// The face the core gives a key cap.
+pub(crate) fn cap_face(cap: KeycapValues) -> Color {
+    fill(ColorSpec::role(cap.fill), is_dark())
 }
 
 /// The padding, corner radius and border of a key cap: the border is thicker at the bottom.
