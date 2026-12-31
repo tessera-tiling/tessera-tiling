@@ -98,7 +98,7 @@ impl PreferencesWindow {
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
-        let (mut children, notice) = self.live_regions(page.as_mut(), &localizer);
+        let (mut children, notice) = self.live_regions(page.as_mut(), &tree, &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
         let pane = (!compact).then(|| sidebar::width(&sections, &localizer, &tree));
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a

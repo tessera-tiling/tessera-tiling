@@ -9,7 +9,7 @@ Parts of the Windows-only window component in `../component.rs`.
 ## Key Files
 | File | Description |
 |---|---|
-| `alerts.rs` | Regions that draw nothing and speak the failure bands and the answer of a retry |
+| `alerts.rs` | Regions that draw nothing and speak the failure bands, the answer of a retry and the status of the search |
 | `chrome.rs` | Navigation shell, search box and page frame |
 | `keyed_reader.rs` | Tests: the live window under real keys, read through UI Automation |
 | `messages.rs` | Turns reactor messages, external asks and recorder keys into neutral core inputs |
