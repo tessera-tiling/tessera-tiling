@@ -9,7 +9,7 @@ Test targets of the Qt provider. Tests that start Qt are plain-`main` binaries (
 ## Key Files
 | File | Description |
 |---|---|
-| `src_units/` | Public-API tests of the crate modules split out of `src/` (the palette roles and the QML colour table) |
+| `src_units/` | Public-API tests of the crate modules split out of `src/` (the palette roles) |
 | `peer_factory.rs` | Factory half of the peer tests: role, name, state, option, enabled read from `QtFactory::inventory` |
 | `probe.rs` | Probe: native tree follows the core when structure or `DrawnValues` change |
 | `provider_core_values.rs` | The provider repeats no value the core decides (uses `qml/ProviderValues.qml`) |
