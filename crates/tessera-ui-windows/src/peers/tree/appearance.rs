@@ -5,13 +5,20 @@ use super::*;
 use crate::preferences::WinUiThemePalette;
 
 #[test]
-fn permission_segments_surround_the_label_with_chip_padding() {
+fn a_permission_segment_keeps_its_size_and_shows_the_chosen_one_by_an_outline() {
     let drawn = DrawnValues::for_design(Design::Windows);
-    for checked in [true, false] {
+    let outline = DesignValues::LEVEL_OUTLINE_PX;
+    let chosen = level_edge_in(is_dark(), crate::platform::theme::contrast().as_ref());
+    for (checked, edge) in [
+        (true, chosen),
+        (false, WinUiThemePalette::brush(drawn.levels().0)),
+    ] {
         let expected = WinUiThemePalette::level_label("See".to_owned(), checked)
+            .border_thickness(Thickness::uniform(outline))
+            .border_brush(edge)
             .padding(Thickness::xy(
-                f64::from(drawn.chip.padding_inline),
-                f64::from(drawn.chip.padding_block),
+                f64::from(drawn.chip.padding_inline) - outline,
+                f64::from(drawn.chip.padding_block) - outline,
             ))
             .corner_radius(f64::from(drawn.control_radius));
         assert_eq!(level_segment("See".to_owned(), checked), expected);

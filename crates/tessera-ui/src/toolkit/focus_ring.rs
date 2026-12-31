@@ -10,12 +10,15 @@ pub const WIDTH: f64 = 2.0;
 /// The width of the ring while the person asks for more contrast.
 pub const WIDTH_INCREASED_CONTRAST: f64 = 3.0;
 
-pub const fn painted_outline(focused: bool) -> Option<(f64, Color)> {
-    if focused {
-        Some((WIDTH, Color::Focus))
+/// The width, the outset and the colour of a ring the provider paints itself. `outlined` is a
+/// control with an outline on its edge: the ring leaves the edge to it.
+pub const fn painted_outline(outlined: bool) -> (f64, f64, Color) {
+    let outset = if outlined {
+        Ringed::Filled.outset()
     } else {
-        None
-    }
+        0.0
+    };
+    (WIDTH, outset, Color::Focus)
 }
 /// The corner of a ring around a control that rounds nothing itself.
 const FALLBACK_RADIUS: f64 = 6.0;
@@ -197,6 +200,19 @@ mod tests {
         for increased_contrast in [false, true] {
             assert!(Ringed::Filled.outset() > width(increased_contrast));
         }
+    }
+
+    #[test]
+    fn a_painted_ring_leaves_the_edge_of_an_outlined_control() {
+        let gap = |outlined| {
+            let (width, outset, _) = painted_outline(outlined);
+            outset - width
+        };
+        assert!(gap(true) > 0.0);
+        assert!(
+            gap(false) < 0.0,
+            "the ring of a plain control is on its edge"
+        );
     }
 
     #[test]

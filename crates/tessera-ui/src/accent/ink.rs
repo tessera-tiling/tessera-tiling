@@ -68,6 +68,19 @@ impl super::AccentPaint {
     pub fn level_outline(self, trays: &[[u8; 3]]) -> [u8; 3] {
         super::legible(self.text(), trays, self.scheme, super::ACCENT_MIN_CONTRAST)
     }
+
+    /// [`Self::level_outline`] on the window, the card and the control ground of this paint. The
+    /// fill of a `system` pair wins, as in [`Self::action_with_system`].
+    #[must_use]
+    pub fn level_edge(self, system: Option<([u8; 3], [u8; 3])>) -> [u8; 3] {
+        system.map_or_else(
+            || {
+                let [window, card, _] = self.preference_grounds.unwrap_or([self.ground; 3]);
+                self.level_outline(&[window, card, self.ground])
+            },
+            |(fill, _)| fill,
+        )
+    }
 }
 
 impl super::AccentPalette<'_> {

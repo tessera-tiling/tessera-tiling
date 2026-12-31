@@ -119,6 +119,9 @@ QtObject {
     function accentMark(ground) {
         return freeAccent ? StyleCatalog.accentMark(freeAccent, dark, String(ground)) : accentColor;
     }
+    // The outline of a chosen permission level, which stands out from the window and the card.
+    readonly property color levelOutline: StyleCatalog.levelOutline(String(rawAccent), dark,
+        String(Translation.colorWindowBackground), String(Translation.colorCard))
     readonly property color tagInk: freeAccent ? StyleCatalog.tagInk(freeAccent, dark,
         String(Translation.colorWindowBackground), String(Translation.colorCard), String(Translation.colorSidebar)) : Translation.colorLink
     // A hairline outline: the theme's own tint, on either scheme.

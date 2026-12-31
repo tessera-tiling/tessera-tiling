@@ -323,6 +323,16 @@ pub mod qobject {
             dark: bool,
             ground: &QString,
         ) -> QString;
+        /// The outline of a chosen permission level on the window and the card, as `#rrggbb`.
+        #[qinvokable]
+        #[cxx_name = "levelOutline"]
+        fn level_outline(
+            self: &StyleCatalog,
+            accent: &QString,
+            dark: bool,
+            window: &QString,
+            card: &QString,
+        ) -> QString;
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
         #[cxx_name = "keyHintInk"]

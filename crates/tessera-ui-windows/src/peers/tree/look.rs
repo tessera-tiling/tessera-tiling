@@ -176,13 +176,23 @@ pub(super) fn primary_pair_in(
     dark: bool,
     contrast: Option<&ContrastTheme>,
 ) -> (Color, Color) {
-    let native = contrast.map(|theme| {
+    let (fill, ink) =
+        accent_paint(dark, Role::Card).action_with_system(enabled, contrast_pair(contrast));
+    (native_color(fill), native_color(ink))
+}
+
+/// The highlight of a contrast theme and the text on it.
+fn contrast_pair(contrast: Option<&ContrastTheme>) -> Option<([u8; 3], [u8; 3])> {
+    contrast.map(|theme| {
         let fill = rgb(theme.highlight);
         let ink = rgb(theme.highlight_text);
         ([fill.r, fill.g, fill.b], [ink.r, ink.g, ink.b])
-    });
-    let (fill, ink) = accent_paint(dark, Role::Card).action_with_system(enabled, native);
-    (native_color(fill), native_color(ink))
+    })
+}
+
+/// The outline of a chosen permission level, with the arguments of [`primary_pair_in`].
+pub(super) fn level_edge_in(dark: bool, contrast: Option<&ContrastTheme>) -> Color {
+    native_color(accent_paint(dark, Role::Card).level_edge(contrast_pair(contrast)))
 }
 
 fn accent_bytes(dark: bool) -> [u8; 3] {
@@ -225,10 +235,19 @@ pub(crate) fn weight(weight: Weight) -> FontWeight {
 /// One pressed or free segment of a permission level.
 pub(super) fn level_segment(text: String, checked: bool) -> Border {
     let drawn = DrawnValues::for_design(Design::Windows);
+    let outline = DesignValues::LEVEL_OUTLINE_PX;
+    // A free segment has the border too, in the colour of its track: choosing it moves nothing.
+    let edge = if checked {
+        level_edge_in(is_dark(), theme::contrast().as_ref())
+    } else {
+        role(drawn.levels().0)
+    };
     crate::preferences::WinUiThemePalette::level_label(text, checked)
+        .border_thickness(Thickness::uniform(outline))
+        .border_brush(edge)
         .padding(Thickness::xy(
-            f64::from(drawn.chip.padding_inline),
-            f64::from(drawn.chip.padding_block),
+            f64::from(drawn.chip.padding_inline) - outline,
+            f64::from(drawn.chip.padding_block) - outline,
         ))
         .corner_radius(f64::from(drawn.control_radius))
 }

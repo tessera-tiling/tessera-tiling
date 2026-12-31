@@ -41,8 +41,10 @@ fn permission_and_secondary_paint() {
                 contrast,
             ));
             let (fill, ink) = primary_pair_in(true, dark, contrast);
+            let edge = bytes(level_edge_in(dark, contrast));
             match contrast {
                 Some(theme) => {
+                    assert_eq!(edge, bgr(theme.highlight));
                     // A contrast theme keeps the system highlight and its text.
                     assert_eq!(
                         (bytes(fill), bytes(ink)),
@@ -50,6 +52,13 @@ fn permission_and_secondary_paint() {
                     );
                 }
                 None => {
+                    for ground in [card, surface(Role::WindowBackground)] {
+                        let ratio = tessera_ui::wcag::contrast_ratio(
+                            edge.map(f64::from),
+                            ground.map(f64::from),
+                        );
+                        assert!(ratio >= 3.0, "outline {edge:?} on {ground:?}: {ratio}");
+                    }
                     tessera_ui_test_support::conformance::assert_accent_paint(
                         dark,
                         card,

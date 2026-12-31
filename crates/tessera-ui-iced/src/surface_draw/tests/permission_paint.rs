@@ -44,6 +44,50 @@ fn permission_and_secondary_paint() {
 }
 
 #[test]
+fn the_outline_of_a_chosen_level_and_the_focus_ring_stand_out_from_the_page() {
+    use tessera_ui::toolkit::design_values::DesignValues;
+    let channels = |color: Rgb| {
+        let [r, g, b, _] = color.into_rgba8();
+        [r, g, b].map(f64::from)
+    };
+    let previous = tessera_ui::accent::user_accent();
+    for accent in [None, Some([0, 0, 255]), Some([255, 255, 0])] {
+        tessera_ui::plugin::notify_accent(accent);
+        for dark in [false, true] {
+            let theme = theme(dark);
+            let level = |chosen| {
+                let style = Style {
+                    levels: Some((DrawnValues::DEFAULT.levels(), chosen)),
+                    ..Style::default()
+                };
+                button_style(&style, &theme, button::Status::Active, dark).border
+            };
+            let outline = level(true);
+            assert_eq!(outline.width, DesignValues::LEVEL_OUTLINE_PX as f32);
+            for ground in [Color::Card, Color::WindowBackground] {
+                for line in [outline.color, role(Color::Focus, dark)] {
+                    let ratio = tessera_ui::wcag::contrast_ratio(
+                        channels(line),
+                        channels(role(ground, dark)),
+                    );
+                    assert!(
+                        ratio >= 3.0,
+                        "{accent:?}, {line:?} on {ground:?}, dark={dark}: {ratio}"
+                    );
+                }
+            }
+            let plain = button::secondary(&theme, button::Status::Active).border;
+            assert_eq!(level(false), plain);
+            assert_eq!(
+                button_look::level_edge(&theme, true),
+                theme.extended_palette().primary.base.color
+            );
+        }
+    }
+    tessera_ui::plugin::notify_accent(previous);
+}
+
+#[test]
 fn ordinary_outlines_and_disabled_text_keep_their_paint() {
     for dark in [false, true] {
         let outline = theme(dark).extended_palette().background.strong.color;
