@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{KEY_BACKTAB, KEY_ESCAPE, OpenWindow, Probe, QmlProbe, SHIFT};
+use crate::support::fixtures::{
+    KEY_BACKTAB, KEY_DOWN, KEY_ESCAPE, OpenWindow, Probe, QmlProbe, SHIFT,
+};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 
@@ -518,6 +520,44 @@ Window {
             assert_eq!(open.root.accessible_name("probe-box").as_deref(), Some("Mode"));
             assert_eq!(open.root.accessible_description("probe-box").as_deref(), Some(said));
         }
+    }
+
+    /// Red when one key makes a reader hear the new option, the old one and the new one again.
+    fn a_closed_box_says_each_new_option_once() {
+        let probe = QmlProbe::write_file(
+            "ChoiceOnce.qml",
+            r#"import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: window
+    objectName: "wrapper"
+    width: 700; height: 300; visible: true
+    property bool translated: false
+    property int chosen: 0
+    property string said: ""
+    ChoiceBox {
+        objectName: "probe"
+        model: window.translated ? ["Um", "Dois"] : ["One", "Two"]
+        selected: window.chosen
+        onActivated: index => window.chosen = index
+        Accessible.onDescriptionChanged: window.said += Accessible.description + ";"
+    }
+}"#,
+        );
+        let open = OpenWindow::builder().open_at(&probe.url);
+        assert_eq!(open.root.accessible_description("probe").as_deref(), Some("One"));
+
+        assert!(open.root.set_text("wrapper", "said", ""));
+        assert!(open.root.press_key("probe", KEY_DOWN, 0, ""));
+        support::settle();
+        assert_eq!(open.text("wrapper", "chosen"), "1");
+        assert_eq!(open.text("wrapper", "said"), "Two;");
+
+        assert!(open.root.set_text("wrapper", "said", ""));
+        assert!(open.root.set_text("wrapper", "translated", "true"));
+        support::settle();
+        assert_eq!(open.text("wrapper", "said"), "Dois;");
     }
 
     /// A colour that follows the system has a disabled entry and a swatch in the system accent.

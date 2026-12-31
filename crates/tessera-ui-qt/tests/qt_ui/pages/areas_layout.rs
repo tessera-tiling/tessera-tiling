@@ -352,6 +352,8 @@ crate::support::qt_tests! {
                     .as_str()
             )
         );
+        // Nothing is chosen in it: a reader hears its name alone.
+        assert_eq!(root.accessible_description("areas-bar-move").unwrap_or_default(), "");
     }
 
     fn an_empty_list_is_centred_with_its_hint() {
