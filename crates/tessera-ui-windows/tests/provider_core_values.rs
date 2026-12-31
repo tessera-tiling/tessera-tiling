@@ -300,27 +300,41 @@ fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
     drop(adapter);
 }
 
-/// Screen rectangles of the pictures (UI Automation images) the live window shows.
-fn picture_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
+/// Adds the screen rectangles of the images under `parent` in the raw view to `out`, outermost
+/// first. The layout pictures are decorative, so the control view that `FindAll` reads can leave
+/// them out.
+fn raw_images(
+    walker: &windows::Win32::UI::Accessibility::IUIAutomationTreeWalker,
+    parent: &IUIAutomationElement,
+    out: &mut Vec<windows::Win32::Foundation::RECT>,
+) -> windows::core::Result<()> {
     use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
-    with_uia(window, |automation, root| {
-        // SAFETY: plain queries over the live UI Automation tree.
-        unsafe {
-            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-            let mut rects = Vec::new();
-            for index in 0..all.Length()? {
-                let element = all.GetElement(index)?;
-                if element.CurrentControlType()? == UIA_ImageControlTypeId
-                    && !element.CurrentIsOffscreen()?.as_bool()
-                {
-                    let rect = element.CurrentBoundingRectangle()?;
-                    if rect.right > rect.left && rect.bottom > rect.top {
-                        rects.push(rect);
-                    }
-                }
+    // SAFETY: the walker and its elements stay live throughout the traversal.
+    unsafe {
+        let mut child = walker.GetFirstChildElement(parent);
+        while let Ok(element) = child {
+            if element.CurrentControlType()? == UIA_ImageControlTypeId
+                && !element.CurrentIsOffscreen()?.as_bool()
+            {
+                out.push(element.CurrentBoundingRectangle()?);
             }
-            Ok(rects)
+            raw_images(walker, &element, out)?;
+            child = walker.GetNextSiblingElement(&element);
         }
+    }
+    Ok(())
+}
+
+/// Screen rectangles of the layout pictures the live window shows. The symbols of the sidebar and
+/// of the controls are images too, but smaller than any layout picture: a page that has not drawn
+/// its pictures yet answers none.
+fn picture_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
+    with_uia(window, |automation, root| {
+        let mut rects = Vec::new();
+        // SAFETY: a plain query of the live automation object.
+        raw_images(&unsafe { automation.RawViewWalker()? }, root, &mut rects)?;
+        rects.retain(|rect| rect.right - rect.left >= 40 && rect.bottom - rect.top >= 20);
+        Ok(rects)
     })
     .unwrap_or_default()
 }
@@ -426,31 +440,6 @@ fn raw_cycle_dpi(window: HWND) -> u32 {
     unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
 }
 
-/// Widens `widest` to the widest image under `parent` in the raw view. The picture of a row is
-/// decorative, so it has no element in the control view a reader and `FindAll` see.
-fn widest_raw_image(
-    walker: &windows::Win32::UI::Accessibility::IUIAutomationTreeWalker,
-    parent: &IUIAutomationElement,
-    widest: &mut [i32; 4],
-) -> windows::core::Result<()> {
-    use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
-    // SAFETY: the walker and its elements stay live throughout the traversal.
-    unsafe {
-        let mut child = walker.GetFirstChildElement(parent);
-        while let Ok(element) = child {
-            if element.CurrentControlType()? == UIA_ImageControlTypeId {
-                let rect = element.CurrentBoundingRectangle()?;
-                if rect.right - rect.left > widest[2] - widest[0] {
-                    *widest = [rect.left, rect.top, rect.right, rect.bottom];
-                }
-            }
-            widest_raw_image(walker, &element, widest)?;
-            child = walker.GetNextSiblingElement(&element);
-        }
-    }
-    Ok(())
-}
-
 /// The cycle rows of the live window: per list item that shows one of `names`, its widest
 /// picture in logical pixels and the texts it shows, with the item's screen rectangle and that
 /// picture's.
@@ -492,9 +481,14 @@ fn cycle_rows(
                 if !names.iter().any(|name| shown.contains(name)) {
                     continue;
                 }
-                let mut widest = [0_i32; 4];
-                widest_raw_image(&walker, &item, &mut widest)?;
-                if widest[2] > widest[0] {
+                let mut images = Vec::new();
+                raw_images(&walker, &item, &mut images)?;
+                if let Some(widest) = images
+                    .iter()
+                    .max_by_key(|image| image.right - image.left)
+                    .map(|image| [image.left, image.top, image.right, image.bottom])
+                    .filter(|[left, _, right, _]| right > left)
+                {
                     let picture = [
                         f64::from(widest[2] - widest[0]) / scale,
                         f64::from(widest[3] - widest[1]) / scale,
@@ -731,7 +725,6 @@ impl LiveAccent {
         use windows::core::PCWSTR;
 
         let raw = tessera_ui::accent::raw_accent_in_force(true).expect("reported colour");
-        let face = tessera_ui::accent::accent_fill(raw).0;
         let paints = |title: &str, expected: [u8; 3]| {
             let wide: Vec<u16> = title.encode_utf16().chain([0]).collect();
             wait_until(Duration::from_secs(10), || {
@@ -754,6 +747,8 @@ impl LiveAccent {
         let mut panel = fixture("dark");
         assert_eq!(guide.accent(), Some(raw));
         panel.paint_with(raw);
+        // The core lightens a fill that is too dark for the ground of the panel.
+        let face = panel.fill;
         let area = common::work_area::primary_work_area();
         guide.place_within(area);
         guide.show(&panel);
@@ -868,9 +863,6 @@ impl tessera_ui_test_support::conformance::RealizedAccent for LiveAccent {
         picture_bounds(window).into_iter().any(|rect| {
             let width = (rect.right - rect.left) as u32;
             let height = (rect.bottom - rect.top) as u32;
-            if width < 40 || height < 20 {
-                return false;
-            }
             let node = tessera_ui::preferences::pages::previews::thumbnail_preview(
                 &NodeId::root(Surface::Preferences),
                 "tall",
