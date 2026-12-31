@@ -98,7 +98,9 @@ impl QtApp {
                         said(line)?,
                         line.heading.is_some(),
                         line.look == tessera_ui::toolkit::component::Look::Command,
-                        line.layout.weight.css(),
+                        tessera_ui::toolkit::layout::child_form(&line.layout, false)
+                            .weight
+                            .css(),
                     ))
                 })
                 .collect();

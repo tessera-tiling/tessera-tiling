@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
 use tessera_ui::toolkit::component::{Look, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::container_form;
+use tessera_ui::toolkit::layout::{child_form, container_form};
 use tessera_ui::toolkit::names::Spacing;
 use tessera_ui::toolkit::realize::{Placement, resolve_tree};
 
@@ -233,7 +233,7 @@ fn payload(
             let texts = &card.children[0].children;
             let mut lines = texts.iter().map(label);
             json!({
-                "weight": texts.first().map(|title| title.layout.weight.css()),
+                "weight": texts.first().map(|title| child_form(&title.layout, false).weight.css()),
                 "symbol": card.symbol.map(symbol_word),
                 "symbolArt": art(card),
                 "boxed": card.look == Look::StatusBanner,
