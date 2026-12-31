@@ -36,8 +36,7 @@ void TesseraArtworkItem::takePostedFrame() {
     }
 }
 
-// A window that is not shown reads as exposed: its visibility already stops the picture, and the
-// first frame of a window that opens must not be taken for a restored one.
+// A window that is not shown counts as exposed, because its visibility already stops the picture.
 void TesseraArtworkItem::readExposed() {
     const bool exposed = !watched_ || !watched_->isVisible()
         || (watched_->isExposed() && !(watched_->windowStates() & Qt::WindowMinimized));

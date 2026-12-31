@@ -22,7 +22,7 @@ Parts of the daemon loop (`../shell.rs`).
 | `guide.rs` | The guide window and its work area |
 | `guide/observation.rs` | Records the layout and renderer calls of the guide for the tests |
 | `menu.rs` | The menu of a drop-down and its keyboard preview |
-| `minimized.rs` | Asks the system whether a pane window is minimized, in the turns the loop already has |
+| `minimized.rs` | Asks the system whether a pane window is minimized |
 | `pane.rs` | Carries out the commands of a pane window |
 | `turns.rs` | What starts a turn of the loop: a post from any thread, and the one timer armed |
 | `tests/turns.rs` | Every work that waits starts a turn by itself, and an idle daemon sleeps |

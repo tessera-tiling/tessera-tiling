@@ -165,7 +165,7 @@ pub fn paint(
 }
 
 /// Reports to the player whether the window of `area` can be seen, for as long as the area is
-/// realized. X11 tells it of a minimized window, a Wayland compositor of a suspended one.
+/// realized. X11 marks a minimized window, and a Wayland compositor a suspended one.
 fn report_occlusion(area: &gtk4::DrawingArea, held: &Rc<RefCell<Held>>) {
     use gtk4::gdk::{Toplevel, ToplevelState};
 

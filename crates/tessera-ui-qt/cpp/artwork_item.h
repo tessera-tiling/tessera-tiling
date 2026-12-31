@@ -11,8 +11,8 @@ class TesseraArtworkItem : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(bool wakePending READ wakePending NOTIFY wakePendingChanged)
-    // Whether the shown window of the item can be seen: false while it is minimized, or while the
-    // window system says that nothing of it is on a screen.
+    // False while the shown window of the item is minimized, or while the window system says that
+    // nothing of it is on a screen.
     Q_PROPERTY(bool exposed READ exposed NOTIFY exposedChanged)
     Q_PROPERTY(QObject *player READ player WRITE setPlayer)
 public:

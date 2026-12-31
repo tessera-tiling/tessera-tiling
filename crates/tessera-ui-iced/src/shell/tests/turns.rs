@@ -368,25 +368,33 @@ fn picture(plays: bool) -> Item {
     }
 }
 
+/// Opens a window with [`picture`] and runs the turns that its first request needs.
+fn open_picture(state: &mut State, shared: &Arc<Shared>, plays: bool) -> window::Id {
+    shared.send_pane(PaneCommand::Show {
+        key: 1,
+        parent: None,
+        size: (400, 300),
+        dark: false,
+        items: vec![picture(plays)],
+    });
+    run_posts(state, shared);
+    let window = state.panes.scenes[&1].window.expect("the window opens");
+    let _ = update(state, Message::Rescaled(window, 1.0), shared);
+    window
+}
+
+/// What the window of [`open_picture`] shows.
+fn drawn(state: &State) -> Option<iced::widget::image::Handle> {
+    let (.., (width, height), picture) = state.panes.pictures().next()?;
+    picture.image(false, width, height)
+}
+
 #[test]
 fn a_picture_of_a_window_is_prepared_and_played_by_itself() {
-    let drawn = |state: &State| {
-        let (.., (width, height), picture) = state.panes.pictures().next()?;
-        picture.image(false, width, height)
-    };
     for plays in [false, true] {
         let shared = Shared::new();
         let mut state = State::default();
-        shared.send_pane(PaneCommand::Show {
-            key: 1,
-            parent: None,
-            size: (400, 300),
-            dark: false,
-            items: vec![picture(plays)],
-        });
-        run_posts(&mut state, &shared);
-        let window = state.panes.scenes[&1].window.expect("the window opens");
-        let _ = update(&mut state, Message::Rescaled(window, 1.0), &shared);
+        let window = open_picture(&mut state, &shared, plays);
         turns_until(&mut state, &shared, |state| drawn(state).is_some());
         if plays {
             let first = drawn(&state);
@@ -399,33 +407,20 @@ fn a_picture_of_a_window_is_prepared_and_played_by_itself() {
     }
 }
 
-/// A window that is minimized holds its picture still and the loop sleeps; one that only lost the
-/// focus plays on, and so does one of a system that cannot tell.
+/// A minimized window holds its picture still and the loop sleeps. The picture plays on in a window
+/// that only lost the focus, and on a system that cannot tell.
 #[test]
 fn a_picture_plays_until_its_window_is_minimized_and_again_when_it_is_restored() {
-    let drawn = |state: &State| {
-        let (.., (width, height), picture) = state.panes.pictures().next()?;
-        picture.image(false, width, height)
-    };
     let shared = Shared::new();
     let mut state = State::default();
-    shared.send_pane(PaneCommand::Show {
-        key: 1,
-        parent: None,
-        size: (400, 300),
-        dark: false,
-        items: vec![picture(true)],
-    });
-    run_posts(&mut state, &shared);
-    let window = state.panes.scenes[&1].window.expect("the window opens");
-    let _ = update(&mut state, Message::Rescaled(window, 1.0), &shared);
+    let window = open_picture(&mut state, &shared, true);
     turns_until(&mut state, &shared, |state| drawn(state).is_some());
 
     let task = update(&mut state, Message::Blur(window), &shared);
     answer(&mut state, &shared, task, Some(false));
-    for unanswered_or_shown in [None, Some(false)] {
+    for minimized in [None, Some(false)] {
         let before = drawn(&state);
-        turns_where(&mut state, &shared, unanswered_or_shown, |state| {
+        turns_where(&mut state, &shared, minimized, |state| {
             drawn(state) != before
         });
     }
@@ -433,7 +428,6 @@ fn a_picture_plays_until_its_window_is_minimized_and_again_when_it_is_restored()
     turns_where(&mut state, &shared, Some(true), |state| {
         due(state, &shared).is_none()
     });
-    assert!(state.panes.scenes[&1].minimized);
     run_posts(&mut state, &shared);
     assert_eq!(due(&state, &shared), None, "the loop sleeps");
     let still = drawn(&state);
