@@ -62,14 +62,7 @@ impl RulesPageState {
         else {
             return;
         };
-        self.announcement = Some(
-            TextRef::new(tessera_i18n::ids::UI_RULES_ORDER_MOVED)
-                .arg("rule", TextArg::Data(self.state.row_sentence(&rows[place])))
-                .arg(
-                    "position",
-                    TextArg::Count(crate::preferences::labels::display_ordinal(to)),
-                ),
-        );
+        self.announcement = Some(self.state.moved_message(&rows[place], to));
         self.focus_return = Some(row_node(&page_id(&self.content()), &rows, place));
     }
 

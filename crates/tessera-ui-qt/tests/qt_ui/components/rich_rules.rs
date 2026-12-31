@@ -157,7 +157,9 @@ crate::support::qt_tests! {
         let rules = rules();
         let sent = Rc::<RefCell<Vec<PreferencesChange>>>::default();
         let row = rules.area_rows()[0].clone();
-        let announced = rules.moved_text(&row, 2);
+        let announced = rules
+            .moved_message(&row, 1)
+            .resolve(&tessera_i18n::Localizer::with_locale("en"));
         assert!(
             announced.contains('2') && announced.contains(&row.app),
             "a move is announced with the place the rule takes: {announced}"

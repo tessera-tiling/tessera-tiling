@@ -10,7 +10,11 @@ use tessera_ui::toolkit::event::reorder::ordered_rows;
 use tessera_ui_test_support::test_support::platform_session::apply_platform_session;
 
 /// Presses Alt and `arrow` on `node` as the window does; whether the page took the keys.
-fn press_order(state: &mut Rig<RulesPageState>, node: &NodeId, arrow: OrderArrow) -> bool {
+pub(super) fn press_order(
+    state: &mut Rig<RulesPageState>,
+    node: &NodeId,
+    arrow: OrderArrow,
+) -> bool {
     let Some((from, to)) = PreferencesPage::reorder(&state.page, node, arrow) else {
         return false;
     };
@@ -19,7 +23,7 @@ fn press_order(state: &mut Rig<RulesPageState>, node: &NodeId, arrow: OrderArrow
     true
 }
 
-fn heard(state: &Rig<RulesPageState>) -> Option<String> {
+pub(super) fn heard(state: &Rig<RulesPageState>) -> Option<String> {
     PreferencesPage::announcement(&state.page)
         .map(|text| text.resolve(&Localizer::with_locale("en")))
 }

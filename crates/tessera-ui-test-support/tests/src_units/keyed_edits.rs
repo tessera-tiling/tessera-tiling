@@ -33,6 +33,7 @@ enum Fault {
 }
 
 struct Window {
+    platform: Platform,
     pages: Vec<(SectionId, Tree)>,
     editor: Tree,
     shown: usize,
@@ -45,8 +46,12 @@ struct Window {
 
 impl Window {
     fn new(fault: Fault) -> Self {
+        Self::on(Platform::Linux, fault)
+    }
+
+    fn on(platform: Platform, fault: Fault) -> Self {
         let page = |section: SectionId, state: SessionState| {
-            sweep::<Kinds>(Platform::Linux)
+            sweep::<Kinds>(platform)
                 .find(|page| page.section == section && page.state == state)
                 .expect("every section is swept")
                 .tree
@@ -63,6 +68,7 @@ impl Window {
             })
             .collect();
         Self {
+            platform,
             pages,
             editor: page(SectionId::Rules, SessionState::RuleEditor),
             shown: 0,
@@ -170,7 +176,11 @@ impl KeyedReader for Window {
             self.edit(&app(row), |node| node.text = text);
         }
         self.focus = Some(second);
-        self.say("Slack is now workspace rule 2.".to_owned());
+        let list = match self.platform {
+            Platform::Linux => "workspace",
+            _ => "monitor",
+        };
+        self.say(format!("Slack is now {list} rule 2."));
     }
 
     fn value(&self, id: &NodeId) -> Option<ReadValue> {
@@ -197,7 +207,16 @@ fn a_window_that_follows_the_core_is_read_after_each_change() {
     assert_changed_values_are_read(&mut Window::new(Fault::None), &words);
     let mut window = Window::new(Fault::None);
     assert_rule_result_is_heard(&mut window, &words);
-    assert_moved_rule_is_heard(&mut window, &words);
+}
+
+#[rstest]
+fn a_moved_rule_is_heard_as_a_rule_of_its_list(
+    #[values(Platform::Linux, Platform::MacOs, Platform::Windows)] platform: Platform,
+) {
+    assert_moved_rule_is_heard(
+        &mut Window::on(platform, Fault::None),
+        &Localizer::with_locale("en"),
+    );
 }
 
 #[test]
