@@ -104,7 +104,7 @@ Item {
             flat: true
             leftPadding: Translation.values.spacingControlPadH
             rightPadding: Translation.values.spacingControlPadH
-            implicitHeight: Translation.values.measureControlHeight
+            implicitHeight: Math.max(Translation.values.measureControlHeight, implicitContentHeight)
             contentItem: Row {
                 spacing: line.columnSpacing
                 QQC2.Label {

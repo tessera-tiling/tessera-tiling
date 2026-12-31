@@ -257,6 +257,22 @@ crate::support::qt_tests! {
         }
     }
 
+    /// The height of a control is the least one of the link: a large font makes its face higher.
+    fn the_mouse_link_grows_with_its_font() {
+        let open = OpenWindow::builder().open();
+        open.show(SectionId::Mouse);
+        let link = "settings-row--link";
+        let before = open.number(link, "height");
+        let font = open.text(link, "font");
+        let mut fields: Vec<&str> = font.split(',').collect();
+        fields[1] = "40";
+        assert!(open.root.set_text(link, "font", &fields.join(",")));
+        support::settle();
+        let words = open.number(link, "implicitContentHeight");
+        assert!(words > before, "the font of the link did not change: {words}");
+        assert!(open.number(link, "height") >= words, "the face of the link cuts its text");
+    }
+
     fn short_fold_titles_keep_one_line() {
         let open = OpenWindow::builder().locale("de").open();
         open.show(SectionId::About);
