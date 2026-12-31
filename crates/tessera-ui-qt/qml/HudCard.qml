@@ -68,6 +68,9 @@ Kirigami.ShadowedRectangle {
     property color detailColor
     property real detailSize
     property int detailWeight: Font.Normal
+    property color nameColor
+    property real nameSize
+    property int nameWeight: Font.Normal
     property real thumbnailWidth
     property real thumbnailHeight
     property real thumbnailRadius
@@ -265,7 +268,7 @@ Kirigami.ShadowedRectangle {
                         Accessible.name: card.comparison?.nowDescription ?? ""
                     }
                     Text { text: card.comparison?.nowCaption ?? ""; color: card.detailColor }
-                    Text { objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
+                    Text { objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
                 }
                 Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
                 Column {
@@ -284,7 +287,7 @@ Kirigami.ShadowedRectangle {
                         Accessible.name: card.comparison?.suggestedDescription ?? ""
                     }
                     Text { text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor }
-                    Text { objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.titleColor; width: parent.width; wrapMode: Text.Wrap }
+                    Text { objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
                 }
             }
             Column {

@@ -98,12 +98,18 @@ fn text_xalign(align: Align) -> f32 {
     }
 }
 
-/// A line of the card: the title (the layout name or the whole text of a plain notice) or the
-/// detail under it. The label wraps at the width the core leaves it ([`HudWindow`] measures
-/// the card against it), breaking inside a word only when one is wider than that. The title is
-/// the widget a screen reader announces, as it carries the text the notice says.
+/// A line of the card: the title (the layout name or the whole text of a plain notice), the
+/// detail under it, or a text of the swap comparison. The label wraps at the width the core
+/// leaves it ([`HudWindow`] measures the card against it), breaking inside a word only when one
+/// is wider than that. The title alone is the widget a screen reader announces, as it carries the
+/// text the notice says.
 pub(super) fn line(node: &ResolvedNode) -> gtk4::Label {
-    let detail = node.drawn_text == Some(DrawnText::HudDetail);
+    // The stylesheet of the card fills each class with the type of the drawn card.
+    let (role, class) = match node.drawn_text {
+        Some(DrawnText::HudDetail) => (gtk4::AccessibleRole::Label, "tessera-hud-detail"),
+        Some(DrawnText::HudName) => (gtk4::AccessibleRole::Label, "tessera-hud-name"),
+        Some(DrawnText::HudTitle) | None => (gtk4::AccessibleRole::Alert, "tessera-hud-title"),
+    };
     let align = child_form(&node.layout, HUD_COMPACT).text_align;
     let label = gtk4::Label::builder()
         .xalign(text_xalign(align))
@@ -115,19 +121,9 @@ pub(super) fn line(node: &ResolvedNode) -> gtk4::Label {
         })
         .wrap(true)
         .wrap_mode(gtk4::pango::WrapMode::WordChar)
-        .accessible_role(if detail {
-            gtk4::AccessibleRole::Label
-        } else {
-            gtk4::AccessibleRole::Alert
-        })
+        .accessible_role(role)
         .build();
-    // The stylesheet of the card fills the class with the title or the detail type of the
-    // drawn card.
-    label.add_css_class(if detail {
-        "tessera-hud-detail"
-    } else {
-        "tessera-hud-title"
-    });
+    label.add_css_class(class);
     label
 }
 
