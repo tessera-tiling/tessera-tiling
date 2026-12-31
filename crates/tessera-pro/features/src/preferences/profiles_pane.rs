@@ -255,9 +255,8 @@ fn overlay_words(overlay: &ProfileOverlay, facts: &ProfileFacts, words: &Localiz
 /// Network conditions the local system can supply without a permission prompt.
 pub fn network_offer(
     platform: tessera_ui::Platform,
-    network: &tessera_core::profiles::Fact<tessera_core::profiles::NetworkFacts>,
+    network: &Fact<tessera_core::profiles::NetworkFacts>,
 ) -> Option<(&'static str, &str)> {
-    use tessera_core::profiles::Fact;
     use tessera_ui::Platform;
     let Fact::Known(net) = network else {
         return None;

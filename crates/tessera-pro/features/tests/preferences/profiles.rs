@@ -65,6 +65,19 @@ fn with_profiles(
     model
 }
 
+/// The licensed page with a second valid profile, which is not in use.
+fn with_evening() -> PreferencesModel {
+    with_profiles(licensed(), |profiles| {
+        profiles.rows.insert(
+            1,
+            ProfileRow {
+                name: "evening".into(),
+                ..ProfileRow::default()
+            },
+        );
+    })
+}
+
 fn use_profile(name: Option<&str>) -> PreferencesChange {
     contributed_change(SECTION, &ProfileChange::Use(name.map(str::to_owned)), false)
 }
@@ -135,15 +148,7 @@ fn with_access_the_switch_and_each_valid_profile_can_be_used() {
 
 #[test]
 fn each_control_asks_for_its_change() {
-    let mut state = state(with_profiles(licensed(), |profiles| {
-        profiles.rows.insert(
-            1,
-            ProfileRow {
-                name: "evening".into(),
-                ..ProfileRow::default()
-            },
-        );
-    }));
+    let mut state = state(with_evening());
     let submitted = |effects: Vec<PageEffect>| match effects.as_slice() {
         [PageEffect::Submit(change)] => change.clone(),
         other => panic!("expected one change, got {other:?}"),
@@ -296,15 +301,8 @@ fn row_texts(tree: &Tree, name: &str) -> Vec<String> {
 fn each_profile_is_one_row_with_its_order_mark_reason_and_changes() {
     use tessera_core::profiles::{Trigger, Verdict};
     tessera_pro::i18n::register();
-    let state = state(with_profiles(licensed(), |profiles| {
+    let state = state(with_profiles(with_evening(), |profiles| {
         profiles.rows[0].changes = vec!["Gap: 4".into(), "Rules: off".into()];
-        profiles.rows.insert(
-            1,
-            ProfileRow {
-                name: "evening".into(),
-                ..ProfileRow::default()
-            },
-        );
         profiles.verdicts = vec![
             Verdict::Active,
             Verdict::Failed(vec![(Trigger::Time, None)]),
@@ -342,15 +340,7 @@ fn each_profile_is_one_row_with_its_order_mark_reason_and_changes() {
 fn the_icon_buttons_of_a_profile_are_named_and_the_ends_do_not_move() {
     tessera_pro::i18n::register();
     let localizer = Localizer::with_locale("en");
-    let state = state(with_profiles(licensed(), |profiles| {
-        profiles.rows.insert(
-            1,
-            ProfileRow {
-                name: "evening".into(),
-                ..ProfileRow::default()
-            },
-        );
-    }));
+    let state = state(with_evening());
     for (name, at, up, down) in [("docked", 0, false, true), ("evening", 1, true, false)] {
         for (key, symbol, title, enabled) in [
             ("up", Symbol::MoveEarlier, "Move up", up),

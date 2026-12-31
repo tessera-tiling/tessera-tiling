@@ -288,8 +288,8 @@ fn profile_rules() {
             "page:profiles/automatic/row:automatic/control",
             Fault::NotSaved,
         ),
-        // Evening is in use at first and has no such button: the walk can only choose it after a
-        // step that puts another profile in force, and that one applies again after the restart.
+        // Evening has this button only while it is not in use. The walk reaches it where the
+        // conditions do not pick evening, so the choice ends at the restart.
         (
             "page:profiles/list/card/profile:evening/controls/use",
             Fault::NotInForce,

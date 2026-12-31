@@ -6,6 +6,7 @@
 //! The editor and confirmation belong to the open window.
 
 use crate::i18n::ids as pro_ids;
+use tessera_core::profiles::Verdict;
 use tessera_i18n::ids;
 
 use tessera_ui::extension::page_state;
@@ -18,7 +19,6 @@ use tessera_ui::preferences::pages::rows::{card_at, form_row, row_help};
 use tessera_ui::preferences::pages::shell;
 
 use super::profiles_pane::{ProfileReason, ProfilesPaneModel};
-use tessera_core::profiles::Verdict;
 use tessera_ui::toolkit::component::{
     HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TextArg, TextRef,
     TreeNode,
@@ -195,8 +195,8 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
 }
 
 /// The row of the profile at `index`: its place, its name and whether it is in use, why it applies
-/// or not and what it changes, then its buttons. A refused profile has no place: its row says why
-/// and offers to fix it.
+/// or not and what it changes, then its buttons. The row of a refused profile has no place. It says
+/// why and offers to fix it.
 fn profile_row(page: &NodeId, profiles: &ProfilesPaneModel, index: usize) -> TreeNode {
     let profile = &profiles.rows[index];
     let row = profile_row_id(page, profiles, index);
@@ -365,18 +365,19 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
     let profiles = &page_state::<ProfilesPaneModel>(model, SECTION);
-    let page = group(id.clone(), Spacing::Section).with_children([
-        status(&id, profiles),
-        automatic(&id, profiles),
-        head(&id, profiles),
-    ]);
-    let page = page.with_children((!profiles.rows.is_empty()).then(|| list(&id, profiles)));
-    let page = page.with_children([
-        TreeNode::new(id.child("file"), NodeKind::Button)
-            .with_text(TextRef::new(pro_ids::UI_PE_FILE)),
-        TreeNode::new(open_config_id(&id), NodeKind::Button)
-            .with_text(TextRef::new(ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER)),
-    ]);
+    let page = group(id.clone(), Spacing::Section)
+        .with_children([
+            status(&id, profiles),
+            automatic(&id, profiles),
+            head(&id, profiles),
+        ])
+        .with_children((!profiles.rows.is_empty()).then(|| list(&id, profiles)))
+        .with_children([
+            TreeNode::new(id.child("file"), NodeKind::Button)
+                .with_text(TextRef::new(pro_ids::UI_PE_FILE)),
+            TreeNode::new(open_config_id(&id), NodeKind::Button)
+                .with_text(TextRef::new(ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER)),
+        ]);
     shell::headed(page, SECTION, model, None)
 }
 
