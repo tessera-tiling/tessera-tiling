@@ -6,18 +6,22 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::common::uia::{
-    Printed, bring_to_foreground, pixel_index, process_window, scroll_until, wait_until,
+    Printed, bring_to_foreground, describe_within, pixel_index, process_window, scroll_until,
+    wait_until, with_uia,
 };
 use tessera_i18n::Localizer;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{CustomLayoutRow, CustomLayoutStatus, OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::names::Color;
 use tessera_ui::{ActionBus, Design, PREFERENCES_ACTION, PreferencesHost};
+use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, TreeScope_Descendants, UIA_TextControlTypeId,
+    IUIAutomation, IUIAutomationElement, TreeScope_Descendants, UIA_ScrollPatternId,
+    UIA_TextControlTypeId,
 };
 
 const APPEAR: Duration = Duration::from_secs(30);
@@ -46,6 +50,115 @@ fn the_failure_tag_reads_on_its_tint_in_the_light_scheme() {
 #[test]
 fn the_failure_tag_reads_on_its_tint_in_the_dark_scheme() {
     failure_tag_reads(SchemeChoice::Dark);
+}
+
+/// What one capture shows where UI Automation places the tag.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Seen {
+    /// No danger ink: the capture does not show the tag, so it says nothing about its tint.
+    NoWords,
+    /// The words on the bare ground: the tag is painted and its tint is missing.
+    NoTint,
+    Tinted {
+        fill: [i32; 3],
+        ground: [i32; 3],
+    },
+}
+
+/// Reads the tag whose words are at `rect`, `pad` pixels inside the ends of its pill.
+fn seen(at: impl Fn(i32, i32) -> [i32; 3], rect: &RECT, pad: i32, danger: [i32; 3]) -> Seen {
+    // Half the red of the danger ink: more than the tint has, and grey text has none.
+    let red = |pixel: [i32; 3]| pixel[0] - pixel[1];
+    let words = (rect.top..rect.bottom)
+        .flat_map(|y| (rect.left..rect.right).map(move |x| (x, y)))
+        .any(|(x, y)| red(at(x, y)) * 2 >= red(danger));
+    let mid = (rect.top + rect.bottom) / 2;
+    let fill = at(rect.left - pad / 2 - 1, mid);
+    let ground = at(rect.left - 3 * pad, mid);
+    match (words, fill == ground) {
+        (false, _) => Seen::NoWords,
+        (true, true) => Seen::NoTint,
+        (true, false) => Seen::Tinted { fill, ground },
+    }
+}
+
+/// A capture without the tag is told from a tag without its tint: only the first may be waited
+/// for.
+#[test]
+fn a_capture_without_the_words_is_not_a_missing_tint() {
+    const GROUND: [i32; 3] = [50, 50, 50];
+    const TINT: [i32; 3] = [83, 67, 68];
+    const DANGER: [i32; 3] = [255, 153, 164];
+    let rect = RECT {
+        left: 100,
+        top: 10,
+        right: 130,
+        bottom: 24,
+    };
+    let read = |words: [i32; 3], tint: [i32; 3]| {
+        let frame = |x: i32, _: i32| {
+            if x == 110 {
+                words
+            } else if (92..138).contains(&x) {
+                tint
+            } else {
+                GROUND
+            }
+        };
+        seen(frame, &rect, 8, DANGER)
+    };
+    assert_eq!(read(GROUND, GROUND), Seen::NoWords, "an older frame");
+    assert_eq!(read([255; 3], GROUND), Seen::NoWords, "another text");
+    assert_eq!(read(TINT, TINT), Seen::NoWords, "a pill without its words");
+    assert_eq!(read(DANGER, GROUND), Seen::NoTint);
+    let tinted = Seen::Tinted {
+        fill: TINT,
+        ground: GROUND,
+    };
+    assert_eq!(read(DANGER, TINT), tinted);
+}
+
+/// The rectangle of the tag's words, while no scrolled view cuts its pill.
+fn tag_on_screen(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    word: &str,
+) -> windows::core::Result<RECT> {
+    // SAFETY: COM reads on elements of this live window while `with_uia` holds COM.
+    unsafe {
+        let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+        let walker = automation.RawViewWalker()?;
+        'elements: for index in 0..all.Length()? {
+            let element: IUIAutomationElement = all.GetElement(index)?;
+            if element.CurrentControlType()? != UIA_TextControlTypeId
+                || element.CurrentIsOffscreen()?.as_bool()
+                || String::from_utf16_lossy(&element.CurrentName()?) != word
+            {
+                continue;
+            }
+            let rect = element.CurrentBoundingRectangle()?;
+            if rect.right <= rect.left || rect.bottom <= rect.top {
+                continue;
+            }
+            // A cut element ends at the edge of its view: the pill needs a line more.
+            let pill = RECT {
+                top: rect.top - 1,
+                bottom: rect.bottom + 1,
+                ..rect
+            };
+            let mut above = walker.GetParentElement(&element);
+            while let Ok(parent) = above {
+                if parent.GetCurrentPattern(UIA_ScrollPatternId).is_ok()
+                    && !crate::inside(&pill, &parent.CurrentBoundingRectangle()?)
+                {
+                    continue 'elements;
+                }
+                above = walker.GetParentElement(&parent);
+            }
+            return Ok(rect);
+        }
+        Err(windows::core::Error::empty())
+    }
 }
 
 fn failure_tag_reads(choice: SchemeChoice) {
@@ -78,36 +191,62 @@ fn failure_tag_reads(choice: SchemeChoice) {
     let word = localizer.text("ui-layouts-custom-status-error");
     // The row is below the fold of a short window, and an element out of view has an empty
     // rectangle: the page is scrolled until the tag is on screen and at rest.
-    let rect: RECT = scroll_until(window, APPEAR, |automation, root| {
-        // SAFETY: COM reads on elements of this live window while `with_uia` holds COM.
-        unsafe {
-            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-            for index in 0..all.Length()? {
-                let element: IUIAutomationElement = all.GetElement(index)?;
-                if element.CurrentControlType()? == UIA_TextControlTypeId
-                    && !element.CurrentIsOffscreen()?.as_bool()
-                    && String::from_utf16_lossy(&element.CurrentName()?) == word
-                {
-                    let rect = element.CurrentBoundingRectangle()?;
-                    if rect.right > rect.left && rect.bottom > rect.top {
-                        return Ok(rect);
-                    }
-                }
-            }
-            Err(windows::core::Error::empty())
-        }
+    let mut rect = scroll_until(window, APPEAR, |automation, root| {
+        tag_on_screen(automation, root, &word)
     })
-    .expect("the tag is on screen on the Layouts page");
+    .expect("the tag is whole on screen on the Layouts page");
     let padding = DrawnValues::for_design(Design::Windows)
         .areas
         .tag
         .padding_inline;
-    let shot = Printed::of(window);
+    let dark = choice == SchemeChoice::Dark;
+    let [red, green, blue, _] = Win32Translation::role(Color::Danger, dark).to_le_bytes();
+    let danger = [red, green, blue].map(i32::from);
+    let mut shot = Printed::of(window);
     let pad = (f64::from(padding) * f64::from(shot.dpi) / 96.0).round() as i32;
-    let mid = (rect.top + rect.bottom) / 2;
-    let fill = shot.at(rect.left - pad / 2 - 1, mid);
-    let ground = shot.at(rect.left - 3 * pad, mid);
-    assert_ne!(fill, ground, "{choice:?}: the tint is not drawn");
+    // UI Automation places the tag before the window paints it. The wait is for its words, in a
+    // capture the tag did not move under; the tint is then judged in that same capture.
+    let (mut unpainted, mut moved) = (0, 0);
+    let read = wait_until(APPEAR, || {
+        shot = Printed::of(window);
+        let now = with_uia(window, |automation, root| {
+            tag_on_screen(automation, root, &word)
+        })?;
+        if std::mem::replace(&mut rect, now) != now {
+            moved += 1;
+            return None;
+        }
+        let read = seen(|x, y| shot.at(x, y), &rect, pad, danger);
+        unpainted += i32::from(read == Seen::NoWords);
+        (read != Seen::NoWords).then_some(read)
+    })
+    .unwrap_or(Seen::NoWords);
+    let about = format!(
+        "{choice:?}: {unpainted} captures without the words, {moved} with the tag moving; \
+         words {rect:?}, window {:?}, {} dpi",
+        shot.bounds, shot.dpi
+    );
+    eprintln!("{about}");
+    let Seen::Tinted { fill, ground } = read else {
+        let fault = match read {
+            Seen::NoWords => "no capture shows the words of the tag",
+            _ => "the tint is not drawn",
+        };
+        let row = RECT {
+            top: rect.top - 4 * pad,
+            bottom: rect.bottom + 4 * pad,
+            ..shot.bounds
+        };
+        panic!(
+            "{fault}; {about}; around it:\n{}",
+            describe_within(window, row)
+        );
+    };
+    assert_eq!(
+        ground.iter().sum::<i32>() < 3 * 128,
+        dark,
+        "the window took the scheme: ground {ground:?}; {about}"
+    );
     let ratio = |pixel: [i32; 3]| {
         tessera_ui::wcag::contrast_ratio(pixel.map(f64::from), fill.map(f64::from))
     };
