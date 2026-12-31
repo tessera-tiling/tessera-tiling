@@ -13,9 +13,8 @@ use tessera_ui::toolkit::layout::{Rect, TranslationTable};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_gtk_toolkit::preferences::navigation::NavigationShell;
 use tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+use tessera_ui_linux_test_support::gtk::appearance::{dress, in_every_appearance};
 use tessera_ui_tables::gtk::GnomeHig;
-
-use crate::appearance::{dress, in_every_appearance};
 
 #[test]
 #[ignore = "live session: requires a private GTK display"]

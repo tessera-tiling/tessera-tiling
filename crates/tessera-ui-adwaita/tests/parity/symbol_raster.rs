@@ -9,11 +9,7 @@ use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::factory::ToolkitFactory;
 use tessera_ui::toolkit::peers::Peer;
 use tessera_ui_adwaita::peers::AdwFactory;
-
-#[path = "../../../tessera-ui-gtk-toolkit/tests/peer_factory/appearance.rs"]
-mod appearance;
-#[path = "../../../tessera-ui-gtk-toolkit/tests/peer_factory/symbol_cases.rs"]
-mod symbol_cases;
+use tessera_ui_linux_test_support::gtk::symbol_cases::draw_every_symbol;
 
 #[test]
 #[ignore = "live session: requires a private GTK display"]
@@ -26,7 +22,7 @@ fn adwaita_symbol_nodes_draw_neutral_colour_and_size() {
             .application_id("app.tesseratiling.Tessera.AdwSymbolRaster")
             .flags(gio::ApplicationFlags::NON_UNIQUE)
             .build();
-        symbol_cases::draw_every_symbol(|words, node| {
+        draw_every_symbol(|words, node| {
             let mut factory = AdwFactory::new(look.adw(), &app, Rc::clone(words), Rc::new(|_| {}))
                 .expect("libadwaita factory");
             let peer: Box<dyn Peer> = match node.kind {

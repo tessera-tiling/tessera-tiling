@@ -19,16 +19,9 @@ use tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
 use tessera_ui_tables::gtk::GnomeHig;
 
 use super::appearance::{dress, in_every_appearance};
+use super::{find_widget, wait_until};
 
 const NAME: &str = "Edit";
-
-fn find(root: &gtk4::Widget, wanted: &dyn Fn(&gtk4::Widget) -> bool) -> Option<gtk4::Widget> {
-    if wanted(root) {
-        return Some(root.clone());
-    }
-    std::iter::successors(root.first_child(), gtk4::Widget::next_sibling)
-        .find_map(|child| find(&child, wanted))
-}
 
 /// `realize` builds the peer of a node and hands out its native widget.
 pub fn draw_every_symbol(
@@ -85,7 +78,7 @@ pub fn draw_every_symbol(
                 NodeKind::NavItem => root.first_child().and_then(|content| content.first_child()),
                 _ => root.first_child(),
             }
-            .and_then(|at| find(&at, &|widget| widget.is::<gtk4::DrawingArea>()))
+            .and_then(|at| find_widget(&at, &|widget| widget.is::<gtk4::DrawingArea>()))
             .expect("symbol widget");
             // The symbol is decoration: the words beside it stay the only name.
             assert_eq!(
@@ -94,7 +87,7 @@ pub fn draw_every_symbol(
                 "{kind:?} {symbol:?}"
             );
             let label = (kind == NodeKind::Button).then(|| {
-                find(&root, &|widget| {
+                find_widget(&root, &|widget| {
                     widget
                         .downcast_ref::<gtk4::Label>()
                         .is_some_and(|label| label.text() == NAME)
@@ -113,9 +106,7 @@ pub fn draw_every_symbol(
             window.present();
             if let Some(label) = label {
                 let at = |widget: &gtk4::Widget| widget.compute_bounds(&window).map(|b| b.x());
-                assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
-                    label.width() > 0 && icon.width() > 0
-                }));
+                assert!(wait_until(|| label.width() > 0 && icon.width() > 0));
                 assert_eq!(at(&icon) > at(&label), rtl, "{symbol:?} rtl={rtl}");
             }
             let scale = icon.scale_factor() as u32;
@@ -155,7 +146,7 @@ pub fn draw_every_symbol(
                 dark = scheme.is_dark()
             );
             let mut rendered = None;
-            assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
+            assert!(wait_until(|| {
                 let snapshot = gtk4::Snapshot::new();
                 gtk4::gdk::prelude::PaintableExt::snapshot(
                     &gtk4::WidgetPaintable::new(Some(&icon)),

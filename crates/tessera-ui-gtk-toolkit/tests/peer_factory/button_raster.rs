@@ -8,6 +8,7 @@ use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::factory::ToolkitFactory;
 use tessera_ui::toolkit::peers::Peer;
 use tessera_ui_gtk_toolkit::peers::GtkFactory;
+use tessera_ui_linux_test_support::gtk::symbol_cases::draw_every_symbol;
 
 #[test]
 #[ignore = "live session: requires a private GTK display"]
@@ -18,7 +19,7 @@ fn symbol_nodes_draw_neutral_colour_and_size() {
             .application_id("app.tesseratiling.Tessera.ButtonRaster")
             .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
             .build();
-        crate::symbol_cases::draw_every_symbol(|words, node| {
+        draw_every_symbol(|words, node| {
             let mut factory = GtkFactory::new(&app, Rc::clone(words), Rc::new(|_| {}));
             let peer: Box<dyn Peer> = match node.kind {
                 NodeKind::Button => Box::new(factory.button(node)),

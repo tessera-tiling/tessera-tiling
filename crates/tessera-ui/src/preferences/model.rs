@@ -176,10 +176,7 @@ pub struct PreferencesModel {
 }
 
 impl PreferencesModel {
-    /// A localizer for the language this model was built in.
-    ///
-    /// The model carries the locale tag, not the localizer, so a snapshot stays plain data;
-    /// the catalogs load on the first lookup of the returned value.
+    /// Rebuild the lazy localizer from the snapshot's locale and optional direction override.
     pub fn localizer(&self) -> Localizer {
         let localizer = Localizer::with_locale(self.locale);
         match self.direction_override {

@@ -13,7 +13,6 @@ mod support;
 mod test_env;
 
 mod app_glyph;
-mod appearance;
 mod box_only_number;
 mod button_one_line;
 mod button_raster;
@@ -30,7 +29,6 @@ mod scrolling_list_compact_cap;
 mod slider_wheel;
 mod spacing_row;
 mod split_columns;
-mod symbol_cases;
 mod symbol_glyph;
 mod text_edits;
 
