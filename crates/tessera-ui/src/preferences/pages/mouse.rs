@@ -129,8 +129,10 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            // The prototype keeps the link on the line of the keycaps at any width.
+            // The link stands beside the keycaps, and under them where they do not both fit: a
+            // chord never breaks between its keys (`.keys`, `white-space: nowrap`).
             compact: Compact::Keep,
+            wrap: true,
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_child(keycaps)
