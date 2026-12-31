@@ -72,10 +72,11 @@ fn read(main: &str, children: [&str; 2]) -> (Vec<(OutputInfo, RationalScale)>, [
     (outputs, children)
 }
 
+/// Returns whether every monitor has an EDID identity: without one, none was compared.
 fn assert_a_restart_changes_nothing(
     name: &str,
     spawn: impl FnOnce(&Path, &str, &str, &str) -> Client,
-) {
+) -> bool {
     let dir = tempfile::tempdir().unwrap();
     let titles = ["main", "modal", "transient"].map(|part| format!("tessera-{name}-{part}"));
     let [main, modal, transient] = titles.each_ref().map(String::as_str);
@@ -101,6 +102,7 @@ fn assert_a_restart_changes_nothing(
     reload_extension();
 
     assert_eq!(read(main, [modal, transient]), before);
+    before.0.iter().all(|(info, _)| info.identity.is_some())
 }
 
 #[test]
@@ -110,9 +112,17 @@ fn monitors_and_wayland_dialogs_are_the_same_after_an_extension_restart() {
         return;
     }
     let _exclusive = crate::exclusive();
-    assert_a_restart_changes_nothing("identity-wayland", |dir, main, modal, transient| {
-        Client::spawn_modal(&[], dir, main, modal, transient)
-    });
+    let identified =
+        assert_a_restart_changes_nothing("identity-wayland", |dir, main, modal, transient| {
+            Client::spawn_modal(&[], dir, main, modal, transient)
+        });
+    if !identified {
+        test_env::unrun(
+            "wayland_restart_identity_live",
+            "a monitor with an EDID",
+            "the rest is the same after the restart, but no EDID identity was compared",
+        );
+    }
 }
 
 #[test]
@@ -120,6 +130,13 @@ fn monitors_and_wayland_dialogs_are_the_same_after_an_extension_restart() {
 fn monitors_and_xwayland_dialogs_are_the_same_after_an_extension_restart() {
     if !test_env::require_profile("wayland_restart_identity_live", &["gnome-wayland"]) {
         return;
+    }
+    if !gnome_live::x11_display_known() {
+        test_env::unrun(
+            "wayland_restart_identity_live",
+            "Xwayland",
+            "the session names no X11 display",
+        );
     }
     let _exclusive = crate::exclusive();
     assert_a_restart_changes_nothing("identity-xwayland", |dir, main, modal, transient| {

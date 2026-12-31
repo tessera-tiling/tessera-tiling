@@ -40,6 +40,8 @@ const TILERS: [&str; 2] = ["com.amethyst.Amethyst", "bobko.aerospace"];
 const RUN: Duration = Duration::from_secs(150);
 /// The longest wait for the instance, and then for its window.
 const START: Duration = Duration::from_secs(40);
+/// How long a client that did not open in time is still awaited, only to end it.
+const LATE: Duration = Duration::from_secs(90);
 const POLL: Duration = Duration::from_millis(50);
 /// A frame that stays the same for this long is at rest.
 const REST: Duration = Duration::from_millis(500);
@@ -222,10 +224,19 @@ impl Instance {
             Some(&*block),
         );
         let mut app = None;
-        wait(START, || {
-            app = started.try_recv().ok();
-            app.is_some()
-        });
+        let mut opened = |long| {
+            wait(long, || {
+                app = started.try_recv().ok();
+                app.is_some()
+            })
+        };
+        let in_time = opened(START);
+        if !in_time && !opened(LATE) {
+            eprintln!(
+                "{NAME}: the system never answered for {}; look whether it runs",
+                client.name
+            );
+        }
         let Some(app) = app.flatten() else {
             let _ = std::fs::remove_dir_all(&directory);
             return Err((
@@ -233,7 +244,14 @@ impl Instance {
                 format!("the system started no instance of {}", client.name),
             ));
         };
-        Ok(Self { app, directory })
+        let instance = Self { app, directory };
+        if !in_time {
+            return Err((
+                "a client that opens in time",
+                format!("{} opened too late and was ended", client.name),
+            ));
+        }
+        Ok(instance)
     }
 
     fn pid(&self) -> u32 {

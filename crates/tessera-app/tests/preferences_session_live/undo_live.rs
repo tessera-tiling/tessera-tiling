@@ -78,7 +78,7 @@ impl GapPage for GtkPage {
     }
 }
 
-/// The critical messages of GTK, GObject and libadwaita since `record_criticals`.
+/// The critical messages of GTK, its libraries and libadwaita since `record_criticals`.
 static CRITICALS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// GLib takes one log writer per process, so only one test of this program calls this.
@@ -94,7 +94,10 @@ fn record_criticals() {
         };
         let domain = field("GLIB_DOMAIN");
         if level == glib::LogLevel::Critical
-            && matches!(domain.as_str(), "Gtk" | "GLib-GObject" | "Adwaita")
+            && matches!(
+                domain.as_str(),
+                "Gtk" | "Gdk" | "Gsk" | "Pango" | "GLib" | "GLib-GObject" | "Adwaita"
+            )
         {
             CRITICALS
                 .lock()

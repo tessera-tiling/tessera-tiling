@@ -76,6 +76,14 @@ GLib.MainLoop().run()
 
 /// `session` with the X11 display and authority of the Shell's own Xwayland where neither it nor this
 /// process names them: its command line names the display and the authority file it was started with.
+/// Whether a client of this session can be started on X11.
+pub fn x11_display_known() -> bool {
+    ["DISPLAY", "XAUTHORITY"]
+        .iter()
+        .all(|key| std::env::var_os(key).is_some())
+        || session_xwayland().is_some()
+}
+
 fn with_x11_display<'a>(session: &[(&'a str, String)]) -> Vec<(&'a str, String)> {
     let mut session = session.to_vec();
     let named = |session: &[(&str, String)], key: &str| {
