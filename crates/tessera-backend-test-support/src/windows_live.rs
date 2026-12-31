@@ -137,7 +137,7 @@ $names = @($all | Where-Object {{ $_.Current.Name }} | ForEach-Object {{ $_.Curr
 
 /// Whether the texts of a banner, as [`banner_description`] joins them, name Tessera or the sender
 /// of a test. Another application's banner is never dismissed.
-pub fn is_test_banner(description: &str) -> bool {
+fn is_test_banner(description: &str) -> bool {
     description
         .split(" | ")
         .any(|text| matches!(text, "Tessera" | "Tessera test"))
