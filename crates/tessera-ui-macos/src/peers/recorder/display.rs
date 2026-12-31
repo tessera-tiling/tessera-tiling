@@ -237,8 +237,11 @@ impl Recorder {
             widgets::set_accessibility_label(&**caps, spoken);
         }
         // The control is a button, which VoiceOver reads by label and value: the combination
-        // is its value.
-        let value = NSString::from_str(&titles.concat());
+        // is its value. Without one it is the text that the recorder shows.
+        let value = match ivars.off_text.borrow().as_deref() {
+            Some(off) if ivars.action.borrow().is_none() => NSString::from_str(off),
+            _ => NSString::from_str(&titles.concat()),
+        };
         // SAFETY: the accessibility value of a button is an `NSString` here, which AppKit accepts.
         unsafe { self.setAccessibilityValue(Some(AsRef::<AnyObject>::as_ref(&value))) };
     }

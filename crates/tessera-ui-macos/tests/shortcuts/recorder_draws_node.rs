@@ -111,13 +111,18 @@ pub fn recorder_draws_what_the_node_declares(mtm: MainThreadMarker) {
     );
 
     // No caps: the off text of the node, not a catalog text of the library.
-    let (off_caps, shown, _) = drawn(
+    let (off_caps, shown, value) = drawn(
         mtm,
         &node(|node| {
             node.off_text = Some("none-sentinel".to_owned());
         }),
     );
     assert_eq!(shown, ["none-sentinel"], "the off text the node declares");
+    assert_eq!(
+        value.as_deref(),
+        Some("none-sentinel"),
+        "VoiceOver reads it"
+    );
     assert!(
         off_caps
             .arrangedSubviews()
