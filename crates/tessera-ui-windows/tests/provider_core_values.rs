@@ -1480,6 +1480,67 @@ impl LiveHud {
     }
 }
 
+/// A black or a white window over the whole work area, below the cards, which stay on top.
+struct Desktop(HWND);
+
+impl Desktop {
+    fn plain(dark: bool) -> Self {
+        use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+        use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH, WHITE_BRUSH};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, RegisterClassW, WNDCLASSW, WS_EX_NOACTIVATE, WS_POPUP,
+            WS_VISIBLE,
+        };
+        use windows::core::w;
+        unsafe extern "system" fn procedure(
+            window: HWND,
+            message: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            // SAFETY: passes the arguments of the system on.
+            unsafe { DefWindowProcW(window, message, wparam, lparam) }
+        }
+        let (class, brush) = if dark {
+            (w!("TesseraBlackDesktop"), BLACK_BRUSH)
+        } else {
+            (w!("TesseraWhiteDesktop"), WHITE_BRUSH)
+        };
+        let area = common::work_area::work_area();
+        // SAFETY: a plain class, which a second call finds registered, and a window of this thread.
+        let window = unsafe {
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(procedure),
+                hbrBackground: HBRUSH(GetStockObject(brush).0),
+                lpszClassName: class,
+                ..Default::default()
+            });
+            CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                class,
+                w!("desktop"),
+                WS_POPUP | WS_VISIBLE,
+                area.left,
+                area.top,
+                area.right - area.left,
+                area.bottom - area.top,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        Self(window.expect("the plain desktop"))
+    }
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        // SAFETY: the window belongs to this thread.
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0) };
+    }
+}
+
 impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
     /// The same announcement in another work area keeps its window title, so the card is read only
     /// once it has the width the core gives it there.
@@ -1526,6 +1587,40 @@ impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
         let (card, buttons) = self.placed(&[UIA_ButtonControlTypeId]);
         let button = buttons.into_iter().find(|(name, _)| name == label);
         (card, button.expect("the button with the label").1)
+    }
+    fn painted(
+        &mut self,
+        desktop: tessera_ui::toolkit::names::ColorScheme,
+        texts: &[String],
+    ) -> Vec<[[u8; 3]; 2]> {
+        use tessera_ui_test_support::conformance::hud::painted_label_pair;
+        use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+        let window = self.window.expect("the card is shown");
+        let screen = {
+            let _desktop = Desktop::plain(desktop.is_dark());
+            // The fade of the card ends, and the desktop is painted behind it.
+            common::uia::pump_for(Duration::from_secs(1));
+            common::uia::Printed::on_screen(window)
+        };
+        let (_, mut places) = self.placed(&[UIA_TextControlTypeId]);
+        places.extend(self.placed(&[UIA_ButtonControlTypeId]).1);
+        let px = |dips: i32| common::uia::px(window, dips.unsigned_abs());
+        let sample = |text: &String| {
+            let place = places.iter().find(|(name, _)| name == text);
+            let at = place.expect("the place of the text").1;
+            let (left, top) = (
+                screen.bounds.left + px(at.x()),
+                screen.bounds.top + px(at.y()),
+            );
+            let right = (left + px(at.width() as i32)).min(screen.bounds.right);
+            let bottom = (top + px(at.height() as i32)).min(screen.bounds.bottom);
+            painted_label_pair(
+                (top..bottom)
+                    .flat_map(|y| (left..right).map(move |x| [x, y]))
+                    .map(|[x, y]| screen.at(x, y).map(|channel| channel as u8)),
+            )
+        };
+        texts.iter().map(sample).collect()
     }
     fn close(&mut self) {
         tessera_ui::HudSurface::destroy(&self.surface);

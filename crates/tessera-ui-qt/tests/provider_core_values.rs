@@ -1575,6 +1575,18 @@ Window {
         }
     }
 
+    /// The items of the card that draw a text of the offer.
+    const OFFER_TEXTS: [&str; 8] = [
+        "message",
+        "detail",
+        "comparison-now-caption",
+        "comparison-now-name",
+        "comparison-suggested-caption",
+        "comparison-suggested-name",
+        "hudButton0Label",
+        "hudButton1Label",
+    ];
+
     impl RealizedOffer for LiveHud {
         fn show_in(&mut self, area: Rect, tree: &Tree) {
             let input = self.hud.input().expect("a card input");
@@ -1584,25 +1596,17 @@ Window {
         }
         fn whole_texts(&self) -> Vec<String> {
             let window = self.own_window();
-            [
-                "message",
-                "detail",
-                "comparison-now-caption",
-                "comparison-now-name",
-                "comparison-suggested-caption",
-                "comparison-suggested-name",
-                "hudButton0Label",
-                "hudButton1Label",
-            ]
-            .into_iter()
-            .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
-            .filter(|item| window.text_of(item, "truncated").as_deref() == Some("false"))
-            .filter(|item| {
-                window.number(item, "contentWidth") <= window.number(item, "width") + 1.0
-                    && window.number(item, "contentHeight") <= window.number(item, "height") + 1.0
-            })
-            .filter_map(|item| window.text_of(item, "text"))
-            .collect()
+            OFFER_TEXTS
+                .into_iter()
+                .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
+                .filter(|item| window.text_of(item, "truncated").as_deref() == Some("false"))
+                .filter(|item| {
+                    window.number(item, "contentWidth") <= window.number(item, "width") + 1.0
+                        && window.number(item, "contentHeight")
+                            <= window.number(item, "height") + 1.0
+                })
+                .filter_map(|item| window.text_of(item, "text"))
+                .collect()
         }
         fn spoken(&self) -> String {
             self.accessible_text()
@@ -1633,6 +1637,46 @@ Window {
                 .find(|name| window.text_of(name, "text").as_deref() == Some(label))
                 .expect("the button with the label");
             (place("card"), place(button))
+        }
+        fn painted(
+            &mut self,
+            desktop: tessera_ui::toolkit::names::ColorScheme,
+            texts: &[String],
+        ) -> Vec<[[u8; 3]; 2]> {
+            use tessera_ui_test_support::conformance::hud::painted_label_pair;
+            let window = self.own_window();
+            let scale = window.item_scale("card");
+            let [left, top, width, height] = window.item_rect("card").expect("the card");
+            let (stride, rows) = (
+                (width * scale).round() as usize,
+                (height * scale).round() as usize,
+            );
+            let pixels = window
+                .item_rgba("card", stride as u32, rows as u32)
+                .expect("the painted card");
+            let paper = if desktop.is_dark() { 0 } else { 255 };
+            let at = |x: usize, y: usize| -> [u8; 3] {
+                let i = 4 * (y * stride + x);
+                let alpha = u32::from(pixels[i + 3]);
+                std::array::from_fn(|c| {
+                    ((u32::from(pixels[i + c]) * alpha + paper * (255 - alpha) + 127) / 255) as u8
+                })
+            };
+            let sample = |text: &String| {
+                let item = OFFER_TEXTS
+                    .into_iter()
+                    .find(|item| window.text_of(item, "text").as_ref() == Some(text))
+                    .expect("the item of the text");
+                let [x, y, w, h] = window.item_rect(item).expect("a drawn item");
+                let px = |length: f64| (length * scale) as usize;
+                let (x, y) = (x - left, y - top);
+                painted_label_pair(
+                    (px(y)..px(y + h).min(rows))
+                        .flat_map(|y| (px(x)..px(x + w).min(stride)).map(move |x| [x, y]))
+                        .map(|[x, y]| at(x, y)),
+                )
+            };
+            texts.iter().map(sample).collect()
         }
         fn close(&mut self) {
             self.hud.destroy();

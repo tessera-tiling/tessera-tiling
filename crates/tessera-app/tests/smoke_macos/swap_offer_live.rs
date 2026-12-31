@@ -35,7 +35,7 @@ use acceptance::{Application, Said};
 
 const CYCLE: [LayoutId; 2] = [LayoutId::Tall, LayoutId::Wide];
 /// Only the fixture windows are tiled, whatever else is open.
-const CONFIG: &str = "tiling-enabled: true\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloating-is-blacklist: false\nfloating:\n  - id: '*'\n    window-titles:\n      - '^tessera-swap-[1-4]$'\n";
+const CONFIG: &str = "tiling-enabled: true\nlayout-suggestions: false\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloating-is-blacklist: false\nfloating:\n  - id: '*'\n    window-titles:\n      - '^tessera-swap-[1-4]$'\n";
 /// Every explanation of a refused swap starts with it.
 const TITLE: &str = "This swap does not fit here";
 /// The explanation of a swap that no layout fits.
@@ -148,6 +148,14 @@ impl Mac {
         swap_offer::focus_fourth(self);
         self.press_shortcut("swap-main");
         words(TITLE)
+    }
+
+    /// Asks again in a session that has shown a notice: one that never comes is then a fault.
+    fn ask_again(&mut self) -> Result<String, Unseen> {
+        self.ask().map_err(|unseen| match unseen {
+            Unseen::Absent(_) => panic!("no notice after an earlier one was shown: {unseen}"),
+            other => other,
+        })
     }
 }
 
@@ -376,7 +384,10 @@ fn card_scenario(mac: &mut Mac) -> Result<(), Unseen> {
 
     let expected = mac.offer("system", &CYCLE);
     // Says first whether this session shows notices at all.
-    mac.ask()?;
+    if let Err(unseen) = mac.ask() {
+        assert!(!mac.has_window(), "a card stands where the notice belongs");
+        return Err(unseen);
+    }
     acceptance::system_channel_alone(mac);
     acceptance::press_the_text(mac);
     acceptance::accept_from_layouts(mac, &expected);
@@ -414,7 +425,7 @@ fn notice_scenario(mac: &mut Mac) -> Result<(), Unseen> {
     swap_offer::wait_for_frames(mac, &expected.frames, "the accepted offer");
     swap_offer::undo(mac, &before);
 
-    mac.ask()?;
+    mac.ask_again()?;
     mac.press_button(&dismiss);
     let until = Instant::now() + LIMIT;
     while Instant::now() < until {
@@ -422,7 +433,7 @@ fn notice_scenario(mac: &mut Mac) -> Result<(), Unseen> {
         std::thread::sleep(Duration::from_millis(100));
     }
 
-    mac.ask()?;
+    mac.ask_again()?;
     let lifetime = native_notice_lifetime(true);
     let left = swap_offer::expiry(mac, lifetime + Duration::from_secs(2));
     assert_eq!(
@@ -431,14 +442,14 @@ fn notice_scenario(mac: &mut Mac) -> Result<(), Unseen> {
         "the offer outlived its time"
     );
 
-    mac.ask()?;
+    mac.ask_again()?;
     swap_offer::body_press(mac);
 
     acceptance::stale(mac, lifetime, |mac| drop(mac.windows.remove(1)));
 
     mac.no_offer("system");
     let before = mac.frames();
-    let text = mac.ask()?;
+    let text = mac.ask_again()?;
     assert!(text.contains(NO_FIT), "no explanation: {text:?}");
     for label in [&apply, &dismiss] {
         assert!(

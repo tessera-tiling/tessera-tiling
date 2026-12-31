@@ -77,7 +77,7 @@ impl LiveHud {
             notify_accent(Some(accent));
             self.hud.show(&tree);
             settle_layout();
-            let card = self.card().expect("the live card");
+            let (card, at) = self.pixels(dark);
             let widgets = descendants(&card);
             let button = widgets
                 .iter()
@@ -89,22 +89,13 @@ impl LiveHud {
                 .expect("the layout drawing");
             let button = button.compute_bounds(&card).expect("button bounds");
             let drawing = drawing.compute_bounds(&card).expect("thumbnail bounds");
-            let texture = super::painted_pixels(&card);
-            let stride = card.width() as usize;
-            let paper = if dark { 0 } else { 255 };
-            let at = |x, y| {
-                let offset = 4 * (y * stride + x);
-                let [b, g, r, a]: [u8; 4] = texture[offset..offset + 4]
-                    .try_into()
-                    .expect("a paint pixel");
-                [r, g, b]
-                    .map(|value| value.saturating_add((paper * (255 - u32::from(a)) / 255) as u8))
-            };
             let (x, y, w, h) = (button.x(), button.y(), button.width(), button.height());
             let label = painted_label_pair(
-                ((y + h / 4.0) as usize..(y + 3.0 * h / 4.0) as usize).flat_map(|y| {
-                    ((x + w / 8.0) as usize..(x + 7.0 * w / 8.0) as usize).map(move |x| at(x, y))
-                }),
+                ((y + h / 4.0) as usize..(y + 3.0 * h / 4.0) as usize)
+                    .flat_map(|y| {
+                        ((x + w / 8.0) as usize..(x + 7.0 * w / 8.0) as usize).map(move |x| [x, y])
+                    })
+                    .map(|[x, y]| at(x, y)),
             );
             let (x, y) = (drawing.x(), drawing.y() + drawing.height() / 2.0);
             let drawing = [
@@ -115,6 +106,22 @@ impl LiveHud {
         });
         notify_accent(None);
         notify_scheme(SchemeChoice::System);
+    }
+
+    /// The live card and the colour it paints at a point, over a black or a white desktop.
+    fn pixels(&self, dark: bool) -> (gtk4::Widget, impl Fn(usize, usize) -> [u8; 3]) {
+        let card = self.card().expect("the live card");
+        let texture = super::painted_pixels(&card);
+        let stride = card.width() as usize;
+        let paper = if dark { 0 } else { 255 };
+        let at = move |x: usize, y: usize| {
+            let offset = 4 * (y * stride + x);
+            let [b, g, r, a]: [u8; 4] = texture[offset..offset + 4]
+                .try_into()
+                .expect("a paint pixel");
+            [r, g, b].map(|value| value.saturating_add((paper * (255 - u32::from(a)) / 255) as u8))
+        };
+        (card, at)
     }
 
     pub(super) fn card(&self) -> Option<gtk4::Widget> {
@@ -276,6 +283,37 @@ impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
             crate::gtk::bounds_in(&card, window),
             crate::gtk::bounds_in(&button, window),
         )
+    }
+
+    fn painted(
+        &mut self,
+        desktop: tessera_ui::toolkit::names::ColorScheme,
+        texts: &[String],
+    ) -> Vec<[[u8; 3]; 2]> {
+        use tessera_ui_test_support::conformance::hud::painted_label_pair;
+        let (card, at) = self.pixels(desktop.is_dark());
+        let labels: Vec<gtk4::Label> = descendants(&card)
+            .into_iter()
+            .filter_map(|widget| widget.downcast().ok())
+            .collect();
+        let sample = |text: &String| {
+            let label = labels
+                .iter()
+                .find(|label| label.label().replace('\u{2060}', "") == *text)
+                .expect("the label of the text");
+            let place = label.compute_bounds(&card).expect("label bounds");
+            let (x, y) = (place.x() as usize, place.y() as usize);
+            let (right, bottom) = (
+                (place.x() + place.width()) as usize,
+                (place.y() + place.height()) as usize,
+            );
+            painted_label_pair(
+                (y..bottom)
+                    .flat_map(|y| (x..right).map(move |x| [x, y]))
+                    .map(|[x, y]| at(x, y)),
+            )
+        };
+        texts.iter().map(sample).collect()
     }
 
     fn close(&mut self) {
