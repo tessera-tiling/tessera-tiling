@@ -40,8 +40,10 @@ pub(super) fn run() -> Option<String> {
     }
     #[path = "../smoke_macos/swap_offer_live.rs"]
     mod swap_offer_live;
-    if std::env::args().any(|argument| argument == "swap_offer_live") {
-        return swap_offer_live::run();
+    for case in ["swap_offer_live", "swap_card_live"] {
+        if std::env::args().any(|argument| argument == case) {
+            return swap_offer_live::run(case);
+        }
     }
 
     use std::sync::Arc;

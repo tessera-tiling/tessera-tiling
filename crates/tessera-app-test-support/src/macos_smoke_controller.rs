@@ -105,7 +105,8 @@ pub struct MacSmokeController {
     owner: OwnedProcess,
     home: PathBuf,
     opener: Child,
-    identified: bool,
+    /// `None` until the application was found.
+    pid: Option<u32>,
 }
 
 fn isolated(command: &mut Command, home: &Path) {
@@ -251,12 +252,12 @@ impl MacSmokeController {
             owner,
             home,
             opener,
-            identified: false,
+            pid: None,
         };
         let deadline = Instant::now() + WAIT;
         loop {
-            if !owned_pids(&controller.owner.executable)?.is_empty() {
-                controller.identified = true;
+            if let Some(&pid) = owned_pids(&controller.owner.executable)?.first() {
+                controller.pid.get_or_insert(pid);
                 if controller
                     .command()
                     .args(["do", "enable-tiling"])
@@ -280,6 +281,11 @@ impl MacSmokeController {
         }
     }
 
+    /// The process that shows the windows of the application.
+    pub fn pid(&self) -> u32 {
+        self.pid.expect("a started controller was found")
+    }
+
     /// A CLI command with the controller's executable and isolated environment.
     pub fn command(&self) -> Command {
         let mut command = Command::new(&self.owner.executable);
@@ -290,12 +296,12 @@ impl MacSmokeController {
 
 impl Drop for MacSmokeController {
     fn drop(&mut self) {
-        if self.identified {
+        if self.pid.is_some() {
             let _ = self.owner.stop();
         }
         let _ = self.opener.kill();
         let _ = self.opener.wait();
-        if !self.identified {
+        if self.pid.is_none() {
             let _ = self.owner.stop();
             if let Some(root) = self.owner.root.take() {
                 eprintln!(

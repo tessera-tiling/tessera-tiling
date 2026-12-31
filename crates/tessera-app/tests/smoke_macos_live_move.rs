@@ -5,8 +5,8 @@
 //! Needs `TESSERA_VDISPLAY_BIN=<helper>` (scripts: `preferences_preview/vdisplay.m`), a logged-in
 //! session and Accessibility trust for this process; otherwise it exits 3.
 //! With the argument `windows_return` it runs the return of a window with its display instead, with
-//! `system_notice_answers_live` the answers of a system notice, and with `swap_offer_live` a swap
-//! that the application offers and the person accepts.
+//! `system_notice_answers_live` the answers of a system notice, with `swap_offer_live` a swap that
+//! the application offers in a system notice, and with `swap_card_live` one that it offers on its card.
 
 use tessera_app::{StartupMode, platform};
 
@@ -43,9 +43,9 @@ fn main() {
     const CASE: &str = "smoke_macos_live_move";
     let started = std::time::Instant::now();
     let selected = std::env::args().nth(1);
-    // These two report under their own name, so that a pass says which scenario ran.
+    // These three report under their own name, so that a pass says which scenario ran.
     let (case, needs) = match selected.as_deref() {
-        Some(name @ ("system_notice_answers_live" | "swap_offer_live")) => {
+        Some(name @ ("system_notice_answers_live" | "swap_offer_live" | "swap_card_live")) => {
             (name, "a session of the Smoke bundle")
         }
         _ => (CASE, "second display"),
@@ -67,6 +67,7 @@ fn main() {
                 | "limit_gap_live"
                 | "system_notice_answers_live"
                 | "swap_offer_live"
+                | "swap_card_live"
         )
     );
     if let Some(reason) = macos_move::precondition(original) {
