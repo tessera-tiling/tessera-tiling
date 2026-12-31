@@ -4,7 +4,7 @@
 use crate::CoreError;
 use crate::commands::stage_swap;
 use crate::error::ExchangeRefusal;
-use crate::model::{ArrangementMode, LayoutChoice, OutputId, Session};
+use crate::model::{Area, ArrangementMode, LayoutChoice, OutputId, Session};
 
 use super::{LayoutId, SwapChoice, WindowId};
 
@@ -205,14 +205,12 @@ impl SwapWitness {
             let new_key = state.area_key(state.workspace, output);
             // The order of the tiled windows is compared below. The rank also holds windows
             // without a tile, such as the card that shows the offer itself.
-            let old_area = before
-                .areas
-                .get(&old_key)
-                .map(|area| (&area.weights, &area.bsp, area.previous_main));
-            let new_area = state
-                .areas
-                .get(&new_key)
-                .map(|area| (&area.weights, &area.bsp, area.previous_main));
+            // A window without a tile also gives an empty output its first area.
+            let unused = Area::default();
+            let [old_area, new_area] = [(before, &old_key), (state, &new_key)].map(|(at, key)| {
+                let area = at.areas.get(key).unwrap_or(&unused);
+                (&area.weights, &area.bsp, area.previous_main)
+            });
             let old_members = before.tiled_window_ids(output);
             old_key == new_key
                 && before.output(output) == state.output(output)
@@ -451,6 +449,8 @@ impl SwapSearchPlan {
             {
                 tree.swap_windows(self.pair[0], self.pair[1]);
             }
+            // The next observation stores these trees: without them it would look like a change.
+            candidate.sync_bsp_trees();
         }
         Some(candidate)
     }

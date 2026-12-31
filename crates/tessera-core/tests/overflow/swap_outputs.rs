@@ -36,6 +36,26 @@ fn open_without_a_tile(state: &mut Session, id: u64) {
 }
 
 #[test]
+fn an_offer_stays_current_when_a_window_without_a_tile_opens_on_an_empty_output() {
+    let (mut state, plan) = refused_beside_an_empty_output();
+    open_without_a_tile(&mut state, 5);
+    assert!(plan.witness.is_current(&state));
+}
+
+#[test]
+fn an_accepted_binary_split_stays_current_when_its_trees_are_reconciled() {
+    let (mut state, _) = refused_beside_an_empty_output();
+    // Windows that were observed under another layout have no stored tree.
+    let key = state.area_key(state.workspace, OUTPUT);
+    state.areas.get_mut(&key).unwrap().bsp = None;
+    let plan = refused_plan(&mut state);
+    let mut accepted = plan.candidate(&SwapChoice::Builtin(LayoutId::Bsp)).unwrap();
+    let after = plan.witness.rebase(&accepted);
+    accepted.sync_bsp_trees();
+    assert!(after.is_current_after_motion(&accepted));
+}
+
+#[test]
 fn undo_keeps_the_order_of_windows_that_opened_on_an_empty_output() {
     let (_, plan) = refused_beside_an_empty_output();
     let mut confirmed = plan.candidate(&SwapChoice::Builtin(LayoutId::Bsp)).unwrap();
