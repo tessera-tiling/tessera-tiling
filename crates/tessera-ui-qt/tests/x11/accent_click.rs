@@ -7,7 +7,7 @@ use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
 use std::process::Command;
 
-fn xdotool(args: &[&str]) {
+pub fn xdotool(args: &[&str]) {
     let status = Command::new("xdotool")
         .args(args)
         .status()
