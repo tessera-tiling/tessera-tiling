@@ -170,7 +170,7 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder().sections(sections).open();
         open.show(SECTION);
         support::settle();
-        for (part, expected) in [("app", "Editor"), ("outcome", "Restored")] {
+        for (part, expected) in [("app", "Editor:"), ("outcome", "Restored")] {
             let name = format!("settings-row-0-{part}");
             assert_eq!(open.root.text_of(&name, "text").as_deref(), Some(expected));
             assert_eq!(open.root.text_of(&name, "visible").as_deref(), Some("true"));
@@ -227,6 +227,18 @@ crate::support::qt_tests! {
             let [_, _, _, one_line] = bounds("short", "-name");
             if width == "1120" {
                 assert!(lines > 2.5 * one_line, "the name has fewer than three lines: {lines} of {one_line}");
+                // The list is a form: the names end where its second column starts, and the
+                // controls and the other texts start there.
+                for (key, _) in ROWS {
+                    let [x, _, w, _] = bounds(key, "");
+                    let column = x + w * 0.4;
+                    let [name_x, _, name_w, _] = bounds(key, "-name");
+                    let [open_x, ..] = bounds(key, "-open");
+                    let [details_x, ..] = bounds(key, "-details");
+                    assert!((open_x - column).abs() <= 24.0, "{key}: the controls start at {open_x}, the column at {column}");
+                    assert!((details_x - open_x).abs() <= 1.0, "{key}: the date starts at {details_x}, the controls at {open_x}");
+                    assert!(name_x + name_w <= open_x, "{key}: the name runs into the controls");
+                }
             } else {
                 for (key, _) in ROWS {
                     let [_, y, _, h] = bounds(key, "-details");

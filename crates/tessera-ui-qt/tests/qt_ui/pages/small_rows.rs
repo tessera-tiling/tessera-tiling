@@ -198,6 +198,28 @@ crate::support::qt_tests! {
         }
     }
 
+    /// A list on a card is no form: its controls stay at the end of the row in the wide window.
+    fn a_list_on_a_card_keeps_its_controls_at_the_end_of_the_row() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::a_list_on_a_card_keeps_its_controls_at_the_end_of_the_row");
+            assert!(rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]).success());
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        resize(&open, "1120");
+        for key in ["first", "second"] {
+            let rect = |part: &str| {
+                let name = format!("settings-row-{key}{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("missing {name}"))
+            };
+            let ([x, _, w, _], [left, _, wide, _]) = (rect(""), rect("-remote"));
+            assert!(x + w - left - wide <= 24.0, "{key}: the controls end at {}, the row at {}", left + wide, x + w);
+        }
+    }
+
     /// A command the page shows but does not edit is set in the fixed-width font.
     fn a_command_row_draws_its_command_in_the_fixed_width_font() {
         use crate::components::fixed_font::{family_of, fixed_width_family};

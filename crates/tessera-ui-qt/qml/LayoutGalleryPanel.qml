@@ -1505,9 +1505,10 @@ QQC2.ScrollView {
                                         objectName: "layout-knob-" + modelData.key
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        leftPadding: 0
-                                        rightPadding: 0
-                                        card: true
+                                        formRow: Ui.part(detail.knobs, "step")?.formList === true
+                                        card: !formRow
+                                        leftPadding: formRow ? Ui.formRowPaddingInline : 0
+                                        rightPadding: leftPadding
                                         plain: true
                                         enabled: control !== null && control.enabled
                                         label: Ui.text(modelData)

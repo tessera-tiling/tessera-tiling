@@ -188,7 +188,10 @@ QQC2.ScrollView {
         }
         // The rows of a list the core draws as one card (`rowList`) each paint their part of it.
         const listed = {};
+        const formRows = new Set();
         const lists = node => {
+            if (node.formList)
+                node.children.forEach(row => formRows.add(row.id));
             if (node.rowList) {
                 node.children.forEach((row, at) => {
                     listed[row.id] = node.rowListEdges[at];
@@ -199,6 +202,7 @@ QQC2.ScrollView {
         lists(tree);
         items.forEach(item => {
             item.key = item.type + "|" + item.node.id;
+            item.formList = formRows.has(item.node.id);
             if (listed[item.node.id])
                 Object.assign(item, listed[item.node.id], { listed: true });
         });

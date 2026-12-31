@@ -37,7 +37,9 @@ Item {
     readonly property string owner: spec.owner ?? ""
     // An item that draws its node with everything in it. The core takes its height, so what follows stands below it.
     readonly property bool trailingSwitch: ShellActions.formTrailingSwitch(formed, formControls.length, formControls[0]?.kind === "Switch")
-    readonly property bool whole: ShellActions.formMeasuresWhole(chosen === modifierPart, chosen === formPart, spec.listed === true, trailingSwitch, kind, node?.kind === "Info")
+    // A row of a form list stands in the columns of the form while the window is wide.
+    readonly property bool formColumns: formed && spec.formList === true && ShellActions.formRowAcross(node.axis === "horizontal", Ui.compact, true, false)
+    readonly property bool whole: ShellActions.formMeasuresWhole(chosen === modifierPart, chosen === formPart || chosen === formColumnsPart, spec.listed === true || formColumns, trailingSwitch, kind, node?.kind === "Info")
     readonly property string nodeId: (kind === "row" || whole) && node ? node.id : ""
     // The title of a group whose other parts are items of their own.
     readonly property string titleOf: kind === "text" && !whole && node ? node.id : ""
@@ -172,7 +174,7 @@ Item {
             if (command)
                 return commandPart;
             if (formed)
-                return formPart;
+                return formColumns ? formColumnsPart : formPart;
             if (!control)
                 return keys ? modifierPart : null;
             if (choice)
@@ -574,6 +576,93 @@ Item {
                         required property int index
                         entry: cell.formControls[index] ?? null
                         Layout.alignment: Ui.alignment(cell.node, line.across)
+                    }
+                }
+            }
+        }
+    }
+
+    // A row of a form list: its name in the label column of the Plasma form (`FormRow`), its
+    // controls in the next one, and its other lines under them or, for a switch, beside it.
+    Component {
+        id: formColumnsPart
+
+        Item {
+            id: columnsRow
+            objectName: "settings-row-" + cell.anchor
+            implicitHeight: formGrid.implicitHeight + 2 * Ui.formRowPadding
+            height: Math.max(implicitHeight, cell.height)
+            readonly property color stateGround: Kirigami.Theme.backgroundColor
+            readonly property var title: cell.formLines[0]?.kind === "Info" ? cell.formLines[0] : null
+            readonly property var lines: title ? cell.formLines.slice(1) : cell.formLines
+            // The parts of a line of controls each take their place in the column, so they wrap.
+            readonly property var controls: cell.formControls.reduce((all, entry) => all.concat(entry.kind === "Group" ? entry.children : [entry]), [])
+
+            GridLayout {
+                id: formGrid
+                x: Ui.formRowPaddingInline
+                y: (columnsRow.height - implicitHeight) / 2
+                width: columnsRow.width - 2 * x
+                columns: 3
+                columnSpacing: Translation.values.spacingRelated
+                rowSpacing: Translation.values.spacingRowDescription
+
+                QQC2.Label {
+                    readonly property string nodeId: columnsRow.title?.id ?? ""
+                    textFormat: Text.PlainText
+                    objectName: "settings-row-" + cell.anchor + "-" + (columnsRow.title?.name ?? "label")
+                    Layout.row: 0
+                    Layout.column: 0
+                    Layout.preferredWidth: Math.floor(formGrid.width * Translation.values.measureFormLabelPercent / 100)
+                    Layout.maximumWidth: Layout.preferredWidth
+                    Layout.alignment: Qt.AlignVCenter
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.Wrap
+                    // `Bus.revision` is read so a language switch re-evaluates the catalog text.
+                    text: columnsRow.title ? (Bus.revision, TextCatalog.formLabel(Ui.text(columnsRow.title), false)) : ""
+                    Accessible.name: Ui.text(columnsRow.title)
+                }
+
+                Flow {
+                    objectName: "settings-row-" + cell.anchor + "-controls"
+                    visible: columnsRow.controls.length > 0
+                    spacing: Translation.values.spacingTight
+                    Layout.row: 0
+                    Layout.column: 1
+                    Layout.columnSpan: cell.trailingSwitch ? 1 : 2
+                    Layout.fillWidth: !cell.trailingSwitch
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Repeater {
+                        model: columnsRow.controls.length
+
+                        FormControl {
+                            required property int index
+                            entry: columnsRow.controls[index] ?? null
+                            // The least width the node names, never past the column.
+                            width: Math.min(Math.max(implicitWidth, Ui.measure(entry?.size)), cell.trailingSwitch ? Number.POSITIVE_INFINITY : parent.width)
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: columnsRow.lines.length > 0
+                    spacing: Translation.values.spacingRowDescription
+                    Layout.row: cell.trailingSwitch ? 0 : 1
+                    Layout.column: cell.trailingSwitch ? 2 : 1
+                    Layout.columnSpan: cell.trailingSwitch ? 1 : 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Repeater {
+                        model: columnsRow.lines.length
+
+                        FormControl {
+                            required property int index
+                            entry: columnsRow.lines[index] ?? null
+                            // A group (the shortcut of a session) keeps its own width; a text wraps.
+                            Layout.fillWidth: entry?.kind !== "Group"
+                        }
                     }
                 }
             }

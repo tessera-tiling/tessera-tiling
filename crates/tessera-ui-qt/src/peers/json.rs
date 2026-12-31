@@ -140,6 +140,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         "boxed": node.look == Look::Boxed,
         // A list the core draws as one card (`Look::RowList`).
         "rowList": node.look == Look::RowList,
+        // A card whose rows stand in the columns of a form (`rows::is_form_list`).
+        "formList": tessera_ui::preferences::pages::rows::is_form_list(node),
         "iconTile": (node.look == Look::IconTile).then(|| {
             let tile = record.drawn.icon_tile();
             json!({
