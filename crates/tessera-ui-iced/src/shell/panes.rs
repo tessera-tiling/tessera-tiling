@@ -71,6 +71,7 @@ impl Panes {
         let size = open.map_or(size, |scene| scene.size);
         let scale = open.and_then(|scene| scene.scale);
         let minimized = open.is_some_and(|scene| scene.minimized);
+        let active = open.is_some_and(|scene| scene.active);
         self.scenes.insert(
             key,
             Scene {
@@ -83,6 +84,7 @@ impl Panes {
                 size,
                 scale,
                 minimized,
+                active,
                 origin,
                 drag,
                 typed: None,
@@ -119,6 +121,8 @@ impl Panes {
     pub(super) fn opened(&mut self, key: u64, window: window::Id) {
         if let Some(scene) = self.scenes.get_mut(&key) {
             scene.window = Some(window);
+            scene.minimized = false;
+            scene.active = false;
             self.windows.insert(window, key);
         }
     }

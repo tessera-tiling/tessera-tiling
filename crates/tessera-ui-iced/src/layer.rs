@@ -464,6 +464,7 @@ fn refused_pane(command: &crate::shell::PaneCommand) -> String {
         crate::shell::PaneCommand::Close(_) | crate::shell::PaneCommand::CloseAll => {
             "close a window"
         }
+        crate::shell::PaneCommand::Raise(_) => "bring a window back",
         crate::shell::PaneCommand::Focus(..) => "focus a control",
         crate::shell::PaneCommand::Copy(_) => "copy to the clipboard",
     };

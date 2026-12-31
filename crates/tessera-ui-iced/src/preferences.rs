@@ -61,6 +61,8 @@ pub(crate) type Paint = Box<dyn Fn(Vec<Item>, (u32, u32), bool)>;
 /// window of the dialog.
 pub(crate) struct Services {
     pub(crate) focus: Box<dyn Fn(NodeId)>,
+    /// Brings the open window to the reader; nothing when there is none.
+    pub(crate) raise: Box<dyn Fn()>,
     pub(crate) copy: Box<dyn Fn(String)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.

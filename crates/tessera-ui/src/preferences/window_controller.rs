@@ -179,7 +179,9 @@ pub enum WindowInput {
 /// What the controller asks the provider to do.
 #[derive(Debug, PartialEq)]
 pub enum WindowCommand {
-    /// Present the window (create it when there is none) and raise it.
+    /// Bring the window to the reader: create it when there is none, restore it when it is
+    /// minimized, and raise it with the focus. Where the system lets no program restore a window,
+    /// show the same page in a new one.
     Present,
     /// Show the page of `0` ([`WindowController::page`]) and select its sidebar row.
     Show(SectionId),

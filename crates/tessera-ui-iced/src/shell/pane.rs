@@ -71,36 +71,15 @@ pub(super) fn apply_pane(
             let existing = panes.show(key, parent, size, dark, items);
             // The next turn prepares the pictures of the scene.
             shared.waker.wake();
-            let tree = panes.scenes[&key].tree();
             // A repaint never resizes the window: the reader owns its size, and a stale size
             // here fights the reader's drag.
             if let Some(window) = existing {
-                a11y::adapter::update(window, tree);
+                a11y::adapter::update(window, panes.scenes[&key].tree());
                 return Task::none();
             }
-            let position = panes
-                .origin_for(key)
-                .map_or(window::Position::Centered, window::Position::Specific);
-            // Hidden until the accessibility adapter is attached: the Windows adapter refuses a
-            // window that was ever visible, the macOS one a view anything observed.
-            let (window, task) = window::open(window::Settings {
-                size,
-                position,
-                visible: false,
-                ..window::Settings::default()
-            });
-            panes.opened(key, window);
-            a11y::adapter::expect(window, tree);
-            let shared = Arc::clone(shared);
-            task.then(move |window| {
-                a11y::adapter::attach(window, Arc::clone(&shared))
-                    .then(move |_| window::set_mode(window, window::Mode::Windowed))
-                    // Where it landed, for a dialog that opens over it later.
-                    .chain(window::position(window).map(move |origin| {
-                        origin.map_or(Message::Sink, |at| Message::Moved(window, at))
-                    }))
-            })
+            open(panes, key, shared)
         }
+        PaneCommand::Raise(key) => panes.raise(key),
         PaneCommand::Focus(key, id) => {
             let Some(window) = panes.scenes.get(&key).and_then(|scene| scene.window) else {
                 return Task::none();
@@ -129,8 +108,38 @@ pub(super) fn apply_pane(
     }
 }
 
+/// Opens a window for the scene of `key`.
+pub(super) fn open(panes: &mut Panes, key: u64, shared: &Arc<Shared>) -> Task<Message> {
+    let scene = &panes.scenes[&key];
+    let (size, tree) = (scene.size, scene.tree());
+    let position = panes
+        .origin_for(key)
+        .map_or(window::Position::Centered, window::Position::Specific);
+    // Hidden until the accessibility adapter is attached: the Windows adapter refuses a
+    // window that was ever visible, the macOS one a view anything observed.
+    let (window, task) = window::open(window::Settings {
+        size,
+        position,
+        visible: false,
+        ..window::Settings::default()
+    });
+    panes.opened(key, window);
+    a11y::adapter::expect(window, tree);
+    let shared = Arc::clone(shared);
+    task.then(move |window| {
+        a11y::adapter::attach(window, Arc::clone(&shared))
+            .then(move |_| window::set_mode(window, window::Mode::Windowed))
+            // Where it landed, for a dialog that opens over it later.
+            .chain(
+                window::position(window).map(move |origin| {
+                    origin.map_or(Message::Sink, |at| Message::Moved(window, at))
+                }),
+            )
+    })
+}
+
 /// Closes a pane window, its accessibility adapter first.
-fn close(window: window::Id) -> Task<Message> {
+pub(super) fn close(window: window::Id) -> Task<Message> {
     a11y::adapter::detach(window);
     window::close(window)
 }
