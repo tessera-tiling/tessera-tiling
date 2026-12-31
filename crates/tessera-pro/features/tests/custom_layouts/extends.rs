@@ -198,10 +198,6 @@ fn fixture_over(observed: Snapshot) -> Fixture {
         Some(observed),
     );
     let (shared, dir) = (opened.shared, opened._dir);
-    // The fake window manager applies the frames it answers `Applied`: the
-    // conciliator sends a frame again when the next inventory contradicts
-    // that answer, and these tests count the frames sent.
-    *shared.apply_frames.lock().unwrap() = true;
     let mut session = common::reopen(&opened.config, &shared);
 
     let recorded = Arc::new(Recorded::default());

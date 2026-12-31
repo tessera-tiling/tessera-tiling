@@ -37,7 +37,7 @@ fn start(layout: &str, heights: &[(u64, u32)]) -> Fixture {
             },
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     let focused = Some(WindowId::new(2));
@@ -173,7 +173,6 @@ fn swap_offer_unrelated_refusal_preserves_undo_and_undo_preserves_offer() {
             },
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert!(
@@ -232,7 +231,7 @@ fn swap_offer_unconfirmed_rollback_keeps_later_user_layout() {
         .swap_offer
         .unwrap()
         .id;
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     let a = output_id(&fx.session, "A");
@@ -276,7 +275,7 @@ fn swap_offer_unconfirmed_monitor_disconnect_restores_its_saved_layout() {
         .swap_offer
         .unwrap()
         .id;
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     edit(&fx, |inventory| {
@@ -327,7 +326,7 @@ fn swap_offer_unconfirmed_participant_move_keeps_user_destination_and_reverts_la
         .swap_offer
         .unwrap()
         .id;
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     let frame = rect(1050, 50, 640, 700);
@@ -390,7 +389,7 @@ fn swap_offer_unconfirmed_participant_disappears_without_leaving_saved_layout() 
         .swap_offer
         .unwrap()
         .id;
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     edit(&fx, |inventory| {
@@ -437,7 +436,7 @@ fn swap_offer_unconfirmed_swap_rolls_back_without_losing_new_window() {
         .swap_offer
         .unwrap()
         .id;
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     assert_eq!(tiled(&fx), [2, 1, 3]);
@@ -884,7 +883,7 @@ fn swap_offer_cross_output_does_not_resurrect_disconnected_monitor(#[case] durin
                 .is_some()
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     let operation = if during_undo { "undo" } else { "accept" };
     fx.handle(Input::Action(format!("swap-offer-{operation}:{id}")))
         .unwrap();
@@ -963,7 +962,7 @@ fn swap_offer_cross_output_user_move_is_preserved_while_other_participant_revert
                 .is_some()
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     let operation = if during_undo { "undo" } else { "accept" };
     fx.handle(Input::Action(format!("swap-offer-{operation}:{id}")))
         .unwrap();
@@ -994,7 +993,7 @@ fn swap_offer_cross_output_user_move_is_preserved_while_other_participant_revert
             y: frame.y() + 50,
         },
     });
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     settle(&mut fx);
     let messages = fx.take_feedback();
     let log = fx.shared.take();
@@ -1081,7 +1080,7 @@ fn swap_offer_cross_output_survivor_returns_when_partner_disappears(#[case] duri
                 .is_some()
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     let operation = if during_undo { "undo" } else { "accept" };
     fx.handle(Input::Action(format!("swap-offer-{operation}:{id}")))
         .unwrap();
@@ -1091,7 +1090,7 @@ fn swap_offer_cross_output_survivor_returns_when_partner_disappears(#[case] duri
             .retain(|window| window.window != WindowId::new(4))
     });
     fx.push_event(BackendEvent::WindowDisappeared(WindowId::new(4)));
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     settle(&mut fx);
     assert!(fx.session.state().window(WindowId::new(4)).is_none());
     assert_eq!(
@@ -1532,7 +1531,7 @@ fn swap_offer_accept_unconfirmed_frames_restore_previous_arrangement() {
         .swap_offer
         .unwrap()
         .id;
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     settle(&mut fx);

@@ -25,7 +25,6 @@ pub(super) fn start(config: &str, more: &[u64], minimums: &[(u64, u32)]) -> Fixt
     inventory.windows.extend(opened);
     let mut fx = fixture_with(config, Some(inventory));
     declare(&fx, minimums);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     fx.handle(Input::Command(Command::FocusWindow(WindowId::new(1))))

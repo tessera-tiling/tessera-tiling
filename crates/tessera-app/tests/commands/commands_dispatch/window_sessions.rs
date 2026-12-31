@@ -18,6 +18,7 @@ const CLASSES: [(u64, &str); 3] = [(1, "XTerm"), (2, "Firefox"), (3, "Code")];
 /// A session over the three windows of `snapshot()`, each with an application class.
 fn named() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    fx.every_window_goes_back();
     fx.session.with_feature_access(pro());
     for (id, class) in CLASSES {
         fx.shared.metadata.lock().unwrap().insert(

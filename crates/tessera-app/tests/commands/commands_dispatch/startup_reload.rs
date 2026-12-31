@@ -480,7 +480,7 @@ fn establish_window_floor(fx: &mut Fixture, width: u32) {
         .lock()
         .unwrap()
         .get_or_insert_with(snapshot);
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.shared
         .min_widths
         .lock()
@@ -787,7 +787,6 @@ fn an_unattributed_refusal_does_not_float_a_window_with_a_declared_floor() {
 #[test]
 fn a_window_refused_under_a_custom_layout_does_not_flap() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: float\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.shared
         .min_widths
         .lock()
@@ -1044,7 +1043,6 @@ fn a_repeated_wm_refusal_after_readmission_re_floats_without_looping() {
         Some(snapshot()),
     );
 
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     let settle = |fx: &mut Fixture| {
         for _ in 0..6 {
@@ -1224,6 +1222,7 @@ fn a_layout_that_no_longer_fits_the_learned_floors_applies_the_policy() {
         "layouts:\n  - column\n  - tall\noverflow-policy: shrink-neighbors\n",
         Some(narrow_second_output_snapshot()),
     );
+    fx.every_window_goes_back();
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Column,
     )))

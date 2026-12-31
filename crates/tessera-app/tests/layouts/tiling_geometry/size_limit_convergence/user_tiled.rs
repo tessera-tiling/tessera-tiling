@@ -12,7 +12,6 @@ const NOTICE: &str = "The windows of monitor A do not fit";
 /// The desk with room for everyone, where the user floated and tiled `ids` again.
 fn retiled_by_the_user(ids: &[u64]) -> Fixture {
     let mut fx = fixture_with(DESK, Some(desk()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     for id in ids {
         for floating in [true, false] {

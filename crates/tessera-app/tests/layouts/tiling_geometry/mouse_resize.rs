@@ -200,6 +200,7 @@ fn frame_change_does_not_feed_back_into_further_requests() {
 #[test]
 fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
     let mut fx = fixture();
+    fx.every_window_goes_back();
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         LayoutId::Column,
     )))
@@ -521,7 +522,6 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         "layouts: [tall]\nwindow-margins: true\nwindow-margin-size: 5\nmouse-resizes-windows: true\nfloat-small-windows: true\nsmall-window-size: 500\n",
         Some(desk),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.shared
         .min_heights
         .lock()
@@ -733,7 +733,6 @@ fn tall_window_that_grows_after_an_applied_frame_keeps_neighbours_disjoint() {
         Some(desk),
     );
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
         .unwrap();
     fx.shared

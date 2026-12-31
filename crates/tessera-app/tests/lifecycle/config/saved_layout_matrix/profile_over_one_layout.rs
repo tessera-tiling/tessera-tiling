@@ -13,7 +13,6 @@ fn session(areas: bool, monitors: usize) -> Fixture {
         .replace("independent-layouts-per-output: false\n", "")
         .replace("window-margin-size: 5", "output-layouts: { A: wide }");
     let mut fx = fixture_with(&config, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let both = beside_b(&fx, 0, false);
     let desk = if monitors == 1 { without_b(both) } else { both };
     *fx.shared.inventory.lock().unwrap() = Some(desk);

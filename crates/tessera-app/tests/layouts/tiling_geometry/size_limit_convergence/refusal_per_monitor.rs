@@ -10,7 +10,6 @@ fn a_refuses() -> Fixture {
     let config =
         format!("{DESK}window-margins: true\nwindow-margin-size: 10\nwindow-minimum-width: 200\n");
     let mut fx = fixture_with(&config, Some(desk()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     let a = output_id(&fx.session, "A");

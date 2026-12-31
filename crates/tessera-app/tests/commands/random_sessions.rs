@@ -194,7 +194,6 @@ fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() 
          per-workspace-layouts: false\nindependent-layouts-per-output: true\n",
         Some(inventory_with_window_four()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     start(&mut fx);
     let original = settled_frames(&mut fx, &clock);
@@ -302,7 +301,6 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             fx.shared.metadata.lock().unwrap().insert(id, metadata);
         }
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     start(&mut fx);
     for step in sequence {

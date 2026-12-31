@@ -254,6 +254,7 @@ fn an_over_limit_window_is_overflow_not_tiled() {
 #[test]
 fn a_new_tiled_window_keeps_its_intent_when_another_output_is_visited() {
     let mut fx = fixture(CONFIG);
+    fx.every_window_goes_back();
     let mut inventory = snapshot();
     inventory
         .windows
@@ -271,8 +272,8 @@ fn a_new_tiled_window_keeps_its_intent_when_another_output_is_visited() {
             .iter()
             .any(|line| line.starts_with("geometry:4:"))
     );
-    // The next inventory still has the old frame: it contradicts the
-    // synchronous mock acknowledgment, for the exact plan actually sent.
+    // The window went back to its old frame: the next inventory contradicts
+    // the answer for the exact plan actually sent.
     fx.session.handle(Input::Tick).result.unwrap();
     assert!(fx.session.divergences().iter().any(|divergence| {
         divergence.window == WindowId::new(4)
@@ -292,6 +293,7 @@ fn floating(fx: &Fixture, window: u64) -> bool {
 #[test]
 fn a_frame_the_backend_ignores_is_requested_again_then_reported() {
     let mut fx = fixture(CONFIG);
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
     window_four_appears(&mut fx, stuck);
@@ -299,8 +301,8 @@ fn a_frame_the_backend_ignores_is_requested_again_then_reported() {
     let first = fx.tick();
     assert_eq!(count(&first, "geometry:4:"), 1, "{first:?}");
     let planned = requested_frame(&fx, 4);
-    // The fake answered `Applied`, but the next inventory still shows the
-    // window where it was: the request is sent again at once.
+    // The window took the frame and went back to where it was: the request is
+    // sent again at once.
     let second = fx.tick();
     assert_eq!(count(&second, "geometry:4:"), 1, "{second:?}");
 
@@ -365,10 +367,6 @@ fn answered_once(status: GeometryStatus, first_tick_requests: usize) {
         .lock()
         .unwrap()
         .insert(WindowId::new(4), status);
-    // The fake applies the frames it answers: the neighbours a clamp
-    // re-tiles move, instead of staying at stale frames of the same origin
-    // that would be given up on and taught as floors.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let before = rect(20, 20, 600, 600);
     window_four_appears(&mut fx, before);
 
@@ -432,7 +430,6 @@ fn a_changing_clamp_does_not_teach_a_limit_or_spend_unbounded_requests() {
         .lock()
         .unwrap()
         .insert(window, GeometryStatus::Clamped);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     window_four_appears(&mut fx, rect(20, 20, 600, 600));
     assert_eq!(count(&fx.tick(), "geometry:4:"), 1);
     let mut probes = 0;
@@ -727,6 +724,7 @@ fn a_tiled_window_held_by_a_drag_is_not_corrected_until_the_drop() {
 #[test]
 fn a_dropped_window_returns_at_once_after_its_order_was_given_up() {
     let mut fx = fixture(CONFIG);
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let window = WindowId::new(1);
     let grabbed = rect(12, 25, 500, 800);
@@ -903,7 +901,6 @@ fn a_drop_at_the_output_edge_is_outside_the_tiling_grid() {
 fn a_long_pointer_resize_ends_with_the_window_back_on_its_tile() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\nmouse-resizes-windows: true\n");
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let window = WindowId::new(1);
 
     // The user grabs window 1's corner: wider (a new main-pane ratio) and
@@ -1067,6 +1064,7 @@ fn restoring_initial_geometry_goes_through_the_conciliator() {
 #[test]
 fn a_client_that_resizes_itself_back_is_requested_a_bounded_number_of_times() {
     let mut fx = fixture(CONFIG);
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     // Window 1's frame order, satisfied since the session loaded.
     let tile = rect(0, 0, 500, 800);
@@ -1141,7 +1139,6 @@ fn a_window_that_only_the_inventory_brings_converges_through_the_reconciler() {
             },
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.shared
         .events
         .lock()
@@ -1186,7 +1183,6 @@ fn a_window_that_only_the_inventory_brings_converges_through_the_reconciler() {
 fn a_window_that_only_the_inventory_takes_away_is_replanned_through_the_reconciler() {
     let mut fx = fixture_with("layouts:\n  - tall\n", Some(snapshot()));
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
     for _ in 0..3 {
         clock.advance(Duration::from_secs(1));
         fx.tick();

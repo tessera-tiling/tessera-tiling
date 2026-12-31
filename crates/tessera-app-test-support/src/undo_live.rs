@@ -293,7 +293,6 @@ impl Desk {
     pub fn fake() -> (Self, impl Fn() -> Option<Vec<Rect>> + 'static) {
         let shared = Arc::new(Shared::default());
         *shared.inventory.lock().unwrap() = Some(snapshot());
-        *shared.apply_frames.lock().unwrap() = true;
         // A registry holds `'static` factories: one small fake for each run of a test.
         let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
         let desk = Self {

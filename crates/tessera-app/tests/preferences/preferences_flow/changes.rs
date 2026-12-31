@@ -725,7 +725,6 @@ fn minimum_dimensions_cannot_replace_the_selected_layout() {
             &[common::rect(10, 10, 600, 600); 3],
         )),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut session = common::reopen(&fx.config, &fx.shared);
     let config_path = fx.config.clone();
     let requests = || common::count(&fx.shared.log.lock().unwrap(), "geometry:");
@@ -1750,6 +1749,7 @@ fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
         ));
     }
     let mut fx = common::fixture_with("layouts: [tall]\n", Some(open));
+    fx.every_window_goes_back();
     for (id, title) in [
         (4, "Inbox (3) - Mozilla Firefox"),
         (5, "News - Mozilla Firefox"),

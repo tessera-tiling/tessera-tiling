@@ -352,6 +352,7 @@ fn throw_space_without_workspace_topology_does_not_fail_the_tick() {
 #[test]
 fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
     let mut fx = fixture(CONFIG);
+    fx.every_window_goes_back();
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Wide,
     )))
@@ -656,6 +657,7 @@ fn window_max_count_with_five_windows_emits_minimize_and_places_only_limit() {
     ];
     let config = "layouts:\n  - tall\nwindow-max-count: 3\n";
     let mut fx = fixture_with(config, Some(custom));
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
 
     // When the session started, window-max-count was 3.

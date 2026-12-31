@@ -168,6 +168,7 @@ fn a_window_on_another_workspace_is_never_unmaximized() {
     }
     inventory.windows[2].membership = BackendWorkspaceId::new(1).into();
     let mut fx = fixture_with(CONFIG, Some(inventory));
+    fx.every_window_goes_back();
     let mut log = fx.shared.take();
     log.extend(fx.tick());
     assert_eq!(count(&log, "unmaximize:3"), 0, "{log:?}");

@@ -43,6 +43,7 @@ fn capture(cycle: impl FnOnce()) -> String {
 /// Runs the cycle of a loaded session until the order is given up, under a debug-level capture.
 fn captured_cycle() -> String {
     let mut fx = fixture(CONFIG);
+    fx.every_window_goes_back();
     capture(|| {
         let clock = fx.manual_clock();
         window_four_stuck(&mut fx, rect(20, 20, 600, 600));

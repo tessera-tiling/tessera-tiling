@@ -98,7 +98,6 @@ impl Desk {
         let arrangement = format!("independent-layouts-per-output: {independent}\n");
         std::fs::write(&config, arrangement + self.configuration).unwrap();
         let shared = Arc::new(Shared::default());
-        *shared.apply_frames.lock().unwrap() = true;
         let mut desktop = snapshot();
         for (id, output, x) in [(4, SCREEN_A, 100), (5, SCREEN_B, 1100)] {
             desktop

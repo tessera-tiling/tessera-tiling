@@ -91,6 +91,7 @@ const RESTORED: Outcome = Outcome::Confirmed {
 /// Each monitor has its own layout, the focus is on a window of A and the pointer on B.
 fn pointer_on_b() -> (Fixture, PendingOps) {
     let mut fx = fixture_with(TWO_MONITORS, Some(snapshot()));
+    fx.every_window_goes_back();
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
     )))

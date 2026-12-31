@@ -17,7 +17,6 @@ fn rows(extra: &str) -> Fixture {
     let mut inventory = desk();
     inventory.windows.truncate(5);
     let mut fx = fixture_with(&format!("{ROWS}{extra}"), Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     fx.take_feedback();

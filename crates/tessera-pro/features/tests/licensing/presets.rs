@@ -193,7 +193,6 @@ fn an_applied_preset_survives_a_restart(
     .unwrap();
     let shared = Arc::new(Shared::default());
     *shared.inventory.lock().unwrap() = Some(snapshot());
-    *shared.apply_frames.lock().unwrap() = true;
     let open = || {
         let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
         let mut app = App::load_with_registry_and_env(

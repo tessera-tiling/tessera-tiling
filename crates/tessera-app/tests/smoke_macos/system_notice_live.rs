@@ -155,7 +155,7 @@ impl Swap {
                 },
             );
         }
-        *session.shared.apply_frames.lock().unwrap() = true;
+        session.windows_went_back();
         session.handle(Input::Start).expect("the session starts");
         ticks(&mut session);
         let refused = session.session.handle(Input::Command(Command::SwapWindows {

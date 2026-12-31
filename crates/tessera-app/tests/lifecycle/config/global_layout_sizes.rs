@@ -91,8 +91,6 @@ fn a_main_pane_set_while_the_option_is_off_survives_a_restart_and_a_reload(
         "per-workspace-layouts: false\nlayouts: [tall, wide]\nfloat-small-windows: false\n",
         Some(snapshot()),
     );
-    // A refused frame would teach the session a minimum size.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     run(&mut fx, Command::SelectArrangement(arrangement));
     run(&mut fx, Command::SetMainPaneRatio(0.7));
     run(&mut fx, Command::SetMainPaneCount(2));
@@ -188,7 +186,6 @@ fn review_a_layout_picked_for_one_monitor_keeps_the_main_pane(#[case] per_worksp
         ),
         Some(snapshot()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     run(&mut fx, Command::SetMainPaneRatio(0.7));
     apply_change(
         &mut fx.session,
@@ -215,7 +212,6 @@ fn review_a_layout_picked_for_one_monitor_keeps_the_main_pane(#[case] per_worksp
 #[test]
 fn review_equal_splits_stay_equal_when_each_monitor_gets_its_own_layout() {
     let mut fx = fixture_with(AREAS, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     area_memory(&mut fx, false);
     let widths = |fx: &Fixture| {
         let a = &arranged(&fx.session)[0].0;
@@ -298,7 +294,6 @@ fn the_shared_layout_is_kept_whatever_input_chose_it(#[case] choice: Choice) {
          set:\n      window-margin-size: 5\n",
         Some(snapshot()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = std::sync::Arc::new(FakeWallClock::default());
     clock.set(at(12));
     fx.session
@@ -361,7 +356,6 @@ fn a_repeated_pick_for_one_monitor_keeps_its_main_pane(
         ),
         Some(snapshot()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let pick = |fx: &mut Fixture, layout| {
         apply_change(
             &mut fx.session,
@@ -412,7 +406,6 @@ fn the_direction_of_a_bsp_split_survives_a_restart(
         ),
         Some(snapshot()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     let tick = |fx: &mut Fixture| {
         clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);

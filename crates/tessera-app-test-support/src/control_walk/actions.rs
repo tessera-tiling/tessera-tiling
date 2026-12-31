@@ -196,7 +196,6 @@ fn prepared(mut fx: Fixture, focused: &str, id: &str) -> Fixture {
             .unwrap()
             .insert(WindowId::new(id), app_metadata(class, class, class));
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session.handle(Input::Start).result.unwrap();
     for id in [2, 4, 1] {
         let id = WindowId::new(id);

@@ -13,7 +13,6 @@ const HELD: WindowId = WindowId::new(1);
 /// A session whose window 1 the pointer moves.
 fn dragging() -> Fixture {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\nmouse-resizes-windows: true\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let frame = rect(12, 25, 500, 800);
     let mut inventory = snapshot();
     inventory.windows[0].frame = frame;

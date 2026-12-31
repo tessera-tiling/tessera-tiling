@@ -54,7 +54,6 @@ fn the_main_pane_set_in_the_preferences_retiles_like_the_shortcut() {
             "layouts:\n  - tall\nfloat-small-windows: false\n",
             Some(inventory),
         );
-        *fx.shared.apply_frames.lock().unwrap() = true;
         let mut session = reopen(&fx.config, &fx.shared);
         let before = count(&fx.shared.log.lock().unwrap(), "geometry:");
         change(&mut session);

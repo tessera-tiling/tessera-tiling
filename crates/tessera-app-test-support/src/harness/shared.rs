@@ -29,14 +29,17 @@ pub struct Shared {
     /// The operations the last opening probe declared: the fake serves only their facets, as
     /// an adapter serves what it declares. `None` before the first opening.
     pub declared: Mutex<Option<tessera_backend::OperationSet>>,
-    /// How the fake window manager answers a frame request for a window. A
-    /// window without an entry gets `Applied` at the requested frame; see
-    /// [`answered_frame`](super::answered_frame).
+    /// What the fake window manager does with a frame request for a window. A
+    /// window without an entry takes the requested frame; see
+    /// [`answered_frame`](super::answered_frame). The answer is what the
+    /// inventory shows after the request.
     pub geometry_answers: Mutex<HashMap<WindowId, GeometryStatus>>,
-    /// Makes the fake window manager leave a window at the frame it
-    /// answered, so the next inventory read shows it, as a real one does.
-    /// Off by default: the inventory stays what the test set.
-    pub apply_frames: Mutex<bool>,
+    /// Every window takes the frame it is asked to, is seen there, and then
+    /// goes back to the frame it had, as a client that moves itself does. Off
+    /// by default: a window stays where a request put it.
+    pub windows_go_back: Mutex<bool>,
+    /// The inventory the session of a [`Fixture`](super::Fixture) started with.
+    pub opening: Mutex<Option<Snapshot>>,
     /// Windows the fake window manager holds under a pointer drag. Like
     /// xfwm4, it reports them through `held_windows` and swallows an
     /// asynchronous frame request for one of them: `submit` answers `Ok`
@@ -106,8 +109,8 @@ pub struct Shared {
     /// How long the fake keeps a geometry request pending before a test supplies its outcome.
     pub pending_confirmation: Mutex<HashMap<WindowId, Duration>>,
     /// How late a window applies a frame request, as a slow client does: the
-    /// request is answered at once, but the frame the inventory shows only
-    /// changes this long after (needs `apply_frames` and the manual clock).
+    /// request is answered at once with the frame the window still has, and
+    /// the inventory changes this long after (needs the manual clock).
     pub apply_delay: Mutex<HashMap<WindowId, Duration>>,
     /// A window that cannot be wider than this: a wider request is answered `Clamped` at the
     /// ceiling, as a width-fixed window (System Settings) does.
@@ -134,7 +137,8 @@ impl Default for Shared {
             faults: Faults::default(),
             declared: Mutex::new(None),
             geometry_answers: Mutex::new(HashMap::new()),
-            apply_frames: Mutex::new(false),
+            windows_go_back: Mutex::new(false),
+            opening: Mutex::new(None),
             held: Mutex::new(HashSet::new()),
             lists_every_window: Mutex::new(true),
             shortcut_registrations: Mutex::new(Vec::new()),
@@ -215,6 +219,15 @@ impl Shared {
             Self::apply_frame(&mut inventory, *window, *frame);
             false
         });
+    }
+
+    /// The frame the inventory shows for `window`; `None` for a window it does not list, as one
+    /// of Tessera's own.
+    pub(super) fn frame(&self, window: WindowId) -> Option<Rect> {
+        self.land_late_frames();
+        let inventory = self.inventory.lock().unwrap();
+        let shown = |desktop: &Snapshot| desktop.window(window).map(|info| info.frame);
+        inventory.as_ref().map_or_else(|| shown(&snapshot()), shown)
     }
 
     pub(super) fn apply_frame(inventory: &mut Option<Snapshot>, window: WindowId, frame: Rect) {

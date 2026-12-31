@@ -13,7 +13,7 @@ Modules of the shared `tessera-app` test harness in `../harness.rs`: a fake wind
 | `cli.rs` | Runs the built `tessera` binary with configuration and language redirected to a temporary folder |
 | `clock.rs` | `ManualClock`, which moves only when the test advances it |
 | `decorated.rs` | `Decorated`: a session driver that forwards every call except those a test overrides |
-| `driver.rs` | The fake window manager backend; its global hotkey facets are in `driver/hotkeys.rs`, its output and pointer facets in `driver/outputs.rs` |
+| `driver.rs` | The fake window manager backend; its global hotkey facets are in `driver/hotkeys.rs`, its output and pointer facets in `driver/outputs.rs`, its tests in `driver/tests.rs` |
 | `driver_decorators.rs` | `FailingDriver`: turns chosen reads into errors or removes capabilities |
 | `factory.rs` | Factories that open the fake backend and the operations they declare |
 | `faults.rs` | `Faults` a test switches on: failures, refusals and hidden facets |
@@ -34,7 +34,7 @@ Modules of the shared `tessera-app` test harness in `../harness.rs`: a fake wind
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `driver/` | `hotkeys.rs` and `outputs.rs` of the fake backend (no AGENTS.md) |
+| `driver/` | `hotkeys.rs`, `outputs.rs` and `tests.rs` of the fake backend (no AGENTS.md) |
 | `unix/` | Unix and live-session helpers (see `unix/AGENTS.md`) |
 
 ## For AI Agents

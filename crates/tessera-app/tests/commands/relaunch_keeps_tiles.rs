@@ -16,7 +16,6 @@ fn desk() -> Fixture {
         })
         .collect();
     let mut fx = fixture_with("layouts: [bsp]\n", Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     for id in 1..=5 {
         // Window 4 has a class of its own: a record of another window must not fit it.
         let class = if id == 4 { "Other" } else { "App" };

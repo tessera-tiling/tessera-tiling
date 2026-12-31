@@ -160,7 +160,6 @@ fn a_main_count_without_room_keeps_the_saved_layout() {
         "layouts: [wide]\nper-workspace-layouts: true\nindependent-layouts-per-output: true\n";
     let mut fx = fixture_with(file, Some(inventory));
     declare(&fx, &[(1, 700), (2, 700)]);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     fx.write_scheduled_save();
@@ -206,7 +205,6 @@ fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {
     inventory.windows.retain(|w| w.window.raw() <= 4);
     let file = config(false, true) + "window-minimum-width: 720\n";
     let mut fx = fixture_with(&file, Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert_eq!(tiled(&fx, "A"), [1, 2, 3], "the setup");
@@ -237,7 +235,6 @@ fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] 
         "enables-layout-hud: false\nlayouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 310\nfloat-small-windows: false\n",
         Some(inventory),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     fx.take_feedback();

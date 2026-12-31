@@ -88,7 +88,7 @@ fn a_width_fixed_window_that_only_clamps_is_learned_and_the_neighbour_takes_the_
         .lock()
         .unwrap()
         .insert(WindowId::new(SETTINGS), 525);
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.5),
     ))
@@ -128,7 +128,6 @@ fn limits_that_cannot_fit_float_the_most_constrained_window_with_a_notice() {
             );
         }
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.5),
     ))
@@ -193,7 +192,6 @@ fn floats(fx: &Fixture, id: u64) -> bool {
 fn a_window_that_floated_for_its_limits_returns_to_the_tiling_when_a_neighbour_closes() {
     let mut fx = fixture_with("layouts:\n  - column\n", Some(two_windows()));
     declare(&fx, &[(1, 700), (SETTINGS, 800)]);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.5),
     ))
@@ -217,7 +215,6 @@ fn a_floated_window_whose_minimum_still_does_not_fit_stays_floating() {
         .push(window(3, SCREEN_A, rect(0, 0, 200, 800)));
     let mut fx = fixture_with("layouts:\n  - column\n", Some(inventory));
     declare(&fx, &[(1, 700), (SETTINGS, 800), (3, 100)]);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.5),
     ))
@@ -249,7 +246,7 @@ fn fixed_width_fixture() -> Fixture {
         .lock()
         .unwrap()
         .insert(WindowId::new(SETTINGS), 740);
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert_eq!(frames(&fx)[1], rect(1260, 0, 740, 534));
@@ -328,7 +325,7 @@ fn fixed_width_window_outgrows_its_transient_opening_height_without_a_drag() {
         .lock()
         .unwrap()
         .insert(settings, rect(1260, 292, 740, 534));
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     let clock = fx.manual_clock();
     fx.handle(Input::Start).unwrap();
     fx.handle(Input::Tick).unwrap();
@@ -396,7 +393,7 @@ fn a_window_that_never_corroborates_the_reply_exhausts_its_retry_budget() {
     let settings = WindowId::new(SETTINGS);
     let clock = fx.manual_clock();
     // The backend reports a clamp, but no subsequent inventory sees it land.
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.shared.max_heights.lock().unwrap().insert(settings, 534);
     fx.shared
         .clamped_frames
@@ -438,7 +435,7 @@ fn a_window_that_accepts_the_midpoint_returns_to_its_tile_without_repeated_reque
     );
     let id = WindowId::new(SETTINGS);
     fx.shared.max_widths.lock().unwrap().insert(id, 740);
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     let clock = fx.manual_clock();
     fx.handle(Input::Start).unwrap();
     fx.handle(Input::Tick).unwrap();

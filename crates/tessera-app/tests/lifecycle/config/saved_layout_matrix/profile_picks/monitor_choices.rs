@@ -23,7 +23,6 @@ fn under_profile(twins: bool) -> (Fixture, std::sync::Arc<FakeWallClock>, Manual
         base(false, true).replace("window-margin-size: 5", profile)
     );
     let mut fx = fixture_with(&config, Some(desk_with_monitors(twins)));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session = restart(&fx);
     fx.session.with_feature_access(pro());
     let wall = follow_profiles_at(&mut fx, 19);

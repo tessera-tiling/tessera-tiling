@@ -634,7 +634,6 @@ fn second_monitor(config: &str, keys: [&str; 2]) {
             .unwrap()
             .insert(out, handle(key, &[]));
     }
-    *f.shared.apply_frames.lock().unwrap() = true;
     f.session = reopen(&f.config, &f.shared);
     let clock = f.manual_clock();
     f.tick();
@@ -693,7 +692,6 @@ fn quit_leaves_a_returned_floating_window_on_its_monitor() {
     }
     f.session = reopen(&f.config, &f.shared);
     let clock = f.manual_clock();
-    *f.shared.apply_frames.lock().unwrap() = true;
     settle_for(&mut f, &clock, &docked);
     let id = WindowId::new(3);
     assert!(

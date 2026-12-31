@@ -507,7 +507,6 @@ fn every_choice_is_saved_and_loaded(
             &base(areas, independent),
             Some(desk(&[0, 1, 2], area, area)),
         );
-        *fx.shared.apply_frames.lock().unwrap() = true;
         let clock = std::sync::Arc::new(FakeWallClock::default());
         clock.set(at(12));
         fx.session
@@ -551,7 +550,6 @@ fn a_monitor_connected_later_has_its_saved_layout(#[values(true, false)] areas: 
         window.output = Some(SCREEN_A);
     }
     let mut fx = fixture_with(&format!("{}{saved}", base(areas, true)), Some(one));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     start(&mut fx.session);
     plug(&mut fx, snapshot());
     let shown = seen(&fx.session)[3].clone();
@@ -569,7 +567,6 @@ fn a_monitor_connected_later_has_its_saved_layout(#[values(true, false)] areas: 
 #[rstest]
 fn an_undo_of_a_hidden_monitor_survives_a_restart(#[values(true, false)] areas: bool) {
     let mut fx = fixture_with(&base(areas, true), Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     start(&mut fx.session);
     let b = output_id(&fx.session, "B");
     fx.handle(Input::Command(Command::OnOutput {
@@ -637,7 +634,6 @@ fn shown(app: &App) -> (LayoutId, f64) {
 
 fn opened(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
     let mut fx = fixture_with(yaml, Some(first));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     start(&mut fx.session);
     fx
 }
@@ -757,7 +753,6 @@ fn a_monitor_that_loses_its_workspaces_for_a_while_keeps_every_choice(
     #[values(true, false)] independent: bool,
 ) {
     let mut fx = fixture_with(&base(areas, independent), Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let desk = beside_b(&fx, 0, false);
     *fx.shared.inventory.lock().unwrap() = Some(desk);
     start(&mut fx.session);
@@ -823,7 +818,6 @@ fn a_monitor_that_loses_its_workspaces_for_a_while_keeps_every_choice(
 /// The session on workspace `active`, where B shows the same windows on every one if it `spans`.
 fn started(config: &str, active: u32, spans: bool) -> Fixture {
     let mut fx = fixture_with(config, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let desk = beside_b(&fx, active, spans);
     *fx.shared.inventory.lock().unwrap() = Some(desk);
     start(&mut fx.session);
@@ -877,7 +871,6 @@ fn one_layout_for_every_workspace_keeps_the_main_pane_of_a_monitor_without_them(
 #[test]
 fn a_monitor_without_workspaces_keeps_its_script_when_another_workspace_gets_a_layout() {
     let mut fx = fixture_with(&base(true, true), Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut desk = beside_b(&fx, 2, true);
     desk.active_window = Some(tessera_backend::WindowId::new(3));
     *fx.shared.inventory.lock().unwrap() = Some(desk);
@@ -1081,7 +1074,6 @@ fn a_monitor_unplugged_since_before_the_start_has_its_layout_when_the_first_work
 /// A session on a system that names its desktops, started on `first`.
 fn opened_by_name(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
     let mut fx = fixture_with(yaml, Some(first));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     *fx.shared.names_workspaces.lock().unwrap() = true;
     fx.session = restart(&fx);
     fx

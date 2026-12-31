@@ -182,7 +182,6 @@ fn every_layout_of_an_area_arranges_the_windows_of_both_monitors() {
             &format!("independent-layouts-per-output: {independent}\nlayouts: [tall]\n"),
             Some(desk),
         );
-        *fx.shared.apply_frames.lock().unwrap() = true;
         fx.handle(Input::Tick).unwrap();
         apply_change(
             &mut fx.session,
@@ -213,7 +212,7 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
         Some(desk),
     );
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     fx.shared
         .pending_confirmation
         .lock()
@@ -367,6 +366,7 @@ fn pending_step_fixture() -> (Fixture, ManualClock, Rect, Rect) {
         1,
     );
     let mut fx = fixture_with("layouts: [tall]\nscreen-padding-top: 32\n", Some(inventory));
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     fx.shared
         .pending_confirmation
@@ -500,10 +500,12 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
         1,
     );
     let make_fixture = || {
-        fixture_with(
+        let fx = fixture_with(
             "layouts: [tall]\nscreen-padding-top: 32\n",
             Some(inventory.clone()),
-        )
+        );
+        fx.every_window_goes_back();
+        fx
     };
     let assert_settled = |fx: &mut Fixture| {
         fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(

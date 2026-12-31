@@ -25,7 +25,6 @@ fn a_screen_padding_edit_reaches_every_monitor_with_a_layout_of_its_own() {
         "independent-layouts-per-output: true\nlayouts: [tall]\n",
         Some(snapshot()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session.handle(Input::Tick).result.unwrap();
     for (padding, a, b) in [
         (
