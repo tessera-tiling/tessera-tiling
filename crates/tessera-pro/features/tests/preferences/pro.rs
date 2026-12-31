@@ -13,12 +13,15 @@ use tessera_pro::preferences::pro::{self, Action, KeyDraft};
 use tessera_pro::preferences::pro_state::{ProEffect, ProPageState};
 use tessera_ui::preferences::diagram::Shape;
 use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::pages::rows::stack_form_rows;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{
     Level, NodeKind, NodeState, Symbol, TextArg, TextRef, Tree, TreeNode,
 };
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::SizeRule;
+use tessera_ui::toolkit::layout::{Compact, SizeRule};
 use tessera_ui::toolkit::names::Measure;
 
 fn content() -> NodeId {
@@ -263,6 +266,55 @@ fn deactivate_asks_for_confirmation_before_the_change() {
             .expect("a bound control"),
         [ProEffect::Change(PreferencesChange::DeactivateSeat)]
     );
+}
+
+/// On KDE Plasma the narrow window puts the controls of the licence under its words. The
+/// confirmation that joins them must not bring the row back to one line under the pointer.
+#[test]
+fn the_licence_row_stacks_in_every_state_in_the_narrow_kde_window() {
+    let page = page_id();
+    let kde = DrawnValues::for_design(Design::Kde);
+    let mut confirming = state(licensed(Some("Ana")));
+    confirming
+        .handle_event(&pro::deactivate_id(&page), Edit::Press)
+        .expect("a bound control");
+    for (tree, expected) in [
+        (
+            tree_of(&free()),
+            vec![pro::key_field_id(&page), pro::activate_id(&page)],
+        ),
+        (
+            tree_of(&licensed(Some("Ana"))),
+            vec![pro::deactivate_id(&page)],
+        ),
+        (
+            confirming.tree().clone(),
+            vec![pro::deactivate_id(&page), pro::deactivate_confirm_id(&page)],
+        ),
+    ] {
+        let tree = stack_form_rows(tree, &kde);
+        let row = tree
+            .nodes()
+            .find(|node| {
+                node.children.iter().any(|part| {
+                    part.children
+                        .iter()
+                        .any(|control| control.id == expected[0])
+                })
+            })
+            .expect("the row of the licence");
+        assert_eq!(row.layout.compact, Compact::Stack, "{expected:?}");
+        let [_, controls] = row.children.as_slice() else {
+            panic!("the row is its words and one line of controls: {row:?}");
+        };
+        assert!(controls.layout.wrap, "the controls share a line that wraps");
+        let found: Vec<_> = controls
+            .children
+            .iter()
+            .map(|node| node.id.clone())
+            .collect();
+        assert_eq!(found, expected);
+    }
 }
 
 #[test]

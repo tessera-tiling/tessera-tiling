@@ -9,7 +9,7 @@ use crate::toolkit::layout::{Axis, Compact};
 /// `page` with its settings rows as the design of `drawn` lays them out in the narrow window.
 /// Where the design stacks them ([`DrawnValues::form_rows_stack`]), the words of a row and the one
 /// part beside them, a picture or a control, stand one under the other. A switch stays at the end
-/// of its row, and so do several controls.
+/// of its row, and so do several direct parts.
 #[must_use]
 pub fn stack_form_rows(page: Tree, drawn: &DrawnValues) -> Tree {
     fn visit(node: &mut TreeNode, drawn: &DrawnValues) {

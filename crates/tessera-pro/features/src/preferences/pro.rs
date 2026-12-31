@@ -118,6 +118,11 @@ fn license_row(page: &NodeId) -> NodeId {
     license_id(page).child("card").keyed("row", "key")
 }
 
+/// The line of controls of the licence row.
+fn license_controls(page: &NodeId) -> NodeId {
+    license_row(page).child("controls")
+}
+
 /// The line under the licence group that holds the actions that leave the key.
 fn license_actions(page: &NodeId) -> NodeId {
     page.child("actions")
@@ -144,17 +149,17 @@ pub fn waiting_id(page: &NodeId) -> NodeId {
 /// The text field that takes the pasted key.
 #[must_use]
 pub fn key_field_id(page: &NodeId) -> NodeId {
-    license_row(page).child("key")
+    license_controls(page).child("key")
 }
 
 /// The button that activates the pasted key.
 #[must_use]
 pub fn activate_id(page: &NodeId) -> NodeId {
-    license_row(page).child("activate")
+    license_controls(page).child("activate")
 }
 
 pub fn confirm_installation_id(page: &NodeId) -> NodeId {
-    license_row(page).child("confirm-installation")
+    license_controls(page).child("confirm-installation")
 }
 
 /// The button that asks to remove the licence.
@@ -178,13 +183,13 @@ pub fn lease_id(page: &NodeId) -> NodeId {
 /// The button that asks to release this computer's seat.
 #[must_use]
 pub fn deactivate_id(page: &NodeId) -> NodeId {
-    license_row(page).child("deactivate")
+    license_controls(page).child("deactivate")
 }
 
 /// The button that confirms the release.
 #[must_use]
 pub fn deactivate_confirm_id(page: &NodeId) -> NodeId {
-    license_row(page).child("deactivate-confirm")
+    license_controls(page).child("deactivate-confirm")
 }
 
 /// The id of the link button `action` on the page `page`.
@@ -494,7 +499,9 @@ fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode 
                 .with_text(TextRef::new(pro_ids::UI_PRO_DEACTIVATE_CONFIRM))
                 .with_level(Level::Failure)
         });
-        form_row(row, lines, std::iter::once(deactivate).chain(confirm))
+        let controls = std::iter::once(deactivate).chain(confirm);
+        let controls = super::controls_line(license_controls(page), controls);
+        form_row(row, lines, [controls])
     } else {
         let lines = [
             TreeNode::new(copy.child("title"), NodeKind::Info)
@@ -524,7 +531,8 @@ fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode 
             .with_enabled(!waiting)
             .with_anchor("pro.activate")
             .with_prominent();
-        form_row(row, lines, [field, activate])
+        let controls = super::controls_line(license_controls(page), [field, activate]);
+        form_row(row, lines, [controls])
     };
     group_card(
         id,
