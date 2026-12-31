@@ -463,3 +463,22 @@ fn super_k() -> TrayShortcut {
         key: "k".to_owned(),
     }
 }
+
+/// The window names the page as the sidebar does, also when the page has a longer heading.
+#[test]
+fn the_header_names_the_page_as_its_row() {
+    use tessera_ui::preferences::navigation::{ContributedSection, SectionDescriptor};
+    static HEADED: SectionDescriptor = SectionDescriptor {
+        id: SectionId::Contributed(ContributedSection::of(&HEADED)),
+        slug: "headed",
+        heading_id: Some(tessera_i18n::ids::UI_SECTION_ACTIONS),
+        ..*SectionId::Application.descriptor()
+    };
+    let section = SectionId::Contributed(ContributedSection::of(&HEADED));
+    assert_ne!(section.heading_id(), section.message_id());
+    let tree = shell(|_| true, section, None);
+    assert_eq!(
+        tree.get(&window_header()).unwrap().text,
+        Some(TextRef::new(section.message_id()))
+    );
+}

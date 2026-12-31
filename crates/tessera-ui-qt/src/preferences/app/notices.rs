@@ -66,13 +66,14 @@ impl QtApp {
         crate::peers::json::node_json(self.question.borrow().factory(), tree.root())
     }
 
-    /// The heading and the line under it that head the page shown.
-    pub fn page_head(&self) -> (String, String) {
+    /// The heading and the line under it that head the page shown, and its name in the window title.
+    pub fn page_head(&self) -> (String, String, String) {
         let shown = self.controller.borrow().shown();
         let words = self.localizer.borrow();
         (
             section_header_title(shown, &words),
             page_description_id(shown, &self.model()).text(&words),
+            shown.title(&words),
         )
     }
 

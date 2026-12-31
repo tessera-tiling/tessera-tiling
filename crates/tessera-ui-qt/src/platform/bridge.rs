@@ -86,6 +86,7 @@ pub mod qobject {
         #[qproperty(QString, bands)]
         #[qproperty(bool, restart_pending, cxx_name = "restartPending")]
         #[qproperty(QString, header_title, cxx_name = "headerTitle")]
+        #[qproperty(QString, window_title_name, cxx_name = "windowTitleName")]
         #[qproperty(QString, description)]
         type RowsModel = super::RowsModelRust;
 
@@ -509,6 +510,7 @@ pub struct RowsModelRust {
     bands: QString,
     restart_pending: bool,
     header_title: QString,
+    window_title_name: QString,
     description: QString,
     /// The rows of the page the controller shows, as its tree declares them.
     rows: Vec<crate::preferences::widgets::PageRow>,

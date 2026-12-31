@@ -41,7 +41,7 @@ static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "tree-panel",
     title_id: ids::UI_TAB_APPLICATION,
-    heading_id: None,
+    heading_id: Some(ids::UI_SECTION_RETURN_MONITORS),
     header_description_id: ids::UI_HEADER_DESC_APPLICATION,
     icon_name: "",
     glyph: None,
@@ -560,7 +560,12 @@ crate::support::qt_tests! {
             }
             assert!(open.root.press_key("sections", KEY_RETURN, 0, ""));
             support::settle();
-            assert_eq!(open.text("page-title", "text"), pages[target].title, "from row {start}");
+            assert_eq!(open.text("page-title", "text"), pages[target].header_title, "from row {start}");
+            assert_eq!(
+                open.text("preferences", "title"),
+                open.state.text_for_page("ui-preferences-window-title", &pages[target].title),
+                "the window names the page as its row does, not by its longer heading"
+            );
         }
     }
 
