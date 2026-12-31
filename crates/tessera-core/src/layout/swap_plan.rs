@@ -441,17 +441,23 @@ impl SwapSearchPlan {
         if *choice == SwapChoice::Builtin(LayoutId::Bsp)
             && self.staged.effective(Some(self.target)).layout() != LayoutId::Bsp
         {
+            let before = self.witness.before.tiled_window_ids(self.target);
             let key = candidate.area_key(candidate.workspace, self.target);
             if let Some(tree) = candidate
                 .areas
                 .get_mut(&key)
                 .and_then(|area| area.bsp.as_mut())
+                && self.pair.iter().all(|id| before.contains(id))
             {
+                // A window that opened under the other layout has no leaf to exchange yet.
+                for id in before {
+                    tree.insert(id);
+                }
                 tree.swap_windows(self.pair[0], self.pair[1]);
             }
-            // The next observation stores these trees: without them it would look like a change.
-            candidate.sync_bsp_trees();
         }
+        // The next observation stores these trees: without them it would look like a change.
+        candidate.sync_bsp_trees();
         Some(candidate)
     }
 }

@@ -431,6 +431,23 @@ fn swap_offer_bsp_candidate_carries_the_exchange_into_the_stored_tree() {
 }
 
 #[test]
+fn swap_offer_bsp_candidate_exchanges_a_window_that_the_stored_tree_lacks() {
+    use tessera_core::layout::SwapChoice;
+    let mut state = tall(&SEPARATE);
+    // Window 4 was observed after another layout replaced Binary split.
+    let key = state.area_key(state.workspace, OUTPUT);
+    let mut stored = tessera_core::layout::bsp::BspTree::new();
+    for id in [1, 2, 3] {
+        stored.insert(WindowId::new(id));
+    }
+    state.areas.get_mut(&key).unwrap().bsp = Some(stored);
+    let plan = refused_plan(&mut state);
+    let candidate = plan.candidate(&SwapChoice::Builtin(LayoutId::Bsp)).unwrap();
+    let tree = candidate.areas[&key].bsp.as_ref().unwrap();
+    assert_eq!(tree.windows(), STACKED.map(WindowId::new));
+}
+
+#[test]
 fn swap_offer_undo_keeps_a_window_that_appeared_without_a_tile() {
     use tessera_core::layout::SwapChoice;
     let mut state = tall(&SEPARATE);
