@@ -537,3 +537,63 @@ fn the_card_of_a_selected_window_takes_the_fill_of_the_core() {
         close(window);
     }
 }
+
+/// The settings and the buttons of the card of a layout each stand under a line, with the space
+/// of the core between the line and the part.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn lines_set_the_parts_of_the_layout_card_apart() {
+    let _live = live_window();
+    let _scheme = platform::notice_test_scheme(SchemeChoice::Light);
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let card = page().child("detail");
+    let head = card.child("head");
+    let part = |name: &str, look: Look| {
+        let id = card.child(name);
+        TreeNode::new(id.clone(), NodeKind::Group)
+            .with_look(look)
+            .with_layout(LayoutSpec {
+                divider: true,
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_child(
+                TreeNode::new(id.child("text"), NodeKind::Info)
+                    .with_text(TextRef::verbatim("Part")),
+            )
+    };
+    let (knobs, actions) = (part("knobs", Look::Knobs), part("actions", Look::Actions));
+    let ids = [head.clone(), knobs.id.clone(), actions.id.clone()];
+    let (_owner, window) = open(vec![
+        TreeNode::new(card, NodeKind::Card)
+            .with_look(Look::Detail)
+            .with_children([
+                TreeNode::new(head, NodeKind::Info).with_text(TextRef::verbatim("Head")),
+                knobs,
+                actions,
+            ]),
+    ]);
+    let [head, knobs, actions] =
+        settled(window, "the parts of the card", |seen| placed(seen, &ids));
+    for (above, part, pad) in [
+        (head, knobs, drawn.layouts.knobs_padding_top),
+        (knobs, actions, drawn.layouts.actions_padding_top),
+    ] {
+        let mut line = None;
+        wait_until(APPEAR, || {
+            let printed = Printed::of(window);
+            let ground = printed.at(part.left, part.top - 1);
+            line = (above.bottom..part.top).rev().find(|y| {
+                let ink = printed.at(part.left, *y);
+                ink.iter().zip(ground).any(|(a, b)| (a - b).abs() > 2)
+            });
+            line
+        })
+        .unwrap_or_else(|| panic!("no line stands between {above:?} and {part:?}"));
+        let space = line.map(|y| dip(window, part.top - 1 - y));
+        assert!(
+            space.is_some_and(|space| (space - f64::from(pad)).abs() <= 1.0),
+            "{space:?} px, not {pad}, stand between the line and {part:?}"
+        );
+    }
+    close(window);
+}

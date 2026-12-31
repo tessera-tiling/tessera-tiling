@@ -59,18 +59,26 @@ impl Painter<'_, '_> {
     pub(in crate::peers::tree) fn under_line(
         &self,
         index: usize,
+        child: &TreeNode,
         hint: &ChildHint,
         view: View,
     ) -> View {
-        let Some(pad) = hint.divider_pad.filter(|_| hint.ruled && index > 0) else {
+        if !hint.ruled || index == 0 {
             return view;
+        }
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let (line, pad) = match (drawn.look_top(child.look), hint.divider_pad) {
+            (0, None) => return view,
+            (0, Some(pad)) => (
+                self.table.metric(Measure::Hairline),
+                self.table.spacing(pad),
+            ),
+            (top, _) => (drawn.card.border_width, top - drawn.card.border_width),
         };
-        let line = f64::from(self.table.metric(Measure::Hairline));
-        let pad = f64::from(self.table.spacing(pad));
         Border::new()
-            .border_thickness(Thickness::new(0.0, line, 0.0, 0.0))
+            .border_thickness(Thickness::new(0.0, f64::from(line), 0.0, 0.0))
             .border_brush(card_stroke())
-            .padding(Thickness::new(0.0, pad, 0.0, 0.0))
+            .padding(Thickness::new(0.0, f64::from(pad), 0.0, 0.0))
             .content(view)
             .into()
     }

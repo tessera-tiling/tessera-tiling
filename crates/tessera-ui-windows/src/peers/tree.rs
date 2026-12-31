@@ -525,7 +525,7 @@ impl Painter<'_, '_> {
                         hint.lead,
                         gap,
                     )
-                    .content(self.under_line(index, &hint, view))
+                    .content(self.under_line(index, child, &hint, view))
                     .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)
