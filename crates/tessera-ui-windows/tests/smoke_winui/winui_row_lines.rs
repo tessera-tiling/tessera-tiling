@@ -33,7 +33,8 @@ use tessera_ui_test_support::conformance::contributed_page_tree;
 use tessera_ui_windows::{Win32RuntimeAdapter, WinUiTranslation, platform};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Accessibility::{
-    TreeScope_Descendants, UIA_CONTROLTYPE_ID, UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
+    TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
+    UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
@@ -675,6 +676,49 @@ fn lines_set_the_parts_of_the_layout_card_apart() {
         }
         close(window);
     }
+}
+
+/// The row that adds a layout and the button of a toast keep the padding of the core, not that of
+/// the native style.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_buttons_with_a_padding_of_their_own_keep_it() {
+    const ADD: &str = "Add a layout";
+    const UNDO: &str = "Undo";
+    let _live = live_window();
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let toast = page().child("toast");
+    let (_owner, window) = open(vec![
+        TreeNode::new(page().child("add"), NodeKind::Button)
+            .with_look(Look::AddRow)
+            .with_text(TextRef::verbatim(ADD)),
+        TreeNode::new(toast.clone(), NodeKind::Toast)
+            .with_text(TextRef::verbatim("The rule is gone"))
+            .with_child(
+                TreeNode::new(toast.child("undo"), NodeKind::Button)
+                    .with_text(TextRef::verbatim(UNDO)),
+            ),
+    ]);
+    let [add, add_text, undo] = settled(window, "the two buttons", |seen| {
+        Some([
+            named(seen, UIA_ButtonControlTypeId, ADD)?,
+            named(seen, UIA_TextControlTypeId, ADD)?,
+            named(seen, UIA_ButtonControlTypeId, UNDO)?,
+        ])
+    });
+    let inline = dip(window, add_text.left - add.left);
+    let block = dip(window, add_text.top - add.top);
+    assert!(
+        inline >= f64::from(drawn.layouts.add_padding_inline) - 0.5
+            && block >= f64::from(drawn.layouts.add_padding_block) - 0.5,
+        "the text of the row stands {inline} and {block} px inside: {add:?} {add_text:?}"
+    );
+    let height = dip(window, undo.bottom - undo.top);
+    assert!(
+        (height - f64::from(drawn.toast.action_min_height)).abs() <= 1.0,
+        "the button of the toast is {height} px high: {undo:?}"
+    );
+    close(window);
 }
 
 /// The text of a flush button starts where the text under it starts, and the button keeps the

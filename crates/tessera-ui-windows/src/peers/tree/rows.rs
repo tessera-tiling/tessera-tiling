@@ -428,14 +428,9 @@ impl Painter<'_, '_> {
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
-            .resource_overrides(ResourceOverrides::new().set(
-                "ButtonPadding",
-                Thickness::new(
-                    f64::from(values.add_padding_inline),
-                    f64::from(values.add_padding_block),
-                    f64::from(values.add_padding_inline),
-                    f64::from(values.add_padding_block),
-                ),
+            .padding(Thickness::xy(
+                f64::from(values.add_padding_inline),
+                f64::from(values.add_padding_block),
             ))
             .content(
                 StackPanel::new()
