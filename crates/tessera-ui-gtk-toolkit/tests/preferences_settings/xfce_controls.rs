@@ -250,16 +250,20 @@ fn the_xfce_sidebar_separator_has_the_line_colour() {
             .find(|widget| widget.is_mapped() && widget.is::<gtk4::Separator>())
             .expect("a line stands over the last group");
         let settings = gtk4::Settings::default().expect("GTK settings");
+        let mut light = None;
         for (theme, dark) in [("Greybird", false), ("Greybird-dark", true)] {
             settings.set_gtk_application_prefer_dark_theme(dark);
             settings.set_gtk_theme_name(Some(theme));
-            settle_until("the window follows the theme", || {
+            // The class changes before the colours do: an old light theme is no dark one.
+            settle_until("the window follows the theme and its line colour", || {
                 open.window.has_css_class(DARK_CLASS) == dark
+                    && light != Some(theme_color(&open.window, "@borders"))
             });
             pump_frames(&open.window, 3);
             let (bytes, width, _) = paint(&open.window, &line);
             let found = rgb(&bytes, width, width / 2, 0);
             let wanted = theme_color(&open.window, "@borders");
+            light = Some(wanted);
             assert!(
                 near(found, wanted, 3),
                 "{theme}: the line is {found:?}, not {wanted:?}"
