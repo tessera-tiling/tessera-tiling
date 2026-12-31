@@ -93,6 +93,11 @@ pub fn arrow_choice(selected: Option<usize>, len: usize, reverse: bool) -> Optio
     Some(wrapped(at, len, reverse))
 }
 
+/// Whether the Up or Down arrow goes backwards: Up goes back in a list and raises a number.
+pub const fn vertical_goes_back(up: bool, number: bool) -> bool {
+    up != number
+}
+
 fn wrapped(at: usize, len: usize, reverse: bool) -> usize {
     (at + if reverse { len - 1 } else { 1 }) % len
 }
