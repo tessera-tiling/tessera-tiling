@@ -3,10 +3,12 @@
 use super::XfceGreybird;
 use super::chrome::{RING_OUTLINE, TINT, TINT_INSET, TINT_SIDEBAR};
 use tessera_ui::accent::{AccentPaint, on_accent, to_hex};
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::design_values::DesignValues;
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring::{Ringed, WIDTH};
 use tessera_ui::toolkit::names::Color;
-use tessera_ui::wcag::composite;
+use tessera_ui::wcag::{composite, readable};
 
 /// Rules for labels and actions.
 pub fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
@@ -68,6 +70,60 @@ pub fn secondary_grounds(
     ]
 }
 
+/// A level with a mark, and the classes of its banner and of its health card.
+pub const LEVEL_MARKS: [(Level, &str, &str); 3] = [
+    (
+        Level::Warning,
+        "tessera-banner-warning",
+        "tessera-level-warning",
+    ),
+    (
+        Level::Success,
+        "tessera-banner-success",
+        "tessera-level-success",
+    ),
+    (
+        Level::Failure,
+        "tessera-drawn-failure",
+        "tessera-level-failure",
+    ),
+];
+
+/// The marks that stand on a surface of the theme, for a theme against the scheme; empty for any
+/// other. The band of [`DrawnValues::gtk_plain_mark`] is a surface of the scheme and keeps its mark.
+pub fn theme_mark_rules(
+    w: &str,
+    window: [u8; 3],
+    card: [u8; 3],
+    text: [u8; 3],
+    dark: bool,
+) -> String {
+    if theme_follows(window, dark) {
+        return String::new();
+    }
+    let grounds = secondary_grounds(window, card, text, dark);
+    let ink = |role: Color| to_hex(readable(role, role.srgb(dark), &grounds, false));
+    let accent = ink(Color::Accent);
+    let mut css = format!(
+        "{w} .tessera-banner-info .tessera-notice-icon, {w} flowboxchild.layout-card:selected label.tessera-seal {{ color: {accent}; }}\n"
+    );
+    for (level, banner, health) in LEVEL_MARKS {
+        let Some((role, scheme_band)) = DrawnValues::gtk_plain_mark(level, dark) else {
+            continue;
+        };
+        let ink = ink(role);
+        css += &format!(
+            "{w} .tessera-health-card.{health} image, {w} .tessera-health-card.{health} drawingarea {{ color: {ink}; }}\n"
+        );
+        if !scheme_band {
+            css += &format!(
+                "{w} .tessera-banner.{banner} label {{ color: @theme_fg_color; }}\n{w} .tessera-banner.{banner} .tessera-notice-icon {{ color: {ink}; }}\n"
+            );
+        }
+    }
+    css
+}
+
 // shortcut: GTK shades the saturation too, which matters once a theme has a vivid window.
 fn shade(color: [u8; 3], factor: f64) -> [u8; 3] {
     color.map(|c| (f64::from(c) * factor).round().min(255.0) as u8)
@@ -103,7 +159,7 @@ pub fn preference_rules(
     grounds: &[[u8; 3]],
 ) -> String {
     // A free level shows the ground of its control, which each look declares for itself.
-    let plain = tessera_ui::wcag::readable(Color::Text, text, grounds, false);
+    let plain = readable(Color::Text, text, grounds, false);
     let (fill, ink) = paint.permission(true, text);
     let outline = level_outline(&to_hex(paint.level_outline(grounds)));
     let [plain, fill, ink, secondary] = [plain, fill, ink, secondary].map(to_hex);

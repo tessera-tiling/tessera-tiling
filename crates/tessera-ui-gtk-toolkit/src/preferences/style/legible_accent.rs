@@ -128,13 +128,33 @@ fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
     })
 }
 
+/// The marks on the surfaces of a theme that is against the scheme of the window. They hold with
+/// more contrast too, which has no rules of the accent.
+fn theme_mark_rules() -> String {
+    [
+        (format!(":not(.{DARK_CLASS})"), false),
+        (format!(".{DARK_CLASS}"), true),
+    ]
+    .map(|(scope, dark)| {
+        tessera_ui_tables::gtk::accent_rules::theme_mark_rules(
+            &format!("window.{WINDOW_CLASS}:not(.{SYSTEM_ACCENT_CLASS}){scope}"),
+            theme(Color::WindowBackground, dark),
+            card(dark),
+            theme(Color::Text, dark),
+            dark,
+        )
+    })
+    .concat()
+}
+
 /// Loads the rules of the accent in force into the display's provider, made on first use.
 pub(super) fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
     STATE.with_borrow_mut(|(provider, widget)| {
-        let css = rules_in_force(widget.upgrade().as_ref()).unwrap_or_default();
+        let css =
+            rules_in_force(widget.upgrade().as_ref()).unwrap_or_default() + &theme_mark_rules();
         let provider = provider.get_or_insert_with(|| {
             let provider = gtk4::CssProvider::new();
             // Above the stylesheet of the window (`scheme::install`, APPLICATION + 1), whose

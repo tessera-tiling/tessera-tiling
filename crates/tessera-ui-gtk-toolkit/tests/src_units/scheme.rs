@@ -337,7 +337,7 @@ fn text_keeps_seven_to_one_on_its_ground_in_both_high_contrast_themes() {
 }
 
 /// Light or Dark chosen in Tessera against the theme of the desktop: secondary text keeps 4.5:1 on
-/// each ground, on Xfce and in plain GTK.
+/// each ground, on Xfce and in plain GTK, and the icon of a level keeps 3:1.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn secondary_text_reads_in_the_scheme_that_the_theme_does_not_draw() {
@@ -365,16 +365,29 @@ fn secondary_text_reads_in_the_scheme_that_the_theme_does_not_draw() {
                         &[CARD_CLASS],
                         &["tessera-banner"],
                         &[CARD_CLASS, "tessera-health-card", "tessera-level-warning"],
+                        &[CARD_CLASS, "tessera-health-card", "tessera-level-success"],
+                        &[CARD_CLASS, "tessera-health-card", "tessera-level-failure"],
+                        &["tessera-banner", "tessera-banner-info"],
+                        &["tessera-banner", "tessera-banner-success"],
+                        &["tessera-banner", "tessera-banner-warning"],
+                        &["tessera-banner", "tessera-drawn-failure"],
                     ]
                     .map(|classes| {
                         let ground = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
                         ground.set_css_classes(classes);
                         let label = gtk4::Label::new(Some("Ink"));
-                        label.add_css_class(SECONDARY_CLASS);
+                        let icon = gtk4::Image::from_icon_name("dialog-warning-symbolic");
+                        icon.add_css_class("tessera-notice-icon");
+                        icon.set_halign(gtk4::Align::Start);
+                        // The band of a level has its own ink for its text.
+                        if !classes.contains(&"tessera-banner") || classes.len() == 1 {
+                            label.add_css_class(SECONDARY_CLASS);
+                        }
                         label.set_halign(gtk4::Align::Start);
                         ground.append(&label);
+                        ground.append(&icon);
                         page.append(&ground);
-                        (classes, ground, label)
+                        (classes, ground, label, icon)
                     });
                     install(&win.window, &DrawnValues::DEFAULT, choice);
                     win.present_and_settle();
@@ -393,7 +406,7 @@ fn secondary_text_reads_in_the_scheme_that_the_theme_does_not_draw() {
                         "{look} {name}"
                     );
                     let (bytes, width, _) = paint_widget(&win.window, &win.window);
-                    for (classes, ground, label) in &grounds {
+                    for (classes, ground, label, icon) in &grounds {
                         let free = gtk4::graphene::Point::new(
                             ground.width() as f32 - 8.0,
                             ground.height() as f32 / 2.0,
@@ -407,18 +420,28 @@ fn secondary_text_reads_in_the_scheme_that_the_theme_does_not_draw() {
                             free.x() as usize,
                             free.y() as usize,
                         ));
-                        let ink = rgba_f64(label.color());
-                        let ratio = tessera_ui::wcag::contrast_ratio(ink, surface);
-                        println!("{look} {name} {classes:?}: {ratio:.2}:1, {ink:?} on {surface:?}");
-                        if ratio < 4.5 {
-                            weak.push(format!("{look} {name} {classes:?} {ratio:.2}:1"));
+                        let mut parts = vec![("text", rgba_f64(label.color()), 4.5)];
+                        if classes.len() > 1 {
+                            parts.push(("icon", rgba_f64(icon.color()), 3.0));
+                        }
+                        for (part, ink, wanted) in parts {
+                            let ratio = tessera_ui::wcag::contrast_ratio(ink, surface);
+                            println!(
+                                "{look} {name} {classes:?} {part}: {ratio:.2}:1, {ink:?} on {surface:?}"
+                            );
+                            if ratio < wanted {
+                                weak.push(format!("{look} {name} {classes:?} {part} {ratio:.2}:1"));
+                            }
                         }
                     }
                 }
             }
             settings.set_gtk_theme_name(theme.as_deref());
             settle();
-            assert!(weak.is_empty(), "secondary text below 4.5:1: {weak:?}");
+            assert!(
+                weak.is_empty(),
+                "text below 4.5:1 or icons below 3:1: {weak:#?}"
+            );
         },
     );
 }

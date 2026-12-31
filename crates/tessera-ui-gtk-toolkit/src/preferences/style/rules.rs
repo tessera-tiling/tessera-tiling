@@ -319,25 +319,8 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
              {{ background-color: mix({card_ground}, {color}, {tint}); }}\n"
         )
     };
-    use tessera_ui::toolkit::component::Level;
     let mut css = String::new();
-    for (level, banner, card) in [
-        (
-            Level::Warning,
-            "tessera-banner-warning",
-            "tessera-level-warning",
-        ),
-        (
-            Level::Success,
-            "tessera-banner-success",
-            "tessera-level-success",
-        ),
-        (
-            Level::Failure,
-            "tessera-drawn-failure",
-            "tessera-level-failure",
-        ),
-    ] {
+    for (level, banner, card) in tessera_ui_tables::gtk::accent_rules::LEVEL_MARKS {
         if let Some((role, show_band)) = DrawnValues::gtk_plain_mark(level, dark) {
             if show_band {
                 css += &band(banner, role);

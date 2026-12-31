@@ -44,6 +44,7 @@ fn against(dark: bool) -> [[u8; 3]; 3] {
 
 #[test]
 fn secondary_text_reads_when_the_theme_is_against_the_scheme() {
+    let mut weak = Vec::new();
     for dark in [false, true] {
         let [window, card, text] = against(dark);
         let paint = AccentPaint::new([53, 132, 228], dark, card);
@@ -51,23 +52,69 @@ fn secondary_text_reads_when_the_theme_is_against_the_scheme() {
         let muted = Color::SecondaryText.srgb(dark);
         for (high, wanted) in [(false, 4.5), (true, 7.0)] {
             let ink = paint.secondary(muted, high, &grounds);
-            // Window, card, the sidebars of Xfce and of plain GTK, the insets on both.
-            for painted in [
-                window,
-                card,
-                window.map(|c| (f64::from(c) * 1.07).round() as u8),
-                composite(text, window, 0.03),
-                composite(text, window, 0.05),
-                composite(text, card, 0.05),
-            ] {
+            for painted in painted_grounds(window, card, text) {
                 let ratio = contrast_ratio(ink.map(f64::from), painted.map(f64::from));
-                assert!(
-                    ratio >= wanted,
-                    "secondary {ink:?} on {painted:?} dark={dark} high={high}: {ratio}"
-                );
+                if ratio < wanted {
+                    weak.push(format!(
+                        "secondary {ink:?} on {painted:?} dark={dark} high={high}: {ratio:.2}"
+                    ));
+                }
             }
         }
     }
+    assert!(weak.is_empty(), "{weak:#?}");
+}
+
+/// Window, card, the sidebars of Xfce and of plain GTK, the insets on both, the card of plain GTK
+/// in the dark.
+fn painted_grounds(window: [u8; 3], card: [u8; 3], text: [u8; 3]) -> [[u8; 3]; 7] {
+    [
+        window,
+        card,
+        window.map(|c| (f64::from(c) * 1.07).round() as u8),
+        composite(text, window, 0.03),
+        composite(text, window, 0.05),
+        composite(text, card, 0.05),
+        composite(text, window, 0.06),
+    ]
+}
+
+#[test]
+fn the_marks_stand_out_when_the_theme_is_against_the_scheme() {
+    let mut weak = Vec::new();
+    for dark in [false, true] {
+        let [window, card, text] = against(dark);
+        let css = theme_mark_rules("window", window, card, text, dark);
+        let mut selectors = vec![
+            ".tessera-banner-info .tessera-notice-icon",
+            "label.tessera-seal",
+            ".tessera-health-card.tessera-level-warning drawingarea",
+            ".tessera-health-card.tessera-level-success drawingarea",
+            ".tessera-health-card.tessera-level-failure drawingarea",
+            ".tessera-banner.tessera-banner-success .tessera-notice-icon",
+        ];
+        // In the dark a failure has a band of the scheme, and a warning has one in both schemes.
+        let failure = ".tessera-banner.tessera-drawn-failure .tessera-notice-icon";
+        assert_eq!(css.contains(failure), !dark, "{css}");
+        assert!(!css.contains(".tessera-banner-warning"), "{css}");
+        if !dark {
+            selectors.push(failure);
+        }
+        for selector in selectors {
+            let mark = declared(&css, selector, "color:");
+            for painted in painted_grounds(window, card, text) {
+                let ratio = contrast_ratio(mark.map(f64::from), painted.map(f64::from));
+                if ratio < 3.0 {
+                    weak.push(format!(
+                        "mark {mark:?} of {selector} on {painted:?} dark={dark}: {ratio:.2}"
+                    ));
+                }
+            }
+        }
+        let [window, card, text] = against(!dark);
+        assert_eq!(theme_mark_rules("window", window, card, text, dark), "");
+    }
+    assert!(weak.is_empty(), "{weak:#?}");
 }
 
 #[test]
