@@ -1781,6 +1781,24 @@ Window {
             let ground =
                 tessera_ui::accent::parse_hex_rgb(&self.root().text_of(slider, "markGround")?)?;
             let mark = tessera_ui::accent::AccentPaint::new(accent, self.dark(), ground).mark();
+            // At scale 2 the window is as small as the screen and the slider starts below its edge.
+            assert!(
+                self.root().scroll_to_item(slider),
+                "the page has the slider"
+            );
+            support::settle();
+            let [x, y, width, height] = self.root().item_rect(slider)?;
+            let side = |name| {
+                self.root()
+                    .text_of("preferences", name)?
+                    .parse::<f64>()
+                    .ok()
+            };
+            let window = (side("width")?, side("height")?);
+            assert!(
+                x >= 0.0 && y >= 0.0 && x + width <= window.0 && y + height <= window.1,
+                "the slider {width}x{height} at {x},{y} is inside the window {window:?}"
+            );
             (self.root().items_painting(slider, mark)? > 0).then_some(mark)
         }
 
