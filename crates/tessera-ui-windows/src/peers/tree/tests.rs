@@ -441,6 +441,33 @@ fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
     assert_eq!(ON_BLACK.fill(accent.alpha(15)), ON_BLACK.window);
 }
 
+/// One of the two schemes is not that of the desktop.
+#[test]
+fn the_accent_of_a_mark_is_that_of_the_scheme_of_the_window() {
+    crate::platform::theme::set_contrast(None);
+    for (choice, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+        crate::platform::theme::install(choice);
+        let raw = tessera_ui_platform_windows::system_raw_accent(dark);
+        let [r, g, b] = tessera_ui::accent::painted_accent(raw, dark);
+        assert_eq!(brand_color(accent()), Color::rgb(r, g, b), "{choice:?}");
+    }
+}
+
+#[test]
+fn a_picked_row_stands_on_the_highlight_pair_of_a_contrast_theme() {
+    crate::platform::theme::set_contrast(Some(ON_BLACK));
+    let mut row = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::ListRow);
+    row.layout.selected_fill = Some(DrawnValues::for_design(Design::Windows).selected_fill());
+    assert!(picked_fill(&row).is_none(), "the row is not picked");
+    row.state = NodeState::Checked(true);
+    let (fill, theme) = picked_fill(&row).expect("the row is picked");
+    assert_eq!(fill, rgb(ON_BLACK.highlight));
+    for role in [Role::Text, Role::SecondaryText] {
+        let ink = ink_with(ColorSpec::role(role), true, theme.as_ref());
+        assert_eq!(ink, rgb(ON_BLACK.highlight_text), "{role:?}");
+    }
+}
+
 #[test]
 fn a_card_has_a_one_pixel_border_rounded_corners_and_no_soft_shadow() {
     // `.list>.row`: `border: 1px solid var(--line)`, `border-radius: var(--r-list)`,

@@ -11,10 +11,10 @@ use tessera_ui::toolkit::component::{
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
-    Axis, Direction, LayoutSpec, Rect, Size, TranslationTable, Viewport, row_turns, solve,
-    stack_width,
+    Align, Axis, Direction, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport,
+    row_turns, solve, stack_width,
 };
-use tessera_ui::toolkit::names::Spacing;
+use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui_tables::adwaita::Libadwaita;
 use tessera_ui_tables::gtk::{GnomeHig, XfceGreybird};
 use tessera_ui_tables::iced::IcedTable;
@@ -107,6 +107,14 @@ fn turned_row(table: &impl TranslationTable, drawn: &DrawnValues) {
     let mut field = described.clone();
     field.layout.axis = Axis::Vertical;
     assert!(!row_turns(&field, table, 1));
+    // Its box fills the width of the row, and no height that the row has to spare.
+    field.layout.align = Align::Stretch;
+    field.layout.min_height = Some(Measure::FormDialogMinHeight);
+    field.children.retain(|part| part.kind == NodeKind::Number);
+    field.children[0].layout.size = SizeRule::Fill;
+    let (row, [control]) = solved(&field, table, drawn, (least, false), ["control"]);
+    assert!(row.height > 100, "the row has height to spare: {row:?}");
+    assert_eq!(control.height, 20);
 
     let (row, [control, unit]) = solved(
         &described,

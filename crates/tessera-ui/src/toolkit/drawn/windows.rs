@@ -18,6 +18,14 @@ impl DrawnValues {
     /// of 1. A flush button stands out by it, so its text lines up with its siblings.
     pub const WINDOWS_BUTTON_INSET: u32 = 12;
 
+    /// The fill and the ink of a picked row of a list in a contrast theme, whose colours take no
+    /// tint: the pair Windows gives the selected item of a list (WinUI
+    /// `ListViewItemBackgroundSelected`, `ListViewItemForegroundSelected`). `None` for a `tint` that
+    /// marks something else.
+    pub fn windows_contrast_row(&self, tint: Tint) -> Option<(Color, Color)> {
+        (tint == self.selected_fill()).then_some((Color::Selection, Color::OnSelection))
+    }
+
     /// The Windows block.
     pub(super) const WINDOWS: Self = {
         const RADIUS: u32 = 4; // --r-ctl, --r-list

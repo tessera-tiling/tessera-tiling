@@ -74,7 +74,7 @@ This crate must obey `tessera-backend`: it must decide nothing and hold no rule 
 ## Testing and focal command
 
 - Cross-platform unit and contract tests run against `MockAxClient` on any host.
-- Live Accessibility tests (`macos_displays_live`, `macos_screen_windows_live`, `macos_fullscreen_live`, `macos_input_source_live` and `macos_reconcile_probe`, the cases of the one `macos_live` runner binary; `macos_active_window_live`, `macos_hotkeys_live`) run only on macOS inside the signed `app.tesseratiling.Smoke` bundle under `lockf -k /tmp/tessera-mac-ax.lock`.
+- Live Accessibility tests (`macos_displays_live`, `macos_screen_windows_live`, `macos_fullscreen_live`, `macos_input_source_live`, `macos_client_limits` and `macos_reconcile_probe`, the cases of the one `macos_live` runner binary; `macos_active_window_live`, `macos_hotkeys_live`) run only on macOS inside the signed `app.tesseratiling.Smoke` bundle under `lockf -k /tmp/tessera-mac-ax.lock`.
 - Never write tests that check host macOS version and hardware strings.
 - Focal command: `cargo nextest run --locked -p tessera-backend-macos`
 - Cross-target lint: `cargo clippy --target aarch64-apple-darwin -p tessera-backend-macos -- -D warnings`

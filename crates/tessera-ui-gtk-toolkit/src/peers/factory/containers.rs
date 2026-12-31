@@ -307,13 +307,18 @@ impl GtkFactory {
             built.root.add_css_class("tessera-verdict");
             set_verdict_role_class(&built.root, node);
         }
-        // The rule above a group that sets itself apart (`.knobs`, `.detail .actions`), or above
-        // one that is a row of a card and pads itself (`.row.stack`).
-        if child(node).ruled {
+        // The rule above a group. Knobs and actions pad the room under it in the stylesheet, a row
+        // of a card pads itself (`.row.stack`), and any other group keeps the pad it declares.
+        let hint = child(node);
+        let built = match hint.divider_pad.filter(|_| hint.ruled) {
+            Some(pad) => under_rule(built, px(self.table.spacing(pad))),
+            None => built,
+        };
+        if hint.ruled {
             built.root.add_css_class(match node.look {
                 Look::Knobs => "tessera-knobs-divided",
-                Look::FormRow => DIVIDED_CLASS,
-                _ => "tessera-actions-divided",
+                Look::Actions => "tessera-actions-divided",
+                _ => DIVIDED_CLASS,
             });
         }
         if matches!(node.look, Look::Segmented | Look::Levels) {
@@ -566,4 +571,12 @@ fn padded(mut built: Built) -> Built {
         host.own_flow.set(false);
     }
     built
+}
+
+/// `built` across the whole width of a box of its own, `room` under the top edge that draws the
+/// rule.
+fn under_rule(built: Built, room: i32) -> Built {
+    built.root.set_halign(gtk4::Align::Fill);
+    built.root.set_margin_top(room);
+    padded(built)
 }

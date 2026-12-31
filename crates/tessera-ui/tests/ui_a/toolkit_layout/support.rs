@@ -52,6 +52,7 @@ pub(crate) const fn spacing_value(name: Spacing) -> u32 {
         Spacing::Keycap => 9050,
         Spacing::IconTileGap => 9052,
         Spacing::RowCompact => 336,
+        Spacing::PageFoot => 9053,
     }
 }
 

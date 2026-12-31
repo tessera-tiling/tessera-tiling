@@ -33,7 +33,8 @@ use tessera_ui_test_support::conformance::contributed_page_tree;
 use tessera_ui_windows::{Win32RuntimeAdapter, WinUiTranslation, platform};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Accessibility::{
-    TreeScope_Descendants, UIA_CONTROLTYPE_ID, UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
+    TreeScope_Descendants, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
+    UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
@@ -355,6 +356,8 @@ fn the_windows_of_an_area_stand_on_cards() {
         .expect("the core sizes a window row");
     let table = WinUiTranslation::default();
     let gap = f64::from(table.spacing(Spacing::ListRowGap));
+    // The id of a row is on its content: the padding and the border of the card are around it.
+    let pad = f64::from(look.padding_block + drawn.card.border_width);
     let side = f64::from(table.metric(Measure::AppTileSize));
     for (choice, scheme) in [
         (SchemeChoice::Light, &drawn.light),
@@ -372,29 +375,25 @@ fn the_windows_of_an_area_stand_on_cards() {
             let ids = [
                 rows[0].clone(),
                 rows[1].clone(),
-                says.child("select"),
                 says.child("icon"),
                 rows[0].child("controls").child("rule"),
             ];
             let (_owner, window) = open(vec![area_list(list, &rows, false)]);
-            let [row, next, select, icon, rule] =
+            let [row, next, icon, rule] =
                 settled(window, "the window rows", |seen| placed(seen, &ids));
             let case = format!("{choice:?}, compact {compact}: row {row:?}, icon {icon:?}");
+            let least = f64::from(look.min_height.unwrap_or(0));
             assert!(
-                dip(window, select.left - row.left) >= f64::from(look.padding_inline) - 1.0,
-                "the row brings no padding, {case}"
+                dip(window, row.bottom - row.top) + 2.0 * pad >= least - 1.0,
+                "the card is lower than {least} px, {case}"
             );
             assert!(
-                dip(window, row.bottom - row.top) >= f64::from(look.min_height.unwrap_or(0)) - 1.0,
-                "the row is too low, {case}"
-            );
-            assert!(
-                (dip(window, next.top - row.bottom) - gap).abs() <= 1.0,
-                "the next row {next:?} is not {gap} px below, {case}"
+                (dip(window, next.top - row.bottom) - gap - 2.0 * pad).abs() <= 1.0,
+                "the card of the next row {next:?} is not {gap} px below, {case}"
             );
             assert!(
                 rule.right <= row.right && rule.bottom <= row.bottom,
-                "the action {rule:?} leaves its card, {case}"
+                "the action {rule:?} leaves its row, {case}"
             );
             assert!(
                 (dip(window, icon.right - icon.left) - side).abs() <= 1.0,
@@ -406,8 +405,8 @@ fn the_windows_of_an_area_stand_on_cards() {
             wait_until(APPEAR, || {
                 let printed = Printed::of(window);
                 let [face, ground, tile] = [
-                    (row.right - inside, (row.top + row.bottom) / 2),
                     (row.left - inside, (row.top + row.bottom) / 2),
+                    (row.left, (row.bottom + next.top) / 2),
                     (icon.left + inside, (icon.top + icon.bottom) / 2),
                 ]
                 .map(|(x, y)| printed.at(x, y));
@@ -434,7 +433,7 @@ fn the_windows_of_an_area_stand_on_cards() {
 fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
     let _live = live_window();
     let full = contributed_page_tree();
-    let foot = full
+    let foot_node = full
         .root()
         .children
         .last()
@@ -449,6 +448,7 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
         restore_button(&full.root().id),
     ];
     let table = WinUiTranslation::default();
+    let drawn = DrawnValues::for_design(Design::Windows);
     let above = table.spacing(Spacing::Section)
         + table.metric(Measure::Hairline)
         + table.spacing(Spacing::FilterRow);
@@ -459,7 +459,7 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
             let page = TreeNode::new(full.root().id.clone(), NodeKind::Page);
             let (_owner, window) = open_page(
                 locale,
-                Tree::of(page.with_children([block.clone(), foot.clone()])),
+                Tree::of(page.with_children([block.clone(), foot_node.clone()])),
             );
             let [block, foot, help, button] =
                 settled(window, "the foot of the page", |seen| placed(seen, &ids));
@@ -484,9 +484,18 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
                 line_above(window, block, foot).is_some(),
                 "no line shows above the foot, {case}"
             );
-            if compact {
+            if compact && button.top >= help.bottom {
+                let hints = container_hints(&foot_node, compact, &drawn);
+                let between = hints.line_gap.expect("the foot has a line gap");
                 assert!(
-                    button.top >= help.bottom || button.left >= help.right,
+                    (dip(window, button.top - help.bottom) - f64::from(table.spacing(between)))
+                        .abs()
+                        <= 1.0,
+                    "the lines do not stand {between:?} apart, {case}"
+                );
+            } else if compact {
+                assert!(
+                    button.left >= help.right,
                     "the button covers the help, {case}"
                 );
             } else {
@@ -555,7 +564,8 @@ fn the_foot_stacks_one_pixel_after_the_least_width_of_its_help() {
             let [foot, help, button] =
                 settled(window, "the foot of the page", |seen| placed(seen, &ids));
             let case = format!(
-                "compact {compact}, a text of {width} px: foot {foot:?}, help {help:?},                  button {button:?}"
+                "compact {compact}, a text of {width} px: foot {foot:?}, help {help:?}, \
+                 button {button:?}"
             );
             assert_eq!(button.top < help.bottom, one_line, "{case}");
             let (end, edge) = if one_line {
@@ -564,6 +574,11 @@ fn the_foot_stacks_one_pixel_after_the_least_width_of_its_help() {
                 (button.left, foot.left)
             };
             assert!(dip(window, (end - edge).abs()) <= 1.0, "{case}");
+            if !one_line {
+                let between = table.spacing(hints.line_gap.expect("the foot has a line gap"));
+                let apart = dip(window, button.top - help.bottom);
+                assert!((apart - f64::from(between)).abs() <= 1.0, "{case}");
+            }
             close(window);
         }
     }
@@ -584,14 +599,15 @@ fn the_card_of_a_selected_window_takes_the_fill_of_the_core() {
         let list = page().child("windows");
         let rows = [list.keyed("row", "1"), list.keyed("row", "2")];
         let (_owner, window) = open(vec![area_list(list, &rows, true)]);
-        let cards = settled(window, "the window rows", |seen| placed(seen, &rows));
+        let contents = settled(window, "the window rows", |seen| placed(seen, &rows));
+        // In the padding of the card, beside its content.
         let inside = px(window, 4);
         // The first frames of a window hold no paint yet.
         let mut last = None;
         wait_until(APPEAR, || {
             let printed = Printed::of(window);
             let [face, picked] =
-                cards.map(|card| printed.at(card.right - inside, (card.top + card.bottom) / 2));
+                contents.map(|row| printed.at(row.left - inside, (row.top + row.bottom) / 2));
             let percent = i32::from(tint.percent);
             let wanted: [i32; 3] = std::array::from_fn(|channel| {
                 (face[channel] * (100 - percent) + ink[channel] * percent + 50) / 100
@@ -660,6 +676,49 @@ fn lines_set_the_parts_of_the_layout_card_apart() {
         }
         close(window);
     }
+}
+
+/// The row that adds a layout and the button of a toast keep the padding of the core, not that of
+/// the native style.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_buttons_with_a_padding_of_their_own_keep_it() {
+    const ADD: &str = "Add a layout";
+    const UNDO: &str = "Undo";
+    let _live = live_window();
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let toast = page().child("toast");
+    let (_owner, window) = open(vec![
+        TreeNode::new(page().child("add"), NodeKind::Button)
+            .with_look(Look::AddRow)
+            .with_text(TextRef::verbatim(ADD)),
+        TreeNode::new(toast.clone(), NodeKind::Toast)
+            .with_text(TextRef::verbatim("The rule is gone"))
+            .with_child(
+                TreeNode::new(toast.child("undo"), NodeKind::Button)
+                    .with_text(TextRef::verbatim(UNDO)),
+            ),
+    ]);
+    let [add, add_text, undo] = settled(window, "the two buttons", |seen| {
+        Some([
+            named(seen, UIA_ButtonControlTypeId, ADD)?,
+            named(seen, UIA_TextControlTypeId, ADD)?,
+            named(seen, UIA_ButtonControlTypeId, UNDO)?,
+        ])
+    });
+    let inline = dip(window, add_text.left - add.left);
+    let block = dip(window, add_text.top - add.top);
+    assert!(
+        inline >= f64::from(drawn.layouts.add_padding_inline) - 0.5
+            && block >= f64::from(drawn.layouts.add_padding_block) - 0.5,
+        "the text of the row stands {inline} and {block} px inside: {add:?} {add_text:?}"
+    );
+    let height = dip(window, undo.bottom - undo.top);
+    assert!(
+        (height - f64::from(drawn.toast.action_min_height)).abs() <= 1.0,
+        "the button of the toast is {height} px high: {undo:?}"
+    );
+    close(window);
 }
 
 /// The text of a flush button starts where the text under it starts, and the button keeps the

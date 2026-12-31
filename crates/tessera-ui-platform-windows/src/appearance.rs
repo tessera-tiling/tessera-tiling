@@ -151,10 +151,9 @@ pub fn preview_accent() -> tessera_ui::preview::PreviewColor {
     tessera_ui::preview::PreviewColor(red, green, blue)
 }
 
-/// The accent resolved for unlabelled marks in the system scheme.
+/// The accent resolved for unlabelled marks on a `dark` or a light ground.
 #[must_use]
-pub fn system_accent() -> tessera_ui::preview::PreviewColor {
-    let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+pub fn system_accent(dark: bool) -> tessera_ui::preview::PreviewColor {
     let [r, g, b] = tessera_ui::accent::painted_accent(system_raw_accent(dark), dark);
     tessera_ui::preview::PreviewColor(r, g, b)
 }

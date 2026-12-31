@@ -427,6 +427,18 @@ impl ContrastTheme {
         }
     }
 
+    /// The colours of the theme for what stands on a row of the fill and the ink `pair`.
+    #[must_use]
+    pub const fn on_row(self, pair: (Color, Color)) -> Self {
+        let ink = self.ink(pair.1);
+        Self {
+            window: self.fill(ColorSpec::role(pair.0)),
+            window_text: ink,
+            gray_text: ink,
+            ..self
+        }
+    }
+
     /// Whether the window of the theme is darker than its text.
     #[must_use]
     pub const fn is_dark(self) -> bool {
@@ -453,7 +465,7 @@ impl ContrastTheme {
 
 #[cfg(test)]
 mod color_tests {
-    use super::{ContrastTheme, Win32Translation as T};
+    use super::Win32Translation as T;
     use tessera_ui::Design;
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::names::{Color, ColorSpec};
@@ -519,27 +531,6 @@ mod color_tests {
         assert_eq!(T::color(fill.dark, true), T::role(Color::Card, true));
     }
 
-    /// `#0F000000` and `#19000000` of WinUI 2.7.2; a contrast theme keeps the colours of its text,
-    /// also for a text in the accent colour.
-    #[test]
-    fn the_card_stroke_and_the_accent_text_are_those_of_fluent_or_of_the_contrast_theme() {
-        let theme = ContrastTheme {
-            window: 0x0010_1010,
-            window_text: 0x0020_f0e0,
-            highlight: 0x0030_3030,
-            highlight_text: 0x0040_4040,
-            gray_text: 0x0050_5050,
-        };
-        assert_eq!(T::card_stroke(false, None), (0x0F, 0));
-        assert_eq!(T::card_stroke(true, None), (0x19, 0));
-        for dark in [false, true] {
-            assert_eq!(T::card_stroke(dark, Some(theme)), (0xFF, theme.window_text));
-        }
-        assert_eq!(theme.ink(Color::Accent), theme.window_text);
-        // `SystemAccentColorDark2` and `SystemAccentColorLight3`.
-        assert_eq!(DrawnValues::WINDOWS_ACCENT_TEXT_STEP, [-2, 3]);
-    }
-
     /// The prototype lays white at 6 percent over its dark card for a field and a key cap.
     #[test]
     fn the_dark_field_is_a_wash_over_the_dark_card() {
@@ -597,5 +588,58 @@ mod color_tests {
         assert_eq!(T::color(spec, true), T::role(Color::Danger, true));
         let none = ColorSpec::role(Color::Text).mixed(Color::Danger, 0);
         assert_eq!(T::color(none, true), T::role(Color::Text, true));
+    }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::{ContrastTheme, Win32Translation as T};
+    use tessera_ui::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::{Color, Tint};
+
+    /// The five colours of a contrast theme, each different.
+    const CONTRAST: ContrastTheme = ContrastTheme {
+        window: 0x0010_1010,
+        window_text: 0x0020_f0e0,
+        highlight: 0x0030_3030,
+        highlight_text: 0x0040_4040,
+        gray_text: 0x0050_5050,
+    };
+
+    /// `#0F000000` and `#19000000` of WinUI 2.7.2; a contrast theme keeps the colours of its text,
+    /// also for a text in the accent colour.
+    #[test]
+    fn the_card_stroke_and_the_accent_text_are_those_of_fluent_or_of_the_contrast_theme() {
+        let theme = CONTRAST;
+        assert_eq!(T::card_stroke(false, None), (0x0F, 0));
+        assert_eq!(T::card_stroke(true, None), (0x19, 0));
+        for dark in [false, true] {
+            assert_eq!(T::card_stroke(dark, Some(theme)), (0xFF, theme.window_text));
+        }
+        assert_eq!(theme.ink(Color::Accent), theme.window_text);
+        // `SystemAccentColorDark2` and `SystemAccentColorLight3`.
+        assert_eq!(DrawnValues::WINDOWS_ACCENT_TEXT_STEP, [-2, 3]);
+    }
+
+    /// A tint cannot show there, so the row takes the highlight, and every ink on it the text of the
+    /// highlight. The row that records a shortcut is not picked and keeps the window.
+    #[test]
+    fn a_picked_row_takes_the_highlight_pair_of_a_contrast_theme() {
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let pair = drawn
+            .windows_contrast_row(drawn.selected_fill())
+            .expect("a picked row has a pair");
+        let row = CONTRAST.on_row(pair);
+        assert_eq!(row.window, CONTRAST.highlight);
+        for ink in [
+            Color::Text,
+            Color::SecondaryText,
+            Color::DisabledText,
+            Color::Accent,
+        ] {
+            assert_eq!(row.ink(ink), CONTRAST.highlight_text, "{ink:?}");
+        }
+        assert_eq!(drawn.windows_contrast_row(Tint::RECORDING_ROW_FILL), None);
     }
 }

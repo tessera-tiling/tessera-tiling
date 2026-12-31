@@ -123,11 +123,14 @@ impl Painter<'_, '_> {
                 shown(child, self.compact) && !paint::is_consumed_description(child, siblings)
             })
             .map(|child| {
-                let view = self.member(child, siblings);
+                // A titled row paints its own picked fill.
+                let (picked, view) = if child.look == Look::WindowRow {
+                    self.on_fill(child, || self.member(child, siblings))
+                } else {
+                    (None, self.member(child, siblings))
+                };
                 // A flush row brings no padding: only the gap of its group sets it apart.
                 let view: View = if is_row_card(child) && !self.container_hint(child).flush {
-                    // A titled row paints its own picked fill.
-                    let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
                     let row = Border::new().content(view);
                     self.chrome(row, true, Some(child.look), picked)
                 } else {
@@ -272,15 +275,11 @@ impl Painter<'_, '_> {
         let min_height = look_box
             .and_then(|value| value.min_height)
             .unwrap_or_else(|| self.table.metric(Measure::SingleRowHeight));
-        let card = match picked {
-            Some(fill) => {
-                let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
-                let row = row.background(fill).corner_radius(f64::from(radius));
-                self.card_frame(Border::new()).content(row)
-            }
-            None => self.card_frame(row),
-        };
-        card.min_height(f64::from(min_height)).into()
+        let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
+        self.card_frame(Border::new())
+            .content(filled(row, picked).corner_radius(f64::from(radius)))
+            .min_height(f64::from(min_height))
+            .into()
     }
 }
 

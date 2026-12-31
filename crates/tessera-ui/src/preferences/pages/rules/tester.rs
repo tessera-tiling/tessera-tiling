@@ -68,6 +68,12 @@ pub(super) fn verdict(
     }
     let verdict_id = id.child("verdict");
     let lines_id = verdict_id.child("lines");
+    // A live region says its own name: without one a reader hears nothing of the result.
+    let spoken = TextRef::lines(
+        lines
+            .iter()
+            .flat_map(|(what, why)| [what.clone(), why.clone()]),
+    );
     let winning_rule = match (workspace, verdict.cause) {
         (Some((area, place)), _) => Some((
             rule_of(state.area_rows(), place),
@@ -117,6 +123,7 @@ pub(super) fn verdict(
         .with_level(Level::Success)
         .with_role(Role::Status)
         .with_live(Live::Polite)
+        .with_accessible_name(spoken)
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Start,

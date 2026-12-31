@@ -6,13 +6,15 @@ use tessera_i18n::ids::UI_LAYOUTS_IN_USE_IN;
 use tessera_ui::toolkit::component::{Look, NodeKind, TextArg, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Axis, Compact, LayoutSpec, SizeRule, stack_width};
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, stack_width};
 use tessera_ui::{Design, Platform};
 use tessera_ui_test_support::assert_eq;
 use tessera_ui_test_support::conformance::sweep;
 use tessera_ui_windows::{WinUiProfile, WinUiTranslation};
 use windows::Win32::Foundation::RECT;
-use windows::Win32::UI::Accessibility::{UIA_SliderControlTypeId, UIA_TextControlTypeId};
+use windows::Win32::UI::Accessibility::{
+    UIA_SliderControlTypeId, UIA_SpinnerControlTypeId, UIA_TextControlTypeId,
+};
 
 use crate::common;
 use crate::common::uia::{dip, live_window};
@@ -122,72 +124,135 @@ fn in_use(row: &TreeNode) -> NodeId {
     row.id.child("copy").child("in-use")
 }
 
-/// The link of the Movement card stands at the end of the line of the keys, and under them where
-/// the line is full. The keys stay on one line.
+/// The link of the Movement card goes under the keys when it does not fit beside their
+/// combination. The label does not count: it stands over the keys before the link moves. The
+/// combination stays on one line.
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_link_goes_under_the_keys_when_their_line_is_full() {
+    const LONG_LABEL: &str = "Modifikatortaste zum Ziehen und Verschieben der Fenster";
     let _live = live_window();
     let [card] =
         <[TreeNode; 1]>::try_from(held(|row| row.id.to_string().ends_with("drag-modifier")))
             .expect("one card holds the keys");
     let header = card.children[0].clone();
     let keys = header.id.child("keys");
-    let ids = [
-        header.id.clone(),
-        keys.clone(),
-        header.id.child("shortcuts"),
-    ];
-    for (locale, label) in [
-        ("de", "Modifikatortaste zum Ziehen"),
-        ("fr", "Touche de modification du glissement"),
+    let link = header.id.child("shortcuts");
+    let ids = [header.id.clone(), keys.clone(), link.clone()];
+    for (locale, label, words, compact, under) in [
+        ("de", None, None, false, false),
+        ("fr", None, None, false, false),
+        ("de", Some(LONG_LABEL), Some("Mehr"), true, false),
+        (
+            "de",
+            None,
+            Some("Alle Tastenkürzel ansehen und gleich ändern"),
+            true,
+            true,
+        ),
+        (
+            "fr",
+            None,
+            Some("Voir et modifier tous les raccourcis du clavier"),
+            true,
+            true,
+        ),
     ] {
         let mut card = card.clone();
-        let line = card.children[0]
-            .children
-            .iter_mut()
-            .find(|part| part.id == keys)
-            .expect("the header holds the keys");
-        line.children[0].text = Some(TextRef::verbatim(label));
-        let caps: Vec<_> = line.children.iter().map(|cap| cap.id.to_string()).collect();
-        for compact in [false, true] {
-            let _area = compact.then(common::work_area::narrow_work_area);
-            let (_owner, window) = open_page(locale, page_of(card.clone()));
-            let ([row, keys, link], caps) = settled(window, "the keys and the link", |seen| {
-                let caps: Vec<RECT> = seen
-                    .iter()
-                    .filter(|part| caps.contains(&part.id))
-                    .map(|part| part.rect)
-                    .collect();
-                Some((placed(seen, &ids)?, caps))
-            });
-            let case = format!(
-                "{locale}, compact {compact}: row {row:?}, keys {keys:?}, link {link:?}, \
-                 caps {caps:?}"
-            );
-            let level = |a: RECT, b: RECT| dip(window, (middle(a) - middle(b)).abs()) <= 2.0;
-            assert!(
-                caps.len() > 1
-                    && caps
-                        .iter()
-                        .all(|cap| level(*cap, caps[0]) && cap.right <= row.right),
-                "the keys do not stand on one line in their row, {case}"
-            );
-            assert!(link.right <= row.right, "the link leaves its row, {case}");
-            if compact {
-                assert!(
-                    link.top >= keys.bottom && link.bottom <= row.bottom,
-                    "the link does not stand under the keys, {case}"
-                );
-            } else {
-                assert!(
-                    level(link, keys) && caps.iter().all(|cap| cap.right <= link.left),
-                    "the link does not stand beside the keys, {case}"
-                );
+        for part in &mut card.children[0].children {
+            if part.id == link
+                && let Some(words) = words
+            {
+                part.text = Some(TextRef::verbatim(words));
+            } else if part.id == keys
+                && let Some(label) = label
+            {
+                part.children[0].text = Some(TextRef::verbatim(label));
             }
-            close(window);
         }
+        // The label leads the keys.
+        let caps: Vec<_> = header
+            .children
+            .iter()
+            .filter(|part| part.id == keys)
+            .flat_map(|keys| &keys.children[1..])
+            .map(|cap| cap.id.to_string())
+            .collect();
+        let _area = compact.then(common::work_area::narrow_work_area);
+        let (_owner, window) = open_page(locale, page_of(card));
+        let ([row, keys, link], caps) = settled(window, "the keys and the link", |seen| {
+            let caps: Vec<RECT> = seen
+                .iter()
+                .filter(|part| caps.contains(&part.id))
+                .map(|part| part.rect)
+                .collect();
+            Some((placed(seen, &ids)?, caps))
+        });
+        let case = format!(
+            "{locale}, compact {compact}: row {row:?}, keys {keys:?}, link {link:?}, caps {caps:?}"
+        );
+        assert!(
+            caps.len() > 1
+                && caps.iter().all(|cap| {
+                    dip(window, (middle(*cap) - middle(caps[0])).abs()) <= 2.0
+                        && cap.right <= row.right
+                }),
+            "the keys do not stand on one line in their row, {case}"
+        );
+        assert!(link.right <= row.right, "the link leaves its row, {case}");
+        if under {
+            assert!(
+                link.top >= keys.bottom && link.bottom <= row.bottom,
+                "the link does not stand under the keys, {case}"
+            );
+        } else {
+            assert!(
+                link.top < keys.bottom
+                    && link.bottom > keys.top
+                    && caps.iter().all(|cap| cap.right <= link.left),
+                "the link does not stand beside the keys, {case}"
+            );
+        }
+        close(window);
     }
+}
+
+/// The box of a side of the screen fills the width of its row in the wide window, as its label
+/// stands over it.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_box_of_a_side_fills_its_row() {
+    let _live = live_window();
+    // The Spacing page shapes the row of a knob so when it sets each side apart.
+    let mut field = held(|row| {
+        row.look == Look::FormRow && stack_width(row, &WinUiTranslation::default()).is_some()
+    })
+    .remove(0);
+    let row = &mut field.children[0];
+    row.look = Look::Plain;
+    row.layout.axis = Axis::Vertical;
+    row.layout.align = Align::Stretch;
+    row.children.retain(|part| part.kind == NodeKind::Number);
+    let number = row.children.first_mut().expect("the row holds a number");
+    number.box_only = true;
+    number.described_by.clear();
+    number.layout.size = SizeRule::Fill;
+    let id = row.id.clone();
+    let (_owner, window) = open_page("de", page_of(field));
+    let [row, number] = settled(window, "the box in its row", |seen| {
+        let number = seen
+            .iter()
+            .find(|part| part.kind == UIA_SpinnerControlTypeId)?
+            .rect;
+        let [row] = placed(seen, &[id.clone()])?;
+        Some([row, number])
+    });
+    let (wide, inner) = (row.right - row.left, number.right - number.left);
+    assert!(
+        inner * 4 > wide * 3 && number.right <= row.right,
+        "the box {number:?} does not fill its row {row:?}"
+    );
+    close(window);
 }
 
 /// Every kind of row that the core lets wrap keeps its parts inside it and apart.
@@ -317,7 +382,11 @@ fn the_knob_goes_under_the_title_of_a_narrow_row() {
                 "the row has another width than the case needs, {case}"
             );
             if under {
-                assert!(knob.top >= title.bottom, "the knob is not under, {case}");
+                // Beside a title with a long help text the knob can start under the title too.
+                assert!(
+                    knob.top >= title.bottom && knob.left < row.left + (row.right - row.left) / 4,
+                    "the knob is not under, {case}"
+                );
             } else {
                 assert!(
                     knob.left >= title.right && knob.top < title.bottom,

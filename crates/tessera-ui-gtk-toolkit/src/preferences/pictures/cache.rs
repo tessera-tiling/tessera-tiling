@@ -98,6 +98,11 @@ impl Driver {
     pub fn surface(&self) -> Option<&cairo::ImageSurface> {
         self.surface.as_ref()
     }
+
+    #[cfg(test)]
+    pub fn has_armed_timer(&self) -> bool {
+        self.timer.is_some()
+    }
 }
 
 pub(super) fn event(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, event: PictureEvent) {

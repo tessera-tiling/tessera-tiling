@@ -26,6 +26,7 @@ Shared support for GTK widget tests. `../gtk.rs` declares these modules.
 | `looks.rs` | The provider looks that tests loop over, and `LookProbe`. |
 | `notice_parts.rs` | What a retained banner draws: its one leading image and its label. |
 | `pages.rs` | Preferences window fixtures and finders; control actions are in `pages/controls.rs`. |
+| `restore_foot.rs` | Checks the room under the line at the foot of a settings page. |
 | `row_padding.rs` | Checks the space a list row keeps above and below its words. |
 | `search_field.rs` | Checks the Shortcuts search field against its content column. |
 | `tree.rs` | Widget-tree walkers and finders. Do not copy them into a test file. |

@@ -5,15 +5,7 @@
 
 use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
-use std::process::Command;
-
-fn xdotool(args: &[&str]) {
-    let status = Command::new("xdotool")
-        .args(args)
-        .status()
-        .expect("xdotool runs");
-    assert!(status.success(), "xdotool {args:?}: {status}");
-}
+use crate::x11::xdotool;
 
 crate::support::qt_tests! {
     /// Without the real click reaching the swatch (a covered, zero-size or inert swatch), the

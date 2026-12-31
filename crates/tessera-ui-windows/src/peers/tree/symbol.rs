@@ -3,8 +3,9 @@ use super::*;
 use tessera_ui::preview::artwork::SymbolPictureContext;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::names::{ColorSpec, ThemePalette};
+use tessera_ui_tables::windows::ContrastTheme;
 
-pub(super) struct Palette(pub(super) Option<tessera_ui_tables::windows::ContrastTheme>);
+pub(super) struct Palette(pub(super) Option<ContrastTheme>);
 impl ThemePalette for Palette {
     fn color(&self, role: Role, scheme: ColorScheme) -> tessera_ui::hud::HudColor {
         let dark = scheme.is_dark();
@@ -39,11 +40,13 @@ impl ThemePalette for Palette {
     }
 }
 
+/// The picture of the symbol of `node` and its size, in the colours of `contrast` when it stands on
+/// a contrast theme.
 pub(crate) fn symbol_data(
     node: &ResolvedNode,
     localizer: &Localizer,
+    contrast: Option<ContrastTheme>,
 ) -> Option<(EncodedImage, (f64, f64))> {
-    let contrast = crate::platform::theme::contrast();
     let scheme = if contrast.map_or_else(is_dark, |theme| theme.is_dark()) {
         ColorScheme::Dark
     } else {
@@ -75,8 +78,12 @@ pub(crate) fn symbol_data(
     ))
 }
 
-pub(crate) fn symbol_image(node: &ResolvedNode, localizer: &Localizer) -> Option<Image> {
-    let (data, (width, height)) = symbol_data(node, localizer)?;
+pub(crate) fn symbol_image(
+    node: &ResolvedNode,
+    localizer: &Localizer,
+    contrast: Option<ContrastTheme>,
+) -> Option<Image> {
+    let (data, (width, height)) = symbol_data(node, localizer, contrast)?;
     Some(
         Image::new()
             .source_data(data)

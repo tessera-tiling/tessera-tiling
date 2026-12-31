@@ -13,6 +13,7 @@ use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::plugin::notify_scheme;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel, WorkspaceLayoutRow};
+use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -109,6 +110,10 @@ fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn compact_area_cards_wrap_inside_the_window() {
+    // The product opens its provider first; from there on its windows follow the scheme.
+    let _session = tessera_ui_windows::WinUiProviderFactory::SYSTEM
+        .open(&UiSessionFacts::new(Platform::Windows))
+        .expect("the WinUI provider opens");
     let _restore = common::work_area::narrow_work_area();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");

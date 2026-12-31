@@ -245,7 +245,13 @@ impl Painter<'_, '_> {
             }
             let lines = lines.iter().map(|line| {
                 let first = line[0];
-                let align = cross_horizontal(Align::Start, span(first));
+                // A part that fills stretches across, as the box of a side of the screen does.
+                let align = if self.child_hint(first).size == SizeRule::Fill {
+                    Align::Stretch
+                } else {
+                    Align::Start
+                };
+                let align = cross_horizontal(align, span(first));
                 KeyedView::new(
                     first.id.to_string(),
                     vertical_cell(align, 1, self.child_hint(first).lead, gap)
@@ -391,6 +397,27 @@ impl Painter<'_, '_> {
         let values = DrawnValues::for_design(Design::Windows).layouts;
         let inline = f64::from(values.row_padding_inline);
         let block = f64::from(values.row_padding_block);
+        let (fill, parts) = self.on_fill(node, || {
+            Grid::new()
+                .columns(node.children.iter().map(|child| {
+                    if takes_the_room(child) {
+                        GridLength::Star(1.0)
+                    } else {
+                        GridLength::Auto
+                    }
+                }))
+                .column_spacing(f64::from(values.row_gap))
+                .keyed_children(node.children.iter().enumerate().map(|(column, child)| {
+                    KeyedView::new(
+                        child.id.to_string(),
+                        Border::new()
+                            .grid_column(column as i32)
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .content(self.node(child)),
+                    )
+                }))
+                .into()
+        });
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
             .border_thickness(Thickness::new(
@@ -400,30 +427,8 @@ impl Painter<'_, '_> {
                 0.0,
             ))
             .border_brush(role(Role::Separator))
-            .content(
-                Grid::new()
-                    .columns(node.children.iter().map(|child| {
-                        if takes_the_room(child) {
-                            GridLength::Star(1.0)
-                        } else {
-                            GridLength::Auto
-                        }
-                    }))
-                    .column_spacing(f64::from(values.row_gap))
-                    .keyed_children(node.children.iter().enumerate().map(|(column, child)| {
-                        KeyedView::new(
-                            child.id.to_string(),
-                            Border::new()
-                                .grid_column(column as i32)
-                                .vertical_alignment(VerticalAlignment::Center)
-                                .content(self.node(child)),
-                        )
-                    })),
-            );
-        match picked_fill(node) {
-            Some(fill) => row.background(fill).into(),
-            None => row.into(),
-        }
+            .content(parts);
+        filled(row, fill).into()
     }
 
     /// The row that adds a layout: a plus and the text in the accent colour, under a divider.
@@ -446,14 +451,9 @@ impl Painter<'_, '_> {
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
-            .resource_overrides(ResourceOverrides::new().set(
-                "ButtonPadding",
-                Thickness::new(
-                    f64::from(values.add_padding_inline),
-                    f64::from(values.add_padding_block),
-                    f64::from(values.add_padding_inline),
-                    f64::from(values.add_padding_block),
-                ),
+            .padding(Thickness::xy(
+                f64::from(values.add_padding_inline),
+                f64::from(values.add_padding_block),
             ))
             .content(
                 StackPanel::new()

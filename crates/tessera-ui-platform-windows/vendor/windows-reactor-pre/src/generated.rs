@@ -1301,6 +1301,11 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
             id,
             value: ValueType::ResourceOverrides,
         }),
+        // Tessera patch: see `Button::padding`.
+        (ObjectType::Button, PropertyId::Padding) => Some(PropertyContract {
+            id,
+            value: ValueType::Thickness,
+        }),
         (ObjectType::Button, PropertyId::Style) => Some(PropertyContract {
             id,
             value: ValueType::ButtonStyle,
@@ -2530,6 +2535,7 @@ pub(crate) fn property_order(kind: ObjectType, id: PropertyId) -> usize {
         (ObjectType::Button, PropertyId::Style) => 33,
         (ObjectType::Button, PropertyId::KeyboardAccelerators) => 34,
         (ObjectType::Button, PropertyId::IsEnabled) => 35,
+        (ObjectType::Button, PropertyId::Padding) => 36,
         (ObjectType::CheckBox, PropertyId::IsChecked) => 29,
         (ObjectType::CheckBox, PropertyId::IsEnabled) => 30,
         (ObjectType::Border, PropertyId::Background) => 29,

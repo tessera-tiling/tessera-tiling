@@ -56,6 +56,11 @@ impl AxClient for SystemAxClient {
         if self.force_poll {
             return None;
         }
+        // The observer attaches to every regular app.
+        #[cfg(feature = "test-doubles")]
+        if self.owned.is_some() {
+            return None;
+        }
         observer::start(
             observer::Shared {
                 registry: self.registry.clone(),
@@ -182,7 +187,7 @@ impl AxClient for SystemAxClient {
     }
 
     fn warp_pointer(&self, x: i32, y: i32) -> Result<(), AxError> {
-        if self.only_app.is_some() {
+        if self.restricted() {
             return Err(AxError::ActionUnsupported);
         }
         let point = CGPoint {
@@ -333,6 +338,10 @@ impl AxClient for SystemAxClient {
                 .collect();
             (scanned_ids, unmatched, scanned)
         };
+        #[cfg(feature = "test-doubles")]
+        if let Some(owned) = &self.owned {
+            owned.register(&scanned);
+        }
         let off_list_ids: HashSet<WindowId> = scanned_ids
             .iter()
             .zip(&off_list)

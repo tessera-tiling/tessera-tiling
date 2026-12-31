@@ -188,11 +188,12 @@ QQC2.ApplicationWindow {
     // Read when it is called: a binding on `mapToItem` keeps its value when only the place changes.
     function measure() {
         const caption = descendant(narrow, item => item.text === narrow.text && item.contentWidth > 0 && item !== narrow.contentItem);
-        narrow.captionBounds = "missing";
+        narrow.captionBounds = narrow.captionColor = "missing";
         if (!caption)
             return;
         const at = caption.mapToItem(narrow, 0, 0);
         narrow.captionBounds = [at.x, at.y, caption.width, caption.height, caption.contentWidth].join(",");
+        narrow.captionColor = String(caption.color);
     }
     Rectangle { objectName: "overflow-left"; x: 0; y: 36; width: 168; height: 50; color: "white"; z: -1 }
     Rectangle { objectName: "overflow-right"; x: 302; y: 36; width: 168; height: 50; color: "white"; z: -1 }
@@ -200,6 +201,7 @@ QQC2.ApplicationWindow {
         objectName: "narrow-action"
         id: narrow
         property string captionBounds: "missing"
+        property string captionColor: "missing"
         x: 168; y: 36; width: 134; height: 50
         primary: true
         text: "Apply the saved configuration to the selected windows and workspaces"
@@ -219,7 +221,9 @@ QQC2.ApplicationWindow {
             assert_eq!(probe.items_painting("narrow-action-fill", accent), Some(1), "the free-colour face is present");
             let painted = support::until(|| probe.items_painting("narrow-action-fill", [0, 0, 0]) == Some(1));
             probe.invoke("measure");
-            assert!(painted, "the caption paints within the button: {:?}", probe.text_of("narrow-action", "captionBounds"));
+            assert!(painted, "the caption paints within the button: bounds={:?} color={:?} dark={}",
+                probe.text_of("narrow-action", "captionBounds"),
+                probe.text_of("narrow-action", "captionColor"), dark(window));
             assert_eq!(probe.items_painting("overflow-", [0, 0, 0]), Some(0), "the long caption paints beyond the button");
             tessera_ui::plugin::notify_accent(None);
             support::settle();

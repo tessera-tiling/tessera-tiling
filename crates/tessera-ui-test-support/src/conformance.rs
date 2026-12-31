@@ -67,10 +67,11 @@ pub use peers::{
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
-    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
-    searchable_anchors, section_control_ids, state_built_anchors,
+    BuiltAnchors, MAIN_PANE_KEPT_SIZES, MainPaneArrowCase, MainPanePointerCase, PreferenceRow,
+    RowAction, RowInput, RowOutcome, anchors_match, main_pane_arrow_cases, main_pane_pointer_cases,
+    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
+    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
+    state_built_anchors,
 };
 pub use swap_offer::{
     OfferCardCase, OfferPreparationWork, RealizedOfferCard, assert_offer_card_conforms,
@@ -588,6 +589,13 @@ pub fn assert_page_notices<I: PartialEq>(
 mod notice_events;
 #[cfg(any(target_os = "linux", windows))]
 pub use notice_events::NoticeEvents;
+mod keyed_edits;
+pub use keyed_edits::{
+    KeyedReader, ReadValue, area_rules, assert_changed_values_are_read, assert_moved_rule_is_heard,
+    assert_rule_result_is_heard, changeable, model_value,
+};
+mod row_ring;
+pub use row_ring::{RING_ACCENT, RowRing, assert_row_ring_conforms};
 mod reader;
 pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};
 pub mod session_recorder;
