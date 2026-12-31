@@ -12,7 +12,7 @@ impl Painter<'_, '_> {
         if let Some(selector) = paint::monitor_paint(node) {
             return self.monitor_selector(node, &selector);
         }
-        // The windows of an area are rows of their own card, as the rows of a flush card are.
+        // Each window of an area is a card of its own, as each row of a flush card is.
         if node.kind == NodeKind::List
             && !node.children.is_empty()
             && node.children.iter().all(|row| row.look == Look::WindowRow)

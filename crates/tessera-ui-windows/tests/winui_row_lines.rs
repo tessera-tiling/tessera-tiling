@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live: the widths, the gaps and the cards the core gives the parts of a row, measured on the
-//! native elements of a WinUI window. Off Windows it is UNRUN.
+//! native elements of a WinUI window.
 #![cfg(windows)]
 
 mod common;
@@ -385,11 +385,11 @@ fn the_windows_of_an_area_stand_on_cards() {
                 (dip(window, icon.right - icon.left) - side).abs() <= 1.0,
                 "the tile is not {side} px wide, {case}"
             );
+            let inside = px(window, 4);
             // The first frames of a window hold no paint yet.
             let mut last = None;
             wait_until(APPEAR, || {
                 let printed = Printed::of(window);
-                let inside = px(window, 4);
                 let [face, ground, tile] = [
                     (row.right - inside, (row.top + row.bottom) / 2),
                     (row.left - inside, (row.top + row.bottom) / 2),
