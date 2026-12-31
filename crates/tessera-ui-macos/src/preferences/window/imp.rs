@@ -90,6 +90,8 @@ mod hold;
 pub(crate) use hold::follow_undo;
 mod folder;
 mod question;
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use build::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
 pub use folder::{folder_choice_for_test, folder_panel_for_test, folder_path_for_test};
 
@@ -480,6 +482,8 @@ impl App {
                     .view
                     .render_page(page, controller.finished_page().expect("the page is open"));
             }
+            // As in `mount`: a picture this built asks for a frame at once, so it takes its width now.
+            prefs.kit.content.layoutSubtreeIfNeeded();
             // The organization switch of the title bar follows what the session holds.
             prefs.follow_model(&self.ctx.spoken(), &(self.host.snapshot)());
             self.refresh_navigation(prefs);

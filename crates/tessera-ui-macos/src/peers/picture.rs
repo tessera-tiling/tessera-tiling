@@ -8,7 +8,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSBox, NSImage, NSImageScaling, NSImageView, NSLayoutConstraintOrientation,
-    NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired, NSWorkspace,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityRequired, NSView, NSWorkspace,
 };
 use objc2_core_foundation::CGSize;
 use objc2_foundation::{NSBundle, NSData, NSNotification, NSNotificationCenter, NSString};
@@ -26,6 +26,46 @@ use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 static VISIBILITY_CONTEXT: u8 = 0;
 
+thread_local! {
+    /// Whether a container lays its children out only to measure them.
+    static MEASURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `measure`, during which the pictures ask for no frame at the sizes they are given: a size
+/// tried by a measure is never on the screen. They still answer the measure with the height they
+/// need at each width. Then each picture under `container` tells its player the size it has; inside
+/// another measure, the outer one does that.
+pub(super) fn settle_after<T>(container: &NSView, measure: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            MEASURING.set(self.0);
+        }
+    }
+    let restore = Restore(MEASURING.replace(true));
+    let measured = measure();
+    drop(restore);
+    if !measuring() {
+        tell_sizes(container);
+    }
+    measured
+}
+
+/// Whether a size given now is only tried.
+pub(crate) fn measuring() -> bool {
+    MEASURING.get()
+}
+
+/// Tells the player of every picture under `view` the size the picture has now.
+fn tell_sizes(view: &NSView) {
+    if let Some(picture) = view.downcast_ref::<PictureView>() {
+        crate::preferences::pictures::picture_resized(picture);
+    }
+    for child in view.subviews() {
+        tell_sizes(&child);
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct PictureIvars {
     pub node: std::cell::RefCell<Option<ResolvedNode>>,
@@ -36,6 +76,10 @@ pub(crate) struct PictureIvars {
     pub motion_observer: std::cell::RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
     pub observed_window: std::cell::RefCell<Option<Weak<objc2_app_kit::NSWindow>>>,
     pub point_size: std::cell::Cell<Option<(f64, f64)>>,
+    /// The size, in points, the player was last told.
+    pub told: std::cell::Cell<Option<(f64, f64)>>,
+    #[cfg(debug_assertions)]
+    pub told_log: std::cell::RefCell<Vec<(f64, f64)>>,
     pub player: Box<std::cell::RefCell<tessera_ui::preview::artwork::PicturePlayer>>,
     pub receiver: std::cell::RefCell<
         Option<std::sync::mpsc::Receiver<crate::preferences::pictures::PreparedPicture>>,
@@ -74,7 +118,7 @@ define_class!(
             // SAFETY: NSView accepts a size for its frame.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
             if changed {
-                crate::preferences::pictures::picture_input_changed(self, tessera_ui::preview::artwork::PictureEvent::ScaleChanged);
+                crate::preferences::pictures::picture_resized(self);
             }
         }
         #[unsafe(method(viewDidHide))]

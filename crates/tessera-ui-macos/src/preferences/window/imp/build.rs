@@ -50,6 +50,18 @@ impl Drop for Mounted {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static REFITS: std::cell::RefCell<Vec<(f64, f64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Each change of width of a page column that had the page fitted again since the last call: the
+/// width before and after, oldest first.
+#[cfg(debug_assertions)]
+pub fn take_page_refits_for_test() -> Vec<(f64, f64)> {
+    REFITS.take()
+}
+
 /// Fits the mounted page again, after the layout pass, each time `column` changes width: a
 /// table whose cells stop fitting side by side, or fit again, changes form.
 fn follow_width(column: &NSView) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
@@ -59,12 +71,12 @@ fn follow_width(column: &NSView) -> Retained<ProtocolObject<dyn NSObjectProtocol
     let block = RcBlock::new(move |_notification: NonNull<NSNotification>| {
         let Some(column) = weak.load() else { return };
         let width = column.frame().size.width;
-        if !tessera_ui::preferences::PreferencesWindowPolicy::needs_refit(
-            fitted_at.replace(width),
-            width,
-        ) {
+        let before = fitted_at.replace(width);
+        if !tessera_ui::preferences::PreferencesWindowPolicy::needs_refit(before, width) {
             return;
         }
+        #[cfg(debug_assertions)]
+        REFITS.with_borrow_mut(|refits| refits.push((before, width)));
         crate::platform::runloop::once_after(
             Duration::ZERO,
             Box::new(|| {
@@ -145,11 +157,14 @@ pub(super) fn mount(
     // The last body gives the document its height; the scroll area does the rest.
     close_column(&page, &line_top, f64::from(view.foot()));
     let scroller = scrollable(&page, mtm, *page_top);
+    pin_below(&scroller, content, top, 0.0);
+    let fit = view.page_view().map(|column| follow_width(&column));
+    // Pictures ask for a frame once they are in the window, and one can be shown from the next turn
+    // of the run loop on: the page takes its width now, and before the floating bar measures it.
+    content.layoutSubtreeIfNeeded();
     if tessera_ui::preferences::page_composition::floating_scroller(section) {
         view.float_over(&scroller);
     }
-    pin_below(&scroller, content, top, 0.0);
-    let fit = view.page_view().map(|column| follow_width(&column));
     Mounted {
         scroller,
         view,
