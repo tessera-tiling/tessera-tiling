@@ -182,17 +182,31 @@ fn the_add_sheet_is_modal_inside_xfce_owners_at_both_sizes_and_schemes() {
                 !add.is_sensitive(),
                 "owner input is disabled while the modal sheet is open"
             );
-            let bounds = add
-                .compute_bounds(&open.window)
+            // A small screen gives the owner less than it asks for, and its opener can lie partly
+            // or wholly below the edge: press where the opener shows under the sheet.
+            let owner = open.window.upcast_ref::<gtk4::Widget>();
+            let sheet = layer
+                .compute_bounds(owner)
+                .expect("the sheet is in its owner");
+            let opener = add
+                .compute_bounds(owner)
                 .expect("the opener is in its owner");
-            let hit = open.window.pick(
-                f64::from(bounds.x() + bounds.width() / 2.0),
-                f64::from(bounds.y() + bounds.height() / 2.0),
-                gtk4::PickFlags::DEFAULT,
+            let sizes = format!(
+                "owner {width}x780 asked, {}x{} given, sheet {sheet:?}, opener {opener:?}",
+                owner.width(),
+                owner.height()
             );
+            let point = opener.intersection(&sheet).unwrap_or(sheet).center();
+            let (x, y) = (f64::from(point.x()), f64::from(point.y()));
             assert!(
-                hit.is_some_and(|widget| widget.is_ancestor(&layer)),
-                "pointer input over the opener is intercepted by the modal sheet"
+                owner.contains(x, y),
+                "({x}, {y}) lies in the owner: {sizes}"
+            );
+            let hit = owner.pick(x, y, gtk4::PickFlags::DEFAULT);
+            assert!(
+                hit.as_ref()
+                    .is_some_and(|hit| *hit == layer || hit.is_ancestor(&layer)),
+                "the sheet takes the pointer at ({x}, {y}), not {hit:?}: {sizes}"
             );
             support::press_key(
                 &layer,

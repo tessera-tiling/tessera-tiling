@@ -44,6 +44,8 @@ mod gnome_tessera_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_tessera_reconnect_live.rs"]
 mod gnome_tessera_reconnect_live;
+#[path = "smoke_gnome/gnome_tray_menu_live.rs"]
+mod gnome_tray_menu_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/prefs_main_pane_live.rs"]
 mod prefs_main_pane_live;

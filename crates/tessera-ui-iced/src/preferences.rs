@@ -613,7 +613,7 @@ pub(crate) fn listen_for_accent_changes(host: &Shared) {
 pub(crate) type Shared = Rc<std::cell::RefCell<Host>>;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) use tests::failure_updates;
 
