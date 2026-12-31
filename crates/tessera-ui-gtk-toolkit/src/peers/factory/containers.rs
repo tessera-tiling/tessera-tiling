@@ -524,6 +524,15 @@ impl GtkFactory {
         if node.look == tessera_ui::toolkit::component::Look::ShortcutRow {
             built.root.add_css_class("tessera-shortcut-row");
         }
+        // A row to read is never lower than the core says; its text and key caps can make it higher.
+        if node.look == Look::ReadRow
+            && let Some(least) = node
+                .drawn
+                .look_box(node.look)
+                .and_then(|boxed| boxed.min_height)
+        {
+            built.root.set_size_request(-1, px(least));
+        }
         // A row the core draws boxed (`rows::row_look`) is framed like a boxed list.
         if node.look == Look::Boxed {
             built.root.add_css_class("tessera-boxed");

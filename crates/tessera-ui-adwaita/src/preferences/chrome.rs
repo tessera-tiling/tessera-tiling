@@ -23,6 +23,7 @@ use tessera_ui_gtk_toolkit::preferences::{
     hold_width, present_window, use_system_accent,
 };
 
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
 use tessera_ui::toolkit::names::Spacing;
 
@@ -130,6 +131,14 @@ impl WindowChrome for AdwChrome {
         }
     }
 }
+/// What every window of the libadwaita look carries: the palette of the style manager, the
+/// system accent, which draws its switches and focus rings, and the sheet of the look.
+pub(crate) fn dress(adw: &Adw, window: &gtk4::ApplicationWindow, drawn: &DrawnValues) {
+    follow_scheme(adw, window);
+    use_system_accent(window);
+    install_parity_style(window, drawn);
+}
+
 /// The window of `builder` with the application, palette, title and size of the chrome.
 fn style_window(
     adw: &Adw,
@@ -139,11 +148,7 @@ fn style_window(
 ) -> gtk4::ApplicationWindow {
     let window: gtk4::ApplicationWindow = object(builder, "window");
     window.set_application(Some(app));
-    follow_scheme(adw, &window);
-    // The system accent draws the switches and the focus rings of this window
-    // (the focus colour is the accent).
-    use_system_accent(&window);
-    install_parity_style(&window, &parts.drawn);
+    dress(adw, &window, &parts.drawn);
     window.set_icon_name(Some(WINDOW_ICON_NAME));
     window.set_title(Some(&parts.title));
     window.set_default_size(parts.size.0, parts.size.1);

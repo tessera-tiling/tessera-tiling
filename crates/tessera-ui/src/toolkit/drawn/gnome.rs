@@ -73,6 +73,11 @@ impl DrawnValues {
             },
             group_heading_weight: Weight::Heading,
             page_heading_weight: Weight::Heading,
+            // `--field` of the dark scheme: white at 0.08 over the card.
+            keycap: KeycapValues {
+                dark_face: Some(ColorSpec::role(Color::Text).alpha(8)),
+                ..base.keycap
+            },
             sidebar_caption_weight: Weight::Heading,
             choice_row_min_height: 32,
             button_min_height: 32,
