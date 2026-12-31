@@ -58,7 +58,7 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
         let image = "appearance-spacing-artwork";
         assert!(window.set_text(image, "reducedMotion", "true"));
         let settled = || window.text_of(image, "ready").as_deref() == Some("true") && window.text_of(image, "wakePending").as_deref() == Some("false");
-        assert!(support::until(settled));
+        assert!(support::picture::settled(window, image));
         let width: f64 = window.text_of(image, "width").unwrap().parse().unwrap();
         let height: f64 = window.text_of(image, "height").unwrap().parse().unwrap();
         let pixel = || window.item_pixel(image, width * 0.25, height * 0.25).expect("spacing artwork paints");
