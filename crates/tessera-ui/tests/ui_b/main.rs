@@ -48,6 +48,7 @@ mod preferences_tab_logic;
 mod preferences_wire;
 mod preview_accent_in_force;
 mod preview_thumbnail;
+mod restore_footer;
 mod rich_page_state;
 mod rules_undo;
 mod session_terms_platform;

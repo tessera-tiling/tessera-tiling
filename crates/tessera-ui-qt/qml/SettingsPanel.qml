@@ -147,7 +147,7 @@ QQC2.ScrollView {
         // The shell draws the page head (title line and description) above this list: it is no block.
         const head = Ui.part(tree, "page-head");
         for (const node of tree.children) {
-            if (node === head || node.name === "restore-help" || node.name === "restore-page")
+            if (node === head || node.name === "undo-setting-foot")
                 continue;
             // The core names the block each child of the page is (`settings_block`).
             switch (root.model.blocks[node.id]) {
