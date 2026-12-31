@@ -108,6 +108,7 @@ pub(crate) struct Host {
     store: MirrorStore,
     toast: Option<TreeNode>,
     drawn: DrawnValues,
+    /// The size of Preferences; the first window keeps its own.
     size: (u32, u32),
     dark: Rc<Cell<bool>>,
     paint: Paint,
@@ -193,6 +194,10 @@ impl Host {
     /// Opens the window on `section`, or shows that page in the open window: the controller builds
     /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
+        // An open window keeps its size, so Preferences opens one of its own.
+        if self.welcome.active {
+            (self.close)();
+        }
         self.welcome = Default::default();
         self.handle_input(WindowInput::Open {
             page: Some(section.id().to_owned()),
@@ -205,11 +210,18 @@ impl Host {
         self.state.narrow()
     }
 
-    /// The window changed size: the page is solved again for the new room.
+    /// The window on screen changed size: its page is solved again for the new room.
     pub(crate) fn resized(&mut self, width: u32, height: u32) {
-        if self.size != (width, height) {
-            self.size = (width, height);
-            self.handle_input(WindowInput::Width(width));
+        let first = self.welcome.active;
+        let size = if first {
+            &mut self.welcome.size
+        } else {
+            &mut self.size
+        };
+        if std::mem::replace(size, (width, height)) != (width, height) {
+            if !first {
+                self.handle_input(WindowInput::Width(width));
+            }
             self.redraw();
         }
     }

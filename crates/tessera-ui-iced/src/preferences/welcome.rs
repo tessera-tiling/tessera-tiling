@@ -2,18 +2,35 @@
 use super::*;
 use tessera_ui::preferences::{WelcomePress, welcome};
 
-#[derive(Default)]
 pub(super) struct Welcome {
     pub(super) active: bool,
     answering: bool,
+    /// The size of this window; the host keeps the one of Preferences.
+    pub(super) size: (u32, u32),
     pub(super) install: welcome::Install,
     pub(super) question: Option<Tree>,
+}
+
+impl Default for Welcome {
+    fn default() -> Self {
+        Self {
+            active: false,
+            answering: false,
+            size: (welcome::WIDTH, welcome::HEIGHT),
+            install: Default::default(),
+            question: None,
+        }
+    }
 }
 
 impl Host {
     pub(crate) fn present(&mut self, page: Option<SectionId>) {
         match welcome::destination(page, (self.session.snapshot_provider)().welcome.is_some()) {
             welcome::Destination::Welcome => {
+                // An open window keeps its size, so this page opens one of its own.
+                if !self.welcome.active && self.state.visible() {
+                    (self.close)();
+                }
                 self.welcome.active = true;
                 let _ = (self.session.on_change)(PreferencesChange::WelcomeShown);
                 self.redraw();
@@ -32,11 +49,9 @@ impl Host {
         };
         let tree = Tree::of(root);
         let localizer = self.session.spoken();
-        let size = Size {
-            width: self.size.0,
-            height: self.size.1,
-        };
-        let compact = self.compact();
+        let (width, height) = self.welcome.size;
+        let size = Size { width, height };
+        let compact = welcome::stack_actions(width);
         let design = self.store.context().0;
         let direction = direction_of(&localizer);
         let realized = view::draw(
@@ -55,7 +70,7 @@ impl Host {
         self.store.set_direction(direction == Direction::Rtl);
         (self.paint)(
             surface_draw::plan(&self.store, Surface::Secondary),
-            self.size,
+            self.welcome.size,
             self.dark.get(),
         );
     }
@@ -185,5 +200,54 @@ mod tests {
                 assert_eq!(*changes.borrow(), expected);
             }
         }
+    }
+
+    /// Each window opens at the size that the core gives it, also when it takes the place of the
+    /// other one.
+    #[test]
+    fn the_first_window_and_preferences_open_at_their_own_size() {
+        let words = Rc::new(tessera_i18n::Localizer::with_locale("en"));
+        let mut model = tessera_ui::PreferencesModel::new(&words);
+        model.welcome = Some(Question {
+            can_arrange: true,
+            needs_permission: false,
+            start_at_login: Some(true),
+        });
+        let state = Rc::new(RefCell::new(model));
+        let snapshot = state.clone();
+        let session = WindowSession::new(
+            words,
+            Rc::new(|_| Ok(())),
+            Rc::new(move || snapshot.borrow().clone()),
+            NoticesState::new(window_id(), content_id(), false, true),
+        );
+        // The loop opens a window at the size of its first paint; a repaint never resizes it.
+        let opened = Rc::new(Cell::new(None));
+        let (painted, closed) = (opened.clone(), opened.clone());
+        let mut host = Host::new(
+            session,
+            DrawnValues::DEFAULT,
+            Box::new(move |_, size, _| painted.set(painted.get().or(Some(size)))),
+            Box::new(move || closed.set(None)),
+            crate::preferences::tests::services(),
+        );
+        let first = Some((welcome::WIDTH, welcome::HEIGHT));
+        let spec = WindowSpec::PREFERENCES;
+        let preferences = Some((spec.width(), spec.height()));
+
+        host.present(None);
+        assert_eq!(opened.get(), first, "the first window");
+        host.resized(500, 600);
+        host.present(Some(SectionId::Session));
+        assert_eq!(opened.get(), preferences, "a page over the first window");
+        assert!(!host.compact(), "the page has the room of its own window");
+        host.present(None);
+        assert_eq!(opened.get(), first, "the first window over a page");
+        host.resized(500, 600);
+        state.borrow_mut().welcome = None;
+        host.session_changed();
+        assert_eq!(opened.get(), None, "the end of the question");
+        host.present(None);
+        assert_eq!(opened.get(), preferences, "Preferences after the question");
     }
 }
