@@ -140,7 +140,7 @@ pub fn color(dark: bool) -> [u8; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::accent::{legible_user_accent, set_user_accent};
+    use crate::accent::{AccentPaint, legible_user_accent, set_user_accent};
 
     #[rstest::rstest]
     #[case::control_after_a_key(Ringed::Control, true, true)]
@@ -213,6 +213,21 @@ mod tests {
             gap(false) < 0.0,
             "the ring of a plain control is on its edge"
         );
+    }
+
+    #[test]
+    fn the_mark_of_a_control_is_the_ring_in_every_accent() {
+        let steps = [0, 51, 102, 153, 204, 255];
+        for [r, g] in steps.iter().flat_map(|&r| steps.map(|g| [r, g])) {
+            for accent in steps.map(|b| [r, g, b]) {
+                set_user_accent(Some(accent));
+                for dark in [false, true] {
+                    let paint = AccentPaint::new(accent, dark, Color::Card.srgb(dark));
+                    assert_eq!(paint.control_mark(), color(dark), "{accent:?}, dark={dark}");
+                }
+            }
+        }
+        set_user_accent(None);
     }
 
     #[test]

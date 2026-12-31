@@ -21,7 +21,13 @@ fn a_permission_segment_keeps_its_size_and_shows_the_chosen_one_by_an_outline() 
                 f64::from(drawn.chip.padding_block) - outline,
             ))
             .corner_radius(f64::from(drawn.control_radius));
-        assert_eq!(level_segment("See".to_owned(), checked), expected);
+        let segment = level_segment("See".to_owned(), checked);
+        assert_eq!(
+            segment.clone().border_brush(edge),
+            segment,
+            "the outline has the wrong colour, chosen={checked}"
+        );
+        assert_eq!(segment, expected);
     }
 }
 

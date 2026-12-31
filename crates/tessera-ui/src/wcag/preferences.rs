@@ -139,6 +139,14 @@ fn every_preferences_pair_meets_its_contrast() {
                     }
                     let system = page.action(true);
                     assert_eq!(page.level_edge(Some(system)), system.0);
+                    let asked = page.level_edge_in_palette(Some((accent, Text.srgb(dark))));
+                    let clear = [window, card].iter().all(|ground| {
+                        contrast_ratio(accent.map(f64::from), ground.map(f64::from)) >= 3.
+                    });
+                    assert_eq!(asked == accent, clear, "{accent:?}, dark={dark}");
+                    for ground in [window, card] {
+                        check("chosen level edge, more contrast", asked, ground, 3.);
+                    }
                     let (fill, ink) = paint.tag();
                     check("tag label", ink, fill, 4.5);
                     check("switch symbol", paint.symbol(), paint.control_mark(), 3.);

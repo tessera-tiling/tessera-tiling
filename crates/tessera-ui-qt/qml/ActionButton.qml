@@ -77,7 +77,8 @@ QQC2.Button {
         Rectangle {
             objectName: button.objectName + "-ring"
             anchors.fill: parent
-            anchors.margins: outline.border.width
+            // Qt can paint the 1.5 px outline 2 px wide.
+            anchors.margins: Math.ceil(outline.border.width)
             visible: button.visualFocus
             radius: Math.max(0, outline.radius - anchors.margins)
             color: "transparent"

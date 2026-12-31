@@ -3,19 +3,40 @@ use super::*;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::names::Color;
 
-/// The outline of a chosen level and the ring around it are two lines with the page between them.
-#[test]
-fn a_chosen_level_shows_its_outline_and_its_focus_ring() {
+fn button(name: &'static str, frame: (u32, u32, u32, u32), chosen_level: bool) -> Item {
     let mut style = crate::surface_draw::Style::default();
-    style.levels = Some((DrawnValues::DEFAULT.levels(), true));
-    let level = Item {
-        id: window_id().child("level"),
-        frame: (20, 20, 80, 30),
+    style.levels = chosen_level.then(|| (DrawnValues::DEFAULT.levels(), true));
+    Item {
+        id: window_id().child(name),
+        frame,
         widget: Widget::Button("See".into()),
         enabled: true,
         style,
         semantics: crate::surface_draw::Semantics::default(),
-    };
+    }
+}
+
+/// What covers a control covers its focus ring too, as a toast at the foot of the page does.
+#[test]
+fn a_cover_hides_the_focus_ring_of_the_control_under_it() {
+    for chosen_level in [false, true] {
+        let control = button("control", (20, 20, 80, 30), chosen_level);
+        let cover = button("cover", (4, 4, 112, 62), false);
+        let items = [control, cover];
+        for dark in [false, true] {
+            let pixels = |focus| render_scaled(&items, (120, 70), dark, focus, 2);
+            assert!(
+                pixels(Some(&items[0].id)) == pixels(None),
+                "the ring shows through the cover, level={chosen_level}, dark={dark}"
+            );
+        }
+    }
+}
+
+/// The outline of a chosen level and the ring around it are two lines with the page between them.
+#[test]
+fn a_chosen_level_shows_its_outline_and_its_focus_ring() {
+    let level = button("level", (20, 20, 80, 30), true);
     let size = (120, 70);
     for dark in [false, true] {
         let pixels = |focus| render_scaled(std::slice::from_ref(&level), size, dark, focus, 2);

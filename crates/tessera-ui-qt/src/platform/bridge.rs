@@ -324,6 +324,7 @@ pub mod qobject {
             ground: &QString,
         ) -> QString;
         /// The outline of a chosen permission level on the window and the card, as `#rrggbb`.
+        /// `pair` is the highlight and its text while the desktop asks for more contrast, else empty.
         #[qinvokable]
         #[cxx_name = "levelOutline"]
         fn level_outline(
@@ -332,6 +333,7 @@ pub mod qobject {
             dark: bool,
             window: &QString,
             card: &QString,
+            pair: &QStringList,
         ) -> QString;
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
