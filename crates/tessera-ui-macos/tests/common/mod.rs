@@ -260,6 +260,7 @@ const ASSISTED: &[&str] = &[
     "preferences_pages_spacing",
     "preferences_radio_slider_parity",
     "preferences_rules_parity",
+    "preferences_search_list",
     "preferences_shell_parity",
     "preferences_shortcuts_parity",
     "prefs_idle_layout",
