@@ -284,7 +284,7 @@ impl GnomeHig {
             Color::Field => "@view_bg_color".to_owned(),
             Color::Card => "@card_bg_color".to_owned(),
             Color::Sidebar => "@sidebar_bg_color".to_owned(),
-            Color::Inset => "alpha(@window_fg_color, 0.05)".to_owned(),
+            Color::Inset => format!("alpha(@window_fg_color, {})", chrome::TINT_INSET),
             Color::Selection => "alpha(@accent_bg_color, 0.15)".to_owned(),
             Color::OnSelection => "@theme_selected_fg_color".to_owned(),
             Color::Surface => "@theme_base_color".to_owned(),

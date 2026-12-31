@@ -346,7 +346,8 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
         }
     }
     css += &format!(
-        "{w} .tessera-banner .tessera-notice-icon, {w} .tessera-health-card.tessera-level-warning image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n{w} .tessera-health-card.tessera-level-warning {{ background-color: {card_ground}; }}\n"
+        "{w} .tessera-banner .tessera-notice-icon, {w} .tessera-health-card.tessera-level-warning image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n{w} .tessera-health-card.tessera-level-warning {{ background-color: {card}; }}\n",
+        card = GnomeHig.color(DrawnValues::plain_gtk_card_role(dark)),
     );
     let danger = to_hex(Color::Danger.srgb(dark));
     let ink = to_hex(Color::Text.srgb(dark));

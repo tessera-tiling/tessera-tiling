@@ -11,7 +11,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS;
 use tessera_ui_gtk_toolkit::preferences::style::scheme::*;
 use tessera_ui_gtk_toolkit::preferences::style::{XFCE_CLASS, use_system_accent};
-use tessera_ui_tables::gtk::{DARK_CLASS, SECONDARY_CLASS};
+use tessera_ui_tables::gtk::{CARD_CLASS, DARK_CLASS, SECONDARY_CLASS};
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -332,6 +332,93 @@ fn text_keeps_seven_to_one_on_its_ground_in_both_high_contrast_themes() {
                 ),
                 "the scheme of each theme, and the text below 7:1"
             );
+        },
+    );
+}
+
+/// Light or Dark chosen in Tessera against the theme of the desktop: secondary text keeps 4.5:1 on
+/// each ground, on Xfce and in plain GTK.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn secondary_text_reads_in_the_scheme_that_the_theme_does_not_draw() {
+    display_test(
+        "secondary_text_reads_in_the_scheme_that_the_theme_does_not_draw",
+        || {
+            gtk4::init().expect("gtk init");
+            let settings = gtk4::Settings::default().expect("settings");
+            let theme = settings.gtk_theme_name();
+            let mut weak = Vec::new();
+            for (look, classes) in [
+                ("plain", &[WINDOW_CLASS][..]),
+                ("xfce", &[WINDOW_CLASS, XFCE_CLASS][..]),
+            ] {
+                for (name, choice) in [
+                    ("Greybird", SchemeChoice::Dark),
+                    ("Greybird-dark", SchemeChoice::Light),
+                ] {
+                    let win = TestWindow::new(classes);
+                    let page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    win.window.set_child(Some(&page));
+                    let grounds = [
+                        &[][..],
+                        &["tessera-sidebar"],
+                        &[CARD_CLASS],
+                        &["tessera-banner"],
+                        &[CARD_CLASS, "tessera-health-card", "tessera-level-warning"],
+                    ]
+                    .map(|classes| {
+                        let ground = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                        ground.set_css_classes(classes);
+                        let label = gtk4::Label::new(Some("Ink"));
+                        label.add_css_class(SECONDARY_CLASS);
+                        label.set_halign(gtk4::Align::Start);
+                        ground.append(&label);
+                        page.append(&ground);
+                        (classes, ground, label)
+                    });
+                    install(&win.window, &DrawnValues::DEFAULT, choice);
+                    win.present_and_settle();
+                    // No portal answers the scheme in an Xfce session.
+                    if let Some(property) = settings.find_property(COLOR_SCHEME) {
+                        let value = gtk4::glib::EnumClass::with_type(property.value_type())
+                            .and_then(|class| class.to_value(1))
+                            .expect("enum value");
+                        settings.set_property_from_value(COLOR_SCHEME, &value);
+                    }
+                    settings.set_gtk_theme_name(Some(name));
+                    settle_frames();
+                    assert_eq!(
+                        is_dark(&page),
+                        choice == SchemeChoice::Dark,
+                        "{look} {name}"
+                    );
+                    let (bytes, width, _) = paint_widget(&win.window, &win.window);
+                    for (classes, ground, label) in &grounds {
+                        let free = gtk4::graphene::Point::new(
+                            ground.width() as f32 - 8.0,
+                            ground.height() as f32 / 2.0,
+                        );
+                        let free = ground
+                            .compute_point(&win.window, &free)
+                            .expect("the ground is in the window");
+                        let surface = rgb_f64(pixel_rgb(
+                            &bytes,
+                            width,
+                            free.x() as usize,
+                            free.y() as usize,
+                        ));
+                        let ink = rgba_f64(label.color());
+                        let ratio = tessera_ui::wcag::contrast_ratio(ink, surface);
+                        println!("{look} {name} {classes:?}: {ratio:.2}:1, {ink:?} on {surface:?}");
+                        if ratio < 4.5 {
+                            weak.push(format!("{look} {name} {classes:?} {ratio:.2}:1"));
+                        }
+                    }
+                }
+            }
+            settings.set_gtk_theme_name(theme.as_deref());
+            settle();
+            assert!(weak.is_empty(), "secondary text below 4.5:1: {weak:?}");
         },
     );
 }

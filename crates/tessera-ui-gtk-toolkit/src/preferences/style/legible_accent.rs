@@ -31,16 +31,12 @@ pub(super) fn card(dark: bool) -> [u8; 3] {
 }
 
 pub(super) fn preference_paint(accent: [u8; 3], dark: bool) -> AccentPaint {
-    AccentPaint::in_preferences(
-        accent,
-        dark,
-        theme(Color::WindowBackground, dark),
-        card(dark),
-        theme(Color::Sidebar, dark),
-    )
+    let [window, text] = [Color::WindowBackground, Color::Text].map(|role| theme(role, dark));
+    let sidebar = tessera_ui_tables::gtk::accent_rules::sidebar_ground(window, text, dark);
+    AccentPaint::in_preferences(accent, dark, window, card(dark), sidebar)
 }
 
-fn theme(role: Color, dark: bool) -> [u8; 3] {
+pub(super) fn theme(role: Color, dark: bool) -> [u8; 3] {
     let scheme = if dark {
         ColorScheme::Dark
     } else {
@@ -50,17 +46,9 @@ fn theme(role: Color, dark: bool) -> [u8; 3] {
     [c.red, c.green, c.blue]
 }
 
-/// Every ground a secondary label is painted on in the preferences window: the window, a card,
-/// the sidebar, a field, a surface and an inset.
 fn secondary_grounds(dark: bool) -> [[u8; 3]; 6] {
-    [
-        theme(Color::WindowBackground, dark),
-        theme(Color::Card, dark),
-        theme(Color::Sidebar, dark),
-        theme(Color::Field, dark),
-        theme(Color::Surface, dark),
-        theme(Color::Inset, dark),
-    ]
+    let [window, text] = [Color::WindowBackground, Color::Text].map(|role| theme(role, dark));
+    tessera_ui_tables::gtk::accent_rules::secondary_grounds(window, card(dark), text, dark)
 }
 
 pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK translation of the shared preference accent paint.
 use super::XfceGreybird;
-use super::chrome::RING_OUTLINE;
-use tessera_ui::accent::{AccentPaint, to_hex};
+use super::chrome::{RING_OUTLINE, TINT, TINT_INSET, TINT_SIDEBAR};
+use tessera_ui::accent::{AccentPaint, on_accent, to_hex};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::focus_ring::{Ringed, WIDTH};
 use tessera_ui::toolkit::names::Color;
+use tessera_ui::wcag::composite;
 
 /// Rules for labels and actions.
 pub fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
@@ -24,19 +25,65 @@ pub fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
     )
 }
 
+/// Whether the theme draws the scheme the window shows. The person can choose the other one, and the
+/// theme stays: the core's colours of the scheme then stand on no ground of the window.
+fn theme_follows(window: [u8; 3], dark: bool) -> bool {
+    (on_accent(window) == [255; 3]) == dark
+}
+
+/// The window, the field and the card where the theme does not name them, as CSS colours. The text
+/// on them is the text of the theme, so a theme against the scheme gives its own grounds.
+pub fn fallback_surfaces(window: [u8; 3], dark: bool) -> [String; 3] {
+    if theme_follows(window, dark) {
+        [Color::WindowBackground, Color::Field, Color::Card].map(|role| to_hex(role.srgb(dark)))
+    } else {
+        ["@theme_bg_color", "@theme_base_color", "@theme_base_color"].map(str::to_owned)
+    }
+}
+
+/// The sidebar that text in the accent stands on. GTK has no name for it.
+pub fn sidebar_ground(window: [u8; 3], text: [u8; 3], dark: bool) -> [u8; 3] {
+    if theme_follows(window, dark) {
+        Color::Sidebar.srgb(dark)
+    } else {
+        composite(text, window, TINT_SIDEBAR)
+    }
+}
+
+/// Every ground of a secondary label: the window, the card, the sidebar of each GTK look, the card
+/// that plain GTK tints in the dark, and an inset.
+pub fn secondary_grounds(
+    window: [u8; 3],
+    card: [u8; 3],
+    text: [u8; 3],
+    dark: bool,
+) -> [[u8; 3]; 6] {
+    [
+        window,
+        card,
+        sidebar_ground(window, text, dark),
+        shade(window, DesignValues::XFCE_SIDEBAR_SHADE),
+        composite(text, window, TINT),
+        composite(text, card, TINT_INSET),
+    ]
+}
+
+// shortcut: GTK shades the saturation too, which matters once a theme has a vivid window.
+fn shade(color: [u8; 3], factor: f64) -> [u8; 3] {
+    color.map(|c| (f64::from(c) * factor).round().min(255.0) as u8)
+}
+
 /// The grounds a permission level stands on: the window, the card and the trays that the GTK looks
 /// lay on them, the button face of Xfce and the wash of GNOME.
 pub fn level_grounds(window: [u8; 3], card: [u8; 3], text: [u8; 3], dark: bool) -> [[u8; 3]; 5] {
-    // shortcut: GTK shades the saturation too, which matters once a theme has a vivid window.
-    let shade = |factor: f32| window.map(|c| (f32::from(c) * factor).round().min(255.0) as u8);
     let (top, bottom) = XfceGreybird::SEGMENT_REST_SHADES;
     let wash = DesignValues::adwaita_field_tint(dark);
     [
         window,
         card,
-        shade(top),
-        shade(bottom),
-        tessera_ui::wcag::composite(text, card, wash),
+        shade(window, f64::from(top)),
+        shade(window, f64::from(bottom)),
+        composite(text, card, wash),
     ]
 }
 
@@ -118,6 +165,60 @@ mod tests {
                 let ratio = contrast_ratio(ink.map(f64::from), ground.map(f64::from));
                 assert!(ratio >= 4.5, "{ink:?} on {ground:?} dark={dark}: {ratio}");
             }
+        }
+    }
+
+    /// Greybird against the scheme the person chose: its window, card and text.
+    fn against(dark: bool) -> [[u8; 3]; 3] {
+        if dark {
+            [[206; 3], [252; 3], [60; 3]]
+        } else {
+            [[59, 62, 63], [45, 46, 48], [238, 238, 236]]
+        }
+    }
+
+    #[test]
+    fn secondary_text_reads_when_the_theme_is_against_the_scheme() {
+        for dark in [false, true] {
+            let [window, card, text] = against(dark);
+            let paint = AccentPaint::new([53, 132, 228], dark, card);
+            let grounds = secondary_grounds(window, card, text, dark);
+            let muted = Color::SecondaryText.srgb(dark);
+            for (high, wanted) in [(false, 4.5), (true, 7.0)] {
+                let ink = paint.secondary(muted, high, &grounds);
+                // Window, card, the sidebars of Xfce and of plain GTK, the insets on both.
+                for painted in [
+                    window,
+                    card,
+                    window.map(|c| (f64::from(c) * 1.07).round() as u8),
+                    composite(text, window, 0.03),
+                    composite(text, window, 0.05),
+                    composite(text, card, 0.05),
+                ] {
+                    let ratio = contrast_ratio(ink.map(f64::from), painted.map(f64::from));
+                    assert!(
+                        ratio >= wanted,
+                        "secondary {ink:?} on {painted:?} dark={dark} high={high}: {ratio}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_theme_against_the_scheme_keeps_its_own_surfaces() {
+        for dark in [false, true] {
+            let [window, ..] = against(dark);
+            assert_eq!(
+                fallback_surfaces(window, dark),
+                ["@theme_bg_color", "@theme_base_color", "@theme_base_color"]
+            );
+            let [follows, ..] = against(!dark);
+            let scheme = [Color::WindowBackground, Color::Field, Color::Card];
+            assert_eq!(
+                fallback_surfaces(follows, dark),
+                scheme.map(|role| to_hex(role.srgb(dark)))
+            );
         }
     }
 
