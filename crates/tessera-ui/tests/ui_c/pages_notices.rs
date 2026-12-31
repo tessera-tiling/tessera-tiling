@@ -323,13 +323,13 @@ fn the_title_of_a_band_is_semibold_with_or_without_details() {
     let [title, detail] = two_lines();
     for lines in [vec![title.clone()], vec![title, detail]] {
         let band = titled(banner(&content(), "titled", Level::Info, lines, None));
-        let weights = band.children[0]
-            .children
-            .iter()
-            .map(|line| line.layout.weight);
-        let (first, rest): (Vec<_>, Vec<_>) = weights.enumerate().partition(|(at, _)| *at == 0);
-        assert_eq!(first, [(0, Weight::Semibold)]);
-        assert!(rest.iter().all(|(_, weight)| *weight == Weight::Regular));
+        let (title, details) = band.children[0].children.split_first().expect("a title");
+        assert_eq!(title.layout.weight, Weight::Semibold);
+        assert!(
+            details
+                .iter()
+                .all(|line| line.layout.weight == Weight::Regular)
+        );
     }
 }
 
