@@ -1101,6 +1101,37 @@ crate::support::qt_tests! {
         assert!(record.open, "the HUD is shown");
     }
 
+    /// A label longer than a narrow card wraps onto a second line; it is never elided.
+    fn a_long_button_label_wraps_on_a_narrow_card() {
+        let hud = HudGuard::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(Rect::new(0, 0, 320, 900).expect("a work area"));
+        let en = Localizer::with_locale("en");
+        let long = "Use this layout and swap the two windows that did not fit side by side";
+        let card = HudNotice::told(Level::Info, "Swap offer").with_actions(
+            NoticeAction {
+                label: TextRef::verbatim(long),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &en,
+        );
+        hud.show(&Hud::tree(&card));
+        support::settle();
+        let root = support::track(hud.window_root()).expect("the HUD window is loaded");
+        assert_eq!(
+            root.text_of("hudButton0Label", "truncated").as_deref(),
+            Some("false")
+        );
+        assert!(
+            root.number("hudButton0", "height") >= root.number("hudButton0Label", "contentHeight"),
+            "the button holds both lines"
+        );
+    }
+
     /// The card stacks its lines the gap the core names apart: between the two lines, above the
     /// buttons and between them. A card without buttons leaves no gap where they would stand.
     fn the_card_stacks_its_lines_the_gap_the_core_names_apart() {

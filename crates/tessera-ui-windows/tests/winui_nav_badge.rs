@@ -7,6 +7,8 @@
 #![cfg(windows)]
 
 mod common;
+#[path = "winui_nav_badge/failure_tag.rs"]
+mod failure_tag;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -88,6 +90,7 @@ fn conflicted(localizer: &Localizer) -> (PreferencesModel, String) {
 
 #[test]
 fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
+    let _live = crate::common::uia::live_window();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let (model, count) = conflicted(&localizer);

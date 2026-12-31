@@ -497,9 +497,17 @@ impl Component for Picture {
                 image
             }
         };
-        let picture = Grid::new()
-            .automation_raw(input.node.decorative)
-            .children((image(0), image(1)));
+        // An image with no source has no size: this holds the place until the first frame opens,
+        // and scales as the image does.
+        let (width, height) = input.context.size;
+        let place = windows_reactor::Viewbox::new()
+            .stretch(Stretch::Uniform)
+            .max_width(width)
+            .content(windows_reactor::Canvas::new().width(width).height(height));
+        let picture =
+            Grid::new()
+                .automation_raw(input.node.decorative)
+                .children((place, image(0), image(1)));
         if input.name.is_empty() {
             picture.into()
         } else {

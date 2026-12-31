@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(windows)]
 //! The tag of a custom layout that fails, as WinUI paints it in each scheme.
-
-mod common;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use common::uia::{Printed, bring_to_foreground, process_window, pump_for, wait_until, with_uia};
+use crate::common::uia::{
+    Printed, bring_to_foreground, pixel_index, process_window, scroll_until, wait_until,
+};
 use tessera_i18n::Localizer;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
@@ -18,12 +17,26 @@ use tessera_ui::{ActionBus, Design, PREFERENCES_ACTION, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationScrollItemPattern, TreeScope_Descendants,
-    UIA_ScrollItemPatternId, UIA_TextControlTypeId,
+    IUIAutomationElement, TreeScope_Descendants, UIA_TextControlTypeId,
 };
-use windows::core::Interface;
 
 const APPEAR: Duration = Duration::from_secs(30);
+
+/// The empty rectangle of a row out of view put the samples above and left of the window.
+#[test]
+fn a_sample_outside_the_window_has_no_pixel() {
+    let window = RECT {
+        left: 26,
+        top: 26,
+        right: 1126,
+        bottom: 837,
+    };
+    for (x, y) in [(-24, 0), (25, 26), (26, 25), (1126, 26), (26, 837)] {
+        assert_eq!(pixel_index(&window, x, y), None, "({x}, {y})");
+    }
+    assert_eq!(pixel_index(&window, 26, 26), Some(0));
+    assert_eq!(pixel_index(&window, 1125, 836), Some(1100 * 811 - 1));
+}
 
 #[test]
 fn the_failure_tag_reads_on_its_tint_in_the_light_scheme() {
@@ -36,7 +49,7 @@ fn the_failure_tag_reads_on_its_tint_in_the_dark_scheme() {
 }
 
 fn failure_tag_reads(choice: SchemeChoice) {
-    let _live = common::uia::live_window();
+    let _live = crate::common::uia::live_window();
     let _scheme = platform::notice_test_scheme(choice);
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
@@ -63,33 +76,28 @@ fn failure_tag_reads(choice: SchemeChoice) {
     adapter.activate_action(&preferences_page_action(SectionId::Layouts));
     bring_to_foreground(window);
     let word = localizer.text("ui-layouts-custom-status-error");
-    let text = || -> Option<RECT> {
-        with_uia(window, |automation, root| {
-            // SAFETY: COM reads on elements of this live window while `with_uia` holds COM.
-            unsafe {
-                let all =
-                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-                for index in 0..all.Length()? {
-                    let element: IUIAutomationElement = all.GetElement(index)?;
-                    if element.CurrentControlType()? == UIA_TextControlTypeId
-                        && String::from_utf16_lossy(&element.CurrentName()?) == word
-                    {
-                        if let Ok(pattern) = element.GetCurrentPattern(UIA_ScrollItemPatternId)
-                            && let Ok(item) = pattern.cast::<IUIAutomationScrollItemPattern>()
-                        {
-                            item.ScrollIntoView()?;
-                        }
-                        return Ok(Some(element.CurrentBoundingRectangle()?));
+    // The row is below the fold of a short window, and an element out of view has an empty
+    // rectangle: the page is scrolled until the tag is on screen and at rest.
+    let rect: RECT = scroll_until(window, APPEAR, |automation, root| {
+        // SAFETY: COM reads on elements of this live window while `with_uia` holds COM.
+        unsafe {
+            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+            for index in 0..all.Length()? {
+                let element: IUIAutomationElement = all.GetElement(index)?;
+                if element.CurrentControlType()? == UIA_TextControlTypeId
+                    && !element.CurrentIsOffscreen()?.as_bool()
+                    && String::from_utf16_lossy(&element.CurrentName()?) == word
+                {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    if rect.right > rect.left && rect.bottom > rect.top {
+                        return Ok(rect);
                     }
                 }
-                Ok(None)
             }
-        })
-        .flatten()
-    };
-    wait_until(APPEAR, text).expect("the tag is a text element of the Layouts page");
-    pump_for(Duration::from_millis(500));
-    let rect = text().expect("the tag stays");
+            Err(windows::core::Error::empty())
+        }
+    })
+    .expect("the tag is on screen on the Layouts page");
     let padding = DrawnValues::for_design(Design::Windows)
         .areas
         .tag

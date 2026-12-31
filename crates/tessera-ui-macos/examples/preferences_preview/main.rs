@@ -8,6 +8,7 @@ mod dump;
 mod imp;
 #[cfg(target_os = "macos")]
 fn main() {
+    tessera_ui_test_support::first_frame::print();
     // The fake extension stands in for any extension: its section joins the core ones.
     imp::main(tessera_ui_test_support::test_support::extension::PreviewExtension::fake());
 }

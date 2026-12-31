@@ -280,10 +280,20 @@ fn configure_font_fallbacks(db: &mut usvg::fontdb::Database) {
     }
 }
 
+/// The thread that scanned the system fonts, and the one [`load_artwork_fonts`] started.
+#[cfg(test)]
+pub(crate) static FONT_SCAN: std::sync::OnceLock<std::thread::ThreadId> =
+    std::sync::OnceLock::new();
+#[cfg(test)]
+pub(crate) static FONT_PRELOAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
+
 fn artwork_fonts() -> &'static usvg::FontdbResolver {
     static FONTS: std::sync::LazyLock<usvg::FontdbResolver> = std::sync::LazyLock::new(|| {
         usvg::FontdbResolver::new(|| {
             let mut db = usvg::fontdb::Database::new();
+            #[cfg(test)]
+            let _ = FONT_SCAN.set(std::thread::current().id());
             db.load_system_fonts();
             configure_font_fallbacks(&mut db);
             db
@@ -291,6 +301,26 @@ fn artwork_fonts() -> &'static usvg::FontdbResolver {
     });
     &FONTS
 }
+
+/// Scans the system fonts ahead of the pictures, once, off the picture worker: the scan takes
+/// hundreds of milliseconds, and the first picture with a letter would hold every one behind it.
+pub(crate) fn load_artwork_fonts() {
+    static LOAD: std::sync::Once = std::sync::Once::new();
+    LOAD.call_once(|| {
+        let _scan = std::thread::spawn(|| {
+            Frame::raster_svg(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><text font-family="sans-serif" font-size="1">a</text></svg>"#,
+                1,
+                1,
+            );
+        });
+        #[cfg(test)]
+        {
+            *FONT_PRELOAD.lock().expect("the preload lock") = Some(_scan);
+        }
+    });
+}
+
 /// Draws `svg`, centred and fitted, over what `pixels` already holds.
 fn draw(svg: &str, pixels: &mut tiny_skia::Pixmap) -> Option<()> {
     let resolvers = usvg::Resolvers {
@@ -319,6 +349,7 @@ fn split_canvas(svg: &str) -> Option<(String, String)> {
 }
 
 const KEPT_CANVASES: usize = 4;
+
 static CANVASES: std::sync::Mutex<Vec<(String, tiny_skia::Pixmap)>> =
     std::sync::Mutex::new(Vec::new());
 

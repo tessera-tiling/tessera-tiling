@@ -323,6 +323,13 @@ impl Localizer {
         self
     }
 
+    /// The direction [`Self::with_text_direction`] asked for. A localizer rebuilt from
+    /// [`Self::locale`] has to be given it again.
+    #[doc(hidden)]
+    pub const fn direction_override(&self) -> Option<TextDirection> {
+        self.direction
+    }
+
     /// The normalized locale in use, always one of [`shipped_locales`].
     pub fn locale(&self) -> &'static str {
         self.locale

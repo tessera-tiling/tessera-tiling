@@ -308,7 +308,7 @@ Kirigami.ShadowedRectangle {
                         topPadding: 0
                         bottomPadding: 0
                         // `hud.rs` sets the width the core gives for the label.
-                        height: card.buttonHeight
+                        height: Math.max(card.buttonHeight, implicitContentHeight)
                         hoverEnabled: true
                         // The card is dark in both schemes, a native button follows the scheme.
                         contentItem: Text {
@@ -320,7 +320,7 @@ Kirigami.ShadowedRectangle {
                             font.weight: card.buttonTextWeight
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                             Accessible.ignored: true
                         }
                         background: Rectangle {

@@ -13,7 +13,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows_reactor::{
-    Border, Color, Component, ComponentCompletion, ComponentContext, View, ViewContext,
+    Border, Color, Component, ComponentCompletion, ComponentContext, StackPanel, View, ViewContext,
     WindowBackdrop, WindowVisuals,
 };
 
@@ -645,4 +645,107 @@ fn closing_picture_cancels_queued_work_and_wakes() {
         closed,
         "closed picture continued ticking"
     );
+}
+
+struct PlaceProbe;
+
+impl Component for PlaceProbe {
+    type Input = ();
+    type Message = ();
+
+    fn create((): &(), _: &ComponentContext<Self>) -> Self {
+        Self
+    }
+
+    fn update(&mut self, (): (), _: &ComponentContext<Self>) {}
+
+    fn view(&self, (): &(), context: &mut ViewContext<Self>) -> View {
+        let drawn = DrawnValues::DEFAULT;
+        let node = tessera_ui::preferences::pages::previews::layout_preview(
+            &NodeId::root(Surface::Preferences),
+            "place",
+            LayoutId::Tall,
+            &drawn,
+        );
+        context.window_title("Tessera picture place test");
+        context.window_visuals(WindowVisuals::new().client_size(320.0, 300.0));
+        StackPanel::new()
+            .children((
+                tessera_ui_windows::platform::recorded_picture_with_motion(
+                    &node,
+                    drawn,
+                    false,
+                    (160.0, 100.0),
+                    true,
+                ),
+                Border::new()
+                    .automation_name("after picture")
+                    .width(160.0)
+                    .height(10.0)
+                    .background(Color::rgb(0, 0, 0)),
+            ))
+            .into()
+    }
+}
+
+#[test]
+#[ignore = "requires an interactive Windows desktop"]
+fn a_picture_place_has_its_size_before_the_first_frame() {
+    let _live = common::uia::live_window();
+    // Hold the only picture worker, so no frame can be published yet.
+    let (release, released) = mpsc::channel::<()>();
+    assert!(
+        PictureQueue::shared()
+            .submit(
+                PictureCancellation::default(),
+                move || released.recv().expect("release worker"),
+                |_| {}
+            )
+            .is_ok()
+    );
+    tessera_ui_platform_windows::shell::open_window(
+        "place-test",
+        Box::new(|| Box::new(|view| view.window::<PlaceProbe>("place-test", ()))),
+    )
+    .expect("open place window");
+    let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
+        .expect("place window");
+    let below = || {
+        common::uia::with_uia(window, |automation, root| unsafe {
+            // SAFETY: UI Automation keeps the live window and element valid for this query.
+            common::uia::named_element(automation, root, "after picture")?
+                .CurrentBoundingRectangle()
+        })
+    };
+    common::uia::pump_for(Duration::from_secs(1));
+    let before = below().expect("element below the picture");
+    let place = RECT {
+        left: before.left,
+        top: before.top - 100,
+        right: before.right,
+        bottom: before.top,
+    };
+    let empty = pixels(place);
+    release.send(()).expect("release worker");
+    // Without a reserved place the frame paints elsewhere and pushes the element down instead.
+    common::uia::wait_until(Duration::from_secs(30), || {
+        (pixels(place) != empty || below()?.top != before.top).then_some(())
+    })
+    .expect("no frame was published");
+    common::uia::pump_for(Duration::from_millis(500));
+    let after = below().expect("element below the picture");
+    assert_eq!(
+        (after.top, after.bottom),
+        (before.top, before.bottom),
+        "the first frame moved the page"
+    );
+    // SAFETY: the window belongs to this test process.
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+            Some(window),
+            windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
+            Default::default(),
+            Default::default(),
+        )
+    };
 }

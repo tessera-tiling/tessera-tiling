@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 mod approved_pixels;
 mod budget_contract;
+mod first_frame;
 mod hud_sign;
 mod large_sample;
 mod live_paint;
@@ -117,17 +118,14 @@ fn dropping_a_picture_player_cancels_running_work() {
 fn queued_picture_polls_until_the_result_or_cancellation() {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let ticket = player
-        .event(
-            0,
-            PictureEvent::Visibility {
-                visible: true,
-                attached: true,
-            },
-        )
-        .prepare
-        .unwrap()
-        .0;
+    let still = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let ticket = past_the_still(&mut player, 0, still).prepare.unwrap().0;
     assert_eq!(
         player.event(0, PictureEvent::Queued { ticket }).wake_ms,
         Some(10)
@@ -157,20 +155,35 @@ fn queued_picture_polls_until_the_result_or_cancellation() {
     );
 }
 
+/// Shows the still that `request` asked for in an empty place and returns the request for its
+/// animation.
+fn past_the_still(player: &mut PicturePlayer, now: u128, request: PictureAction) -> PictureAction {
+    let (ticket, playback) = request.prepare.expect("a still is asked for");
+    assert_eq!(playback, Playback::Still);
+    let shown = player.event(
+        now,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 0,
+            loop_ms: 0,
+            frame_ms: 20,
+        },
+    );
+    assert_eq!(shown.wake_ms, Some(0));
+    player.event(now, PictureEvent::Wake)
+}
+
 fn animated_picture() -> (PicturePlayer, u64) {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let ticket = player
-        .event(
-            0,
-            PictureEvent::Visibility {
-                visible: true,
-                attached: true,
-            },
-        )
-        .prepare
-        .unwrap()
-        .0;
+    let still = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let ticket = past_the_still(&mut player, 0, still).prepare.unwrap().0;
     (player, ticket)
 }
 
@@ -253,7 +266,7 @@ fn obsolete_failure_does_not_interrupt_current_picture() {
                 }
             )
             .show,
-        Some(Playback::At(0))
+        Some(Playback::Still)
     );
 }
 
@@ -678,17 +691,17 @@ fn settled_still_reduced_and_closed_pictures_schedule_no_ticks() {
         spec.reduced_motion = reduced;
         let mut player = PicturePlayer::default();
         player.event(0, PictureEvent::Input(Box::new(spec)));
-        let ticket = player
-            .event(
-                0,
-                PictureEvent::Visibility {
-                    visible: true,
-                    attached: true,
-                },
-            )
-            .prepare
-            .unwrap()
-            .0;
+        let mut request = player.event(
+            0,
+            PictureEvent::Visibility {
+                visible: true,
+                attached: true,
+            },
+        );
+        if !reduced {
+            request = past_the_still(&mut player, 0, request);
+        }
+        let ticket = request.prepare.unwrap().0;
         let settled = player.event(
             1,
             PictureEvent::Prepared {
@@ -744,8 +757,25 @@ fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
     );
     assert_eq!(still.show, Some(Playback::Still));
     assert_eq!(still.wake_ms, None);
+    // The start of the loop is an empty screen: it goes on from the still, 40 ms into its loop.
     let visible = player.event(2, PictureEvent::Occlusion { visible: true });
-    assert_eq!(visible.prepare.unwrap().1, Playback::At(0));
+    let (ticket, playback) = visible.prepare.unwrap();
+    assert_eq!(playback, Playback::Still);
+    let shown = player.event(
+        3,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 40,
+            loop_ms: 100,
+            frame_ms: 20,
+        },
+    );
+    assert_eq!(
+        (shown.show, shown.wake_ms),
+        (Some(Playback::Still), Some(20))
+    );
+    let moving = player.event(23, PictureEvent::Wake);
+    assert_eq!(moving.prepare.unwrap().1, Playback::At(60));
 }
 
 #[test]
@@ -784,20 +814,15 @@ fn failed_replacement_requires_a_visible_clear_action() {
         .prepare
         .unwrap()
         .0;
-    let fallback = player.event(
+    // A place at rest is given a still: when that fails there is nothing else to show.
+    let failed = player.event(
         3,
         PictureEvent::Failed {
             ticket: replacement,
         },
     );
-    assert!(!fallback.clear);
-    let (still, playback) = fallback.prepare.unwrap();
-    assert_eq!(playback, Playback::Still);
-    assert!(
-        player
-            .event(4, PictureEvent::Failed { ticket: still })
-            .clear
-    );
+    assert!(failed.clear);
+    assert!(failed.prepare.is_none());
     assert!(!player.event(4, PictureEvent::Empty).clear);
 }
 
@@ -805,13 +830,14 @@ fn failed_replacement_requires_a_visible_clear_action() {
 fn playback_selects_frames_loops_and_stops_for_reduced_motion() {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let first = player.event(
+    let still = player.event(
         100,
         PictureEvent::Visibility {
             visible: true,
             attached: true,
         },
     );
+    let first = past_the_still(&mut player, 100, still);
     let (ticket, frame) = first.prepare.unwrap();
     assert_eq!(frame, Playback::At(0));
     let shown = player.event(
@@ -860,17 +886,14 @@ fn playback_selects_frames_loops_and_stops_for_reduced_motion() {
 fn finite_playback_prepares_a_still_frame_and_stops() {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let ticket = player
-        .event(
-            0,
-            PictureEvent::Visibility {
-                visible: true,
-                attached: true,
-            },
-        )
-        .prepare
-        .unwrap()
-        .0;
+    let still = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let ticket = past_the_still(&mut player, 0, still).prepare.unwrap().0;
     let first = player.event(
         0,
         PictureEvent::Prepared {
@@ -1426,10 +1449,14 @@ fn artwork_symbol_profile_and_direction_are_resolved_before_paint() {
         render(Symbol::Grip, Design::Xfce, false),
         render(Symbol::Grip, Design::Kde, false)
     );
-    assert_ne!(
-        render(Symbol::Disclosure, Design::Windows, false),
-        render(Symbol::Disclosure, Design::Windows, true)
-    );
+    // Right to left, the arrow is the left to right one seen in a mirror, not merely another one.
+    let mut mirrored = render(Symbol::Disclosure, Design::Windows, false);
+    assert_ne!(mirrored, render(Symbol::Disclosure, Design::Windows, true));
+    let row = mirrored.width * 4;
+    for line in mirrored.rgba.chunks_exact_mut(row) {
+        line.as_chunks_mut::<4>().0.reverse();
+    }
+    assert_eq!(mirrored, render(Symbol::Disclosure, Design::Windows, true));
     assert_eq!(
         render(Symbol::Level(Level::Info), Design::Gnome, false),
         render(Symbol::Level(Level::Info), Design::Gnome, true)

@@ -19,6 +19,38 @@ use tessera_ui::preview::artwork::{
 
 use crate::preferences::pictures::sources::{PictureKey, lookup};
 
+/// The clock of every player and the frame last shown, for tests that compare one frame at a
+/// time: a wall clock would let the picture run ahead of the frame asked for.
+#[cfg(feature = "probe")]
+pub mod test_clock {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use tessera_ui::preview::artwork::Playback;
+
+    pub(super) static NOW: AtomicU64 = AtomicU64::new(u64::MAX);
+    pub(super) static SHOWN: Mutex<Option<Playback>> = Mutex::new(None);
+
+    pub fn set(now_ms: u64) {
+        NOW.store(now_ms, Ordering::Relaxed);
+    }
+
+    pub fn shown() -> Option<Playback> {
+        *SHOWN.lock().expect("shown frame")
+    }
+}
+
+fn now_ms(started: Instant) -> u128 {
+    #[cfg(feature = "probe")]
+    {
+        let set = test_clock::NOW.load(std::sync::atomic::Ordering::Relaxed);
+        if set != u64::MAX {
+            return set.into();
+        }
+    }
+    started.elapsed().as_millis()
+}
+
 struct Prepared {
     pixels: Vec<u8>,
     width: u32,
@@ -185,7 +217,7 @@ impl qobject::ArtworkPlayer {
     fn event(mut self: Pin<&mut Self>, event: PictureEvent) {
         let action = {
             let mut state = self.as_mut().rust_mut();
-            let now = state.started.elapsed().as_millis();
+            let now = now_ms(state.started);
             state.player.event(now, event)
         };
         self.apply(action);
@@ -297,7 +329,7 @@ impl qobject::ArtworkPlayer {
         };
         let action = {
             let mut state = self.as_mut().rust_mut();
-            let now = state.started.elapsed().as_millis();
+            let now = now_ms(state.started);
             state.player.event(now, event)
         };
         if action.show.is_some() || action.prepare.is_some() || action.clear {
@@ -309,6 +341,10 @@ impl qobject::ArtworkPlayer {
             let pixels = QByteArray::from(frame.pixels.as_slice());
             self.as_mut()
                 .frame_ready(&pixels, frame.width as i32, frame.height as i32);
+            #[cfg(feature = "probe")]
+            {
+                *test_clock::SHOWN.lock().expect("shown frame") = action.show;
+            }
             drop(frame.reservation);
         }
         self.apply(action);
