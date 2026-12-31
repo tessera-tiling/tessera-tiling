@@ -88,17 +88,19 @@ cli-profile-used = Le profil { $name } reste utilisé jusqu’à ce que vous lan
 cli-profile-auto = Les conditions des profils choisissent de nouveau le profil actif.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Profils
-ui-header-desc-profiles = Change certains réglages tout seul quand les écrans, l’heure, le réseau ou l’application active changent.
+ui-header-desc-profiles = Un profil change certains réglages tant que ses conditions sont remplies. Ensuite, la configuration de base revient.
 ui-profiles-heading = Profils de contexte
-ui-profiles-description = Un profil change certains réglages tant que ses conditions sont remplies. Les profils s’écrivent dans le fichier de configuration.
+ui-profiles-order-hint = En automatique, le premier dont tout est rempli devient actif. Les boutons de déplacement changent l’ordre.
 ui-profiles-use-now = Utiliser maintenant
 ui-profiles-active = Profil actif : { $name }
 ui-profiles-default = Aucun profil actif : la configuration de base s’applique.
 ui-profiles-invalid = Non valide : { $reason }
-ui-profiles-row-meta = priorité { $priority } · Change { $keys }
+ui-profiles-in-use = Utilisé
+ui-profiles-changes = Change { $changes }
+ui-profiles-set = { $name } : { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Choisi à la main.
-        [matched] Ses conditions sont maintenant remplies.
+        [manual] Choisi par vous. Il reste jusqu’à ce que vous reveniez au mode automatique.
+        [matched] C’est le premier de la liste dont tout est rempli maintenant.
         [settling] Un autre profil s’appliquera quand les conditions seront stables.
         [held] Un autre profil attend que l’application active se stabilise.
        *[none] Aucun profil ne remplit toutes ses conditions.

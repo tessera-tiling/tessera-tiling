@@ -88,17 +88,19 @@ cli-profile-used = 配置方案 { $name } 将一直使用，直到您运行“te
 cli-profile-auto = 配置方案条件重新选择当前配置方案。
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = 配置文件
-ui-header-desc-profiles = 当显示器、时间、网络或焦点应用变化时，自动更改部分设置。
+ui-header-desc-profiles = 配置在其条件成立时更改部分设置。条件不再成立时，恢复基础配置。
 ui-profiles-heading = 情境配置文件
-ui-profiles-description = 配置文件在其条件成立时更改部分设置。配置文件写在配置文件中。
+ui-profiles-order-hint = 自动模式下，第一个条件全部成立的配置生效。移动按钮可更改顺序。
 ui-profiles-use-now = 立即使用
 ui-profiles-active = 当前配置文件：{ $name }
 ui-profiles-default = 没有启用的配置文件：使用基础配置。
 ui-profiles-invalid = 无效：{ $reason }
-ui-profiles-row-meta = 优先级 { $priority } · 更改 { $keys }
+ui-profiles-in-use = 使用中
+ui-profiles-changes = 更改 { $changes }
+ui-profiles-set = { $name }：{ $value }
 ui-profiles-reason = { $reason ->
-        [manual] 手动选择。
-        [matched] 您当前已满足此配置文件的条件。
+        [manual] 由您选择。在您恢复自动模式之前一直有效。
+        [matched] 它是列表中第一个当前条件全部成立的配置。
         [settling] 条件稳定后将应用另一个配置文件。
         [held] 另一个配置文件正在等待焦点应用稳定。
        *[none] 没有配置文件满足其全部条件。

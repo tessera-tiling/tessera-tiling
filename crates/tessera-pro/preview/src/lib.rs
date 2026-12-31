@@ -4,6 +4,7 @@
 //! Each provider example uses [`for_capture`] to run with the Pro sections, icons and catalog.
 //! Only Activate uses Free. Feature pages show the licensed sample data.
 
+use tessera_core::profiles::{Trigger, Verdict};
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles_pane::{ProfileRow, ProfilesPaneModel};
 use tessera_pro::preferences::sync_pane::SyncPaneModel;
@@ -156,13 +157,13 @@ fn reference_profiles(model: &mut PreferencesModel) {
                 ProfileRow {
                     name: "docked".to_owned(),
                     priority: 10,
-                    changes: owned(&["window-margins", "window-margin-size"]),
+                    changes: owned(&["Gap between windows (px): 12"]),
                     error: None,
                 },
                 ProfileRow {
                     name: "evening".to_owned(),
                     priority: 5,
-                    changes: owned(&["layouts"]),
+                    changes: owned(&["Gap between windows (px): 4"]),
                     error: None,
                 },
                 ProfileRow {
@@ -170,6 +171,10 @@ fn reference_profiles(model: &mut PreferencesModel) {
                     error: Some("the priority must be between 0 and 100".to_owned()),
                     ..ProfileRow::default()
                 },
+            ],
+            verdicts: vec![
+                Verdict::Active,
+                Verdict::Failed(vec![(Trigger::Time, None)]),
             ],
             ..ProfilesPaneModel::default()
         },

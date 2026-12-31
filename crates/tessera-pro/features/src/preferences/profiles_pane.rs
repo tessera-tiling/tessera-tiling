@@ -3,9 +3,13 @@
 //! one the session uses, with the reason it gives; built from what the session lends, and the
 //! change the page sends back.
 
-use tessera_app::{AppError, PageHost};
-use tessera_core::profiles::{Reason, Trigger};
-use tessera_settings::{OverlayKey, ProfileOverlay};
+use crate::i18n::ids as pro_ids;
+use tessera_app::{AppError, PageHost, ProfileFacts};
+use tessera_core::layout::LayoutId;
+use tessera_core::profiles::{Fact, Reason, Trigger};
+use tessera_i18n::{Localizer, Message, ids};
+use tessera_settings::ProfileOverlay;
+use tessera_ui::preferences::layout_label;
 
 /// Why the session uses the profile it uses, or none.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -43,7 +47,7 @@ impl ProfileReason {
 pub struct ProfileRow {
     pub name: String,
     pub priority: u8,
-    /// The settings the profile changes, by their configuration keys.
+    /// The settings the profile changes, in the words of the session.
     pub changes: Vec<String>,
     /// Why the profile is not valid, in the words of the session; a profile with one is never
     /// used.
@@ -54,7 +58,7 @@ pub struct ProfileRow {
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ProfilesPaneModel {
     pub rows: Vec<ProfileRow>,
-    pub facts: Option<tessera_app::ProfileFacts>,
+    pub facts: Option<ProfileFacts>,
     pub entries: Vec<serde_json::Value>,
     pub indices: Vec<usize>,
     pub verdicts: Vec<tessera_core::profiles::Verdict>,
@@ -79,7 +83,7 @@ pub enum ProfileChange {
     },
 }
 
-/// The Profiles page as the session in `host` shows it: each valid profile with the keys it
+/// The Profiles page as the session in `host` shows it: each valid profile with what it
 /// changes, each refused one with its localized reason, the active one and why.
 #[must_use]
 pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
@@ -107,7 +111,7 @@ pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
         .map(|profile| ProfileRow {
             name: profile.name.as_str().to_owned(),
             priority: profile.priority,
-            changes: overlay_keys(&profile.set),
+            changes: overlay_words(&profile.set, &facts, host.localizer()),
             error: None,
         })
         .collect();
@@ -170,53 +174,82 @@ pub fn apply(host: &mut dyn PageHost, change: ProfileChange) -> Result<(), AppEr
     }
 }
 
-/// The configuration keys `overlay` sets, in the order the overlay declares them.
-fn overlay_keys(overlay: &ProfileOverlay) -> Vec<String> {
-    let set = [
-        (OverlayKey::Layouts, overlay.layouts.is_some()),
+/// What `overlay` sets, each setting with its value in the words of `words`.
+fn overlay_words(overlay: &ProfileOverlay, facts: &ProfileFacts, words: &Localizer) -> Vec<String> {
+    let label = |id: Message| words.text(id.as_str());
+    let set = |name: String, value: String| {
+        words.text_with_pairs(
+            pro_ids::UI_PROFILES_SET.as_str(),
+            &[("name", name), ("value", value)],
+        )
+    };
+    let switch = |on: bool| {
+        label(if on {
+            ids::UI_SETTING_ON
+        } else {
+            ids::UI_SETTING_OFF
+        })
+    };
+    let layout = |key: &String| {
+        LayoutId::from_key(key).map_or_else(|| key.clone(), |id| layout_label(id, words))
+    };
+    let monitor = |key: &String| {
+        let connected = match &facts.context.outputs {
+            Fact::Known(outputs) => outputs.iter().find(|output| output.names.contains(key)),
+            Fact::Unknown(_) => None,
+        };
+        connected
+            .and_then(|output| output.connector.clone())
+            .unwrap_or_else(|| key.clone())
+    };
+
+    let mut lines: Vec<String> = (overlay.output_layouts.iter())
+        .map(|(output, key)| set(monitor(output), layout(key)))
+        .collect();
+    lines.extend(overlay.layouts.iter().map(|cycle| {
+        let names: Vec<_> = cycle.iter().map(layout).collect();
+        set(label(ids::UI_SETTING_CYCLE), names.join(", "))
+    }));
+    for (id, on) in [
+        (ids::UI_LABEL_WINDOW_MARGINS, overlay.window_margins),
         (
-            OverlayKey::OutputLayouts,
-            !overlay.output_layouts.is_empty(),
+            ids::UI_LABEL_SMART_WINDOW_MARGINS,
+            overlay.smart_window_margins,
         ),
-        (OverlayKey::WindowMargins, overlay.window_margins.is_some()),
-        (
-            OverlayKey::SmartWindowMargins,
-            overlay.smart_window_margins.is_some(),
-        ),
-        (
-            OverlayKey::WindowMarginSize,
-            overlay.window_margin_size.is_some(),
-        ),
-        (
-            OverlayKey::ScreenPaddingTop,
-            overlay.screen_padding_top.is_some(),
-        ),
-        (
-            OverlayKey::ScreenPaddingRight,
-            overlay.screen_padding_right.is_some(),
-        ),
-        (
-            OverlayKey::ScreenPaddingBottom,
-            overlay.screen_padding_bottom.is_some(),
-        ),
-        (
-            OverlayKey::ScreenPaddingLeft,
-            overlay.screen_padding_left.is_some(),
-        ),
-        (
-            OverlayKey::WindowMaxCount,
-            overlay.window_max_count.is_some(),
-        ),
-        (OverlayKey::RulesEnabled, !overlay.rules_enabled.is_empty()),
-        (
-            OverlayKey::RulesDisabled,
-            !overlay.rules_disabled.is_empty(),
-        ),
+    ] {
+        lines.extend(on.map(|on| set(label(id), switch(on))));
+    }
+    lines.extend(
+        (overlay.window_margin_size).map(|px| set(label(pro_ids::UI_PE_GAP), px.to_string())),
+    );
+    let sides = [
+        (ids::UI_LABEL_PADDING_TOP, overlay.screen_padding_top),
+        (ids::UI_LABEL_PADDING_RIGHT, overlay.screen_padding_right),
+        (ids::UI_LABEL_PADDING_BOTTOM, overlay.screen_padding_bottom),
+        (ids::UI_LABEL_PADDING_LEFT, overlay.screen_padding_left),
     ];
-    set.into_iter()
-        .filter(|(_, present)| *present)
-        .map(|(key, _)| key.as_str().to_owned())
-        .collect()
+    let padding = match sides[0].1 {
+        Some(px) if sides.iter().all(|(_, side)| *side == Some(px)) => px.to_string(),
+        _ => sides
+            .iter()
+            .filter_map(|(id, px)| Some(format!("{} {}", label(*id), (*px)?)))
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    if !padding.is_empty() {
+        lines.push(set(label(pro_ids::UI_PE_PAD), padding));
+    }
+    lines.extend(
+        (overlay.window_max_count)
+            .map(|count| set(label(ids::UI_LABEL_WINDOW_MAX_COUNT), count.to_string())),
+    );
+    for (rules, on) in [
+        (&overlay.rules_enabled, true),
+        (&overlay.rules_disabled, false),
+    ] {
+        lines.extend(rules.iter().map(|rule| set(rule.clone(), switch(on))));
+    }
+    lines
 }
 
 /// Network conditions the local system can supply without a permission prompt.

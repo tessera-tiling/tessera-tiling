@@ -88,17 +88,19 @@ cli-profile-used = The profile { $name } is in use until you run "tessera profil
 cli-profile-auto = The profile conditions choose the active profile again.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Context profiles
-ui-header-desc-profiles = Change some settings on their own when monitors, time, network or the focused application change.
+ui-header-desc-profiles = A profile changes some settings while its conditions are true. When they stop, the base configuration comes back.
 ui-profiles-heading = Profiles
-ui-profiles-description = A profile changes some settings while its conditions hold. Profiles are written in the configuration file.
+ui-profiles-order-hint = In automatic, the first one with everything true becomes active. The move buttons change the order.
 ui-profiles-use-now = Use now
 ui-profiles-active = Active profile: { $name }
 ui-profiles-default = No profile is active: the base configuration applies.
 ui-profiles-invalid = Not valid: { $reason }
-ui-profiles-row-meta = priority { $priority } · Changes { $keys }
+ui-profiles-in-use = In use
+ui-profiles-changes = Changes { $changes }
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Chosen by hand.
-        [matched] Its conditions hold now.
+        [manual] Chosen by you. It stays until you go back to automatic.
+        [matched] It is the first in the list with everything true now.
         [settling] Another profile applies once the conditions stay stable.
         [held] Another profile waits for the focused application to settle.
        *[none] No profile has all its conditions met.

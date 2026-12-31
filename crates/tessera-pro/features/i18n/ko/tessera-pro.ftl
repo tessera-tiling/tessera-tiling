@@ -88,17 +88,19 @@ cli-profile-used = "tessera profile auto"를 실행할 때까지 프로필 { $na
 cli-profile-auto = 프로필 조건이 다시 활성 프로필을 선택합니다.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = 프로필
-ui-header-desc-profiles = 모니터, 시간, 네트워크 또는 포커스된 앱이 바뀌면 일부 설정을 자동으로 바꿉니다.
+ui-header-desc-profiles = 프로필은 조건이 맞는 동안 일부 설정을 바꿉니다. 조건이 맞지 않게 되면 기본 설정으로 돌아갑니다.
 ui-profiles-heading = 상황 프로필
-ui-profiles-description = 프로필은 조건이 맞는 동안 일부 설정을 바꿉니다. 프로필은 설정 파일에 작성합니다.
+ui-profiles-order-hint = 자동에서는 모든 조건이 맞는 첫 번째 프로필이 활성화됩니다. 이동 버튼으로 순서를 바꿉니다.
 ui-profiles-use-now = 지금 사용
 ui-profiles-active = 활성 프로필: { $name }
 ui-profiles-default = 활성 프로필이 없습니다: 기본 설정이 적용됩니다.
 ui-profiles-invalid = 유효하지 않음: { $reason }
-ui-profiles-row-meta = 우선순위 { $priority } · { $keys } 변경
+ui-profiles-in-use = 사용 중
+ui-profiles-changes = { $changes } 변경
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] 직접 선택했습니다.
-        [matched] 현재 조건이 충족됩니다.
+        [manual] 직접 선택했습니다. 자동으로 되돌릴 때까지 유지됩니다.
+        [matched] 현재 모든 조건이 맞는 목록의 첫 번째 프로필입니다.
         [settling] 조건이 안정되면 다른 프로필이 적용됩니다.
         [held] 다른 프로필이 포커스된 앱이 안정되기를 기다립니다.
        *[none] 모든 조건을 만족하는 프로필이 없습니다.

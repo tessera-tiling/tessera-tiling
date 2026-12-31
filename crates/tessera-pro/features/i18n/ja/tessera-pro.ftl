@@ -88,17 +88,19 @@ cli-profile-used = 「tessera profile auto」を実行するまで、プロフ�
 cli-profile-auto = プロファイルの条件が再び有効なプロファイルを選びます。
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = プロファイル
-ui-header-desc-profiles = モニター、時刻、ネットワーク、フォーカス中のアプリが変わると、一部の設定を自動で変更します。
+ui-header-desc-profiles = プロファイルは条件が満たされている間、一部の設定を変更します。条件が満たされなくなると、基本設定に戻ります。
 ui-profiles-heading = コンテキストプロファイル
-ui-profiles-description = プロファイルは条件が満たされている間、一部の設定を変更します。プロファイルは設定ファイルに書きます。
+ui-profiles-order-hint = 自動では、すべての条件を満たす最初のプロファイルが有効になります。移動ボタンで順序を変更できます。
 ui-profiles-use-now = 今すぐ使う
 ui-profiles-active = 有効なプロファイル: { $name }
 ui-profiles-default = 有効なプロファイルはありません: 基本設定が適用されます。
 ui-profiles-invalid = 無効: { $reason }
-ui-profiles-row-meta = 優先度 { $priority } · { $keys } を変更
+ui-profiles-in-use = 使用中
+ui-profiles-changes = { $changes } を変更
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] 手動で選択されています。
-        [matched] 現在、条件が満たされています。
+        [manual] 手動で選択されています。自動に戻すまで続きます。
+        [matched] 現在すべての条件を満たす、リストの最初のプロファイルです。
         [settling] 条件が安定すると別のプロファイルが適用されます。
         [held] 別のプロファイルがフォーカス中のアプリの安定を待っています。
        *[none] すべての条件を満たすプロファイルはありません。

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The Profiles page of the Preferences window: the profile in force and why, the facts the
 //! session cannot read, the Automatic switch, one row per profile of the configuration with its
-//! "Use now" button, and the button that opens the configuration folder.
+//! buttons, and the button that opens the configuration folder.
 //!
 //! The editor and confirmation belong to the open window.
 
@@ -14,16 +14,18 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
 
-use tessera_ui::preferences::pages::rows::{LINE_ROW, card_at, form_row, row_help};
+use tessera_ui::preferences::pages::rows::{card_at, form_row, row_help};
 use tessera_ui::preferences::pages::shell;
 
-use super::profiles_pane::{ProfileReason, ProfileRow, ProfilesPaneModel};
+use super::profiles_pane::{ProfileReason, ProfilesPaneModel};
+use tessera_core::profiles::Verdict;
 use tessera_ui::toolkit::component::{
-    HeadingLevel, Level, Live, Look, NodeKind, NodeState, TextArg, TextRef, TreeNode,
+    HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TextArg, TextRef,
+    TreeNode,
 };
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Compact, LayoutSpec};
-use tessera_ui::toolkit::names::Spacing;
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, Weight};
+use tessera_ui::toolkit::names::{Color, Spacing};
 
 /// The navigation row of the Profiles section, in the Pro group.
 pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
@@ -51,11 +53,11 @@ const ANCHORS: &[SearchAnchor] = &[
         crate::i18n::ids::UI_PROFILES_AUTOMATIC,
         &[],
     ),
-    // "Use now" is drawn per profile row: none without a profile.
+    // "Use now" is drawn in the row of each valid profile that is not in use.
     SearchAnchor::control("profiles.use", pro_ids::UI_PROFILES_USE_NOW, &[]).shown_when(|model| {
-        !page_state::<ProfilesPaneModel>(model, SECTION)
-            .rows
-            .is_empty()
+        let profiles = page_state::<ProfilesPaneModel>(model, SECTION);
+        let active = profiles.active.as_ref();
+        (profiles.rows.iter()).any(|row| row.error.is_none() && active != Some(&row.name))
     }),
 ];
 
@@ -97,24 +99,30 @@ pub fn row_id(page: &NodeId, name: &str) -> NodeId {
     list_id(page).child("card").keyed("profile", name)
 }
 
-/// The text column of the row under the profile at `index`: its verdict and its buttons.
-fn tools_id(page: &NodeId, index: usize) -> NodeId {
-    list_id(page)
-        .child("card")
-        .keyed("tools", index.to_string())
-        .child("copy")
+/// The line of buttons of the profile `name`.
+#[must_use]
+pub fn actions_id(page: &NodeId, name: &str) -> NodeId {
+    row_id(page, name).child("controls")
 }
 
-/// The line of buttons of the profile at `index`.
+/// The button that edits the profile at `index` of `model`.
 #[must_use]
-pub fn actions_id(page: &NodeId, index: usize) -> NodeId {
-    tools_id(page, index).keyed("actions", index.to_string())
+pub fn edit_id(page: &NodeId, model: &ProfilesPaneModel, index: usize) -> NodeId {
+    profile_row_id(page, model, index)
+        .child("controls")
+        .keyed("edit", index.to_string())
 }
 
 /// The "Use now" button of the profile `name`.
 #[must_use]
 pub fn use_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("use")
+    actions_id(page, name).child("use")
+}
+
+/// The button that starts a new profile.
+#[must_use]
+pub fn new_id(page: &NodeId) -> NodeId {
+    page.child("head").child("new")
 }
 
 /// The button that opens the folder of the configuration file.
@@ -186,125 +194,173 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     .with_look(Look::RowList)
 }
 
-fn profile_row(row: NodeId, profile: &ProfileRow) -> TreeNode {
-    // The prototype puts priority and changes on one line. An invalid profile shows only the error.
-    let meta = profile.error.is_none().then(|| {
-        TreeNode::new(row.child("description"), NodeKind::Note).with_text(
-            TextRef::new(pro_ids::UI_PROFILES_ROW_META)
-                .arg("priority", TextArg::Count(i64::from(profile.priority)))
-                .arg("keys", TextArg::Data(profile.changes.join(", "))),
+/// The row of the profile at `index`: its place, its name and whether it is in use, why it applies
+/// or not and what it changes, then its buttons. A refused profile has no place: its row says why
+/// and offers to fix it.
+fn profile_row(page: &NodeId, profiles: &ProfilesPaneModel, index: usize) -> TreeNode {
+    let profile = &profiles.rows[index];
+    let row = profile_row_id(page, profiles, index);
+    let copy = row.child("copy");
+    let title = copy.child("title");
+    let valid = profile.error.is_none();
+    let in_use = valid && profiles.active.as_ref() == Some(&profile.name);
+    let name = || TextRef::verbatim(profile.name.clone());
+
+    let place = valid.then(|| {
+        TreeNode::new(title.child("place"), NodeKind::Info)
+            .with_text(TextRef::verbatim((index + 1).to_string()))
+            .with_layout(LayoutSpec {
+                ink: Some(Color::SecondaryText),
+                weight: Weight::Semibold,
+                ..LayoutSpec::of(NodeKind::Info)
+            })
+            .with_decorative(true)
+    });
+    let title = super::controls_line(
+        title.clone(),
+        place
+            .into_iter()
+            .chain([TreeNode::new(title.child("name"), NodeKind::Info)
+                .with_text(name())
+                .with_layout(LayoutSpec {
+                    weight: Weight::Semibold,
+                    ..LayoutSpec::of(NodeKind::Info)
+                })])
+            .chain(in_use.then(|| {
+                TreeNode::new(title.child("in-use"), NodeKind::Info)
+                    .with_text(TextRef::new(pro_ids::UI_PROFILES_IN_USE))
+                    .with_look(Look::Tag(TagTone::Brand))
+            })),
+    );
+    let verdict = profiles.verdicts.get(index).map(|verdict| {
+        let line = row_help(
+            copy.child("verdict"),
+            super::profile_editor::verdict(verdict, profiles.manual && in_use),
+        )
+        .with_live(Live::Polite);
+        if matches!(verdict, Verdict::Failed(_)) {
+            line
+        } else {
+            line.with_level(Level::Success)
+        }
+    });
+    let changes = (!profile.changes.is_empty()).then(|| {
+        row_help(
+            copy.child("changes"),
+            TextRef::new(pro_ids::UI_PROFILES_CHANGES)
+                .arg("changes", TextArg::Data(profile.changes.join(" · "))),
         )
     });
-    TreeNode::new(row.clone(), NodeKind::ListRow)
-        .with_layout(LINE_ROW)
-        .with_reorderable(profile.error.is_none())
-        .with_text(TextRef::verbatim(profile.name.clone()))
-        .with_children(meta)
-        .with_children(profile.error.as_ref().map(|reason| {
-            TreeNode::new(row.child("description"), NodeKind::Note)
-                .with_text(
-                    TextRef::new(pro_ids::UI_PROFILES_INVALID)
-                        .arg("reason", TextArg::Data(reason.clone())),
-                )
-                .with_level(Level::Failure)
-        }))
-        // An invalid profile never activates: its row says why and offers nothing.
-        .with_children(profile.error.is_none().then(|| {
-            TreeNode::new(row.child("use"), NodeKind::Button)
-                .with_text(TextRef::new(pro_ids::UI_PROFILES_USE_NOW))
-        }))
+    let error = profile.error.as_ref().map(|reason| {
+        TreeNode::new(copy.child("error"), NodeKind::Note)
+            .with_text(
+                TextRef::new(pro_ids::UI_PROFILES_INVALID)
+                    .arg("reason", TextArg::Data(reason.clone())),
+            )
+            .with_level(Level::Failure)
+    });
+
+    let controls = row.child("controls");
+    let button = |id: NodeId, title| {
+        TreeNode::new(id, NodeKind::Button)
+            .with_accessible_name(TextRef::lines([TextRef::new(title), name()]))
+    };
+    let buttons = if valid {
+        let icon = |key: &'static str, symbol, title, enabled| {
+            button(controls.keyed(key, index.to_string()), title)
+                .with_symbol(symbol)
+                .with_look(Look::Borderless)
+                .with_enabled(enabled)
+        };
+        let last = profiles
+            .rows
+            .get(index + 1)
+            .is_none_or(|next| next.error.is_some());
+        (!in_use)
+            .then(|| {
+                button(controls.child("use"), pro_ids::UI_PROFILES_USE_NOW)
+                    .with_text(TextRef::new(pro_ids::UI_PROFILES_USE_NOW))
+            })
+            .into_iter()
+            .chain([
+                icon("up", Symbol::MoveEarlier, pro_ids::UI_PE_UP, index > 0),
+                icon("down", Symbol::MoveLater, pro_ids::UI_PE_DOWN, !last),
+                icon("edit", Symbol::Edit, pro_ids::UI_PE_EDIT, true),
+            ])
+            .collect()
+    } else {
+        vec![
+            button(edit_id(page, profiles, index), pro_ids::UI_PE_FIX)
+                .with_text(TextRef::new(pro_ids::UI_PE_FIX)),
+        ]
+    };
+
+    let mut line = form_row(
+        row,
+        [title]
+            .into_iter()
+            .chain(verdict)
+            .chain(changes)
+            .chain(error),
+        [super::controls_line(controls.clone(), buttons)],
+    )
+    .with_reorderable(valid)
+    .with_accessible_name(name());
+    // The buttons take the line under the words when the row has no room for both.
+    line.layout.compact = Compact::Stack;
+    line.layout.wrap = true;
+    line
+}
+
+/// How the order decides, or how to start while there is no profile, beside the button that makes
+/// a new one.
+fn head(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
+    let id = page.child("head");
+    let hint = if profiles.rows.is_empty() {
+        pro_ids::UI_PE_EMPTY
+    } else {
+        pro_ids::UI_PROFILES_ORDER_HINT
+    };
+    TreeNode::new(id.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Start,
+            gap: Some(Spacing::Row),
+            compact: Compact::Stack,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_child(
+            TreeNode::new(id.child("hint"), NodeKind::Note)
+                .with_text(TextRef::new(hint))
+                .with_layout(LayoutSpec::description()),
+        )
+        .with_child(
+            TreeNode::new(new_id(page), NodeKind::Button)
+                .with_text(TextRef::new(pro_ids::UI_PE_NEW))
+                .with_prominent()
+                .with_anchor("profiles.new"),
+        )
 }
 
 fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     let id = list_id(page);
-    let node = group(id.clone(), Spacing::Heading)
+    let rows = (0..profiles.rows.len())
+        .map(|index| profile_row(page, profiles, index))
+        .collect();
+    let mut list = group(id.clone(), Spacing::Heading)
         .with_anchor("profiles.use")
         .with_child(
             TreeNode::new(id.child("heading"), NodeKind::Info)
                 .with_text(TextRef::new(pro_ids::UI_PROFILES_HEADING))
                 .with_heading(HeadingLevel::Two),
         )
-        .with_child(
-            TreeNode::new(id.child("description"), NodeKind::Note)
-                .with_text(TextRef::new(pro_ids::UI_PROFILES_DESCRIPTION))
-                .with_layout(LayoutSpec::description()),
-        );
-    let node = node.with_child(
-        TreeNode::new(id.child("new"), NodeKind::Button)
-            .with_text(TextRef::new(pro_ids::UI_PE_NEW))
-            .with_anchor("profiles.new"),
-    );
-    if profiles.rows.is_empty() {
-        return node.with_child(
-            TreeNode::new(id.child("empty"), NodeKind::Note)
-                .with_text(TextRef::new(pro_ids::UI_PE_EMPTY)),
-        );
-    }
-    node.with_child(
-        card_at(
-            id.child("card"),
-            profiles
-                .rows
-                .iter()
-                .enumerate()
-                .flat_map(|(i, profile)| {
-                    let valid = profile.error.is_none();
-                    let row = profile_row_id(page, profiles, i);
-                    let verdict = profiles.verdicts.get(i).map(|v| {
-                        let manual =
-                            profiles.manual && profiles.active.as_ref() == Some(&profile.name);
-                        TreeNode::new(tools_id(page, i).child("verdict"), NodeKind::Note)
-                            .with_text(super::profile_editor::verdict(v, manual))
-                            .with_live(Live::Polite)
-                    });
-                    let action = |key: &'static str, title, enabled| {
-                        TreeNode::new(
-                            actions_id(page, i).keyed(key, i.to_string()),
-                            NodeKind::Button,
-                        )
-                        .with_text(TextRef::new(title))
-                        .with_accessible_name(TextRef::lines([
-                            TextRef::new(title),
-                            TextRef::verbatim(profile.name.clone()),
-                        ]))
-                        .with_enabled(enabled)
-                    };
-                    let mut buttons = vec![action(
-                        "edit",
-                        if valid {
-                            pro_ids::UI_PE_EDIT
-                        } else {
-                            pro_ids::UI_PE_FIX
-                        },
-                        true,
-                    )];
-                    if valid {
-                        buttons.push(action("up", pro_ids::UI_PE_UP, i > 0));
-                        buttons.push(action(
-                            "down",
-                            pro_ids::UI_PE_DOWN,
-                            profiles.rows.get(i + 1).is_some_and(|r| r.error.is_none()),
-                        ));
-                    }
-                    let buttons = super::controls_line(actions_id(page, i), buttons);
-                    // The card has no padding of its own: only a row keeps its content off the edge.
-                    [
-                        profile_row(row, profile),
-                        form_row(
-                            id.child("card").keyed("tools", i.to_string()),
-                            verdict.into_iter().chain([buttons]),
-                            [],
-                        ),
-                    ]
-                })
-                .collect(),
-        )
-        .with_look(Look::RowList),
-    )
+        .with_child(card_at(id.child("card"), rows).with_look(Look::RowList));
+    list.layout.lead = Some(Spacing::Banner);
+    list
 }
 
-/// The page, a group under `content`, in this order: status,
-/// Automatic, the profiles, the configuration folder.
+/// The page, a group under `content`, in this order: status, Automatic, the button that makes a
+/// profile, the profiles, the configuration folder.
 #[must_use]
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
@@ -312,7 +368,10 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let page = group(id.clone(), Spacing::Section).with_children([
         status(&id, profiles),
         automatic(&id, profiles),
-        list(&id, profiles),
+        head(&id, profiles),
+    ]);
+    let page = page.with_children((!profiles.rows.is_empty()).then(|| list(&id, profiles)));
+    let page = page.with_children([
         TreeNode::new(id.child("file"), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_PE_FILE)),
         TreeNode::new(open_config_id(&id), NodeKind::Button)
@@ -332,6 +391,7 @@ fn profile_row_id(page: &NodeId, model: &ProfilesPaneModel, i: usize) -> NodeId 
 
 #[test]
 fn a_profile_name_cannot_collide_with_an_unnamed_row() {
+    use super::profiles_pane::ProfileRow;
     use tessera_ui::toolkit::{component::Tree, id::Surface};
     let page = NodeId::root(Surface::Preferences).child("page");
     let model = ProfilesPaneModel {
@@ -350,6 +410,6 @@ fn a_profile_name_cannot_collide_with_an_unnamed_row() {
     let tree = Tree::new(list(&page, &model)).unwrap();
     assert!(tree.get(&row_id(&page, "invalid:1")).is_some());
     for index in 0..2 {
-        assert!(tree.get(&actions_id(&page, index)).is_some());
+        assert!(tree.get(&edit_id(&page, &model, index)).is_some());
     }
 }

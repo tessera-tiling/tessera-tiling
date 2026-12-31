@@ -88,17 +88,19 @@ cli-profile-used = Das Profil { $name } bleibt in Gebrauch, bis Sie „tessera p
 cli-profile-auto = Die Profilbedingungen wählen das aktive Profil wieder.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Profile
-ui-header-desc-profiles = Ändert einige Einstellungen selbst, wenn sich Bildschirme, Uhrzeit, Netzwerk oder die fokussierte Anwendung ändern.
+ui-header-desc-profiles = Ein Profil ändert einige Einstellungen, solange seine Bedingungen erfüllt sind. Danach gilt wieder die Grundkonfiguration.
 ui-profiles-heading = Kontextprofile
-ui-profiles-description = Ein Profil ändert einige Einstellungen, solange seine Bedingungen erfüllt sind. Profile stehen in der Konfigurationsdatei.
+ui-profiles-order-hint = In der Automatik wird das erste Profil aktiv, bei dem alles erfüllt ist. Die Verschiebetasten ändern die Reihenfolge.
 ui-profiles-use-now = Jetzt verwenden
 ui-profiles-active = Aktives Profil: { $name }
 ui-profiles-default = Kein Profil aktiv: Die Grundkonfiguration gilt.
 ui-profiles-invalid = Ungültig: { $reason }
-ui-profiles-row-meta = Priorität { $priority } · Ändert { $keys }
+ui-profiles-in-use = In Benutzung
+ui-profiles-changes = Ändert { $changes }
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Von Hand gewählt.
-        [matched] Seine Bedingungen sind jetzt erfüllt.
+        [manual] Von Ihnen gewählt. Es bleibt, bis Sie zur Automatik zurückkehren.
+        [matched] Es ist das erste der Liste, bei dem jetzt alles erfüllt ist.
         [settling] Ein anderes Profil gilt, sobald die Bedingungen stabil bleiben.
         [held] Ein anderes Profil wartet, bis die fokussierte Anwendung feststeht.
        *[none] Kein Profil erfüllt alle seine Bedingungen.

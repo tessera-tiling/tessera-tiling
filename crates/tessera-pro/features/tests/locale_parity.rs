@@ -29,6 +29,8 @@ const SHARED_TEXT_KEYS: &[&str] = &[
     "ui-sync-size",
     // Joins the already localized name of a computer and its value with a colon.
     "ui-sync-there",
+    // Joins the already localized name of a setting and its value with a colon.
+    "ui-profiles-set",
     // Command syntax, the same in every language.
     "cli-help-layout",
     "cli-help-license",

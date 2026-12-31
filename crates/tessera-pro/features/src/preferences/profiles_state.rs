@@ -157,10 +157,11 @@ impl ProfilesPageState {
                 .iter()
                 .position(|row| row.name == name && row.error.is_none())
         {
-            self.focus = Some(
-                profiles::actions_id(&profiles::page_id(&self.parent), at)
-                    .keyed("edit", at.to_string()),
-            );
+            self.focus = Some(profiles::edit_id(
+                &profiles::page_id(&self.parent),
+                &self.shown,
+                at,
+            ));
         }
         let next = self.moves.next(accepted);
         effects.extend(self.next_move(next));
@@ -284,7 +285,7 @@ impl PreferencesPage for ProfilesPageState {
                 return Some(self.queue_move(i, MoveTo::Later));
             }
             let edit = rank("edit");
-            if *node == page.child("list").child("new") || edit.is_some() {
+            if *node == profiles::new_id(&page) || edit.is_some() {
                 self.failure = None;
                 let index = edit.map(|i| self.shown.indices.get(i).copied().unwrap_or(i));
                 self.opener = Some(node.clone());
@@ -369,26 +370,25 @@ impl PreferencesPage for ProfilesPageState {
                     let page = profiles::page_id(&self.parent);
                     self.draft = None;
                     let effects = self.rebuild();
-                    let list = page.child("list");
-                    let edit_button =
-                        |at: usize| profiles::actions_id(&page, at).keyed("edit", at.to_string());
+                    let edit_button = |at: usize| profiles::edit_id(&page, &self.shown, at);
+                    let place = self
+                        .opener
+                        .as_ref()
+                        .and_then(|id| id.key("edit")?.parse::<usize>().ok());
                     self.focus = Some(if let ProfileEdit::Delete { index } = edit {
                         // A priority sort can put the opener at a different rank in the list.
-                        let place = self
-                            .opener
-                            .as_ref()
-                            .and_then(|id| id.key("edit")?.parse().ok())
-                            .unwrap_or(index);
+                        let place = place.unwrap_or(index);
                         tessera_ui::preferences::pages::driver::focus_after_removal(
                             place,
                             0..self.shown.rows.len(),
                             edit_button,
-                            || list.child("new"),
+                            || profiles::new_id(&page),
                         )
                     } else {
-                        self.opener
-                            .take()
-                            .unwrap_or_else(|| page.child("list").child("new"))
+                        // The save can rename the profile, and its row with it.
+                        place
+                            .filter(|at| *at < self.shown.rows.len())
+                            .map_or_else(|| profiles::new_id(&page), edit_button)
                     });
                     self.opener = None;
                     return effects;
