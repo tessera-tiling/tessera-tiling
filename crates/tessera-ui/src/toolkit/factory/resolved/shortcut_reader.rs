@@ -63,3 +63,49 @@ fn a_shortcut_is_read_once_with_its_notes_and_its_button_name() {
         }
     }
 }
+
+/// A recorder without keys is not silent: a reader hears the text it shows, which is the caption
+/// of the button itself where the recorder is an action.
+#[test]
+fn a_recorder_without_keys_is_read_with_the_text_it_shows() {
+    let words = Localizer::with_locale("en");
+    let read = |change: fn(TreeNode) -> TreeNode, passes_value| {
+        let tree = TreeNode::new(
+            NodeId::root(Surface::Preferences),
+            NodeKind::ShortcutRecorder,
+        )
+        .with_state(NodeState::Text(String::new()))
+        .with_subject(TextRef::verbatim("Pause"));
+        let read = ResolvedNode::of(
+            &change(tree),
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 24,
+            }),
+            &words,
+            Rc::new(DrawnValues::DEFAULT),
+        )
+        .reader_text(passes_value);
+        (read.value, read.description)
+    };
+    let named = |tree: TreeNode| {
+        tree.with_text(TextRef::verbatim("Press keys"))
+            .with_accessible_name(TextRef::verbatim("Change the shortcut for Pause"))
+    };
+    let off = Some("Disabled".to_owned());
+    assert_eq!(read(named, false), (None, off.clone()));
+    assert_eq!(read(named, true), (off, None));
+    let sentence = Some("Pause, shortcut Disabled".to_owned());
+    assert_eq!(read(|tree| tree, false), (None, sentence));
+
+    for passes_value in [false, true] {
+        let action = |tree: TreeNode| tree.with_shortcut_action(TextRef::verbatim("Set shortcut"));
+        assert_eq!(read(action, passes_value), (None, None));
+        let recording = |tree: TreeNode| tree.with_recording(true);
+        assert_eq!(read(recording, passes_value), (None, None));
+    }
+}

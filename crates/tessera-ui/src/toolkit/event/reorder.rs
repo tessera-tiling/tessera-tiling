@@ -6,7 +6,7 @@ use crate::preferences::{
     edit::Edit,
 };
 use crate::toolkit::{
-    component::{Look, NodeState, TreeNode},
+    component::{Look, NodeKind, NodeState, Tree, TreeNode},
     id::NodeId,
     layout::WindowSpec,
 };
@@ -49,6 +49,15 @@ pub fn order_arrow(
 
 pub const fn activates_focused_row(focused: bool, key: NamedKey) -> bool {
     focused && matches!(key, NamedKey::Return | NamedKey::Space)
+}
+
+/// The rows of `tree` the reader puts in order: a window hands Alt and an arrow on one of them, or
+/// on a control in it, to the core.
+pub fn ordered_rows(tree: &Tree) -> impl Iterator<Item = &TreeNode> {
+    tree.nodes()
+        .filter(|node| node.kind == NodeKind::List && node.reorderable)
+        .flat_map(|list| &list.children)
+        .filter(|row| row.kind == NodeKind::ListRow)
 }
 
 /// The tree declares a two-part hint; GTK draws them together and suppresses the latter peer.

@@ -324,6 +324,9 @@ impl Host {
             UiEvent::Drop { node, onto } => {
                 return self.handle_input(WindowInput::Drop { node, onto });
             }
+            UiEvent::Reorder { node, arrow } => {
+                return self.handle_input(WindowInput::Reorder { node, arrow });
+            }
             _ => return,
         };
         if self.welcome.active {
@@ -567,8 +570,11 @@ impl WindowHost for Host {
                 crate::folder::choose(id, initial, &self.post);
             }
             WindowCommand::Focus(node) => (self.services.focus)(node),
-            WindowCommand::Announce(_)
-            | WindowCommand::AskPermission
+            WindowCommand::Announce(text) => {
+                self.session.announce(text);
+                self.redraw();
+            }
+            WindowCommand::AskPermission
             | WindowCommand::ClearSearch
             | WindowCommand::About(_)
             | WindowCommand::Form { .. } => {}
@@ -593,7 +599,7 @@ pub(crate) fn listen_for_accent_changes(host: &Shared) {
 pub(crate) type Shared = Rc<std::cell::RefCell<Host>>;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) use tests::failure_updates;
 

@@ -112,7 +112,8 @@ pub(super) fn build(
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(test(bindings, state, model, &id, tested));
-    if state.lists_areas() {
+    if state.shows_area_list() {
+        let (title, hint) = state.area_list_words();
         page = page.with_child(list(
             bindings,
             state,
@@ -120,8 +121,8 @@ pub(super) fn build(
             Listing {
                 kind: ListingKind::Areas,
                 anchor: "rules.area-order",
-                title: tessera_i18n::ids::UI_RULES_AREA_TITLE,
-                hint: tessera_i18n::ids::UI_RULES_AREA_HINT,
+                title,
+                hint,
                 more: TextRef::new(tessera_i18n::ids::UI_RULES_ORDER_KEYS).arg(
                     "modifier",
                     TextArg::Text(super::shortcuts::base_key_text(

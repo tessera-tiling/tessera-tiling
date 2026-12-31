@@ -110,11 +110,19 @@ fn an_empty_list_says_so_and_only_the_exceptions_offer_the_first_rule() {
 }
 
 #[test]
-fn without_areas_on_the_system_there_is_no_area_group() {
-    let (state, _) = areas_over(true);
-
+fn without_areas_on_the_system_the_area_group_is_there_only_with_rules() {
+    let (state, localizer) = areas_over(true);
     assert!(!state.lists_areas());
-    assert_eq!(state.groups().len(), 1);
+    let groups = state.groups();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].title, localizer.text("ui-rules-monitor-title"));
+    assert_eq!(groups[0].hint, localizer.text("ui-rules-monitor-hint"));
+    assert_eq!(groups[0].rows.len(), 2);
+    assert_eq!(state.order_hint()[0], Segment::Text(groups[0].hint.clone()));
+
+    let mut model = model_of(&[("firefox", &[])]);
+    model.general.workspace_assignments_unsupported = Some("no areas".to_owned());
+    assert_eq!(rules_over(model, Vec::new()).0.groups().len(), 1);
     assert!(areas_over(false).0.lists_areas());
 }
 

@@ -270,6 +270,14 @@ impl PreferencesPage for RulesPageState {
         self.move_rule_to(from, to)
     }
 
+    fn move_item_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
+        self.move_rule_by_key(from, to)
+    }
+
+    fn reorder(&self, node: &NodeId, arrow: OrderArrow) -> Option<(usize, usize)> {
+        Self::reorder(self, node, arrow)
+    }
+
     fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
         Self::drop_onto(self, node, onto)
     }

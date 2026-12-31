@@ -239,6 +239,7 @@ pub struct ReaderText {
 impl ResolvedNode {
     /// A session action speaks its subject with the binding. Other recorders
     /// need the binding in the description only when the bridge drops the value.
+    /// A recorder without keys says so in the place of the binding, as it shows.
     #[must_use]
     pub fn reader_text(&self, passes_button_value: bool) -> ReaderText {
         let mut read = ReaderText {
@@ -251,10 +252,13 @@ impl ResolvedNode {
             value: None,
             description: self.description.clone(),
         };
-        if self.recording || self.keycaps.is_empty() {
-            return read;
-        }
-        let keys = self.keycaps.join(crate::preferences::KEY_JOIN);
+        let keys = match &self.off_text {
+            _ if self.recording => return read,
+            // The caption of an action already names the button.
+            Some(off) if !self.shortcut_action => off.clone(),
+            _ if self.keycaps.is_empty() => return read,
+            _ => self.keycaps.join(crate::preferences::KEY_JOIN),
+        };
         let line = if let Some(spoken) = &self.spoken_combination {
             if let Some(caption) = &self.text {
                 read.name.clone_from(caption);
@@ -352,12 +356,14 @@ impl ResolvedNode {
             .map(|name| name.resolve(localizer))
             .or_else(|| value.as_ref().and(text.clone()))
             .or_else(|| value.clone().filter(|_| node.kind == NodeKind::Note));
-        let spoken_combination =
-            if !keycaps.is_empty() && (node.shortcut_action || text == accessible_name) {
-                spoken(keycaps.join(crate::preferences::KEY_JOIN))
-            } else {
-                None
-            };
+        let held = if keycaps.is_empty() {
+            off_text.clone().filter(|_| !node.shortcut_action)
+        } else {
+            Some(keycaps.join(crate::preferences::KEY_JOIN))
+        };
+        let spoken_combination = held
+            .filter(|_| node.shortcut_action || text == accessible_name)
+            .and_then(spoken);
         ResolvedNode {
             id: node.id.clone(),
             parent,

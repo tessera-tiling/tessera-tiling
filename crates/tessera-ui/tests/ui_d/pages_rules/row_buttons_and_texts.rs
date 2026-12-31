@@ -87,17 +87,24 @@ fn a_rule_written_by_hand_has_an_edit_button_and_the_toast_exists_only_after_a_r
 }
 
 #[test]
-fn the_page_has_no_list_of_area_rules_where_the_system_has_no_areas() {
-    let none = page_over(
-        &Setup {
-            areas: false,
-            ..Setup::default()
-        },
-        false,
-    );
-    assert!(!has(&none, "/areas"));
-    assert!(has(&none, "/exceptions"));
-    assert!(has(&page_over(&Setup::default(), false), "/areas"));
+fn the_page_lists_area_rules_where_the_system_has_areas_or_a_rule_is_saved() {
+    for (areas, area_rules, listed) in [
+        (true, true, true),
+        (true, false, true),
+        (false, true, true),
+        (false, false, false),
+    ] {
+        let page = page_over(
+            &Setup {
+                areas,
+                area_rules,
+                ..Setup::default()
+            },
+            false,
+        );
+        assert_eq!(has(&page, "/areas"), listed, "{areas} {area_rules}");
+        assert!(has(&page, "/exceptions"));
+    }
 }
 
 #[test]

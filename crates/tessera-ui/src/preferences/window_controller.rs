@@ -105,8 +105,8 @@ pub enum WindowInput {
     Open {
         page: Option<String>,
     },
-    /// The reader pressed Alt and `arrow` on the node `node` of the Layouts page: a cycle row
-    /// or the card of the layout shown.
+    /// The reader pressed Alt and `arrow` on the node `node`: a cycle row or the card of the
+    /// layout shown, the row of an area rule or a control in it. The page ignores any other node.
     Reorder {
         node: NodeId,
         arrow: OrderArrow,

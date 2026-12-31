@@ -318,6 +318,17 @@ crate::support::qt_tests! {
             heard.contains('3') && heard.to_lowercase().contains('a'),
             "and the move names the place it took: {heard}"
         );
+        let asked = page.sent().len();
+        for (row, key, reason) in [
+            (0, KEY_UP, "Already the first rule."),
+            (2, KEY_DOWN, "Already the last rule."),
+        ] {
+            let row = format!("rules-areas-row-{row}");
+            assert!(page.root.press_key(&row, key, ALT, ""), "{row} takes the keys");
+            assert_eq!(page.text("rules-announcement", "text"), reason);
+        }
+        assert_eq!(page.sent().len(), asked, "a rule at the edge stays");
+        assert_eq!(order(), ["b", "c", "a"]);
     }
 
     /// The drop a pointer makes: the grip carries one rule onto another row and the drop of

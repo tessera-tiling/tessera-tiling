@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The rows of the Rules page: one row per title, the plan that rewrites an edited row and the model that lists them.
 
-use crate::preferences::rule_form::workspace_effect_unavailable;
+use crate::preferences::rule_form::{
+    destination_list_words, lists_destination_rules, workspace_effect_unavailable,
+};
 use crate::preferences::*;
 /// What the entry of an edited row holds before the edit.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -314,9 +316,33 @@ impl RulesState {
         )
     }
 
-    /// Whether the page lists area rules: not on a system without workspace rules.
+    /// Whether the system has areas: it can send a window to a workspace.
     pub fn lists_areas(&self) -> bool {
         workspace_effect_unavailable(&self.model.borrow()).is_none()
+    }
+
+    /// Whether the page shows the list of [`Self::area_rows`].
+    pub fn shows_area_list(&self) -> bool {
+        lists_destination_rules(&self.model.borrow())
+    }
+
+    /// The title of that list and the first sentence under it.
+    pub(crate) fn area_list_words(&self) -> (tessera_i18n::Message, tessera_i18n::Message) {
+        destination_list_words(&self.model.borrow())
+    }
+
+    /// Why the system leaves the workspace of `row` alone; `None` when it does not, or the rule
+    /// names none.
+    pub(crate) fn idle_workspace_reason(&self, row: &RuleRow) -> Option<String> {
+        let (RuleEffect::Workspace(to) | RuleEffect::Both(to)) = &row.effect else {
+            return None;
+        };
+        matches!(
+            to.workspace,
+            tessera_core::rules::DestinationWorkspace::Named(_)
+        )
+        .then(|| self.workspace_effect_reason())
+        .flatten()
     }
 
     pub(crate) fn workspace_effect_reason(&self) -> Option<String> {
@@ -327,16 +353,10 @@ impl RulesState {
         self.model.borrow().rule_monitor_aliases.get(key).cloned()
     }
 
-    /// The lists of the page: the area rules (when the system has areas), then the exceptions.
+    /// The lists of the page: the area rules, when it shows them, then the exceptions.
     pub fn groups(&self) -> Vec<RuleGroup> {
         let (mut areas, mut exceptions) = (Vec::new(), Vec::new());
-        let lists_areas = self.lists_areas();
         for (position, row) in self.rows().into_iter().enumerate() {
-            if !lists_areas
-                && matches!(&row.effect, RuleEffect::Workspace(destination) if matches!(destination.monitor, tessera_core::DestinationMonitor::Any))
-            {
-                continue;
-            }
             let line = RuleLine {
                 name: self.row_label(&row),
                 app: row.app.clone(),
@@ -358,11 +378,12 @@ impl RulesState {
             }
         }
         let mut groups = Vec::new();
-        if lists_areas || !areas.is_empty() {
+        if self.shows_area_list() {
+            let (name, about) = self.area_list_words();
             let (title, hint) = self.area_empty_text();
             groups.push(RuleGroup {
-                title: self.localizer.text("ui-rules-area-title"),
-                hint: self.localizer.text("ui-rules-area-hint"),
+                title: name.text(&self.localizer),
+                hint: about.text(&self.localizer),
                 empty: areas.is_empty().then_some(RuleEmpty {
                     title,
                     hint,
@@ -407,7 +428,9 @@ impl RulesState {
                 ("down", CAPS[2].to_string()),
             ],
         );
-        let mut hint = vec![Segment::Text(self.localizer.text("ui-rules-area-hint"))];
+        let mut hint = vec![Segment::Text(
+            self.area_list_words().1.text(&self.localizer),
+        )];
         let mut word = String::new();
         for c in sentence.chars() {
             if let Some(cap) = CAPS.iter().position(|&marker| marker == c) {

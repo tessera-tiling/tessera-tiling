@@ -448,6 +448,9 @@ impl PageView {
                 // the table.
                 name_root("tessera-rules-page");
                 name_rules(realizer, tree);
+                if let Some(root) = &root {
+                    self.install_keys(root);
+                }
                 self.draw_order_hint(realizer, &root_id, self.order_hint.borrow().clone());
             }
             SectionId::About => {

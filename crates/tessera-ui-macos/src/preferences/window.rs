@@ -66,7 +66,7 @@ pub use imp::harness::MacHarness;
 pub use imp::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
 pub(crate) use imp::{
-    App, arrange_first, can_undo, fixed_width, follow_undo, history_input, undo_key,
+    App, arrange_first, can_undo, fixed_width, follow_undo, history_input, order_key, undo_key,
     work_area_width,
 };
 #[cfg(target_os = "macos")]
