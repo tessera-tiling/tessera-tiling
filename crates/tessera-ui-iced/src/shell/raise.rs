@@ -48,8 +48,8 @@ impl Panes {
             .collect()
     }
 
-    /// Restores the window of `key` and its dialog and gives them the focus. A system that does
-    /// not tell whether a window is minimized does not restore one either: see [`reopen`].
+    /// Restores the window of `key` and its dialog and gives them the focus. Where winit does not
+    /// tell whether a window is minimized, it cannot restore one either: see [`reopen`].
     pub(super) fn raise(&self, key: u64) -> Task<Message> {
         let stack = self.stack(key);
         let Some(&(_, window)) = stack.first() else {
@@ -61,6 +61,7 @@ impl Panes {
                     let scrolled = place.scrolled.clone();
                     Message::Reopen(
                         key,
+                        window,
                         Place {
                             maximized,
                             scrolled,
@@ -76,30 +77,35 @@ impl Panes {
     }
 }
 
-/// Shows the scene of `asked` and that of its dialog in new windows, because Wayland lets no
-/// window come back by itself. The reader who works in one of them has it in front already.
-/// The scene holds what the reader typed; the rest of their `place` goes along.
+/// Shows the scene of `asked` and that of its dialog in new windows, because iced cannot ask
+/// Wayland to restore one. The reader who works in one of them has it in front already, and a
+/// request about a `window` that was replaced since is done. The scene holds what the reader
+/// typed; the rest of their `place` goes along.
 pub(super) fn reopen(
     panes: &mut Panes,
     asked: u64,
+    window: window::Id,
     place: Place,
     shared: &Arc<Shared>,
 ) -> Task<Message> {
     let stack = panes.stack(asked);
-    if stack.iter().any(|(key, _)| panes.scenes[key].active) {
+    if stack.first().is_none_or(|(_, open)| *open != window)
+        || stack.iter().any(|(key, _)| panes.scenes[key].active)
+    {
         return Task::none();
     }
     let front = stack
         .last()
         .and_then(|(key, _)| panes.scenes[key].focus.clone());
-    let mut closed = Vec::new();
-    // One after the other: the dialog must come on top, where nothing raises it later.
+    // One after the other: the dialog must come on top, where nothing raises it later. An old
+    // window closes after its new one exists, so the program is never without a window.
     let mut shown = Task::none();
     for (key, old) in stack {
         panes.windows.remove(&old);
-        closed.push(pane::close(old));
         let maximized = place.maximized && key == asked;
-        shown = shown.chain(pane::open(panes, key, maximized, shared));
+        shown = shown
+            .chain(pane::open(panes, key, maximized, shared))
+            .chain(pane::close(old));
     }
     for (id, Vector { x, y }) in place.scrolled {
         shown = shown.chain(operation::scroll_to(id, AbsoluteOffset { x, y }));
@@ -107,6 +113,5 @@ pub(super) fn reopen(
     if let Some(id) = front {
         shown = shown.chain(operation::focus(id.to_string()));
     }
-    closed.push(shown);
-    Task::batch(closed)
+    shown
 }

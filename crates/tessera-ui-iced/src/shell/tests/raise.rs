@@ -273,7 +273,7 @@ fn a_request_restores_the_open_window_and_gives_it_the_focus() {
     );
 }
 
-/// Wayland restores no window for a program, so the reader gets the same page in a new one.
+/// iced cannot restore a window on Wayland, so the reader gets the same page in a new one.
 #[test]
 fn a_request_on_wayland_shows_a_window_without_the_focus_again() {
     let (mut desk, window) = Desk::new();
@@ -291,17 +291,17 @@ fn a_request_on_wayland_shows_a_window_without_the_focus_again() {
         window_of(&desk.state, DIALOG),
     );
     assert_ne!((page, over), (window, dialog));
-    let shown: Vec<_> = did
-        .iter()
-        .filter(|did| !matches!(did, Did::Close(_)))
-        .collect();
     assert_eq!(
-        shown,
-        [&Did::Open(page), &Did::Maximize(page), &Did::Open(over)],
-        "the dialog opens last, on top"
+        did,
+        [
+            Did::Open(page),
+            Did::Maximize(page),
+            Did::Close(window),
+            Did::Open(over),
+            Did::Close(dialog),
+        ],
+        "each old window stays until its new one is there, and the dialog opens on top"
     );
-    assert!(did.contains(&Did::Close(window)) && did.contains(&Did::Close(dialog)));
-    assert_eq!(did.len(), 5, "{did:?}");
     assert_eq!(desk.state.panes.windows.len(), 2);
     let scene = &desk.state.panes.scenes[&PREFERENCES_PANE];
     assert_eq!(scene.size, size(900., 700.), "the reader's size stays");
@@ -311,6 +311,16 @@ fn a_request_on_wayland_shows_a_window_without_the_focus_again() {
     assert_eq!(desk.state.panes.windows.len(), 2);
     desk.send(Message::Focused(over));
     assert_eq!(desk.ask(), [], "the dialog is in front");
+}
+
+/// Both answers of the system are about the same window, and only the first one finds it open.
+#[test]
+fn two_requests_in_one_turn_open_one_window() {
+    let (mut desk, old) = Desk::new();
+    desk.runtime.activate_action(tessera_ui::PREFERENCES_ACTION);
+    let did = desk.ask();
+    let new = window_of(&desk.state, PREFERENCES_PANE);
+    assert_eq!(did, [Did::Open(new), Did::Close(old)]);
 }
 
 /// The reader opens Preferences again from the tray while the window stands beside another one.
