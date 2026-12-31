@@ -355,6 +355,8 @@ fn the_windows_of_an_area_stand_on_cards() {
         .expect("the core sizes a window row");
     let table = WinUiTranslation::default();
     let gap = f64::from(table.spacing(Spacing::ListRowGap));
+    // The id of a row is on its content: the padding and the border of the card are around it.
+    let pad = f64::from(look.padding_block + drawn.card.border_width);
     let side = f64::from(table.metric(Measure::AppTileSize));
     for (choice, scheme) in [
         (SchemeChoice::Light, &drawn.light),
@@ -372,29 +374,25 @@ fn the_windows_of_an_area_stand_on_cards() {
             let ids = [
                 rows[0].clone(),
                 rows[1].clone(),
-                says.child("select"),
                 says.child("icon"),
                 rows[0].child("controls").child("rule"),
             ];
             let (_owner, window) = open(vec![area_list(list, &rows, false)]);
-            let [row, next, select, icon, rule] =
+            let [row, next, icon, rule] =
                 settled(window, "the window rows", |seen| placed(seen, &ids));
             let case = format!("{choice:?}, compact {compact}: row {row:?}, icon {icon:?}");
+            let least = f64::from(look.min_height.unwrap_or(0));
             assert!(
-                dip(window, select.left - row.left) >= f64::from(look.padding_inline) - 1.0,
-                "the row brings no padding, {case}"
+                dip(window, row.bottom - row.top) + 2.0 * pad >= least - 1.0,
+                "the card is lower than {least} px, {case}"
             );
             assert!(
-                dip(window, row.bottom - row.top) >= f64::from(look.min_height.unwrap_or(0)) - 1.0,
-                "the row is too low, {case}"
-            );
-            assert!(
-                (dip(window, next.top - row.bottom) - gap).abs() <= 1.0,
-                "the next row {next:?} is not {gap} px below, {case}"
+                (dip(window, next.top - row.bottom) - gap - 2.0 * pad).abs() <= 1.0,
+                "the card of the next row {next:?} is not {gap} px below, {case}"
             );
             assert!(
                 rule.right <= row.right && rule.bottom <= row.bottom,
-                "the action {rule:?} leaves its card, {case}"
+                "the action {rule:?} leaves its row, {case}"
             );
             assert!(
                 (dip(window, icon.right - icon.left) - side).abs() <= 1.0,
@@ -406,8 +404,8 @@ fn the_windows_of_an_area_stand_on_cards() {
             wait_until(APPEAR, || {
                 let printed = Printed::of(window);
                 let [face, ground, tile] = [
-                    (row.right - inside, (row.top + row.bottom) / 2),
                     (row.left - inside, (row.top + row.bottom) / 2),
+                    (row.left, (row.bottom + next.top) / 2),
                     (icon.left + inside, (icon.top + icon.bottom) / 2),
                 ]
                 .map(|(x, y)| printed.at(x, y));
@@ -584,14 +582,15 @@ fn the_card_of_a_selected_window_takes_the_fill_of_the_core() {
         let list = page().child("windows");
         let rows = [list.keyed("row", "1"), list.keyed("row", "2")];
         let (_owner, window) = open(vec![area_list(list, &rows, true)]);
-        let cards = settled(window, "the window rows", |seen| placed(seen, &rows));
+        let contents = settled(window, "the window rows", |seen| placed(seen, &rows));
+        // In the padding of the card, beside its content.
         let inside = px(window, 4);
         // The first frames of a window hold no paint yet.
         let mut last = None;
         wait_until(APPEAR, || {
             let printed = Printed::of(window);
             let [face, picked] =
-                cards.map(|card| printed.at(card.right - inside, (card.top + card.bottom) / 2));
+                contents.map(|row| printed.at(row.left - inside, (row.top + row.bottom) / 2));
             let percent = i32::from(tint.percent);
             let wanted: [i32; 3] = std::array::from_fn(|channel| {
                 (face[channel] * (100 - percent) + ink[channel] * percent + 50) / 100

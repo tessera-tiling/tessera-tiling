@@ -381,6 +381,20 @@ impl Painter<'_, '_> {
         let values = DrawnValues::for_design(Design::Windows).layouts;
         let inline = f64::from(values.row_padding_inline);
         let block = f64::from(values.row_padding_block);
+        let (fill, parts) = self.on_fill(node, || {
+            StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(f64::from(values.row_gap))
+                .keyed_children(node.children.iter().map(|child| {
+                    KeyedView::new(
+                        child.id.to_string(),
+                        Border::new()
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .content(self.node(child)),
+                    )
+                }))
+                .into()
+        });
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
             .border_thickness(Thickness::new(
@@ -390,23 +404,8 @@ impl Painter<'_, '_> {
                 0.0,
             ))
             .border_brush(role(Role::Separator))
-            .content(
-                StackPanel::new()
-                    .orientation(Orientation::Horizontal)
-                    .spacing(f64::from(values.row_gap))
-                    .keyed_children(node.children.iter().map(|child| {
-                        KeyedView::new(
-                            child.id.to_string(),
-                            Border::new()
-                                .vertical_alignment(VerticalAlignment::Center)
-                                .content(self.node(child)),
-                        )
-                    })),
-            );
-        match picked_fill(node) {
-            Some(fill) => row.background(fill).into(),
-            None => row.into(),
-        }
+            .content(parts);
+        filled(row, fill).into()
     }
 
     /// The row that adds a layout: a plus and the text in the accent colour, under a divider.

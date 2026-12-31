@@ -176,8 +176,9 @@ impl PreferencesWindow {
                 .is_selected(is_selected);
             let row = if let Some((data, _)) = resolved_nav
                 .get(&nav_item_id(entry.section))
-                .and_then(|node| crate::peers::tree::symbol_data(node, &localizer))
-            {
+                .and_then(|node| {
+                    crate::peers::tree::symbol_data(node, &localizer, theme::contrast())
+                }) {
                 row.icon(Icon::image_data(data))
             } else if let Some(glyph) = pages::contributed_glyph(entry.section) {
                 row.icon(Icon::font(glyph))

@@ -442,6 +442,21 @@ fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
 }
 
 #[test]
+fn a_picked_row_stands_on_the_highlight_pair_of_a_contrast_theme() {
+    crate::platform::theme::set_contrast(Some(ON_BLACK));
+    let mut row = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::ListRow);
+    row.layout.selected_fill = Some(DrawnValues::for_design(Design::Windows).selected_fill());
+    assert!(picked_fill(&row).is_none(), "the row is not picked");
+    row.state = NodeState::Checked(true);
+    let (fill, theme) = picked_fill(&row).expect("the row is picked");
+    assert_eq!(fill, rgb(ON_BLACK.highlight));
+    for role in [Role::Text, Role::SecondaryText] {
+        let ink = ink_with(ColorSpec::role(role), true, theme.as_ref());
+        assert_eq!(ink, rgb(ON_BLACK.highlight_text), "{role:?}");
+    }
+}
+
+#[test]
 fn a_card_has_a_one_pixel_border_rounded_corners_and_no_soft_shadow() {
     // `.list>.row`: `border: 1px solid var(--line)`, `border-radius: var(--r-list)`,
     // `box-shadow: none`. The reactor `Border` has no shadow property and `card_frame` sets
