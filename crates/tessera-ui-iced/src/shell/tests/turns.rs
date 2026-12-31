@@ -17,7 +17,8 @@ fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) ->
     turns_where(state, shared, None, done);
 }
 
-/// [`turns_until`] on a system that answers `minimized` when it is asked about a window.
+/// [`turns_until`] on a system that answers `minimized` when it is asked about a window. iced
+/// redraws every window after a turn.
 fn turns_where(
     state: &mut State,
     shared: &Arc<Shared>,
@@ -34,11 +35,15 @@ fn turns_where(
         assert!(Instant::now() < limit, "the loop sleeps over waiting work");
         let task = update(state, Message::Tick, shared);
         answer(state, shared, task, minimized);
+        let windows: Vec<_> = state.panes.windows.keys().copied().collect();
+        for window in windows {
+            let _ = update(state, Message::Redrawn(window), shared);
+        }
     }
 }
 
 /// Answers `minimized` to each question of `task`, and hands the loop the messages it gives.
-fn answer(
+pub(super) fn answer(
     state: &mut State,
     shared: &Arc<Shared>,
     task: iced::Task<Message>,
@@ -328,40 +333,11 @@ fn the_pictures_of_a_swap_offer_arrive_by_themselves() {
 }
 
 /// A picture of a layout, which plays or stands still.
-fn picture(plays: bool) -> Item {
-    use tessera_ui::preferences::pages::previews::sample_preview;
-    use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-    let (width, height) = (160, 100);
-    let root = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences);
-    let node = sample_preview(
-        &root,
-        "picture",
-        tessera_core::layout::LayoutId::Tall,
-        &DrawnValues::DEFAULT,
-        None,
-        5,
-        Some(tessera_core::layout::LayoutOptions::default()),
-    );
-    let node = ResolvedNode::of(
-        &node,
-        None,
-        0,
-        Position::Frame(tessera_ui::toolkit::layout::Rect {
-            x: 0,
-            y: 0,
-            width,
-            height,
-        }),
-        &tessera_i18n::Localizer::with_locale("en"),
-        Rc::new(DrawnValues::DEFAULT),
-    );
-    let mut picture = crate::picture::Picture::new(&node);
-    picture.set_reduced_motion(!plays);
+pub(super) fn picture(plays: bool) -> Item {
     Item {
-        id: root.child("picture"),
-        frame: (0, 0, width, height),
-        widget: surface_draw::Widget::Picture(Box::new(picture)),
+        id: NodeId::root(tessera_ui::toolkit::id::Surface::Preferences).child("picture"),
+        frame: (0, 0, 160, 100),
+        widget: surface_draw::Widget::Picture(Box::new(crate::picture::Picture::sample(plays))),
         enabled: true,
         style: surface_draw::Style::default(),
         semantics: surface_draw::Semantics::default(),

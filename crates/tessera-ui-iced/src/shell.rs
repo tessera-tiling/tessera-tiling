@@ -130,6 +130,8 @@ enum Message {
     Rescaled(window::Id, f32),
     /// The system minimized the window, or restored it.
     Minimized(window::Id, bool),
+    /// The window has drawn a picture that waited for it.
+    Redrawn(window::Id),
     /// A turn of the loop: something was posted, or the armed timer went off.
     Tick,
     Opened(window::Id),
@@ -168,6 +170,7 @@ pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod panes;
+mod redraws;
 mod shared;
 mod stepper;
 mod turns;
@@ -279,6 +282,12 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         if let Some(scene) = state.panes.scene_of(window) {
             scene.minimized = minimized;
             shared.waker.wake();
+        }
+        return Task::none();
+    }
+    if let Message::Redrawn(window) = message {
+        if let Some(scene) = state.panes.scene_of(window) {
+            scene.pictures().for_each(crate::picture::Picture::drawn);
         }
         return Task::none();
     }

@@ -24,11 +24,10 @@ impl Panes {
 
     /// Asks for each window with a picture that waits for its next frame.
     pub(super) fn ask_playing(&self) -> impl Iterator<Item = Task<Message>> {
-        let playing = self.scenes.values().filter(|scene| {
-            scene.items.iter().any(|item| {
-                matches!(&item.widget, surface_draw::Widget::Picture(picture) if picture.due().is_some())
-            })
-        });
+        let playing = self
+            .scenes
+            .values()
+            .filter(|scene| scene.pictures().any(|picture| picture.due().is_some()));
         playing
             .filter_map(|scene| scene.window)
             .map(|window| self.ask_minimized(window))
