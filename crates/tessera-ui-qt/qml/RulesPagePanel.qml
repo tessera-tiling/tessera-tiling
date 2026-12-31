@@ -564,7 +564,6 @@ QQC2.ScrollView {
                             Layout.preferredHeight: linesHeight
                             visible: text !== ""
                             text: Ui.text(Ui.part(small.group, "reason"))
-                            Accessible.ignored: true
                         }
                     }
                 }
