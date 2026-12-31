@@ -104,6 +104,24 @@ pub fn px(window: HWND, dips: u32) -> i32 {
     (f64::from(dips) * f64::from(dpi) / 96.0).round() as i32
 }
 
+/// Closes `window` as its close box does and waits until this process has no window: the next one
+/// opens anew.
+pub fn close(window: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    // SAFETY: a message to this process's own window.
+    let _ = unsafe {
+        PostMessageW(
+            Some(window),
+            WM_CLOSE,
+            Default::default(),
+            Default::default(),
+        )
+    };
+    wait_until(Duration::from_secs(30), || {
+        process_window().is_none().then_some(())
+    });
+}
+
 pub fn process_window() -> Option<HWND> {
     super::work_area::heal_stale_work_area();
     let mut found: Option<HWND> = None;

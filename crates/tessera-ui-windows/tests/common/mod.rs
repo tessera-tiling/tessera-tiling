@@ -5,6 +5,8 @@
 #[cfg(windows)]
 pub mod keys;
 #[cfg(windows)]
+pub mod scheme;
+#[cfg(windows)]
 pub mod spoken;
 #[cfg(windows)]
 pub mod uia;
