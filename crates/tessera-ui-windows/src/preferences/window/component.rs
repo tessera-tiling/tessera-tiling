@@ -49,6 +49,8 @@ mod alerts;
 mod chrome;
 mod welcome;
 
+#[cfg(test)]
+mod keyed_reader;
 mod messages;
 mod notices;
 mod search_box;
@@ -217,6 +219,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 pub(crate) enum Message {
     #[cfg(test)]
     ReadPage(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadDialog(Sender<Option<TreeNode>>),
     #[cfg(test)]
     ReadFocusProbe(Sender<bool>),
     Undo,

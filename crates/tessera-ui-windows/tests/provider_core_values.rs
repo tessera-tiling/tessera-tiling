@@ -10,7 +10,7 @@ mod common;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use common::uia::{process_window, wait_until, with_uia};
+use common::uia::{close, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::chord::NamedKey;
@@ -274,20 +274,6 @@ fn open_live_sending(
     adapter.activate_action(&preferences_page_action(page));
     let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
     (adapter, window)
-}
-
-/// Closes `window` as its close box does and waits until it is gone from the desktop.
-fn close(window: HWND) {
-    // SAFETY: asks this process's own window to close, as its close box does.
-    unsafe {
-        let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-            Some(window),
-            windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
-            windows::Win32::Foundation::WPARAM(0),
-            windows::Win32::Foundation::LPARAM(0),
-        );
-    }
-    wait_until(APPEAR, || process_window().is_none().then_some(()));
 }
 
 /// Closes the live window as its close box does and waits until it is gone from the desktop:
@@ -1999,21 +1985,22 @@ fn a_control_that_is_off_says_why() {
             let window =
                 wait_until(APPEAR, process_window).expect("the preferences window appears");
             // A control at the end of a row has no id of its own: its name finds it.
-            let names: Vec<String> = step
+            let names: Vec<(String, bool)> = step
                 .rows
                 .iter()
                 .map(|row| {
                     let control = step.tree.get(&row.control).expect("the control stays");
-                    control
+                    let name = control
                         .accessible_name
                         .as_ref()
                         .or(control.text.as_ref())
                         .expect("the control has a name")
-                        .resolve(&localizer)
+                        .resolve(&localizer);
+                    (name, control.enabled)
                 })
                 .collect();
             let shown = wait_until(APPEAR, || {
-                let said: Vec<[String; 3]> = with_uia(window, |automation, root| {
+                let said: Vec<([String; 3], bool)> = with_uia(window, |automation, root| {
                     // SAFETY: plain queries over the live UI Automation tree.
                     unsafe {
                         let all = root
@@ -2021,11 +2008,12 @@ fn a_control_that_is_off_says_why() {
                         (0..all.Length()?)
                             .map(|index| {
                                 let element = all.GetElement(index)?;
-                                Ok([
+                                let texts = [
                                     element.CurrentAutomationId()?.display().to_string(),
                                     element.CurrentName()?.display().to_string(),
                                     element.CurrentHelpText()?.display().to_string(),
-                                ])
+                                ];
+                                Ok((texts, element.CurrentIsEnabled()?.as_bool()))
                             })
                             .collect()
                     }
@@ -2033,24 +2021,32 @@ fn a_control_that_is_off_says_why() {
                 step.rows
                     .iter()
                     .zip(&names)
-                    .map(|(row, name)| {
-                        let mut named = said.iter().filter(|[_, said, _]| said == name).peekable();
-                        named.peek()?;
+                    .map(|(row, (name, enabled))| {
+                        let named: Vec<_> = said
+                            .iter()
+                            .filter(|([_, said, _], _)| said == name)
+                            .collect();
+                        // The element around a control has its name too and is never off.
+                        let available = named.iter().all(|(_, enabled)| *enabled);
+                        if named.is_empty() || available != *enabled {
+                            return None;
+                        }
                         let line = row.line.to_string();
                         Some(ShownReason {
                             line: said
                                 .iter()
-                                .find(|[id, ..]| *id == line)
-                                .map(|[_, text, _]| text.clone()),
+                                .find(|([id, ..], _)| *id == line)
+                                .map(|([_, text, _], _)| text.clone()),
                             description: named
-                                .map(|[.., help]| help.clone())
+                                .iter()
+                                .map(|([.., help], _)| help.clone())
                                 .find(|help| !help.is_empty())
                                 .unwrap_or_default(),
                         })
                     })
                     .collect::<Option<Vec<_>>>()
             })
-            .expect("the window shows the controls");
+            .expect("the window shows the controls, and each is off when the core turns it off");
             close(window);
             shown
         },

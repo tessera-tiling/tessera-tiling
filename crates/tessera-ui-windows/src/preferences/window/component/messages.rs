@@ -79,6 +79,10 @@ impl PreferencesWindow {
             Message::ReadPage(reply) => {
                 let _ = reply.send(self.app.page_tree());
             }
+            #[cfg(test)]
+            Message::ReadDialog(reply) => {
+                let _ = reply.send(self.app.page_dialog().map(|tree| tree.root().clone()));
+            }
             Message::Hold(id, pointer, active) => {
                 let (mut over, mut focused) = self
                     .held_notice

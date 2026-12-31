@@ -18,7 +18,7 @@
 |---|---|
 | `examples/` | One preview program per provider (see `examples/AGENTS.md`) |
 | `src/` | `lib.rs` only |
-| `tests/` | `qt_declared_nodes.rs` (needs `probe`), `winui_profiles_by_keyboard.rs` (Windows, real keys to its own window) |
+| `tests/` | `qt_declared_nodes.rs` (needs `probe`), `winui_profiles_by_keyboard.rs` (Windows, real keys to its own window), `winui_pro_pages.rs` with `winui_pro_pages/` (Windows, disposable desktop: the pages at three widths, the focus and the entries of the sidebar) |
 
 ## For AI Agents
 - The licensed state is the default fixture. Only the Activate (`pro`) capture uses the Free state; the feature pages show the licensed sample data.

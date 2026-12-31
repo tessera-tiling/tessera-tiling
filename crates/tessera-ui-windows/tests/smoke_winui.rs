@@ -22,8 +22,12 @@ mod hud_area;
 
 #[path = "smoke_winui/hud_card_core.rs"]
 mod hud_card_core;
+#[path = "smoke_winui/hud_less_motion.rs"]
+mod hud_less_motion;
 #[path = "smoke_winui/hud_see_through.rs"]
 mod hud_see_through;
+#[path = "smoke_winui/hud_spoken.rs"]
+mod hud_spoken;
 #[path = "smoke_winui/narrow_winui.rs"]
 mod narrow_winui;
 #[path = "smoke_winui/rapid_moves.rs"]
@@ -46,6 +50,8 @@ mod undo_live;
 mod winui_about;
 #[path = "smoke_winui/winui_areas_window_row.rs"]
 mod winui_areas_window_row;
+#[path = "smoke_winui/winui_by_keys.rs"]
+mod winui_by_keys;
 #[path = "smoke_winui/winui_contrast_switch.rs"]
 mod winui_contrast_switch;
 #[path = "smoke_winui/winui_contrast_theme.rs"]
@@ -60,6 +66,8 @@ mod winui_layouts_matrix;
 mod winui_layouts_press;
 #[path = "smoke_winui/winui_mouse_link.rs"]
 mod winui_mouse_link;
+#[path = "smoke_winui/winui_page_names.rs"]
+mod winui_page_names;
 #[path = "smoke_winui/winui_page_states.rs"]
 mod winui_page_states;
 #[path = "smoke_winui/winui_pages_live.rs"]
@@ -70,6 +78,8 @@ mod winui_radio_help;
 mod winui_reload_live;
 #[path = "smoke_winui/winui_reorder_live.rs"]
 mod winui_reorder_live;
+#[path = "smoke_winui/winui_row_ring.rs"]
+mod winui_row_ring;
 #[path = "smoke_winui/winui_rules_no_areas.rs"]
 mod winui_rules_no_areas;
 #[path = "smoke_winui/winui_search_keys.rs"]
