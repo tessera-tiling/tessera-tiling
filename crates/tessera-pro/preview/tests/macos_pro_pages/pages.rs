@@ -9,8 +9,8 @@ use objc2::rc::Retained;
 use objc2::{AllocAnyThread as _, MainThreadMarker};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSApplication, NSBitmapImageRep, NSDeviceRGBColorSpace, NSImageView, NSTableCellView,
-    NSTableView, NSView, NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSBitmapImageRep, NSDeviceRGBColorSpace,
+    NSImageView, NSTableCellView, NSTableView, NSView, NSWindow,
 };
 use tessera_core::mcp::activity::{Action, ActionResult};
 use tessera_i18n::Localizer;
@@ -282,6 +282,6 @@ pub fn a_refresh_keeps_the_focus() {
 pub fn in_background(case: fn()) {
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
-        .setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Accessory);
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     case();
 }

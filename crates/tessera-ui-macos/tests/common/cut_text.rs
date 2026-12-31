@@ -87,7 +87,7 @@ pub fn clipped_by_ancestors(view: &NSView) -> bool {
 }
 
 /// The shown labels, buttons and pop-ups under `view` that do not show their whole text.
-pub fn cut_texts(view: &NSView) -> Vec<String> {
+fn cut_texts(view: &NSView) -> Vec<String> {
     let mut cut = Vec::new();
     for_each_shown(view, &mut |view| {
         let text = if let Some(field) = view.downcast_ref::<NSTextField>() {
@@ -114,7 +114,7 @@ pub fn cut_texts(view: &NSView) -> Vec<String> {
     cut
 }
 
-pub fn for_each_shown(view: &NSView, visit: &mut dyn FnMut(&NSView)) {
+fn for_each_shown(view: &NSView, visit: &mut dyn FnMut(&NSView)) {
     if view.isHidden() {
         return;
     }
