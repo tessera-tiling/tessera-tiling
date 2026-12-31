@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tessera_backend::IpcFault;
 use tessera_backend::link::{DialFailure, Redial, RedialPace, redial_at_accepted_version};
-use tessera_backend::operation::Clock;
+use tessera_backend::operation::{Clock, SystemClock};
+use tessera_backend::timing::LINK_DIAL_LIMIT;
 
 use tessera_backend::facets::Snapshot;
 
@@ -83,7 +84,7 @@ impl GnomeConnector {
         if mode & 0o077 != 0 {
             return Err(GnomeIpcError::InsecureSocket { mode });
         }
-        let stream = UnixStream::connect(&self.path).map_err(unavailable)?;
+        let stream = self.open().map_err(unavailable)?;
         let first = client.connect(UnixTransport::new(stream), verifier, self.expected_uid);
         redial_at_accepted_version(
             first,
@@ -97,7 +98,7 @@ impl GnomeConnector {
             // The extension of another release names its version and closes: it is dialed once
             // more, in that version.
             |version| {
-                let retry = UnixStream::connect(&self.path).map_err(unavailable)?;
+                let retry = self.open().map_err(unavailable)?;
                 client.connect_as(
                     version,
                     UnixTransport::new(retry),
@@ -108,6 +109,19 @@ impl GnomeConnector {
         )?;
         let snapshot = client.fetch_snapshot()?;
         Ok((client.epoch(), snapshot))
+    }
+
+    /// Opens the socket without waiting. A Shell that hangs accepts nobody, and once its queue is
+    /// full a blocking `connect` waits for as long as it hangs.
+    fn open(&self) -> std::io::Result<UnixStream> {
+        use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
+        let flags = SocketFlags::CLOEXEC | SocketFlags::NONBLOCK;
+        let socket =
+            rustix::net::socket_with(AddressFamily::UNIX, SocketType::STREAM, flags, None)?;
+        rustix::net::connect(&socket, &SocketAddrUnix::new(self.path.as_path())?)?;
+        let stream = UnixStream::from(socket);
+        stream.set_nonblocking(false)?;
+        Ok(stream)
     }
 }
 
@@ -134,13 +148,19 @@ impl Redialer {
     }
 
     /// One dial of the disconnected `client`, unless the backoff says it is too soon. Gives the
-    /// epoch of the extension.
+    /// epoch of the extension. The whole dial ends after [`LINK_DIAL_LIMIT`], because it holds the
+    /// tick of the session.
     pub fn redial(&self, client: &mut GnomeIpcClient, clock: &dyn Clock) -> Redial<u64> {
-        let dial = || match self.connector.dial(client, &*self.verifier) {
-            Ok((epoch, _)) => Ok(epoch),
-            Err(error) => {
-                client.disconnect();
-                Err(error)
+        let dial = || {
+            client.dial_until = Some(SystemClock.now() + LINK_DIAL_LIMIT);
+            let dialed = self.connector.dial(client, &*self.verifier);
+            client.dial_until = None;
+            match dialed {
+                Ok((epoch, _)) => Ok(epoch),
+                Err(error) => {
+                    client.disconnect();
+                    Err(error)
+                }
             }
         };
         self.pace.dial(clock, dial, dial_failure)

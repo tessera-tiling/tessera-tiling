@@ -306,6 +306,76 @@ fn the_redial_backs_off_up_to_the_cap_and_never_gives_up() {
     shell.crash();
 }
 
+/// A Shell that stopped answering holds a dial for the limit of one dial, whether it falls silent
+/// before the greeting or before the snapshot.
+#[test]
+fn a_silent_shell_holds_a_redial_no_longer_than_the_dial_limit() {
+    use tessera_backend::link::Redial;
+    use tessera_backend::timing::LINK_DIAL_LIMIT;
+    use tessera_backend_gnome::client::GnomeIpcClient;
+    use tessera_backend_gnome::doubles::fake_shell::Serving;
+    use tessera_backend_gnome::doubles::peer::ack_for_epoch;
+    use tessera_backend_gnome::error::GnomeIpcError;
+    use tessera_backend_gnome::protocol::GnomeCommand;
+
+    for greets in [false, true] {
+        let dir = Dir::new("silent");
+        let shell = Serving::start(
+            &dir,
+            |_| {},
+            move |command| match command {
+                GnomeCommand::Handshake(hello) if greets => {
+                    let epoch = hello.session_epoch;
+                    Some(ack_for_epoch(hello, epoch))
+                }
+                _ => None,
+            },
+        );
+        let redialer = Redialer::new(GnomeConnector::new(dir.socket(), UID), VERIFIER);
+        let mut client = GnomeIpcClient::new();
+        let clock = tessera_backend_test_support::FakeClock::new();
+        let begun = Instant::now();
+        let redial = redialer.redial(&mut client, &clock);
+        let held = begun.elapsed();
+        assert_eq!(
+            redial,
+            Redial::Down {
+                detail: GnomeIpcError::Timeout.to_string(),
+                retry_in: Duration::ZERO,
+            }
+        );
+        assert!(
+            held < LINK_DIAL_LIMIT * 2,
+            "a silent Shell held the tick for {held:?}"
+        );
+        assert!(!client.is_connected());
+        shell.crash();
+    }
+}
+
+/// A Shell that hangs accepts nobody: a dial that finds its queue full fails at once.
+#[test]
+fn a_full_queue_of_the_shell_does_not_hold_a_redial() {
+    use std::os::unix::net::UnixStream;
+    use tessera_backend::link::Redial;
+    use tessera_backend_gnome::client::GnomeIpcClient;
+
+    let dir = Dir::new("queue");
+    let listener = tessera_backend_gnome::doubles::fake_shell::bind(&dir, 0o600);
+    rustix::net::listen(&listener, 0).unwrap();
+    let _queued = UnixStream::connect(dir.socket()).unwrap();
+    let redialer = Redialer::new(GnomeConnector::new(dir.socket(), UID), VERIFIER);
+    let mut client = GnomeIpcClient::new();
+    let clock = tessera_backend_test_support::FakeClock::new();
+    let Redial::Down { detail, .. } = redialer.redial(&mut client, &clock) else {
+        panic!("nobody accepts the connection");
+    };
+    assert!(
+        detail.starts_with("cannot reach the extension socket"),
+        "{detail}"
+    );
+}
+
 /// While the extension is gone the session's deadline is the instant the dialer may try again, so
 /// the caller wakes at the backoff and not at its heartbeat; a live session has none.
 #[test]

@@ -264,7 +264,7 @@ impl GnomeIpcClient {
 
         let proposed_epoch = Self::next_session_epoch(self.epoch)?;
         self.epoch = proposed_epoch;
-        let deadline = SystemClock.now() + IPC_COMMAND_DEADLINE;
+        let deadline = self.exchange_deadline();
         let mut link = ClientLink::start(transport, Arc::clone(&self.wake_pipe))?;
         let handshake_req = GnomeCommand::Handshake(HandshakePayload {
             protocol_version: version,
@@ -439,6 +439,11 @@ impl GnomeIpcClient {
         }
     }
 
+    fn exchange_deadline(&self) -> Instant {
+        let command = SystemClock.now() + IPC_COMMAND_DEADLINE;
+        self.dial_until.map_or(command, |dial| command.min(dial))
+    }
+
     /// Sends one command and returns its matching response, ingesting events that precede it.
     /// A timeout, event flood, unexpected response, EOF or socket I/O error disconnects: the stream is
     /// out of sync (or the peer is gone), so the next dial starts clean.
@@ -448,7 +453,7 @@ impl GnomeIpcClient {
         expected: &'static str,
         matches: Matcher<'_>,
     ) -> Result<GnomeResponse, GnomeIpcError> {
-        let deadline = SystemClock.now() + IPC_COMMAND_DEADLINE;
+        let deadline = self.exchange_deadline();
         let json = cmd
             .to_frame(self.session_token.as_deref())
             .map_err(|e| GnomeIpcError::Fault(IpcFault::Serialization(e.to_string())))?;
