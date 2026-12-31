@@ -27,6 +27,10 @@ use tessera_ui_test_support::assert_eq;
 const TABLE: QtTable = QtTable::REFERENCE;
 const LINE: u32 = 20;
 const BUTTON: u32 = 140;
+/// The gaps of the prototype (`gap: 10px 16px`), the same in both forms: between the parts on one
+/// line, and between the lines.
+const GAP: u32 = 16;
+const LINE_GAP: u32 = 10;
 
 struct Plain;
 
@@ -123,20 +127,11 @@ fn places(section: SectionId, width: u32, compact: bool, help: u32) -> [Rect; 4]
     })
 }
 
-/// The gap between the parts of the foot, on its line and between its lines.
-fn gap(compact: bool) -> u32 {
-    TABLE.spacing(if compact {
-        Spacing::RowCompact
-    } else {
-        Spacing::Row
-    })
-}
-
 /// The help starts the line, the button ends it, and the foot holds all lines of the help.
-fn assert_one_line([_, foot, help, button]: [Rect; 4], compact: bool) {
+fn assert_one_line([_, foot, help, button]: [Rect; 4]) {
     assert_eq!(help.x, foot.x);
     assert_eq!(button.x + button.width, foot.x + foot.width);
-    assert_eq!(help.x + help.width + gap(compact), button.x);
+    assert_eq!(help.x + help.width + GAP, button.x);
     let middle = |rect: Rect| rect.y + rect.height / 2;
     assert!(
         middle(help).abs_diff(middle(button)) <= 1,
@@ -146,10 +141,10 @@ fn assert_one_line([_, foot, help, button]: [Rect; 4], compact: bool) {
 }
 
 /// The button stands under the whole help, at its start.
-fn assert_stacked([_, foot, help, button]: [Rect; 4], compact: bool) {
+fn assert_stacked([_, foot, help, button]: [Rect; 4]) {
     assert_eq!((help.x, button.x), (foot.x, foot.x));
     assert_eq!(help.width, foot.width);
-    assert_eq!(help.y + help.height + gap(compact), button.y);
+    assert_eq!(help.y + help.height + LINE_GAP, button.y);
     assert_eq!(button.y + button.height, foot.y + foot.height);
 }
 
@@ -160,10 +155,10 @@ fn the_foot_stacks_only_when_the_help_has_less_than_its_least_width_beside_the_b
     #[values(100, 300, 1500)] help: u32,
 ) {
     let outside = 1000 - places(section, 1000, compact, help)[1].width;
-    let fits = outside + TABLE.metric(Measure::FootHelpMinWidth) + gap(compact) + BUTTON;
+    let fits = outside + TABLE.metric(Measure::FootHelpMinWidth) + GAP + BUTTON;
 
-    assert_one_line(places(section, fits, compact, help), compact);
-    assert_stacked(places(section, fits - 1, compact, help), compact);
+    assert_one_line(places(section, fits, compact, help));
+    assert_stacked(places(section, fits - 1, compact, help));
 }
 
 #[rstest]
@@ -183,12 +178,12 @@ fn the_foot_holds_the_text_of_every_language(
     let [_, foot, _, button] = all;
 
     assert!(foot.x + foot.width <= width, "{foot:?}");
-    let least = TABLE.metric(Measure::FootHelpMinWidth) + gap(compact);
+    let least = TABLE.metric(Measure::FootHelpMinWidth) + GAP;
     if least + button.width <= foot.width {
-        assert_one_line(all, compact);
+        assert_one_line(all);
     } else {
         assert!(compact, "{locale}: the wide foot is one line");
-        assert_stacked(all, compact);
+        assert_stacked(all);
     }
 }
 
