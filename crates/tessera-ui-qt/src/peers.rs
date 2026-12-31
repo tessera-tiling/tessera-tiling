@@ -20,7 +20,7 @@ use tessera_ui::toolkit::component::{
     Level, Miniature, NodeKind as Kind, NodeState, NumberState, PreviewFrame, Tree,
 };
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::factory::{ResolvedNode, ResolvedOption};
+use tessera_ui::toolkit::factory::{ReaderText, ResolvedNode, ResolvedOption};
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::LayoutSpec;
@@ -53,6 +53,9 @@ pub struct QtPeerRecord {
     /// What a reader hears after the name of a control: its own description, its notes and why
     /// it is off.
     pub description: Option<String>,
+    /// What a reader hears of a recorder: Qt has no value for a button, so the keys are in the
+    /// description. `None` for any other node.
+    pub reader: Option<ReaderText>,
     /// A window, dialog, toast or HUD that is on screen.
     pub open: bool,
     /// The row a list was last asked to scroll into view.
@@ -106,6 +109,10 @@ fn locked(inventory: &Inventory) -> MutexGuard<'_, BTreeMap<NodeId, QtPeerRecord
     inventory.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn recorder_reader(node: &ResolvedNode) -> Option<ReaderText> {
+    (node.kind == Kind::ShortcutRecorder).then(|| node.reader_text(false))
+}
+
 /// The one peer type of [`QtFactory`]. The QML window draws from the record it keeps.
 #[derive(Debug)]
 pub struct QtPeer {
@@ -129,6 +136,7 @@ impl Peer for QtPeer {
             record.accessible_name.clone_from(&node.accessible_name);
             record.value_text.clone_from(&node.value_text);
             record.description.clone_from(&node.description);
+            record.reader = recorder_reader(node);
             record.state.clone_from(&node.state);
             record.level = node.level;
             record.enabled = node.enabled;

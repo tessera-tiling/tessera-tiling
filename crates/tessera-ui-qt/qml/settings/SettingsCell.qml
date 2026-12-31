@@ -623,7 +623,6 @@ Item {
             node: parent ? parent.entry : null
             name: "settings-row-" + cell.anchor + "-" + (node ? node.name : "")
             readonly property bool action: node?.shortcutAction ?? false
-            subject: action ? (node.description ?? "") : Ui.text(cell.formLines[0] ?? null)
 
             // Keep KDE's capture and keySequence. Only replace its resting caption.
             buttonText: action ? Ui.text(node) : ""

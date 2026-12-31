@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // RecorderControl.qml
 // The shortcut a form row records (a saved session): the core's word for it, then KDE's own
-// recorder with the combination the row holds. The row hands over the node, the name a reader
-// hears of what the shortcut is for, and the controller that decides what each key means.
+// recorder with the combination the row holds. The row hands over the node and the controller that
+// decides what each key means.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -14,7 +14,6 @@ RowLayout {
 
     property var node: null
     property string name: ""
-    property string subject: ""
     // What KDE's button says while it does not record, in place of the word before it.
     property string buttonText: ""
     required property var controller
@@ -46,8 +45,8 @@ RowLayout {
         showCancelButton: false
         checkForConflictsAgainst: KQuickControls.ShortcutType.None
         multiKeyShortcutsAllowed: false
-        Accessible.name: root.node?.accessibleName ?? Ui.text(root.node)
-        Accessible.description: root.subject
+        Accessible.name: root.node?.reader?.name ?? ""
+        Accessible.description: root.node?.reader?.description ?? ""
 
         Binding {
             target: root.buttonText === "" ? null : recorder.button
@@ -137,6 +136,9 @@ RowLayout {
         onHeldChanged: if (!recording) keySequence = held
         Component.onCompleted: {
             button = findButton();
+            // KDE's button has the focus, so a reader hears it and not this item.
+            button.Accessible.name = Qt.binding(() => recorder.Accessible.name);
+            button.Accessible.description = Qt.binding(() => recorder.Accessible.description);
             keySequence = held;
             // The row is drawn anew while it records: the core's state stands.
             if (recording)

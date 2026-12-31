@@ -2258,6 +2258,64 @@ fn a_control_that_is_off_says_why() {
     );
 }
 
+/// Each recorder of the Shortcuts page reads its keys, or that it has none, in the live window.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn a_recorder_reads_its_keys_or_that_it_has_none() {
+    use tessera_ui_test_support::conformance::{assert_recorders_are_read, recorders};
+
+    let _window = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    assert_recorders_are_read::<tessera_ui_windows::WinUiProfile>(
+        tessera_ui::Platform::Windows,
+        |model, tree| {
+            let mut model = model.clone();
+            model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+            let _owner = platform::open_trees(&model, vec![tree.clone()])
+                .expect("the WinUI preferences window opens");
+            let window =
+                wait_until(APPEAR, process_window).expect("the preferences window appears");
+            let names: Vec<String> = recorders(tree)
+                .map(|node| {
+                    let name = node.accessible_name.as_ref().or(node.text.as_ref());
+                    name.expect("a recorder has a name").resolve(&localizer)
+                })
+                .collect();
+            let read = wait_until(APPEAR, || {
+                let said: Vec<(String, String)> = with_uia(window, |automation, root| {
+                    // SAFETY: plain queries over the live UI Automation tree.
+                    unsafe {
+                        let all = root
+                            .FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                        (0..all.Length()?)
+                            .map(|index| {
+                                let element = all.GetElement(index)?;
+                                Ok((
+                                    element.CurrentName()?.display().to_string(),
+                                    element.CurrentHelpText()?.display().to_string(),
+                                ))
+                            })
+                            .collect()
+                    }
+                })?;
+                names
+                    .iter()
+                    .map(|name| {
+                        // The element around a recorder and its Change button have its name too.
+                        let mut named = said.iter().filter(|(said, _)| said == name).peekable();
+                        named.peek()?;
+                        let help = named.map(|(_, help)| help).find(|help| !help.is_empty());
+                        Some((name.clone(), help.cloned().unwrap_or_default()))
+                    })
+                    .collect::<Option<Vec<_>>>()
+            })
+            .expect("the window shows every recorder of the page");
+            close(window);
+            read
+        },
+    );
+}
+
 #[test]
 fn page_notice_looks_and_values() {
     use windows_reactor::test::{

@@ -448,6 +448,14 @@ impl Painter<'_, '_> {
     /// The recorder is a button that shows the combination it holds, a key cap per key joined by
     /// "+", or its prompt while it listens.
     pub(super) fn recorder(&self, node: &TreeNode) -> View {
+        // A WinUI button has no value for a reader: the core puts the keys in the help.
+        let (name, help) = self.resolved.get(&node.id).map_or_else(
+            || (self.spoken(node), self.help(node)),
+            |node| {
+                let read = node.reader_text(false);
+                (read.name, read.description.unwrap_or_default())
+            },
+        );
         let button = Button::new()
             .is_enabled(node.enabled)
             // The core starts recording from `Toggle(true)` on the recorder (the focus gesture of
@@ -456,8 +464,8 @@ impl Painter<'_, '_> {
                 &node.id,
                 tessera_ui::toolkit::event::routing::button_edit(node.kind),
             ))
-            .automation_name(self.spoken(node))
-            .automation_help_text(self.help(node));
+            .automation_name(name)
+            .automation_help_text(help);
         let button = match &self.focus_button {
             Some((target, reference)) if *target == node.id => button.element_ref(*reference),
             _ => button,

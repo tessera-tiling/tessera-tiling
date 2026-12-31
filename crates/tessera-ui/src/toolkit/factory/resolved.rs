@@ -227,6 +227,7 @@ pub enum Ground {
 }
 
 /// Text exposed to an accessibility bridge for one control.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ReaderText {
     /// The control's accessible name or caption.
     pub name: String,

@@ -51,8 +51,8 @@ mod values {
         ShownReason, assert_accent_refresh_conforms, assert_cycle_rows_conform,
         assert_disabled_reason_conforms, assert_hud_conforms, assert_hud_plays_timeline,
         assert_keyboard_conforms, assert_provider_repeats_no_core_value,
-        assert_recorder_follows_core, assert_swap_offer_conforms, contributed_page_tree,
-        control_and_rule_form_tree, layout_suggestion_page_tree,
+        assert_recorder_follows_core, assert_recorders_are_read, assert_swap_offer_conforms,
+        contributed_page_tree, control_and_rule_form_tree, layout_suggestion_page_tree, recorders,
     };
     fn matches_pixel(
         root: shim::Root,
@@ -1179,6 +1179,32 @@ Window {
                 }).collect()
             },
         );
+    }
+
+    /// Each recorder of the Shortcuts page reads its keys, or that it has none, and so does the
+    /// Change button, which has the focus of the recorder at rest.
+    fn a_recorder_reads_its_keys_or_that_it_has_none() {
+        let open = OpenWindow::builder().locale("en").open();
+        open.show(SectionId::Shortcuts);
+        assert_recorders_are_read::<QtProfile>(tessera_ui::Platform::Linux, |model, tree| {
+            *open.held.borrow_mut() = model.clone();
+            bridge::announce(bridge::Announcement::Refresh);
+            support::settle();
+            recorders(tree)
+                .map(|node| {
+                    let command = node.id.key("row").expect("the recorder of a command");
+                    let read = |part: &str| {
+                        let name = format!("shortcuts-{part}-{command}");
+                        let words = open.root.accessible_name(&name);
+                        let help = open.root.accessible_description(&name);
+                        (words.unwrap_or_default(), help.unwrap_or_default())
+                    };
+                    let recorder = read("recorder");
+                    assert_eq!(read("alter").1, recorder.1, "the Change button of {command}");
+                    recorder
+                })
+                .collect()
+        });
     }
 
     /// Native keys reach the production Preferences window through Qt's own event path, and
