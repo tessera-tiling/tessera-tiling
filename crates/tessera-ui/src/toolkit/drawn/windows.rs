@@ -13,6 +13,10 @@ impl DrawnValues {
     /// lighter than the accent (WinUI `AccentTextFillColorPrimaryBrush`).
     pub const WINDOWS_ACCENT_TEXT_STEP: [i8; 2] = [-2, 3];
 
+    /// What a native button keeps at each side of its text: 11 of `ButtonPadding` and its border
+    /// of 1. A flush button stands out by it, so its text lines up with its siblings.
+    pub const WINDOWS_BUTTON_INSET: u32 = 12;
+
     /// The Windows block.
     pub(super) const WINDOWS: Self = {
         const RADIUS: u32 = 4; // --r-ctl, --r-list

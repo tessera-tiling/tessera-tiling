@@ -24,7 +24,7 @@ use tessera_ui::toolkit::component::{
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Axis, LayoutSpec, TranslationTable, container_hints};
-use tessera_ui::toolkit::names::{Measure, Spacing};
+use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing};
 use tessera_ui::{ActionBus as _, Design, PreferencesHost as _};
 use tessera_ui_platform_windows::render::text::text_width;
 use tessera_ui_tables::windows::Win32Translation;
@@ -595,5 +595,61 @@ fn lines_set_the_parts_of_the_layout_card_apart() {
             "{space:?} px, not {pad}, stand between the line and {part:?}"
         );
     }
+    close(window);
+}
+
+/// The text of a flush button starts where the text under it starts, and the button keeps the
+/// size of a native one.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_text_of_a_flush_button_lines_up_with_the_text_under_it() {
+    let _live = live_window();
+    let _scheme = platform::notice_test_scheme(SchemeChoice::Light);
+    let copy = page().child("card").child("copy");
+    let ids = [copy.child("title"), copy.child("description")];
+    let text = || TextRef::verbatim("Windows");
+    let (_owner, window) = open(vec![
+        TreeNode::new(page().child("card"), NodeKind::Card).with_child(
+            TreeNode::new(copy, NodeKind::Group).with_children([
+                TreeNode::new(ids[0].clone(), NodeKind::Button)
+                    .with_look(Look::Borderless)
+                    .with_layout(LayoutSpec {
+                        flush: true,
+                        ..LayoutSpec::of(NodeKind::Button)
+                    })
+                    .with_text(text()),
+                TreeNode::new(ids[1].clone(), NodeKind::Info).with_text(text()),
+            ]),
+        ),
+    ]);
+    let [title, description] = settled(window, "the two texts", |seen| placed(seen, &ids));
+    let starts = wait_until(APPEAR, || {
+        let printed = Printed::of(window);
+        let start = |rect: RECT| {
+            // The first row of either element is above its text.
+            let ground = printed.at(rect.left + 1, rect.top + 1);
+            (rect.left..rect.right).find(|x| {
+                (rect.top..rect.bottom).any(|y| {
+                    let ink = printed.at(*x, y);
+                    ink.iter().zip(ground).any(|(a, b)| (a - b).abs() > 60)
+                })
+            })
+        };
+        start(title).zip(start(description))
+    });
+    let (above, under) = starts.expect("both texts are painted");
+    assert!(
+        dip(window, (above - under).abs()) <= 1.0,
+        "the title starts at {above} and the text under it at {under}: {title:?} {description:?}"
+    );
+    let native = f64::from(WinUiTranslation::default().control_size(ControlSize::Regular));
+    assert!(
+        dip(window, title.bottom - title.top) >= native - 1.0,
+        "the button is lower than {native} px: {title:?}"
+    );
+    assert!(
+        dip(window, description.left - title.left) > 0.0,
+        "the button gave up its room beside the text: {title:?} {description:?}"
+    );
     close(window);
 }
