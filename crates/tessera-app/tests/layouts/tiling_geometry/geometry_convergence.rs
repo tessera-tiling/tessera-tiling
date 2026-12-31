@@ -1064,7 +1064,6 @@ fn restoring_initial_geometry_goes_through_the_conciliator() {
 #[test]
 fn a_client_that_resizes_itself_back_is_requested_a_bounded_number_of_times() {
     let mut fx = fixture(CONFIG);
-    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     // Window 1's frame order, satisfied since the session loaded.
     let tile = rect(0, 0, 500, 800);

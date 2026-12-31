@@ -1222,7 +1222,6 @@ fn a_layout_that_no_longer_fits_the_learned_floors_applies_the_policy() {
         "layouts:\n  - column\n  - tall\noverflow-policy: shrink-neighbors\n",
         Some(narrow_second_output_snapshot()),
     );
-    fx.every_window_goes_back();
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Column,
     )))

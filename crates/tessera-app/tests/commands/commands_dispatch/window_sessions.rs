@@ -18,7 +18,6 @@ const CLASSES: [(u64, &str); 3] = [(1, "XTerm"), (2, "Firefox"), (3, "Code")];
 /// A session over the three windows of `snapshot()`, each with an application class.
 fn named() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    fx.every_window_goes_back();
     fx.session.with_feature_access(pro());
     for (id, class) in CLASSES {
         fx.shared.metadata.lock().unwrap().insert(
@@ -896,6 +895,9 @@ fn working_set_rename_that_fails_twice_keeps_the_shortcut_on_the_old_name() {
 fn working_set_waits_for_placement_before_resolving(#[case] frame_failure: Option<bool>) {
     use tessera_core::saved_session::RelativeRect;
     let mut fx = named();
+    // The floating window is never seen at its frame, and window 2 is still being corrected when
+    // the connection fails.
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
     let mut desk = with_missing(saved(&fx), "Gimp");

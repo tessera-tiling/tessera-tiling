@@ -176,6 +176,7 @@ fn focus_request_is_confirmed_from_the_observed_active_window() {
 #[test]
 fn policy_confirmation_requires_no_standing_divergence() {
     let mut fx = fixture_off_plan(CONFIG);
+    fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     fx.tick();

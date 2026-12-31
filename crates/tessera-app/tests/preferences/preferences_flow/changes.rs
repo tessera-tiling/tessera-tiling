@@ -1749,6 +1749,7 @@ fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
         ));
     }
     let mut fx = common::fixture_with("layouts: [tall]\n", Some(open));
+    // The move to the other monitor is not seen until the test shows it.
     fx.every_window_goes_back();
     for (id, title) in [
         (4, "Inbox (3) - Mozilla Firefox"),

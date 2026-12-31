@@ -200,7 +200,6 @@ fn frame_change_does_not_feed_back_into_further_requests() {
 #[test]
 fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
     let mut fx = fixture();
-    fx.every_window_goes_back();
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         LayoutId::Column,
     )))
@@ -219,6 +218,8 @@ fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
 
     // The backend echoes a different (clamped) frame afterwards: the mouse
     // resize stays the only source of the ratio, so the layout keeps 700/1300.
+    // The windows have left their tiles, so the tick shows which ratio it uses.
+    fx.windows_went_back();
     fx.push_event(BackendEvent::WindowFrameChanged {
         window: WindowId::new(2),
         frame: rect(900, 0, 1100, 800),

@@ -74,7 +74,6 @@ use tessera_core::observed::InitialFrame;
 
 fn recorded() -> Fixture {
     let mut fx = fixture_off_plan("tiling-enabled: false\nfloat-small-windows: false\n");
-    *fx.shared.windows_go_back.lock().unwrap() = false;
     for w in &snapshot().windows {
         fx.shared
             .metadata
@@ -262,7 +261,6 @@ fn a_late_window_claims_its_entry_only_by_class_and_frame() {
 fn a_user_move_is_the_start_only_if_tessera_then_arranges() {
     for arrange in [false, true] {
         let mut fx = fixture_off_plan("tiling-enabled: false\n");
-        *fx.shared.windows_go_back.lock().unwrap() = false;
         let frame = rect(31, 40, 600, 600);
         fx.shared
             .inventory

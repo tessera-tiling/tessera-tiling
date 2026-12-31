@@ -44,21 +44,21 @@ fn a_window_that_denies_its_frame_does_not_fail_the_tick() {
         window.output = Some(SCREEN_A);
     }
     let mut fx = fixture_with(CONFIG, Some(inventory));
-    fx.every_window_goes_back();
+    fx.windows_went_back();
     *fx.shared.faults.deny_geometry_window.lock().unwrap() = Some(WindowId::new(2));
     fx.shared.take();
-    fx.session.drain_feedback();
+    fx.take_feedback();
 
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Wide,
     )))
     .map(drop)
     .unwrap();
-    let mut feedback = fx.session.drain_feedback();
+    let mut feedback = fx.take_feedback();
     for _ in 0..3 {
         let handled = fx.session.handle(Input::Tick);
         handled.result.unwrap();
-        feedback.extend(handled.feedback);
+        feedback.extend(handled.feedback.into_iter().map(|notice| notice.text));
     }
 
     let log = fx.shared.take();

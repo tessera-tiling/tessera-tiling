@@ -263,7 +263,7 @@ const PROJECTIONS: [&str; 3] = ["reload", "profile switch", "layout reset"];
 
 const WITH_A_PROFILE: &str = "layouts:\n  - tall\n  - wide\nprofiles:\n  - name: evening\n    \
      when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    \
-     set:\n      layouts: [wide]\n";
+     set:\n      layouts: [wide, tall]\n";
 
 /// A Pro session at noon on [`WITH_A_PROFILE`]; the evening of the clock switches the profile.
 fn projecting_fixture() -> (Fixture, Arc<FakeWallClock>) {

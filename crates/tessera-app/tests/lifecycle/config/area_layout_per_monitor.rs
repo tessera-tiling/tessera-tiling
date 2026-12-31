@@ -366,7 +366,7 @@ fn pending_step_fixture() -> (Fixture, ManualClock, Rect, Rect) {
         1,
     );
     let mut fx = fixture_with("layouts: [tall]\nscreen-padding-top: 32\n", Some(inventory));
-    fx.every_window_goes_back();
+    fx.windows_went_back();
     let clock = fx.manual_clock();
     fx.shared
         .pending_confirmation
@@ -504,6 +504,7 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
             "layouts: [tall]\nscreen-padding-top: 32\n",
             Some(inventory.clone()),
         );
+        // The window falls back to its own size step after each frame.
         fx.every_window_goes_back();
         fx
     };

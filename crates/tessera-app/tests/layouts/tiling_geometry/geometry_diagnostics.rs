@@ -411,7 +411,6 @@ fn requested_x_geometries(log: &[String], window: u64) -> Vec<String> {
 #[test]
 fn a_clamped_frame_is_announced_in_x_geometry_notation() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-hud-warning: true\n");
-    fx.every_window_goes_back();
     fx.handle(Input::Language("pt-BR".into())).unwrap();
     fx.shared
         .geometry_answers

@@ -61,8 +61,8 @@ pub fn off_plan_frame() -> tessera_core::geometry::Rect {
     OFF_PLAN_FRAME
 }
 
-/// A fixture whose windows sit off every layout frame and go back there after each request, so
-/// each placement is a real change the session has to request.
+/// A started fixture whose windows sit off every layout frame, so each placement is a
+/// real change the session has to request.
 pub fn fixture_off_plan(config_text: &str) -> Fixture {
     let mut inventory = snapshot();
     for window in &mut inventory.windows {
@@ -70,7 +70,7 @@ pub fn fixture_off_plan(config_text: &str) -> Fixture {
         window.client = window.frame;
     }
     let fixture = fixture_with(config_text, Some(inventory));
-    fixture.every_window_goes_back();
+    fixture.windows_went_back();
     fixture
 }
 

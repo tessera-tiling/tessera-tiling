@@ -69,8 +69,11 @@ fn undo_answer(fx: &mut Fixture, ops: &mut PendingOps) -> (Outcome, bool) {
         Request::Agent(AgentRequest::RestoreLastArrangement),
     );
     let response = answer.try_recv().unwrap_or_else(|_| {
-        fx.handle(Input::Tick).expect("the tick observes");
-        ops.evaluate(&fx.session, Instant::now());
+        // One tick can send the frames of the undo, and the next one sees them.
+        for _ in 0..2 {
+            fx.handle(Input::Tick).expect("the tick observes");
+            ops.evaluate(&fx.session, Instant::now());
+        }
         answer.try_recv().unwrap_or_else(|_| {
             // The fake can leave a window where it is: then the limit of the answer settles it.
             ops.evaluate(&fx.session, Instant::now() + CONFIRM_DEADLINE);
@@ -91,7 +94,6 @@ const RESTORED: Outcome = Outcome::Confirmed {
 /// Each monitor has its own layout, the focus is on a window of A and the pointer on B.
 fn pointer_on_b() -> (Fixture, PendingOps) {
     let mut fx = fixture_with(TWO_MONITORS, Some(snapshot()));
-    fx.every_window_goes_back();
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
     )))

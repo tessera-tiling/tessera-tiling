@@ -467,7 +467,7 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
     inventory.windows[2].frame = off_plan_frame();
     inventory.windows[2].client = off_plan_frame();
     let mut fx = fixture_with(CONFIG, Some(inventory));
-    fx.every_window_goes_back();
+    fx.windows_went_back();
     fx.session
         .handle(Input::Command(Command::SelectArrangement(
             ArrangementMode::IndependentPerOutput,
