@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 use super::{Root, process_events};
 
-/// How long the event loop runs between two reads.
-const TURN: Duration = Duration::from_millis(200);
+/// How long the event loop runs between two reads: rows that wait 600 ms for their first place
+/// must not pass for a page at rest.
+const TURN: Duration = Duration::from_millis(700);
 
 /// The columns of a dump that say what stands where: depth, class, name, x, y, width, height.
 /// Colours can go on changing on a page that stands still.

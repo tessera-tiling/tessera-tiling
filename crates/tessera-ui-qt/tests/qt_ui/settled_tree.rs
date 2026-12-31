@@ -10,15 +10,15 @@ use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim::{self, Root};
 use tessera_ui_test_support::assert_eq;
 
-/// Three rows at the top of the window. A timer runs `step` until `turns` is over.
-fn rows(turns: &str, step: &str) -> (QmlProbe, Root) {
+/// Three rows at the top of the window. A timer runs `step` every `wait` milliseconds, `turns` times.
+fn rows(wait: u32, turns: u32, step: &str) -> (QmlProbe, Root) {
     let probe = QmlProbe::write_file(
         "LateRows.qml",
         &format!(
             "import QtQuick\nimport QtQuick.Window\nWindow {{\n visible: true\n width: 200\n height: 200\n \
              property int turn: 0\n \
              Repeater {{ id: rows; model: 3; Rectangle {{ objectName: 'row-' + index; width: 100; height: 20 }} }}\n \
-             Timer {{ interval: 120; repeat: true; running: turn < {turns}; onTriggered: {{ {step}; turn += 1 }} }}\n}}\n"
+             Timer {{ interval: {wait}; repeat: true; running: turn < {turns}; onTriggered: {{ {step}; turn += 1 }} }}\n}}\n"
         ),
     );
     let root = track(shim::load_with(&probe.url, &[]).ok()).expect("the rows load");
@@ -40,7 +40,7 @@ crate::support::qt_tests! {
             crate::support::skip_test("settled_tree", "Qt could not start offscreen");
             return;
         };
-        let (_probe, root) = rows("3", "rows.itemAt(turn).y = 40 * (turn + 1)");
+        let (_probe, root) = rows(600, 3, "rows.itemAt(turn).y = 40 * (turn + 1)");
         let early = root.tree_dump().expect("the window has a tree");
         assert_eq!(tops(&early), ["0", "0", "0"], "the rows wait at the top");
         let dump = root.settled_tree(Duration::from_secs(10)).expect("the rows come to rest");
@@ -52,7 +52,7 @@ crate::support::qt_tests! {
             crate::support::skip_test("settled_tree", "Qt could not start offscreen");
             return;
         };
-        let (_probe, root) = rows("1000", "rows.itemAt(0).y = turn + 1");
+        let (_probe, root) = rows(120, 1000, "rows.itemAt(0).y = turn + 1");
         assert_eq!(root.settled_tree(Duration::from_millis(600)), None);
     }
 
@@ -61,7 +61,7 @@ crate::support::qt_tests! {
             crate::support::skip_test("settled_tree", "Qt could not start offscreen");
             return;
         };
-        let (_probe, root) = rows("1000", "rows.itemAt(0).color = turn % 2 ? 'red' : 'blue'");
+        let (_probe, root) = rows(120, 1000, "rows.itemAt(0).color = turn % 2 ? 'red' : 'blue'");
         assert!(root.settled_tree(Duration::from_secs(2)).is_some());
     }
 }
