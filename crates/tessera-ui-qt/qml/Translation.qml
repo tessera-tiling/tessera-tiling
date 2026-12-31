@@ -125,10 +125,10 @@ QtObject {
     // Colour (the theme's own roles)
     readonly property color colorWindowBackground: windowSurface.Kirigami.Theme.backgroundColor
     readonly property color colorText: Kirigami.Theme.textColor
-    // The window under the tint of a selected row.
-    readonly property color groundSelected: Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))
+    // What text stands on, as the core lists it.
+    readonly property var textGrounds: StyleCatalog.textGrounds(String(colorWindowBackground), String(colorCard), String(colorInset), String(colorAccent), opacitySelection)
     // The theme's own secondary ink, laid on the window when it is translucent, as readable as the core asks.
-    readonly property color colorSecondaryText: StyleCatalog.secondaryTextInk(String(Qt.tint(colorWindowBackground, Kirigami.Theme.disabledTextColor)), String(colorText), String(colorWindowBackground), String(groundSelected), moreContrast)
+    readonly property color colorSecondaryText: StyleCatalog.secondaryTextInk(String(Qt.tint(colorWindowBackground, Kirigami.Theme.disabledTextColor)), String(colorText), String(colorWindowBackground), textGrounds, moreContrast)
     readonly property color colorOutline: Qt.tint(colorWindowBackground, Qt.rgba(colorText.r, colorText.g, colorText.b, opacityOutlineSoft))
     readonly property color colorSeparator: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorAccent: Kirigami.Theme.highlightColor
@@ -210,17 +210,18 @@ QtObject {
     // `--hover` of the KDE sidebar row: the accent at 15 %.
     readonly property real opacityNavHover: values.opacityNavHover
     // The one place that colours text in a state colour: the core says how much of the text colour
-    // it takes to read on its ground. Icons and fills keep the state colour.
-    function stateText(tone, ground) {
-        const under = ground ?? colorWindowBackground;
-        return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), String(under))));
+    // it takes to read on the window and on a card, or on `fill` laid on each. Icons and fills keep
+    // the state colour.
+    function stateText(tone, fill = "transparent") {
+        const grounds = [colorWindowBackground, colorCard].map(ground => String(Qt.tint(ground, fill)));
+        return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), grounds)));
     }
     // The failure tag (`.tag.err`): the core's tint of the danger colour, and the ink that reads on it.
     readonly property color failureTagFill: Qt.alpha(colorDanger, StyleCatalog.failureTagOpacity())
     readonly property color failureTagInk: StyleCatalog.failureTagInk(String(colorDanger), String(colorCard), String(colorWindowBackground), String(colorInset))
 
     // A colour scheme of high contrast fades secondary text no further than the core allows.
-    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(groundSelected), moreContrast)
+    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), textGrounds, moreContrast)
     // A muted icon: the share of the text colour that is as strong as the secondary ink.
     readonly property real opacitySecondaryText: StyleCatalog.secondaryTextShare(String(colorSecondaryText), String(colorText), String(colorWindowBackground))
     readonly property real opacityDescription: Math.max(values.opacityDescription, opacitySecondaryFloor)

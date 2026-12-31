@@ -355,20 +355,32 @@ pub mod qobject {
             frame: f64,
             asked: bool,
         ) -> f64;
+        /// The grounds that text stands on (`tessera_ui::wcag::text_grounds`): the window, the
+        /// card, the inset and both kinds of selected row (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "textGrounds"]
+        fn text_grounds(
+            self: &StyleCatalog,
+            window: &QString,
+            card: &QString,
+            inset: &QString,
+            accent: &QString,
+            selection: f64,
+        ) -> QStringList;
         /// The least share of the text colour `ink` that secondary text keeps on the window
-        /// ground `window` and on the ground `tinted` with the accent (all as `#rrggbb`).
+        /// ground `window` and on each of `grounds` (all as `#rrggbb`).
         #[qinvokable]
         #[cxx_name = "secondaryTextFloor"]
         fn secondary_text_floor(
             self: &StyleCatalog,
             ink: &QString,
             window: &QString,
-            tinted: &QString,
+            grounds: &QStringList,
             asked: bool,
         ) -> f64;
 
-        /// The theme's secondary ink `muted`, readable on the window ground `window` and on the
-        /// ground `tinted` with the accent, in a theme whose text is `text` (all as `#rrggbb`).
+        /// The theme's secondary ink `muted`, readable on each of `grounds`, in a theme whose
+        /// text is `text` on the window ground `window` (all as `#rrggbb`).
         #[qinvokable]
         #[cxx_name = "secondaryTextInk"]
         fn secondary_text_ink(
@@ -376,7 +388,7 @@ pub mod qobject {
             muted: &QString,
             text: &QString,
             window: &QString,
-            tinted: &QString,
+            grounds: &QStringList,
             asked: bool,
         ) -> QString;
         /// The share of the text colour `text` that is as strong on `window` as the secondary
@@ -391,14 +403,14 @@ pub mod qobject {
         ) -> f64;
 
         /// The share of the text colour `ink` to mix into the state colour `state` so that text
-        /// in it reads on the ground `ground` (all as `#rrggbb`).
+        /// in it reads on each of `grounds` (all as `#rrggbb`).
         #[qinvokable]
         #[cxx_name = "stateTextShare"]
         fn state_text_share(
             self: &StyleCatalog,
             state: &QString,
             ink: &QString,
-            ground: &QString,
+            grounds: &QStringList,
         ) -> f64;
         /// The share of the danger colour in the fill of a failure tag.
         #[qinvokable]

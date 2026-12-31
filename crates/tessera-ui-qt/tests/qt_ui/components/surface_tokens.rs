@@ -94,28 +94,34 @@ fn check_high_contrast(dark: bool) {
     );
 }
 
-/// Secondary text takes the secondary ink of the theme, as the core makes it readable on the
-/// window and on a selected row, and a muted icon is as strong; `ratio` is the least contrast.
+/// Secondary text takes the secondary ink of the theme, as the core makes it readable on every
+/// ground of text, and a muted icon is as strong; `ratio` is the least contrast.
 fn check_secondary_ink(open: &OpenWindow, ratio: f64) {
-    let read = |name: &str| {
-        let color = open.text("report", name);
-        tessera_ui::accent::parse_hex_rgb(&color)
-            .unwrap_or_else(|| panic!("{name} is opaque: {color}"))
+    let parse = |color: &str| {
+        tessera_ui::accent::parse_hex_rgb(color).unwrap_or_else(|| panic!("{color} is not opaque"))
     };
-    let [source, text, window, selected] = [
+    let read = |name: &str| parse(&open.text("report", name));
+    let [source, text, window, card] = [
         "secondarySource",
         "secondaryText",
         "secondaryGround",
-        "secondarySelected",
+        "cardSurface",
     ]
     .map(read);
+    let grounds: Vec<_> = open
+        .text("report", "secondaryGrounds")
+        .split(' ')
+        .map(parse)
+        .collect();
+    assert_eq!(grounds[..2], [window, card]);
+    assert_eq!(grounds.len(), 5);
     let asked = open.text("report", "secondaryAsked") == "true";
     let ink = read("secondaryInk");
     assert_eq!(
         ink,
-        wcag::secondary_text_ink(source, text, window, &[window, selected], asked)
+        wcag::secondary_text_ink(source, text, window, &grounds, asked)
     );
-    for ground in [window, selected] {
+    for ground in grounds {
         let seen = wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
         assert!(seen >= ratio, "{ink:?} on {ground:?} is {seen:.2}:1");
     }
@@ -139,7 +145,7 @@ crate::support::qt_tests! {
 
     fn secondary_text_follows_the_native_ink_with_readable_contrast() {
         for dark in [false, true] {
-            let _theme = PinnedScheme::new(dark);
+            let _theme = AppliedScheme::new(dark);
             let (_probe, open) = open(dark);
             check_secondary_ink(&open, wcag::AA_NORMAL_TEXT_RATIO);
             let (black, white) = ((0, 0, 0), (255, 255, 255));

@@ -90,7 +90,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 text: Ui.text(row.modelData)
                                 font.pointSize: Translation.fontPointSizeBody
-                                color: row.modelData.failure ? Translation.stateText(Kirigami.Theme.negativeTextColor, cardFace.fill) : Ui.textColor
+                                color: row.modelData.failure ? Translation.stateText(Kirigami.Theme.negativeTextColor) : Ui.textColor
                                 wrapMode: Text.Wrap
                                 Accessible.ignored: true
                             }

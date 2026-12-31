@@ -1341,7 +1341,7 @@ QQC2.ScrollView {
                                                 Layout.minimumWidth: 0
                                                 wrapMode: Text.Wrap
                                                 font: Kirigami.Theme.smallFont
-                                                color: Translation.stateText(Kirigami.Theme.negativeTextColor, Ui.surfaceBackground)
+                                                color: Translation.stateText(Kirigami.Theme.negativeTextColor)
                                                 text: Ui.text(parent.refusal)
                                                 Accessible.ignored: true
                                             }

@@ -138,6 +138,57 @@ fn the_secondary_ink_of_a_theme_reads_on_the_window_and_on_a_selected_row(
     );
 }
 
+/// The view of a custom scheme is not always further from the ink than the window is: secondary
+/// text and state text read on the cards, the insets and the selected rows of such a scheme too.
+#[rstest::rstest]
+#[case::view_lighter_than_a_dark_window([161, 169, 177], [252, 252, 252], [30, 30, 30], [48, 48, 48], [38, 38, 38])]
+#[case::view_darker_than_a_light_window([112, 125, 138], [35, 38, 41], [255, 255, 255], [228, 228, 228], [240, 240, 240])]
+fn text_reads_on_every_ground_of_a_custom_scheme(
+    #[case] muted: [u8; 3],
+    #[case] text: [u8; 3],
+    #[case] window: [u8; 3],
+    #[case] card: [u8; 3],
+    #[case] inset: [u8; 3],
+    #[values((false, 4.5), (true, 7.0))] (asked, least): (bool, f64),
+) {
+    use tessera_ui::wcag::{
+        composite, contrast_ratio, secondary_text_floor, secondary_text_ink, state_text_share,
+        text_grounds,
+    };
+    let ratio =
+        |ink: [u8; 3], ground: [u8; 3]| contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+    let grounds = text_grounds(window, card, inset, [61, 174, 233], 0.3);
+    let ink = secondary_text_ink(muted, text, window, &grounds, asked);
+    let floor = secondary_text_floor(text, window, &grounds, asked);
+    for ground in grounds {
+        let seen = ratio(ink, ground);
+        assert!(seen >= least, "{ink:?} on {ground:?} is {seen:.2}:1");
+        let faded = ratio(composite(text, ground, floor), ground);
+        assert!(
+            !asked || faded >= least,
+            "{faded:.2}:1 at {floor} on {ground:?}"
+        );
+    }
+
+    let negative = [218, 68, 83];
+    let share = state_text_share(negative, text, &[window, card]);
+    for ground in [window, card] {
+        let seen = ratio(composite(text, negative, share), ground);
+        assert!(seen >= 4.45, "failure text on {ground:?} is {seen:.2}:1");
+    }
+}
+
+/// Where no ink reaches the ratio on every ground, the ink goes as far as it can on its own side
+/// and never to the colour of the window.
+#[test]
+fn a_secondary_ink_that_cannot_reach_the_ratio_stays_on_the_side_of_the_text() {
+    use tessera_ui::wcag::{secondary_text_ink, text_grounds};
+    let (text, window) = ([252, 252, 252], [48, 48, 48]);
+    let grounds = text_grounds(window, [90, 90, 90], [60, 60, 60], [61, 174, 233], 0.3);
+    let ink = secondary_text_ink([161, 169, 177], text, window, &grounds, true);
+    assert_eq!(ink, [255; 3]);
+}
+
 #[test]
 fn a_secondary_ink_that_reads_is_kept() {
     let ink = [80, 40, 40];

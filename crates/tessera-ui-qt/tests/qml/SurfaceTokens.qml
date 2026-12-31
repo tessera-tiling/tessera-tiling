@@ -60,7 +60,7 @@ QQC2.ApplicationWindow {
         readonly property color secondarySource: Qt.tint(Translation.colorWindowBackground, Kirigami.Theme.disabledTextColor)
         readonly property color secondaryText: Translation.colorText
         readonly property color secondaryGround: Translation.colorWindowBackground
-        readonly property color secondarySelected: Translation.groundSelected
+        readonly property string secondaryGrounds: Translation.textGrounds.join(" ")
         readonly property bool secondaryAsked: Translation.moreContrast
         readonly property real mutedIcon: Translation.opacitySecondaryText
         readonly property string sheetOutlineSeen: String(sheet.background.border.color) + " vs " + String(Qt.alpha(sheet.background.Kirigami.Theme.textColor, Translation.opacityOutlineSoft)) + " bg " + sheet.background.Kirigami.Theme.backgroundColor

@@ -65,6 +65,20 @@ fn high_contrast(text: [u8; 3], window: [u8; 3], asked: bool) -> bool {
         || contrast_ratio(text.map(f64::from), window.map(f64::from)) >= HIGH_CONTRAST_PALETTE_RATIO
 }
 
+/// The grounds that text stands on: `window`, `card`, `inset`, and the tint of `accent` that a
+/// selected row lays with the share `selection` on the window and on the card.
+#[must_use]
+pub fn text_grounds(
+    window: [u8; 3],
+    card: [u8; 3],
+    inset: [u8; 3],
+    accent: [u8; 3],
+    selection: f64,
+) -> [[u8; 3]; 5] {
+    let selected = |ground| composite(accent, ground, selection);
+    [window, card, inset, selected(window), selected(card)]
+}
+
 /// The secondary ink `muted` of a theme, readable on every surface in `grounds`.
 /// The theme's `text` on `window` tells a palette of high contrast, which holds 7:1.
 #[must_use]
@@ -175,7 +189,8 @@ pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: b
         return ink;
     }
     let mut end = if light_ink { 255 } else { 0 };
-    if !fits([end; 3]) {
+    // Where neither end reads on every ground, the ink stays on the side of its scheme.
+    if !fits([end; 3]) && fits([255 - end; 3]) {
         end = 255 - end;
     }
     let mix = |share| {
