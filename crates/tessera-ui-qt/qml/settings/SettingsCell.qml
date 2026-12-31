@@ -270,6 +270,7 @@ Item {
                     readonly property var entry: cell.actions[index] ?? null
                     Layout.leftMargin: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
                     Layout.rightMargin: Layout.leftMargin
+                    Layout.maximumWidth: cell.width - 2 * Layout.leftMargin
                     Layout.bottomMargin: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
                     primary: entry?.prominent === true
                     objectName: "integration-" + (entry ? entry.key : "")
@@ -489,6 +490,7 @@ Item {
                     required property int index
                     readonly property var actionNode: cell.node.children.filter(child => child.kind === "Button")[index] ?? null
                     primary: actionNode?.prominent === true
+                    width: Math.min(implicitWidth, cell.width)
                     readonly property string nodeId: actionNode?.id ?? ""
                     // A search answer and the return of the focus from a sheet find the button by these.
                     objectName: actionNode ? actionNode.id : ""
@@ -525,7 +527,6 @@ Item {
             height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
-            readonly property color stateGround: cardFace.visible ? cardFace.fill : Kirigami.Theme.backgroundColor
 
             CardSegment {
                 id: cardFace
@@ -598,7 +599,6 @@ Item {
             objectName: "settings-row-" + cell.anchor
             implicitHeight: formGrid.implicitHeight + 2 * Ui.formRowPadding
             height: Math.max(implicitHeight, cell.height)
-            readonly property color stateGround: Kirigami.Theme.backgroundColor
             readonly property var title: cell.formLines[0]?.kind === "Info" ? cell.formLines[0] : null
             readonly property var lines: title ? cell.formLines.slice(1) : cell.formLines
             // The parts of a line of controls each take their place in the column, so they wrap.
@@ -624,37 +624,29 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                     horizontalAlignment: Text.AlignRight
                     wrapMode: Text.Wrap
+                    font.weight: Translation.values.weightFormRowTitle
                     // `Bus.revision` is read so a language switch re-evaluates the catalog text.
                     text: columnsRow.title ? (Bus.revision, TextCatalog.formLabel(Ui.text(columnsRow.title), false)) : ""
                     Accessible.name: Ui.text(columnsRow.title)
                 }
 
-                Flow {
+                FormFlow {
                     objectName: "settings-row-" + cell.anchor + "-controls"
                     visible: columnsRow.controls.length > 0
+                    parts: columnsRow.controls
+                    bounded: !cell.trailingSwitch
                     spacing: Translation.values.spacingTight
                     Layout.row: 0
                     Layout.column: 1
                     Layout.columnSpan: cell.trailingSwitch ? 1 : 2
-                    Layout.fillWidth: !cell.trailingSwitch
+                    Layout.fillWidth: bounded
                     Layout.alignment: Qt.AlignVCenter
-
-                    Repeater {
-                        model: columnsRow.controls.length
-
-                        FormControl {
-                            required property int index
-                            entry: columnsRow.controls[index] ?? null
-                            // The least width the node names, never past the column.
-                            width: Math.min(Math.max(implicitWidth, Ui.measure(entry?.size)), cell.trailingSwitch ? Number.POSITIVE_INFINITY : parent.width)
-                        }
-                    }
                 }
 
                 ColumnLayout {
                     visible: columnsRow.lines.length > 0
                     spacing: Translation.values.spacingRowDescription
-                    Layout.row: cell.trailingSwitch ? 0 : 1
+                    Layout.row: cell.trailingSwitch || (!columnsRow.title && columnsRow.controls.length === 0) ? 0 : 1
                     Layout.column: cell.trailingSwitch ? 2 : 1
                     Layout.columnSpan: cell.trailingSwitch ? 1 : 2
                     Layout.fillWidth: true
@@ -666,12 +658,49 @@ Item {
                         FormControl {
                             required property int index
                             entry: columnsRow.lines[index] ?? null
-                            // A group (the shortcut of a session) keeps its own width; a text wraps.
-                            Layout.fillWidth: entry?.kind !== "Group"
+                            Layout.fillWidth: true
+                            // The parts of a group (the shortcut of a session) wrap in the column too.
+                            sourceComponent: entry?.kind === "Group" ? formWrap : controlComponent
                         }
                     }
                 }
             }
+        }
+    }
+
+    // Controls side by side, each on the next line where the column ends.
+    component FormFlow: Flow {
+        id: formFlow
+        required property var parts
+        // Whether the column gives the width; beside a trailing switch the controls keep theirs.
+        property bool bounded: true
+        readonly property real lineHeight: {
+            let height = 0;
+            for (const part of children)
+                height = Math.max(height, part.implicitHeight);
+            return height;
+        }
+
+        Repeater {
+            model: formFlow.parts.length
+
+            FormControl {
+                required property int index
+                entry: formFlow.parts[index] ?? null
+                // The least width the node names, never past the column.
+                width: Math.min(Math.max(implicitWidth, Ui.measure(entry?.size)), formFlow.bounded ? formFlow.width : Number.POSITIVE_INFINITY)
+                // Key caps are lower than the buttons after them: their group centres them in the line.
+                height: entry?.kind === "Group" ? Math.max(implicitHeight, formFlow.lineHeight) : implicitHeight
+            }
+        }
+    }
+
+    Component {
+        id: formWrap
+
+        FormFlow {
+            parts: parent?.entry?.children ?? []
+            spacing: Ui.space(parent?.entry?.gap)
         }
     }
 
@@ -761,7 +790,7 @@ Item {
             text: Ui.text(entry)
             wrapMode: Text.Wrap
             font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
+            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor) : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
         }
     }

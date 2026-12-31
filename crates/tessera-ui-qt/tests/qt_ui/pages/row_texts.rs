@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Two rows with a name, a date and many controls, as the Window sessions page lists its sessions.
+//! Two rows with a name, a date, controls and the line of a shortcut, as the Window sessions page
+//! lists its sessions.
 //! The words are German, the longest that the page has. A text that breaks into more lines makes
 //! its row higher: it runs neither into the next row nor behind a control.
 //!
@@ -61,6 +62,7 @@ const CONTROLS: [&str; 6] = [
     "open",
     "rename",
     "delete",
+    // The line of the shortcut, among the texts.
     "recorder-label",
     "recorder",
     "remove",
@@ -70,34 +72,39 @@ fn session(card: &NodeId, key: &str, name: &str) -> TreeNode {
     let row = card.keyed("row", key);
     let words = |text: &str| TextRef::verbatim(text.to_owned());
     let (copy, controls) = (row.child("copy"), row.child("controls"));
-    let button = |part: &'static str, text: &str| {
-        TreeNode::new(controls.child(part), NodeKind::Button).with_text(words(text))
+    let button = |parent: &NodeId, part: &'static str, text: &str| {
+        TreeNode::new(parent.child(part), NodeKind::Button).with_text(words(text))
     };
-    let recorder = TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
+    let shortcut = copy.child("shortcut");
+    let recorder = TreeNode::new(shortcut.child("recorder"), NodeKind::ShortcutRecorder)
         .with_text(words("Ändern"))
         .with_accessible_name(words("Ändern"))
         .with_state(NodeState::Text("<Control><Shift>F9".to_owned()));
-    let line = TreeNode::new(controls.clone(), NodeKind::Group)
-        .with_layout(LayoutSpec {
-            axis: Axis::Horizontal,
-            align: Align::Center,
-            gap: Some(Spacing::OptionColumn),
-            wrap: true,
-            ..LayoutSpec::of(NodeKind::Group)
-        })
-        .with_children([
-            button("open", "Öffnen"),
-            button("rename", "Umbenennen"),
-            button("delete", "Löschen"),
-            recorder,
-            button("remove", "Entfernen"),
-        ]);
+    let line = |id: &NodeId, parts: Vec<TreeNode>| {
+        TreeNode::new(id.clone(), NodeKind::Group)
+            .with_layout(LayoutSpec {
+                axis: Axis::Horizontal,
+                align: Align::Center,
+                gap: Some(Spacing::OptionColumn),
+                wrap: true,
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_children(parts)
+    };
+    let remove = button(&shortcut, "remove", "Entfernen");
+    let buttons = [
+        ("open", "Öffnen"),
+        ("rename", "Umbenennen"),
+        ("delete", "Löschen"),
+    ];
+    let buttons = buttons.map(|(part, text)| button(&controls, part, text));
     let texts = [
         TreeNode::new(copy.child("name"), NodeKind::Info).with_text(words(name)),
         TreeNode::new(copy.child("details"), NodeKind::Note)
             .with_text(words("2 Fenster · gespeichert am 2026-12-23 17:32")),
+        line(&shortcut, vec![recorder, remove]),
     ];
-    let mut session = form_row(row, texts, [line]);
+    let mut session = form_row(row, texts, [line(&controls, buttons.into())]);
     session.layout.compact = Compact::Stack;
     session
 }
@@ -178,7 +185,8 @@ crate::support::qt_tests! {
     }
 
     /// At the width the window opens with, the long name takes three lines or more beside the
-    /// controls. On a small screen the texts have the whole line, and the controls stand under them.
+    /// controls. In a narrow form the shortcut wraps and stays in its row. On a small screen the
+    /// texts have the whole line, and the controls stand under them.
     fn a_text_of_many_lines_stays_out_of_the_next_row_and_of_the_controls() {
         if std::env::var_os(CHILD).is_none() {
             let name = concat!(module_path!(), "::a_text_of_many_lines_stays_out_of_the_next_row_and_of_the_controls");
@@ -191,7 +199,7 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder().sections(sections).open();
         open.show(SECTION);
         let mut wrong = Vec::new();
-        for width in ["1120", "640"] {
+        for width in ["1120", "700", "640"] {
             assert!(open.root.set_text("preferences", "fixedWidth", width));
             support::settle();
             let bounds = |key: &str, part: &str| {
@@ -209,8 +217,9 @@ crate::support::qt_tests! {
                 let parts = drawn();
                 let mut faults = Vec::new();
                 for (place, (one, [x, y, w, h])) in parts.iter().enumerate() {
-                    let [_, top, _, high] = bounds(one.0, "");
-                    if *y < top || y + h > top + high || *w <= 0.0 || *h <= 0.0 {
+                    let [start, top, wide, high] = bounds(one.0, "");
+                    let across = *x < start || x + w > start + wide;
+                    if across || *y < top || y + h > top + high || *w <= 0.0 || *h <= 0.0 {
                         faults.push(format!("{width} px: {one:?} leaves its row"));
                     }
                     for (other, [left, above, wide, tall]) in &parts[..place] {
@@ -225,7 +234,7 @@ crate::support::qt_tests! {
             wrong.extend(faults());
             let [_, _, _, lines] = bounds("long", "-name");
             let [_, _, _, one_line] = bounds("short", "-name");
-            if width == "1120" {
+            if width != "640" {
                 assert!(lines > 2.5 * one_line, "the name has fewer than three lines: {lines} of {one_line}");
                 // The list is a form: the names end where its second column starts, and the
                 // controls and the other texts start there.
