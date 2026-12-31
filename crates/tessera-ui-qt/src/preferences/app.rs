@@ -17,11 +17,12 @@ use tessera_ui::integration::{Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJ
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::Segment;
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
+use tessera_ui::preferences::navigation::{NavigationSearch, build_search_index};
 use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::driver::Follow;
 use tessera_ui::preferences::pages::driver::PageRenderer;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
-use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::pages::shell::{SearchStatus, nav_item_id, search_status};
 use tessera_ui::preferences::sections::{page_description_id, section_header_title};
 use tessera_ui::preferences::window_controller::PageToastId;
 use tessera_ui::preferences::window_controller::{
@@ -415,6 +416,13 @@ impl QtApp {
     /// The controls whose label or synonyms match `query`, best first.
     pub fn search(&self, query: &str) -> Vec<Hit> {
         shell::search(&self.model(), &self.localizer.borrow(), query)
+    }
+
+    /// What the core says of the answers to `query`; `None` while it is blank.
+    pub fn search_status(&self, query: &NavigationSearch) -> Option<SearchStatus> {
+        let words = self.localizer();
+        let index = build_search_index(&words).offered(&self.model());
+        search_status(query, &index, &words)
     }
 
     /// Whether a question stands over the page.

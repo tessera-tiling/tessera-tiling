@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The list of search hits is built by the first query, hangs under the preferences window and
-//! answers the keys of the search box: the down arrow, Escape and Return.
+//! The list of search hits is built by the first query, hangs under the preferences window, says
+//! how many hits it shows when it leaves some out, and answers the keys of the search box: the
+//! down arrow, Escape and Return.
 //!
 //! The window is transparent and takes no click, and its list follows it. The case takes no key
 //! window: where the system gives buttons the keyboard (Full Keyboard Access), the down arrow
@@ -16,11 +17,12 @@ mod native {
     use objc2::rc::{Retained, autoreleasepool};
     use objc2::runtime::{Bool, Sel};
     use objc2::{MainThreadMarker, msg_send, sel};
-    use objc2_app_kit::{NSApplication, NSButton, NSTextField, NSWindow};
+    use objc2_app_kit::{NSApplication, NSButton, NSStackView, NSTextField, NSWindow};
     use objc2_foundation::{NSNotification, NSString};
     use tessera_i18n::Localizer;
     use tessera_ui::PreferencesHost;
-    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::navigation::{NavigationSearch, SectionId, build_search_index};
+    use tessera_ui::preferences::pages::shell::search_status;
     use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
     use tessera_ui_macos::AppKitRuntimeAdapter;
 
@@ -86,6 +88,28 @@ mod native {
         .and_then(|view| view.downcast::<NSTextField>().ok())
         .expect("the sidebar has a search box");
         assert!(lists(mtm).is_empty(), "no list before the first query");
+
+        // The line of the core stands under a list that leaves hits out, and under no other.
+        let index = build_search_index(&localizer).offered(&model());
+        for (query, leaves_out) in [("window", true), ("top screen padding", false)] {
+            type_in(&field, query);
+            let mut typed = NavigationSearch::default();
+            typed.set_query(query);
+            let said = search_status(&typed, &index, &localizer).expect("a query has a status");
+            assert_eq!(said.under_answers, leaves_out, "{query}");
+            let list = lists(mtm).pop().expect("the first query builds the list");
+            let content = list.contentView().expect("the list has content");
+            // The live line of the core stands beside the drawn column, in a view of no size.
+            let column = find_view(&content, &|view| {
+                view.downcast_ref::<NSStackView>().is_some()
+            })
+            .expect("the list has a column");
+            let line = find_view(&column, &|view| {
+                view.downcast_ref::<NSTextField>()
+                    .is_some_and(|line| line.stringValue().to_string() == said.text)
+            });
+            assert_eq!(line.is_some(), leaves_out, "{query}");
+        }
 
         // A word the English index holds; without a hit Return has nothing to open.
         let query = "layout";

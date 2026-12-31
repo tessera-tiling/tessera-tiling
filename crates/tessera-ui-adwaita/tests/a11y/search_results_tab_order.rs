@@ -19,6 +19,8 @@ use std::time::Duration;
 
 use gtk4::prelude::*;
 use tessera_ui::PreferencesModel;
+use tessera_ui::preferences::navigation::{NavigationSearch, build_search_index};
+use tessera_ui::preferences::pages::shell::search_status;
 use tessera_ui_gtk_toolkit::preferences::PlainLook;
 use tessera_ui_gtk_toolkit::present_preferences;
 
@@ -264,79 +266,55 @@ fn arrows_step_through_search_results() {
     });
 }
 
-/// The reader is told how many results the query produced, through a live
-/// region that exposes the localized count and the Status role.
+/// The reader is told what the core says of the search, through a live region with the Status
+/// role. It is drawn under the results only when the list leaves some out.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_search_entry_exposes_the_result_count() {
+fn the_search_entry_exposes_the_status_of_the_search() {
     crate::support::synced(|| {
-        let (_app, window) = preferences_window("result_count");
+        let (_app, window) = preferences_window("search_status");
         let root = window.upcast_ref::<gtk4::Widget>();
         let search = navigation_search(root, &en("ui-nav-search-placeholder"));
         let list = nav_list(root);
 
         let mut status = None;
-        // Scoped to the search bar that holds the results: other pages carry their own Status labels.
-        let bar = list
-            .ancestor(gtk4::Box::static_type())
-            .expect("the results sit in the search bar");
-        support::walk(&bar, &mut |widget| {
+        // Scoped to the popover of the results: other pages carry their own Status labels.
+        let popover = list
+            .ancestor(gtk4::Popover::static_type())
+            .expect("the results float in a popover");
+        support::walk(&popover, &mut |widget| {
             if widget.is::<gtk4::Label>()
                 && widget.accessible_role() == gtk4::AccessibleRole::Status
             {
                 status = Some(widget.clone());
             }
         });
-        let status = status.expect("the navigation exposes a live status region");
+        let status = status
+            .and_downcast::<gtk4::Label>()
+            .expect("the navigation exposes a live status region");
 
-        search.set_text("windows");
-        settle();
-        let count = list_buttons(&list).len();
-        assert!(count > 0, "query must yield at least one result");
-        let with_one = status
-            .downcast_ref::<gtk4::Label>()
-            .expect("the status region is a label")
-            .text()
-            .to_string();
-
-        let expected =
-            tessera_ui::preferences::navigation::navigation_result_count(&en_localizer(), count);
-        assert_eq!(
-            with_one, expected,
-            "the status region must show the exact localized result count"
-        );
-
-        // Check single result rendering for plural singular form:
-        search.set_text("top screen padding");
-        settle();
-        let count_single = list_buttons(&list).len();
-        assert_eq!(
-            count_single, 1,
-            "'top screen padding' should match exactly 1 result"
-        );
-        let status_single = status
-            .downcast_ref::<gtk4::Label>()
-            .expect("the status region is a label")
-            .text()
-            .to_string();
-        assert_eq!(
-            status_single,
-            tessera_ui::preferences::navigation::navigation_result_count(
-                &en_localizer(),
-                count_single,
-            ),
-            "single match must produce the localized singular form"
-        );
+        let words = en_localizer();
+        let index = build_search_index(&words).offered(&PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &words,
+        ));
+        for (query, leaves_out) in [("window", true), ("top screen padding", false)] {
+            search.set_text(query);
+            settle();
+            let mut typed = NavigationSearch::default();
+            typed.set_query(query);
+            let said = search_status(&typed, &index, &words).expect("a query has a status");
+            assert_eq!(said.under_answers, leaves_out, "{query}");
+            assert!(!list_buttons(&list).is_empty(), "{query}");
+            assert_eq!(status.text(), said.text, "{query}");
+            assert_eq!(status.is_mapped(), leaves_out, "{query}");
+        }
 
         search.set_text("");
         settle();
-        let cleared = status
-            .downcast_ref::<gtk4::Label>()
-            .expect("the status region is a label")
-            .text()
-            .to_string();
         assert_eq!(
-            cleared, "",
+            status.text(),
+            "",
             "clearing the query must clear the status region text"
         );
 

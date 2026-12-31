@@ -75,11 +75,6 @@ pub(super) fn build_search_bar(
     overlay.add_overlay(&hint);
     bar.append(&overlay);
 
-    // The count is announced from the window; the label keeps it for the accessibility
-    // tree and shows nothing.
-    status.set_visible(false);
-    bar.append(status);
-
     let scroller = gtk4::ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .vscrollbar_policy(gtk4::PolicyType::Automatic)
@@ -90,13 +85,24 @@ pub(super) fn build_search_bar(
         })
         .child(results)
         .build();
+    // Outside the scroller, so the line under a cut list stays in view.
+    status.set_visible(false);
+    status.set_wrap(true);
+    status.add_css_class("dim-label");
+    status.set_margin_top(gap(Spacing::Tight));
+    status.set_margin_bottom(gap(Spacing::Tight));
+    status.set_margin_start(gap(Spacing::Related));
+    status.set_margin_end(gap(Spacing::Related));
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    content.append(&scroller);
+    content.append(status);
     // Under the field and over the page. The field keeps focus while the box is open.
     let popover = gtk4::Popover::builder()
         .autohide(false)
         .has_arrow(false)
         .position(gtk4::PositionType::Bottom)
         .halign(gtk4::Align::Start)
-        .child(&scroller)
+        .child(&content)
         .build();
     popover.add_css_class("tessera-search-results");
     popover.set_parent(search);

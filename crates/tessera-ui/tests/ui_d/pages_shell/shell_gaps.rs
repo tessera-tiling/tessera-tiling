@@ -8,7 +8,7 @@ use tessera_ui::preferences::navigation::{
 };
 use tessera_ui::preferences::pages::permission;
 use tessera_ui::preferences::pages::shell::{
-    ShellOptions, ShellSearch, nav_item_id, paused_resume_id, shell_with,
+    ShellOptions, ShellSearch, nav_item_id, paused_resume_id, search_status, shell_with,
 };
 use tessera_ui::preferences::pages::shell_state::{OPENING_PAGE, ShellState, WindowPhase};
 use tessera_ui::toolkit::component::{Level, Symbol, TextArg};
@@ -282,6 +282,33 @@ fn an_empty_query_shows_the_hint_and_no_results() {
             .map(|a| (a.super_key, a.key.as_str())),
         Some((true, "k"))
     );
+}
+
+/// A library that draws the hits itself says what the popup says, and draws it only under a list
+/// that leaves hits out.
+#[test]
+fn the_status_of_a_search_is_the_one_its_popup_declares() {
+    let words = Localizer::with_locale("en");
+    let whole = tessera_ui::preferences::navigation::build_search_index(&words);
+    let status = |query: &str, index: &SearchIndex| {
+        let mut search = NavigationSearch::default();
+        search.set_query(query);
+        search_status(&search, index, &words).map(|said| (said.text, said.under_answers))
+    };
+    let (_, total) = whole.search_with_total("window");
+    assert_eq!(
+        status("window", &whole),
+        Some((format!("Showing 8 of {total}"), true))
+    );
+    assert_eq!(
+        status("click", &index()),
+        Some(("2 results".to_owned(), false))
+    );
+    assert_eq!(
+        status("zzzzqqqq", &whole),
+        Some((words.text("ui-nav-search-nothing-found"), false))
+    );
+    assert_eq!(status(" ", &whole), None);
 }
 
 #[test]

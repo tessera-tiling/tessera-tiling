@@ -70,17 +70,6 @@ impl qobject::TextCatalog {
             .as_str(),
         )
     }
-
-    /// How many answers a search found, as the catalog words it (`3 results`).
-    pub fn search_count_text(&self, count: i32) -> QString {
-        let text = app().map_or_default(|app| {
-            tessera_ui::preferences::navigation::navigation_result_count(
-                &app.localizer(),
-                usize::try_from(count).unwrap_or(0),
-            )
-        });
-        QString::from(text.as_str())
-    }
 }
 
 /// The words of the open window, or of the resolved language while no window is open.

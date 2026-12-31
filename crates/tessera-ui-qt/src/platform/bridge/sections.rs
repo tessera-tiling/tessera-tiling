@@ -173,6 +173,11 @@ impl qobject::SectionsModel {
         let hint_visible = self.rust().search.hint_visible();
         self.as_mut().set_search_has_query(has_query);
         self.as_mut().set_search_hint_visible(hint_visible);
+        let said = app().and_then(|app| app.search_status(&self.rust().search));
+        let (text, under_answers) =
+            said.map_or_default(|said| (QString::from(&said.text), said.under_answers));
+        self.as_mut().set_search_status(text);
+        self.as_mut().set_search_leaves_out(under_answers);
 
         let entries = if self.rust().search.is_blank() {
             Vec::new()

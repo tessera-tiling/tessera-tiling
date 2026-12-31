@@ -75,6 +75,8 @@ pub mod qobject {
         #[qproperty(i32, count)]
         #[qproperty(bool, search_hint_visible, cxx_name = "searchHintVisible")]
         #[qproperty(bool, search_has_query, cxx_name = "searchHasQuery")]
+        #[qproperty(QString, search_status, cxx_name = "searchStatus")]
+        #[qproperty(bool, search_leaves_out, cxx_name = "searchLeavesOut")]
         type SectionsModel = super::SectionsModelRust;
 
         /// The rows of the page the window shows.
@@ -284,10 +286,6 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "formLabel"]
         fn form_label(self: &TextCatalog, label: &QString, title: bool) -> QString;
-        /// How many answers a search found, as the catalog words it (`3 results`).
-        #[qinvokable]
-        #[cxx_name = "searchCountText"]
-        fn search_count_text(self: &TextCatalog, count: i32) -> QString;
         #[qinvokable]
         #[cxx_name = "watchContrast"]
         fn watch_contrast(self: Pin<&mut StyleCatalog>);
@@ -481,6 +479,10 @@ pub struct SectionsModelRust {
     count: i32,
     search_hint_visible: bool,
     search_has_query: bool,
+    /// What the core says of the search; empty while the query is blank.
+    search_status: QString,
+    /// Whether that text stands under the answers.
+    search_leaves_out: bool,
     entries: Vec<Entry>,
     search_art: RefCell<Option<crate::symbols::SymbolArt>>,
 }
@@ -495,6 +497,8 @@ impl Default for SectionsModelRust {
             count: 0,
             search_hint_visible,
             search_has_query,
+            search_status: QString::default(),
+            search_leaves_out: false,
             entries: Vec::new(),
             search_art: RefCell::new(None),
         }

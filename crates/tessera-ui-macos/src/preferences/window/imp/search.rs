@@ -75,7 +75,7 @@ fn escape_hook() -> EscapeHook {
     })
 }
 
-/// Shows the hits of the core's popup (or its message) under the box.
+/// Shows the hits and the note of the core's popup under the box.
 fn show_popup(prefs: &Prefs, mtm: MainThreadMarker, popup: &TreeNode, texts: &Localizer) {
     let say = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(texts));
     let items: Vec<Item> = popup
@@ -93,19 +93,15 @@ fn show_popup(prefs: &Prefs, mtm: MainThreadMarker, popup: &TreeNode, texts: &Lo
             })
         })
         .collect();
-    if items.is_empty() {
-        let notes: Vec<String> = popup
-            .children
-            .iter()
-            .filter(|node| node.kind == NodeKind::Note)
-            .filter_map(say)
-            .collect();
-        prefs
-            .results
-            .show_message(mtm, prefs.search.view(), &notes.join(" "));
-    } else {
-        prefs.results.show_items(mtm, prefs.search.view(), &items);
-    }
+    let notes: Vec<String> = popup
+        .children
+        .iter()
+        .filter(|node| node.kind == NodeKind::Note)
+        .filter_map(say)
+        .collect();
+    prefs
+        .results
+        .show(mtm, prefs.search.view(), &items, &notes.join(" "));
 }
 
 /// The search box with its ⌘K shortcut and the results list it shows. Returns the box, the
