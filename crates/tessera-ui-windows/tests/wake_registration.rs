@@ -13,17 +13,97 @@ use std::time::Duration;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
-use tessera_ui::{ActionBus, AppLifecycle, Clipboard, PREFERENCES_ACTION, PreferencesHost, Timers};
+use tessera_ui::{
+    ActionBus, AppLifecycle, Clipboard, FatalAlert, FatalAlertError, PREFERENCES_ACTION,
+    PreferencesHost, RESET_LAYOUTS_ACTION, Timers,
+};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Foundation::{GENERIC_ALL, LPARAM, WPARAM};
+use windows::Win32::System::StationsAndDesktops::{
+    CloseWindowStation, CreateWindowStationW, GetProcessWindowStation, HWINSTA,
+    SetProcessWindowStation,
+};
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, IsWindowVisible, PostMessageW, WM_CLOSE};
+use windows::core::PCWSTR;
 
 #[path = "common/uia.rs"]
 mod uia;
 #[allow(dead_code)]
 #[path = "common/work_area.rs"]
 mod work_area;
+
+/// Keeps what a failed start of Preferences reports: the native error box would wait for a person.
+#[derive(Default)]
+struct RecordedAlert(RefCell<Vec<String>>);
+
+impl FatalAlert for RecordedAlert {
+    fn show_fatal_alert(&self, title: &str, message: &str) -> Result<(), FatalAlertError> {
+        self.0.borrow_mut().push(format!("{title}: {message}"));
+        Ok(())
+    }
+}
+
+impl RecordedAlert {
+    /// The action guard catches a panic, so the test asserts here, after the action returned.
+    fn assert_silent(&self) {
+        let shown = self.0.borrow();
+        assert!(shown.is_empty(), "Preferences did not open: {shown:?}");
+    }
+}
+
+/// An adapter with its Preferences actions, which reports a failed start to `alert`.
+fn preferences_adapter(
+    alert: &Rc<RecordedAlert>,
+    localizer: &Localizer,
+) -> Rc<Win32RuntimeAdapter> {
+    let adapter = Rc::new(Win32RuntimeAdapter::new().with_fatal_alert(alert.clone()));
+    let mut model = PreferencesModel::new(localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter
+}
+
+/// While it lives, the window station of this process is not visible, so the WinUI shell refuses
+/// to start at its first probe. Dropping it, also by a panic, gives the process its station back.
+/// Only this process changes station: its session keeps its desktop, input and access rights.
+struct HiddenStation {
+    before: HWINSTA,
+    hidden: HWINSTA,
+}
+
+impl HiddenStation {
+    /// Panics when the computer refuses the station: the test then fails, it is never skipped.
+    fn enter() -> Self {
+        // SAFETY: the query has no preconditions; the handle it gives is never closed here.
+        let before =
+            unsafe { GetProcessWindowStation() }.expect("the process has a window station");
+        // SAFETY: a null name asks for the unnamed station of this logon session.
+        let hidden = unsafe { CreateWindowStationW(PCWSTR::null(), 0, GENERIC_ALL.0, None) }
+            .expect("this computer lets the test create a window station");
+        let station = Self { before, hidden };
+        // SAFETY: `hidden` is the live handle created above.
+        unsafe { SetProcessWindowStation(hidden) }.expect("the process takes the hidden station");
+        station
+    }
+}
+
+impl Drop for HiddenStation {
+    fn drop(&mut self) {
+        // SAFETY: `before` is still open, and `hidden` is closed once, after the process left it.
+        unsafe {
+            SetProcessWindowStation(self.before).expect("the process takes its station back");
+            let _ = CloseWindowStation(self.hidden);
+        }
+    }
+}
 
 /// Runs the loop until something calls `quit`; a missed wake trips the watchdog instead of
 /// hanging. The timer cannot be cancelled, so `done` turns a stale one into a no-op.
@@ -123,21 +203,12 @@ fn wake_posts_to_the_ui_loop_and_a_false_callback_unregisters() {
 /// here first.
 #[test]
 fn wake_and_timer_still_run_after_preferences_closes() {
-    let adapter = Rc::new(Win32RuntimeAdapter::new());
-    let ui_thread = std::thread::current().id();
-
+    let alert = Rc::new(RecordedAlert::default());
     let localizer = Localizer::with_locale("en");
-    let mut model = PreferencesModel::new(&localizer);
-    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    let snapshot = model.clone();
-    adapter.configure_preferences(
-        model,
-        Rc::new(move || snapshot.clone()),
-        Rc::new(|| OpenWindows::Listed(Vec::new())),
-        None,
-        Rc::new(|_| Ok(())),
-    );
+    let adapter = preferences_adapter(&alert, &localizer);
+    let ui_thread = std::thread::current().id();
     adapter.activate_action(&preferences_page_action(SectionId::Layouts));
+    alert.assert_silent();
 
     let timeout = Duration::from_secs(30);
     let window = uia::wait_until(timeout, uia::process_window).expect("Preferences window appears");
@@ -280,6 +351,7 @@ fn wake_and_timer_still_run_after_preferences_closes() {
     // Reopen through the existing action: the same hidden window comes back,
     // not a second one.
     adapter.activate_action(PREFERENCES_ACTION);
+    alert.assert_silent();
     let reopened = uia::wait_until(timeout, uia::process_window);
     // SAFETY: `window` is the handle found above; the query only asks if it exists.
     let still_alive = unsafe { IsWindow(Some(window)) }.as_bool();
@@ -294,4 +366,33 @@ fn wake_and_timer_still_run_after_preferences_closes() {
     let visible = unsafe { IsWindowVisible(reopened) }.as_bool();
     assert!(visible, "the reopened window is visible");
     adapter.quit();
+}
+
+/// The reason is with the alert when the action returns, for each action that opens Preferences.
+/// It is the refusal of the first probe, not the end of the wait for a slow shell.
+#[test]
+fn a_refused_preferences_start_reaches_the_alert_before_the_action_returns() {
+    let alert = Rc::new(RecordedAlert::default());
+    let localizer = Localizer::with_locale("en");
+    let adapter = preferences_adapter(&alert, &localizer);
+    let layouts_page = preferences_page_action(SectionId::Layouts);
+
+    for (action, title) in [
+        (PREFERENCES_ACTION, "ui-nav-brand"),
+        (layouts_page.as_str(), "ui-nav-brand"),
+        (RESET_LAYOUTS_ACTION, "ui-reset-layouts-confirm-title"),
+    ] {
+        {
+            let _hidden = HiddenStation::enter();
+            adapter.activate_action(action);
+        }
+
+        let shown = alert.0.take();
+        assert_eq!(shown.len(), 1, "{action}: {shown:?}");
+        assert!(
+            shown[0].starts_with(&localizer.text(title))
+                && shown[0].contains("the WinUI shell cannot start"),
+            "{action}: {shown:?}"
+        );
+    }
 }

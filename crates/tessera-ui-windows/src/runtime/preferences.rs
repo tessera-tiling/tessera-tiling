@@ -141,6 +141,7 @@ pub(super) fn open_preferences(
     page: tessera_ui::SectionId,
     requests: std::sync::mpsc::Sender<OwnerRequest>,
     trigger: tessera_ui::WakeTrigger,
+    alert: &dyn tessera_ui::FatalAlert,
 ) {
     let mut preferences = snapshot();
     // The diagrams and pictures read `model.drawn`, so the system accent reaches them here.
@@ -157,13 +158,19 @@ pub(super) fn open_preferences(
         requests,
         trigger,
     ) {
-        tracing::error!(
-            reason = error.reason(),
-            "the WinUI 3 Preferences window did not open"
-        );
-        let _ = tessera_ui_platform_windows::show_fatal_alert(
-            &localizer.text("ui-nav-brand"),
-            &error.text(&localizer),
-        );
+        report_open_failure(&error, &localizer, alert);
     }
+}
+
+/// Logs a start that failed and shows it through `alert`.
+pub(super) fn report_open_failure(
+    error: &tessera_ui_platform_windows::WinUiBootstrapError,
+    localizer: &tessera_i18n::Localizer,
+    alert: &dyn tessera_ui::FatalAlert,
+) {
+    tracing::error!(
+        reason = error.reason(),
+        "the WinUI 3 Preferences window did not open"
+    );
+    let _ = alert.show_fatal_alert(&localizer.text("ui-nav-brand"), &error.text(localizer));
 }
