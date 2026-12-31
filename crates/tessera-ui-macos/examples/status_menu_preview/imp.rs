@@ -209,7 +209,7 @@ fn enter(
         late::when(
             after,
             move || submenu_open(&app, &menu, which),
-            move |_| {
+            move || {
                 let (shot, next) = (shot.clone(), next.clone());
                 // The window of the submenu fades in.
                 after(Duration::from_millis(400), move || {
