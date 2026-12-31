@@ -831,7 +831,9 @@ pub(crate) mod imp {
             });
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
-            let tree = root.tree_dump().expect("the preview root is a window");
+            let tree = root
+                .settled_tree(Duration::from_secs(10))
+                .expect("the page stands still within 10 s");
             std::fs::write(&path, tree).expect("the tree dump is written");
         }
         #[cfg(feature = "probe")]
