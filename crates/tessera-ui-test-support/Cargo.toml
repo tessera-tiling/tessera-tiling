@@ -32,6 +32,29 @@ windows = { workspace = true, features = [
 windows = { workspace = true, features = ["Win32_System_Threading"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# `macos::notification_center` reads Notification Center: its answers come in a block, and what it
+# draws comes from the Accessibility API.
+block2.workspace = true
+objc2-application-services = { workspace = true, features = [
+  "std",
+  "libc",
+  "HIServices",
+  "AXError",
+  "AXUIElement",
+] }
+objc2-core-foundation = { workspace = true, features = [
+  "std",
+  "CFArray",
+  "CFCGTypes",
+  "CFString",
+] }
+objc2-user-notifications = { workspace = true, features = [
+  "std",
+  "UNNotification",
+  "UNNotificationRequest",
+  "UNUserNotificationCenter",
+  "block2",
+] }
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
@@ -58,6 +81,7 @@ objc2-foundation = { workspace = true, features = [
   "NSArray",
   "NSEnumerator",
   "NSGeometry",
+  "NSString",
 ] }
 
 [lints]
