@@ -52,8 +52,6 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         badge_outside: 701,
         sign: 704,
         sign_gap: 705,
-        warning: cs(91),
-        failure: cs(92),
         thumbnail_width: 113,
         thumbnail_radius: 114,
         thumbnail_background: cs(5),

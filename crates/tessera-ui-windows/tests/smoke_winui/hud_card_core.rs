@@ -11,10 +11,10 @@ use tessera_ui::toolkit::component::Level;
 use tessera_core::geometry::{Point, Rect};
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudMessage, HudNotice, centered_origin, spoken_text};
-use tessera_ui::preview::artwork::{Artwork, Playback};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{AppLifecycle, HudHost};
 use tessera_ui_platform_windows::util::{scale_dpi, to_logical};
+use tessera_ui_test_support::conformance::hud::approved_sign;
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{
@@ -311,7 +311,8 @@ fn narrow_swap_offer_keeps_the_action_without_pictures() {
     );
 }
 
-/// The card shows the icon of Tessera, and a warning and a failure each show the approved sign. Good news has no sign.
+/// The card shows the icon of Tessera, and a warning and a failure each show the approved sign.
+/// Good news has no sign.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_card_shows_who_speaks_and_how_bad_the_news_is() {
@@ -326,13 +327,8 @@ fn the_card_shows_who_speaks_and_how_bad_the_news_is() {
     );
     hud.place_within(crate::common::work_area::primary_work_area());
     let signs = ["hud-warning", "hud-error"].map(|name| {
-        let sign = Artwork::Status(name)
-            .frame(true, None, None, Playback::Still)
-            .and_then(|frame| frame.raster(16, 16))
-            .expect("the approved sign");
-        // This pixel is in the body of both shapes, below the exclamation mark.
-        let at = (13 * sign.width + 8) * 4;
-        u32::from_le_bytes([sign.rgba[at], sign.rgba[at + 1], sign.rgba[at + 2], 0])
+        let [red, green, blue] = approved_sign(name);
+        u32::from_le_bytes([red, green, blue, 0])
     });
     for (message, expected) in [
         (HudMessage::ScopeChanged("Mail"), [false, false]),
