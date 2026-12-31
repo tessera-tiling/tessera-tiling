@@ -70,6 +70,13 @@ fn placed(state: &Session, area: Rect, limits: [Limits; 2]) -> bool {
     true
 }
 
+/// The window on the left side.
+fn left(state: &Session) -> Option<WindowId> {
+    let frames = state.placements_for_output(OUTPUT).ok()?;
+    let first = frames.iter().min_by_key(|placement| placement.frame.x())?;
+    Some(first.window)
+}
+
 #[test]
 fn two_limited_windows_stay_in_tall_or_are_refused_also_after_a_swap() {
     let (laptop, small) = (rect(0, 38, 1728, 1079), rect(0, 25, 1280, 775));
@@ -127,7 +134,12 @@ fn two_limited_windows_stay_in_tall_or_are_refused_also_after_a_swap() {
             right: WindowId::new(2),
         };
         match apply_command(&mut state, swap) {
-            Ok(_) => assert_eq!(placed(&state, area, limits), swap_fits, "{name}: swapped"),
+            Ok(_) => {
+                assert_eq!(placed(&state, area, limits), swap_fits, "{name}: swapped");
+                if fits && swap_fits {
+                    assert_ne!(left(&state), left(&before), "{name}: the sides changed");
+                }
+            }
             Err(CoreError::ExchangeRefused(_)) => {
                 assert!(!swap_fits, "{name}: the swap was refused");
                 assert_eq!(state, before, "{name}: a refused swap changes nothing");

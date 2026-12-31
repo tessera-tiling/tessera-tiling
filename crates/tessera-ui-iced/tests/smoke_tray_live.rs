@@ -372,7 +372,7 @@ fn main() -> ExitCode {
                 .expect("write test report");
         }
         println!("UNRUN tray_live: no desktop session");
-        return ExitCode::SUCCESS;
+        return ExitCode::from(3);
     }
     ExitCode::from(
         u8::try_from(report(&session_run(&runtime()), &mut report_file, started)).unwrap_or(1),

@@ -23,10 +23,22 @@ use tessera_ui_iced::runtime::IcedRenderer;
 static REPORT: std::sync::Mutex<Option<(tessera_ui_test_support::report::Report, Instant)>> =
     std::sync::Mutex::new(None);
 
+/// The name this run reports under: each mode proves something else.
+fn scenario() -> &'static str {
+    std::env::args()
+        .find_map(|arg| match arg.as_str() {
+            "--tab-walk" => Some("tab_walk"),
+            "--scale-geometry" => Some("scale_geometry"),
+            "--scale-change" => Some("scale_change"),
+            _ => None,
+        })
+        .unwrap_or("a11y_live")
+}
+
 fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
         report
-            .case("a11y_live", outcome, started.elapsed())
+            .case(scenario(), outcome, started.elapsed())
             .expect("write test report");
     }
 }
@@ -306,7 +318,7 @@ fn main() -> ExitCode {
     }
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::a11y_live",
-        &["a11y_live"],
+        &[scenario()],
     )
     .expect("open test report")
     .map(|report| (report, Instant::now()));

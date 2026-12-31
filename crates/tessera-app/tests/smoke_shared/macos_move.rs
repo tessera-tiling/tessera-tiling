@@ -22,34 +22,35 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
 pub(super) fn run() -> Option<String> {
     // The session of these scenarios arranges every window it finds, not only those of the test.
     use tessera_backend_test_support::live_session::needs_disposable_desktop;
+    let asked = |name| super::selected().as_deref() == Some(name);
     #[path = "../smoke_macos/limit_gap.rs"]
     mod limit_gap;
-    if std::env::args().any(|argument| argument == "limit_gap_live") {
+    if asked("limit_gap_live") {
         needs_disposable_desktop("limit_gap_live");
         limit_gap::run();
         return None;
     }
     #[path = "../smoke_macos/macos_restore_live.rs"]
     mod macos_restore_live;
-    if std::env::args().any(|argument| argument == "put_windows_back_live") {
+    if asked("put_windows_back_live") {
         macos_restore_live::run();
         return None;
     }
     #[path = "macos_windows_return.rs"]
     mod windows_return;
-    if std::env::args().any(|argument| argument == "windows_return") {
+    if asked("windows_return") {
         needs_disposable_desktop("windows_return");
         windows_return::run();
         return None;
     }
     #[path = "../smoke_macos/system_notice_live.rs"]
     mod system_notice_live;
-    if std::env::args().any(|argument| argument == "system_notice_answers_live") {
+    if asked("system_notice_answers_live") {
         return system_notice_live::run();
     }
     #[path = "../smoke_macos/swap_offer_live.rs"]
     mod swap_offer_live;
-    if std::env::args().any(|argument| argument == "swap_offer_live") {
+    if asked("swap_offer_live") {
         return swap_offer_live::run();
     }
 

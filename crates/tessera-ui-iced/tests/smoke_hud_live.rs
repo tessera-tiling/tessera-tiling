@@ -3,7 +3,7 @@
 //! seconds, on the daemon's own thread, the window the session gave it is inspected: no
 //! frame, above the other windows, never focused, click-through. On X11 a second card has an
 //! action: a held press on it leaves the focus where it was. No harness: winit wants the main
-//! thread. A session without a display prints `UNRUN` and exits 0; UNRUN is never a pass.
+//! thread. A session without a display prints `UNRUN` and exits 3; UNRUN is never a pass.
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -21,6 +21,10 @@ use tessera_ui_iced::runtime::IcedRenderer;
 
 /// The case this run reports.
 fn scenario() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if let Some(name) = card_badge::scenario() {
+        return name;
+    }
     let scenarios: &[&str] = if cfg!(windows) {
         &["card_order", "card_room"]
     } else {
@@ -93,7 +97,7 @@ fn main() -> ExitCode {
             "no display session",
         ));
         println!("UNRUN hud_live: no display session");
-        return ExitCode::SUCCESS;
+        return ExitCode::from(3);
     };
     let placement = HudPlacement::WindowManager(NativeWindow {
         id: 0,

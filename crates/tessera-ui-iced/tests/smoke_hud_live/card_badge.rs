@@ -10,6 +10,14 @@ use x11rb::protocol::shape::{ConnectionExt as _, SK};
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
+/// The name the capture reports under.
+pub(super) fn scenario() -> Option<&'static str> {
+    match std::env::var("TESSERA_ICED_BADGE_CAPTURE").ok()?.as_str() {
+        "guide" => Some("badge_guide"),
+        _ => Some("badge_card"),
+    }
+}
+
 pub(super) fn requested() -> Option<ExitCode> {
     let mode = std::env::var("TESSERA_ICED_BADGE_CAPTURE").ok()?;
     if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
