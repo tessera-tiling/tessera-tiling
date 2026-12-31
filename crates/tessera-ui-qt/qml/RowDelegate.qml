@@ -508,7 +508,8 @@ DelegateChooser {
             id: control
 
             required property string rowNodeId
-            readonly property string nodeId: chooser.nodes[rowNodeId]?.id ?? ""
+            declared: chooser.nodes[rowNodeId] ?? null
+            readonly property string nodeId: declared?.id ?? ""
             required property int index
             required property int rowPosition
             required property string rowTitle

@@ -17,6 +17,8 @@ FieldRow {
     // the end of the row.
     property var tagPill: null
     property string tagText: body
+    // The row as the tree declares it: in the compact window its tag goes under the text.
+    property var declared: null
     readonly property bool tagFailure: Boolean(tagPill && tagPill.failure)
     readonly property color tagFill: tagFailure ? Translation.failureTagFill : "transparent"
     readonly property color tagInk: tagFailure ? Translation.failureTagInk : tagPill && tagPill.muted ? Ui.mutedText : Ui.tagInk
@@ -30,10 +32,12 @@ FieldRow {
 
     // One layout for both: two items each reparented into `fieldHost` land in whatever order
     // their `parent` bindings run.
-    RowLayout {
+    GridLayout {
         parent: root.fieldHost
         Layout.fillWidth: true
-        spacing: Translation.values.spacingRelated
+        columns: Ui.compact && root.declared?.stack ? 1 : 2
+        columnSpacing: Translation.values.spacingRelated
+        rowSpacing: Ui.space(root.declared?.lineGap)
 
         QQC2.Label {
             textFormat: Text.PlainText

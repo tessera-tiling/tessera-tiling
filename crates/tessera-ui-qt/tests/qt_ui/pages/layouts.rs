@@ -15,10 +15,14 @@ use tessera_ui::preferences::{
     CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
     PreferencesModel, SwapAnswer, SwapOfferRow, SwapUndoRow,
 };
+use tessera_ui::provider::Design;
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring;
+use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
+use tessera_ui_tables::qt::QtTable;
 
 const GALLERY_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/LayoutGalleryPanel.qml";
 
@@ -231,7 +235,8 @@ crate::support::qt_tests! {
     }
 
     /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
-    /// keeps the width beside it.
+    /// keeps the width beside it. In the narrow window the tag goes under the text, at the space
+    /// the core declares.
     fn a_monitor_row_ends_with_the_tag_of_its_shape() {
         let window = open_with_a_suggestion();
         assert!(window.root.set_text("preferences", "openHeight", "2000"));
@@ -253,6 +258,14 @@ crate::support::qt_tests! {
         assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
         assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
         keep_both_schemes(window.root, "layouts-monitors");
+
+        assert!(window.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        let (width, tag) = (rect("text"), rect("tag"));
+        let gap = DrawnValues::for_design(Design::Kde).form_rows_stack.expect("KDE stacks its rows");
+        let below = tag[1] - width[1] - width[3];
+        assert!((below - f64::from(QtTable::REFERENCE.spacing(gap))).abs() < 1.0, "the tag stands {below} px under the text");
+        assert_eq!(tag[0], width[0], "the tag starts where the text does");
     }
 
     /// The resize step stands in the card of the layout shown, under the sizes of the main pane,
