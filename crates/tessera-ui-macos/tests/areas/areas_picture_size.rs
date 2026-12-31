@@ -113,6 +113,25 @@ mod native {
         );
     }
 
+    /// One pass of a narrower board gives each card the height that the next pass keeps.
+    #[cfg(debug_assertions)]
+    fn one_pass_places_the_cards(page: &NSView) {
+        for board in &parts(page).1 {
+            let held = board.frame().size;
+            board.setFrameSize(NSSize::new(held.width * NARROW / WIDE, held.height));
+            let placed =
+                || -> Vec<Points> { board.subviews().iter().map(|card| size(&card)).collect() };
+            board.layout();
+            let first = placed();
+            board.layout();
+            assert_eq!(
+                first,
+                placed(),
+                "one pass gives a card another height than the next"
+            );
+        }
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
@@ -173,6 +192,8 @@ mod native {
         );
         #[cfg(debug_assertions)]
         only_settled_sizes_are_told(&page);
+        #[cfg(debug_assertions)]
+        one_pass_places_the_cards(&page);
     }
 }
 
