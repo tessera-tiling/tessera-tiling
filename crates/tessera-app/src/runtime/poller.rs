@@ -389,13 +389,14 @@ pub(crate) fn install(context: PollContext) {
 }
 
 /// Shows `section` in the preferences window that runs in its own process, or presents the window
-/// when none is connected.
+/// when none is connected. Without a section an open window keeps its page.
 fn show_page(
     control: &crate::platform::ControlPort,
     application: &ApplicationHandle,
-    section: SectionId,
+    section: Option<SectionId>,
 ) {
-    if !control.activate_preferences(Some(section)) {
+    tracing::debug!(page = section.map(SectionId::id), "preferences requested");
+    if !control.activate_preferences(section) {
         open_page(application, section);
     }
 }
@@ -415,15 +416,14 @@ fn show_integration_install(
     }
 }
 
-/// Presents the preferences window on `section`. A provider without per-page
+/// Presents the preferences window, on `section` when one is named. A provider without per-page
 /// actions opens its window on the page its snapshot names.
-fn open_page(application: &ApplicationHandle, section: SectionId) {
-    let page_action = preferences_page_action(section);
-    if application.actions().has_action(&page_action) {
-        application.actions().activate_action(&page_action);
-    } else {
-        application.actions().activate_action(PREFERENCES_ACTION);
-    }
+fn open_page(application: &ApplicationHandle, section: Option<SectionId>) {
+    let actions = application.actions();
+    let page_action = section
+        .map(preferences_page_action)
+        .filter(|action| actions.has_action(action));
+    actions.activate_action(page_action.as_deref().unwrap_or(PREFERENCES_ACTION));
 }
 
 /// Asks the user to confirm "Reset layouts". A provider without the prompt
@@ -437,7 +437,7 @@ fn confirm_reset_layouts(application: &ApplicationHandle) {
             .actions()
             .activate_action(tessera_ui::RESET_LAYOUTS_ACTION);
     } else {
-        open_page(application, SectionId::About);
+        open_page(application, Some(SectionId::About));
     }
 }
 

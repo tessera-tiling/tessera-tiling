@@ -10,6 +10,7 @@ use iced::futures::StreamExt;
 use iced_runtime::Action;
 use iced_runtime::user_interface::{Cache, UserInterface};
 use iced_runtime::window::Action as Asked;
+use tessera_ui::preferences::Welcome;
 use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::{ActionBus, PreferencesHost, SectionId};
 
@@ -74,8 +75,17 @@ impl Operation for Seen {
 impl Desk {
     /// Preferences, open and without the focus.
     fn new() -> (Self, window::Id) {
-        let model =
-            || tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+        Self::opened(None)
+    }
+
+    /// The first window when there is a `welcome`, else Preferences.
+    fn opened(welcome: Option<Welcome>) -> (Self, window::Id) {
+        let model = move || {
+            let words = tessera_i18n::Localizer::with_locale("en");
+            let mut model = tessera_ui::PreferencesModel::new(&words);
+            model.welcome = welcome;
+            model
+        };
         let runtime = crate::IcedRuntime::new(
             crate::runtime::IcedRenderer::Software,
             tessera_ui::hud::HudPlacement::Unsupported,
@@ -271,6 +281,22 @@ fn a_request_restores_the_open_window_and_gives_it_the_focus() {
         both.collect::<Vec<_>>(),
         "the dialog comes last, on top"
     );
+}
+
+/// The first window takes the same way back as Preferences.
+#[test]
+fn a_request_brings_the_first_window_back() {
+    let (mut desk, window) = Desk::opened(Some(Welcome {
+        can_arrange: true,
+        needs_permission: false,
+        start_at_login: None,
+    }));
+    desk.minimized = Some(true);
+    assert_eq!(desk.ask(), [Did::Restore(window), Did::Focus(window)]);
+    desk.minimized = None;
+    let did = desk.ask();
+    let new = window_of(&desk.state, PREFERENCES_PANE);
+    assert_eq!(did, [Did::Open(new), Did::Close(window)]);
 }
 
 /// iced cannot restore a window on Wayland, so the reader gets the same page in a new one.

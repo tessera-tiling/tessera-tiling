@@ -194,7 +194,7 @@ impl TickState {
                 show_page(
                     &self.control,
                     &self.application,
-                    tessera_ui::SectionId::Shortcuts,
+                    Some(tessera_ui::SectionId::Shortcuts),
                 );
             }
         }
@@ -220,11 +220,8 @@ impl TickState {
         }
         self.control.run_jobs(&self.session, &self.pending_mcp);
         self.control.run_preferences(&self.prefs_service);
-        // A preferences window already open in its own process is raised instead of opened again.
-        if self.control.take_open_preferences() && !self.control.activate_preferences(None) {
-            self.application
-                .actions()
-                .activate_action(PREFERENCES_ACTION);
+        if self.control.take_open_preferences() {
+            show_page(&self.control, &self.application, None);
         }
         self.mcp.run_jobs(&self.session, &self.pending_mcp);
     }

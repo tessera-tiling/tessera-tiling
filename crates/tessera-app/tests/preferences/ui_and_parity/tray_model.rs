@@ -453,7 +453,7 @@ fn tray_menu_actions_operate_the_session() {
         .handle(Input::Tray(TrayAction::OpenPreferences))
         .result
         .expect("open preferences succeeds");
-    assert_eq!(reply, Reply::OpenPage(SectionId::Session));
+    assert_eq!(reply, Reply::OpenPage(None));
 
     // 4. ResetLayouts asks first: the layout picked above stays until the prompt's yes.
     let reply = sess
@@ -571,15 +571,15 @@ fn the_tray_opens_the_requested_page() {
         .handle(Input::Tray(TrayAction::OpenPage(SectionId::About)))
         .result
         .expect("opening a page succeeds");
-    assert_eq!(reply, Reply::OpenPage(SectionId::About));
+    assert_eq!(reply, Reply::OpenPage(Some(SectionId::About)));
 }
 
 #[test]
-fn preferences_in_the_tray_opens_the_page_the_model_names() {
+fn preferences_in_the_tray_names_no_page() {
     let (mut sess, _dir) = session(Some(WINDOW_A));
     let reply = sess
         .handle(Input::Tray(TrayAction::OpenPreferences))
         .result
         .expect("open preferences succeeds");
-    assert_eq!(reply, Reply::OpenPage(SectionId::Session));
+    assert_eq!(reply, Reply::OpenPage(None));
 }

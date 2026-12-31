@@ -71,7 +71,7 @@ fn the_button_of_a_problem_notice_opens_the_issues() {
         .borrow_mut()
         .handle(Input::Tray(button.action))
         .result;
-    let Ok(Reply::OpenPage(section)) = reply else {
+    let Ok(Reply::OpenPage(Some(section))) = reply else {
         panic!("the button opens a page, not {reply:?}");
     };
     let mut commands: Vec<WindowCommand> = Vec::new();

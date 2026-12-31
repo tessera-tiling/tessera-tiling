@@ -20,7 +20,6 @@ use tessera_core::Command;
 use tessera_core::layout::LayoutId;
 use tessera_core::timing::POLL_INTERVAL;
 use tessera_ui::preferences::ClickPickOutcome;
-use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::tray::TrayAction;
 use tessera_ui::{PreferencesChange, ScopeChoice};
 
@@ -299,10 +298,7 @@ fn cases() -> Vec<Case> {
             name: "the tray asks the caller to open the preferences",
             prepare: no_preparation,
             input: Input::Tray(TrayAction::OpenPreferences),
-            expect: Expect::Applied(
-                |reply| *reply == Reply::OpenPage(SectionId::Session),
-                |_, _| true,
-            ),
+            expect: Expect::Applied(|reply| *reply == Reply::OpenPage(None), |_, _| true),
         },
         Case {
             name: "the tray asks the caller to quit",
