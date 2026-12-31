@@ -307,10 +307,12 @@ impl GtkFactory {
             built.root.add_css_class("tessera-verdict");
             set_verdict_role_class(&built.root, node);
         }
-        // The rule above a group. Knobs and actions pad the room under it in the stylesheet, a row
-        // of a card pads itself (`.row.stack`), and any other group keeps the pad it declares.
+        // The rule above a group. A look with a top of its own (`DrawnValues::look_top`) pads the
+        // room under it in the stylesheet, a row of a card pads itself (`.row.stack`), and any
+        // other group keeps the pad it declares.
         let hint = child(node);
-        let built = match hint.divider_pad.filter(|_| hint.ruled) {
+        let pads = hint.ruled && node.drawn.look_top(node.look) == 0;
+        let built = match hint.divider_pad.filter(|_| pads) {
             Some(pad) => under_rule(built, px(self.table.spacing(pad))),
             None => built,
         };

@@ -396,12 +396,16 @@ impl AppKitPeer {
             line.setTranslatesAutoresizingMaskIntoConstraints(false);
             view.addSubview(&line);
             let hairline = f64::from(self.table.metric(Measure::Hairline));
+            // A line with a space under it (`LayoutSpec::divider_pad`) stands at the top of the
+            // room kept before the node, so that the space is between the line and the node.
+            let above = self.divider_pad.get().map_or(0.0, |_| self.divider_room());
             widgets::activate(&[
                 line.leadingAnchor()
                     .constraintEqualToAnchor(&view.leadingAnchor()),
                 line.trailingAnchor()
                     .constraintEqualToAnchor(&view.trailingAnchor()),
-                line.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
+                line.topAnchor()
+                    .constraintEqualToAnchor_constant(&view.topAnchor(), -above),
                 line.heightAnchor().constraintEqualToConstant(hairline),
             ]);
             *rule = Some(line);

@@ -444,6 +444,70 @@ mod native {
         );
     }
 
+    /// The line above a node stands apart from the content of the node by the space the node
+    /// declares under it (`LayoutSpec::divider_pad`).
+    fn a_line_above_a_group_keeps_the_declared_room_under_it(mtm: MainThreadMarker) {
+        use objc2::MainThreadOnly as _;
+        use objc2_core_foundation::{CGRect, CGSize};
+        use tessera_ui::toolkit::names::Spacing;
+        let page = NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("content")
+            .keyed("page", "line");
+        let foot = page.child("foot");
+        let button = |id: NodeId| {
+            TreeNode::new(id, NodeKind::Button)
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_SHOW_DEBUG_INFO))
+        };
+        let tree = Tree::new(
+            TreeNode::new(page.clone(), NodeKind::Page)
+                .with_child(button(page.child("above")))
+                .with_child(
+                    TreeNode::new(foot.clone(), NodeKind::Group)
+                        .with_layout(LayoutSpec {
+                            divider: true,
+                            divider_pad: Some(Spacing::FilterRow),
+                            ..LayoutSpec::of(NodeKind::Group)
+                        })
+                        .with_child(button(foot.child("button"))),
+                ),
+        )
+        .expect("the ids are unique and nested");
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree, "en");
+        let view_of = |id: &NodeId| {
+            let object = record(&realizer, id).object.expect("a view");
+            object.downcast_ref::<NSView>().expect("a view").retain()
+        };
+        let (outer, group, button) = (
+            view_of(&page),
+            view_of(&foot),
+            view_of(&foot.child("button")),
+        );
+        let frame = CGRect::new(CGPoint::ZERO, CGSize::new(600.0, 600.0));
+        let host = NSView::initWithFrame(NSView::alloc(mtm), frame);
+        host.addSubview(&outer);
+        outer.setFrame(frame);
+        host.layoutSubtreeIfNeeded();
+        let line = group
+            .subviews()
+            .iter()
+            .find_map(|view| view.downcast::<NSBox>().ok())
+            .expect("the group carries the line");
+        let below = button.convertRect_toView(button.bounds(), Some(&group));
+        let line = line.frame();
+        let room = if group.isFlipped() {
+            below.origin.y - (line.origin.y + line.size.height)
+        } else {
+            line.origin.y - (below.origin.y + below.size.height)
+        };
+        let declared = f64::from(AppKitTable.spacing(Spacing::FilterRow));
+        assert!(
+            (room - declared).abs() <= 1.0,
+            "the room under the line is {room}, declared {declared}"
+        );
+    }
+
     /// A node that declares an anchor floats over the window as that anchor says: a toast in
     /// the centre of the window sits in the centre of it, and not at its foot.
     fn a_node_that_declares_a_centre_anchor_floats_in_the_centre(mtm: MainThreadMarker) {
@@ -579,7 +643,7 @@ mod native {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 7] = [
+        let cases: [Case; 8] = [
             (
                 "a_switch_outside_a_row_draws_its_caption",
                 a_switch_outside_a_row_draws_its_caption,
@@ -599,6 +663,10 @@ mod native {
             (
                 "a_compact_wrapping_row_keeps_its_parts_on_lines",
                 a_compact_wrapping_row_keeps_its_parts_on_lines,
+            ),
+            (
+                "a_line_above_a_group_keeps_the_declared_room_under_it",
+                a_line_above_a_group_keeps_the_declared_room_under_it,
             ),
             (
                 "a_node_that_declares_a_centre_anchor_floats_in_the_centre",
