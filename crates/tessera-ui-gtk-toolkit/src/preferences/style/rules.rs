@@ -429,6 +429,7 @@ pub fn xfce_rules() -> String {
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
     let drawn = DrawnValues::for_design(Design::Xfce);
     let chip_radius = drawn.chip.radius;
+    let card_radius = drawn.card.radius;
     let PreviewColor(r, g, b) = drawn.sheet_backdrop;
     let opacity = alpha_css(drawn.sheet_backdrop_percent);
     let detail = super::palette::GtkThemePalette::native_css(drawn.dark_detail_fill)
@@ -513,7 +514,7 @@ pub fn xfce_rules() -> String {
  color: {dim}; font-weight: {WEIGHT_BOLD}; padding: {XFCE_GROUP_TITLE_PADDING}; }}
 {window} .tessera-sidebar .navigation-sidebar row {{ margin: 0 0 0 0; min-height: {nav_row_inner}; }}
 {window} .tessera-sidebar .navigation-sidebar row > box {{ margin-left: {XFCE_ROW_INSET}; margin-right: {XFCE_ROW_INSET}; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {SQUARE_RADIUS}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ background-color: {field}; border-color: {line}; border-radius: {card_radius}px; }}
 {window} .tessera-owner-dialog-backdrop {{ background-color: alpha(rgb({r}, {g}, {b}), {opacity}); }}
 {window}.{DARK_CLASS} .tessera-drawn-card.tessera-detail {{ background-color: {detail}; }}
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
@@ -536,8 +537,7 @@ pub fn xfce_rules() -> String {
 {window} .tessera-toast {{ border-radius: {XFCE_TOAST_RADIUS}; box-shadow: {XFCE_SHADOW_TOAST} {shade}; }}
 {window} .tessera-toast button {{ border-radius: {XFCE_RADIUS}; background-color: alpha(currentColor, {XFCE_TINT_SURFACE}); font-weight: {WEIGHT_REGULAR}; }}
 {window} .tessera-area-bulk, {window} .tessera-catalog-card, {window} .tessera-catalog, \
-{window} .tessera-identity, {window} .tessera-area-card, \
-{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
+{window} .tessera-identity, {window} .tessera-area-card {{ border-radius: {radius}; }}
 {window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; }}
 {window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
 {window} .tessera-sidebar list > label.tessera-group-title {{ font-size: {caption_size}px; letter-spacing: {caption_tracking}em; }}

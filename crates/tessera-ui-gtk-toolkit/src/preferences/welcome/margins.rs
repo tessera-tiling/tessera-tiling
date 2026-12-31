@@ -169,24 +169,10 @@ fn welcome_uses_the_preferences_text_and_keycap_styles() {
             "title {large} over text {body}"
         );
         // A painted key cap face: the pixel inside its border differs from the card around it.
-        let picture = gtk4::WidgetPaintable::new(Some(&window));
-        let (w, h) = (window.width(), window.height());
-        let snapshot = gtk4::Snapshot::new();
-        picture.snapshot(&snapshot, f64::from(w), f64::from(h));
-        let texture = window
-            .renderer()
-            .expect("a renderer")
-            .render_texture(snapshot.to_node().expect("a painted window"), None);
-        let stride = texture.width() as usize * 4;
-        let mut pixels = vec![0_u8; stride * texture.height() as usize];
-        texture.download(&mut pixels, stride);
         let cap = keycap
             .compute_bounds(&window)
             .expect("key cap in the window");
-        let at = |x: f32, y: f32| {
-            let start = y as usize * stride + x as usize * 4;
-            pixels[start..start + 4].to_vec()
-        };
+        let at = painted(&window);
         let middle = cap.y() + cap.height() / 2.0;
         assert_ne!(
             at(cap.x() + 3.0, middle),
@@ -206,6 +192,28 @@ fn welcome_uses_the_preferences_text_and_keycap_styles() {
         assert!(title.is_visible());
         window.destroy();
     });
+}
+
+/// Paints the open window and reads one pixel of it at a place.
+fn painted(window: &gtk4::Window) -> impl Fn(f32, f32) -> Vec<u8> {
+    let picture = gtk4::WidgetPaintable::new(Some(window));
+    let snapshot = gtk4::Snapshot::new();
+    picture.snapshot(
+        &snapshot,
+        f64::from(window.width()),
+        f64::from(window.height()),
+    );
+    let texture = window
+        .renderer()
+        .expect("a renderer")
+        .render_texture(snapshot.to_node().expect("a painted window"), None);
+    let stride = texture.width() as usize * 4;
+    let mut pixels = vec![0_u8; stride * texture.height() as usize];
+    texture.download(&mut pixels, stride);
+    move |x, y| {
+        let start = y as usize * stride + x as usize * 4;
+        pixels[start..start + 4].to_vec()
+    }
 }
 
 #[test]
@@ -270,6 +278,21 @@ fn welcome_takes_the_measures_of_the_xfce_design() {
             "rows repeat every {pitch}, not {wanted}: key cap {}, text {}",
             outer(&keycap),
             outer(&label)
+        );
+        // The corner of the card around the rows has the colour of its edge exactly when the core
+        // declares a square corner.
+        let card = find_where(&content, &|w| w.has_css_class("tessera-group-frame"))
+            .expect("a card around the shortcuts")
+            .compute_bounds(&window)
+            .expect("the card in the window");
+        let at = painted(&window);
+        let corner = at(card.x(), card.y());
+        let edge = at(card.x() + card.width() / 2.0, card.y());
+        assert_eq!(
+            corner == edge,
+            drawn.card.radius == 0,
+            "the core declares a corner of {}: corner {corner:?}, edge {edge:?}",
+            drawn.card.radius
         );
         window.destroy();
     });

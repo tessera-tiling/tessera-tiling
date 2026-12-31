@@ -189,6 +189,39 @@ fn a_xfce_chooser_is_a_grey_button_with_a_trailing_arrow() {
     });
 }
 
+/// The card around a group of rows has the corner of the core: both ends of its upper edge have the
+/// colour of the edge exactly when the core declares a square corner.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_group_card_has_the_corner_of_the_core() {
+    if !crate::test_env::require_profile(
+        "the_xfce_group_card_has_the_corner_of_the_core",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.group", SectionId::Application, 1120);
+        let card = mapped_with_class(&open.page(SectionId::Application), "tessera-group-frame")
+            .into_iter()
+            .next()
+            .expect("the page has a card around a group of rows");
+        let (bytes, width, _) = paint_box(&open.window, &card);
+        let [start, edge, end] = [0, width / 2, width - 1].map(|x| rgb(&bytes, width, x, 0));
+        let radius = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce)
+            .card
+            .radius;
+        for corner in [start, end] {
+            assert_eq!(
+                corner == edge,
+                radius == 0,
+                "the core declares a corner of {radius}: corner {corner:?}, edge {edge:?}"
+            );
+        }
+        open.window.destroy();
+    });
+}
+
 /// The narrow window shows a strip under its header in the colour of the sidebar, with a 1 px
 /// border under it and the grey chooser in it.
 #[test]
