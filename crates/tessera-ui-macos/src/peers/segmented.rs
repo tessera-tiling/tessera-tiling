@@ -47,6 +47,8 @@ struct Look {
     selected_ink: Option<Retained<NSColor>>,
     tray: Retained<NSColor>,
     pill: Retained<NSColor>,
+    /// The outline inside the edge of a chosen permission level.
+    outline: Option<Retained<NSColor>>,
     padding: f64,
     radius: f64,
 }
@@ -128,6 +130,10 @@ pub(super) fn permission_colors(dark: bool, chosen: bool, text: [u8; 3]) -> ([u8
     super::controls::accent_paint(dark, super::controls::card_rgb(dark)).permission(chosen, text)
 }
 
+fn level_edge(dark: bool) -> [u8; 3] {
+    super::controls::accent_paint(dark, super::controls::card_rgb(dark)).level_edge(None)
+}
+
 impl Segments {
     fn new(mtm: MainThreadMarker, drawn: &DrawnValues, levels: bool) -> Retained<Self> {
         let store = stack::stack(mtm, stack::Axis::Horizontal, 0.0);
@@ -146,6 +152,7 @@ impl Segments {
             } else {
                 dynamic_spec_color(move |dark| if dark { fill.dark } else { fill.light })
             },
+            outline: levels.then(|| declared_color(level_edge)),
             padding: f64::from(drawn.chip.padding_inline),
             radius: f64::from(drawn.control_radius),
         };
@@ -312,20 +319,30 @@ impl Segments {
             let width = cell.size.width;
             let chosen = self.isSelectedForSegment(at);
             if chosen {
-                let pill = CGRect::new(
-                    CGPoint::new(cell.origin.x + 2.0, cell.origin.y + 2.0),
-                    CGSize::new(width - 4.0, cell.size.height - 4.0),
-                );
+                let pill = |inset: f64| {
+                    NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
+                        CGRect::new(
+                            CGPoint::new(cell.origin.x + inset, cell.origin.y + inset),
+                            CGSize::new(width - 2.0 * inset, cell.size.height - 2.0 * inset),
+                        ),
+                        look.radius - inset,
+                        look.radius - inset,
+                    )
+                };
                 look.pill.setFill();
-                let path = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
-                    pill,
-                    look.radius - 2.0,
-                    look.radius - 2.0,
-                );
+                let path = pill(2.0);
                 path.fill();
-                NSColor::separatorColor().setStroke();
-                path.setLineWidth(0.5);
-                path.stroke();
+                if let Some(outline) = &look.outline {
+                    let line = tessera_ui::toolkit::design_values::DesignValues::LEVEL_OUTLINE_PX;
+                    let path = pill(2.0 + line / 2.0);
+                    outline.setStroke();
+                    path.setLineWidth(line);
+                    path.stroke();
+                } else {
+                    NSColor::separatorColor().setStroke();
+                    path.setLineWidth(0.5);
+                    path.stroke();
+                }
             }
             let Some(label) = self.labelForSegment(at) else {
                 continue;
@@ -484,14 +501,15 @@ impl AppKitFactory {
     }
 }
 
-/// The track, selection and selected text used by the native segment painter.
+/// The track, selection, selected text and outline used by the native segment painter.
 #[doc(hidden)]
-pub fn segment_colors(peer: &super::PeerRecord) -> Option<[Retained<NSColor>; 3]> {
+pub fn segment_colors(peer: &super::PeerRecord) -> Option<[Retained<NSColor>; 4]> {
     let control = peer.object.as_deref()?.downcast_ref::<Segments>()?;
     let look = &control.ivars().look;
     Some([
         look.tray.clone(),
         look.pill.clone(),
         look.selected_ink.clone()?,
+        look.outline.clone()?,
     ])
 }
