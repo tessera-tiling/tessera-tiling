@@ -44,6 +44,9 @@ mod notice_parts;
 mod pages;
 #[allow(unused_imports)]
 pub use pages::*;
+mod restore_foot;
+#[allow(unused_imports)]
+pub use restore_foot::*;
 mod row_padding;
 #[allow(unused_imports)]
 pub use row_padding::*;

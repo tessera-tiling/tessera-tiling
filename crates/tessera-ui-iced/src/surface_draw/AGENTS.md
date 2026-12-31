@@ -15,7 +15,7 @@ Parts of the surface painter (`../surface_draw.rs`).
 | `row_drag.rs` | State of a dragged cycle row and the line that marks where it lands. |
 | `icon.rs` | The shipped icon of a section, drawn on a canvas in the text colour of its row |
 | `notice.rs` | The ink of a notice |
-| `parts.rs` | Title bar, key cap and shaped text |
+| `parts.rs` | Title bar, key cap, shaped text, slider and stepper |
 | `semantics.rs` | Accessible semantics of a painted node |
 
 ## For AI Agents

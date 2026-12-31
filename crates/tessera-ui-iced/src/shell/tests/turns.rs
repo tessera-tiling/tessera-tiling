@@ -72,7 +72,7 @@ pub(super) fn answer(
 }
 
 /// Runs the turns that were asked for already.
-fn run_posts(state: &mut State, shared: &Arc<Shared>) {
+pub(super) fn run_posts(state: &mut State, shared: &Arc<Shared>) {
     for _ in 0..10 {
         if !shared.waker.take() {
             return;

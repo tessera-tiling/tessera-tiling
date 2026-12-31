@@ -226,7 +226,11 @@ impl Painter<'_, '_> {
                 // A checked toggle fills with the accent, so that is the arrow's surface.
                 resolved.surface_color = ColorSpec::role(Role::Accent);
             }
-            symbol_image(&resolved, self.localizer)
+            symbol_image(
+                &resolved,
+                self.localizer,
+                crate::platform::theme::contrast(),
+            )
         });
         let title = KeyedView::new("title", TextBlock::new().text(self.text(node)));
         let header = self

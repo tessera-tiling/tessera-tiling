@@ -44,6 +44,7 @@ fn spacing_index(name: Spacing) -> usize {
         Spacing::Keycap => 33,
         Spacing::IconTileGap => 35,
         Spacing::RowCompact => 34,
+        Spacing::PageFoot => 36,
     }
 }
 

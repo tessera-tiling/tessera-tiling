@@ -1396,13 +1396,15 @@ QQC2.ScrollView {
                             }
 
                             Repeater {
-                                model: knobsColumn.ratioNode ? [knobsColumn.ratioNode] : []
+                                // A count: a list of the node would build the line again at each value,
+                                // and the pointer would lose the handle it drags.
+                                model: knobsColumn.ratioNode ? 1 : 0
 
                                 // Slider line: the label with its value at the
                                 // right, then the slider across the whole width of the card.
                                 ColumnLayout {
                                     readonly property string nodeId: modelData?.id ?? ""
-                                    required property var modelData
+                                    readonly property var modelData: knobsColumn.ratioNode ?? ({ text: "", enabled: false, number: null })
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     spacing: Translation.values.spacingTight

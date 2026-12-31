@@ -6,6 +6,8 @@
 #![cfg(windows)]
 
 mod common;
+#[path = "common/witness.rs"]
+mod witness;
 
 #[path = "smoke_winui/artwork_conformance.rs"]
 mod artwork_conformance;
@@ -50,6 +52,8 @@ mod winui_areas_window_row;
 mod winui_contrast_switch;
 #[path = "smoke_winui/winui_contrast_theme.rs"]
 mod winui_contrast_theme;
+#[path = "smoke_winui/winui_focusable_names.rs"]
+mod winui_focusable_names;
 #[path = "smoke_winui/winui_headings.rs"]
 mod winui_headings;
 #[path = "smoke_winui/winui_layouts_main_size.rs"]
@@ -58,12 +62,16 @@ mod winui_layouts_main_size;
 mod winui_layouts_matrix;
 #[path = "smoke_winui/winui_layouts_press.rs"]
 mod winui_layouts_press;
+#[path = "smoke_winui/winui_main_pane_slider.rs"]
+mod winui_main_pane_slider;
 #[path = "smoke_winui/winui_mouse_link.rs"]
 mod winui_mouse_link;
 #[path = "smoke_winui/winui_page_states.rs"]
 mod winui_page_states;
 #[path = "smoke_winui/winui_pages_live.rs"]
 mod winui_pages_live;
+#[path = "smoke_winui/winui_pro_withdrawal.rs"]
+mod winui_pro_withdrawal;
 #[path = "smoke_winui/winui_radio_help.rs"]
 mod winui_radio_help;
 #[path = "smoke_winui/winui_reload_live.rs"]

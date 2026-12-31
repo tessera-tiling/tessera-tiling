@@ -22,7 +22,7 @@ impl Painter<'_, '_> {
     pub(super) fn styled_text(&self, node: &TreeNode) -> TextBlock {
         let mut block = row_text(self.text(node))
             .font_size(text_size(node))
-            .foreground(role(self.child_hint(node).ink.unwrap_or(Role::Text)));
+            .foreground(self.ink(self.child_hint(node).ink.unwrap_or(Role::Text)));
         if let Some(weight) = FontWeight::new(self.child_hint(node).weight.css()) {
             block = block.font_weight(weight);
         }
@@ -41,7 +41,7 @@ impl Painter<'_, '_> {
 
     /// A line of heading text: wrapped, `size` pixels high, at `weight`, in the text role.
     pub(super) fn heading_text(&self, node: &TreeNode, size: u32, weight: Weight) -> TextBlock {
-        let foreground = role(Role::Text);
+        let foreground = self.ink(Role::Text);
         if paint::is_page_title(node) {
             tracing::debug!(?foreground, "Preferences page title");
         }
@@ -127,9 +127,7 @@ impl Painter<'_, '_> {
             .automation_raw(node.decorative)
             .text_wrapping(TextWrapping::Wrap)
             .font_weight(weight(self.child_hint(node).weight))
-            .foreground(role(
-                self.child_hint(node).ink.unwrap_or_else(|| note_ink(node)),
-            ));
+            .foreground(self.ink(self.child_hint(node).ink.unwrap_or_else(|| note_ink(node))));
         // A heading reads at its role's share of the body font (`.detail h3` at 1.15 em):
         // plain notes keep the default body size.
         if node.heading.is_some() {
@@ -172,7 +170,7 @@ impl Painter<'_, '_> {
         // The severity sign the core gives a reason stands before its first word, in its ink, in
         // the room the core keeps for it.
         let text: View = match (node.kind == NodeKind::Info || sign_of(node, &self.table))
-            .then(|| self.symbol(node))
+            .then(|| self.row_symbol(node))
             .flatten()
         {
             Some(sign) => Grid::new()

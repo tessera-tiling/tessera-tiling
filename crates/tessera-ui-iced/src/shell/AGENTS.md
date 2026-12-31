@@ -26,6 +26,9 @@ Parts of the daemon loop (`../shell.rs`).
 | `redraws.rs` | Asks for the next frame of a picture after the window has drawn the last one |
 | `pane.rs` | Carries out the commands of a pane window |
 | `turns.rs` | What starts a turn of the loop: a post from any thread, and the one timer armed |
+| `tests/page/main_pane_slider.rs` | The main pane slider under the pointer and the arrow keys, what it shows, says and paints |
+| `tests/page/nav_badge.rs` | The conflict badge of the selected row, as a window without the focus paints it |
+| `tests/page.rs` | The preferences window as the loop drives it, for the two above |
 | `tests/turns.rs` | Every work that waits starts a turn by itself, and an idle daemon sleeps |
 | `tests/redraws.rs` | A window whose redraws the system holds back prepares no picture |
 | `welcome.rs` | The focus order of the Welcome window |

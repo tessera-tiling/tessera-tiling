@@ -76,7 +76,7 @@ crate::support::qt_tests! {
                 "{page}: the foot {foot:?} leaves the window"
             );
             let least = f64::from(DesignValues::metric(Measure::FootHelpMinWidth));
-            let gap = f64::from(DesignValues::spacing(Spacing::RowCompact));
+            let gap = f64::from(DesignValues::spacing(Spacing::PageFoot));
             if least + gap + button[2] <= foot[2] {
                 assert_one_line(page, all);
             } else {

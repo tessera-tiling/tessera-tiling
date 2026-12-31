@@ -42,6 +42,15 @@ pub fn unrun_reason(modules: &[&str], tools: &[&str]) -> Option<support::unrun::
     None
 }
 
+/// Runs `xdotool`: the real pointer and keyboard of the private X server.
+pub fn xdotool(args: &[&str]) {
+    let status = Command::new("xdotool")
+        .args(args)
+        .status()
+        .expect("xdotool runs");
+    assert!(status.success(), "xdotool {args:?}: {status}");
+}
+
 /// The value of the X property `property` of the window `id`, from `xprop`.
 pub fn xprop(id: u64, property: &str) -> String {
     let output = Command::new("xprop")

@@ -1799,7 +1799,15 @@ Window {
                 x >= 0.0 && y >= 0.0 && x + width <= window.0 && y + height <= window.1,
                 "the slider {width}x{height} at {x},{y} is inside the window {window:?}"
             );
-            (self.root().items_painting(slider, mark)? > 0).then_some(mark)
+            let number = |property| self.root().text_of(slider, property)?.parse::<f64>().ok();
+            // Inside the filled part of the track, left of the handle.
+            let filled = self.root().item_pixel(
+                slider,
+                number("background.x")? + 6.0,
+                number("height")? / 2.0,
+            )?;
+            let [red, green, blue] = mark;
+            (filled == [255, red, green, blue]).then_some(mark)
         }
 
         fn system_part_is_native(&self, part: tessera_ui::accent::AccentPart) -> bool {

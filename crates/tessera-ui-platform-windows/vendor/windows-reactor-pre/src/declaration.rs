@@ -2810,6 +2810,22 @@ pub(crate) mod generated_declarations {
         }
     }
 
+    // Tessera patch: a button takes a padding. Its style reads `ButtonPadding` as a static
+    // resource, so a resource override does not reach it.
+    impl Button {
+        pub fn padding(mut self, padding: impl Into<Thickness>) -> Self {
+            let padding = padding.into();
+            assert!(
+                padding.is_finite_non_negative(),
+                "Button.Padding requires finite_non_negative"
+            );
+            self.0 = self
+                .0
+                .property(PropertyId::Padding, PropertyValue::Thickness(padding));
+            self
+        }
+    }
+
     // Tessera patch: a navigation view takes resource overrides, as a button does, so an
     // application can restyle the parts its template draws.
     impl NavigationView {

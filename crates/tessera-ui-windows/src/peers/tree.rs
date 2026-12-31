@@ -140,6 +140,7 @@ pub(crate) fn render_inspectable(
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
+        row_theme: Cell::new(None),
         segmented: Cell::new(false),
         levels: Cell::new(false),
         focus: None,
@@ -174,6 +175,7 @@ pub(crate) fn render_with_focus(
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
+        row_theme: Cell::new(None),
         segmented: Cell::new(false),
         levels: Cell::new(false),
         focus,
@@ -217,6 +219,8 @@ struct Painter<'a, 'ctx> {
     in_area_card: Cell<bool>,
     /// Whether a card is being drawn around the content: a card on it paints no second face.
     on_card: Cell<bool>,
+    /// The colours of a contrast theme for what stands on the picked row being drawn.
+    row_theme: Cell<Option<tessera_ui_tables::windows::ContrastTheme>>,
     /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
     segmented: Cell<bool>,
     levels: Cell<bool>,
@@ -260,7 +264,8 @@ pub(crate) fn resolved_nodes(
 
 impl Painter<'_, '_> {
     fn symbol(&self, node: &TreeNode) -> Option<Image> {
-        symbol_image(self.resolved.get(&node.id)?, self.localizer)
+        let contrast = crate::platform::theme::contrast();
+        symbol_image(self.resolved.get(&node.id)?, self.localizer, contrast)
     }
 
     /// The container the core resolves for `node` in the form the window is in.
@@ -447,11 +452,8 @@ impl Painter<'_, '_> {
             }
             // A titled list row: the core's compact form chooses its native layout.
             NodeKind::ListRow if node.text.is_some() => {
-                let row = self.list_row(node);
-                match picked_fill(node) {
-                    Some(fill) => Border::new().background(fill).content(row).into(),
-                    None => row,
-                }
+                let (fill, row) = self.on_fill(node, || self.list_row(node));
+                filled(Border::new(), fill).content(row).into()
             }
             NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
                 let outer = self.segmented.replace(true);
@@ -467,7 +469,7 @@ impl Painter<'_, '_> {
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }
-            NodeKind::Diagram if node.symbol.is_some() => match self.symbol(node) {
+            NodeKind::Diagram if node.symbol.is_some() => match self.row_symbol(node) {
                 Some(image) if node.children.is_empty() => image.into(),
                 Some(image) => StackPanel::new()
                     .orientation(Orientation::Horizontal)

@@ -162,7 +162,8 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, contributed: &[Contr
             .with_layout(LayoutSpec {
                 axis: Axis::Horizontal,
                 align: Align::Center,
-                gap: Some(Spacing::Row),
+                gap: Some(Spacing::PageFoot),
+                line_gap: Some(Spacing::RowCompact),
                 wrap: true,
                 divider: true,
                 divider_pad: Some(Spacing::FilterRow),
