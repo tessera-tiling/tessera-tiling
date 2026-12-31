@@ -252,6 +252,13 @@ mod values {
         timing: (u32, u32, u32),
     }
 
+    // The next tests of this process draw with the wall clock, also after a failure here.
+    impl Drop for QtPlaybackArtwork {
+        fn drop(&mut self) {
+            tessera_ui_qt::platform::picture_test_clock::release();
+        }
+    }
+
     impl tessera_ui_test_support::conformance::RealizedArtwork for QtPlaybackArtwork {
         fn show(&mut self, case: &tessera_ui_test_support::conformance::ArtworkCase) {
             use tessera_ui::toolkit::component::{NodeKind, TreeNode};

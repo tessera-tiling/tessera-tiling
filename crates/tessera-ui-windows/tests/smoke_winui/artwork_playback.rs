@@ -297,9 +297,9 @@ fn cold_animated_picture_first_paint_timing() {
     );
 }
 
-struct MotionSetting(bool);
+pub(super) struct MotionSetting(bool);
 impl MotionSetting {
-    fn set(enabled: bool) -> Self {
+    pub(super) fn set(enabled: bool) -> Self {
         use windows::Win32::UI::WindowsAndMessaging::{
             SPI_GETCLIENTAREAANIMATION, SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE,
             SPIF_UPDATEINIFILE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
@@ -444,10 +444,12 @@ fn motion_changed_between_read_and_registration_is_respected() {
     });
     common::uia::pump_for(Duration::from_millis(500));
     let settled = picture.painted();
-    common::uia::pump_for(Duration::from_secs(1));
-    assert_eq!(
-        picture.capture(),
-        settled,
+    // The still stands for 2.2 s before a picture that moves goes on, so look at it for longer.
+    let moved = common::uia::wait_until(Duration::from_secs(3), || {
+        (picture.capture() != settled).then_some(())
+    });
+    assert!(
+        moved.is_none(),
         "a motion change before registration was lost"
     );
 }

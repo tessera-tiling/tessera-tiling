@@ -10,6 +10,7 @@ use super::*;
 use crate::surface_draw::theme;
 
 mod agents;
+mod picture_place;
 
 /// The RGBA pixels of `items` in a window `size` big.
 pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {

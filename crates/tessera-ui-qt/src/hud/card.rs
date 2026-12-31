@@ -83,6 +83,7 @@ pub(super) const fn text_properties(style: DrawnText) -> [&'static str; 3] {
     match style {
         DrawnText::HudTitle => ["titleSize", "titleWeight", "titleColor"],
         DrawnText::HudDetail => ["detailSize", "detailWeight", "detailColor"],
+        DrawnText::HudName => ["nameSize", "nameWeight", "nameColor"],
     }
 }
 

@@ -411,7 +411,15 @@ jobs:
           desk() { xvfb-run -a dbus-run-session -- "$@" 2>&1 | tee -a "$RUNNER_TEMP/native.log" || status=${status:-$?}; }
           if [ "$FIRST_SLICE" = true ]; then
             cd "$GITHUB_WORKSPACE/crates/tessera-ui-qt"
-            desk env CARGO_MANIFEST_DIR="$PWD" "$RUNNER_TEMP/ci-build/native/provider_core_values"
+            provider() { desk env CARGO_MANIFEST_DIR="$PWD" QT_SCALE_FACTOR="$1" "$RUNNER_TEMP/ci-build/native/provider_core_values" "${@:2}"; }
+            provider 1
+            # The picture tests compare with the neutral raster of their scale. A name that matches
+            # no test would pass, so the count is checked.
+            provider 2 --exact \
+              provider_core_values::values::qt_artwork_animation_conforms \
+              provider_core_values::values::qt_artwork_still_conforms \
+              provider_core_values::values::qt_compact_symbols_show_the_neutral_picture_in_every_appearance
+            grep -q '^running 3 tests$' "$RUNNER_TEMP/native.log" || { echo 'The three picture tests did not run at scale 2' >&2; status=${status:-1}; }
             cd "$GITHUB_WORKSPACE"
           fi
           desk cargo nextest run --archive-file "$RUNNER_TEMP/ci-build/qt.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite --no-fail-fast --success-output immediate --partition "slice:$SLICE"

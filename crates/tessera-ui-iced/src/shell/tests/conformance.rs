@@ -128,11 +128,11 @@ fn the_card_window_conforms() {
     };
     assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("de"));
 }
-#[test]
-fn swap_pictures_change_when_the_work_area_narrows() {
+
+/// The card of a swap offer, after the turn that shows it.
+fn shown_swap() -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>, State) {
     use tessera_core::layout::LayoutId;
     use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
-
     let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
     let mut notice = HudNotice::told(Level::Info, "Swap offer");
     notice.comparison = Some((
@@ -142,62 +142,95 @@ fn swap_pictures_change_when_the_work_area_narrows() {
     surface.show(&Hud::tree(&notice));
     let mut state = State::default();
     let _ = update(&mut state, Message::Tick, &runtime.shared);
-    let before = state
-        .slots
-        .values()
-        .next()
-        .unwrap()
-        .view
-        .comparison
-        .as_ref()
-        .unwrap()
-        .frames
-        .as_ref()
-        .unwrap()
-        .at(0)[0]
-        .clone();
-    surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
-    let source = state
-        .slots
-        .values()
-        .next()
-        .unwrap()
-        .view
-        .comparison
-        .as_ref()
-        .unwrap()
-        .source
-        .as_ref()
-        .unwrap();
-    let mut pending = source.pending.lock().unwrap();
-    let receiver = pending.take().unwrap();
-    drop(pending);
+    (runtime, surface, state)
+}
+
+/// Waits for the pictures the worker of the card prepares and hands them back for the next tick.
+/// Tells whether any were asked for.
+fn finish_pictures(state: &State) -> bool {
+    let slot = state.slots.values().next().expect("a card shows");
+    let comparison = slot.view.comparison.as_ref().expect("an offer");
+    let source = comparison.source.as_ref().expect("the pictures");
+    let taken = source.pending.lock().unwrap().take();
+    let Some(receiver) = taken else {
+        return false;
+    };
     let result = receiver
         .recv_timeout(Duration::from_secs(5))
         .expect("preview worker finished");
     let (sender, receiver) = std::sync::mpsc::channel();
     sender.send(result).unwrap();
     *source.pending.lock().unwrap() = Some(receiver);
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
-    let after = &state
-        .slots
-        .values()
-        .next()
-        .unwrap()
-        .view
-        .comparison
-        .as_ref()
-        .unwrap()
-        .frames
-        .as_ref()
-        .unwrap()
-        .at(0)[0];
-    assert_ne!(
-        &before, after,
-        "the picture must be regenerated for the narrower card"
-    );
+    true
 }
+
+/// The width and the pixels of the first picture the card shows. Every preparation gives its
+/// handles new ids, so two handles differ even when their pictures do not.
+fn first_picture(state: &State) -> (u32, Vec<u8>) {
+    let slot = state.slots.values().next().expect("a card shows");
+    let comparison = slot.view.comparison.as_ref().expect("an offer");
+    let frames = comparison.frames.as_ref().expect("prepared frames");
+    let iced::widget::image::Handle::Rgba { width, pixels, .. } = &frames.at(0)[0] else {
+        panic!("prepared pixels")
+    };
+    (*width, pixels.to_vec())
+}
+
+/// The card shows other pixels than `before`, in the width the core gives its work area.
+fn assert_refitted(state: &State, before: &(u32, Vec<u8>)) {
+    let slot = state.slots.values().next().expect("a card shows");
+    let area = slot.area.expect("a work area");
+    let room = tessera_ui::hud::fit_swap_card(&slot.view.card, area, None).text_room;
+    let (width, pixels) = first_picture(state);
+    assert_eq!(Some(width), tessera_ui::hud::swap_picture_width(room));
+    assert_ne!(width, before.0, "the narrower card has narrower pictures");
+    assert!(pixels != before.1, "the picture is painted again");
+}
+
+#[test]
+fn swap_pictures_change_when_the_work_area_narrows() {
+    let (runtime, surface, mut state) = shown_swap();
+    let before = first_picture(&state);
+    surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    // A worker that ended within that turn left nothing to wait for: its pictures show already.
+    let _ = finish_pictures(&state);
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    assert_refitted(&state, &before);
+}
+
+/// The worker of a narrower card may end before or after its turn looks for the pictures.
+#[rstest::rstest]
+#[case::before_the_turn_looks(true)]
+#[case::after_the_turn_looks(false)]
+fn narrowed_swap_pictures_arrive_in_either_order(#[case] worker_first: bool) {
+    let (runtime, surface, mut state) = shown_swap();
+    let before = first_picture(&state);
+    surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
+    for queued in runtime.shared.take_queue() {
+        if let Queued::Cmd(command) = queued {
+            let _ = apply(&mut state, command);
+        }
+    }
+    let slot = state.slots.values().next().expect("a card shows");
+    let source = slot.view.comparison.as_ref().unwrap().source.clone();
+    let pending = source.expect("the pictures").pending;
+    if worker_first {
+        assert!(finish_pictures(&state), "the narrower card asks");
+        let _ = update(&mut state, Message::Tick, &runtime.shared);
+    } else {
+        let (_unfinished, receiver) = std::sync::mpsc::channel();
+        let worker = pending.lock().unwrap().replace(receiver);
+        let _ = update(&mut state, Message::Tick, &runtime.shared);
+        assert!(first_picture(&state) == before, "the old picture stays");
+        *pending.lock().unwrap() = worker;
+        assert!(finish_pictures(&state), "the narrower card asks");
+        let _ = update(&mut state, Message::Tick, &runtime.shared);
+    }
+    assert!(pending.lock().unwrap().is_none(), "the turn took them");
+    assert_refitted(&state, &before);
+}
+
 fn pending_swap() -> (
     crate::IcedRuntime,
     Box<dyn tessera_ui::HudSurface>,
@@ -205,17 +238,7 @@ fn pending_swap() -> (
     super::super::SwapSource,
     Option<tessera_ui::preview::artwork::PreparedSwap<iced::widget::image::Handle>>,
 ) {
-    use tessera_core::layout::LayoutId;
-    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
-    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    let mut notice = HudNotice::told(Level::Info, "First");
-    notice.comparison = Some((
-        HudPictureSource::BuiltIn(LayoutId::Tall),
-        HudPictureSource::BuiltIn(LayoutId::Grid),
-    ));
-    surface.show(&Hud::tree(&notice));
-    let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    let (runtime, surface, mut state) = shown_swap();
     surface.place_within(Rect::new(0, 0, 430, 900).unwrap());
     let _ = update(&mut state, Message::Tick, &runtime.shared);
     let source = state
