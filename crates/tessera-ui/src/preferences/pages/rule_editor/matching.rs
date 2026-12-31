@@ -68,7 +68,6 @@ pub(super) fn with_match(
                 .with_layout(LayoutSpec {
                     gap: Some(Spacing::Tight),
                     lead: Some(Spacing::Section),
-                    weight: Weight::Medium,
                     ..LayoutSpec::of(NodeKind::Group)
                 })
                 .with_child(

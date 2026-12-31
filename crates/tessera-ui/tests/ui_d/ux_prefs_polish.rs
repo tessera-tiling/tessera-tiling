@@ -537,6 +537,10 @@ fn shell_badges_paused_banner_and_enriched_search() {
     let paused = find_node(root, &|n| n.id.key("banner") == Some("paused")).expect("paused banner");
     assert_eq!(paused.level, Level::Warning);
     assert_eq!(paused.look, Look::StatusBanner);
+    assert_eq!(
+        paused.children[0].children[0].layout.weight,
+        tessera_ui::toolkit::layout::Weight::Semibold
+    );
 
     let badge = find_node(root, &|n| {
         n.id == tessera_ui::preferences::pages::shell::nav_item_id(SectionId::Shortcuts)

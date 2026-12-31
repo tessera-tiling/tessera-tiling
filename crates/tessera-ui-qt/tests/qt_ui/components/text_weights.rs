@@ -141,8 +141,8 @@ crate::support::qt_tests! {
         }
     }
 
-    /// The first line of a band is semibold only when it is the title of the lines under it.
-    fn a_band_without_a_title_has_a_regular_first_line() {
+    /// The title of a band is semibold with lines under it or alone; the lines are regular.
+    fn the_title_of_a_band_is_semibold_with_or_without_details() {
         let open = OpenWindow::builder()
             .edit(|model| {
                 model.swap_offer = Some(SwapOfferRow {
@@ -161,7 +161,7 @@ crate::support::qt_tests! {
         for (line, weight) in [
             ("layouts-swap-offer-line-0", Weight::Semibold),
             ("layouts-swap-offer-line-1", Weight::Regular),
-            ("layouts-swap-undo-line-0", Weight::Regular),
+            ("layouts-swap-undo-line-0", Weight::Semibold),
         ] {
             assert_eq!(open.text(line, "font.weight"), weight.css().to_string(), "{line}");
         }

@@ -473,13 +473,13 @@ pub fn shell_with(
     let content = window.child("content");
     let held = missing || options.pause_reason.is_some() || options.integration_reason.is_some();
     let paused_banner = (tiling == Some(false) && !held).then(|| {
-        let mut banner = super::notices::banner(
+        let mut banner = super::notices::titled(super::notices::banner(
             &content,
             "paused",
             Level::Warning,
             [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
             Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
-        );
+        ));
         if let Some(action) = banner
             .children
             .iter_mut()

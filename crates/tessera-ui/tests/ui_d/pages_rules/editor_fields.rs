@@ -57,7 +57,8 @@ fn the_match_and_regex_groups_lead_with_a_section_space() {
     assert_eq!(group.layout.lead, Some(Spacing::Section));
     assert_eq!(
         group.layout.weight,
-        tessera_ui::toolkit::layout::Weight::Medium
+        tessera_ui::toolkit::layout::Weight::Regular,
+        "the label of a kept expression has no weight of its own"
     );
 }
 
