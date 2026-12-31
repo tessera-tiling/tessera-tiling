@@ -11,6 +11,7 @@ mod navigation_common;
 mod new_pages;
 mod page_switch_scroll;
 mod peer_frames;
+mod reduced_motion;
 mod restore_question;
 mod rules_window;
 mod scheme_ink;
@@ -37,6 +38,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         new_pages::TESTS,
         page_switch_scroll::TESTS,
         peer_frames::TESTS,
+        reduced_motion::TESTS,
         restore_question::TESTS,
         rules_window::TESTS,
         scheme_ink::TESTS,
