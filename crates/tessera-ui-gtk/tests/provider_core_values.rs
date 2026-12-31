@@ -37,6 +37,8 @@ use support::conformance::{application, hud_text, selected_of, text_of};
 mod cycle_list;
 #[path = "provider_core_values/notice_click.rs"]
 mod notice_click;
+#[path = "provider_core_values/reduced_motion.rs"]
+mod reduced_motion;
 #[path = "provider_core_values/selected_page.rs"]
 mod selected_page;
 #[path = "provider_core_values/whole_texts.rs"]
