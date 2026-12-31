@@ -103,6 +103,51 @@ fn secondary_text_reaches_seven_to_one_only_in_a_palette_of_high_contrast(
     }
 }
 
+/// The secondary ink of a theme moves only as far as it must to read on the window and on the
+/// ground tinted with the accent, and a muted icon is as strong as that ink on the window.
+#[rstest::rstest]
+#[case::breeze_light([112, 125, 138], [35, 38, 41], [239, 240, 241], [186, 221, 238], false, 4.5)]
+#[case::breeze_dark([161, 169, 177], [252, 252, 252], [32, 35, 38], [41, 77, 96], false, 4.5)]
+#[case::breeze_light_with_more_contrast_asked([112, 125, 138], [35, 38, 41], [239, 240, 241], [186, 221, 238], true, 7.0)]
+#[case::black_on_white([112, 125, 138], [0, 0, 0], [255, 255, 255], [197, 231, 248], false, 7.0)]
+#[case::white_on_black([161, 169, 177], [255, 255, 255], [0, 0, 0], [18, 52, 70], false, 7.0)]
+fn the_secondary_ink_of_a_theme_reads_on_the_window_and_on_a_selected_row(
+    #[case] muted: [u8; 3],
+    #[case] text: [u8; 3],
+    #[case] window: [u8; 3],
+    #[case] tinted: [u8; 3],
+    #[case] asked: bool,
+    #[case] least: f64,
+) {
+    use tessera_ui::wcag::{composite, contrast_ratio, secondary_text_ink, secondary_text_share};
+    let ratio =
+        |ink: [u8; 3], ground: [u8; 3]| contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+    let ink = secondary_text_ink(muted, text, window, &[window, tinted], asked);
+    for ground in [window, tinted] {
+        let seen = ratio(ink, ground);
+        assert!(seen >= least, "{ink:?} on {ground:?} is {seen:.2}:1");
+    }
+    assert!(ratio(ink, tinted) < least + 0.2, "{ink:?} went too far");
+
+    let share = secondary_text_share(ink, text, window);
+    let icon = ratio(composite(text, window, share), window);
+    let strength = ratio(ink, window);
+    assert!(
+        (icon - strength).abs() < 0.4,
+        "{icon:.2} against {strength:.2}"
+    );
+}
+
+#[test]
+fn a_secondary_ink_that_reads_is_kept() {
+    let ink = [80, 40, 40];
+    let window = [239, 240, 241];
+    assert_eq!(
+        tessera_ui::wcag::secondary_text_ink(ink, [35, 38, 41], window, &[window], false),
+        ink
+    );
+}
+
 /// An outline reaches 3:1 when more contrast is asked for or the desktop's frames say so, and
 /// keeps its own share otherwise.
 #[rstest::rstest]

@@ -132,7 +132,7 @@ Rectangle {
                             const json = sections.searchArt();
                             return json !== "" ? JSON.parse(json) : null;
                         }
-                        opacity: Ui.mutedText.a
+                        opacity: Translation.opacitySecondaryText
                     }
                 // The popup leaves focus here. Orca needs an explicit announcement.
                 property string lastStatus: ""
@@ -494,7 +494,7 @@ Rectangle {
                     art: item.model.symbolArt !== "" ? JSON.parse(item.model.symbolArt) : null
                     symbol: item.model.icon !== "" ? "icon:" + item.model.icon : ""
                     // The core inks its own artwork; an extension's icon has none and is muted here.
-                    opacity: art ? 1 : Ui.mutedText.a
+                    opacity: art ? 1 : Translation.opacitySecondaryText
                     Layout.alignment: Qt.AlignVCenter
                 }
 

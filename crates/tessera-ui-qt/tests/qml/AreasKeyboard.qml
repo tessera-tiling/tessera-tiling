@@ -26,7 +26,6 @@ QQC2.ApplicationWindow {
     Kirigami.Theme.backgroundColor: forceDark > 0 ? Ui.windowBackgroundDark : undefined
     Kirigami.Theme.alternateBackgroundColor: forceDark > 0 ? Ui.surfaceDark : undefined
     Kirigami.Theme.textColor: forceDark > 0 ? Ui.textDark : undefined
-    Kirigami.Theme.disabledTextColor: forceDark > 0 ? Ui.mutedDark : undefined
     Kirigami.Theme.highlightedTextColor: forceDark > 0 ? Ui.windowTextDark : undefined
     readonly property bool dark: forceDark > 0 || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
 

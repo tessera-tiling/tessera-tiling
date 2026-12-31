@@ -110,7 +110,10 @@ QtObject {
     // Colour (the theme's own roles)
     readonly property color colorWindowBackground: Kirigami.Theme.backgroundColor
     readonly property color colorText: Kirigami.Theme.textColor
-    readonly property color colorSecondaryText: Qt.rgba(colorText.r, colorText.g, colorText.b, opacitySecondaryText)
+    // The window under the tint of a selected row.
+    readonly property color groundSelected: Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))
+    // The theme's own secondary ink, laid on the window when it is translucent, as readable as the core asks.
+    readonly property color colorSecondaryText: StyleCatalog.secondaryTextInk(String(Qt.tint(colorWindowBackground, Kirigami.Theme.disabledTextColor)), String(colorText), String(colorWindowBackground), String(groundSelected), moreContrast)
     readonly property color colorOutline: Qt.tint(colorWindowBackground, Qt.rgba(colorText.r, colorText.g, colorText.b, opacityOutlineSoft))
     readonly property color colorSeparator: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorAccent: Kirigami.Theme.highlightColor
@@ -202,8 +205,9 @@ QtObject {
     readonly property color failureTagInk: StyleCatalog.failureTagInk(String(colorDanger), String(colorCard), String(colorWindowBackground), String(colorInset))
 
     // A colour scheme of high contrast fades secondary text no further than the core allows.
-    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), moreContrast)
-    readonly property real opacitySecondaryText: Math.max(values.opacitySecondaryText, opacitySecondaryFloor)
+    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(groundSelected), moreContrast)
+    // A muted icon: the share of the text colour that is as strong as the secondary ink.
+    readonly property real opacitySecondaryText: StyleCatalog.secondaryTextShare(String(colorSecondaryText), String(colorText), String(colorWindowBackground))
     readonly property real opacityDescription: Math.max(values.opacityDescription, opacitySecondaryFloor)
     readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
     // The dimmed control: a disabled button of a row.

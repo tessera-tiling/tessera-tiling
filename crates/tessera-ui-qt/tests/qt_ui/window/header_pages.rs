@@ -515,6 +515,7 @@ crate::support::qt_tests! {
                 "{chip}"
             );
             assert_eq!(open.text(&chip, "visible"), "true", "{chip} is a chip");
+            assert_eq!(open.text(&chip, "color"), open.text("search", "placeholderTextColor"), "{chip} uses secondary ink");
         }
         // The old rows of the two cards are gone, and with them the long description.
         for gone in ["about-license", "about-description"] {

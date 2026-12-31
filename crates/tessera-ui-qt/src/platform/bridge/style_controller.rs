@@ -240,6 +240,43 @@ impl qobject::StyleCatalog {
             })
     }
 
+    pub fn secondary_text_ink(
+        &self,
+        muted: &QString,
+        text: &QString,
+        window: &QString,
+        tinted: &QString,
+        asked: bool,
+    ) -> QString {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(muted)
+            .zip(rgb(text))
+            .zip(rgb(window).zip(rgb(tinted)))
+            .map_or_else(
+                || muted.clone(),
+                |((muted, text), (window, tinted))| {
+                    let ink = tessera_ui::wcag::secondary_text_ink(
+                        muted,
+                        text,
+                        window,
+                        &[window, tinted],
+                        asked,
+                    );
+                    QString::from(&tessera_ui::accent::to_hex(ink))
+                },
+            )
+    }
+
+    pub fn secondary_text_share(&self, ink: &QString, text: &QString, window: &QString) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(ink)
+            .zip(rgb(text))
+            .zip(rgb(window))
+            .map_or(1.0, |((ink, text), window)| {
+                tessera_ui::wcag::secondary_text_share(ink, text, window)
+            })
+    }
+
     /// The corner of the fill of a row at `to_end` from an end of its box ([`InBox::corner`]).
     pub fn row_corner(&self, box_radius: f64, to_end: f64) -> f64 {
         row_in(box_radius, to_end).corner().unwrap_or_default()

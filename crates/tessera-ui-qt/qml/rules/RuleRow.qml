@@ -135,7 +135,7 @@ Item {
             art: pill.art
             symbol: pill.symbol
             themedColor: Ui.textColor
-            opacity: Ui.mutedText.a
+            opacity: Translation.opacitySecondaryText
             Accessible.ignored: true
         }
         QQC2.Label {

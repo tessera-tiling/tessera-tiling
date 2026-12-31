@@ -64,7 +64,7 @@ impl QtTable {
     pub fn chrome(
         &self,
         drawn: &tessera_ui::toolkit::drawn::DrawnValues,
-    ) -> [(&'static str, f64); 96] {
+    ) -> [(&'static str, f64); 95] {
         use tessera_ui::toolkit::names::Tint;
         [
             (
@@ -143,7 +143,6 @@ impl QtTable {
             ("opacityHover", 0.06),
             ("opacitySelection", 0.3),
             ("opacityNavHover", 0.15),
-            ("opacitySecondaryText", 0.66),
             ("opacityDescription", 0.75),
             ("opacityPreviewTitle", drawn.preview.title_bar.line_opacity),
             ("opacityPillOutline", 0.25),

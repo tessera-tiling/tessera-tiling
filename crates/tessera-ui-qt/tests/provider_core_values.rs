@@ -33,7 +33,6 @@ mod values {
     use tessera_ui::toolkit::component::{Level, Symbol, Tree};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::NodeId;
-    use tessera_ui::toolkit::names::Color;
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui::toolkit::reference::reference_trees;
     use tessera_ui::view_model::UiModel;
@@ -885,16 +884,6 @@ Window {
         assert!(open.root.set_text("provider-values", "trees", &trees_json));
         support::settle();
         let count: usize = open.text("provider-values", "count").parse().expect("a count");
-        let secondary_text_alpha: f64 = open
-            .text("provider-values", "secondaryTextAlpha")
-            .parse()
-            .expect("secondary-text alpha");
-        let core_secondary_text_alpha =
-            f64::from(Color::SecondaryText.emphasis_percent().expect("core opacity")) / 100.0;
-        assert!(
-            (secondary_text_alpha - core_secondary_text_alpha).abs() <= 1.0 / f64::from(u16::MAX),
-            "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
-        );
         assert!(count > 0, "the probe draws the nodes it was handed");
         support::wait_for("every probe dialog sampled while open", || {
             (0..count)

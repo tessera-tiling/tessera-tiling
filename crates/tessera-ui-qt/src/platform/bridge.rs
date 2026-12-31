@@ -367,6 +367,29 @@ pub mod qobject {
             asked: bool,
         ) -> f64;
 
+        /// The theme's secondary ink `muted`, readable on the window ground `window` and on the
+        /// ground `tinted` with the accent, in a theme whose text is `text` (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "secondaryTextInk"]
+        fn secondary_text_ink(
+            self: &StyleCatalog,
+            muted: &QString,
+            text: &QString,
+            window: &QString,
+            tinted: &QString,
+            asked: bool,
+        ) -> QString;
+        /// The share of the text colour `text` that is as strong on `window` as the secondary
+        /// `ink` (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "secondaryTextShare"]
+        fn secondary_text_share(
+            self: &StyleCatalog,
+            ink: &QString,
+            text: &QString,
+            window: &QString,
+        ) -> f64;
+
         /// The share of the text colour `ink` to mix into the state colour `state` so that text
         /// in it reads on the ground `ground` (all as `#rrggbb`).
         #[qinvokable]
