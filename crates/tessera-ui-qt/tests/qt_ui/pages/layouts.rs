@@ -335,7 +335,23 @@ crate::support::qt_tests! {
         };
         let band = rect("layouts-failure");
         assert_eq!(window.text("layouts-failure", "visible"), "true");
-        assert_eq!(window.text("layouts-failure", "text"), "broken.js: SyntaxError");
+        let title = window.state.text("ui-layouts-custom-error-title");
+        assert_eq!(window.text("layouts-failure", "text"), format!("{title}\nbroken.js: SyntaxError"));
+        for (line, text, weight) in [(0, title.as_str(), "600"), (1, "broken.js: SyntaxError", "400")] {
+            let line = format!("layouts-failure-line-{line}");
+            assert_eq!(window.text(&line, "text"), text);
+            assert_eq!(window.text(&line, "font.weight"), weight, "{line}");
+        }
+        assert_ne!(
+            window.text("layouts-failure-line-1", "color"),
+            window.text("layouts-failure-line-0", "color"),
+            "the reason has the ink of a detail"
+        );
+        assert!(
+            window.number("layouts-failure-line-1", "font.pointSize")
+                < window.number("layouts-failure-line-0", "font.pointSize"),
+            "the reason is smaller than the title"
+        );
         assert_eq!(window.text("layouts-suggestion", "visible"), "false");
         assert!(
             band[1] + band[3] <= rect("layouts-cycle")[1],

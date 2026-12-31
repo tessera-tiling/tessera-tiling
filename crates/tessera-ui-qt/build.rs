@@ -280,6 +280,7 @@ fn main() {
             "qml/ActionButton.qml",
             "qml/InfoRow.qml",
             "qml/StatusBand.qml",
+            "qml/NoticeBand.qml",
             "qml/HudCard.qml",
             "qml/CardBadge.qml",
             "qml/SymbolIcon.qml",

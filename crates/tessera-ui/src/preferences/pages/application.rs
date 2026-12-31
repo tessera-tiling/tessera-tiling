@@ -121,17 +121,20 @@ fn autostart_row_mut(nodes: &mut [TreeNode]) -> Option<&mut TreeNode> {
 /// The autostart approval-required notice, rendered as a warning banner with an ordinary action.
 fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDescriptor) {
     let group = autostart.id.keyed("row", &open.id);
-    let mut banner = super::notices::titled(super::notices::banner(
+    let mut banner = super::notices::banner(
         &group,
         "autostart-approval",
         Level::Warning,
-        [TextRef::new(
+        [
+            tessera_i18n::ids::UI_AUTOSTART_APPROVAL_TITLE,
             tessera_i18n::ids::ERROR_APP_AUTOSTART_REQUIRES_APPROVAL,
-        )],
+        ]
+        .map(TextRef::new),
         Some(TextRef::new(
             tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS,
         )),
-    ));
+    );
+    super::notices::band_shape(&mut banner, true);
     if let Some(button) = banner
         .children
         .iter_mut()

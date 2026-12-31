@@ -314,7 +314,7 @@ mod qobject {
         fn rule_tile_size(self: &ShellActions, icon: f64, tight_spacing: f64) -> f64;
         #[qinvokable]
         #[cxx_name = "bannerLineMuted"]
-        fn banner_line_muted(self: &ShellActions, failure: bool, index: i32) -> bool;
+        fn banner_line_muted(self: &ShellActions, index: i32) -> bool;
     }
 }
 
@@ -344,8 +344,8 @@ impl qobject::ShellActions {
     pub fn rule_tile_size(&self, icon: f64, tight_spacing: f64) -> f64 {
         tessera_ui::toolkit::layout::rule_tile_size(icon, tight_spacing)
     }
-    pub fn banner_line_muted(&self, failure: bool, index: i32) -> bool {
-        page_composition::banner_line_muted(failure, index)
+    pub fn banner_line_muted(&self, index: i32) -> bool {
+        page_composition::banner_line_muted(index)
     }
 
     pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {

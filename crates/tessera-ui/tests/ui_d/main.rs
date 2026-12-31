@@ -4,6 +4,7 @@
 mod common;
 
 mod application_icon;
+mod band_titles;
 mod capture_second_monitor;
 mod command_message_ids;
 mod conformance_peers;

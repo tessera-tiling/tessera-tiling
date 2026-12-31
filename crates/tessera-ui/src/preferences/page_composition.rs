@@ -130,9 +130,9 @@ pub const fn retry_missing_footer(missing: bool, passes: i32) -> bool {
     missing && passes < 5
 }
 
-/// Whether the line `index` of a banner is drawn muted: a detail under the title, except in a failure.
-pub const fn banner_line_muted(failure: bool, index: i32) -> bool {
-    !failure && index != 0
+/// Whether the line `index` of a banner is drawn muted: a detail under the title.
+pub const fn banner_line_muted(index: i32) -> bool {
+    index != 0
 }
 
 pub fn place_panel_overlays(root: &mut TreeNode, whole: impl Fn(&NodeId) -> bool) {
@@ -186,11 +186,9 @@ pub fn panel_list_nodes(tree: &Tree) -> impl Iterator<Item = &TreeNode> {
 #[cfg(test)]
 mod feedback_tests {
     #[test]
-    fn only_the_details_of_a_nonfailure_banner_are_muted() {
-        assert!(!super::banner_line_muted(false, 0));
-        assert!(super::banner_line_muted(false, 1));
-        assert!(!super::banner_line_muted(true, 0));
-        assert!(!super::banner_line_muted(true, 1));
+    fn only_the_details_of_a_banner_are_muted() {
+        assert!(!super::banner_line_muted(0));
+        assert!(super::banner_line_muted(1));
     }
     #[test]
     fn header_separator_waits_until_the_list_has_scrolled_past_one_pixel() {

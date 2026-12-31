@@ -9,7 +9,7 @@ use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
 use tessera_i18n::Localizer;
 use tessera_ui::SectionId;
-use tessera_ui::preferences::{ArrangementChoice, SwapOfferRow, SwapUndoRow};
+use tessera_ui::preferences::{ArrangementChoice, ShortcutRegistration, SwapOfferRow, SwapUndoRow};
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{HeadingLevel, Look, NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -164,6 +164,31 @@ crate::support::qt_tests! {
             ("layouts-swap-undo-line-0", Weight::Semibold),
         ] {
             assert_eq!(open.text(line, "font.weight"), weight.css().to_string(), "{line}");
+        }
+    }
+
+    /// The band over the shortcuts is one warning: a semibold title and a regular text in it.
+    fn the_band_over_the_shortcuts_has_a_title_and_a_text() {
+        let open = OpenWindow::builder()
+            .edit(|model| model.shortcuts.registration = ShortcutRegistration::NotRegistered)
+            .open();
+        open.show(SectionId::Shortcuts);
+        support::settle();
+        let message = "shortcuts-conflicts-message";
+        assert_eq!(open.text(message, "visible"), "true");
+        assert_eq!(open.text(message, "type"), "2", "Kirigami.MessageType.Warning");
+        let [_, top, _, height] = open.root.item_rect(message).expect("the band is drawn");
+        let mut end = top;
+        for (line, id, weight) in [
+            (0, "ui-shortcuts-not-registered-title", Weight::Semibold),
+            (1, "ui-shortcuts-not-registered", Weight::Regular),
+        ] {
+            let line = format!("shortcuts-conflicts-line-{line}");
+            assert_eq!(open.text(&line, "text"), open.state.text(id));
+            assert_eq!(open.text(&line, "font.weight"), weight.css().to_string(), "{line}");
+            let [_, y, _, h] = open.root.item_rect(&line).expect("the line is drawn");
+            assert!(y >= end && y + h <= top + height, "{line} stands under the one before, in the band");
+            end = y + h;
         }
     }
 

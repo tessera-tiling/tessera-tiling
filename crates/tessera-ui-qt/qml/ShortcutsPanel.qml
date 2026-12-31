@@ -546,29 +546,10 @@ QQC2.ScrollView {
         }
 
         // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
-        ColumnLayout {
-            readonly property string nodeId: root.conflicts?.id ?? ""
+        NoticeBand {
+            objectName: "shortcuts-conflicts"
             Layout.fillWidth: true
-            Layout.topMargin: Ui.lead(root.conflicts, root.page ? root.page.gap : null)
-            visible: root.conflicts !== null
-            ColumnLayout {
-                readonly property var group: Ui.part(root.conflicts, "text")
-                readonly property string nodeId: group?.id ?? ""
-                Layout.fillWidth: true
-                Repeater {
-                    model: Ui.parts(parent.group, "line")
-                    Kirigami.InlineMessage {
-                        required property var modelData
-                        readonly property string nodeId: modelData.id
-                        objectName: "shortcuts-conflicts"
-                        Layout.fillWidth: true
-                        visible: true
-                        type: Kirigami.MessageType.Information
-                        text: Ui.text(modelData)
-                        Accessible.name: text
-                    }
-                }
-            }
+            band: root.conflicts
         }
 
         // The filter of the page: the field that narrows the list, and the button that clears
