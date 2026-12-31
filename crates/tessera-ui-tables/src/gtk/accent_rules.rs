@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK translation of the shared preference accent paint.
+use super::XfceGreybird;
 use super::chrome::RING_OUTLINE;
 use tessera_ui::accent::{AccentPaint, to_hex};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::focus_ring::{Ringed, WIDTH};
 use tessera_ui::toolkit::names::Color;
 
@@ -22,21 +24,35 @@ pub fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
     )
 }
 
-/// Rules for permission controls and secondary labels.
+/// The grounds a permission level stands on: the window, the card and the trays that the GTK looks
+/// lay on them, the button face of Xfce and the wash of GNOME.
+pub fn level_grounds(window: [u8; 3], card: [u8; 3], text: [u8; 3], dark: bool) -> [[u8; 3]; 5] {
+    // shortcut: GTK shades the saturation too, which matters once a theme has a vivid window.
+    let shade = |factor: f32| window.map(|c| (f32::from(c) * factor).round().min(255.0) as u8);
+    let (top, bottom) = XfceGreybird::SEGMENT_REST_SHADES;
+    let wash = DesignValues::adwaita_field_tint(dark);
+    [
+        window,
+        card,
+        shade(top),
+        shade(bottom),
+        tessera_ui::wcag::composite(text, card, wash),
+    ]
+}
+
+/// Rules for permission controls and secondary labels. `grounds` are the [`level_grounds`].
 pub fn preference_rules(
     w: &str,
     level: &str,
     paint: AccentPaint,
     text: [u8; 3],
-    muted: [u8; 3],
-    high: bool,
+    secondary: [u8; 3],
     grounds: &[[u8; 3]],
 ) -> String {
     // A free level shows the ground of its control, which each look declares for itself.
     let plain = tessera_ui::wcag::readable(Color::Text, text, grounds, false);
     let (fill, ink) = paint.permission(true, text);
-    let [plain, fill, ink, secondary] =
-        [plain, fill, ink, paint.secondary(muted, high, grounds)].map(to_hex);
+    let [plain, fill, ink, secondary] = [plain, fill, ink, secondary].map(to_hex);
     format!(
         "{w} button.permission-level:not(:checked) {{ background-image: none; background-color: transparent; color: {plain}; opacity: 1; }}\n\
 {w} button.permission-level:not(:checked) label {{ color: {plain}; opacity: 1; }}\n\
@@ -81,8 +97,7 @@ mod tests {
                 paint,
                 text,
                 text,
-                false,
-                &[window, card],
+                &level_grounds(window, card, text, dark),
             );
             let (_, free) = css
                 .split_once("button.permission-level:not(:checked) {")
@@ -97,6 +112,49 @@ mod tests {
             for ground in [window, card] {
                 let ratio = contrast_ratio(ink.map(f64::from), ground.map(f64::from));
                 assert!(ratio >= 4.5, "{ink:?} on {ground:?} dark={dark}: {ratio}");
+            }
+        }
+    }
+
+    /// The trays that the GTK looks lay behind the levels, and the two grounds around them.
+    fn trays(window: [u8; 3], card: [u8; 3], text: [u8; 3], tint: f64) -> [[u8; 3]; 5] {
+        let shade = |factor: f64| window.map(|c| (f64::from(c) * factor).round().min(255.0) as u8);
+        [
+            window,
+            card,
+            shade(1.07),
+            shade(0.99),
+            tessera_ui::wcag::composite(text, card, tint),
+        ]
+    }
+
+    fn declared(css: &str, selector: &str, property: &str) -> [u8; 3] {
+        let (_, rule) = css.split_once(selector).unwrap();
+        let (rule, _) = rule.split_once('}').unwrap();
+        let (_, value) = rule
+            .split_once(property)
+            .unwrap_or_else(|| panic!("no {property} in {rule}"));
+        let (_, value) = value.split_once('#').unwrap();
+        tessera_ui::accent::parse_hex_rgb(&format!("#{}", &value[..6])).unwrap()
+    }
+
+    #[test]
+    fn a_theme_against_the_scheme_keeps_its_free_levels_readable() {
+        for dark in [false, true] {
+            // The theme names window, card and text; the sidebar comes from the scheme.
+            let [window, card, text] = if dark {
+                [[206; 3], [255; 3], [60; 3]]
+            } else {
+                [[59, 62, 63], [45, 46, 48], [238, 238, 236]]
+            };
+            let sidebar = Color::Sidebar.srgb(dark);
+            let paint = AccentPaint::in_preferences([53, 132, 228], dark, window, card, sidebar);
+            let grounds = level_grounds(window, card, text, dark);
+            let css = preference_rules("window", "button", paint, text, text, &grounds);
+            let ink = declared(&css, "button.permission-level:not(:checked) {", "; color:");
+            for tray in trays(window, card, text, 0.08) {
+                let ratio = contrast_ratio(ink.map(f64::from), tray.map(f64::from));
+                assert!(ratio >= 4.5, "{ink:?} on {tray:?} dark={dark}: {ratio}");
             }
         }
     }

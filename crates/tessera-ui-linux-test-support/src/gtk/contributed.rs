@@ -122,8 +122,11 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let original_accent = tessera_ui::accent::user_accent();
     tessera_ui::plugin::notify_accent(Some([230, 97, 0]));
-    let open = open(look, id, None);
     let settings = gtk4::Settings::default().unwrap();
+    // A level read while its colour fades shows neither state.
+    let animations = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
+    let open = open(look, id, None);
     let original = settings.is_gtk_application_prefer_dark_theme();
     let theme = settings.gtk_theme_name();
     for dark in [false, true] {
@@ -246,7 +249,7 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                         assert!(
                             wait_until(|| {
                                 super::badge_contrast::painted_pill_colors(window, &label).fill
-                                    != super::badge_contrast::painted_beside(window, &tray)
+                                    != super::badge_contrast::painted_at_left(window, &tray, -3.0)
                             }),
                             "a free level looks like its card, dark={dark}"
                         );
@@ -277,6 +280,7 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     tessera_ui::plugin::notify_accent(original_accent);
     settings.set_gtk_application_prefer_dark_theme(original);
     settings.set_gtk_theme_name(theme.as_deref());
+    settings.set_gtk_enable_animations(animations);
     open.window.set_default_size(1280, 900);
     tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, 1280);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {

@@ -49,13 +49,17 @@ pub fn painted_pill_colors(window: &gtk4::Widget, badge: &impl IsA<gtk4::Widget>
     }
 }
 
-/// The pixel `window` paints just left of `widget`: the ground the widget stands on.
-pub(super) fn painted_beside(window: &gtk4::Widget, widget: &gtk4::Widget) -> [u8; 3] {
+/// The pixel `window` paints `inset` pixels inside the left edge of `widget`, halfway down; a
+/// negative `inset` reads the ground beside the widget.
+pub(super) fn painted_at_left(window: &gtk4::Widget, widget: &gtk4::Widget, inset: f32) -> [u8; 3] {
     let bounds = widget
         .compute_bounds(window)
         .expect("the widget is inside the window");
     let stride = usize::try_from(window.width()).expect("positive width");
-    let (x, y) = (bounds.x() - 3.0, bounds.y() + bounds.height() / 2.0);
+    let (x, y) = (
+        (bounds.x() + inset).ceil(),
+        bounds.y() + bounds.height() / 2.0,
+    );
     let [blue, green, red, _] =
         painted_pixels(window).as_chunks::<4>().0[y as usize * stride + x as usize];
     [red, green, blue]

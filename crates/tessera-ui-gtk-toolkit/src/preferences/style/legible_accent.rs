@@ -67,33 +67,22 @@ pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> Strin
     tessera_ui_tables::gtk::accent_rules::label_rules(w, accent, paint)
 }
 
-pub(super) fn preference_rules(
-    w: &str,
-    paint: AccentPaint,
-    text: [u8; 3],
-    muted: [u8; 3],
-    high: bool,
-    grounds: &[[u8; 3]],
-) -> String {
+/// The permission levels and the secondary labels, the same for the system and the user accent.
+pub(super) fn preference_rules(w: &str, paint: AccentPaint, dark: bool) -> String {
+    let text = theme(Color::Text, dark);
+    let secondary = paint.secondary(
+        theme(Color::SecondaryText, dark),
+        super::GtkEnvironmentAppearance.prefers_high_contrast(),
+        &secondary_grounds(dark),
+    );
+    let window = theme(Color::WindowBackground, dark);
     tessera_ui_tables::gtk::accent_rules::preference_rules(
         w,
         &super::level_selector(),
         paint,
         text,
-        muted,
-        high,
-        grounds,
-    )
-}
-/// User-accent permission colors share the same computed pair as system-accent colors.
-pub(super) fn user_preference_rules(w: &str, paint: AccentPaint, dark: bool) -> String {
-    preference_rules(
-        w,
-        paint,
-        theme(Color::Text, dark),
-        theme(Color::SecondaryText, dark),
-        super::GtkEnvironmentAppearance.prefers_high_contrast(),
-        &secondary_grounds(dark),
+        secondary,
+        &tessera_ui_tables::gtk::accent_rules::level_grounds(window, card(dark), text, dark),
     )
 }
 
@@ -108,15 +97,8 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
         accent,
     );
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
-    let labels = label_rules(&scope_window, accent, paint)
-        + &preference_rules(
-            &scope_window,
-            paint,
-            theme(Color::Text, dark),
-            theme(Color::SecondaryText, dark),
-            super::GtkEnvironmentAppearance.prefers_high_contrast(),
-            &secondary_grounds(dark),
-        );
+    let labels =
+        label_rules(&scope_window, accent, paint) + &preference_rules(&scope_window, paint, dark);
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
     labels
         + &plain
@@ -271,15 +253,12 @@ mod tests {
                 super::super::contrast::set_provider_high_contrast(high);
                 let grounds = secondary_grounds(dark);
                 let css = scheme_rules("", accent, dark);
+                let rule = |selector: &str| {
+                    let (_, rule) = css.split_once(selector).unwrap();
+                    rule.split_once('}').unwrap().0
+                };
                 let read = |selector: &str, property: &str| {
-                    let rule = css
-                        .split_once(selector)
-                        .unwrap()
-                        .1
-                        .split_once('}')
-                        .unwrap()
-                        .0;
-                    let value = rule
+                    let value = rule(selector)
                         .split_once(property)
                         .unwrap()
                         .1
@@ -304,6 +283,7 @@ mod tests {
                         } else {
                             // The tray shows through a free level: only its ink is a value.
                             let selector = "button.permission-level:not(:checked) {";
+                            assert!(rule(selector).contains("background-color: transparent;"));
                             (ground, read(selector, "; color:"))
                         }
                     },
