@@ -2,6 +2,7 @@
 mod approved_pixels;
 mod budget_contract;
 mod hud_sign;
+mod initials;
 mod large_sample;
 mod live_paint;
 mod review_contract;
