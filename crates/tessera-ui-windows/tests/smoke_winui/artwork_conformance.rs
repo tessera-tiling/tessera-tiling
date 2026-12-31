@@ -76,7 +76,8 @@ fn bounds(window: HWND, name: &str) -> Option<RECT> {
     })
 }
 
-fn screen(rect: RECT) -> Vec<u8> {
+/// The pixels of `rect` of the screen as BGRX, row by row from the top.
+pub(super) fn screen(rect: RECT) -> Vec<u8> {
     use windows::Win32::Graphics::Gdi::{
         BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
         DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,

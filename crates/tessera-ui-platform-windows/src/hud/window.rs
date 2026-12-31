@@ -234,7 +234,7 @@ impl Component for HudWindow {
                     comparison
                         .frames
                         .as_ref()
-                        .filter(|_| !comparison.reduced)
+                        .filter(|_| !comparison.reduced || probe::pinned().is_some())
                         .map(|frames| {
                             context.set_timeout(
                                 Duration::from_millis(u64::from(frames.frame_ms)),
@@ -266,7 +266,7 @@ impl Component for HudWindow {
                 comparison
                     .frames
                     .as_ref()
-                    .filter(|_| !comparison.reduced)
+                    .filter(|_| !comparison.reduced || probe::pinned().is_some())
                     .map(|frames| {
                         context.set_timeout(
                             Duration::from_millis(u64::from(frames.frame_ms)),

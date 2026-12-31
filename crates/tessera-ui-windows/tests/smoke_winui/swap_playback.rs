@@ -18,7 +18,6 @@ use tessera_ui_test_support::conformance::{
 };
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::RECT;
-use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
 
 /// The time the card takes to draw what it was told.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -57,26 +56,28 @@ impl Card {
     /// The screen pixels of the two pictures over a card face of grey `ground`, as RGB.
     fn screen(&self, ground: u8) -> [Vec<[u8; 3]>; 2] {
         self.settle(ground);
+        let started = std::time::Instant::now();
         let (width, height) = (self.size.0 as i32, self.size.1 as i32);
-        self.bounds().map(|at| {
+        let pixels = self.bounds().map(|at| {
             assert!(
                 (at.right - at.left - width).abs() <= 1 && (at.bottom - at.top - height).abs() <= 1,
                 "the picture is drawn at {width}x{height}: {at:?}"
             );
-            // SAFETY: the screen DC is released after the reads.
-            unsafe {
-                let dc = GetDC(None);
-                let pixels = (0..height)
-                    .flat_map(|y| (0..width).map(move |x| (x, y)))
-                    .map(|(x, y)| {
-                        let [r, g, b, _] = GetPixel(dc, at.left + x, at.top + y).0.to_le_bytes();
-                        [r, g, b]
-                    })
-                    .collect();
-                ReleaseDC(None, dc);
-                pixels
-            }
-        })
+            // One copy of the screen: reading it pixel by pixel outlasts the card.
+            crate::artwork_conformance::screen(RECT {
+                left: at.left,
+                top: at.top,
+                right: at.left + width,
+                bottom: at.top + height,
+            })
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[b, g, r, _]| [r, g, b])
+            .collect()
+        });
+        eprintln!("ground {ground}: captured in {:?}", started.elapsed());
+        pixels
     }
 }
 
@@ -197,6 +198,7 @@ impl RealizedOfferCard for Card {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn swap_offer_card_plays_the_prepared_frames() {
+    let _live = crate::common::uia::live_window();
     let mut card = Card {
         adapter: Win32RuntimeAdapter::new(),
         hud: None,

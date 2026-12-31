@@ -565,11 +565,39 @@ fn real_swap_picture_in_light_and_dark() {
     }
 }
 
-/// The pixels of the one window of `pid`, which is the HUD, as a digest.
-fn hud_pixels(pid: u32) -> Vec<u8> {
-    let rect = shell_value(&format!(
+/// The frames of the windows of `pid`, as the Shell tells them; empty without a window.
+fn window_rects(pid: u32) -> String {
+    shell_value(&format!(
         "global.get_window_actors().map(a => a.meta_window).filter(w => w.get_pid() === {pid}).map(w => {{ const r = w.get_frame_rect(); return [r.x, r.y, r.width, r.height].join(' '); }}).join(';')"
-    ));
+    ))
+}
+
+impl acceptance::Application for GnomeDesktop {
+    fn pid(&self) -> u32 {
+        self.controller
+            .as_ref()
+            .expect("a running application")
+            .0
+            .id()
+    }
+
+    fn has_window(&mut self) -> bool {
+        !window_rects(acceptance::Application::pid(self)).is_empty()
+    }
+
+    fn open_layouts(&mut self) {
+        // The opened tray holds the input of the session.
+        shell("Main.panel.statusArea.dateMenu.menu.close(); true");
+        acceptance::open_layouts();
+    }
+}
+
+/// The pixels of the one window of `pid`, which is the HUD, as a digest; `None` without a window.
+fn hud_pixels(pid: u32) -> Option<Vec<u8>> {
+    let rect = window_rects(pid);
+    if rect.is_empty() {
+        return None;
+    }
     let sides: Vec<&str> = rect.split_whitespace().collect();
     assert!(
         sides.len() == 4 && !rect.contains(';'),
@@ -602,11 +630,16 @@ fn hud_pixels(pid: u32) -> Vec<u8> {
         .output()
         .unwrap();
     assert!(digest.status.success() && !digest.stdout.is_empty());
-    digest.stdout
+    Some(digest.stdout)
 }
 
-/// The animation switch of the session, put back when the guard drops.
-struct Animations(String);
+/// The animation switch of the session, put back when the guard drops. The Shell also turns
+/// animations off by itself without hardware rendering or during remote access, whatever the
+/// switch says: it is told not to while the guard lives.
+struct Animations {
+    switch: String,
+    forced: String,
+}
 
 impl Animations {
     fn set(enabled: bool) -> Self {
@@ -614,11 +647,47 @@ impl Animations {
             .args(["get", "org.gnome.desktop.interface", "enable-animations"])
             .output()
             .expect("gsettings");
-        let old = String::from_utf8(read.stdout).unwrap().trim().to_owned();
-        assert!(old == "true" || old == "false", "animation switch: {old:?}");
-        let guard = Self(old);
+        let switch = String::from_utf8(read.stdout).unwrap().trim().to_owned();
+        assert!(
+            switch == "true" || switch == "false",
+            "animation switch: {switch:?}"
+        );
+        let forced = shell_value("String(global.force_animations)");
+        assert!(
+            forced == "true" || forced == "false",
+            "forced animations: {forced:?}"
+        );
+        let guard = Self { switch, forced };
+        shell("global.force_animations = true; true");
         Self::write(if enabled { "true" } else { "false" });
-        guard
+        // What a new application reads.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let portal = Command::new("gdbus")
+                .args([
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.freedesktop.portal.Desktop",
+                    "--object-path",
+                    "/org/freedesktop/portal/desktop",
+                    "--method",
+                    "org.freedesktop.portal.Settings.ReadOne",
+                    "org.gnome.desktop.interface",
+                    "enable-animations",
+                ])
+                .output()
+                .expect("gdbus is installed");
+            let answer = String::from_utf8_lossy(&portal.stdout).into_owned();
+            if answer.contains(if enabled { "<true>" } else { "<false>" }) {
+                return guard;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the session never reported animations {enabled}: {answer:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     fn write(value: &str) {
@@ -639,7 +708,8 @@ impl Animations {
 
 impl Drop for Animations {
     fn drop(&mut self) {
-        Self::write(&self.0);
+        Self::write(&self.switch);
+        shell(&format!("global.force_animations = {}; true", self.forced));
     }
 }
 
@@ -720,4 +790,196 @@ fn real_swap_stale_offer_is_refused_before_expiry() {
         drop(desktop.windows.remove(1));
         desktop.ids.remove(1);
     });
+}
+
+const LIFETIME: Duration = Duration::from_secs(8);
+
+/// Starts the application on the `style` channel with an offer from `cycle` ready to be asked for.
+fn ready(
+    style: &str,
+    cycle: &[tessera_core::layout::LayoutId],
+) -> (GnomeDesktop, scenario::ExpectedOffer) {
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let sizes = scenario::scaled_offer_minima(work, cycle);
+    let keys: Vec<_> = cycle.iter().map(|layout| layout.key()).collect();
+    let config = CONFIG
+        .replace(
+            "notification-style: system",
+            &format!("notification-style: {style}"),
+        )
+        .replace(
+            "layouts: [tall, wide]",
+            &format!("layouts: [{}]", keys.join(", ")),
+        );
+    let setup = scenario::setup(&mut desktop, &config, &sizes, work);
+    let expected = scenario::prove_offer(work, &setup.frame_minima, cycle);
+    (desktop, expected)
+}
+
+const CYCLE: [tessera_core::layout::LayoutId; 2] = [
+    tessera_core::layout::LayoutId::Tall,
+    tessera_core::layout::LayoutId::Wide,
+];
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_hud_dismiss_keeps_frames() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (mut desktop, expected) = ready("hud", &CYCLE);
+    acceptance::hud_dismiss(&mut desktop, LIFETIME, &expected);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_hud_without_a_fitting_layout_only_explains() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let mut desktop = GnomeDesktop::new();
+    let work = work_area();
+    let minima = scenario::scaled_no_fit_minima(work, &CYCLE);
+    let config = CONFIG.replace("notification-style: system", "notification-style: hud");
+    let setup = scenario::setup(&mut desktop, &config, &minima, work);
+    scenario::prove_no_fit(work, &setup.frame_minima, &CYCLE, 3);
+    acceptance::hud_no_fit(&mut desktop);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_hud_offer_outside_the_cycle() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (mut desktop, expected) = ready("hud", &CYCLE[..1]);
+    acceptance::hud_outside(&mut desktop, &expected);
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_hud_refuses_a_stale_offer() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (mut desktop, _) = ready("hud", &CYCLE);
+    acceptance::hud_stale(&mut desktop, LIFETIME, |desktop| {
+        drop(desktop.windows.remove(1));
+        desktop.ids.remove(1);
+    });
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_system_notice_shows_no_hud() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (mut desktop, _) = ready("system", &CYCLE);
+    acceptance::system_channel_alone(&mut desktop);
+}
+
+/// The Layouts band shows the exchange on monitors that have no shape hint of their own.
+fn require_standard_monitors() {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR");
+    let rows = crate::common::preferences_control::snapshot(
+        &PathBuf::from(runtime).join("tessera-control.sock"),
+    )
+    .layout_suggestions;
+    if rows.is_empty()
+        || rows.iter().any(|row| {
+            row.class != tessera_core::layout::OutputClass::Standard || row.layout.is_some()
+        })
+    {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "gnome_swap_offer",
+            "monitors",
+            &format!("not all Standard without a hint: {rows:?}"),
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_accepted_from_layouts_after_a_body_press() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (mut desktop, expected) = ready("system", &CYCLE);
+    require_standard_monitors();
+    acceptance::press_the_text(&mut desktop);
+    acceptance::accept_from_layouts(&mut desktop, &expected);
+}
+
+/// The notification service of the Shell without its `actions` capability, given back on drop.
+struct Buttonless;
+
+impl Buttonless {
+    fn set() -> Self {
+        let guard = Self;
+        shell(
+            "Main.notificationDaemon._fdoNotificationDaemon.GetCapabilities = () => ['body', 'body-markup', 'icon-static', 'persistence']; true",
+        );
+        let answer = Command::new("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.Notifications",
+                "--object-path",
+                "/org/freedesktop/Notifications",
+                "--method",
+                "org.freedesktop.Notifications.GetCapabilities",
+            ])
+            .output()
+            .expect("gdbus is installed");
+        let capabilities = String::from_utf8_lossy(&answer.stdout).into_owned();
+        if !capabilities.contains("'body'") || capabilities.contains("'actions'") {
+            // The process ends here without a drop.
+            drop(guard);
+            tessera_backend_test_support::live_session::exit_unrun(
+                "gnome_swap_offer",
+                "notification service",
+                &format!("it still offers buttons: {capabilities:?}"),
+            );
+        }
+        guard
+    }
+}
+
+impl Drop for Buttonless {
+    fn drop(&mut self) {
+        shell("delete Main.notificationDaemon._fdoNotificationDaemon.GetCapabilities; true");
+    }
+}
+
+#[test]
+#[ignore = "requires a private GNOME Wayland session"]
+fn real_swap_offer_without_buttons_is_accepted_from_layouts() {
+    if !test_env::require_profile("gnome_swap_offer_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _service = Buttonless::set();
+    let (mut desktop, expected) = ready("system", &CYCLE);
+    let before = scenario::Desktop::frames(&mut desktop);
+    scenario::focus_fourth(&mut desktop);
+    let watch = scenario::Desktop::watch_notices(&mut desktop, "swap_buttonless");
+    scenario::Desktop::press_shortcut(&mut desktop, "swap-main");
+    let sent = scenario::NoticeWatch::wait_for(&*watch, "Open Layouts to respond.");
+    assert!(
+        sent.actions.is_empty(),
+        "buttons were sent: {:?}",
+        sent.actions
+    );
+    assert!(
+        !acceptance::Application::has_window(&mut desktop),
+        "the notice also came as a card"
+    );
+    assert_eq!(
+        scenario::Desktop::frames(&mut desktop),
+        before,
+        "the offer moved a window"
+    );
+    acceptance::accept_from_layouts(&mut desktop, &expected);
 }

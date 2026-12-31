@@ -108,6 +108,57 @@ impl Xfce {
         }
     }
 
+    /// Raises the fixture windows in their order. The application fills the layout from the
+    /// lowest window up, and xfwm4 can open a window below an earlier one.
+    fn stack_in_order(&self) {
+        let ids: Vec<u32> = self.windows.iter().map(|window| window.id()).collect();
+        for id in &ids {
+            assert!(
+                Command::new("xdotool")
+                    .args(["windowactivate", "--sync", &id.to_string()])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        let stacking = self
+            .conn
+            .intern_atom(false, b"_NET_CLIENT_LIST_STACKING")
+            .unwrap()
+            .reply()
+            .unwrap()
+            .atom;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let reply = self
+                .conn
+                .get_property(
+                    false,
+                    self.root,
+                    stacking,
+                    x11rb::protocol::xproto::AtomEnum::WINDOW,
+                    0,
+                    u32::MAX,
+                )
+                .unwrap()
+                .reply()
+                .unwrap();
+            let stacked: Vec<u32> = reply
+                .value32()
+                .expect("a list of windows")
+                .filter(|id| ids.contains(id))
+                .collect();
+            if stacked == ids {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the fixture windows {ids:?} are stacked as {stacked:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     /// Presses the button `named` (`button`) or the text that contains it (`body`).
     fn press_in_notice(&mut self, named: &str, mode: &str) {
         require_unambiguous_notice(false);
@@ -198,6 +249,7 @@ impl swap_offer::Desktop for Xfce {
             );
             self.windows.push(window);
         }
+        self.stack_in_order();
         let cfg = self.dir.path().join("config/tessera");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("tessera.yml"), &self.config).unwrap();
@@ -684,21 +736,39 @@ fn offer_is_visible_in_greybird_dark() {
     theme_case("Greybird", "theme-greybird-dark");
 }
 
-/// The pixels of the one window of `pid`, which is the HUD.
-fn hud_pixels(pid: u32) -> Vec<u8> {
+/// The visible windows of `pid` on the X server.
+fn visible_windows(pid: u32) -> Vec<String> {
     let found = Command::new("xdotool")
         .args(["search", "--onlyvisible", "--pid", &pid.to_string()])
         .output()
         .unwrap();
     let found = String::from_utf8(found.stdout).unwrap();
-    let windows: Vec<&str> = found.split_whitespace().collect();
+    found.split_whitespace().map(str::to_owned).collect()
+}
+
+impl acceptance::Application for Xfce {
+    fn pid(&self) -> u32 {
+        self.app.as_ref().expect("a running application").id()
+    }
+
+    fn has_window(&mut self) -> bool {
+        !visible_windows(acceptance::Application::pid(self)).is_empty()
+    }
+}
+
+/// The pixels of the one window of `pid`, which is the HUD; `None` without a window.
+fn hud_pixels(pid: u32) -> Option<Vec<u8>> {
+    let windows = visible_windows(pid);
+    if windows.is_empty() {
+        return None;
+    }
     assert_eq!(windows.len(), 1, "one HUD window: {windows:?}");
     let shot = Command::new("import")
-        .args(["-window", windows[0], "-depth", "8", "rgba:-"])
+        .args(["-window", &windows[0], "-depth", "8", "rgba:-"])
         .output()
         .unwrap();
     assert!(shot.status.success() && !shot.stdout.is_empty());
-    shot.stdout
+    Some(shot.stdout)
 }
 
 /// The animation switch of the session, put back when the test process ends.
@@ -817,4 +887,91 @@ fn a_stale_offer_is_refused_before_it_expires() {
     acceptance::stale(&mut desktop, Duration::from_secs(8), |desktop| {
         drop(desktop.windows.remove(1));
     });
+}
+
+const LIFETIME: Duration = Duration::from_secs(8);
+const CYCLE: [tessera_core::layout::LayoutId; 2] = [
+    tessera_core::layout::LayoutId::Tall,
+    tessera_core::layout::LayoutId::Wide,
+];
+
+/// Starts the application on the `style` channel with an offer from `cycle` ready to be asked for.
+fn ready(
+    style: &str,
+    cycle: &[tessera_core::layout::LayoutId],
+) -> (Xfce, swap_offer::ExpectedOffer) {
+    let mut desktop = Xfce::new();
+    let sizes = swap_offer::scaled_offer_minima(xfce_work(), cycle);
+    let keys: Vec<_> = cycle.iter().map(|layout| layout.key()).collect();
+    let config = CONFIG
+        .replace(
+            "notification-style: system",
+            &format!("notification-style: {style}"),
+        )
+        .replace(
+            "layouts: [tall, wide]",
+            &format!("layouts: [{}]", keys.join(", ")),
+        );
+    let setup = swap_offer::setup(&mut desktop, &config, &sizes, xfce_work());
+    let expected = swap_offer::prove_offer(xfce_work(), &setup.frame_minima, cycle);
+    (desktop, expected)
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn dismiss_on_the_hud_keeps_the_arrangement() {
+    let _turn = common::x11_session::display_turn();
+    let (mut desktop, expected) = ready("hud", &CYCLE);
+    acceptance::hud_dismiss(&mut desktop, LIFETIME, &expected);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn a_hud_without_a_fitting_layout_only_explains() {
+    let _turn = common::x11_session::display_turn();
+    let mut desktop = Xfce::new();
+    let minima = swap_offer::scaled_no_fit_minima(xfce_work(), &CYCLE);
+    let config = CONFIG.replace("notification-style: system", "notification-style: hud");
+    let setup = swap_offer::setup(&mut desktop, &config, &minima, xfce_work());
+    swap_offer::prove_no_fit(xfce_work(), &setup.frame_minima, &CYCLE, 3);
+    acceptance::hud_no_fit(&mut desktop);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn a_hud_offer_outside_the_cycle_says_so_and_applies() {
+    let _turn = common::x11_session::display_turn();
+    let (mut desktop, expected) = ready("hud", &CYCLE[..1]);
+    acceptance::hud_outside(&mut desktop, &expected);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn a_stale_offer_on_the_hud_is_refused() {
+    let _turn = common::x11_session::display_turn();
+    let (mut desktop, _) = ready("hud", &CYCLE);
+    acceptance::hud_stale(&mut desktop, LIFETIME, |desktop| {
+        drop(desktop.windows.remove(1));
+    });
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn the_system_notice_shows_no_hud() {
+    let _turn = common::x11_session::display_turn();
+    let _theme = NotifyTheme::save();
+    NotifyTheme::set("Greybird");
+    let (mut desktop, _) = ready("system", &CYCLE);
+    acceptance::system_channel_alone(&mut desktop);
+}
+
+#[test]
+#[ignore = "requires disposable real Xfce desktop"]
+fn an_offer_is_accepted_from_layouts_after_a_press_on_its_text() {
+    let _turn = common::x11_session::display_turn();
+    let _theme = NotifyTheme::save();
+    NotifyTheme::set("Greybird");
+    let (mut desktop, expected) = ready("system", &CYCLE);
+    acceptance::press_the_text(&mut desktop);
+    acceptance::accept_from_layouts(&mut desktop, &expected);
 }

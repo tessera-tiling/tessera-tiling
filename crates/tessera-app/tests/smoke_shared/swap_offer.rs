@@ -517,7 +517,8 @@ raise SystemExit('the controller did not show its accessible swap HUD: ' + ' / '
     );
 }
 
-fn wait_for_frames(desktop: &mut impl Desktop, expected: &[Rect], what: &str) {
+/// Waits until the compositor shows `expected`.
+pub fn wait_for_frames(desktop: &mut impl Desktop, expected: &[Rect], what: &str) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let actual = desktop.frames();
