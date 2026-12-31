@@ -29,6 +29,7 @@ fn localizer(rtl: bool) -> Localizer {
 
 #[test]
 fn symbol_nodes_draw_the_neutral_color_and_size() {
+    use crate::platform::theme;
     use windows::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetThreadDpiAwarenessContext,
     };
@@ -38,17 +39,71 @@ fn symbol_nodes_draw_the_neutral_color_and_size() {
         let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         (before, GetDpiForSystem())
     };
-    println!("symbols drawn at dpi={dpi}");
-    for high_contrast in [None, Some(super::ON_BLACK)] {
-        crate::platform::theme::set_contrast(high_contrast);
+    let [light, dark] = [SchemeChoice::Light, SchemeChoice::Dark].map(|choice| {
+        println!("symbols drawn at dpi={dpi} scheme={choice:?}");
+        theme::install(choice);
+        let drawn = assert_symbols_match_the_neutral_picture();
+        theme::set_contrast(Some(super::ON_BLACK));
         assert_symbols_match_the_neutral_picture();
-    }
-    crate::platform::theme::set_contrast(None);
+        theme::set_contrast(None);
+        drawn
+    });
+    assert_ne!(light, dark, "the pictures follow the scheme");
+    theme::install(SchemeChoice::System);
     // SAFETY: `before` is the context this thread had.
     unsafe { SetThreadDpiAwarenessContext(before) };
 }
 
-fn assert_symbols_match_the_neutral_picture() {
+#[test]
+fn a_symbol_button_keeps_its_accessible_name() {
+    let name = "Remove Firefox";
+    let root = NodeId::root(Surface::Preferences);
+    let node_id = root.child("remove").to_string();
+    for (kind, control) in [
+        (NodeKind::Button, ObjectType::Button),
+        (NodeKind::Link, ObjectType::HyperlinkButton),
+    ] {
+        let node = TreeNode::new(root.child("remove"), kind)
+            .with_symbol(Symbol::Remove)
+            .with_accessible_name(TextRef::verbatim(name));
+        let tree =
+            Tree::new(TreeNode::new(root.clone(), NodeKind::Window).with_child(node)).unwrap();
+        for rtl in [false, true] {
+            let host = ComponentHost::mount(
+                RecordingAdapter::new(),
+                [component::<Page>("page", (tree.clone(), rtl))],
+            );
+            let graph = host.runtime().graph();
+            let has = |object, id, text: &str| {
+                let value = PropertyValue::String(text.into());
+                let mut properties = graph.properties(object).unwrap().iter();
+                properties.any(|p| p.id == id && p.value == value)
+            };
+            let named: Vec<_> = graph
+                .objects()
+                .filter(|&object| has(object, PropertyId::AutomationName, name))
+                .map(|object| {
+                    let wraps = has(object, PropertyId::AutomationId, &node_id);
+                    (graph.kind(object).unwrap(), wraps)
+                })
+                .collect();
+            // This painter puts every node in a border with its id and name, for the live tests.
+            // The product draws no such border; the control has the name by itself.
+            let expected = [(ObjectType::Border, true), (control, false)];
+            assert_eq!(named, expected, "{kind:?} rtl={rtl}");
+            assert!(
+                graph
+                    .objects()
+                    .any(|id| graph.kind(id) == Some(ObjectType::Image)),
+                "{kind:?} rtl={rtl}: the symbol is drawn"
+            );
+        }
+    }
+}
+
+/// The neutral pictures the nodes were compared with, in the scheme and contrast in force.
+fn assert_symbols_match_the_neutral_picture() -> Vec<Vec<u8>> {
+    let mut drawn = Vec::new();
     for (kind, open, rtl) in [
         (NodeKind::Button, false, false),
         (NodeKind::Link, false, false),
@@ -150,5 +205,7 @@ fn assert_symbols_match_the_neutral_picture() {
             Some(&PropertyValue::ImageSource(ImageSource::encoded(expected))),
             "{kind:?} rtl={rtl}"
         );
+        drawn.push(raster.rgba);
     }
+    drawn
 }

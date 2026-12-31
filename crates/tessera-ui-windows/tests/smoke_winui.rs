@@ -31,6 +31,8 @@ mod surface_hud_stacking;
 mod tray_accent_capture;
 #[path = "smoke_winui/tray_explorer_restart.rs"]
 mod tray_explorer_restart;
+#[path = "smoke_winui/tray_mark_state.rs"]
+mod tray_mark_state;
 #[path = "smoke_winui/tray_tooltip_locale.rs"]
 mod tray_tooltip_locale;
 #[path = "smoke_winui/undo_live.rs"]
