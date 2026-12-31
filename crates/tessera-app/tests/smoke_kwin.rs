@@ -27,6 +27,8 @@ mod prefs_main_pane_live;
 mod swap_offer;
 #[path = "smoke_kwin/swap_offer_live.rs"]
 mod swap_offer_live;
+#[path = "smoke_kwin/tray_menu_live.rs"]
+mod tray_menu_live;
 
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/cli_debug_info_kwin_verified.rs"]
