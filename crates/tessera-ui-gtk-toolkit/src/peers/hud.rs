@@ -231,16 +231,10 @@ pub(crate) fn show_sign(
         let start = if held.width() < 0 { -side } else { 0.0 };
         use tessera_ui::EnvironmentAppearance;
         use tessera_ui::preview::artwork::SymbolPictureContext;
-        use tessera_ui::toolkit::names::ColorScheme;
-        let scheme = if crate::preferences::style::is_dark(area) {
-            ColorScheme::Dark
-        } else {
-            ColorScheme::Light
-        };
         let context = SymbolPictureContext::of(
             &node,
             &crate::preferences::style::GtkThemePalette,
-            scheme,
+            HUD_SCHEME,
             crate::preferences::GtkEnvironmentAppearance.prefers_high_contrast(),
             design,
             area.direction() == gtk4::TextDirection::Rtl,

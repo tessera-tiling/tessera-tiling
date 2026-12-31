@@ -19,6 +19,7 @@ pub(super) fn painted_surface(
             NodeKind::Window => Some(ColorSpec::role(Color::WindowBackground)),
             NodeKind::Sidebar => Some(ColorSpec::role(Color::Sidebar)),
             NodeKind::Card => Some(ColorSpec::role(Color::Card)),
+            NodeKind::Hud => Some(drawn.hud.background),
             NodeKind::Sheet | NodeKind::Dialog | NodeKind::Question => {
                 Some(ColorSpec::role(Color::Surface))
             }

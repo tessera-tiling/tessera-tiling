@@ -1191,7 +1191,7 @@ fn a_failure_shows_a_sign_before_its_first_word() {
             };
             let raster = tessera_ui::preview::artwork::Artwork::Status(artwork)
                 .frame(
-                    crate::preferences::style::is_dark(&sign),
+                    tessera_ui::hud::HUD_SCHEME.is_dark(),
                     None,
                     None,
                     tessera_ui::preview::artwork::Playback::Still,
@@ -1242,6 +1242,16 @@ fn a_failure_shows_a_sign_before_its_first_word() {
             painted(failure_color) > 60
         });
         assert_eq!(painted(warning_color), 0);
+
+        // The card stays dark in a light window, so more contrast must not darken its sign.
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        settings.set_gtk_application_prefer_dark_theme(false);
+        crate::preferences::set_provider_high_contrast(true);
+        show(Level::Failure);
+        pump_until("the sign to keep its red with more contrast", || {
+            painted(failure_color) > 60
+        });
+        crate::preferences::set_provider_high_contrast(false);
 
         let title = show(Level::Info);
         assert!(!title.next_sibling().expect("the area").is_visible());
