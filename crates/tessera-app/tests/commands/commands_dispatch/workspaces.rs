@@ -351,9 +351,8 @@ fn throw_space_without_workspace_topology_does_not_fail_the_tick() {
 /// the arrangement the layout left behind.
 #[test]
 fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
-    let mut fx = fixture(CONFIG);
-    // No window keeps its frame, so all three are away from their first one at the quit.
-    fx.every_window_goes_back();
+    // The padding keeps the only window of the second monitor off its first frame too.
+    let mut fx = fixture(&format!("{CONFIG}screen-padding-top: 32\n"));
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Wide,
     )))
@@ -379,7 +378,6 @@ fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
     fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 
-    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.session.handle(Input::Shutdown).result.unwrap();
 
     let log = fx.shared.take();
@@ -664,8 +662,7 @@ fn window_max_count_with_five_windows_emits_minimize_and_places_only_limit() {
     ];
     let config = "layouts:\n  - tall\nwindow-max-count: 3\n";
     let mut fx = fixture_with(config, Some(custom));
-    // No window keeps its frame, so the order of window 1 is used up before the limit goes.
-    fx.every_window_goes_back();
+    fx.windows_went_back();
     let clock = fx.manual_clock();
 
     // When the session started, window-max-count was 3.
@@ -676,9 +673,8 @@ fn window_max_count_with_five_windows_emits_minimize_and_places_only_limit() {
     )))
     .map(drop)
     .unwrap();
-    // The same layout again sends nothing new while the frames are awaited;
-    // the next inventory still contradicts them, so the conciliator sends
-    // them again.
+    // The same layout again sends nothing new, but the next inventory
+    // contradicts the frames, so the conciliator sends them again.
     fx.session.handle(Input::Tick).result.unwrap();
 
     let log = fx.shared.take();
@@ -701,10 +697,15 @@ fn window_max_count_with_five_windows_emits_minimize_and_places_only_limit() {
 
     // Now decrease max count to 0 (unlimited)
     apply_change(&mut fx.session, PreferencesChange::SetWindowMaxCount(0)).unwrap();
-    let log_unlimited = fx.shared.take();
-    // All 5 windows are now tiled and placed. Window 1 keeps the main pane:
-    // its frame did not change and was already sent twice, so the
-    // conciliator does not send it again.
+    let mut log_unlimited = fx.shared.take();
+    // Windows 5 and 4 make room first, so 2 and 3 follow in later ticks.
+    for _ in 0..3 {
+        clock.advance(tessera_core::conciliation::RetryPolicy::default().settle_timeout);
+        fx.session.handle(Input::Tick).result.unwrap();
+        log_unlimited.extend(fx.shared.take());
+    }
+    // All 5 windows are now tiled and placed. Window 1 keeps the main pane
+    // and is at its frame, so the conciliator does not send it again.
     let output = fx
         .session
         .state()

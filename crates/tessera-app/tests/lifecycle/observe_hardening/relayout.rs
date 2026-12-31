@@ -159,6 +159,7 @@ fn a_tick_without_inventory_is_reported_as_an_inventory_failure_until_one_return
 #[test]
 fn a_tick_without_inventory_sends_no_correction() {
     let mut fx = fixture(CONFIG);
+    // Window 1 leaves its tile again after each correction, so one more is always due.
     fx.every_window_goes_back();
     let clock = fx.manual_clock();
     // Window 1 leaves its tile, so the session asks for its frame again.

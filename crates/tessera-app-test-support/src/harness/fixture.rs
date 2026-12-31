@@ -335,7 +335,6 @@ impl Fixture {
             .lock()
             .unwrap()
             .get_or_insert_with(snapshot);
-        *self.shared.windows_go_back.lock().unwrap() = false;
         self.shared.min_widths.lock().unwrap().insert(id, width);
         let state = self.session.state();
         let output = state.window(id).unwrap().output();

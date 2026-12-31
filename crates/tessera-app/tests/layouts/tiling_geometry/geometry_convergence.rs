@@ -254,6 +254,7 @@ fn an_over_limit_window_is_overflow_not_tiled() {
 #[test]
 fn a_new_tiled_window_keeps_its_intent_when_another_output_is_visited() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame, so its order stays open during the visit.
     fx.every_window_goes_back();
     let mut inventory = snapshot();
     inventory
@@ -293,6 +294,7 @@ fn floating(fx: &Fixture, window: u64) -> bool {
 #[test]
 fn a_frame_the_backend_ignores_is_requested_again_then_reported() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
     fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
@@ -724,6 +726,7 @@ fn a_tiled_window_held_by_a_drag_is_not_corrected_until_the_drop() {
 #[test]
 fn a_dropped_window_returns_at_once_after_its_order_was_given_up() {
     let mut fx = fixture(CONFIG);
+    // Window 1 stays in the hand of the user, so no request moves it for good.
     fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let window = WindowId::new(1);

@@ -106,10 +106,10 @@ fn tray_rearrange_restores_a_window_the_user_moved_after_ticks_saw_it() {
 #[test]
 fn tray_rearrange_sends_again_the_frames_a_given_up_order_left_unapplied() {
     let mut fx = fixture_off_plan(CONFIG);
-    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     fx.handle(Input::Start).unwrap();
-    // The window manager ignores every frame request: the budget runs out.
+    // No window keeps the frame it is given: the budget runs out.
+    fx.every_window_goes_back();
     for _ in 0..12 {
         clock.advance(std::time::Duration::from_secs(2));
         fx.tick();

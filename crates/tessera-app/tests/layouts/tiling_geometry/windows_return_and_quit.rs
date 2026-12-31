@@ -782,6 +782,7 @@ fn ignored_quit() -> (Fixture, ManualClock, Rect) {
     run(&mut f, &clock, 6);
     let stayed = frame(&f, 3);
     f.shared.take();
+    // Window 3 does not keep the frame the quit asks for.
     *f.shared.windows_go_back.lock().unwrap() = true;
     f.handle(Input::Shutdown).unwrap();
     *f.shared.windows_go_back.lock().unwrap() = false;

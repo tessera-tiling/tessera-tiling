@@ -176,6 +176,7 @@ fn focus_request_is_confirmed_from_the_observed_active_window() {
 #[test]
 fn policy_confirmation_requires_no_standing_divergence() {
     let mut fx = fixture_off_plan(CONFIG);
+    // The windows leave their tiles again, so the divergence stands.
     fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
@@ -413,6 +414,7 @@ fn output_move_of_a_floating_window_is_confirmed_only_when_the_backend_shows_it(
 #[test]
 fn output_move_with_tiling_off_is_not_reported_as_no_change() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    // The desktop holds the move back until the test shows it.
     fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
@@ -453,6 +455,7 @@ fn output_move_with_tiling_off_is_not_reported_as_no_change() {
 #[test]
 fn output_move_that_the_backend_never_shows_times_out_as_unconfirmed() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    // The window returns to its first monitor after the request.
     fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();

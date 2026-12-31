@@ -328,9 +328,9 @@ fn user_drag_and_resize_suppress_inflight_conciliation_immediately() {
 #[test]
 fn exhausted_retry_budget_announces_divergence_once_with_localized_text_en_and_pt_br() {
     let mut fx = fixture(CONFIG);
-    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     // Window 4 takes each frame and goes back to its own.
+    fx.every_window_goes_back();
     let stuck_frame = rect(20, 20, 600, 600);
     named_window_four_appears(&mut fx, stuck_frame);
 

@@ -480,7 +480,6 @@ fn establish_window_floor(fx: &mut Fixture, width: u32) {
         .lock()
         .unwrap()
         .get_or_insert_with(snapshot);
-    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.shared
         .min_widths
         .lock()

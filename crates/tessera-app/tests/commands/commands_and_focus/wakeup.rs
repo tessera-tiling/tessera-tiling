@@ -545,7 +545,6 @@ fn the_session_deadline_merges_backend_conciliator_and_workspace_return() {
 
     // A frame request is out: its answer is due one settle timeout later,
     // before the backend's deadline.
-    *fx.shared.windows_go_back.lock().unwrap() = true;
     let stuck = rect(20, 20, 600, 600);
     let mut inventory = snapshot();
     inventory.windows.push(window(4, SCREEN_A, stuck));

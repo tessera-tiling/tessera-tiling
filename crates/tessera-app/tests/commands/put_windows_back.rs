@@ -118,11 +118,14 @@ fn the_tray_offers_the_put_back_only_while_a_window_is_away_from_its_place() {
     let off = |fx: &Fixture| tessera_app::wiring::tray_model(&fx.session).nothing_to_put_back;
     let mut fx = recorded();
     assert!(!off(&fx));
+    // The windows do not keep the place they are put back to.
     *fx.shared.windows_go_back.lock().unwrap() = true;
     let refused = fx
         .session
         .handle(Input::Action("restore-window-positions".into()));
     assert!(refused.feedback.iter().all(|notice| notice.always));
+    fx.tick();
+    fx.tick();
     assert!(!off(&fx), "a window did not answer");
     *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.session
@@ -138,6 +141,7 @@ fn the_tray_offers_the_put_back_only_while_a_window_is_away_from_its_place() {
 #[test]
 fn a_shortcut_that_cannot_put_a_window_back_says_so_and_the_session_goes_on() {
     let mut fx = recorded();
+    // The windows do not keep the place they are put back to.
     *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.push_event(BackendEvent::ShortcutTriggered(
         tessera_backend::ShortcutAction::RestoreWindowPositions,
@@ -300,6 +304,7 @@ fn ignored_orders_can_be_retried_and_reenabling_preserves_the_original() {
     for enable in [false, true] {
         let mut fx = recorded();
         let clock = fx.manual_clock();
+        // The windows do not keep the place they are put back to.
         *fx.shared.windows_go_back.lock().unwrap() = true;
         incomplete(&mut fx);
         if enable {
@@ -548,6 +553,7 @@ fn a_refusal_does_not_block_other_windows() {
 fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
     let mut fx = recorded();
     let clock = fx.manual_clock();
+    // The windows do not keep the place they are put back to.
     *fx.shared.windows_go_back.lock().unwrap() = true;
     incomplete(&mut fx);
     for _ in 0..20 {

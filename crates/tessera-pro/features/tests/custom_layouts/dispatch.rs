@@ -28,6 +28,7 @@ pub(super) struct FakeEvaluator {
 fn custom_layout_diagnostics_follow_the_frames_sent_to_the_backend() {
     use tessera_core::conciliation::DivergenceKind;
     let mut fx = fixture("float-small-windows: false\n");
+    // Each window leaves the frame of the layout again, so its divergence stays reported.
     fx.every_window_goes_back();
     install_sidecar(
         &mut fx.session,
