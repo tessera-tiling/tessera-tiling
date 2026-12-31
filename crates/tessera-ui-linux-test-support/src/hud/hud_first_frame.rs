@@ -230,13 +230,26 @@ fn run_child(harness: Harness) {
                 at(frames[first], pad, pad),
                 [card.red, card.green, card.blue]
             ),
-            "the first captured HUD pixel must have the opaque card colour"
+            "the first captured HUD pixel at ({pad},{pad}) was {:?}; neutral opaque card {:?}; frame {first}, capture origin ({gx},{gy}), size {gw}x{gh}, HUD size {width}x{height}",
+            at(frames[first], pad, pad),
+            [card.red, card.green, card.blue]
         );
     }
     for (n, frame) in frames.iter().enumerate().skip(first) {
         assert!(
             !has_black(frame),
-            "composited={composited}: frame {n} (HUD from {first}) has a black pixel"
+            "composited={composited}: frame {n} (HUD from {first}) has black pixel {:?}; neutral opaque card {:?}",
+            rows.clone()
+                .flat_map(|py| window.clone().map(move |px| (px, py)))
+                .find_map(|(px, py)| {
+                    let pixel = at(frame, px, py);
+                    pixel.iter().all(|c| *c < 12).then_some(((px, py), pixel))
+                }),
+            {
+                let card =
+                    tessera_ui_tables::gtk::GnomeHig::resolve(HUD_CARD.background, true).opaque();
+                [card.red, card.green, card.blue]
+            }
         );
         let flat = |frame: &[u8]| {
             let card =
@@ -248,7 +261,16 @@ fn run_child(harness: Harness) {
             })
         };
         if !composited {
-            assert!(!flat(frame), "bare HUD at frame {n}, first {first}");
+            assert!(
+                !flat(frame),
+                "bare HUD at frame {n}, first {first}; pixel at ({pad},{pad}) {:?}, neutral opaque card {:?}",
+                at(frame, pad, pad),
+                {
+                    let card = tessera_ui_tables::gtk::GnomeHig::resolve(HUD_CARD.background, true)
+                        .opaque();
+                    [card.red, card.green, card.blue]
+                }
+            );
             // No fade without a compositor: the first frame with the HUD is the card.
             let differing = |frame: &[u8]| {
                 rows.clone()
@@ -269,7 +291,13 @@ fn run_child(harness: Harness) {
             let same = differing(frame) == 0;
             assert!(
                 same,
-                "frame {n} (HUD from {first}) is not the finished card; frames from the first: {timeline:?}"
+                "frame {n} (HUD from {first}) differs from finished card; frames from first {timeline:?}; first differing pixel {:?}",
+                rows.clone()
+                    .flat_map(|py| window.clone().map(move |px| (px, py)))
+                    .find_map(|(px, py)| {
+                        let (actual, finished) = (at(frame, px, py), at(last, px, py));
+                        (!close(actual, finished)).then_some(((px, py), actual, finished))
+                    })
             );
         }
     }

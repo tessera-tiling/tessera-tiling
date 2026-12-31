@@ -123,6 +123,19 @@ pub fn verify(
     frames: [Value; 3],
     events: [PanelEvent; 4],
 ) {
+    verify_for_surface(provider, mode, contrast, frames, events, None);
+}
+
+/// [`verify`] on a display without see-through windows when `opaque` names its platform: the panel
+/// then has the square corners the core gives it there.
+pub fn verify_for_surface(
+    provider: &str,
+    mode: &str,
+    contrast: Option<Contrast>,
+    frames: [Value; 3],
+    events: [PanelEvent; 4],
+    opaque: Option<tessera_ui::Platform>,
+) {
     let panel = fixture(mode);
     let [idle, held, released] = frames;
     let events = events.map(|event| match event {
@@ -133,7 +146,7 @@ pub fn verify(
         PanelEvent::Held(keys) => panic!("unexpected panel input {keys:?}"),
     });
     let observed = json!({"idle":idle,"held":held,"released":released,"events":events});
-    let expected = native_reference(provider, mode, contrast);
+    let expected = native_reference(provider, mode, contrast, opaque);
     if let Some(root) = std::env::var_os("TESSERA_NODE_DUMP_DIR") {
         let dir = std::path::PathBuf::from(root).join(provider);
         std::fs::create_dir_all(&dir).unwrap();
@@ -152,8 +165,20 @@ pub fn verify(
     assert!(compare(&expected, &drift).is_err());
 }
 
-fn native_reference(provider: &str, mode: &str, contrast: Option<Contrast>) -> Value {
-    let mut expected = reference(&fixture(mode), contrast).unwrap();
+fn native_reference(
+    provider: &str,
+    mode: &str,
+    contrast: Option<Contrast>,
+    opaque: Option<tessera_ui::Platform>,
+) -> Value {
+    let panel = fixture(mode);
+    let mut expected = reference(&panel, contrast).unwrap();
+    if let Some(platform) = opaque {
+        let scene = panel.scene_in(&[], contrast).without_clear_window(platform);
+        for state in ["idle", "held", "released"] {
+            expected[state]["cells"][0]["radius"] = json!(scene.cells[0].radius);
+        }
+    }
     for state in ["idle", "held", "released"] {
         // Preserve platform roles. A window control alone cannot establish a dialog subtype.
         expected[state]["role"] = json!(match provider {

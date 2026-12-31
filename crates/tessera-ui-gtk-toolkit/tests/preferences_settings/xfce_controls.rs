@@ -711,7 +711,8 @@ fn the_xfce_layout_row_focus_ring_reads_on_its_dark_ground() {
         tessera_ui::plugin::notify_accent(previous);
         assert!(
             near(edge, expected, 3),
-            "row edge {edge:?} is not the accent ring {expected:?}"
+            "row edge {edge:?} at ({},{y}) is not neutral accent ring {expected:?}; ground {ground:?}, row bounds {bounds:?}",
+            x + 1
         );
         let ratio = tessera_ui::wcag::contrast_ratio(edge.map(f64::from), ground.map(f64::from));
         assert!(

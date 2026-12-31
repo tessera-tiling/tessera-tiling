@@ -6,7 +6,7 @@ use tessera_i18n::TextDirection;
 use tessera_ui::hud::{HUD_CARD, HudCard};
 use tessera_ui::{AppLifecycle, HudHost};
 use tessera_ui_gtk_toolkit::{GtkRuntimeAdapter, preferences::set_provider_high_contrast};
-use tessera_ui_test_support::conformance::guide::{fixture, strong, verify};
+use tessera_ui_test_support::conformance::guide::{fixture, strong, verify_for_surface};
 
 fn rgb(c: gdk::RGBA) -> [u8; 3] {
     [c.red(), c.green(), c.blue()].map(|v| (v * 255.).round() as u8)
@@ -213,12 +213,13 @@ pub fn check(runtime: GtkRuntimeAdapter, provider: &str) {
         let closed = second.event().unwrap();
         second.close();
         set_provider_high_contrast(false);
-        verify(
+        verify_for_surface(
             provider,
             mode,
             high.then(strong),
             [idle, lit, plain],
             [held, released, change, closed],
+            (!WidgetExt::display(&first).is_composited()).then_some(tessera_ui::Platform::Linux),
         );
     }
 }
