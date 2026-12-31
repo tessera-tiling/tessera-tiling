@@ -110,8 +110,8 @@ fn toplevel(widget: &gtk4::Widget) -> gtk4::Window {
         .expect("the control stands in a window")
 }
 
-/// The words of `root` on screen, in the order of the screen.
-fn drawn(root: &gtk4::Widget) -> impl Iterator<Item = gtk4::Label> {
+/// The labels of `root` that show a text, in the order of the screen.
+pub(super) fn drawn(root: &gtk4::Widget) -> impl Iterator<Item = gtk4::Label> {
     descendants(root)
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())

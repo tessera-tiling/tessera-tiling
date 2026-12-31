@@ -9,6 +9,7 @@ use tessera_ui::preferences::navigation::SECTIONS;
 use tessera_ui_gtk_toolkit::preferences::GtkLook;
 
 use super::super::{cut_on_page, new_pages, open_folds, settle_page_layout, sidebar, sidebar_rows};
+use super::keyed_window::drawn;
 use super::{OpenPreferences, descendants};
 
 /// Checks every page of a window of `look`, `width` wide, with its folds open: no text of the page
@@ -37,7 +38,7 @@ pub fn assert_whole_texts(look: &Rc<dyn GtkLook>, width: u32) {
             let rows = sidebar_rows(&sidebar(open.window.upcast_ref()));
             faults.extend(
                 rows.iter()
-                    .flat_map(|row| labels(row.upcast_ref()))
+                    .flat_map(|row| drawn(row.upcast_ref()))
                     .filter(|label| label.layout().is_ellipsized())
                     .map(|label| format!("{locale}, sidebar: '{}' is shortened", label.text())),
             );
@@ -46,19 +47,9 @@ pub fn assert_whole_texts(look: &Rc<dyn GtkLook>, width: u32) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The labels on screen under `root` that show a text.
-fn labels(root: &gtk4::Widget) -> Vec<gtk4::Label> {
-    descendants(root)
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-        .filter(|label| label.is_mapped() && !label.text().is_empty())
-        .collect()
-}
-
 /// The faults of the page name outside the page: in the header, the page selector and the title.
 fn cut_name(open: &OpenPreferences, page: &gtk4::Widget, name: &str) -> Vec<String> {
-    let shown: Vec<_> = labels(open.window.upcast_ref())
-        .into_iter()
+    let shown: Vec<_> = drawn(open.window.upcast_ref())
         .filter(|label| !label.is_ancestor(page) && label.text().contains(name))
         .collect();
     let titled = open
@@ -92,7 +83,7 @@ fn split_chords(page: &gtk4::Widget) -> Vec<String> {
             bounds.y() + bounds.height() / 2.0
         };
         if (middle(first) - middle(second)).abs() > first.height() as f32 / 2.0 {
-            let keys: Vec<_> = caps.iter().flat_map(labels).map(|key| key.text()).collect();
+            let keys: Vec<_> = caps.iter().flat_map(drawn).map(|key| key.text()).collect();
             faults.push(format!("the chord {keys:?} breaks after its first key"));
         }
     }
