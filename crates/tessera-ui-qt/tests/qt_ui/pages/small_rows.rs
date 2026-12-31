@@ -237,18 +237,22 @@ crate::support::qt_tests! {
         assert_eq!(family_of(&open.text(command, "font")), fixed_width_family());
     }
 
-    fn mouse_link_and_arrow_fit_the_row() {
+    /// The link ends at the padding of its card, as the other controls do, and its arrow is in it.
+    fn the_mouse_link_holds_its_arrow_and_ends_the_row() {
+        let pad = f64::from(tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.card.padding_inline);
         for locale in ["en", "de"] {
             let open = OpenWindow::builder().locale(locale).open();
             open.show(SectionId::Mouse);
-            for width in ["430", "640"] {
+            for width in ["430", "640", "1120"] {
                 resize(&open, width);
                 let rect = |name| open.root.item_rect(name).unwrap();
                 let [x, y, w, h] = rect("settings-item-");
                 let [left, top, wide, high] = rect("settings-row--link");
                 let [a, b, s, t] = rect("mouse-link-arrow");
-                assert!(s > 0.0 && t > 0.0 && a >= left + wide && a + s <= x + w);
-                assert!(b >= y && b + t <= y + h && b < top + high && b + t > top);
+                assert!(s > 0.0 && t > 0.0, "{locale} {width}: no arrow");
+                assert!(a > left && a + s <= left + wide && b >= top && b + t <= top + high, "{locale} {width}: the arrow is outside the link");
+                assert!(top >= y && top + high <= y + h, "{locale} {width}: the link is outside the row");
+                assert!((x + w - left - wide - pad).abs() <= 1.0, "{locale} {width}: the link ends at {}, the row at {}", left + wide, x + w);
             }
         }
     }
