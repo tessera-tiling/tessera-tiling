@@ -245,9 +245,70 @@ fn shortcuts_name_the_same_base_keys_on_each_system() {
         &[
             "Shortcuts",
             "Base combination 1 becomes the right key on each system:",
-            "macOS · Option ⌥ + Command ⌘",
-            "Windows · Alt + Win",
-            "Linux · Alt + Super",
+            "macOS",
+            "Option ⌥ + Command ⌘",
+            "Windows",
+            "Alt + Win",
+            "Linux",
+            "Alt + Super",
         ],
     );
+}
+
+/// `.folder-sync-keys`: a column for the systems and one for the keys, also in the narrow window.
+#[test]
+fn the_keys_of_every_system_start_in_one_column() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
+    use tessera_ui_test_support::test_support::TestTable;
+
+    tessera_pro::i18n::register();
+    let mut data = model(SyncPaneModel::default());
+    data.shortcuts.modifier_groups[0] = Some(vec!["option".into(), "command".into()]);
+    let words = data.localizer();
+    let tree = Tree::new(sync::page(&content(), &data)).unwrap();
+    for width in [1120, 430] {
+        let frames = solve(
+            &tree,
+            &TestTable,
+            Viewport {
+                size: Size { width, height: 780 },
+                compact: width == 430,
+            },
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |node, limit| {
+                let text = node.text.as_ref().map(|text| text.resolve(&words));
+                let long = text.map_or(0, |text| text.chars().count() as u32);
+                Size {
+                    width: limit.min(7 * long),
+                    height: 16,
+                }
+            },
+        );
+        let rect = |wanted: &str| {
+            let node = tree
+                .nodes()
+                .find(|node| {
+                    node.text
+                        .as_ref()
+                        .is_some_and(|t| t.resolve(&words) == wanted)
+                })
+                .unwrap_or_else(|| panic!("no {wanted}"));
+            let frame = frames.iter().find(|frame| frame.id == node.id);
+            frame.expect("the text is laid out").rect
+        };
+        let lines = [
+            ("macOS", "Option ⌥ + Command ⌘"),
+            ("Windows", "Alt + Win"),
+            ("Linux", "Alt + Super"),
+        ]
+        .map(|(system, keys)| (rect(system), rect(keys)));
+        for (system, keys) in lines {
+            assert_eq!(system.y, keys.y, "{width} px: one line for each system");
+            assert!(system.x + system.width <= keys.x, "{width} px");
+            assert_eq!(system.x, lines[0].0.x, "{width} px: the systems");
+            assert_eq!(keys.x, lines[0].1.x, "{width} px: the keys");
+        }
+    }
 }
