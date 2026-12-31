@@ -3,7 +3,7 @@
 //! name, in the light and the dark scheme.
 
 use crate::support::colour::read_contrast;
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, QmlProbe};
+use crate::support::fixtures::{AppliedScheme, OpenWindow, PinnedScheme, Probe, QmlProbe, painted};
 use tessera_ui::wcag;
 use tessera_ui_qt::platform::shim;
 
@@ -124,6 +124,19 @@ fn check_secondary_ink(open: &OpenWindow, ratio: f64) {
 }
 
 crate::support::qt_tests! {
+    /// A card of a list is painted in the role that the other cards take.
+    fn cards_and_the_sidebar_have_surfaces_of_their_own() {
+        for dark in [false, true] {
+            let _scheme = AppliedScheme::new(dark);
+            let (_probe, open) = open(dark);
+            let read = |name: &str| open.text("report", name);
+            let (window, card) = (read("windowSurface"), read("cardSurface"));
+            assert_ne!(card, window, "card, dark = {dark}");
+            assert_ne!(read("sidebarSurface"), window, "sidebar, dark = {dark}");
+            assert_eq!(painted(&open, "plain-card"), card, "a card of a list, dark = {dark}");
+        }
+    }
+
     fn secondary_text_follows_the_native_ink_with_readable_contrast() {
         for dark in [false, true] {
             let _theme = PinnedScheme::new(dark);

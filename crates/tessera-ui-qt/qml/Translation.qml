@@ -8,6 +8,21 @@ import org.kde.kirigami as Kirigami
 // Keep the live inputs separate from the resolved table so the text probes cannot
 // depend on their own line heights.
 QtObject {
+    // The colour sets of the live theme that the surfaces stand on: Kirigami resolves a set for an
+    // item, so each set has one, in the window the text scale is measured in.
+    readonly property Item windowSurface: Item {
+        parent: Translation.host
+        visible: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+    }
+    readonly property Item viewSurface: Item {
+        parent: Translation.host
+        visible: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.View
+        Kirigami.Theme.inherit: false
+    }
+
     readonly property int longDuration: Kirigami.Units.longDuration
 
     readonly property bool lessMotion: StyleCatalog.reducedMotionForLongDuration(longDuration)
@@ -108,7 +123,7 @@ QtObject {
     }
 
     // Colour (the theme's own roles)
-    readonly property color colorWindowBackground: Kirigami.Theme.backgroundColor
+    readonly property color colorWindowBackground: windowSurface.Kirigami.Theme.backgroundColor
     readonly property color colorText: Kirigami.Theme.textColor
     // The window under the tint of a selected row.
     readonly property color groundSelected: Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))
@@ -121,8 +136,8 @@ QtObject {
     readonly property color colorDanger: Kirigami.Theme.negativeTextColor
     readonly property color colorOnAccent: Kirigami.Theme.highlightedTextColor
     readonly property color colorField: Kirigami.Theme.backgroundColor
-    readonly property color colorCard: Kirigami.Theme.backgroundColor
-    readonly property color colorSidebar: Kirigami.Theme.backgroundColor
+    readonly property color colorCard: viewSurface.Kirigami.Theme.backgroundColor
+    readonly property color colorSidebar: viewSurface.Kirigami.Theme.backgroundColor
     readonly property color colorInset: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorOnSelection: Kirigami.Theme.highlightedTextColor
     readonly property color colorSurface: Kirigami.Theme.backgroundColor

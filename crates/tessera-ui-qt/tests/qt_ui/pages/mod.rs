@@ -18,6 +18,7 @@ mod save_toast;
 mod session_value;
 mod shortcuts;
 mod small_rows;
+mod surfaces;
 
 /// The tests of this group.
 pub fn tests() -> Vec<(&'static str, fn())> {
@@ -38,6 +39,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         row_texts::TESTS,
         sample_rows::TESTS,
         small_rows::TESTS,
+        surfaces::TESTS,
     ]
     .concat()
 }
