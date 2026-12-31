@@ -38,11 +38,11 @@ use windows_reactor::{
     ColorPicker, ComboBox, CornerRadius, DataItem, DragDropAction, DragDropOperation,
     DragDropPolicy, DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt,
     FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
-    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
+    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
     ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
-    TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness, ToggleSwitch,
-    VerticalAlignment, View, ViewContext,
+    TextBlock, TextBox, TextTrimming, TextWrapping, Thickness, ToggleSwitch, VerticalAlignment,
+    View, ViewContext,
 };
 
 mod bar;
@@ -57,6 +57,7 @@ mod surfaces;
 mod symbol;
 mod toasts;
 mod window_row;
+pub(crate) use labels::cap_face;
 pub(crate) use symbol::{symbol_data, symbol_image};
 pub(crate) use toasts::take_toasts;
 
@@ -401,11 +402,10 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => {
-                verdict_frame(node.level, is_dark())
-                    .content(self.group(node))
-                    .into()
-            }
+            NodeKind::Group if matches!(node.look, Look::Verdict) => self
+                .told(node, verdict_frame(node.level, is_dark()))
+                .content(self.group(node))
+                .into(),
             NodeKind::List if node.reorderable => self.reorderable_list(node),
             // `.list.boxed`: the list carries the border its heading stands over.
             NodeKind::List if matches!(node.look, Look::Boxed) => {
@@ -423,9 +423,9 @@ impl Painter<'_, '_> {
                             item
                         } else {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
-                                .border_brush(ThemeBrush::CardStroke)
+                                .border_brush(role(Role::Separator))
                         };
-                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None))
+                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None, None))
                     })
                     .collect();
                 self.card_frame(Border::new())
@@ -524,7 +524,7 @@ impl Painter<'_, '_> {
                         hint.lead,
                         gap,
                     )
-                    .content(view)
+                    .content(self.under_line(index, child, &hint, view))
                     .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)

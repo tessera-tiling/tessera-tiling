@@ -41,14 +41,16 @@ use windows_reactor::{
     ElementRef, FontWeight, Grid, GridLength, HorizontalAlignment, Icon, InputModifiers,
     KeyEventInfo, KeyedView, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
     NavigationViewPaneDisplayMode, ResourceOverrides, RoutedCallback, ScrollViewer, StackPanel,
-    TextBlock, TextBox, ThemeBrush, Thickness, TitleBar, VerticalAlignment, View, ViewContext,
-    WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
+    TextBlock, TextBox, Thickness, TitleBar, VerticalAlignment, View, ViewContext, WindowBackdrop,
+    WindowTitleBarHeight, WindowVisuals,
 };
 
 mod alerts;
 mod chrome;
 mod welcome;
 
+#[cfg(test)]
+mod keyed_reader;
 mod messages;
 mod notices;
 mod search_box;
@@ -167,8 +169,10 @@ pub(crate) struct PreferencesWindow {
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
-    /// The result the reader marked with an arrow in the search list: the field shows it.
+    /// The line the reader marked with an arrow in the search list: the field shows it.
     marked: Option<String>,
+    /// The last line of the search list was pressed before the field reported its text.
+    note_pressed: bool,
     /// The width of the window in logical pixels, as it last reported it.
     #[cfg(test)]
     focus_probe: Option<NodeId>,
@@ -217,6 +221,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 pub(crate) enum Message {
     #[cfg(test)]
     ReadPage(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadDialog(Sender<Option<TreeNode>>),
     #[cfg(test)]
     ReadFocusProbe(Sender<bool>),
     Undo,
@@ -328,6 +334,9 @@ impl Component for PreferencesWindow {
                     WindowCommand::Close => pending.close.set(true),
                     WindowCommand::SetScheme => pending.scheme.set(true),
                     WindowCommand::CloseQuestion => pending.close_question.set(true),
+                    WindowCommand::Focus(node) if *node == search_node() => {
+                        pending.focus_search.set(true);
+                    }
                     _ => {}
                 })
             },
@@ -367,6 +376,7 @@ impl Component for PreferencesWindow {
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
             marked: None,
+            note_pressed: false,
             width: WindowSpec::PREFERENCES.width(),
             #[cfg(test)]
             focus_probe: input.focus_probe.clone(),

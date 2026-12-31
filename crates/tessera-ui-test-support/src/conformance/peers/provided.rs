@@ -225,11 +225,13 @@ pub fn contributed_page_tree() -> Tree {
         .with_subject(TextRef::verbatim("writing"))
         .with_state(NodeState::Text(String::new()));
     page.children.extend([group, badge, shortcut]);
-    for name in ["restore-help", "restore-page"] {
-        let id = page.id.child(name);
-        page.children
-            .push(finished.get(&id).expect("the core restore footer").clone());
-    }
+    let foot = crate::preferences::window_controller::restore_foot(&page.id);
+    page.children.push(
+        finished
+            .get(&foot)
+            .expect("the core restore footer")
+            .clone(),
+    );
     Tree::new(page).expect("the fake page ids are unique")
 }
 

@@ -383,16 +383,23 @@ fn shortcut_hint() -> TrayShortcut {
     }
 }
 
-fn search_popup(query: &str) -> TreeNode {
+/// The popup of `query` over an index of `entries` controls named "Click speed".
+fn search_popup(query: &str, entries: usize) -> TreeNode {
     let mut search = NavigationSearch::default();
     search.set_query(query);
-    let index = SearchIndex::new(vec![SearchEntry::new(
-        "a",
-        SectionId::Mouse,
-        "Click speed",
-        "click-speed",
-        &[],
-    )]);
+    let index = SearchIndex::new(
+        (0..entries)
+            .map(|at| {
+                SearchEntry::new(
+                    &format!("a{at}"),
+                    SectionId::Mouse,
+                    "Click speed",
+                    "click-speed",
+                    &[],
+                )
+            })
+            .collect(),
+    );
     let tree = shell_with(
         |_| true,
         SectionId::Session,
@@ -418,7 +425,7 @@ fn search_popup(query: &str) -> TreeNode {
 /// about its result is a status; the hits are not.
 #[test]
 fn what_the_search_says_about_its_result_is_a_status() {
-    let found = search_popup("click");
+    let found = search_popup("click", 1);
     let count = ending(&found, "/count");
     assert_eq!(count.live, Some(Live::Polite));
     for hit in found
@@ -428,8 +435,28 @@ fn what_the_search_says_about_its_result_is_a_status() {
     {
         assert_eq!(hit.live, None);
     }
-    let nothing = search_popup("zzzz");
+    let nothing = search_popup("zzzz", 1);
     assert_eq!(ending(&nothing, "/empty").live, Some(Live::Polite));
+}
+
+/// "Showing 8 of 12" holds the count, so a reader hears that line and not the count beside it.
+#[test]
+fn a_cut_list_of_results_says_how_many_it_shows_and_nothing_else() {
+    use tessera_ui::preferences::navigation::SEARCH_RESULT_LIMIT;
+
+    for (entries, said) in [
+        (SEARCH_RESULT_LIMIT, "/count"),
+        (SEARCH_RESULT_LIMIT + 4, "/more"),
+    ] {
+        let popup = search_popup("click", entries);
+        let live: Vec<_> = popup
+            .children
+            .iter()
+            .filter(|node| node.live.is_some())
+            .map(|node| node.id.clone())
+            .collect();
+        assert_eq!(live, [ending(&popup, said).id.clone()], "{entries} results");
+    }
 }
 
 /// The line that says where a layout is in use changes when the layout is put in use: the

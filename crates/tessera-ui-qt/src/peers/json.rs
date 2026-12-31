@@ -315,6 +315,9 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
     json["maxWidth"] = json!(child.max_width_name.map(|measure| word(&measure)));
     json["lineGap"] = json!(container.line_gap.map(|gap| word(&gap)));
     json["wrap"] = json!(container.wrap);
+    // The line the core draws above the node, and the space between the two.
+    json["divider"] = json!(child.ruled);
+    json["dividerPad"] = json!(child.divider_pad.map(|pad| word(&pad)));
     json["grid"] = json!(
         container
             .grid

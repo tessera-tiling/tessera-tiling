@@ -49,8 +49,37 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(role(Role::Separator))
             .content(self.group(node))
+            .into()
+    }
+
+    /// `view` under the line the core draws above a part that is not the first, with the space
+    /// the core keeps between the two.
+    pub(in crate::peers::tree) fn under_line(
+        &self,
+        index: usize,
+        child: &TreeNode,
+        hint: &ChildHint,
+        view: View,
+    ) -> View {
+        if !hint.ruled || index == 0 {
+            return view;
+        }
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let (line, pad) = match (drawn.look_top(child.look), hint.divider_pad) {
+            (0, None) => return view,
+            (0, Some(pad)) => (
+                self.table.metric(Measure::Hairline),
+                self.table.spacing(pad),
+            ),
+            (top, _) => (drawn.card.border_width, top - drawn.card.border_width),
+        };
+        Border::new()
+            .border_thickness(Thickness::new(0.0, f64::from(line), 0.0, 0.0))
+            .border_brush(role(Role::Separator))
+            .padding(Thickness::new(0.0, f64::from(pad), 0.0, 0.0))
+            .content(view)
             .into()
     }
 
@@ -95,8 +124,12 @@ impl Painter<'_, '_> {
             })
             .map(|child| {
                 let view = self.member(child, siblings);
-                let view: View = if is_row_card(child) {
-                    self.chrome(Border::new().content(view), true, Some(child.look))
+                // A flush row brings no padding: only the gap of its group sets it apart.
+                let view: View = if is_row_card(child) && !self.container_hint(child).flush {
+                    // A titled row paints its own picked fill.
+                    let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
+                    let row = Border::new().content(view);
+                    self.chrome(row, true, Some(child.look), picked)
                 } else {
                     view
                 };
@@ -106,8 +139,6 @@ impl Painter<'_, '_> {
         StackPanel::new().spacing(gap).keyed_children(rows).into()
     }
 
-    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
-    /// boxed rows and framed groups.
     /// A list the reader reorders: its rows are the items of a native `ListView` that drags
     /// them, and a drop goes back to the core as the dragged row and the row whose place it took.
     /// The children that are no row (the row that adds one) stay under the list, in place.
@@ -124,7 +155,7 @@ impl Painter<'_, '_> {
             .map(|row| Key::from(row.id.to_string()))
             .collect();
         let ids: Vec<NodeId> = rows.iter().map(|row| row.id.clone()).collect();
-        let sender = self.context.sender();
+        let (moved, sender) = (ids.clone(), self.context.sender());
         let list = ListView::new()
             .automation_name(self.spoken(node))
             .can_drag_items(true)
@@ -140,7 +171,7 @@ impl Painter<'_, '_> {
             }))
             .on_reordered(move |after: Vec<Key>| {
                 if let Some((from, to)) = dragged(&before, &after) {
-                    let _ = sender.send(Message::Reorder(ids[from].clone(), ids[to].clone()));
+                    let _ = sender.send(Message::Reorder(moved[from].clone(), moved[to].clone()));
                 }
             });
         // Native selection covers keyboard and pointer input. Only cycle rows have a detail view.
@@ -164,46 +195,59 @@ impl Painter<'_, '_> {
                 KeyedView::new(child.id.to_string(), self.member(child, &node.children))
             }),
         );
-        let frame = self.card_frame(Border::new());
-        // shortcut: the `ListView` binding reports no focused item, so Alt + an arrow moves the
-        // shown row (the one a press picks); track the focused item once the binding exposes it.
-        let frame = match selected.map(|index| rows[index]) {
-            Some(shown_row) => {
-                let id = shown_row.id.clone();
-                let sender = self.context.sender();
-                frame.on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
-                    let mods = ChordMods {
-                        control: info.modifiers.contains(InputModifiers::CONTROL),
-                        alt: info.modifiers.contains(InputModifiers::ALT)
-                            || info.status.is_menu_down,
-                        shift: info.modifiers.contains(InputModifiers::SHIFT),
-                        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
-                    };
-                    order_arrow(info.key.0, mods)
-                        .is_some_and(|arrow| sender.send(Message::Order(id.clone(), arrow)))
-                }))
-            }
-            None => frame,
-        };
-        frame
+        let sender = self.context.sender();
+        let order = RoutedCallback::with_list_item(
+            |info| {
+                let mods = ChordMods {
+                    control: info.modifiers.contains(InputModifiers::CONTROL),
+                    alt: info.modifiers.contains(InputModifiers::ALT) || info.status.is_menu_down,
+                    shift: info.modifiers.contains(InputModifiers::SHIFT),
+                    super_key: info.modifiers.contains(InputModifiers::WINDOWS),
+                };
+                order_arrow(info.key.0, mods)
+            },
+            move |arrow, at| {
+                ids.get(at)
+                    .is_some_and(|id| sender.send(Message::Order(id.clone(), arrow)))
+            },
+        );
+        self.card_frame(Border::new())
+            .on_preview_key_down(order)
             .content(StackPanel::new().keyed_children(views))
             .into()
     }
 
+    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
+    /// boxed rows and framed groups.
     pub(in crate::peers::tree) fn card_frame(&self, row: Border) -> Border {
         let drawn = DrawnValues::for_design(Design::Windows);
         row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
-            .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
+            .border_brush(card_stroke())
+            .background(self.card_face())
             .corner_radius(f64::from(drawn.card.radius))
     }
 
-    /// The card of a row: the drawn border, fill, radius and the height of one row.
+    /// The fill of a card, as translucent as the core gives it: the backdrop of the window shows
+    /// through. A contrast theme paints its own opaque surface.
+    pub(in crate::peers::tree) fn card_face(&self) -> Color {
+        let values = DrawnValues::for_design(Design::Windows).card.fill;
+        let dark = is_dark();
+        let spec = if dark { values.dark } else { values.light };
+        let mut face = fill(spec.alpha(100), dark);
+        if crate::platform::theme::contrast().is_none() {
+            face.a = ((u32::from(spec.alpha) * 255 + 50) / 100) as u8;
+        }
+        face
+    }
+
+    /// The card of a row: the drawn border, fill, radius and the height of one row. `picked` lies
+    /// over the fill and reaches the border.
     pub(in crate::peers::tree) fn chrome(
         &self,
         row: Border,
         full: bool,
         look: Option<Look>,
+        picked: Option<Color>,
     ) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
         let look_box = look.and_then(|look| drawn.look_box(look));
@@ -224,9 +268,15 @@ impl Painter<'_, '_> {
         let min_height = look_box
             .and_then(|value| value.min_height)
             .unwrap_or_else(|| self.table.metric(Measure::SingleRowHeight));
-        self.card_frame(row)
-            .min_height(f64::from(min_height))
-            .into()
+        let card = match picked {
+            Some(fill) => {
+                let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
+                let row = row.background(fill).corner_radius(f64::from(radius));
+                self.card_frame(Border::new()).content(row)
+            }
+            None => self.card_frame(row),
+        };
+        card.min_height(f64::from(min_height)).into()
     }
 }
 

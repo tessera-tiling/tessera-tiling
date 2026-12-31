@@ -2,10 +2,22 @@
 //! What the reader asks the controller for: edits, questions, copies, runs and links.
 
 use super::*;
+use crate::preferences::navigation::{search_clear_node, search_node};
 
 impl WindowController {
     pub(super) fn edit(&mut self, node: &NodeId, edit: Edit, host: &mut dyn WindowHost) {
         if edit == Edit::Press && self.history_press(node, host) {
+            return;
+        }
+        let field = search_node();
+        if edit == Edit::Press
+            && (*node == search_clear_node() || *node == field.child("popup").child("clear"))
+        {
+            self.search.clear();
+            host.apply(WindowCommand::ClearSearch);
+            host.apply(WindowCommand::Render);
+            self.focus = Some(field.clone());
+            host.apply(WindowCommand::Focus(field));
             return;
         }
         if self.shell.on_edit(node, edit.clone()) {

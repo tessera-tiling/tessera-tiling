@@ -328,7 +328,7 @@ impl WindowController {
             }
             return true;
         }
-        if node.name() != Some("restore-page") {
+        if node.name() != Some(super::restore::RESTORE_BUTTON) {
             return false;
         }
         let page = self.finished_page();

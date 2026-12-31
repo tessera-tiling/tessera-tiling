@@ -49,6 +49,12 @@ impl Painter<'_, '_> {
                 self.context
                     .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),
             );
+        // The native least width is for a column of options; a level is as wide as its face.
+        let button = if node.kind == NodeKind::Chip {
+            button.min_width(0.0)
+        } else {
+            button
+        };
         let button = match &self.focus_button {
             Some((target, reference)) if *target == node.id => button.element_ref(*reference),
             _ => button,
@@ -383,7 +389,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(role(Role::Separator))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
@@ -415,7 +421,7 @@ impl Painter<'_, '_> {
             TextBlock::new()
                 .text(self.text(node))
                 .font_weight(weight(values.add_text_weight))
-                .foreground(ThemeBrush::AccentText),
+                .foreground(accent_text()),
         ));
         let button = Button::new()
             .style(ButtonStyle::Subtle)
@@ -451,7 +457,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(role(Role::Separator))
             .content(button)
             .into()
     }

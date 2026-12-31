@@ -10,13 +10,11 @@ fn compact_session_footer_preserves_section_spacing() {
     );
     page.layout.gap = None;
     foot(&mut page, SectionId::Session, &[], &model);
-    assert_eq!(page.children.len(), 2);
-    for child in page.children {
-        assert_eq!(
-            child.layout.lead.or(page.layout.gap),
-            Some(crate::toolkit::names::Spacing::Section)
-        );
-    }
+    assert_eq!(page.children.len(), 1);
+    assert_eq!(
+        page.children[0].layout.lead,
+        Some(crate::toolkit::names::Spacing::Section)
+    );
 }
 
 #[test]
@@ -35,7 +33,7 @@ fn the_foot_names_the_undo_key_in_the_language_of_the_window() {
             NodeKind::Page,
         );
         foot(&mut page, SectionId::Application, &[], &model);
-        let help = page.children[0]
+        let help = page.children[0].children[0]
             .text
             .as_ref()
             .expect("the help")

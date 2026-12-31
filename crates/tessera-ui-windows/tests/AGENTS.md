@@ -30,6 +30,8 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 |---|---|
 | `common/` | Fixtures the integration tests share, included by `mod common;` in the test targets under `tests/` (not a test target itself). Each test binary uses a subset, hence `#![allow(dead_code)]` |
 | `smoke_winui/` | Live Windows tests of WinUI, UI Automation, HUD and tray. `smoke_winui.rs` builds them as one binary |
+| `peer_factory/` | The languages of the swept pages. `peer_factory.rs` builds it |
+| `winui_chrome/` | The painted fills of the first window. `winui_chrome.rs` builds it with its own cases as one binary |
 | `winui_nav_badge/` | The painted failure tag of a custom layout. `winui_nav_badge.rs` builds it with the badge cases as one binary |
 | `src_units/` | Test binary for behaviour of the crate modules through its public API |
 

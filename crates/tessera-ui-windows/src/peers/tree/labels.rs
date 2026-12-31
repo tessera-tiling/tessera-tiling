@@ -105,6 +105,19 @@ impl Painter<'_, '_> {
         }
     }
 
+    /// The width of `limit` characters in the font `note` draws `node` in: the core counts in
+    /// `ch`, the advance of the digit zero.
+    fn line_length(&self, node: &TreeNode, limit: Measure) -> f64 {
+        let size = if node.heading.is_some() {
+            text_size(node).round() as u32
+        } else {
+            Win32Translation::FONT_PIXELS
+        };
+        let zeros = "0".repeat(self.table.metric(limit) as usize);
+        let weight = self.child_hint(node).weight.css().into();
+        f64::from(text::text_width(&zeros, size, weight))
+    }
+
     pub(super) fn note(&self, node: &TreeNode) -> View {
         if paint::is_page_title(node) {
             return self.page_title(node).into();
@@ -125,7 +138,7 @@ impl Painter<'_, '_> {
         if let SizeRule::Metric(measure) = self.child_hint(node).size {
             text = text.width(f64::from(self.table.metric(measure)));
         }
-        if matches!(
+        let centered = matches!(
             child_hints(
                 node,
                 false,
@@ -134,8 +147,16 @@ impl Painter<'_, '_> {
             )
             .text_align,
             Align::Center
-        ) {
+        );
+        if centered {
             text = text.text_alignment(TextAlignment::Center);
+        }
+        if let Some(limit) = self.child_hint(node).wrap_at {
+            text = text.max_width(self.line_length(node, limit));
+            // A stretched text under its limit stands in the middle of the room it leaves.
+            if !centered {
+                text = text.horizontal_alignment(HorizontalAlignment::Left);
+            }
         }
         if let Some(level) = node.heading {
             text = text.automation_heading_level(automation_heading(level));
@@ -179,18 +200,22 @@ impl Painter<'_, '_> {
         // A status the core tells the reader (a retry answer, a refused write) rides a
         // live region: a TextBlock carries no automation peers of its own, so the spoken
         // name and the live setting sit on the wrapping Border instead.
-        let Some(live) = node.live else {
+        if node.live.is_none() {
             return text;
+        }
+        self.told(node, Border::new()).content(text).into()
+    }
+
+    /// `frame` as the live region that the core declares for `node`, if it declares one.
+    pub(super) fn told(&self, node: &TreeNode, frame: Border) -> Border {
+        let setting = match node.live {
+            None => return frame,
+            Some(Live::Polite) => AutomationLiveSetting::Polite,
+            Some(Live::Assertive) => AutomationLiveSetting::Assertive,
         };
-        let setting = match live {
-            Live::Polite => AutomationLiveSetting::Polite,
-            Live::Assertive => AutomationLiveSetting::Assertive,
-        };
-        Border::new()
+        frame
             .automation_name(self.spoken(node))
             .automation_live_setting(setting)
-            .content(text)
-            .into()
     }
 
     /// A tag, the mark of the current card or the pill that names what a rule does: an
@@ -239,8 +264,8 @@ impl Painter<'_, '_> {
 
     /// A key the core names, drawn as the shortcut recorder draws its key caps.
     pub(super) fn keycap(&self, node: &TreeNode) -> View {
-        let (padding, radius, border) =
-            keycap_frame(DrawnValues::for_design(Design::Windows).keycap);
+        let cap = DrawnValues::for_design(Design::Windows).keycap;
+        let (padding, radius, border) = keycap_frame(cap);
         let label = key_label(self.text(node)).automation_raw(node.decorative);
         let label = if self.expose_ids {
             label.automation_id(format!("{}#keycap", node.id))
@@ -251,8 +276,8 @@ impl Painter<'_, '_> {
             .padding(padding)
             .corner_radius(radius)
             .border_thickness(border)
-            .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
+            .border_brush(card_stroke())
+            .background(cap_face(cap))
             .horizontal_alignment(HorizontalAlignment::Left)
             .vertical_alignment(VerticalAlignment::Center)
             .content(label)
@@ -261,12 +286,18 @@ impl Painter<'_, '_> {
 }
 
 use tessera_ui::toolkit::component::note_ink;
+use tessera_ui::toolkit::names::ColorSpec;
 
 /// The name of a key in its cap, in the ink of the core and not in the default of the theme, which
 /// is darker in the light scheme.
 pub(super) fn key_label(key: String) -> TextBlock {
     let cap = DrawnValues::for_design(Design::Windows).keycap;
     TextBlock::new().text(key).foreground(role(cap.ink))
+}
+
+/// The face the core gives a key cap.
+pub(crate) fn cap_face(cap: KeycapValues) -> Color {
+    fill(ColorSpec::role(cap.fill), is_dark())
 }
 
 /// The padding, corner radius and border of a key cap: the border is thicker at the bottom.

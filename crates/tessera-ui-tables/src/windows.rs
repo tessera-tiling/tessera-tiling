@@ -110,6 +110,17 @@ impl Win32Translation {
         (((Self::CARD_LINE_PERCENT * 255 + 50) / 100) as u8, ink)
     }
 
+    /// [`DrawnValues::WINDOWS_CARD_STROKE`](tessera_ui::toolkit::drawn::DrawnValues) in the theme
+    /// in force: its opacity and its ink, `0x00BBGGRR`.
+    #[must_use]
+    pub fn card_stroke(dark: bool, contrast: Option<ContrastTheme>) -> (u8, u32) {
+        let (ink, alpha) =
+            tessera_ui::toolkit::drawn::DrawnValues::WINDOWS_CARD_STROKE[usize::from(dark)];
+        contrast.map_or((alpha, Self::colorref(ink)), |theme| {
+            (u8::MAX, theme.ink(Color::Separator))
+        })
+    }
+
     /// A colour of `tessera-ui` as the `0x00BBGGRR` value GDI takes.
     #[must_use]
     pub const fn colorref(color: tessera_ui::preview::PreviewColor) -> u32 {
@@ -117,14 +128,15 @@ impl Win32Translation {
     }
 
     /// The system inks of the window, `0x00BBGGRR`: primary and secondary text on light,
-    /// the dark theme's field, text, secondary text, and the surface of a card on light.
+    /// the dark theme's field, text, secondary text, and the surface of a card on light and dark.
     pub const INK_LIGHT: u32 = 0x0000_0000;
     pub const TEXT_LIGHT: u32 = 0x001b_1b1b;
     pub const MUTED_LIGHT: u32 = 0x005a_5a5a;
-    pub const FIELD_DARK: u32 = 0x003a_3a3a;
+    pub const FIELD_DARK: u32 = 0x0038_3838;
     pub const INK_DARK: u32 = 0x00ff_ffff;
     pub const MUTED_DARK: u32 = 0x00c8_c8c8;
     pub const CARD_LIGHT: u32 = 0x00fb_fbfb;
+    pub const CARD_DARK: u32 = 0x002b_2b2b;
 
     /// Live Fluent roles in COLORREF byte order.
     #[must_use]
@@ -170,10 +182,11 @@ impl Win32Translation {
             (Color::Danger, false) => 0x001c_2bc4,
             (Color::Danger, true) => 0x00a4_99ff,
             (Color::Field, false) => 0x00ff_ffff,
-            (Color::Field | Color::Card, true) => Self::FIELD_DARK,
+            (Color::Field, true) => Self::FIELD_DARK,
             (Color::Surface, false) => 0x00ff_ffff,
             (Color::Surface, true) => Self::FIELD_DARK,
             (Color::Card, false) => Self::CARD_LIGHT,
+            (Color::Card, true) => Self::CARD_DARK,
             (Color::Sidebar, false) => 0x00ee_eeee,
             (Color::Sidebar, true) => 0x001f_1f1f,
             (Color::Inset | Color::Hover, false) => 0x00f0_f0f0,
@@ -440,7 +453,9 @@ impl ContrastTheme {
 
 #[cfg(test)]
 mod color_tests {
-    use super::Win32Translation as T;
+    use super::{ContrastTheme, Win32Translation as T};
+    use tessera_ui::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::names::{Color, ColorSpec};
 
     #[test]
@@ -494,6 +509,42 @@ mod color_tests {
                 "{role:?} must update when theme changes"
             );
         }
+    }
+
+    /// The card of the core is translucent; over the window it is the card of the theme.
+    #[test]
+    fn the_card_fill_over_the_window_is_the_card_role() {
+        let fill = DrawnValues::for_design(Design::Windows).card.fill;
+        assert_eq!(T::color(fill.light, false), T::role(Color::Card, false));
+        assert_eq!(T::color(fill.dark, true), T::role(Color::Card, true));
+    }
+
+    /// `#0F000000` and `#19000000` of WinUI 2.7.2; a contrast theme keeps the colours of its text,
+    /// also for a text in the accent colour.
+    #[test]
+    fn the_card_stroke_and_the_accent_text_are_those_of_fluent_or_of_the_contrast_theme() {
+        let theme = ContrastTheme {
+            window: 0x0010_1010,
+            window_text: 0x0020_f0e0,
+            highlight: 0x0030_3030,
+            highlight_text: 0x0040_4040,
+            gray_text: 0x0050_5050,
+        };
+        assert_eq!(T::card_stroke(false, None), (0x0F, 0));
+        assert_eq!(T::card_stroke(true, None), (0x19, 0));
+        for dark in [false, true] {
+            assert_eq!(T::card_stroke(dark, Some(theme)), (0xFF, theme.window_text));
+        }
+        assert_eq!(theme.ink(Color::Accent), theme.window_text);
+        // `SystemAccentColorDark2` and `SystemAccentColorLight3`.
+        assert_eq!(DrawnValues::WINDOWS_ACCENT_TEXT_STEP, [-2, 3]);
+    }
+
+    /// The prototype lays white at 6 percent over its dark card for a field and a key cap.
+    #[test]
+    fn the_dark_field_is_a_wash_over_the_dark_card() {
+        let card = T::role(Color::Card, true);
+        assert_eq!(T::role(Color::Field, true), T::blend(card, T::INK_DARK, 6));
     }
 
     #[test]

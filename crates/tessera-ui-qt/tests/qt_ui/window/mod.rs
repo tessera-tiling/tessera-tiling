@@ -10,6 +10,7 @@ mod navigation_common;
 mod new_pages;
 mod page_switch_scroll;
 mod peer_frames;
+mod restore_footer;
 mod restore_question;
 mod rules_window;
 mod shortcuts;
@@ -32,6 +33,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         new_pages::TESTS,
         page_switch_scroll::TESTS,
         peer_frames::TESTS,
+        restore_footer::TESTS,
         restore_question::TESTS,
         rules_window::TESTS,
         shortcuts::TESTS,

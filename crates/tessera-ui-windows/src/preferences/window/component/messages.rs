@@ -79,6 +79,10 @@ impl PreferencesWindow {
             Message::ReadPage(reply) => {
                 let _ = reply.send(self.app.page_tree());
             }
+            #[cfg(test)]
+            Message::ReadDialog(reply) => {
+                let _ = reply.send(self.app.page_dialog().map(|tree| tree.root().clone()));
+            }
             Message::Hold(id, pointer, active) => {
                 let (mut over, mut focused) = self
                     .held_notice
@@ -136,6 +140,13 @@ impl PreferencesWindow {
                 self.handle_message(Message::Section(slug));
             }
             Message::Search(text) => {
+                // The report of a pressed line can come after the press: the query stays shown.
+                if self.app.search_note().as_ref() == Some(&text) {
+                    let pressed = std::mem::take(&mut self.note_pressed);
+                    self.marked = (!pressed).then_some(text);
+                    return;
+                }
+                self.note_pressed = false;
                 // An arrow in the list writes the result into the field: the query stays.
                 let marked =
                     SearchPresentation::marked(&self.app.search_suggestions(), &text, |hit| {
@@ -152,6 +163,11 @@ impl PreferencesWindow {
             }
             Message::FocusSearch => self.pending.focus_search.set(true),
             Message::SearchSubmitted(text) => {
+                // "Showing 8 of 12" is a line of the native list and no result: it opens nothing.
+                if self.app.search_note().as_ref() == Some(&text) {
+                    self.note_pressed = self.marked.take().as_ref() != Some(&text);
+                    return;
+                }
                 let mut hits = self.app.search_suggestions();
                 let marked = SearchPresentation::marked(&hits, &text, |hit| &hit.label);
                 // Return can come before the report of the last typed letters.
