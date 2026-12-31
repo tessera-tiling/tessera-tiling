@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live: the folder chooser of Windows over a window of the test, and over Preferences.
-//! Needs a Windows desktop that nobody uses; elsewhere it is UNRUN. Run with `--ignored`.
-#![cfg(windows)]
-
-mod common;
+//! Needs a Windows desktop that nobody uses; elsewhere it is UNRUN.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -11,9 +8,12 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use common::uia::{
-    has_named_element, invoke_button, live_window, process_window, pump_for, tree_dump, wait_until,
-    with_uia,
+use super::common::{
+    self,
+    uia::{
+        has_named_element, invoke_button, live_window, process_window, pump_for, tree_dump,
+        wait_until, with_uia,
+    },
 };
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::preferences_page_action;
@@ -135,7 +135,7 @@ fn name_folder(dialog: HWND, name: &str) {
                     control.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?;
                 field.SetValue(&BSTR::from(name))?;
                 // The dialog writes the name of the start folder when it has read it.
-                std::thread::sleep(Duration::from_millis(500));
+                pump_for(Duration::from_millis(500));
                 if field.CurrentValue()?.display().to_string() == name {
                     Ok(())
                 } else {

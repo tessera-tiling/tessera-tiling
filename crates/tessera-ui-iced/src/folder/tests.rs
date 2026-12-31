@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live: the owner of the folder chooser on Windows.
 
-use std::process::{Child, Command};
-use std::time::{Duration, Instant};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
 
 use tessera_ui::application::ICED_PANE_TITLE;
 use tessera_ui_test_support::assert_eq;
@@ -23,18 +23,22 @@ impl OtherProgram {
         let script = format!(
             "Add-Type -AssemblyName System.Windows.Forms; \
              $form = New-Object Windows.Forms.Form; $form.Text = '{ICED_PANE_TITLE}'; \
-             $form.TopMost = $true; [void]$form.ShowDialog()"
+             $form.TopMost = $true; \
+             $form.Add_Shown({{ [Console]::WriteLine('shown') }}); [void]$form.ShowDialog()"
         );
-        let child = Command::new("powershell.exe")
+        let mut child = Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .stdout(Stdio::piped())
             .spawn()
             .expect("PowerShell starts");
+        let output = child.stdout.take().expect("the output is piped");
         let other = Self(child);
-        let end = Instant::now() + Duration::from_secs(30);
-        while uppermost_process() != other.0.id() {
-            assert!(Instant::now() < end, "the other window is not above");
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        let mut line = String::new();
+        BufReader::new(output)
+            .read_line(&mut line)
+            .expect("PowerShell answers");
+        assert_eq!(line.trim(), "shown", "the other window opens");
+        assert_eq!(uppermost_process(), other.0.id(), "it is above");
         other
     }
 }
