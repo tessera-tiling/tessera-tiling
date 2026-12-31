@@ -28,6 +28,7 @@ use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui::{ActionBus as _, Design, PreferencesHost as _};
 use tessera_ui_platform_windows::render::text::text_width;
 use tessera_ui_tables::windows::Win32Translation;
+use tessera_ui_test_support::conformance::contributed_page_tree;
 use tessera_ui_windows::{Win32RuntimeAdapter, WinUiTranslation, platform};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Accessibility::{
@@ -44,9 +45,14 @@ fn page() -> NodeId {
 
 /// Opens a window that shows `rows`; the first value keeps it open.
 fn open(rows: Vec<TreeNode>) -> (impl Sized, HWND) {
-    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let page = TreeNode::new(page(), NodeKind::Page).with_children(rows);
+    open_page("en", Tree::of(page))
+}
+
+/// [`open`] for a whole page in the language `locale`.
+fn open_page(locale: &str, tree: Tree) -> (impl Sized, HWND) {
+    let mut model = PreferencesModel::new(&Localizer::with_locale(locale));
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    let tree = Tree::of(TreeNode::new(page(), NodeKind::Page).with_children(rows));
     let owner = platform::open_trees(&model, vec![tree]).expect("the page opens");
     let window = wait_until(APPEAR, process_window).expect("the window appears");
     (owner, window)
@@ -395,6 +401,75 @@ fn the_windows_of_an_area_stand_on_cards() {
             .unwrap_or_else(|| {
                 panic!("card face, ground and tile are {last:?}, the tint is {tint:?}, {case}")
             });
+            close(window);
+        }
+    }
+}
+
+/// The help and the button at the foot of a page share one line, the button at its end; in the
+/// narrow form they stay inside the page and never cover each other.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
+    let _live = live_window();
+    let full = contributed_page_tree();
+    let foot = full
+        .root()
+        .children
+        .last()
+        .expect("the page has a foot")
+        .clone();
+    let ids = [
+        foot.id.clone(),
+        foot.id.child("restore-help"),
+        foot.id.child("restore-page"),
+    ]
+    .map(|id| id.to_string());
+    for compact in [false, true] {
+        let _area = compact.then(common::work_area::narrow_work_area);
+        for locale in ["en", "de", "ru"] {
+            let page = TreeNode::new(full.root().id.clone(), NodeKind::Page);
+            let (_owner, window) = open_page(locale, Tree::of(page.with_child(foot.clone())));
+            let [foot, help, button] = settled(window, "the foot of the page", |seen| {
+                let bounds = |id: &String| {
+                    seen.iter()
+                        .find(|seen| seen.id == *id && seen.rect.right > seen.rect.left)
+                        .map(|seen| seen.rect)
+                };
+                let [foot, help, button] = ids.each_ref().map(bounds);
+                Some([foot?, help?, button?])
+            });
+            let case = format!(
+                "{locale}, compact {compact}: foot {foot:?}, help {help:?}, button {button:?}"
+            );
+            let near = |a: i32, b: i32| dip(window, (a - b).abs()) <= 1.0;
+            assert!(
+                near(help.left, foot.left),
+                "the help starts the line, {case}"
+            );
+            assert!(
+                help.right <= foot.right && button.right <= foot.right,
+                "a part leaves the page, {case}"
+            );
+            if compact {
+                assert!(
+                    button.top >= help.bottom || button.left >= help.right,
+                    "the button covers the help, {case}"
+                );
+            } else {
+                assert!(
+                    near(button.right, foot.right),
+                    "the button ends the line, {case}"
+                );
+                assert!(
+                    button.left >= help.right
+                        && near(
+                            (button.top + button.bottom) / 2,
+                            (help.top + help.bottom) / 2
+                        ),
+                    "the help and the button do not share a line, {case}"
+                );
+            }
             close(window);
         }
     }
