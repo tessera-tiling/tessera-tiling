@@ -35,17 +35,16 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         if !flow.wrap || flow.axis != Axis::Horizontal {
             return 0;
         }
-        let (mut widest, mut run) = (0, 0);
-        for part in &node.children {
-            let width = self.natural(part, room).width;
-            if part.layout.keeps_with_previous {
-                run += self.lead(part, flow.gap) + width;
-                widest = widest.max(run);
-            } else {
-                run = width;
-            }
-        }
-        widest
+        let widths: Vec<u32> = node
+            .children
+            .iter()
+            .map(|part| self.natural(part, room).width)
+            .collect();
+        widest_kept_run(
+            &widths,
+            |index| self.lead(&node.children[index], flow.gap),
+            |index| node.children[index].layout.keeps_with_previous,
+        )
     }
 
     /// The size of each child of a flow, in order.

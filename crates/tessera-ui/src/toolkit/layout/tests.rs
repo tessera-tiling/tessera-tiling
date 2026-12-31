@@ -940,6 +940,16 @@ fn flow_lines_take_a_child_that_keeps_with_the_previous_one_to_the_next_line() {
     assert_eq!(pair[0], 0..2);
 }
 
+#[test]
+fn the_widest_kept_run_counts_the_leads_inside_it_and_no_run_of_one() {
+    let widths = [90, 30, 10, 10, 20, 20];
+    let kept =
+        |joined: &'static [usize]| widest_kept_run(&widths, |_| 5, |index| joined.contains(&index));
+    assert_eq!(kept(&[2, 3, 5]), 30 + 10 + 10 + 2 * 5);
+    assert_eq!(kept(&[1]), 90 + 5 + 30);
+    assert_eq!(kept(&[]), 0);
+}
+
 /// Red when a part that fills its wrapping row parts a run it keeps together, instead of the row
 /// moving what follows to the next line.
 #[test]

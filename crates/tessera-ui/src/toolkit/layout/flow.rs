@@ -149,6 +149,21 @@ pub fn flow_lines(
     flow_lines_with_breaks(widths, room, lead, joined, |_| false)
 }
 
+/// The width of the widest run of children that keep together (`joined`): the least that a part
+/// that fills a wrapping line counts with when the line breaks. 0 where no child keeps with the one
+/// before it.
+pub fn widest_kept_run(
+    widths: &[u32],
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+) -> u32 {
+    (1..widths.len())
+        .filter(|index| joined(*index) && (*index == 1 || !joined(*index - 1)))
+        .map(|index| kept_run_width(widths, index - 1, &lead, &joined))
+        .max()
+        .unwrap_or(0)
+}
+
 /// Like [`flow_lines`], allowing `can_break_before(index)` only inside kept runs wider than the
 /// full line. A kept run that fits on a line still moves together when it does not fit in the
 /// remaining room.

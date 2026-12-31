@@ -245,7 +245,13 @@ impl Painter<'_, '_> {
             }
             let lines = lines.iter().map(|line| {
                 let first = line[0];
-                let align = cross_horizontal(Align::Start, span(first));
+                // A part that fills stretches across, as the box of a side of the screen does.
+                let align = if self.child_hint(first).size == SizeRule::Fill {
+                    Align::Stretch
+                } else {
+                    Align::Start
+                };
+                let align = cross_horizontal(align, span(first));
                 KeyedView::new(
                     first.id.to_string(),
                     vertical_cell(align, 1, self.child_hint(first).lead, gap)

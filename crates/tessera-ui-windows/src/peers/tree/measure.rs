@@ -2,7 +2,7 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
-use tessera_ui::toolkit::layout::row_turns;
+use tessera_ui::toolkit::layout::{row_turns, widest_kept_run};
 use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 /// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
@@ -93,6 +93,25 @@ impl Painter<'_, '_> {
             .map(|child| self.part_width(child))
             .reduce(|a, b| a + self.gap(node) as u32 + b)
             .unwrap_or_default()
+    }
+
+    /// The width a part that fills a wrapping line and wraps itself counts with when the line
+    /// breaks: its widest run that keeps together. `None` for any other part.
+    pub(super) fn kept_run(&self, node: &TreeNode) -> Option<u32> {
+        if self.child_hint(node).size != SizeRule::Fill || !self.container_hint(node).wrap {
+            return None;
+        }
+        let parts: Vec<&TreeNode> = node
+            .children
+            .iter()
+            .filter(|part| shown(part, self.compact))
+            .collect();
+        let widths: Vec<u32> = parts.iter().map(|part| self.part_width(part)).collect();
+        Some(widest_kept_run(
+            &widths,
+            |_| self.gap(node) as u32,
+            |index| self.child_hint(parts[index]).keeps_with_previous,
+        ))
     }
 
     /// Measure the visible contents of a cluster, including the keys of a resting recorder.
