@@ -48,3 +48,16 @@ fn the_least_height_never_exceeds_the_fitted_height() {
         assert!(spec.fit_min_height(available) <= spec.fit(available).height);
     }
 }
+
+#[test]
+fn a_window_keeps_its_height_when_the_monitor_or_the_scale_changes() {
+    let spec = WindowSpec::PREFERENCES;
+    let tall = spec.height() + 120;
+    assert_eq!(spec.keep_height(tall, room(tall + 500)), tall, "larger");
+    assert_eq!(spec.keep_height(tall, room(700)), 700, "smaller");
+    // 1400 px of room are 1400 logical pixels at 100 percent and 933 at 150 percent.
+    assert_eq!(spec.keep_height(tall, room(1400)), tall, "100 percent");
+    assert_eq!(spec.keep_height(tall, room(933)), tall, "150 percent");
+    assert_eq!(spec.keep_height(1400, room(933)), 933, "it still fits");
+    assert_eq!(spec.keep_height(0, room(1400)), spec.min_height());
+}
