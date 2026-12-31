@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tessera_backend::IpcFault;
 use tessera_backend::link::{DialFailure, Redial, RedialPace, redial_at_accepted_version};
+use tessera_backend::operation::Clock;
 
 use tessera_backend::facets::Snapshot;
 
@@ -134,7 +135,7 @@ impl Redialer {
 
     /// One dial of the disconnected `client`, unless the backoff says it is too soon. Gives the
     /// epoch of the extension.
-    pub fn redial(&self, client: &mut GnomeIpcClient, now: Instant) -> Redial<u64> {
+    pub fn redial(&self, client: &mut GnomeIpcClient, clock: &dyn Clock) -> Redial<u64> {
         let dial = || match self.connector.dial(client, &*self.verifier) {
             Ok((epoch, _)) => Ok(epoch),
             Err(error) => {
@@ -142,7 +143,7 @@ impl Redialer {
                 Err(error)
             }
         };
-        self.pace.dial(now, dial, dial_failure)
+        self.pace.dial(clock, dial, dial_failure)
     }
 }
 
@@ -169,6 +170,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
     use std::time::Duration;
+    use tessera_backend_test_support::FakeClock;
 
     #[test]
     fn wake_pipe_exhaustion_is_not_retried() {
@@ -216,25 +218,26 @@ mod tests {
             DefaultPeerVerifier,
         );
         let mut client = GnomeIpcClient::new();
-        let origin = Instant::now();
-        let mut now = origin;
+        let clock = FakeClock::new();
         let mut waits = Vec::new();
         for _ in 0..11 {
-            let Redial::Down { retry_in, .. } = redialer.redial(&mut client, now) else {
+            let Redial::Down { retry_in, .. } = redialer.redial(&mut client, &clock) else {
                 panic!("no extension listens, so the dial cannot connect");
             };
             waits.push(retry_in);
+            let mut wait = retry_in;
             if waits.len() == 3 {
                 // The circuit is open: a call before it allows runs no dial, and the
                 // remaining wait only shrinks.
-                let Redial::Down { retry_in: left, .. } =
-                    redialer.redial(&mut client, now + Duration::from_millis(50))
+                clock.advance(Duration::from_millis(50));
+                let Redial::Down { retry_in: left, .. } = redialer.redial(&mut client, &clock)
                 else {
                     panic!("a dial before the backoff allows must stay down");
                 };
                 assert_eq!(left, Duration::from_millis(50));
+                wait = left;
             }
-            now += retry_in;
+            clock.advance(wait);
         }
         let _ = std::fs::remove_dir_all(&dir);
 

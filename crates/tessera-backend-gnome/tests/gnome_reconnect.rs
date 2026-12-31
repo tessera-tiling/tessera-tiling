@@ -272,32 +272,33 @@ fn the_redial_backs_off_up_to_the_cap_and_never_gives_up() {
         Redial::Down { retry_in, .. } => retry_in,
         Redial::Connected(_) => panic!("no extension is listening"),
     };
-    let mut now = Instant::now();
+    let clock = tessera_backend_test_support::FakeClock::new();
     // The first failures pass free; the circuit opens on the threshold and paces every dial after.
-    assert_eq!(retry_in(redialer.redial(&mut client, now)), ms(0));
-    assert_eq!(retry_in(redialer.redial(&mut client, now)), ms(0));
+    assert_eq!(retry_in(redialer.redial(&mut client, &clock)), ms(0));
+    assert_eq!(retry_in(redialer.redial(&mut client, &clock)), ms(0));
     assert_eq!(
-        retry_in(redialer.redial(&mut client, now)),
+        retry_in(redialer.redial(&mut client, &clock)),
         tessera_core::backoff::BASE_COOLDOWN
     );
     // Too soon: nothing is dialed, the remaining wait is reported.
+    clock.advance(ms(50));
     assert_eq!(
-        retry_in(redialer.redial(&mut client, now + ms(50))),
+        retry_in(redialer.redial(&mut client, &clock)),
         tessera_core::backoff::BASE_COOLDOWN - ms(50)
     );
     let mut expected = tessera_core::backoff::BASE_COOLDOWN.saturating_mul(2);
     for _ in 0..tessera_core::backoff::FREE_FAILURES + 4 {
-        now += ms(10000);
-        assert_eq!(retry_in(redialer.redial(&mut client, now)), expected);
+        clock.advance(ms(10000));
+        assert_eq!(retry_in(redialer.redial(&mut client, &clock)), expected);
         expected = expected
             .saturating_mul(2)
             .min(tessera_core::backoff::MAX_COOLDOWN);
     }
 
     let shell = FakeShell::start(&dir, 30);
-    now += ms(10000);
+    clock.advance(ms(10000));
     assert_eq!(
-        redialer.redial(&mut client, now),
+        redialer.redial(&mut client, &clock),
         Redial::Connected(client.epoch())
     );
     assert!(client.is_connected());

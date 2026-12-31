@@ -139,7 +139,7 @@ impl GnomePlatform {
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(gone));
         let mut client = lock_client(&self.client);
-        match redial.redial(&mut client, self.clock.now()) {
+        match redial.redial(&mut client, self.clock.as_ref()) {
             Redial::Connected(epoch) => {
                 core.link_restored();
                 self.outputs_fresh.store(false, Ordering::Release);

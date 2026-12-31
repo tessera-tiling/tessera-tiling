@@ -8,7 +8,7 @@ use std::time::Instant;
 use async_io::Timer;
 use futures_lite::future;
 use tessera_backend::link::{DialFailure, Redial, RedialPace};
-use tessera_backend::timing::SCRIPT_FAREWELL;
+use tessera_backend::timing::{LINK_DIAL_LIMIT, SCRIPT_FAREWELL};
 
 use super::KWinIpcClient;
 use crate::adapter::KWIN_WAYLAND_SLUG;
@@ -108,20 +108,28 @@ impl KWinIpcClient {
             .filter(|served| served.connection.is_closed())?;
         close_session(&mut self.shared.state());
         let bus = served.bus;
+        let ended = served.connection.clone();
         let dial = || {
-            future::block_on(future::or(self.claim(bus), async {
-                Timer::after(self.shared.timeouts.command).await;
+            // A connection that ended on a read error keeps its socket open, and the bus then
+            // still counts it as the owner of the name.
+            let claim = async {
+                let _ = ended.close().await;
+                self.claim(bus).await
+            };
+            future::block_on(future::or(claim, async {
+                Timer::after(LINK_DIAL_LIMIT).await;
                 Err(KWinIpcError::Timeout)
             }))
         };
-        let connection = match self
-            .endpoint
-            .pace
-            .dial(self.shared.clock.now(), dial, dial_failure)
-        {
-            Redial::Connected(connection) => connection,
-            Redial::Down { detail, .. } => return Some(detail),
-        };
+        let connection =
+            match self
+                .endpoint
+                .pace
+                .dial(self.shared.clock.as_ref(), dial, dial_failure)
+            {
+                Redial::Connected(connection) => connection,
+                Redial::Down { detail, .. } => return Some(detail),
+            };
         *served = self.watched(bus, connection.clone());
         drop(endpoint);
         let follows_layout = self.shared.state().bus.is_some();

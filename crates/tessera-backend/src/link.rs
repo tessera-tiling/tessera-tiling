@@ -7,8 +7,11 @@ use std::time::{Duration, Instant};
 use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::events::SessionInvalidation;
+use crate::operation::Clock;
+use crate::timing::LINK_STEADY;
 use crate::{
-    BackendError, BackendEvent, BackendTick, HeldDrags, ObservationFailure, Snapshot, SnapshotCache,
+    BackendError, BackendEvent, BackendTick, HeldDrags, IpcFault, ObservationFailure, Snapshot,
+    SnapshotCache,
 };
 
 /// Edge detector over an identity the platform keeps while the same window system runs.
@@ -93,6 +96,7 @@ pub enum Redial<T> {
 /// before the backoff allows. The pace is the core's default circuit: the delay doubles from its
 /// base up to its cap, and it never gives up, because a peer that comes back has to be found
 /// whenever it does. A refusal will not change by waiting a little, so it goes straight to the cap.
+/// A link that ends before [`LINK_STEADY`] counts as one more failed dial.
 #[derive(Debug, Default)]
 pub struct RedialPace(Mutex<Pace>);
 
@@ -100,16 +104,15 @@ pub struct RedialPace(Mutex<Pace>);
 struct Pace {
     backoff: Backoff,
     last_error: String,
+    /// When the link of the last dial came up.
+    up_since: Option<Instant>,
 }
 
 impl RedialPace {
     /// The instant the next dial may run, once dials have failed; `None` while no wait is due.
     pub fn not_before(&self) -> Option<Instant> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .backoff
-            .next_at()
+        let pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        pace.backoff.next_at().filter(|_| pace.up_since.is_none())
     }
 
     /// The instant the next dial is due: `now` while no wait is.
@@ -117,19 +120,31 @@ impl RedialPace {
         self.not_before().unwrap_or(now)
     }
 
-    /// One `dial`, unless the backoff says it is too soon at `now`. `failure` names what a failed
-    /// dial means for the pace of the next one.
+    /// One `dial` of a link that is down, unless the backoff says it is too soon. `failure` names
+    /// what a failed dial means for the pace of the next one. The pause runs from the end of the
+    /// dial, so a dial that takes long still leaves the loop its time.
     pub fn dial<T, E: std::fmt::Display>(
         &self,
-        now: Instant,
+        clock: &dyn Clock,
         dial: impl FnOnce() -> Result<T, E>,
         failure: impl FnOnce(&E) -> DialFailure,
     ) -> Redial<T> {
         let mut pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = clock.now();
+        if let Some(up_since) = pace.up_since.take() {
+            if now.saturating_duration_since(up_since) >= LINK_STEADY {
+                *pace = Pace::default();
+            } else {
+                DialFailure::Disconnected.record(&mut pace.backoff, now);
+                pace.last_error = IpcFault::Disconnected.to_string();
+            }
+        }
         if pace.backoff.admit(now) {
-            match dial() {
+            let dialed = dial();
+            now = clock.now();
+            match dialed {
                 Ok(link) => {
-                    *pace = Pace::default();
+                    pace.up_since = Some(now);
                     return Redial::Connected(link);
                 }
                 Err(error) => {

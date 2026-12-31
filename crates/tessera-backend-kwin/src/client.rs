@@ -34,7 +34,7 @@ use self::endpoint::Endpoint;
 use self::pick::PickState;
 use crate::error::KWinIpcError;
 use crate::origin::{PeerOrigin, UnverifiableOrigin};
-use crate::protocol::{BUS_NAME, KWinCommand, KWinEvent, KWinResponse, OperationReply};
+use crate::protocol::{KWinCommand, KWinEvent, KWinResponse, OperationReply};
 use crate::service::{Session, Shared, State, Timeouts, close_session};
 
 /// The daemon's end of the script IPC. Every method takes `&self`, so one client is shared with
@@ -104,8 +104,9 @@ impl KWinIpcClient {
         }
     }
 
-    /// Creates a client that lists the windows of the daemon already serving [`BUS_NAME`] on
-    /// `bus`, without claiming the name: its snapshot is the daemon's last one.
+    /// Creates a client that lists the windows of the daemon already serving
+    /// [`BUS_NAME`](crate::protocol::BUS_NAME) on `bus`, without claiming the name: its snapshot
+    /// is the daemon's last one.
     pub fn inspecting(bus: zbus::Connection) -> Self {
         Self {
             inspect_bus: Some(bus),
