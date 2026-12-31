@@ -5,6 +5,10 @@ use crate::accent::{legible_accent, legible_text};
 use crate::toolkit::appearance::classify_color_scheme;
 use std::fmt::Write;
 
+/// From the centre of a label down to its baseline, in ems: half the height of a capital, which
+/// sans-serif faces share. The line box that `dominant-baseline` centres is different in each.
+const HALF_CAPITAL: f64 = 0.36;
+
 fn rgb(PreviewColor(r, g, b): PreviewColor) -> [u8; 3] {
     [r, g, b]
 }
@@ -148,10 +152,11 @@ impl PicturePlan {
                 .replace('>', "&gt;");
             write!(
                 svg,
-                r#"<rect x="{}" y="{}" width="{w}" height="{h}" rx="{}" fill="{paper}"/><text x="{x}" y="{y}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="{size}" font-weight="{weight}" fill="{ink}">{text}</text>"#,
+                r#"<rect x="{}" y="{}" width="{w}" height="{h}" rx="{}" fill="{paper}"/><text x="{x}" y="{y}" dy="{}" text-anchor="middle" font-family="sans-serif" font-size="{size}" font-weight="{weight}" fill="{ink}">{text}</text>"#,
                 x - w / 2.,
                 y - h / 2.,
-                h / 2.
+                h / 2.,
+                size * HALF_CAPITAL
             )
             .unwrap();
         };
