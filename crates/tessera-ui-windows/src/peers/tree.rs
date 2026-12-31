@@ -402,11 +402,10 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => {
-                verdict_frame(node.level, is_dark())
-                    .content(self.group(node))
-                    .into()
-            }
+            NodeKind::Group if matches!(node.look, Look::Verdict) => self
+                .told(node, verdict_frame(node.level, is_dark()))
+                .content(self.group(node))
+                .into(),
             NodeKind::List if node.reorderable => self.reorderable_list(node),
             // `.list.boxed`: the list carries the border its heading stands over.
             NodeKind::List if matches!(node.look, Look::Boxed) => {

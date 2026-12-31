@@ -200,18 +200,22 @@ impl Painter<'_, '_> {
         // A status the core tells the reader (a retry answer, a refused write) rides a
         // live region: a TextBlock carries no automation peers of its own, so the spoken
         // name and the live setting sit on the wrapping Border instead.
-        let Some(live) = node.live else {
+        if node.live.is_none() {
             return text;
+        }
+        self.told(node, Border::new()).content(text).into()
+    }
+
+    /// `frame` as the live region that the core declares for `node`, if it declares one.
+    pub(super) fn told(&self, node: &TreeNode, frame: Border) -> Border {
+        let setting = match node.live {
+            None => return frame,
+            Some(Live::Polite) => AutomationLiveSetting::Polite,
+            Some(Live::Assertive) => AutomationLiveSetting::Assertive,
         };
-        let setting = match live {
-            Live::Polite => AutomationLiveSetting::Polite,
-            Live::Assertive => AutomationLiveSetting::Assertive,
-        };
-        Border::new()
+        frame
             .automation_name(self.spoken(node))
             .automation_live_setting(setting)
-            .content(text)
-            .into()
     }
 
     /// A tag, the mark of the current card or the pill that names what a rule does: an
