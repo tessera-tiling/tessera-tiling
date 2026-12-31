@@ -155,7 +155,8 @@ Item {
                             id: line
 
                             width: parent.width
-                            implicitHeight: Math.max(Translation.values.measureMinTarget, ring.implicitHeight, textLabel.implicitHeight)
+                            // The option is the target of the pointer: with a help under it, it is high enough.
+                            implicitHeight: Math.max(option.description === "" ? Translation.values.measureMinTarget : 0, ring.implicitHeight, textLabel.implicitHeight)
 
                             // Drawn by hand: the style's ring vanishes on the dark surface. The
                             // option itself is the button, so this only shows its state.
@@ -202,7 +203,6 @@ Item {
 
                             x: ring.width + Translation.values.spacingSymbol
                             width: parent.width - x
-                            topPadding: Translation.values.spacingHelp
                             visible: option.description !== ""
                             text: option.description
                             font: Kirigami.Theme.smallFont

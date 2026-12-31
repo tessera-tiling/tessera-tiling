@@ -586,6 +586,9 @@ QQC2.ScrollView {
                         Layout.leftMargin: Ui.formRowPaddingInline
                         Layout.rightMargin: Ui.formRowPaddingInline
                         Layout.topMargin: Ui.formRowPadding
+                        // The padding above the options is part of the gap the core declares.
+                        Layout.bottomMargin: Ui.space(settingsCard.mode?.gap) - modes.padV
+                        objectName: "rules-mode-title"
                         wrapMode: Text.Wrap
                         text: Ui.text(settingsCard.mode)
                         Accessible.ignored: true
@@ -610,8 +613,13 @@ QQC2.ScrollView {
                         Layout.fillWidth: true
                         Layout.leftMargin: Ui.formRowPaddingInline
                         Layout.rightMargin: Ui.formRowPaddingInline
+                        // The padding under the options is part of the lead the core declares.
+                        Layout.topMargin: Ui.space(settingsCard.defaultNote?.lead) - modes.padV
+                        Layout.bottomMargin: Ui.formRowPadding
                         visible: settingsCard.defaultNote !== null
                         wrapMode: Text.Wrap
+                        font: Kirigami.Theme.smallFont
+                        color: Ui.mutedText
                         text: Ui.text(settingsCard.defaultNote)
                     }
                 }

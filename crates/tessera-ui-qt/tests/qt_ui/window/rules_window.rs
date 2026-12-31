@@ -131,18 +131,23 @@ fn with_exception() -> OpenWindow {
 /// The text of the node whose id ends with `suffix`, out of the data the rules controller
 /// hands to QML.
 fn node_text(open: &OpenWindow, suffix: &str) -> Option<String> {
-    fn walk(node: &serde_json::Value, suffix: &str) -> Option<String> {
+    node_field(open, suffix, "text")
+}
+
+/// The text in `field` of that node, empty when it holds none.
+fn node_field(open: &OpenWindow, suffix: &str, field: &str) -> Option<String> {
+    fn walk(node: &serde_json::Value, suffix: &str, field: &str) -> Option<String> {
         if node["id"].as_str().is_some_and(|id| id.ends_with(suffix)) {
-            return Some(node["text"].as_str().unwrap_or_default().to_owned());
+            return Some(node[field].as_str().unwrap_or_default().to_owned());
         }
         node["children"]
             .as_array()?
             .iter()
-            .find_map(|child| walk(child, suffix))
+            .find_map(|child| walk(child, suffix, field))
     }
     let data: serde_json::Value =
         serde_json::from_str(&open.text("rules-controller", "data")).expect("the page data");
-    walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
+    walk(&data["tree"], suffix, field).or_else(|| walk(&data["dialog"], suffix, field))
 }
 
 /// Every pair of `names` where the second starts above the end of the first.
@@ -401,6 +406,39 @@ crate::support::qt_tests! {
             checked,
             "the unchecked radio does not"
         );
+    }
+
+    /// The title of "Unmatched windows" stands over its options, and the note under them, at the
+    /// spaces the core declares; the padding of the row closes it.
+    fn the_unmatched_windows_row_keeps_the_declared_spaces() {
+        let open = with_exception();
+        open.show(SectionId::Rules);
+        let space = |suffix: &str, field: &str| {
+            let name = node_field(&open, suffix, field).expect("the core declares the space");
+            let found = Spacing::ALL.iter().find(|item| format!("{item:?}").to_lowercase() == name);
+            f64::from(DesignValues::spacing(*found.expect("a name of the core")))
+        };
+        let gap = space("/others/card/mode", "gap");
+        let lead = space("/others/card/mode/default-note", "lead");
+        for width in ["1120", "430"] {
+            set_width(&open, width);
+            let rect = |name: &str| {
+                open.root.item_rect(name).unwrap_or_else(|| panic!("{width} px: {name} is not drawn"))
+            };
+            let [_, top, _, height] = rect("settings-row-rules-mode");
+            let [_, title, _, title_height] = rect("rules-mode-title");
+            let [_, first, ..] = rect("rules-mode-tile");
+            let [_, last, _, last_height] = rect("rules-mode-float");
+            let [_, note, _, note_height] = rect("rules-default-note");
+            for (what, seen, asked) in [
+                ("above the options", first - title - title_height, gap),
+                ("above the note", note - last - last_height, lead),
+                ("under the note", top + height - note - note_height, 10.0),
+            ] {
+                assert!((seen - asked).abs() < 1.0, "{width} px: {seen} px {what}, not {asked}");
+            }
+        }
+        assert_eq!(open.text("rules-default-note", "color"), open.text("rules-small-windows-help", "color"));
     }
 
     /// What the exceptions read under the default is said once: by the radio row, not again
