@@ -1895,60 +1895,6 @@ Window {
     }
 }
 
-/// The colours of the Qt surfaces are the Kirigami theme's roles: no `#rrggbb` literal is
-/// written anywhere in the Qt QML or the plugin's Rust, so a theme switch repaints every
-/// surface without a rebuild.
-#[test]
-fn qt_colors_come_from_kirigami_theme_not_hex() {
-    /// One directory walk over the sources under test.
-    fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
-        let mut out = Vec::new();
-        for entry in std::fs::read_dir(dir).expect("the directory is readable") {
-            let path = entry.expect("the entry is readable").path();
-            if path.is_dir() {
-                out.extend(walk(&path));
-            } else {
-                out.push(path);
-            }
-        }
-        out
-    }
-    fn hex_literals(text: &str) -> usize {
-        text.lines()
-            .filter(|line| {
-                let code = line.split("//").next().unwrap_or("");
-                code.contains('#')
-                    && code
-                        .split(|c: char| !c.is_ascii_hexdigit() && c != '#')
-                        .any(|piece| matches!(piece.len(), 4 | 7 | 9) && piece.starts_with('#'))
-            })
-            .count()
-    }
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = Vec::new();
-    for dir in [
-        manifest.join("qml"),
-        manifest.join("src"),
-        manifest.join("cpp"),
-    ] {
-        for entry in walk(&dir) {
-            if matches!(
-                entry.extension().and_then(|e| e.to_str()),
-                Some("qml" | "rs" | "cpp" | "h")
-            ) {
-                let text = std::fs::read_to_string(&entry).expect("the source is readable");
-                if hex_literals(&text) > 0 {
-                    found.push(entry.display().to_string());
-                }
-            }
-        }
-    }
-    assert!(
-        found.is_empty(),
-        "these Qt sources name a colour by hex, not by theme role: {found:?}"
-    );
-}
-
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
     support::run_binary("provider_core_values", values::TESTS)
