@@ -60,6 +60,8 @@ pub(super) struct RecorderIvars {
     off_text: RefCell<Option<String>>,
     /// What the button says in a row that shows the keys beside it.
     action: RefCell<Option<String>>,
+    /// The drawn values of the push button an idle recorder with an action is.
+    face: RefCell<Option<Rc<DrawnValues>>>,
     /// What VoiceOver reads for the caps: the command and its combination.
     spoken: RefCell<Option<String>>,
     /// What the caps say while it records: the text of the node.
@@ -123,6 +125,13 @@ define_class!(
         #[unsafe(method(intrinsicContentSize))]
         fn intrinsic_content_size(&self) -> CGSize {
             CGSize::new(-1.0, -1.0)
+        }
+
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn appearance_changed(&self) {
+            // SAFETY: `viewDidChangeEffectiveAppearance` is NSView's own method and takes no arguments.
+            let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
+            self.paint();
         }
 
         // A recording is a box with a dashed outline in the accent, around its prompt.
@@ -221,6 +230,7 @@ impl Recorder {
             keycaps: RefCell::default(),
             off_text: RefCell::default(),
             action: RefCell::default(),
+            face: RefCell::default(),
             spoken: RefCell::default(),
             prompt: RefCell::default(),
             chip: RefCell::new(chip),

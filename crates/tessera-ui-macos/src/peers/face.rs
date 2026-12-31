@@ -146,7 +146,7 @@ impl FaceButton {
     /// Draws the face and hands the title its ink. The system dims that ink when the button is
     /// off, so a main action that is off takes only its fill from the core.
     fn paint(&self) {
-        paint_face(self, self.ivars());
+        paint_face(self, &self.ivars().drawn);
         if !self.ivars().prominent {
             self.setContentTintColor(Some(&NSColor::labelColor()));
             return;
@@ -164,15 +164,11 @@ impl FaceButton {
 }
 
 /// Draws the face of a push button on the layer of `view`.
-fn paint_face(view: &NSView, ivars: &FaceIvars) {
+pub(super) fn paint_face(view: &NSView, drawn: &DrawnValues) {
     let dark = crate::thumbnail::is_dark(&view.effectiveAppearance());
-    let scheme: &SchemeValues = if dark {
-        &ivars.drawn.dark
-    } else {
-        &ivars.drawn.light
-    };
+    let scheme: &SchemeValues = if dark { &drawn.dark } else { &drawn.light };
     let face: ControlFace = scheme.button_face;
-    let radius = ivars.drawn.control_radius;
+    let radius = drawn.control_radius;
     let Some(layer) = view.layer() else { return };
     // Colours resolve in the appearance of the view.
     view.effectiveAppearance()
@@ -203,7 +199,7 @@ define_class!(
         fn appearance_changed(&self) {
             // SAFETY: `viewDidChangeEffectiveAppearance` is NSView's own method and takes no arguments.
             let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
-            paint_face(self, self.ivars());
+            paint_face(self, &self.ivars().drawn);
         }
 
         // The bezel-less cell insets its alignment rect by 5 pt; the face is the whole frame.
@@ -228,7 +224,7 @@ impl FacePopUp {
         // The system bezel would cover the face: the layer is what rests.
         this.setBordered(false);
         this.setWantsLayer(true);
-        paint_face(&this, this.ivars());
+        paint_face(&this, &this.ivars().drawn);
         this
     }
 }

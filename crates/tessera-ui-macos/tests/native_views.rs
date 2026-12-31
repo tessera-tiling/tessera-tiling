@@ -586,6 +586,7 @@ fn main() -> std::process::ExitCode {
             "playback_ticks_stop_for_still_and_reduced_motion",
             "empty_picture_does_not_request_repeated_redraws",
             "probe",
+            "recorder_draws_what_the_node_declares",
             "row_text_gives_way",
             "shortcuts_panel",
             "sidebar_nav_badge",
@@ -885,6 +886,10 @@ fn main() -> std::process::ExitCode {
             ("rules_verdict_fits", rules_verdict_fits::run),
             ("shell_from_core_tree", shell_from_core_tree::run),
             ("shortcut_chip_ax", shortcut_chip_ax::run),
+            (
+                "recorder_draws_what_the_node_declares",
+                shortcut_chip_ax::run_windowless,
+            ),
             ("sidebar_language_switch", sidebar_language_switch::run),
             ("sidebar_nav_badge", sidebar_nav_badge::run),
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),

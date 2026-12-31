@@ -140,6 +140,38 @@ pub fn recorder_draws_what_the_node_declares(mtm: MainThreadMarker) {
     assert_eq!(shown, ["action-sentinel"], "the action of the button");
     assert_eq!(value.as_deref(), Some("\u{2325}\u{21e7}Space"));
 
+    // That button has the face, the radius and the height of every other push button.
+    let mut declared = node(|node| {
+        node.shortcut_action = true;
+        node.text = Some("action-sentinel".to_owned());
+    });
+    let mut factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}));
+    let mut peer = factory.shortcut_recorder(&declared);
+    peer.update(&declared);
+    let button = factory
+        .view_of(&declared.id)
+        .expect("the recorder has a view");
+    let values = DrawnValues::DEFAULT;
+    let layer = button.layer().expect("the face is drawn on the layer");
+    assert!(layer.backgroundColor().is_some(), "the fill of the face");
+    assert_eq!(layer.borderWidth(), values.light.button_face.border_width);
+    assert_eq!(layer.cornerRadius(), f64::from(values.control_radius));
+    assert!(
+        button.fittingSize().height >= f64::from(values.button_min_height),
+        "the least height of a push button, got {:?}",
+        button.fittingSize()
+    );
+
+    // It is no push button while the core records its command.
+    declared.recording = true;
+    peer.update(&declared);
+    let layer = button.layer().expect("the layer stays");
+    assert!(
+        layer.backgroundColor().is_none(),
+        "no face behind the prompt"
+    );
+    assert_eq!(layer.borderWidth(), 0.0, "no border around the prompt");
+
     // Recording: the prompt of the node, in the text role it declares.
     let (prompt_caps, shown, _) = drawn(
         mtm,
