@@ -282,14 +282,14 @@ try {
         # FIRST_START_SCENARIO
         return
     }
-    Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
+    Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nlayout-suggestions: false`nmouse-swaps-windows: true`nfloat-small-windows: false"
     if ($Fixture -like 'resize-*') {
         $enabled = if ($Fixture -eq 'resize-off') { 'false' } else { 'true' }
-        $yaml = "tiling-enabled: true`nmouse-resizes-windows: $enabled`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[abc]$'"
+        $yaml = "tiling-enabled: true`nlayout-suggestions: false`nmouse-resizes-windows: $enabled`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[abc]$'"
         Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
     }
     if ($Fixture -eq 'restore') {
-        $yaml = "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[ab]$'"
+        $yaml = "tiling-enabled: true`nlayout-suggestions: false`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^putback-$PID-[ab]$'"
         Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') $yaml
         $firstA = Frame $a
         $firstB = Frame $b

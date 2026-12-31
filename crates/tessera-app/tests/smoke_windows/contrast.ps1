@@ -64,7 +64,7 @@ foreach ($theme in 'auto', 'light', 'dark') {
     $settings = Join-Path $env:XDG_CONFIG_HOME 'tessera'
     New-Item -ItemType Directory -Path $settings | Out-Null
     # An explicit answer keeps the welcome window away, and off leaves every other window in place.
-    Set-Content -Encoding ascii (Join-Path $settings 'tessera.yml') "layouts: [tall]`ntiling-enabled: false`ntheme: $theme"
+    Set-Content -Encoding ascii (Join-Path $settings 'tessera.yml') "layouts: [tall]`ntiling-enabled: false`nlayout-suggestions: false`ntheme: $theme"
     $step = "$theme start"
     $daemon = Start-Process $App -PassThru
     $null = $daemon.Handle
