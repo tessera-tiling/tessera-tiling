@@ -182,7 +182,13 @@ impl qobject::Bus {
         };
         if action.to_string() == "restore" {
             let button = app.controller().finished_page().and_then(|tree| {
-                let button = tree.get(&tree.root().id.child("restore-page"))?;
+                let button = tree.get(
+                    &tree
+                        .root()
+                        .id
+                        .child("undo-setting-foot")
+                        .child("restore-page"),
+                )?;
                 (button.enabled && id.to_string() == button.id.to_string())
                     .then(|| button.id.clone())
             });
