@@ -216,14 +216,20 @@ fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
         .expect("events reconcile");
     fx.shared.take();
 
-    // The backend echoes a different (clamped) frame afterwards: the mouse
-    // resize stays the only source of the ratio, so the layout keeps 700/1300.
-    // The windows have left their tiles, so the tick shows which ratio it uses.
-    fx.windows_went_back();
-    fx.push_event(BackendEvent::WindowFrameChanged {
-        window: WindowId::new(2),
-        frame: rect(900, 0, 1100, 800),
-    });
+    // Both windows then settle at another split: the mouse resize stays the
+    // only source of the ratio, so the layout asks for 700/1300 again.
+    for (id, frame) in [(1, rect(0, 0, 900, 800)), (2, rect(900, 0, 1100, 800))] {
+        let window = WindowId::new(id);
+        let mut desktop = fx.shared.inventory.lock().unwrap();
+        let shown = &mut desktop.get_or_insert_with(common::snapshot).windows;
+        let shown = shown
+            .iter_mut()
+            .find(|shown| shown.window == window)
+            .unwrap();
+        (shown.frame, shown.client) = (frame, frame);
+        drop(desktop);
+        fx.push_event(BackendEvent::WindowFrameChanged { window, frame });
+    }
     fx.session
         .handle(Input::Tick)
         .result

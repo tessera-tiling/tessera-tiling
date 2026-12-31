@@ -74,11 +74,7 @@ fn undo_answer(fx: &mut Fixture, ops: &mut PendingOps) -> (Outcome, bool) {
             fx.handle(Input::Tick).expect("the tick observes");
             ops.evaluate(&fx.session, Instant::now());
         }
-        answer.try_recv().unwrap_or_else(|_| {
-            // The fake can leave a window where it is: then the limit of the answer settles it.
-            ops.evaluate(&fx.session, Instant::now() + CONFIRM_DEADLINE);
-            answer.try_recv().expect("the limit settles the undo")
-        })
+        answer.try_recv().expect("the desktop shows the undo")
     });
     match response {
         Response::Mutation(outcome, _) => (outcome, false),
@@ -293,7 +289,7 @@ fn a_later_step_without_a_layout_change_keeps_the_undo() {
         preferences_model(&fx.session).general.agent_undo,
         tessera_core::mcp::activity::AgentUndo::Ready(_)
     ));
-    // The fake leaves its windows where they are, so no observation confirms this undo.
+    // No tick runs after this undo, so nothing has confirmed it yet.
     submit(
         &mut fx,
         &mut ops,

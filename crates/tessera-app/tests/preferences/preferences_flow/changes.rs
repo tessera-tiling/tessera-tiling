@@ -1749,8 +1749,6 @@ fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
         ));
     }
     let mut fx = common::fixture_with("layouts: [tall]\n", Some(open));
-    // The move to the other monitor is not seen until the test shows it.
-    fx.every_window_goes_back();
     for (id, title) in [
         (4, "Inbox (3) - Mozilla Firefox"),
         (5, "News - Mozilla Firefox"),
@@ -1768,6 +1766,12 @@ fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
     }
     fx.handle(Input::Tick).unwrap();
     let _ = fx.shared.take();
+    // Window 4 is slow: its move to the other monitor is seen only when the test shows it.
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(4), std::time::Duration::from_secs(1));
 
     let rule = (
         "Firefox".to_owned(),

@@ -379,6 +379,7 @@ fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
     fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.session.handle(Input::Shutdown).result.unwrap();
 
     let log = fx.shared.take();
@@ -388,6 +389,11 @@ fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
         .iter()
         .any(|entry| entry == "geometry:3:1000,0,1000x800");
     assert!(original_third);
+    let frames = |desktop: &tessera_backend::Snapshot| -> Vec<_> {
+        desktop.windows.iter().map(|window| window.frame).collect()
+    };
+    let shown = fx.shared.inventory.lock().unwrap();
+    assert_eq!(frames(shown.as_ref().unwrap()), frames(&snapshot()));
 }
 
 /// A late window keeps the frame it had before its first tile.

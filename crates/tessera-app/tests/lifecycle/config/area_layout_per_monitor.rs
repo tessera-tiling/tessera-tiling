@@ -492,22 +492,7 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
     use tessera_core::SessionEpoch;
     use tessera_core::layout::WindowId;
 
-    let stepped = rect(0, 32, 1918, 1042);
-    let requested = rect(0, 32, 1920, 1048);
-    let inventory = single_output_snapshot(
-        rect(0, 0, 1920, 1080),
-        vec![window(1, SCREEN_A, stepped)],
-        1,
-    );
-    let make_fixture = || {
-        let fx = fixture_with(
-            "layouts: [tall]\nscreen-padding-top: 32\n",
-            Some(inventory.clone()),
-        );
-        // The window falls back to its own size step after each frame.
-        fx.every_window_goes_back();
-        fx
-    };
+    let (mut first, _, requested, stepped) = pending_step_fixture();
     let assert_settled = |fx: &mut Fixture| {
         fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
             WindowId::new(1),
@@ -533,7 +518,6 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
         );
     };
 
-    let mut first = make_fixture();
     let first_log = first.tick();
     assert!(
         first_log
@@ -543,7 +527,7 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
     );
     assert_settled(&mut first);
 
-    let mut reopened = make_fixture();
+    let (mut reopened, ..) = pending_step_fixture();
     let initial = reopened.tick();
     assert!(
         initial
