@@ -383,6 +383,10 @@ impl Picture {
         loop {
             self.prepare_at(dark, width, height, scale, elapsed);
             let mut state = self.state.lock().unwrap();
+            // The snapshot draws each image at once, whoever took it from the worker.
+            if std::mem::take(&mut state.undrawn) {
+                continue;
+            }
             if state.pending.is_none() {
                 break;
             }
@@ -391,7 +395,6 @@ impl Picture {
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                 .expect("picture preparation timed out");
             state.deliver(elapsed.as_millis(), delivery);
-            state.undrawn = false;
         }
     }
 
