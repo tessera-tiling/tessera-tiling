@@ -336,6 +336,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label }（{ $unit }）
 ui-help-number-commit = Enter キーを押すか、フィールドから移動すると反映されます。
 ui-button-close = 閉じる
+ui-window-minimize = 最小化
 ui-window-maximize = 最大化
 ui-label-rule-app = アプリケーション
 ui-action-scope-all-outputs = すべてのディスプレイ

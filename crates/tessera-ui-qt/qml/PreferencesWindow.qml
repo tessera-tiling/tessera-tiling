@@ -266,7 +266,8 @@ QQC2.ApplicationWindow {
     header: QQC2.ToolBar {
         objectName: "title-bar"
         position: QQC2.ToolBar.Header
-        implicitHeight: Translation.values.measureTitlebarHeight
+        // The least height of the row; the texts of a large font make it higher.
+        implicitHeight: Math.max(Translation.values.measureTitlebarHeight, caption.implicitHeight, tilingRow.implicitHeight)
         topPadding: Translation.spacingNone
         bottomPadding: Translation.spacingNone
 
@@ -363,7 +364,7 @@ QQC2.ApplicationWindow {
                 CaptionButton {
                     objectName: "titlebar.minimize"
                     text: "–"
-                    Accessible.name: Ui.tr("ui-macos-menu-minimize")
+                    Accessible.name: Ui.tr("ui-window-minimize")
                     onClicked: window.showMinimized()
                 }
 

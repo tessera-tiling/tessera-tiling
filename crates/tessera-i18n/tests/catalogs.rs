@@ -20,6 +20,8 @@ mod catalog_surface_coverage;
 mod cli_help;
 #[path = "count_agreement.rs"]
 mod count_agreement;
+#[path = "dock_words.rs"]
+mod dock_words;
 #[path = "error_mapping.rs"]
 mod error_mapping;
 #[path = "form_label.rs"]

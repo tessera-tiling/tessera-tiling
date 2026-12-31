@@ -61,6 +61,20 @@ crate::support::qt_tests! {
         );
     }
 
+    /// The height of the core's window bar is the least one: a large font makes the row higher.
+    fn the_title_row_grows_with_the_font() {
+        let open = super::navigation_common::open();
+        let least = f64::from(DrawnValues::for_design(Design::Kde).window_bar.min_height);
+        let font = open.text("titlebar.caption", "font");
+        let mut fields: Vec<&str> = font.split(',').collect();
+        fields[1] = "40";
+        assert!(open.root.set_text("titlebar.caption", "font", &fields.join(",")));
+        crate::support::settle();
+        let caption = open.number("titlebar.caption", "implicitHeight");
+        assert!(caption > least, "the font of the title did not change: {caption}");
+        assert!(open.number("title-bar", "height") >= caption, "the title row cuts its title");
+    }
+
     /// The maximize control is live only when the core lets the window maximize.
     fn the_maximize_control_obeys_the_window_spec() {
         let open = super::navigation_common::open();
@@ -72,6 +86,14 @@ crate::support::qt_tests! {
             open.root.accessible_name("titlebar.maximize").as_deref(),
             Some(open.state.text("ui-window-maximize").as_str())
         );
+    }
+
+    /// The minimize control says what it does on KDE Plasma, in a language whose macOS menu names
+    /// the Dock.
+    fn the_minimize_control_does_not_name_the_dock() {
+        let open = OpenWindow::builder().locale("de").open();
+        let name = open.root.accessible_name("titlebar.minimize");
+        assert_eq!(name.as_deref(), Some(open.state.text("ui-window-minimize").as_str()));
     }
 
     /// A title longer than its room elides between the icon and the organization switch.

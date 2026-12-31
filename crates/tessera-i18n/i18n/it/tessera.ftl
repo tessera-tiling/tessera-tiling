@@ -337,6 +337,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label } ({ $unit })
 ui-help-number-commit = Si applica premendo Invio o uscendo dal campo.
 ui-button-close = Chiudi
+ui-window-minimize = Minimizza
 ui-window-maximize = Massimizza
 ui-label-rule-app = Applicazione
 ui-action-scope-all-outputs = Tutti gli schermi

@@ -333,6 +333,7 @@ ui-unit-percent = %
 ui-caption-with-unit = { $label } ({ $unit })
 ui-help-number-commit = Vale ao confirmar com Enter ou ao sair do campo.
 ui-button-close = Fechar
+ui-window-minimize = Minimizar
 ui-window-maximize = Maximizar
 ui-label-rule-app = Aplicativo
 ui-action-scope-all-outputs = Todos os monitores
