@@ -1602,18 +1602,28 @@ impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
             common::uia::pump_for(Duration::from_secs(1));
             common::uia::Printed::on_screen(window)
         };
-        let (_, mut places) = self.placed(&[UIA_TextControlTypeId]);
-        places.extend(self.placed(&[UIA_ButtonControlTypeId]).1);
+        let labels = self.placed(&[UIA_TextControlTypeId]).1;
+        let buttons = self.placed(&[UIA_ButtonControlTypeId]).1;
         let px = |dips: i32| common::uia::px(window, dips.unsigned_abs());
         let sample = |text: &String| {
-            let place = places.iter().find(|(name, _)| name == text);
+            let named = |(name, _): &&(String, Rect)| name == text;
+            let label = labels.iter().find(named);
+            let place = label.or_else(|| buttons.iter().find(named));
             let at = place.expect("the place of the text").1;
-            let (left, top) = (
+            let (width, height) = (px(at.width() as i32), px(at.height() as i32));
+            // Of a button the middle: what shows beside a rounded corner is no ink.
+            let (side, end) = if label.is_none() {
+                (width / 8, height / 4)
+            } else {
+                (0, 0)
+            };
+            let (x, y) = (
                 screen.bounds.left + px(at.x()),
                 screen.bounds.top + px(at.y()),
             );
-            let right = (left + px(at.width() as i32)).min(screen.bounds.right);
-            let bottom = (top + px(at.height() as i32)).min(screen.bounds.bottom);
+            let (left, top) = (x + side, y + end);
+            let right = (x + width - side).min(screen.bounds.right);
+            let bottom = (y + height - end).min(screen.bounds.bottom);
             painted_label_pair(
                 (top..bottom)
                     .flat_map(|y| (left..right).map(move |x| [x, y]))

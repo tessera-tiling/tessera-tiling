@@ -174,11 +174,6 @@ impl SwapWitness {
                     area.previous_main = old.and_then(|area| area.previous_main);
                 }
             }
-            let left = after.before.profile_covers().get(&output);
-            if current.profile_covers().get(&output) == left {
-                let cover = self.before.profile_covers().get(&output).cloned();
-                restored.restore_profile_cover(output, cover);
-            }
             let slot = self.before.layout_slot(Some(output));
             if slot == after.before.layout_slot(Some(output))
                 && slot == current.layout_slot(Some(output))
@@ -191,6 +186,13 @@ impl SwapWitness {
                     None => {
                         restored.layouts.remove(&slot);
                     }
+                }
+                // A layout chosen since then leaves the mark of Apply on the cover as it is, so the
+                // cover goes back only with the shared layout.
+                let left = after.before.profile_covers().get(&output);
+                if current.profile_covers().get(&output) == left {
+                    let cover = self.before.profile_covers().get(&output).cloned();
+                    restored.restore_profile_cover(output, cover);
                 }
             }
         }
@@ -311,7 +313,7 @@ impl SwapInverse {
                     }
                 }
             }
-            // A cover that changed since then belongs to another profile.
+            // A cover that changed since then is not the one that Apply left.
             let left = self.after.before.profile_covers().get(&output);
             if current.profile_covers().get(&output) == left {
                 let cover = self.before.before.profile_covers().get(&output).cloned();

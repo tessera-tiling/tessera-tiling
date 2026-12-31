@@ -185,7 +185,12 @@ impl RealizedOffer for MacHud {
                 field.is_some_and(|field| field.stringValue().to_string() == *text)
                     || button.is_some_and(|button| button.title().to_string() == *text)
             });
-            let (x, y, w, h) = paint.place(&part.expect("the view of the text"));
+            let part = part.expect("the view of the text");
+            let (mut x, mut y, mut w, mut h) = paint.place(&part);
+            if part.downcast_ref::<NSButton>().is_some() {
+                // The middle: what shows beside a rounded corner is no ink.
+                (x, y, w, h) = (x + w / 8.0, y + h / 4.0, w * 0.75, h / 2.0);
+            }
             let px = |points: f64| (paint.scale * points) as isize;
             painted_label_pair(
                 (px(y)..px(y + h))

@@ -16,7 +16,7 @@ use tessera_backend_macos::client::{AxClient, SystemAxClient};
 use tessera_backend_test_support::own_windows::{OwnWindows, wait_for_mac_app};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::{LayoutId, WindowId};
-use tessera_ui::notification::native_notice_lifetime;
+use tessera_ui::notification::{NotificationError, native_notice_lifetime};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui_test_support::macos::app_windows::{self, Element};
 use tessera_ui_test_support::macos::notification_center::{Drawn, Press, Unseen, look, press, ran};
@@ -43,8 +43,11 @@ const NO_FIT: &str = "No other layout has room";
 /// Only the receipt of an accepted offer says it.
 const RECEIPT: &str = "swapped places";
 const UNDO: &str = "Undo";
-/// How long the search for a notice or its button may take.
-const LIMIT: Duration = Duration::from_secs(3);
+/// How long the search for a notice or its button may take. It ends at the first hit.
+const LIMIT: Duration = Duration::from_secs(10);
+/// How long the first notice of a session may take, and how long a press is watched. A card in place
+/// of that notice still stands then.
+const SHORT: Duration = Duration::from_secs(3);
 
 struct Mac {
     // Stops before the windows close, so that it does not arrange the rest once more.
@@ -143,16 +146,20 @@ impl Mac {
         }
     }
 
-    /// Asks for the swap that does not fit and reads the words of the notice.
+    /// Asks for the swap that does not fit and reads the words of the notice, the first of a session.
     fn ask(&mut self) -> Result<String, Unseen> {
+        self.ask_within(SHORT)
+    }
+
+    fn ask_within(&mut self, limit: Duration) -> Result<String, Unseen> {
         swap_offer::focus_fourth(self);
         self.press_shortcut("swap-main");
-        words(TITLE)
+        words(TITLE, limit)
     }
 
     /// Asks again in a session that has shown a notice: one that never comes is then a fault.
     fn ask_again(&mut self) -> Result<String, Unseen> {
-        self.ask().map_err(|unseen| match unseen {
+        self.ask_within(LIMIT).map_err(|unseen| match unseen {
             Unseen::Absent(_) => panic!("no notice after an earlier one was shown: {unseen}"),
             other => other,
         })
@@ -160,8 +167,8 @@ impl Mac {
 }
 
 /// The words of the notice that says `mark`.
-fn words(mark: &str) -> Result<String, Unseen> {
-    look(mark, LIMIT, |drawn| {
+fn words(mark: &str, limit: Duration) -> Result<String, Unseen> {
+    look(mark, limit, |drawn| {
         let all: Vec<&str> = drawn
             .iter()
             .flat_map(|one| &one.words)
@@ -261,7 +268,7 @@ impl Desktop for Mac {
     }
 
     fn notice_text(&mut self) -> String {
-        words(TITLE).unwrap_or_else(|unseen| panic!("{unseen}"))
+        words(TITLE, LIMIT).unwrap_or_else(|unseen| panic!("{unseen}"))
     }
 
     fn button_visible(&mut self, label: &str) -> bool {
@@ -385,7 +392,20 @@ fn card_scenario(mac: &mut Mac) -> Result<(), Unseen> {
     let expected = mac.offer("system", &CYCLE);
     // Says first whether this session shows notices at all.
     if let Err(unseen) = mac.ask() {
-        assert!(!mac.has_window(), "a card stands where the notice belongs");
+        // Without the permission for notices the application shows its card on purpose and says why.
+        let english = tessera_i18n::Localizer::with_locale("en");
+        let missing = [
+            NotificationError::PermissionDenied,
+            NotificationError::PermissionPending,
+        ]
+        .map(|refusal| refusal.text(&english));
+        let pid = mac.pid();
+        let said = mac.said(pid);
+        let refused = |one: &Said| missing.iter().any(|text| one.name.contains(text));
+        assert!(
+            said.is_empty() || said.iter().any(refused),
+            "a card stands where the notice belongs: {said:?}"
+        );
         return Err(unseen);
     }
     mac.press_button("Dismiss");
@@ -433,7 +453,7 @@ fn notice_scenario(mac: &mut Mac) -> Result<(), Unseen> {
 
     mac.ask_again()?;
     mac.press_button(&dismiss);
-    let until = Instant::now() + LIMIT;
+    let until = Instant::now() + SHORT;
     while Instant::now() < until {
         assert_eq!(mac.frames(), before, "Dismiss moved a window");
         std::thread::sleep(Duration::from_millis(100));

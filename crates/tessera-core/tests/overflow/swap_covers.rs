@@ -54,3 +54,17 @@ fn undo_and_rollback_leave_a_profile_that_ended_meanwhile_alone() {
         assert_eq!(restored.effective(Some(OUTPUT)).layout(), LayoutId::Grid);
     }
 }
+
+#[test]
+fn rollback_keeps_a_layout_chosen_over_the_profile_meanwhile() {
+    let mut state = covered();
+    let plan = refused_plan(&mut state);
+    let applied = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let mut chosen = applied.clone();
+    chosen.set_output_layout(OUTPUT, LayoutId::Row);
+    let after = plan.witness.rebase(&applied);
+    let (rolled_back, _) = plan.witness.rollback_unconfirmed(&after, &chosen, PAIR);
+    assert_eq!(rolled_back.effective(Some(OUTPUT)).layout(), LayoutId::Row);
+}
