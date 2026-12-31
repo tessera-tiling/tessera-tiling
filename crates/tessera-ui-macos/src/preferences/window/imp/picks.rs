@@ -97,8 +97,14 @@ pub(in crate::preferences::window) fn release_closed_prefs() {
     crate::platform::runloop::once_after(
         tessera_core::timing::WINDOW_RELEASE_DELAY,
         Box::new(|| {
+            // While the app is hidden `Window::is_open` is true for a closed window too.
+            let reopened = APP.with_borrow(|app| app.as_ref().is_some_and(|app| app.is_open()));
             let closed = PREFS.with_borrow_mut(|slot| {
-                if slot.as_ref().is_some_and(|open| !open.window.is_open()) {
+                if !reopened
+                    && slot.as_ref().is_some_and(|open| {
+                        !open.window.is_visible() && !open.window.is_miniaturized()
+                    })
+                {
                     slot.take()
                 } else {
                     None

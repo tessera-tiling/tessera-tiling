@@ -33,8 +33,10 @@ impl WindowController {
         if fresh || self.shell.selected_nav_row() != before {
             self.show_current(host);
         }
-        // Who asks for About is sent to its problems, also when About is on the screen.
+        // Who asks for About is sent to its problems, also when About is on the screen. An open
+        // question keeps the keyboard.
         if page == Some(SectionId::About.id())
+            && !self.phase.sheet_open()
             && let Some(current) = self.page()
         {
             let tree = current.tree();

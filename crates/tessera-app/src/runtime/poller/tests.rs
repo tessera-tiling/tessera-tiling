@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use crate::wiring::Input;
 use crate::wiring::session_helpers::RecordingAdapter;
 use crate::wiring::session_helpers::session_with_config;
 
@@ -225,6 +224,7 @@ fn confirm_reset_layouts_with_the_prompt_action_does_not_open_about() {
 #[cfg(unix)]
 #[test]
 fn preferences_in_the_tray_asks_for_no_page() {
+    use crate::wiring::Input;
     use tessera_ui::tray::TrayAction;
 
     let (dir, mut session) = session_with_config("");

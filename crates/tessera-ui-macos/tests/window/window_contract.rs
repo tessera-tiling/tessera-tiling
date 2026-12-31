@@ -242,7 +242,33 @@ pub fn a_hidden_app_comes_back_with_its_page() {
     assert_eq!(harness.window().as_ref(), Some(&window), "a new window");
     common::wait_until("the window comes back", || harness.visible());
     assert_eq!(harness.section(), Some(SectionId::About));
+    assert!(!app.isHidden(), "the window shows the app");
     window.close();
+    common::spin();
+}
+
+/// The person closes Preferences and hides the app at once: the next window has the first page.
+pub fn a_window_closed_before_the_app_hides_opens_on_the_first_page() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "a_window_closed_before_the_app_hides_opens_on_the_first_page",
+    );
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let harness = harness();
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open {
+        page: Some("about".into()),
+    });
+    common::spin();
+    harness.window().expect("open window").close();
+    app.hide(None);
+    common::wait_until("the app hides", || app.isHidden());
+    harness.post(WindowInput::Open { page: None });
+    common::wait_until("a window opens", || harness.visible());
+    assert_eq!(harness.section(), Some(SectionId::Session));
+    assert!(!app.isHidden(), "the window shows the app");
+    harness.window().expect("open window").close();
     common::spin();
 }
 

@@ -83,7 +83,7 @@ fn a_closed_window_reopens_fresh_on_the_opening_page() {
     assert!(host.contains(&WindowCommand::Show(OPENING_PAGE)));
 }
 
-/// "Restore layouts…" asks its question first and opens the window after it.
+/// On Windows "Restore layouts…" asks its question first and opens the window after it.
 #[test]
 fn a_question_to_a_closed_window_stands_over_the_opening_page() {
     let (mut window, mut host) = opened();
@@ -913,6 +913,19 @@ pub(super) mod with_pages {
             window.handle(WindowInput::Open { page }, &mut host);
             assert_eq!(host, expected, "About is on the screen");
         }
+
+        let request = DialogRequest::ResetLayouts;
+        window.handle(
+            WindowInput::Ask {
+                request,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        host.clear();
+        let page = Some(SectionId::About.id().to_owned());
+        window.handle(WindowInput::Open { page }, &mut host);
+        assert_eq!(host, [WindowCommand::Present], "the question has the focus");
     }
 
     /// "Try again" of a failed save that fails again: the page answers beside its row, and the
