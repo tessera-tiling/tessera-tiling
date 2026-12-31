@@ -9,18 +9,20 @@ use std::time::Duration;
 
 use common::uia::{dip, live_window, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
+use tessera_ui::Design;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::pages::rows::row_help;
-use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::TranslationTable;
+use tessera_ui::toolkit::layout::{Axis, LayoutSpec, TranslationTable, container_hints};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui_platform_windows::render::text::text_width;
 use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::{WinUiTranslation, platform};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Accessibility::{
-    TreeScope_Descendants, UIA_CONTROLTYPE_ID, UIA_TextControlTypeId,
+    TreeScope_Descendants, UIA_CONTROLTYPE_ID, UIA_RadioButtonControlTypeId, UIA_TextControlTypeId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
@@ -152,4 +154,67 @@ fn a_long_help_breaks_at_the_line_length_of_the_core() {
         }
         close(window);
     }
+}
+
+/// A permission level ends where its face ends and the levels stand the gap of the core apart,
+/// each large enough to press. A plain option keeps the least width of the native control.
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_permission_levels_stand_together() {
+    const LEVELS: [&str; 3] = ["Allow", "Ask", "Deny"];
+    const OPTION: &str = "One";
+    let _live = live_window();
+    let levels = page().child("levels");
+    let group = TreeNode::new(levels.clone(), NodeKind::Group)
+        .with_look(Look::Levels)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(LEVELS.map(|level| {
+            TreeNode::new(levels.keyed("level", level), NodeKind::Chip)
+                .with_text(TextRef::verbatim(level))
+                .with_state(NodeState::Checked(level == "Ask"))
+        }));
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let gap = container_hints(&group, false, &drawn)
+        .gap
+        .map(|gap| f64::from(WinUiTranslation::default().spacing(gap)))
+        .expect("the core sets the levels apart");
+    let options = page().child("options");
+    let plain = TreeNode::new(options.clone(), NodeKind::Group).with_child(
+        TreeNode::new(options.child("one"), NodeKind::Radio)
+            .with_text(TextRef::verbatim(OPTION))
+            .with_state(NodeState::Checked(true)),
+    );
+    let (_owner, window) = open(vec![group, plain]);
+    let (faces, option) = settled(window, "the levels", |seen| {
+        let radio = |name| named(seen, UIA_RadioButtonControlTypeId, name);
+        let [allow, ask, deny] =
+            LEVELS.map(|level| radio(level).zip(named(seen, UIA_TextControlTypeId, level)));
+        Some(([allow?, ask?, deny?], radio(OPTION)?))
+    });
+    for (level, text) in faces {
+        let slack = dip(window, level.right - text.right) - f64::from(drawn.chip.padding_inline);
+        assert!(
+            slack.abs() <= 1.0,
+            "{slack} px follow the face of a level: {faces:?}"
+        );
+        assert!(
+            dip(window, level.right - level.left) >= 24.0
+                && dip(window, level.bottom - level.top) >= 24.0,
+            "a level is too small to press: {faces:?}"
+        );
+    }
+    for pair in faces.windows(2) {
+        let apart = dip(window, pair[1].0.left - pair[0].0.right);
+        assert!(
+            (apart - gap).abs() <= 1.0,
+            "the levels are {apart} px apart, not {gap}: {faces:?}"
+        );
+    }
+    let width = dip(window, option.right - option.left);
+    assert!(width >= 120.0, "a plain option is {width} px wide");
+    close(window);
 }
