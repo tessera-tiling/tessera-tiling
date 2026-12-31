@@ -17,8 +17,15 @@ const PROBE_SYMBOLS: [&str; 4] = [
 fn plugin_without_probe() -> PathBuf {
     if let Some(dir) = std::env::var_os("TESSERA_UI_PLUGIN_PREBUILT") {
         let plugin = PathBuf::from(dir).join("libtessera_ui_plugin_qt.so");
-        if plugin.is_file() && has_these_sources(&plugin) {
-            return plugin;
+        if plugin.is_file() {
+            if has_these_sources(&plugin) {
+                return plugin;
+            }
+            eprintln!(
+                "{} is refused: its build id is not {}",
+                plugin.display(),
+                env!("TESSERA_PLUGIN_SOURCES")
+            );
         }
     }
     let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR"))

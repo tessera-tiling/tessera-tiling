@@ -36,7 +36,8 @@ fn name_the_sources() {
     }
 }
 
-/// Adds the name and the content of the file or directory `path`.
+/// Adds the name and the content of the file or directory `path`, without the hidden entries of a
+/// directory: those are files of local tools, never sources.
 fn hash(path: &Path, hasher: &mut DefaultHasher) -> std::io::Result<()> {
     path.file_name().hash(hasher);
     if !path.is_dir() {
@@ -45,6 +46,10 @@ fn hash(path: &Path, hasher: &mut DefaultHasher) -> std::io::Result<()> {
     }
     let entries = std::fs::read_dir(path)?.map(|entry| Ok(entry?.path()));
     let mut entries = entries.collect::<std::io::Result<Vec<_>>>()?;
+    entries.retain(|entry| {
+        let name = entry.file_name().unwrap_or_default();
+        !name.as_encoded_bytes().starts_with(b".")
+    });
     entries.sort();
     entries.len().hash(hasher);
     entries.iter().try_for_each(|entry| hash(entry, hasher))
