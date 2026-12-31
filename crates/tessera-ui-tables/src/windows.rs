@@ -522,7 +522,7 @@ mod color_tests {
     /// `#0F000000` and `#19000000` of WinUI 2.7.2; a contrast theme keeps the colours of its text,
     /// also for a text in the accent colour.
     #[test]
-    fn the_card_stroke_is_the_one_of_fluent_or_of_the_contrast_theme() {
+    fn the_card_stroke_and_the_accent_text_are_those_of_fluent_or_of_the_contrast_theme() {
         let theme = ContrastTheme {
             window: 0x0010_1010,
             window_text: 0x0020_f0e0,
@@ -536,6 +536,8 @@ mod color_tests {
             assert_eq!(T::card_stroke(dark, Some(theme)), (0xFF, theme.window_text));
         }
         assert_eq!(theme.ink(Color::Accent), theme.window_text);
+        // `SystemAccentColorDark2` and `SystemAccentColorLight3`.
+        assert_eq!(DrawnValues::WINDOWS_ACCENT_TEXT_STEP, [-2, 3]);
     }
 
     /// The prototype lays white at 6 percent over its dark card for a field and a key cap.
