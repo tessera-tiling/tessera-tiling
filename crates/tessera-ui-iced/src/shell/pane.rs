@@ -111,13 +111,9 @@ pub(super) fn apply_pane(
             let Some(scene) = panes.scenes.get_mut(&key) else {
                 return Task::none();
             };
-            if !scene
-                .items
-                .iter()
-                .any(|item| item.id == id && a11y::focusable(item))
-            {
+            let Some(id) = focus::landing(&scene.items, &id).cloned() else {
                 return Task::none();
-            }
+            };
             scene.menu = None;
             scene.focus = Some(id.clone());
             a11y::adapter::update(window, scene.tree());

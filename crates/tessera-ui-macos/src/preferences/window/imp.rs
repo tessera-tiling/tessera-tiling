@@ -46,8 +46,8 @@ use crate::preferences::widgets::stack::{Axis, stack};
 use crate::preferences::widgets::{
     Anchor, Button, Popup, SearchBox, SearchKeys, Sidebar, SidebarRow, Toggle, Window,
     close_column, focus_view, frame_content, heading_with_level, line_label, pin_below,
-    place_inset, popup, search_box_hinted, selected_index, set_accessibility_label, set_text,
-    set_toggled, shortcut_button, sidebar_header_width, titlebar_strip, toggle, view,
+    place_inset, popup, reorder_arrow, search_box_hinted, selected_index, set_accessibility_label,
+    set_text, set_toggled, shortcut_button, sidebar_header_width, titlebar_strip, toggle, view,
 };
 
 mod build;
@@ -75,6 +75,26 @@ pub(crate) fn undo_key(window: &objc2_app_kit::NSWindow) {
         })
         .unwrap_or(false);
     history_input(WindowInput::UndoKey { button_focused });
+}
+/// Hands the core Option with an arrow on a row the reader puts in order, or on a control in it.
+/// Answers whether the key was one.
+pub(crate) fn order_key(event: &objc2_app_kit::NSEvent) -> bool {
+    if event.r#type() != objc2_app_kit::NSEventType::KeyDown {
+        return false;
+    }
+    let Some(arrow) = reorder_arrow(event.keyCode(), event.modifierFlags()) else {
+        return false;
+    };
+    let row = PREFS.with(|prefs| {
+        let prefs = prefs.try_borrow().ok()?;
+        let mounted = prefs.as_ref()?.mounted.try_borrow().ok()?;
+        mounted.as_ref()?.view.focused_order_row()
+    });
+    let Some(node) = row else {
+        return false;
+    };
+    picks::post(WindowInput::Reorder { node, arrow });
+    true
 }
 pub(crate) fn can_undo() -> bool {
     APP.with_borrow(|app| {

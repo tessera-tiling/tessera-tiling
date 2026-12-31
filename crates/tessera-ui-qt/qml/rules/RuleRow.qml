@@ -94,18 +94,18 @@ Item {
         }
     }
 
-    // Core declares both sequences and which move each arrow selects.
+    // Core declares both sequences and moves the rule, or says why it stays.
     Shortcut {
         enabled: line.earlier !== null && line.later !== null
         sequence: line.controller.moveOrderUpShortcut()
         context: Qt.WidgetWithChildrenShortcut
-        onActivated: line.controller.moveOrderUp(line.earlier.id, line.later.id)
+        onActivated: line.controller.moveOrderUp(line.nodeId)
     }
     Shortcut {
         enabled: line.earlier !== null && line.later !== null
         sequence: line.controller.moveOrderDownShortcut()
         context: Qt.WidgetWithChildrenShortcut
-        onActivated: line.controller.moveOrderDown(line.earlier.id, line.later.id)
+        onActivated: line.controller.moveOrderDown(line.nodeId)
     }
 
     // One pill of a row: the mark of a regular expression and what the rule does (tinted).
@@ -188,10 +188,10 @@ Item {
                     + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
                     + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
                 if (held === line.controller.moveOrderUpShortcut()) {
-                    line.controller.moveOrderUp(line.earlier.id, line.later.id);
+                    line.controller.moveOrderUp(line.nodeId);
                     event.accepted = true;
                 } else if (held === line.controller.moveOrderDownShortcut()) {
-                    line.controller.moveOrderDown(line.earlier.id, line.later.id);
+                    line.controller.moveOrderDown(line.nodeId);
                     event.accepted = true;
                 }
             }

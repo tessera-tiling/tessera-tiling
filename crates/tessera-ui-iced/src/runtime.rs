@@ -557,6 +557,9 @@ impl PreferencesHost for IcedRuntime {
                     shell::PaneEvent::Drop { node, onto } => {
                         host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                     }
+                    shell::PaneEvent::Order { node, arrow } => {
+                        host.event(tessera_ui::toolkit::event::UiEvent::Reorder { node, arrow });
+                    }
                     shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
                     shell::PaneEvent::Undo(focus) => host.undo(focus),
                     shell::PaneEvent::Escape => host.escape(),

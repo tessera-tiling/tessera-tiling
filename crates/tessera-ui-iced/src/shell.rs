@@ -15,6 +15,7 @@ use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
+use tessera_ui::preferences::OrderArrow;
 use tessera_ui::toolkit::component::{Level, Miniature};
 
 use crate::a11y;
@@ -94,6 +95,11 @@ pub(crate) enum PaneEvent {
         node: NodeId,
         onto: NodeId,
     },
+    /// The reader asked with the keys to move what shows the control `node` one place.
+    Order {
+        node: NodeId,
+        arrow: OrderArrow,
+    },
     Undo(Option<NodeId>),
     Escape,
     /// A press with Control or Command.
@@ -121,6 +127,7 @@ enum Message {
     Press(window::Id, tessera_ui::hud::HudPress, usize),
     GuideKey(guide::GuideKey),
     PaneKey(window::Id, iced::keyboard::key::Named, bool),
+    Order(window::Id, OrderArrow),
     Focused(window::Id),
     CheckEntry(window::Id, bool),
     EntryFocus(window::Id, Option<NodeId>),
@@ -336,6 +343,16 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             && let Some(scene) = state.panes.scene_of(window)
         {
             return scene.key(window, key, shift);
+        }
+        return Task::none();
+    }
+    if let Message::Order(window, arrow) = message {
+        if state.guide.is_none()
+            && state.panes.modal_over(window).is_none()
+            && let Some(scene) = state.panes.scene_of(window)
+            && let Some(node) = scene.focus.clone()
+        {
+            shared.report(PaneEvent::Order { node, arrow });
         }
         return Task::none();
     }

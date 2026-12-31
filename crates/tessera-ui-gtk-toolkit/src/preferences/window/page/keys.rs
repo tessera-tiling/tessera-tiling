@@ -3,10 +3,12 @@
 
 use super::*;
 use tessera_ui::preferences::chord::{ChordMods, NamedKey};
-use tessera_ui::toolkit::event::reorder::{DirectionalOrder, combined_order_hint, order_arrow};
+use tessera_ui::toolkit::event::reorder::{
+    DirectionalOrder, combined_order_hint, order_arrow, ordered_rows,
+};
 
 impl PageView {
-    /// Puts the key controller of the gallery on `root`, once.
+    /// Puts the key controller of the page on `root`, once.
     pub(super) fn install_keys(&self, root: &gtk4::Widget) {
         if self
             .keyed
@@ -33,9 +35,10 @@ impl PageView {
         *self.keyed.borrow_mut() = Some(root.downgrade());
     }
 
-    /// The keys of the Layouts gallery, on the row or the card that holds the focus: Alt plus an
-    /// arrow moves the layout one place, Delete (on the card itself, not on a field inside it)
-    /// presses its remove button. Whether the move or the press is offered is the state's to say.
+    /// The keys of the rows the reader puts in order, on the row or the card of a layout that holds
+    /// the focus: Alt plus an arrow moves what it shows one place, Delete (on the row or the card
+    /// of a layout itself, not on a field inside it) presses its remove button. Whether the move or
+    /// the press is offered is the state's to say.
     pub(in crate::preferences::window) fn key(&self, key: Key, modifiers: ModifierType) -> bool {
         let mods = ChordMods {
             alt: modifiers.contains(ModifierType::ALT_MASK),
@@ -68,11 +71,9 @@ impl PageView {
         else {
             return false;
         };
-        let target = tree
-            .nodes()
-            .filter(|node| {
-                (node.kind == NodeKind::ListRow && node.look == Look::CycleRow) || node.id == detail
-            })
+        let target = ordered_rows(&tree)
+            .filter(|row| key != Key::Delete || row.look == Look::CycleRow)
+            .chain(tree.get(&detail))
             .find_map(|node| {
                 let widget = self.native(&node.id)?;
                 // The focus may sit on the row/card itself or on the wrapper around it.
@@ -95,7 +96,7 @@ impl PageView {
             (self.post)(WindowInput::Edit(remove_id(&page), Edit::Press));
             return true;
         };
-        // The core moves the row, or the layout that the card shows.
+        // The core moves what the row or the card shows.
         (self.post)(WindowInput::Reorder {
             node: held.id.clone(),
             arrow,
