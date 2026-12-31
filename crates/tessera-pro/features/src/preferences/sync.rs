@@ -14,7 +14,7 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
-use tessera_ui::preferences::pages::notices::banner;
+use tessera_ui::preferences::pages::notices::{banner, titled};
 use tessera_ui::preferences::pages::rows::form_row;
 use tessera_ui::preferences::pages::shell;
 
@@ -464,7 +464,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
     let sync = &state(model);
     let missing = (sync.enabled && sync.unreachable).then(|| {
-        banner(
+        titled(banner(
             &id,
             "missing",
             Level::Failure,
@@ -473,7 +473,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
                 TextRef::new(pro_ids::UI_SYNC_MISSING_DETAIL),
             ],
             Some(TextRef::new(pro_ids::UI_SYNC_RETRY)),
-        )
+        ))
     });
     let restored = (!sync.restored.is_empty()).then(|| {
         let lines = std::iter::once(TextRef::new(pro_ids::UI_SYNC_RESTORED)).chain(
@@ -482,7 +482,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
                 .map(|path| TextRef::verbatim(shown_name(path))),
         );
         let close = TextRef::new(ids::UI_BUTTON_CLOSE);
-        banner(&id, "restored", Level::Warning, lines, Some(close))
+        titled(banner(&id, "restored", Level::Warning, lines, Some(close)))
     });
     let privacy = note(
         id.child("privacy"),

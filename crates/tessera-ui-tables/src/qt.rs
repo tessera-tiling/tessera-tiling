@@ -63,8 +63,9 @@ impl QtTable {
     const TITLE_BELOW: f64 = 8.0;
 
     /// KDE-specific chrome beyond the semantic names. Fractional lengths stay unrounded.
-    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 97] {
-        use tessera_ui::toolkit::names::Tint;
+    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 113] {
+        use tessera_ui::toolkit::{layout::Weight, names::Tint};
+        let weight = |weight: Weight| f64::from(weight.css());
         [
             (
                 "spacingCompactPageTop",
@@ -202,6 +203,34 @@ impl QtTable {
             ("scaleMonitorConnector", 0.78),
             ("scaleMonitorHead", 0.88),
             ("measureAreaBoardGap", 10.0),
+            ("weightPageTitle", weight(drawn.page_heading_weight)),
+            ("weightGroupHeading", weight(drawn.group_heading_weight)),
+            ("weightSidebarCaption", weight(drawn.sidebar_caption_weight)),
+            (
+                "weightSidebarCurrent",
+                weight(drawn.sidebar_selection.weight),
+            ),
+            ("weightKeycap", weight(drawn.keycap.weight)),
+            ("weightAddRow", weight(drawn.layouts.add_text_weight)),
+            ("weightFoldTitle", weight(drawn.weights.fold_title)),
+            ("weightButton", weight(drawn.weights.button)),
+            (
+                "weightSelectedSegment",
+                weight(drawn.weights.selected_segment),
+            ),
+            ("weightRowTitle", weight(drawn.weights.row_title)),
+            ("weightFormRowTitle", weight(drawn.weights.form_row_title)),
+            (
+                "weightStackedRowTitle",
+                weight(drawn.weights.stacked_row_title),
+            ),
+            ("weightMonitorName", weight(drawn.areas.monitor_name_weight)),
+            (
+                "weightMonitorScope",
+                weight(drawn.areas.monitor_scope_weight),
+            ),
+            ("weightTag", weight(drawn.areas.tag.text_weight)),
+            ("weightHereTag", weight(drawn.areas.here.text_weight)),
         ]
     }
 
@@ -323,6 +352,37 @@ mod tests {
     use super::QtTable;
 
     const FRAME: f64 = 0.2;
+
+    #[test]
+    fn the_weights_are_the_drawn_ones_of_the_design() {
+        use tessera_ui::{provider::Design, toolkit::drawn::DrawnValues};
+        let chrome = QtTable::REFERENCE.chrome(&DrawnValues::for_design(Design::Kde));
+        let weights: Vec<_> = chrome
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("weight"))
+            .collect();
+        assert_eq!(
+            weights,
+            [
+                ("weightPageTitle", 500.0),
+                ("weightGroupHeading", 600.0),
+                ("weightSidebarCaption", 600.0),
+                ("weightSidebarCurrent", 700.0),
+                ("weightKeycap", 500.0),
+                ("weightAddRow", 600.0),
+                ("weightFoldTitle", 500.0),
+                ("weightButton", 500.0),
+                ("weightSelectedSegment", 600.0),
+                ("weightRowTitle", 500.0),
+                ("weightFormRowTitle", 400.0),
+                ("weightStackedRowTitle", 600.0),
+                ("weightMonitorName", 600.0),
+                ("weightMonitorScope", 700.0),
+                ("weightTag", 500.0),
+                ("weightHereTag", 600.0),
+            ]
+        );
+    }
 
     #[test]
     fn a_high_contrast_scheme_gives_outlines_the_share_of_the_frames() {

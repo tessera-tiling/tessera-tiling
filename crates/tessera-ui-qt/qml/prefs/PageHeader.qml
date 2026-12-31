@@ -27,7 +27,7 @@ RowLayout {
         level: ShellActions.pageHeadingLevel()
         text: header.title
         font.pointSize: Translation.fontPointSizeTitle
-        font.weight: Font.Medium
+        font.weight: Translation.values.weightPageTitle
         // `h1 { line-height: 1.2 }` of the em, not of the font's own line.
         lineHeight: Translation.typography.titleLineHeight
         lineHeightMode: Text.FixedHeight

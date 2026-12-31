@@ -230,8 +230,10 @@ fn payload(
         .iter()
         .find(|n| n.kind == NodeKind::Banner)
         .map(|card| {
-            let mut lines = card.children[0].children.iter().map(label);
+            let texts = &card.children[0].children;
+            let mut lines = texts.iter().map(label);
             json!({
+                "weight": texts.first().map(|title| title.layout.weight.css()),
                 "symbol": card.symbol.map(symbol_word),
                 "symbolArt": art(card),
                 "boxed": card.look == Look::StatusBanner,

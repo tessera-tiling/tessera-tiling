@@ -4,8 +4,8 @@
 use crate::preview::PreviewPalette;
 use crate::preview::WindowColors;
 use crate::toolkit::drawn::{
-    AreasValues, ColorPair, ControlFace, DrawnValues, LayoutsValues, LookBox, MenuValues,
-    NoticeValues, Padding, PictureColors, RulesValues, SchemeValues, SidebarItemValues,
+    AreasValues, ColorPair, ControlFace, ControlWeights, DrawnValues, LayoutsValues, LookBox,
+    MenuValues, NoticeValues, Padding, PictureColors, RulesValues, SchemeValues, SidebarItemValues,
     SidebarSelectionValues, SidebarSeparatorValues, TagValues, ToastColors,
 };
 
@@ -77,6 +77,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         group_heading_weight,
         page_heading_weight,
         sidebar_caption_weight,
+        weights,
         sidebar_caption_percent,
         sidebar_keycap: _,
         nav_badge: _,
@@ -129,7 +130,9 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
             bar_shadow_offset_y,
             bar_shadow_blur,
             bar_shadow_alpha_percent,
-            bar_shadow_color;
+            bar_shadow_color,
+            monitor_name_weight,
+            monitor_scope_weight;
             skip tag, here
         } = areas
     );
@@ -360,6 +363,18 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         "primary_button_fill_alpha",
         format!("{primary_button_fill_alpha:?}"),
     ));
+    leaves!(
+        out,
+        "weights",
+        ControlWeights {
+            button,
+            selected_segment,
+            row_title,
+            form_row_title,
+            stacked_row_title,
+            fold_title
+        } = weights
+    );
     leaves!(
         out,
         "notice",

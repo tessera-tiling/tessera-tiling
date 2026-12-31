@@ -187,7 +187,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     verticalAlignment: Text.AlignVCenter
-                    font.weight: Font.Normal
+                    font.weight: Ui.weight(row.modelData)
                     text: Ui.text(row.modelData)
                     Accessible.ignored: true
                 }
@@ -420,7 +420,7 @@ QQC2.ScrollView {
                         implicitHeight: Translation.values.measureControlHeight
                         leftPadding: Translation.values.spacingControlPadH
                         rightPadding: Translation.values.spacingControlPadH
-                        font.weight: Font.Medium
+                        font.weight: Translation.values.weightButton
                         background: Rectangle {
                             radius: Translation.measureControlRadius
                             color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
@@ -532,7 +532,7 @@ QQC2.ScrollView {
                     text: node ? Ui.text(node) : ""
                     leftPadding: Translation.values.spacingControlPadH
                     rightPadding: Translation.values.spacingControlPadH
-                    font.weight: Font.Medium
+                    font.weight: Translation.values.weightButton
                     background: Rectangle {
                         radius: Translation.measureControlRadius
                         color: headButton.down ? Ui.hoverColor : Ui.surfaceBackground
@@ -639,7 +639,7 @@ QQC2.ScrollView {
                             text: chip.text
                             font.family: chip.font.family
                             font.pointSize: chip.font.pointSize
-                            font.weight: chip.selected ? Font.DemiBold : Font.Normal
+                            font.weight: chip.selected ? Translation.values.weightSelectedSegment : Font.Normal
                             color: Ui.textColor
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter

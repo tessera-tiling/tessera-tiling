@@ -175,6 +175,8 @@ pub struct DrawnValues {
     pub page_heading_weight: Weight,
     /// Weight of the caption over a group of rows of a sidebar (`.nav-caption`).
     pub sidebar_caption_weight: Weight,
+    /// Weights of the words no node of a tree carries.
+    pub weights: ControlWeights,
     /// Size of the caption of the navigation (`.nav-caption` and the label of the compact
     /// selector), as a percentage of the body text.
     pub sidebar_caption_percent: u32,

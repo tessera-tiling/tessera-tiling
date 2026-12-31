@@ -98,13 +98,14 @@ impl QtApp {
                         said(line)?,
                         line.heading.is_some(),
                         line.look == tessera_ui::toolkit::component::Look::Command,
+                        line.layout.weight.css(),
                     ))
                 })
                 .collect();
             Band {
                 text: lines
                     .iter()
-                    .map(|(_, text, _, _)| text.as_str())
+                    .map(|(_, text, ..)| text.as_str())
                     .collect::<Vec<_>>()
                     .join("\n"),
                 lines,

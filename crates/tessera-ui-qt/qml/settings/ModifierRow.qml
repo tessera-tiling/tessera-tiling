@@ -67,7 +67,7 @@ Item {
                         objectName: "mouse-drag-keycap-" + index
                         text: modelData
                         font.pointSize: Translation.fontPointSizeBody * cap.textPercent / 100
-                        font.weight: Font.Medium
+                        font.weight: Translation.values.weightKeycap
                         color: Ui.textColor
                         leftPadding: cap.paddingInline
                         rightPadding: cap.paddingInline

@@ -311,6 +311,7 @@ Item {
             objectName: "settings-note-" + cell.anchor
             readonly property bool gate: cell.gateLines.length > 0
             text: gate ? Ui.text(cell.gateLines[0]) : (cell.model.mcp ? cell.model.mcp.title : Ui.text(cell.node))
+            textWeight: gate ? Ui.weight(cell.gateLines[0]) : (cell.model.mcp ? cell.model.mcp.weight : Ui.weight(cell.node))
             detail: gate ? Ui.text(cell.gateLines[1] ?? null) : (cell.model.mcp ? cell.model.mcp.detail : "")
             statusOn: !gate && cell.model.mcp ? cell.model.mcp.on : false
             symbol: gate ? (cell.node.symbol ?? "") : (cell.model.mcp ? cell.model.mcp.symbol : "")
@@ -410,7 +411,7 @@ Item {
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "") + "-title"
                 Layout.fillWidth: true
                 text: Ui.text(cell.node)
-                font.weight: Font.DemiBold
+                font.weight: Translation.values.weightGroupHeading
                 wrapMode: Text.Wrap
             }
 

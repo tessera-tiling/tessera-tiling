@@ -205,6 +205,7 @@ QQC2.ItemDelegate {
                 visible: card.here !== null
                 tone: card.scheme ? card.scheme.window.stroke : Ui.accentColor
                 maximumRadius: card.drawn.hereRadius
+                weight: Translation.values.weightHereTag
                 text: Ui.text(card.here)
             }
         }

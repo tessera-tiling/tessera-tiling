@@ -28,6 +28,7 @@ mod shortcut_recorder;
 mod shortcuts;
 mod sidebar_search;
 mod surface_tokens;
+mod text_weights;
 
 /// The tests of this group; the ones whose QML holds KDE's `KeySequenceItem` need `org/kde/kquickcontrols`.
 pub fn tests() -> Vec<(&'static str, fn())> {
@@ -62,6 +63,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
             shortcuts::TESTS,
             sidebar_search::TESTS,
             surface_tokens::TESTS,
+            text_weights::TESTS,
         ]
         .concat(),
     ));

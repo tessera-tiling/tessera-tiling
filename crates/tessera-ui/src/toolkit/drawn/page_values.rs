@@ -60,6 +60,41 @@ pub struct AreasValues {
     pub tag: TagValues,
     /// The pill of the card the user is on.
     pub here: TagValues,
+    /// Weight of the name of a monitor on the map (`.mon-node strong`).
+    pub monitor_name_weight: Weight,
+    /// Weight of the name of the monitor in the line under the map (`.mon-scope-head strong`).
+    pub monitor_scope_weight: Weight,
+}
+
+/// The weights of the words that belong to a control and to no node of a tree.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ControlWeights {
+    /// The words of a button (`.btn`).
+    pub button: Weight,
+    /// The words of the chosen segment of a filter (`.segc button[aria-pressed=true]`).
+    pub selected_segment: Weight,
+    /// The title of a row in a card (`.copy>strong`).
+    pub row_title: Weight,
+    /// The title of a row that stands in the columns of a form (`.list.form>.row`).
+    pub form_row_title: Weight,
+    /// The title of a form row over its options (`.list.form>.row.stack`).
+    pub stacked_row_title: Weight,
+    /// The title of a fold (`.fold>summary`).
+    pub fold_title: Weight,
+}
+
+impl DrawnValues {
+    /// The weight of a heading at `level` drawn in `look`: the weight it asks for, else the one of
+    /// the rule form, of the title of a page (level 1) or of a group.
+    #[must_use]
+    pub fn heading_weight(&self, look: Look, level: u8, asked: Weight) -> Weight {
+        match asked {
+            Weight::Regular if look == Look::FormHeading => self.rules.form_heading_weight,
+            Weight::Regular if level == 1 => self.page_heading_weight,
+            Weight::Regular => self.group_heading_weight,
+            asked => asked,
+        }
+    }
 }
 
 /// The box a drawn [`Look`] lays its children out in, in logical pixels: what replaces the
@@ -279,6 +314,8 @@ pub(super) const DEFAULT_AREAS: AreasValues = AreasValues {
         text_percent: 75,
         text_weight: Weight::Semibold,
     },
+    monitor_name_weight: Weight::Semibold,
+    monitor_scope_weight: Weight::Bold,
 };
 
 /// The layouts values every design starts from.

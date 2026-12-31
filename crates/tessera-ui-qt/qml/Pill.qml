@@ -17,6 +17,8 @@ Rectangle {
     property color ink: tone
     property color fill: "transparent"
     readonly property real inlinePadding: values ? values.paddingInline : Translation.values.spacingRelated / 2
+    // The weight of the words where `values` gives none.
+    property int weight: Translation.values.weightTag
     // The outline and the text take this colour; an outline is dimmer than its text.
     property color tone: Ui.accentColor
 
@@ -38,7 +40,7 @@ Rectangle {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         font.pointSize: root.values ? root.basePoints * root.values.textPercent / 100 : Translation.fontPointSizeTag
-        font.weight: root.values ? root.values.weight : Font.DemiBold
+        font.weight: root.values ? root.values.weight : root.weight
         color: root.ink
         Accessible.ignored: true
     }

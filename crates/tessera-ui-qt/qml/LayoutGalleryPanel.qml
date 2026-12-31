@@ -604,9 +604,10 @@ QQC2.ScrollView {
                     required property var modelData
                     required property int index
                     readonly property string nodeId: modelData.id
+                    objectName: bandItem.objectName + "-line-" + index
                     Layout.fillWidth: true
                     text: Ui.text(modelData)
-                    font.weight: ShellActions.bannerLineHeading(bandItem.failed, index) ? Font.DemiBold : Font.Normal
+                    font.weight: Ui.weight(modelData)
                     color: ShellActions.bannerLineMuted(bandItem.failed, index) ? Ui.mutedText : Kirigami.Theme.textColor
                     wrapMode: Text.Wrap
                     Accessible.ignored: true
@@ -697,7 +698,7 @@ QQC2.ScrollView {
                         objectName: "layouts-cycle-title"
                         Layout.maximumWidth: cycleHeader.width
                         font.pointSize: Translation.fontPointSizeBody
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(root.cycleHeading)
                         wrapMode: Text.Wrap
                         text: Ui.text(root.cycleHeading)
                     }
@@ -1008,7 +1009,7 @@ QQC2.ScrollView {
                                     Layout.minimumWidth: 0
                                     // The link is a third of the page in a narrow window: a long text wraps.
                                     wrapMode: Text.Wrap
-                                    font.weight: Font.DemiBold
+                                    font.weight: Translation.values.weightAddRow
                                     color: Kirigami.Theme.linkColor
                                     text: addButton.text
                                     Accessible.ignored: true

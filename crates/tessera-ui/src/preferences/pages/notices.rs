@@ -131,6 +131,19 @@ pub struct Failure {
     pub retry: TextRef,
 }
 
+/// The weight of the title of a band over its details (`.banner strong`).
+pub const TITLE_WEIGHT: Weight = Weight::Semibold;
+
+/// The band `band` with its first line as the title of the lines under it; a band of one line
+/// has no title.
+#[must_use]
+pub fn titled(mut band: TreeNode) -> TreeNode {
+    if let [title, _, ..] = band.children[0].children.as_mut_slice() {
+        title.layout.weight = TITLE_WEIGHT;
+    }
+    band
+}
+
 /// Stack actions on narrow pages and distinguish a title from its details.
 pub(super) fn band_shape(band: &mut TreeNode, title: bool) {
     band.layout.lead = Some(Spacing::BAND_LEAD);
@@ -138,7 +151,7 @@ pub(super) fn band_shape(band: &mut TreeNode, title: bool) {
     if title && let Some((title, details)) = band.children[0].children.split_first_mut() {
         title.heading = Some(HeadingLevel::Three);
         title.layout.text = Some(Text::Body);
-        title.layout.weight = Weight::Semibold;
+        title.layout.weight = TITLE_WEIGHT;
         title.look = Look::BannerTitle;
         for detail in details {
             detail.layout.text = Some(Text::Caption);

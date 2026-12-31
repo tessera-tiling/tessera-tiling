@@ -192,6 +192,7 @@ ApplicationWindow {
                     y: notice.block
                     width: parent.width - 2 * notice.inline
                     text: notice.lines?.title ?? ""
+                    textWeight: notice.lines?.weight ?? Font.Normal
                     detail: notice.lines?.detail ?? ""
                     symbol: notice.lines?.symbol ?? ""
                     art: notice.lines?.symbolArt ?? null

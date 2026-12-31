@@ -88,6 +88,12 @@ impl DrawnValues {
             group_heading_weight: Weight::Semibold,
             page_heading_weight: Weight::Medium,
             sidebar_caption_weight: Weight::Semibold,
+            // `.list.form>.row`: a regular title before its control, a semibold one over its options.
+            weights: ControlWeights {
+                form_row_title: Weight::Regular,
+                stacked_row_title: Weight::Semibold,
+                ..base.weights
+            },
             choice_row_min_height: 32,
             button_min_height: 32,
             primary_button_fill_alpha: 0x4D,

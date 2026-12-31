@@ -459,7 +459,7 @@ Rectangle {
                 height: item.opensGroup ? implicitHeight : 0
                 text: item.model.caption
                 font.pointSize: Translation.fontPointSizeNavCaption
-                font.weight: Font.DemiBold
+                font.weight: Translation.values.weightSidebarCaption
                 // The theme's disabled ink is too faint for a caption on the light sidebar.
                 color: Ui.mutedText
                 leftPadding: Translation.values.spacingRelated
@@ -511,7 +511,7 @@ Rectangle {
                         // column, and the row grows with the line instead of cutting the words.
                         wrapMode: Text.Wrap
                         font.pointSize: Translation.fontPointSizeNav
-                        font.bold: item.highlighted
+                        font.weight: item.highlighted ? Translation.values.weightSidebarCurrent : Font.Normal
                         color: Ui.textColor
                     }
 

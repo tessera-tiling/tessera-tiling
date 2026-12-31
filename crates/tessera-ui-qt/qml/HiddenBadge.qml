@@ -26,7 +26,7 @@ Rectangle {
         anchors.centerIn: parent
         text: pill.badge ? pill.badge.label : ""
         font.pixelSize: pill.badge ? Math.max(1, pill.badge.textSize * pill.unit) : 1
-        font.weight: Font.DemiBold
+        font.weight: pill.badge ? pill.badge.weight : Font.Normal
         color: pill.palette ? pill.palette.windowStroke : "transparent"
         Accessible.ignored: true
     }

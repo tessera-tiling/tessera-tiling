@@ -118,6 +118,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         group_heading_weight: _,
         page_heading_weight: _,
         sidebar_caption_weight: _,
+        weights: _,
         sidebar_caption_percent: _,
         sidebar_keycap,
         nav_badge,

@@ -103,6 +103,7 @@ Item {
             textFormat: Text.PlainText
             objectName: view.node.id
             level: Ui.heading(view.node)
+            font.weight: Ui.weight(view.node)
             text: Ui.text(view.node)
             wrapMode: Text.Wrap
         }

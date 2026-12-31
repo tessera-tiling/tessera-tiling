@@ -342,6 +342,14 @@ impl DrawnValues {
         page_heading_weight: Weight::Heading,
         // `.nav-caption`
         sidebar_caption_weight: Weight::Heading,
+        weights: ControlWeights {
+            button: Weight::Medium,
+            selected_segment: Weight::Semibold,
+            row_title: Weight::Medium,
+            form_row_title: Weight::Medium,
+            stacked_row_title: Weight::Medium,
+            fold_title: Weight::Medium,
+        },
         // `.nav-caption { font-size: .78em }`
         sidebar_caption_percent: 78,
         // `.window` `--r-ctl`

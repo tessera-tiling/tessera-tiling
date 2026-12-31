@@ -367,6 +367,7 @@ QQC2.ScrollView {
                     objectName: "about-banner-" + (node?.key ?? "")
                     Layout.fillWidth: true
                     text: Ui.text(lines[0] ?? null)
+                    textWeight: Ui.weight(lines[0] ?? null)
                     detail: lines.slice(1).map(line => Ui.text(line)).join("\n")
                     symbol: node?.symbol ?? ""
                     art: node?.symbolArt ?? null

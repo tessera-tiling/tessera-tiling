@@ -217,8 +217,14 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         "axis": word(&container.axis),
         "align": word(&container.align),
         "gap": container.gap.map(|gap| word(&gap)),
-        // The weight of the node's text, as the CSS number the core declares (`Weight::css`).
-        "weight": child.weight.css(),
+        // The weight of the node's text, as the CSS number the core declares (`Weight::css`); a
+        // heading takes the one the core resolves for its level.
+        "weight": node
+            .heading
+            .map_or(child.weight, |level| {
+                record.drawn.heading_weight(node.look, level as u8 + 1, child.weight)
+            })
+            .css(),
         // The colour role the core declares for the node's text; null leaves the ink of its kind.
         "ink": child.ink.map(|ink| format!("{ink:?}")),
         // The box the core draws this node's look in, in logical pixels (`DrawnValues::look_box`).

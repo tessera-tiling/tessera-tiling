@@ -30,7 +30,7 @@ FieldRow {
         leftPadding: root.buttonPad + Translation.values.measureCardBorder
         rightPadding: root.buttonPad + Translation.values.measureCardBorder
         font.pointSize: root.style ? root.style.fontSize * 72 / 96 : Translation.fontPointSizeBody
-        font.weight: Font.Medium
+        font.weight: Translation.values.weightButton
         implicitHeight: Translation.values.measureControlHeight
         Layout.preferredHeight: Translation.values.measureControlHeight
         contentItem: Row {

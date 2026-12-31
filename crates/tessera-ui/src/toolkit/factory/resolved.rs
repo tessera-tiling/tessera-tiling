@@ -281,17 +281,12 @@ impl ResolvedNode {
 }
 
 impl ResolvedNode {
-    /// The weight the platform draws the node's heading in: the one the node asks for, else the
-    /// page's own heading weight for the title of a page (`level` 1), else a group's. Every
-    /// heading of one level reads in one weight, whether a group or a line carries it.
+    /// The weight the platform draws the node's heading in ([`DrawnValues::heading_weight`]).
+    /// Every heading of one level reads in one weight, whether a group or a line carries it.
     #[must_use]
     pub fn heading_weight(&self, level: u8) -> crate::toolkit::layout::Weight {
-        use crate::toolkit::layout::Weight;
-        match self.layout.weight {
-            Weight::Regular if level == 1 => self.drawn.page_heading_weight,
-            Weight::Regular => self.drawn.group_heading_weight,
-            asked => asked,
-        }
+        self.drawn
+            .heading_weight(self.look, level, self.layout.weight)
     }
 
     /// The width of the plain number box of a row ([`crate::toolkit::layout::value_box_width`]);
