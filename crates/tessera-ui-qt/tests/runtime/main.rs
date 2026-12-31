@@ -17,6 +17,8 @@ mod language;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod reload;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod row_ring;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod sheet_accessibility;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 #[path = "../support/runtime.rs"]
@@ -49,6 +51,7 @@ fn main() -> std::process::ExitCode {
                     tray_open_page::TESTS,
                     language::TESTS,
                     accent::TESTS,
+                    row_ring::TESTS,
                 ]
                 .concat()
             };
@@ -87,6 +90,7 @@ fn main() -> std::process::ExitCode {
                 tray_open_page::TESTS,
                 language::TESTS,
                 accent::TESTS,
+                row_ring::TESTS,
             ]
             .concat(),
             &[],
@@ -100,6 +104,7 @@ fn main() -> std::process::ExitCode {
         tray_open_page::TESTS,
         language::TESTS,
         accent::TESTS,
+        row_ring::TESTS,
     ]
     .concat();
     support::run_with_skips("runtime", &all, &[], None)

@@ -13,6 +13,8 @@ mod page_switch_scroll;
 mod peer_frames;
 mod restore_question;
 mod rules_window;
+mod scheme_ink;
+mod selected_page;
 mod shortcuts;
 mod sidebar;
 mod spacing;
@@ -37,6 +39,8 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         peer_frames::TESTS,
         restore_question::TESTS,
         rules_window::TESTS,
+        scheme_ink::TESTS,
+        selected_page::TESTS,
         shortcuts::TESTS,
         sidebar::TESTS,
         subtitle_gap::TESTS,
