@@ -441,6 +441,18 @@ fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
     assert_eq!(ON_BLACK.fill(accent.alpha(15)), ON_BLACK.window);
 }
 
+/// One of the two schemes is not that of the desktop.
+#[test]
+fn the_accent_of_a_mark_is_that_of_the_scheme_of_the_window() {
+    crate::platform::theme::set_contrast(None);
+    for (choice, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+        crate::platform::theme::install(choice);
+        let raw = tessera_ui_platform_windows::system_raw_accent(dark);
+        let [r, g, b] = tessera_ui::accent::painted_accent(raw, dark);
+        assert_eq!(brand_color(accent()), Color::rgb(r, g, b), "{choice:?}");
+    }
+}
+
 #[test]
 fn a_picked_row_stands_on_the_highlight_pair_of_a_contrast_theme() {
     crate::platform::theme::set_contrast(Some(ON_BLACK));

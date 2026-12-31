@@ -195,9 +195,10 @@ pub(crate) fn caption_buttons() -> CaptionButtonColors {
 /// The accent the window paints with: the highlight of a contrast theme, which also stands in for
 /// an accent the user chose here, else the accent in force.
 pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
-    theme::contrast().map_or_else(tessera_ui_platform_windows::system_accent, |contrast| {
-        preview(contrast.highlight)
-    })
+    theme::contrast().map_or_else(
+        || tessera_ui_platform_windows::system_accent(is_dark()),
+        |contrast| preview(contrast.highlight),
+    )
 }
 
 fn native_color([r, g, b]: [u8; 3]) -> Color {
