@@ -10,7 +10,7 @@
 //! chip of the stack, in its order, and shows the core's state again after a click until the
 //! tree answers.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
@@ -24,6 +24,7 @@ use objc2_foundation::{NSDictionary, NSString};
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::factory::ResolvedNode;
+use tessera_ui::toolkit::layout::segment_widths;
 use tessera_ui::toolkit::names::Color;
 
 use super::factory::AppKitFactory;
@@ -36,6 +37,8 @@ pub(super) struct SegmentsIvars {
     /// The buttons of the chips, one per segment, in the order of the tree.
     store: Retained<NSStackView>,
     look: Look,
+    /// Whether the segments are equal parts of the width of the control, as the core says.
+    shares: Cell<bool>,
 }
 
 /// What the control draws itself: the tray, the pill of the chosen segment, the room round a
@@ -88,10 +91,19 @@ define_class!(
             // SAFETY: forwarding to `NSSegmentedControl` for the height it draws.
             let base: CGSize = unsafe { msg_send![super(self), intrinsicContentSize] };
             let room = self.frame().size.width;
-            let placed = self.placement(if room > 0.0 { room } else { f64::INFINITY });
+            let room = if room > 0.0 { room } else { f64::INFINITY };
+            let placed = Self::placement(self.own_widths(), room);
             let lines = placed.last().map_or(1, |(line, ..)| line + 1);
             let width = placed.iter().map(|(_, left, width)| left + width);
             CGSize::new(width.fold(0.0, f64::max), base.height * lines as f64)
+        }
+
+        /// The segments that share the line follow its width.
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: CGSize) {
+            // SAFETY: `setFrameSize:` is NSView's own method and takes one size.
+            let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
+            self.spread();
         }
 
         /// The buttons that carry the order and the action of the chips, for the host tests.
@@ -137,7 +149,11 @@ impl Segments {
             padding: f64::from(drawn.chip.padding_inline),
             radius: f64::from(drawn.control_radius),
         };
-        let this = Self::alloc(mtm).set_ivars(SegmentsIvars { store, look });
+        let this = Self::alloc(mtm).set_ivars(SegmentsIvars {
+            store,
+            look,
+            shares: Cell::new(false),
+        });
         // SAFETY: `this` is a freshly allocated `NSSegmentedControl` subclass.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: CGRect::ZERO] };
         this.setSelectedSegmentBezelColor(Some(&this.ivars().look.pill));
@@ -171,27 +187,72 @@ impl Segments {
                 self.setLabel_forSegment(label, at);
             }
             self.setEnabled_forSegment(shown.enabled, at);
-            self.setWidth_forSegment(self.fitting(shown.label.as_deref()), at);
             if shown.on {
                 self.setSelected_forSegment(true, at);
             }
         }
+        self.spread();
         self.invalidateIntrinsicContentSize();
     }
 
-    /// The width of every segment: its letter in bold, so choosing it moves nothing, and the
-    /// padding of a chip on both sides.
+    /// Whether the segments are equal parts of the width of the control.
+    pub(super) fn shares_line(&self) -> bool {
+        self.ivars().shares.get()
+    }
+
+    /// Takes from the core whether the segments are equal parts of the width of the control.
+    pub(super) fn share_line(&self, shares: bool) {
+        if self.ivars().shares.replace(shares) != shares {
+            self.spread();
+            self.invalidateIntrinsicContentSize();
+        }
+    }
+
+    /// The width every segment needs by itself: its letter in bold, so choosing it moves nothing,
+    /// the padding of a chip on both sides, and never under the least of its node.
+    fn own_widths(&self) -> Vec<f64> {
+        self.chips()
+            .map(|chip| {
+                let shown = chip.ivars().shown.borrow();
+                self.fitting(shown.label.as_deref()).max(shown.least)
+            })
+            .collect()
+    }
+
+    /// Gives every segment its own width, or its part of the line where they share it.
+    fn spread(&self) {
+        let own = self.own_widths();
+        let room = self.frame().size.width;
+        let widths = if self.shares_line() && room > 0.0 {
+            // The casts saturate at the ends of `i32`.
+            let own: Vec<i32> = own.iter().map(|width| width.ceil() as i32).collect();
+            segment_widths(&own, room.floor() as i32, 0)
+                .into_iter()
+                .map(f64::from)
+                .collect()
+        } else {
+            own
+        };
+        for (at, width) in (0..).zip(widths) {
+            if self.widthForSegment(at) != width {
+                self.setWidth_forSegment(width, at);
+            }
+        }
+        objc2_app_kit::NSView::setNeedsDisplay(self, true);
+    }
+
+    /// The width every segment has now.
     fn widths(&self) -> Vec<f64> {
         (0..self.segmentCount())
             .map(|at| self.widthForSegment(at))
             .collect()
     }
 
-    /// The line, the left edge and the width of every segment when the lines are `room` wide:
+    /// The line, the left edge and the width of segments of `widths` when the lines are `room` wide:
     /// a segment that does not fit the line goes to the next, and a segment is never cut.
-    fn placement(&self, room: f64) -> Vec<(usize, f64, f64)> {
+    fn placement(widths: Vec<f64>, room: f64) -> Vec<(usize, f64, f64)> {
         let (mut line, mut left) = (0, 0.0);
-        self.widths()
+        widths
             .into_iter()
             .map(|width| {
                 if left > 0.0 && left + width > room {
@@ -206,7 +267,7 @@ impl Segments {
 
     /// The cell of every segment in a control of `size`, the first line at the top.
     fn cells(&self, size: CGSize) -> Vec<CGRect> {
-        let placed = self.placement(size.width);
+        let placed = Self::placement(self.widths(), size.width);
         let lines = placed.last().map_or(1, |(line, ..)| line + 1) as f64;
         let row = size.height / lines;
         let origin = self.bounds().origin;
@@ -334,6 +395,8 @@ struct Shown {
     label: Option<Retained<NSString>>,
     on: bool,
     enabled: bool,
+    /// The least width the core gives the segment.
+    least: f64,
 }
 
 pub(super) struct SegmentIvars {
@@ -375,11 +438,12 @@ impl Segment {
 
     /// Takes the letter, the selection and the enabled state of the chip's node, and shows
     /// them in the control.
-    pub(super) fn show(&self, label: &str, on: bool, enabled: bool) {
+    pub(super) fn show(&self, label: &str, on: bool, enabled: bool, least: f64) {
         *self.ivars().shown.borrow_mut() = Shown {
             label: Some(NSString::from_str(label)),
             on,
             enabled,
+            least,
         };
         self.changed();
     }

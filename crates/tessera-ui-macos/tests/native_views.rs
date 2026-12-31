@@ -53,6 +53,10 @@ mod areas_resolution_refresh;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/control_widths.rs"]
+mod control_widths;
+
+#[cfg(target_os = "macos")]
 #[path = "appkit/swap_playback.rs"]
 mod swap_playback;
 
@@ -545,6 +549,7 @@ fn main() -> std::process::ExitCode {
             "push_button_ink",
             "tag_and_key_cap_ink",
             "choice_width_from_core",
+            "control_widths",
             "fold_header_from_core",
             "first_window_fits_offscreen",
             "hud_icon_unbundled",
@@ -657,6 +662,7 @@ fn main() -> std::process::ExitCode {
             ),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
+            ("control_widths", control_widths::run),
             ("contributed_page", contributed_page::run),
             ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),

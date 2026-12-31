@@ -12,14 +12,14 @@ impl AppKitPeer {
     pub(super) fn fit(&self, view: &NSView, stack: &NSStackView) {
         let scene = self.scene.borrow();
         let parent = self.parent.as_ref();
-        // The segmented control keeps the width of its segments and a button in a column its
-        // own width, as the core frames them, unless its node spans the column.
+        // The segmented control keeps the width of its segments, unless they share its line, and a
+        // button in a column its own width, as the core frames them, unless its node spans it.
         let column = stack.orientation() == NSUserInterfaceLayoutOrientation::Vertical;
         let across = parent.is_some_and(|parent| scene.fills.contains(parent))
             && !(column && self.kind == NodeKind::Button && !self.spans)
             && view
                 .downcast_ref::<super::super::segmented::Segments>()
-                .is_none();
+                .is_none_or(|segments| segments.shares_line());
         let share = parent
             .is_some_and(|parent| scene.sharing.contains(parent))
             .then(|| scene.shares.get(&self.id).copied())

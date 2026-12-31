@@ -22,10 +22,18 @@ define_class!(
     #[unsafe(super(NSButton))]
     #[thread_kind = MainThreadOnly]
     #[name = "TesseraKeyboardButton"]
-    #[ivars = ()]
+    #[ivars = f64]
     pub(super) struct KeyboardButton;
 
     impl KeyboardButton {
+        // Without a bezel the system leaves no room beside the title.
+        #[unsafe(method(intrinsicContentSize))]
+        fn intrinsic_content_size(&self) -> CGSize {
+            // SAFETY: `intrinsicContentSize` is NSView's own method and takes no arguments.
+            let own: CGSize = unsafe { msg_send![super(self), intrinsicContentSize] };
+            CGSize::new(own.width + 2.0 * self.ivars(), own.height)
+        }
+
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
             let modifiers = NSEventModifierFlags::Shift | NSEventModifierFlags::Control
@@ -44,10 +52,11 @@ define_class!(
 );
 
 impl KeyboardButton {
-    pub(super) fn new(mtm: MainThreadMarker) -> Retained<Self> {
+    /// A borderless button that keeps `inline` points of room on each side of its title.
+    pub(super) fn new(mtm: MainThreadMarker, inline: f64) -> Retained<Self> {
         // SAFETY: the allocated object is a fresh NSButton subclass.
         let button: Retained<Self> =
-            unsafe { msg_send![super(Self::alloc(mtm).set_ivars(())), init] };
+            unsafe { msg_send![super(Self::alloc(mtm).set_ivars(inline)), init] };
         button.setTitle(&NSString::new());
         button
     }
