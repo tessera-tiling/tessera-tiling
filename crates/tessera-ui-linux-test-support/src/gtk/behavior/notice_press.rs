@@ -63,6 +63,40 @@ pub fn assert_notice_press(
     hud: &LiveHud,
     table: &dyn tessera_ui::toolkit::layout::TranslationTable,
 ) {
+    check(test, hud, table, gtk4::Button::emit_clicked);
+}
+
+/// [`assert_notice_press`] with the pointer of an X11 session.
+pub fn assert_notice_click(
+    test: &str,
+    hud: &LiveHud,
+    table: &dyn tessera_ui::toolkit::layout::TranslationTable,
+) {
+    use super::super::{click_root, hittable_centre, x11_window_id, xwininfo_rect};
+    check(test, hud, table, |button| {
+        let window = hud.hud.window();
+        let mut centre = None;
+        assert!(
+            super::super::wait_until(|| {
+                centre = hittable_centre(window, button.upcast_ref());
+                centre.is_some()
+            }),
+            "the pointer reaches the button"
+        );
+        let ((x, y), (shadow_x, shadow_y)) = (centre.expect("found"), window.surface_transform());
+        let (left, top, ..) = xwininfo_rect(x11_window_id(window));
+        // shortcut: a scale factor of 1, like every real click of these tests.
+        let root = |origin: i32, at: f64| (f64::from(origin) + at).round() as u32;
+        click_root(root(left, x + shadow_x), root(top, y + shadow_y));
+    });
+}
+
+fn check(
+    test: &str,
+    hud: &LiveHud,
+    table: &dyn tessera_ui::toolkit::layout::TranslationTable,
+    click: impl Fn(&gtk4::Button),
+) {
     use tessera_ui::HudSurface;
     if !card_rule_or_unrun(test) {
         return;
@@ -140,10 +174,7 @@ pub fn assert_notice_press(
             bounds.width() >= least && bounds.height() >= least,
             "{label}: {bounds:?}"
         );
-        target
-            .downcast::<gtk4::Button>()
-            .expect("native button")
-            .emit_clicked();
+        click(&target.downcast().expect("native button"));
     };
     tessera_ui_test_support::conformance::assert_notice_press_with_title(
         &hud.hud,

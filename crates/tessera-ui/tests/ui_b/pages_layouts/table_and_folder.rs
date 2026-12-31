@@ -813,10 +813,10 @@ fn every_cycle_row_has_a_grip_no_number_and_a_picture_of_one_size() {
     );
 }
 
-/// The line that says where a layout is used is cut at its tail on one line and takes the
-/// whole width of the words, so a long monitor name never squeezes the grip or the picture.
+/// The line that says where a layout is used wraps in the whole width of the words, so a long
+/// monitor name is read in full and never squeezes the grip or the picture.
 #[test]
-fn the_in_use_line_is_one_cut_line_across_the_row() {
+fn the_in_use_line_wraps_across_the_row() {
     let model = model();
     let state = state(&model);
     let tree = tree_of(page(&content(), &state, &model));
@@ -826,12 +826,7 @@ fn the_in_use_line_is_one_cut_line_across_the_row() {
         .collect();
     assert!(!lines.is_empty(), "a layout in use says where");
     for line in lines {
-        assert_eq!(
-            line.layout.lines,
-            Some(std::num::NonZeroU8::MIN),
-            "{:?} keeps to one line",
-            line.id
-        );
+        assert_eq!(line.layout.lines, None, "{:?} is not cut", line.id);
         assert_eq!(
             line.layout.size,
             tessera_ui::toolkit::layout::SizeRule::Fill,

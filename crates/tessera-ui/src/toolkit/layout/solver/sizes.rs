@@ -28,6 +28,26 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .any(|part| self.shared.contains_key(&part.id))
     }
 
+    /// The widest run of parts that `node` keeps together, `room` wide: a wrapping row gives
+    /// it at least this, as `flex: 1` never goes under the least width of its content.
+    fn kept_width(&self, node: &TreeNode, room: u32) -> u32 {
+        let flow = self.flow(node);
+        if !flow.wrap || flow.axis != Axis::Horizontal {
+            return 0;
+        }
+        let (mut widest, mut run) = (0, 0);
+        for part in &node.children {
+            let width = self.natural(part, room).width;
+            if part.layout.keeps_with_previous {
+                run += self.lead(part, flow.gap) + width;
+                widest = widest.max(run);
+            } else {
+                run = width;
+            }
+        }
+        widest
+    }
+
     /// The size of each child of a flow, in order.
     pub(in crate::toolkit::layout) fn flow_sizes(
         &self,
@@ -157,6 +177,13 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 let main = main.unwrap_or_else(|| {
                     let take = start(done + 1) - start(done);
                     done += 1;
+                    // Too narrow for a run it keeps together: its own width, so the line breaks.
+                    if wrap
+                        && axis == Axis::Horizontal
+                        && self.kept_width(child, space.width) > take
+                    {
+                        return natural.width;
+                    }
                     part = Some(take);
                     take
                 });

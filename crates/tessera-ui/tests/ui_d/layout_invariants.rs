@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use rstest::rstest;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::rows::LINE_ROW;
-use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
@@ -17,7 +17,7 @@ use tessera_ui::toolkit::layout::{
 };
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::profile::Profile;
-use tessera_ui::{Design, Platform};
+use tessera_ui::{Design, Platform, SectionId};
 use tessera_ui_tables::adwaita::Libadwaita;
 use tessera_ui_tables::gtk::{GnomeHig, XfceGreybird};
 use tessera_ui_tables::iced::IcedTable;
@@ -436,4 +436,76 @@ fn welcome_violations(table: &impl TranslationTable, drawn: &DrawnValues) -> Vec
 #[case::iced(|| welcome_violations(&IcedTable, &DrawnValues::DEFAULT))]
 fn welcome_window_keeps_the_layout_invariants(#[case] swept: fn() -> Vec<String>) {
     assert_eq!(swept(), Vec::<String>::new());
+}
+
+/// The pages whose texts may take a second line, in the languages with the longest ones: what
+/// breaks a layout invariant, cuts the line under a layout or parts the keys of a chord, and how
+/// many of these lines and chords were seen.
+fn long_languages(table: &impl TranslationTable, drawn: &DrawnValues) -> (Vec<String>, [usize; 2]) {
+    let mut wrong = Vec::new();
+    let mut seen = [0, 0];
+    for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+        let pages = sweep::<Kinds>(platform)
+            .filter(|page| matches!(page.section, SectionId::Layouts | SectionId::Mouse));
+        for page in pages {
+            for locale in ["de", "fr", "ru"] {
+                let solved = resolved(&page.tree, table, page.viewport, drawn, locale);
+                let width = page.viewport.size.width;
+                let place = format!(
+                    "{platform:?} {:?} {:?} {locale} at {width}",
+                    page.section, page.state
+                );
+                // Each library makes its sidebar as wide as the names in it (`sidebar_width`).
+                let broken = layout_violations::<Kinds>(&page.tree, table, &solved)
+                    .into_iter()
+                    .filter(|it| !it.message.contains("\"sidebar\""));
+                wrong.extend(
+                    broken.map(|it| format!("{place}: {:?}: {}", it.invariant, it.message)),
+                );
+                for node in page.tree.nodes() {
+                    let Some(rect) = solved.rects.get(&node.id) else {
+                        continue;
+                    };
+                    if node.id.name() == Some("in-use") {
+                        seen[0] += 1;
+                        let run = measure(node, u32::MAX, 0, &solved.localizer).width;
+                        if rect.height < 20 * run.div_ceil(rect.width.max(1)) {
+                            wrong.push(format!("{place}: {} is cut at {rect:?}", node.id));
+                        }
+                    }
+                    if node.id.to_string().ends_with("drag-modifier/keys") {
+                        let caps = node
+                            .children
+                            .iter()
+                            .filter(|part| part.look == Look::Keycap);
+                        let tops: Vec<u32> = caps.map(|cap| solved.rects[&cap.id].y).collect();
+                        seen[1] += usize::from(tops.len() > 1);
+                        if tops.windows(2).any(|pair| pair[0] != pair[1]) {
+                            wrong.push(format!("{place}: a chord stands on lines {tops:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (wrong, seen)
+}
+
+/// A layout says where it is in use in full, and a chord keeps its keys on one line, in every
+/// system and in both forms, and no row or card around them breaks.
+#[rstest]
+#[case::gnome_hig(|| long_languages(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
+#[case::libadwaita(|| long_languages(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| long_languages(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::qt(|| long_languages(&tessera_ui_tables::qt::QtTable::REFERENCE, &DrawnValues::for_design(Design::Kde)))]
+#[case::appkit(|| long_languages(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
+#[case::win32(|| long_languages(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
+#[case::iced(|| long_languages(&IcedTable, &DrawnValues::DEFAULT))]
+fn long_languages_keep_layouts_and_mouse_whole(#[case] swept: fn() -> (Vec<String>, [usize; 2])) {
+    let (wrong, seen) = swept();
+    assert_eq!(wrong, Vec::<String>::new());
+    assert!(
+        seen.iter().all(|count| *count > 0),
+        "lines in use and chords seen: {seen:?}"
+    );
 }

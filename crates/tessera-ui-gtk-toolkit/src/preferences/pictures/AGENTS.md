@@ -10,6 +10,7 @@ The pictures of the Preferences window, painted from what `tessera-ui` declares:
 | File | Description |
 |---|---|
 | `picture.rs`, `cache.rs` | Drawing-area peer and cached neutral frames. Replace prepared frames on size, appearance, motion or model changes. |
+| `occlusion.rs` | Live test: a minimized window holds its looping picture still. |
 | `../pictures.rs` | Module root; `draw_diagram`: the picture beside a Mouse option, via `CairoVectorPainter` and `paint_mouse_diagram`. |
 | `layout_preview.rs` | Presents neutral RGBA frames and native labels through Cairo. |
 
