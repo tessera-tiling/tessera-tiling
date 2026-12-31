@@ -47,32 +47,12 @@ mod welcome;
 #[cfg(test)]
 pub(crate) use measure::measure;
 pub(crate) use measure::{measure_with_design, on_one_line, one_line, shaped, shaped_in};
+pub(crate) use shell::content_id;
+use shell::{graft, shell_window_id};
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {
     NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
-}
-
-/// The window node of the shell, the parent of [`content_id`]: a page that names its own window
-/// reaches the content column from it.
-fn shell_window_id() -> NodeId {
-    window_id().child("window")
-}
-
-/// The content column of the shell: the page hangs here and the notices sit on it.
-pub(crate) fn content_id() -> NodeId {
-    shell_window_id().child("content")
-}
-
-/// Hangs `page` as the only child of the node `content` names; `false` when there is none.
-fn graft(node: &mut TreeNode, content: &NodeId, page: &TreeNode) -> bool {
-    if node.id == *content {
-        node.children = vec![page.clone()];
-        return true;
-    }
-    node.children
-        .iter_mut()
-        .any(|child| graft(child, content, page))
 }
 
 /// What the host hands the daemon after each change: the items of the window.
