@@ -109,16 +109,19 @@ impl CompactWrap {
         self.gap
     }
 
+    /// The width a part counts with when the line breaks; `least` is its
+    /// [`ChildHint::line_least`] in the table of the library.
     pub fn part_width(
         &self,
         size: SizeRule,
         own_line: bool,
+        least: Option<u32>,
         measured: impl FnOnce() -> u32,
     ) -> u32 {
         if self.compact && own_line && size != SizeRule::Fill {
             self.room
         } else {
-            measured()
+            least.unwrap_or_else(measured)
         }
     }
 }

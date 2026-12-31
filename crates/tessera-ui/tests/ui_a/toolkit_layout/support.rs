@@ -155,6 +155,7 @@ pub(crate) const fn metric_value(name: Measure) -> u32 {
         Measure::IdentityCardMinHeight => 9010,
         Measure::LicenseSummaryMinHeight => 9011,
         Measure::LicenseFeatureMinHeight => 9012,
+        Measure::FootHelpMinWidth => 9013,
     }
 }
 

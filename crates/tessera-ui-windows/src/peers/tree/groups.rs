@@ -169,7 +169,13 @@ impl Painter<'_, '_> {
                     .iter()
                     .map(|child| {
                         let hint = self.child_hint(child);
-                        packing.part_width(hint.size, hint.own_line, || self.part_width(child))
+                        let least = hint.line_least(child.kind);
+                        packing.part_width(
+                            hint.size,
+                            hint.own_line,
+                            least.map(|least| self.table.metric(least)),
+                            || self.part_width(child),
+                        )
                     })
                     .collect();
                 let lines = flow_lines_with_breaks(
