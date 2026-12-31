@@ -106,16 +106,14 @@ mod tests {
                 text,
                 &level_grounds(window, card, text, dark),
             );
-            let (_, free) = css
-                .split_once("button.permission-level:not(:checked) {")
-                .unwrap();
-            let (free, _) = free.split_once('}').unwrap();
+            let free = "button.permission-level:not(:checked) {";
             assert!(
-                free.contains("background-image: none; background-color: transparent;"),
-                "the level covers its tray: {free}"
+                css.contains(&format!(
+                    "{free} background-image: none; background-color: transparent;"
+                )),
+                "the level covers its tray: {css}"
             );
-            let (_, ink) = free.split_once("; color: ").unwrap();
-            let ink = tessera_ui::accent::parse_hex_rgb(ink.split_once(';').unwrap().0).unwrap();
+            let ink = declared(&css, free, "; color:");
             for ground in [window, card] {
                 let ratio = contrast_ratio(ink.map(f64::from), ground.map(f64::from));
                 assert!(ratio >= 4.5, "{ink:?} on {ground:?} dark={dark}: {ratio}");
