@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The line over the help and the button that restores a page has the room the core declares.
+//! The line over the help and the button that restores a page has the room the core declares, and
+//! the button leaves the line of the help at the width the core declares.
 use std::rc::Rc;
 
 use crate::support;
@@ -25,6 +26,11 @@ fn the_foot_of_a_page_stands_under_its_line_as_the_core_declares() {
             support::settle_layout();
             let page = stack.visible_child().expect("the section shows its page");
             support::assert_restore_foot(&page, room, one_line, &format!("gtk {width}px"));
+            if !one_line {
+                let least = GnomeHig.metric(Measure::FootHelpMinWidth);
+                let gap = GnomeHig.spacing(Spacing::PageFoot);
+                support::assert_restore_foot_limit(&open.window, &page, least, gap, "gtk");
+            }
             open.window.close();
         }
     });

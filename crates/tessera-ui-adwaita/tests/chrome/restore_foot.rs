@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The line over the help and the button that restores a page has the room the core declares, in
-//! the narrow and the wide window.
+//! the narrow and the wide window, and the button leaves the line of the help at the width the core
+//! declares.
 use gtk4::prelude::*;
 use tessera_ui::SectionId;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Measure, Spacing};
-use tessera_ui_linux_test_support::gtk::assert_restore_foot;
+use tessera_ui_linux_test_support::gtk::{assert_restore_foot, assert_restore_foot_limit};
 use tessera_ui_tables::adwaita::Libadwaita;
 
 use crate::appearance::HEIGHT;
@@ -33,6 +34,11 @@ fn the_foot_of_a_page_stands_under_its_line_as_the_core_declares() {
             settle_until("the page to be allocated", || page.width() > 0);
             settle_layout();
             assert_restore_foot(&page, room, one_line, &format!("adwaita {width}px"));
+            if !one_line {
+                let least = Libadwaita.metric(Measure::FootHelpMinWidth);
+                let gap = Libadwaita.spacing(Spacing::PageFoot);
+                assert_restore_foot_limit(&open.window, &page, least, gap, "adwaita");
+            }
         }
     });
 }
