@@ -108,20 +108,24 @@ mod native {
         for view in controls {
             let class = view.class().name().to_string_lossy().into_owned();
             let natural = view.intrinsicContentSize();
-            view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), natural));
+            // As a layout sets it: the frame of a label is wider than the size that it asks for.
+            let set = |width: f64| {
+                let size = NSSize::new(width, natural.height);
+                let frame = view.frameForAlignmentRect(NSRect::new(NSPoint::new(0.0, 0.0), size));
+                view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), frame.size));
+                frame.size.width
+            };
+            let width = set(natural.width);
             let [x, drawn, need] = extent(mtm, view, TITLE);
             assert!(
-                x > 0.0 && x + drawn < natural.width,
-                "{class}: the text stands inside, {x} {drawn} of {natural:?}"
+                x > 0.0 && x + drawn < width,
+                "{class}: the text stands inside, {x} {drawn} of {width}"
             );
             assert!(
                 (need - drawn).abs() <= 1.0,
                 "{class}: the natural width shows the whole text, {drawn} of {need}"
             );
-            view.setFrame(NSRect::new(
-                NSPoint::new(0.0, 0.0),
-                NSSize::new(natural.width - 8.0, natural.height),
-            ));
+            set(natural.width / 2.0);
             let [_, cut, same] = extent(mtm, view, TITLE);
             assert!(
                 (same - need).abs() <= 0.1,
@@ -129,7 +133,7 @@ mod native {
             );
             assert!(
                 same - cut > 1.0,
-                "{class}: 8 points less cut the text, {cut} of {same}"
+                "{class}: half the width cuts the text, {cut} of {same}"
             );
         }
     }

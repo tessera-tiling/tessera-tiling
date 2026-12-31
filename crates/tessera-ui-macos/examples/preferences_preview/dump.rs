@@ -115,7 +115,8 @@ pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String)
 }
 
 /// The `textX textWidth textNeed` columns. A cell keeps the same room beside its text at any width, so
-/// its natural width tells that room. A text that wraps needs the width it has.
+/// its natural width tells that room. A text that wraps, in a frame with
+/// the height of a second line, needs the width it has.
 fn text_extent(view: &NSView, root: &NSView) -> String {
     let unmeasured = || "-\t-\t-".to_owned();
     let (cell, title) = if let Some(field) = view.downcast_ref::<NSTextField>() {
@@ -128,7 +129,8 @@ fn text_extent(view: &NSView, root: &NSView) -> String {
     let Some(cell) = cell.filter(|_| title.length() > 0) else {
         return unmeasured();
     };
-    let whole = title.size().width;
+    let line = title.size();
+    let whole = line.width;
     let area = cell.titleRectForBounds(view.bounds());
     let pad = if view.downcast_ref::<NSTextField>().is_some() {
         cell.cellSize().width - whole
@@ -137,7 +139,8 @@ fn text_extent(view: &NSView, root: &NSView) -> String {
     };
     let room = area.size.width - pad;
     let drawn = whole.min(room);
-    let need = if cell.wraps() { drawn } else { whole };
+    let lines = cell.wraps() && area.size.height >= 2.0 * line.height;
+    let need = if lines { drawn } else { whole };
     let before = match cell.alignment() {
         NSTextAlignment::Center => (room - drawn) / 2.0,
         NSTextAlignment::Right => room - drawn,
