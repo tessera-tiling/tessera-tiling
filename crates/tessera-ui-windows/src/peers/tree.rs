@@ -124,12 +124,13 @@ pub(crate) fn render_focused(
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
-/// every node wrapper (used by live UI Automation conformance tests).
+/// every node wrapper (used by live UI Automation conformance tests). The form is the one of
+/// [`render_with_focus`].
 pub(crate) fn render_inspectable(
     node: &TreeNode,
     localizer: &Localizer,
     context: &ViewContext<'_, PreferencesWindow>,
-    compact: bool,
+    (compact, room): (bool, u32),
 ) -> View {
     Painter {
         localizer,
@@ -144,7 +145,7 @@ pub(crate) fn render_inspectable(
         focus: None,
         focus_button: None,
         typed: None,
-        room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
+        room: Cell::new(room),
         expose_ids: true,
         shared: shared_minima(node, compact),
         resolved: resolved_nodes(node, localizer, compact),
@@ -320,11 +321,7 @@ impl Painter<'_, '_> {
     /// every node. The product names only its controls, as before. Layout comes from the
     /// inner view; this border adds none.
     fn node(&self, node: &TreeNode) -> View {
-        let mut view = if node.kind == NodeKind::ListRow
-            && matches!(
-                node.look,
-                Look::FormRow | Look::ReadRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
-            ) {
+        let mut view = if node.kind == NodeKind::ListRow {
             self.responsive_row(node)
         } else {
             self.inner(node)

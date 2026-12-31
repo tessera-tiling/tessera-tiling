@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 const APPEAR: Duration = Duration::from_secs(30);
 
 /// The page the tests declare their rows on.
-fn page() -> NodeId {
+pub(super) fn page() -> NodeId {
     NodeId::root(Surface::Preferences).child("row-lines")
 }
 
@@ -48,7 +48,7 @@ fn open(rows: Vec<TreeNode>) -> (impl Sized, HWND) {
 }
 
 /// [`open`] for a whole page in the language `locale`.
-fn open_page(locale: &str, tree: Tree) -> (impl Sized, HWND) {
+pub(super) fn open_page(locale: &str, tree: Tree) -> (impl Sized, HWND) {
     let mut model = PreferencesModel::new(&Localizer::with_locale(locale));
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let owner = platform::open_trees(&model, vec![tree]).expect("the page opens");
@@ -56,7 +56,7 @@ fn open_page(locale: &str, tree: Tree) -> (impl Sized, HWND) {
     (owner, window)
 }
 
-fn close(window: HWND) {
+pub(super) fn close(window: HWND) {
     // SAFETY: only asks the window this test opened to close.
     unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
         .expect("the close is posted");
@@ -65,11 +65,11 @@ fn close(window: HWND) {
 }
 
 /// A native element: its automation id, its name, its control type and its bounds.
-struct Seen {
-    id: String,
-    name: String,
-    kind: UIA_CONTROLTYPE_ID,
-    rect: RECT,
+pub(super) struct Seen {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) kind: UIA_CONTROLTYPE_ID,
+    pub(super) rect: RECT,
 }
 
 fn seen(window: HWND) -> Option<Vec<Seen>> {
@@ -94,7 +94,7 @@ fn seen(window: HWND) -> Option<Vec<Seen>> {
 }
 
 /// What `probe` finds, once two reads in a row agree: a page that still moves has old bounds.
-fn settled<T: Copy + PartialEq>(
+pub(super) fn settled<T: Clone + PartialEq>(
     window: HWND,
     what: &str,
     probe: impl Fn(&[Seen]) -> Option<T>,
@@ -103,7 +103,7 @@ fn settled<T: Copy + PartialEq>(
     wait_until(APPEAR, || {
         let now = seen(window).and_then(|seen| probe(&seen));
         let still = now == last;
-        last = now;
+        last.clone_from(&now);
         now.filter(|_| still)
     })
     .unwrap_or_else(|| {
@@ -117,14 +117,14 @@ fn settled<T: Copy + PartialEq>(
 }
 
 /// The bounds of the element of `kind` named `name`.
-fn named(seen: &[Seen], kind: UIA_CONTROLTYPE_ID, name: &str) -> Option<RECT> {
+pub(super) fn named(seen: &[Seen], kind: UIA_CONTROLTYPE_ID, name: &str) -> Option<RECT> {
     seen.iter()
         .find(|seen| seen.kind == kind && seen.name == name && seen.rect.right > seen.rect.left)
         .map(|seen| seen.rect)
 }
 
 /// The bounds of the nodes `ids`, once every one has a place.
-fn placed<const N: usize>(seen: &[Seen], ids: &[NodeId; N]) -> Option<[RECT; N]> {
+pub(super) fn placed<const N: usize>(seen: &[Seen], ids: &[NodeId; N]) -> Option<[RECT; N]> {
     let mut places = [RECT::default(); N];
     for (place, id) in places.iter_mut().zip(ids) {
         let id = id.to_string();

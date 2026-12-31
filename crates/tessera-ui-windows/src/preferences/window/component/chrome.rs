@@ -58,6 +58,9 @@ impl PreferencesWindow {
             Message::WindowWidth(size.width as u32)
         }));
         if let Some(trees) = &self.custom_trees {
+            let room = self
+                .width
+                .min(Win32Translation.metric(Measure::PageColumnMaxWidth));
             let views: Vec<KeyedView> = trees
                 .iter()
                 .enumerate()
@@ -84,7 +87,7 @@ impl PreferencesWindow {
                             tree.root(),
                             &localizer,
                             context,
-                            compact,
+                            (compact, room),
                         ),
                     )
                 })

@@ -391,13 +391,20 @@ impl Painter<'_, '_> {
             ))
             .border_brush(card_stroke())
             .content(
-                StackPanel::new()
-                    .orientation(Orientation::Horizontal)
-                    .spacing(f64::from(values.row_gap))
-                    .keyed_children(node.children.iter().map(|child| {
+                Grid::new()
+                    .columns(node.children.iter().map(|child| {
+                        if takes_the_room(child) {
+                            GridLength::Star(1.0)
+                        } else {
+                            GridLength::Auto
+                        }
+                    }))
+                    .column_spacing(f64::from(values.row_gap))
+                    .keyed_children(node.children.iter().enumerate().map(|(column, child)| {
                         KeyedView::new(
                             child.id.to_string(),
                             Border::new()
+                                .grid_column(column as i32)
                                 .vertical_alignment(VerticalAlignment::Center)
                                 .content(self.node(child)),
                         )
