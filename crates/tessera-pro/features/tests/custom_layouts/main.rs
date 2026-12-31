@@ -14,6 +14,7 @@ mod engine;
 mod errors;
 #[cfg(unix)]
 mod extends;
+mod offered;
 mod per_monitor;
 mod relayout;
 mod scaffold;
