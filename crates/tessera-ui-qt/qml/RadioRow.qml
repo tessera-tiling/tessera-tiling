@@ -190,6 +190,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: option.text
+                                font.pointSize: Translation.fontPointSizeBody
                                 wrapMode: Text.Wrap
                                 color: option.enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                             }

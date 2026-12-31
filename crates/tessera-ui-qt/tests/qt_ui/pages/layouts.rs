@@ -234,10 +234,10 @@ crate::support::qt_tests! {
         keep_both_schemes(window.root, "layouts-suggestion");
     }
 
-    /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
-    /// keeps the width beside it. In the narrow window the tag goes under the text, at the space
-    /// the core declares.
-    fn a_monitor_row_ends_with_the_tag_of_its_shape() {
+    /// A row of "Monitors" shows the shape of its monitor as a tag beside its name, where the
+    /// controls of a form start, and its width under the tag. In the narrow window the tag goes
+    /// under the width, at the space the core declares.
+    fn a_monitor_row_shows_its_shape_as_the_control_of_a_form() {
         let window = open_with_a_suggestion();
         assert!(window.root.set_text("preferences", "openHeight", "2000"));
         support::settle();
@@ -247,21 +247,24 @@ crate::support::qt_tests! {
         let row = format!("row-{}", row.expect("the list holds the monitor").position);
         let shown = |name: &str| window.text(&format!("{row}-{name}"), "text");
         assert_eq!(shown("tag"), window.state.text("ui-layouts-suggestion-class-portrait"));
-        assert!(shown("text").contains("340"), "{}", shown("text"));
+        let help = shown("description");
+        assert!(help.contains("340"), "no width under the tag: {help:?}");
         let rect = |name: &str| {
             window
                 .root
                 .item_rect(&format!("{row}-{name}"))
                 .unwrap_or_else(|| panic!("the row draws no {name}"))
         };
-        let (width, tag) = (rect("text"), rect("tag"));
+        let (name, width, tag) = (rect("label"), rect("description"), rect("tag"));
         assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
-        assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
+        assert!(name[0] + name[2] <= tag[0], "{name:?} stands before {tag:?}");
+        assert_eq!(tag[0], width[0], "the tag and the width start the second column");
+        assert!(width[1] >= tag[1] + tag[3], "{width:?} stands under {tag:?}");
         keep_both_schemes(window.root, "layouts-monitors");
 
         assert!(window.root.set_text("preferences", "fixedWidth", "430"));
         support::settle();
-        let (width, tag) = (rect("text"), rect("tag"));
+        let (width, tag) = (rect("description"), rect("tag"));
         let gap = DrawnValues::for_design(Design::Kde).form_rows_stack.expect("KDE stacks its rows");
         let below = tag[1] - width[1] - width[3];
         assert!((below - f64::from(QtTable::REFERENCE.spacing(gap))).abs() < 1.0, "the tag stands {below} px under the text");
