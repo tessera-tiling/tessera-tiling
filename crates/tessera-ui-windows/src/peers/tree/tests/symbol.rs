@@ -32,26 +32,63 @@ fn localizer(rtl: bool) -> Localizer {
 #[test]
 fn symbol_nodes_draw_the_neutral_color_and_size() {
     use crate::platform::theme;
+    at_the_scale_of_the_display(|dpi| {
+        let [light, dark] = [SchemeChoice::Light, SchemeChoice::Dark].map(|choice| {
+            println!("symbols drawn at dpi={dpi} scheme={choice:?}");
+            theme::install(choice);
+            let drawn = assert_symbols_match_the_neutral_picture();
+            theme::set_contrast(Some(super::ON_BLACK));
+            assert_symbols_match_the_neutral_picture();
+            theme::set_contrast(None);
+            drawn
+        });
+        assert_ne!(light, dark, "the pictures follow the scheme");
+        theme::install(SchemeChoice::System);
+    });
+}
+
+/// The same pictures in the contrast theme that Windows shows. It reads the theme and never turns one on or off: the
+/// session that starts it does, and gives the setting back.
+#[test]
+#[ignore = "live: a disposable Windows session that shows a contrast theme"]
+fn symbols_match_in_the_contrast_theme_of_windows() {
+    use crate::platform::{accent, theme};
+    use tessera_ui_platform_windows::contrast_theme;
+    use tessera_ui_test_support::test_support::{exit_unrun, needs_disposable_desktop};
+    const NAME: &str = "symbols_match_in_the_contrast_theme_of_windows";
+    needs_disposable_desktop(NAME);
+    let Some(shown) = contrast_theme() else {
+        exit_unrun(NAME, "a contrast theme", "Windows shows none")
+    };
+    accent::install();
+    assert_eq!(theme::contrast(), Some(shown), "the windows paint with it");
+    at_the_scale_of_the_display(|dpi| {
+        println!("symbols drawn at dpi={dpi} contrast={shown:x?}");
+        let drawn = assert_symbols_match_the_neutral_picture();
+        theme::set_contrast(None);
+        let plain = assert_symbols_match_the_neutral_picture();
+        assert_ne!(drawn, plain, "the pictures follow the contrast theme");
+    });
+    if contrast_theme() != Some(shown) {
+        exit_unrun(
+            NAME,
+            "one contrast theme",
+            "Windows changed it during the test",
+        );
+    }
+}
+
+/// Runs `check` with the DPI of the display. An unaware thread always reads 96, so the pictures would stay at 100 %.
+fn at_the_scale_of_the_display(check: impl FnOnce(u32)) {
     use windows::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetThreadDpiAwarenessContext,
     };
-    // An unaware thread always reads 96 DPI, so the pictures would stay at 100 % on any display.
     // SAFETY: both calls only touch the DPI context of this thread, put back below.
     let (before, dpi) = unsafe {
         let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         (before, GetDpiForSystem())
     };
-    let [light, dark] = [SchemeChoice::Light, SchemeChoice::Dark].map(|choice| {
-        println!("symbols drawn at dpi={dpi} scheme={choice:?}");
-        theme::install(choice);
-        let drawn = assert_symbols_match_the_neutral_picture();
-        theme::set_contrast(Some(super::ON_BLACK));
-        assert_symbols_match_the_neutral_picture();
-        theme::set_contrast(None);
-        drawn
-    });
-    assert_ne!(light, dark, "the pictures follow the scheme");
-    theme::install(SchemeChoice::System);
+    check(dpi);
     // SAFETY: `before` is the context this thread had.
     unsafe { SetThreadDpiAwarenessContext(before) };
 }
