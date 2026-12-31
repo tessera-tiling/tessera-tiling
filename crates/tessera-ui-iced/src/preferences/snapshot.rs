@@ -443,17 +443,20 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
         })
         .unwrap();
     assert!(frame.loop_ms > 0);
-    let next_loop = std::time::Duration::from_millis(u64::from(frame.loop_ms));
+    // The picture opens on its still, every window in place, and the loop goes on from there.
+    let at = |ms: u32| std::time::Duration::from_millis(u64::from(ms));
+    let next_loop = at(frame.loop_ms + frame.frame_ms);
     picture.prepare_for_snapshot(false, 160, 100, 1.0, next_loop);
     let repeated = draw(picture.image_at(false, 160, 100, next_loop).unwrap());
-    assert_eq!(first, repeated, "the next loop starts at the first frame");
-    picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::from_secs(30));
-    let settled = draw(
-        picture
-            .image_at(false, 160, 100, std::time::Duration::from_secs(30))
-            .unwrap(),
+    assert_eq!(first, repeated, "the next loop comes back to the still");
+    // 1.5 s into a loop two windows have arrived.
+    let arrivals = at(2 * frame.loop_ms - frame.duration_ms + 1_500);
+    picture.prepare_for_snapshot(false, 160, 100, 1.0, arrivals);
+    let arriving = draw(picture.image_at(false, 160, 100, arrivals).unwrap());
+    assert_ne!(
+        first, arriving,
+        "the rendered frame changes during playback"
     );
-    assert_ne!(first, settled, "the rendered frame changes during playback");
     picture.set_reduced_motion(true);
     picture.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);
     let reduced = draw(
@@ -461,7 +464,7 @@ fn iced_animation_samples_and_reduced_motion_match_the_neutral_scene() {
             .image_at(false, 160, 100, std::time::Duration::ZERO)
             .unwrap(),
     );
-    assert_ne!(reduced, first, "reduced motion draws the settled image");
+    assert_eq!(reduced, first, "reduced motion stays on the still");
     let hidden = Picture::new(&node);
     hidden.cancel();
     hidden.prepare_for_snapshot(false, 160, 100, 1.0, std::time::Duration::ZERO);

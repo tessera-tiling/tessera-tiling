@@ -266,7 +266,8 @@ mod native {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
         show(&view, FRAME);
-        let seen = shown_over(&view, 12);
+        // It opens on every window in place and holds them for 2.2 s before they fade.
+        let seen = shown_over(&view, 60);
         set_reduce_motion_for_test(None);
         let mut distinct = seen.clone();
         distinct.dedup();

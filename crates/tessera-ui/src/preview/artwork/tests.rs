@@ -266,7 +266,7 @@ fn obsolete_failure_does_not_interrupt_current_picture() {
                 }
             )
             .show,
-        Some(Playback::At(0))
+        Some(Playback::Still)
     );
 }
 
@@ -757,8 +757,25 @@ fn an_occluded_picture_shows_a_still_then_plays_when_visible() {
     );
     assert_eq!(still.show, Some(Playback::Still));
     assert_eq!(still.wake_ms, None);
+    // The start of the loop is an empty screen: it goes on from the still, 40 ms into its loop.
     let visible = player.event(2, PictureEvent::Occlusion { visible: true });
-    assert_eq!(visible.prepare.unwrap().1, Playback::At(0));
+    let (ticket, playback) = visible.prepare.unwrap();
+    assert_eq!(playback, Playback::Still);
+    let shown = player.event(
+        3,
+        PictureEvent::Prepared {
+            ticket,
+            duration_ms: 40,
+            loop_ms: 100,
+            frame_ms: 20,
+        },
+    );
+    assert_eq!(
+        (shown.show, shown.wake_ms),
+        (Some(Playback::Still), Some(20))
+    );
+    let moving = player.event(23, PictureEvent::Wake);
+    assert_eq!(moving.prepare.unwrap().1, Playback::At(60));
 }
 
 #[test]
@@ -797,20 +814,15 @@ fn failed_replacement_requires_a_visible_clear_action() {
         .prepare
         .unwrap()
         .0;
-    let fallback = player.event(
+    // A place at rest is given a still: when that fails there is nothing else to show.
+    let failed = player.event(
         3,
         PictureEvent::Failed {
             ticket: replacement,
         },
     );
-    assert!(!fallback.clear);
-    let (still, playback) = fallback.prepare.unwrap();
-    assert_eq!(playback, Playback::Still);
-    assert!(
-        player
-            .event(4, PictureEvent::Failed { ticket: still })
-            .clear
-    );
+    assert!(failed.clear);
+    assert!(failed.prepare.is_none());
     assert!(!player.event(4, PictureEvent::Empty).clear);
 }
 
