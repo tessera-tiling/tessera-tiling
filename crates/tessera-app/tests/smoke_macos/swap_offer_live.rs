@@ -94,10 +94,15 @@ impl Desktop for Mac {
         let titles = [1, 2, 3, 4].map(|number| format!("tessera-swap-{number}"));
         let guard = beside_a_person(&titles.each_ref().map(String::as_str));
         let config = format!("{config}{guard}");
-        self.controller = Some(
-            MacSmokeController::start(&self.bundle, &config)
-                .expect("the signed Smoke application starts"),
-        );
+        let started = MacSmokeController::start(&self.bundle, &config);
+        if matches!(&started, Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied) {
+            tessera_backend_test_support::live_session::exit_unrun(
+                crate::selected(),
+                "Accessibility",
+                "the copied Smoke bundle has no Accessibility grant",
+            );
+        }
+        self.controller = Some(started.expect("the signed Smoke application starts"));
     }
 
     /// One process per window, and the next one only after Tessera has placed the last: the order

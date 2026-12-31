@@ -29,7 +29,8 @@ fn main() -> std::process::ExitCode {
     )
 }
 
-/// The scenario the variables choose, under the name it reports.
+/// The scenario that a variable or, without one, the argument names. Nothing starts without a name:
+/// each scenario can move windows of a person.
 fn scenario() -> &'static str {
     const DESK: [&str; 5] = [
         "desk_live::first_start",
@@ -52,7 +53,9 @@ fn scenario() -> &'static str {
     } else if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
         "working_set_live"
     } else {
-        "window_sessions_live"
+        let others = ["agent_live", "working_set_live", "window_sessions_live"];
+        let cases = [&DESK[..], &others].concat();
+        tessera_backend_test_support::runner::named_case("smoke_macos_live_restore", &cases)
     }
 }
 

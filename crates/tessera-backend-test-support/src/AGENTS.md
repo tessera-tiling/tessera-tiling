@@ -13,7 +13,7 @@ Library root of the backend test support: clock, live-session guard, native-test
 | `lib.rs` | Declares `clock`, `contract`, `fake_backend`, `inspection`, `live_session`, `own_windows`, `pick`, `pointer`, `query_hook`, `runner`, `kwin_settings` (Linux), `windows_live` (Windows) |
 | `clock.rs` | `FakeClock` |
 | `live_session.rs` | Tier 4 guards: `unrun_line`, `skip`, `require_profile`, `unrun`, `tool_listed`, `tool_required` |
-| `runner.rs` | `Selection`, `run_cases` for `harness = false` binaries |
+| `runner.rs` | `Selection`, `run_cases` for `harness = false` binaries, and `named_case` for those that start nothing without the name of a case |
 | `contract.rs` | Root of the contract suite: `ContractFixture`, `ContractCase`, `violations` (parts in `contract/`) |
 | `fake_backend.rs` | Scripted and capability-varied fake backend factories for application wiring tests |
 | `inspection.rs` | `FailingInspectionFacet`: an inspection facet that fails every read |

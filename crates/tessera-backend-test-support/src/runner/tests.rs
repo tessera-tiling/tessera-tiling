@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::Selection;
+use super::{Selection, choose};
 
 fn parse(args: &[&str]) -> Selection {
     Selection::parse(args.iter().map(|arg| (*arg).to_owned()))
@@ -53,6 +53,38 @@ fn the_name_that_selects_a_case_is_no_filter_of_its_sub_cases() {
         ["language_sends"]
     );
     assert!(parse(&["--skip", "x"]).sub_filters(&cases).is_empty());
+}
+
+#[test]
+fn a_program_that_needs_a_name_starts_nothing_without_it() {
+    let cases = ["move_live", "move_live_back"];
+    let chosen = |args: &[&str]| choose(&parse(args), &cases).map_err(|(code, _)| code);
+    for args in [
+        &["move_live"][..],
+        &["--ignored", "move_live", "--nocapture"],
+        &["--test-threads", "1", "--exact", "move_live"],
+    ] {
+        assert_eq!(chosen(args), Ok("move_live"), "{args:?}");
+    }
+    for args in [
+        &[][..],
+        &[""],
+        &["--ignored"],
+        &["move"],
+        &["move_liv"],
+        &["move_live", "move_live_back"],
+        &["move_live", "--no-such-option"],
+        &["move_live", "--skip", "move_live"],
+    ] {
+        assert_eq!(chosen(args), Err(2), "{args:?}");
+    }
+    for args in [
+        &["--list"][..],
+        &["--list", "--format", "terse", "move_live"],
+    ] {
+        let listed = Err((0, "move_live: test\nmove_live_back: test".to_owned()));
+        assert_eq!(choose(&parse(args), &cases), listed, "{args:?}");
+    }
 }
 
 #[test]

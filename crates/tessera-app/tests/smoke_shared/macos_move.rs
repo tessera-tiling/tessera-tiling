@@ -3,7 +3,7 @@
 pub(super) fn precondition(original: bool) -> Option<&'static str> {
     use tessera_backend_macos::client::AxClient;
     // The notice scenarios arrange no window and check for themselves what they need.
-    let notice = super::selected().is_some_and(|name| name.contains("notice"));
+    let notice = super::selected().contains("notice");
     if !notice && std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
         return Some("needs TESSERA_DISPOSABLE_DESKTOP=1");
     }
@@ -22,7 +22,7 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
 pub(super) fn run() -> Option<String> {
     // The session of these scenarios arranges every window it finds, not only those of the test.
     use tessera_backend_test_support::live_session::needs_disposable_desktop;
-    let asked = |name| super::selected().as_deref() == Some(name);
+    let asked = |name| super::selected() == name;
     #[path = "../smoke_macos/limit_gap.rs"]
     mod limit_gap;
     if asked("limit_gap_live") {
@@ -63,10 +63,12 @@ pub(super) fn run() -> Option<String> {
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_ui::PreferencesChange;
 
-    needs_disposable_desktop("smoke_macos_live_move");
+    // A name without a branch above must not start the scenario that moves windows.
+    assert!(asked(super::MOVE), "no scenario for {}", super::selected());
+    needs_disposable_desktop(super::MOVE);
     let Some(helper) = std::env::var_os("TESSERA_VDISPLAY_BIN") else {
         tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_move",
+            super::MOVE,
             "TESSERA_VDISPLAY_BIN",
             "set it to the virtual display helper",
         );
@@ -75,7 +77,7 @@ pub(super) fn run() -> Option<String> {
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
         tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_move",
+            super::MOVE,
             "Accessibility",
             "this process has no Accessibility trust",
         );

@@ -2,12 +2,14 @@
 //! macOS, live: a Preferences main-pane change retiles three real windows once and survives a restart.
 //! `harness = false`: AppKit display reads answer only on the process main thread.
 //! Needs a logged-in session where nobody works (`TESSERA_DISPOSABLE_DESKTOP=1`) and Accessibility
-//! trust for this process; otherwise it prints `UNRUN`.
+//! trust for this process; otherwise it prints `UNRUN`. It starts only with the name of its case.
 
 const CASE: &str = "smoke_macos_live_main_pane";
 
 fn main() -> std::process::ExitCode {
-    tessera_backend_test_support::runner::run_cases("tessera-app", CASE, &[(CASE, run)])
+    use tessera_backend_test_support::runner::{named_case, run_cases};
+    let case = named_case(CASE, &[CASE]);
+    run_cases("tessera-app", CASE, &[(case, run)])
 }
 
 #[cfg(target_os = "macos")]

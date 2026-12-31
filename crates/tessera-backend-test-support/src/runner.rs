@@ -140,6 +140,39 @@ fn refusal(selection: &Selection, cases: &[&str]) -> Option<(u8, String)> {
     }
 }
 
+/// The one of `cases` that the command line names in full; else the exit code and the text of a run
+/// that starts nothing: the list (0), or no name, a wrong one or more than one (2).
+fn choose<'a>(selection: &Selection, cases: &[&'a str]) -> Result<&'a str, (i32, String)> {
+    if selection.list {
+        let lines: Vec<_> = cases.iter().map(|name| format!("{name}: test")).collect();
+        return Err((0, lines.join("\n")));
+    }
+    let named = match selection.filters.as_slice() {
+        [name] if selection.unknown.is_none() && selection.selects(name) => {
+            cases.iter().find(|case| *case == name)
+        }
+        _ => None,
+    };
+    named.copied().ok_or_else(|| {
+        let why = "name one case and no unknown option; nothing was run. The cases:";
+        (2, format!("{why} {}", cases.join(" ")))
+    })
+}
+
+/// The case that the command line of `binary` names, for a program that must not start a case nobody
+/// asked for: its session can move the windows of a person. Without a full name it ends the process.
+#[must_use]
+pub fn named_case<'a>(binary: &str, cases: &[&'a str]) -> &'a str {
+    choose(&Selection::parse(std::env::args().skip(1)), cases).unwrap_or_else(|(code, text)| {
+        if code == 0 {
+            println!("{text}");
+        } else {
+            eprintln!("{binary}: {text}");
+        }
+        std::process::exit(code)
+    })
+}
+
 /// Runs the selected `cases` and returns the process exit code: 2 for an option the runner does not
 /// know or for a name that matches no case, 1 when a case failed, else 3 when a case could not run (a
 /// missing precondition) or no case was left to run, else 0. A report only records these results.
