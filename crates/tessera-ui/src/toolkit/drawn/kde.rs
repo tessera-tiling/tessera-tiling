@@ -22,6 +22,7 @@ impl DrawnValues {
         Self {
             card,
             whole_list_row_size: super::super::layout::SizeRule::Intrinsic,
+            form_rows_stack: Some(super::super::names::Spacing::Help),
             notice_fill_percent: 12,
             notice_outline_percent: 70,
             banner: CardValues {

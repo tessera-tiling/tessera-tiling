@@ -25,6 +25,7 @@ use seeds::*;
 /// but its `DrawnValues` shows the difference between the two.
 pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     whole_list_row_size: crate::toolkit::layout::SizeRule::Intrinsic,
+    form_rows_stack: Some(crate::toolkit::names::Spacing::Help),
     sheet_anchor: crate::toolkit::layout::Anchor::BottomCenter(
         crate::toolkit::layout::EdgeGap::Toast,
     ),

@@ -848,6 +848,7 @@ QQC2.ApplicationWindow {{
         );
     }
 
+    /// The glyph stands before the copy of its row, above it in the compact window.
     fn every_feature_row_leads_with_its_glyph_wide_and_compact() {
         if !in_the_child("every_feature_row_leads_with_its_glyph_wide_and_compact") {
             return;
@@ -864,11 +865,17 @@ QQC2.ApplicationWindow {{
                 });
                 assert!(drawn, "{width} px: the row {key} paints its glyph: {:?}", open.root.item_rect(&name));
                 let label = format!("settings-row-{key}-label");
-                let ([gx, _, gw, _], [lx, ..]) = (
+                let ([gx, gy, gw, gh], [lx, ly, ..]) = (
                     open.root.item_rect(&name).expect("the glyph is drawn"),
                     open.root.item_rect(&label).unwrap_or_else(|| panic!("{label} is not drawn")),
                 );
-                assert!(gx + gw <= lx, "{width} px: the glyph of {key} leads its copy: glyph at {gx}+{gw}, copy at {lx}");
+                if width == "1120" {
+                    assert!(gx + gw <= lx, "{width} px: the glyph of {key} leads its copy: glyph at {gx}+{gw}, copy at {lx}");
+                } else {
+                    assert!((gx - lx).abs() <= 1.0, "{width} px: the glyph of {key} starts at {gx}, its copy at {lx}");
+                    let gap = ly - gy - gh;
+                    assert!((gap - 4.0).abs() <= 1.0, "{width} px: the copy of {key} is {gap} under its glyph");
+                }
             }
         }
     }

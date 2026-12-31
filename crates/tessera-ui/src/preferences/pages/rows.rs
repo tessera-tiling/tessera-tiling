@@ -28,10 +28,12 @@ use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use crate::toolkit::profile::Profile;
 
 mod editor;
+mod stacking;
 use crate::view_model::{
     ControlKind, PreferencesPage, SectionControlDescriptor, drawn_by_page, is_header_control,
 };
 use editor::{control_node, radios_column};
+pub use stacking::stack_form_rows;
 
 /// Why a page has no rows. `Display` is the catalog id; the window shows [`RowsError::text`].
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -144,16 +146,20 @@ pub fn group_card(id: NodeId, title: Option<TextRef>, rows: Vec<TreeNode>) -> Tr
 /// picture.
 #[must_use]
 pub fn is_form_list(card: &TreeNode) -> bool {
-    card.kind == NodeKind::Card
-        && card.look == Look::Plain
+    is_settings_card(card)
         && !card.children.is_empty()
         && card.children.iter().all(|row| {
-            row.look == Look::FormRow
-                && row
-                    .children
-                    .first()
-                    .is_none_or(|first| first.kind != NodeKind::Diagram)
+            row.children
+                .first()
+                .is_none_or(|first| first.kind != NodeKind::Diagram)
         })
+}
+
+/// Whether `card` is a plain card of settings rows ([`card_at`]).
+fn is_settings_card(card: &TreeNode) -> bool {
+    card.kind == NodeKind::Card
+        && card.look == Look::Plain
+        && card.children.iter().all(|row| row.look == Look::FormRow)
 }
 
 /// The layout of a row of settings (`.row`): in the narrow window its controls stay at its end

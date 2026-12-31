@@ -9,6 +9,7 @@ impl DrawnValues {
         whole_list_row_size: super::super::layout::SizeRule::AtLeast(
             super::super::names::Measure::MinRowHeight,
         ),
+        form_rows_stack: None,
         sheet_anchor: super::super::layout::Anchor::Center,
         sheet_backdrop: PreviewColor(0, 0, 0),
         sheet_backdrop_percent: 0,

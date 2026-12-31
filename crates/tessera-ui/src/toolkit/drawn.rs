@@ -61,6 +61,9 @@ pub struct DrawnValues {
     pub card: CardValues,
     /// Size rule for a default list row measured as a whole native control.
     pub whole_list_row_size: super::layout::SizeRule,
+    /// Space between the parts of a settings row where the design puts them one under the other
+    /// in the narrow window; `None` keeps them on one line.
+    pub form_rows_stack: Option<super::names::Spacing>,
     /// A row of a sidebar.
     pub sidebar_item: SidebarItemValues,
     /// The line before the untitled last group of a sidebar (`.nav-sep`).

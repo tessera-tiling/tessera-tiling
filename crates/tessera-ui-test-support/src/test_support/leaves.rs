@@ -65,6 +65,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         screen,
         card,
         whole_list_row_size,
+        form_rows_stack,
         toast,
         banner,
         banner_icon_size,
@@ -130,6 +131,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
     } = *values;
     out.push(("sheet_anchor", format!("{sheet_anchor:?}")));
     out.push(("whole_list_row_size", format!("{whole_list_row_size:?}")));
+    out.push(("form_rows_stack", format!("{form_rows_stack:?}")));
     out.push(("dark_detail_fill", format!("{dark_detail_fill:?}")));
     out.push((
         "sheet_backdrop_percent",

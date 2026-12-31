@@ -2,6 +2,7 @@
 //! How the window runs: posting input to the controller, drawing the page again, following the live session, integration jobs, the clipboard and the native commands.
 
 use super::*;
+use tessera_ui::preferences::pages::rows::stack_form_rows;
 
 impl QtApp {
     /// Hands `input` to the controller: now, or after the one that runs when this comes from
@@ -55,6 +56,7 @@ impl QtApp {
         {
             let controller = self.controller.borrow();
             if let (Some(page), Some(tree)) = (controller.page(), controller.finished_page()) {
+                let tree = stack_form_rows(tree, &self.drawn());
                 let rendered = self.renderer.borrow_mut().render(&tree);
                 debug_assert!(rendered.is_ok(), "the page realizes in containers");
                 match page.dialog() {

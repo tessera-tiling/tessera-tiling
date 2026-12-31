@@ -22,7 +22,9 @@ use tessera_ui::preferences::navigation::{
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TagTone, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
 use tessera_ui::toolkit::names::Spacing;
@@ -152,7 +154,15 @@ impl SectionContribution for Section {
             let outcome = TreeNode::new(entry.child("outcome"), NodeKind::Info)
                 .with_text(TextRef::verbatim("Restored".to_owned()))
                 .with_look(Look::Tag(TagTone::Muted));
-            rows = vec![form_row(entry, [app], [outcome])];
+            let open = list.child("card").keyed("row", "windows");
+            let title = TreeNode::new(open.child("copy").child("title"), NodeKind::Info)
+                .with_text(TextRef::verbatim("Open windows".to_owned()));
+            let choose = TreeNode::new(open.child("choose"), NodeKind::Button)
+                .with_text(TextRef::verbatim("Choose windows".to_owned()));
+            rows = vec![
+                form_row(entry, [app], [outcome]),
+                form_row(open, [title], [choose]),
+            ];
         }
         let root = TreeNode::new(page, NodeKind::Group).with_child(group_card(
             list,
@@ -174,13 +184,26 @@ crate::support::qt_tests! {
         }
         tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
         let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
-        let open = OpenWindow::builder().sections(sections).open();
+        let drawn = DrawnValues::for_design(Design::Kde);
+        let open = OpenWindow::builder().sections(sections).drawn(drawn).open();
         open.show(SECTION);
         support::settle();
         for (part, expected) in [("app", "Editor:"), ("outcome", "Restored")] {
             let name = format!("settings-row-0-{part}");
             assert_eq!(open.root.text_of(&name, "text").as_deref(), Some(expected));
             assert_eq!(open.root.text_of(&name, "visible").as_deref(), Some("true"));
+        }
+        // In the narrow window what stands beside a text goes under it, at its start.
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        for (text, beside) in [("0-app", "0-outcome"), ("windows-title", "windows-choose")] {
+            let rect = |part: &str| {
+                let name = format!("settings-row-{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+            };
+            let ([x, y, _, h], [left, top, ..]) = (rect(text), rect(beside));
+            assert!((left - x).abs() <= 1.0, "{beside} starts at {left}, {text} at {x}");
+            assert!((top - y - h - 4.0).abs() <= 1.0, "{beside} is {} under {text}", top - y - h);
         }
     }
 

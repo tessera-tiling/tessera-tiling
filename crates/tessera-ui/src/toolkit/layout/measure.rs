@@ -12,8 +12,12 @@ pub(super) const fn axis_of(layout: &LayoutSpec, compact: bool) -> Axis {
 }
 
 /// The space between the children in the form (`compact` or wide): the compact form brings the
-/// text of a row and its control closer.
+/// text of a row and its control closer. A flow that stacks there puts each part on a line of its
+/// own, `line_gap` apart when it names one.
 pub(super) const fn gap_of(layout: &LayoutSpec, compact: bool) -> Option<Spacing> {
+    if compact && matches!(layout.compact, Compact::Stack) && layout.line_gap.is_some() {
+        return layout.line_gap;
+    }
     match layout.gap {
         Some(Spacing::Row) if compact => Some(Spacing::RowCompact),
         gap => gap,

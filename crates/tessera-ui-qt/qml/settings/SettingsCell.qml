@@ -544,7 +544,7 @@ Item {
                 y: (row.implicitHeight - implicitHeight) / 2
                 width: row.width - 2 * row.padInline
                 columnSpacing: Ui.space(cell.node.gap)
-                rowSpacing: Ui.space(cell.node.gap)
+                rowSpacing: Ui.space(cell.node.lineGap ?? cell.node.gap)
 
                 Repeater {
                     model: cell.formLead.length
