@@ -279,8 +279,8 @@ fn marked_title(page: &NodeId) -> NodeId {
         .child("title")
 }
 
-/// A row with a tag beside its name and a button that is only a symbol, as the Profiles page
-/// declares the profile in use.
+/// A row with a number that is only drawn, a tag beside its name and a button that is only a
+/// symbol, as the Profiles page declares the profile in use.
 fn marked(page: &NodeId) -> TreeNode {
     let card = page.child("marked");
     let row = card.keyed("row", "marked");
@@ -304,7 +304,15 @@ fn marked(page: &NodeId) -> TreeNode {
         .with_symbol(Symbol::Edit)
         .with_look(Look::Borderless);
     let controls = line(row.child("controls")).with_child(edit);
-    let row = form_row(row, [line(title).with_children([name, tag])], [controls]);
+    let place = TreeNode::new(title.child("place"), NodeKind::Info)
+        .with_text(TextRef::verbatim("7".to_owned()))
+        .with_decorative(true);
+    let mut row = form_row(
+        row,
+        [line(title).with_children([place, name, tag])],
+        [controls],
+    );
+    row.layout.compact = Compact::Stack;
     card_at(card, vec![row]).with_look(Look::RowList)
 }
 
@@ -909,6 +917,39 @@ QQC2.ApplicationWindow {{
         let edit = "settings-row-marked-edit";
         assert!(open.text(edit, "icon.source").starts_with("image://tessera-symbol/"));
         assert_eq!(open.root.accessible_name(edit).as_deref(), Some("Edit marked"));
+    }
+
+    /// The controls of a row that stacks start under its words, though the core centres them on
+    /// the line of the wide row.
+    fn the_controls_of_a_stacked_row_start_under_its_words() {
+        if !in_the_child("the_controls_of_a_stacked_row_start_under_its_words") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let part = |name: &str| {
+            let name = format!("settings-row-marked-{name}");
+            open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+        };
+        let ([place_x, ..], [edit_x, ..]) = (part("place"), part("edit"));
+        assert!(edit_x > place_x + 100.0, "wide: the button stands at the end of the row");
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        let ([place_x, place_y, _, height], [edit_x, edit_y, ..]) = (part("place"), part("edit"));
+        assert!(edit_y >= place_y + height - 1.0, "narrow: the button stands under the words");
+        assert!((edit_x - place_x).abs() <= 1.0, "narrow: {edit_x} is not {place_x}");
+    }
+
+    /// The order number of a row is drawn, and a screen reader does not read it.
+    fn a_decorative_text_of_a_row_is_drawn_and_not_read() {
+        if !in_the_child("a_decorative_text_of_a_row_is_drawn_and_not_read") {
+            return;
+        }
+        let open = open("1120", "6000");
+        assert_eq!(open.text("settings-row-marked-place", "text"), "7");
+        let read = open.root.accessible_names("settings-row-marked").expect("the row is drawn");
+        let read: Vec<_> = read.lines().collect();
+        assert!(read.contains(&"marked"), "{read:?}");
+        assert!(!read.contains(&"7"), "{read:?}");
     }
 
     fn every_text_a_contributed_page_declares_is_drawn() {

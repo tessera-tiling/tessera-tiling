@@ -509,6 +509,8 @@ Item {
             GridLayout {
                 id: line
                 readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, cell.trailingSwitch)
+                // The declared alignment of a line row is for its line: once the row stacks, its parts start at the leading edge.
+                readonly property int partAlignment: cell.node.axis === "horizontal" && !across ? Qt.AlignLeading : Ui.alignment(cell.node, across)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: (row.implicitHeight - implicitHeight) / 2
@@ -522,7 +524,7 @@ Item {
                     Loader {
                         required property int index
                         readonly property var entry: cell.formLead[index] ?? null
-                        Layout.alignment: Ui.alignment(cell.node, line.across)
+                        Layout.alignment: line.partAlignment
                         sourceComponent: entry && entry.kind === "Diagram" ? formNode : null
                     }
                 }
@@ -552,7 +554,7 @@ Item {
                     FormControl {
                         required property int index
                         entry: cell.formControls[index] ?? null
-                        Layout.alignment: Ui.alignment(cell.node, line.across)
+                        Layout.alignment: line.partAlignment
                     }
                 }
             }
@@ -648,6 +650,7 @@ Item {
             font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
             color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
+            Accessible.ignored: entry?.decorative ?? false
         }
     }
 
