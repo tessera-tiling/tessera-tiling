@@ -159,7 +159,7 @@ impl Painter<'_, '_> {
         let card = if self.on_card.get() {
             card
         } else {
-            card.background(ThemeBrush::CardBackground)
+            card.background(self.card_face())
         };
         let area_card = node.look == Look::AreaCard;
         let card = card.corner_radius(f64::from(drawn.card.radius)).content({

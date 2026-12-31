@@ -443,6 +443,8 @@ impl ContrastTheme {
 #[cfg(test)]
 mod color_tests {
     use super::Win32Translation as T;
+    use tessera_ui::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::names::{Color, ColorSpec};
 
     #[test]
@@ -496,6 +498,14 @@ mod color_tests {
                 "{role:?} must update when theme changes"
             );
         }
+    }
+
+    /// The card of the core is translucent; over the window it is the card of the theme.
+    #[test]
+    fn the_card_fill_over_the_window_is_the_card_role() {
+        let fill = DrawnValues::for_design(Design::Windows).card.fill;
+        assert_eq!(T::color(fill.light, false), T::role(Color::Card, false));
+        assert_eq!(T::color(fill.dark, true), T::role(Color::Card, true));
     }
 
     /// The prototype lays white at 6 percent over its dark card for a field and a key cap.

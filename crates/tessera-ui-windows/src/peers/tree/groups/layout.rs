@@ -195,8 +195,21 @@ impl Painter<'_, '_> {
         let drawn = DrawnValues::for_design(Design::Windows);
         row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
             .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
+            .background(self.card_face())
             .corner_radius(f64::from(drawn.card.radius))
+    }
+
+    /// The fill of a card, as translucent as the core gives it: the backdrop of the window shows
+    /// through. A contrast theme paints its own opaque surface.
+    pub(in crate::peers::tree) fn card_face(&self) -> Color {
+        let values = DrawnValues::for_design(Design::Windows).card.fill;
+        let dark = is_dark();
+        let spec = if dark { values.dark } else { values.light };
+        let mut face = fill(spec.alpha(100), dark);
+        if crate::platform::theme::contrast().is_none() {
+            face.a = ((u32::from(spec.alpha) * 255 + 50) / 100) as u8;
+        }
+        face
     }
 
     /// The card of a row: the drawn border, fill, radius and the height of one row.
