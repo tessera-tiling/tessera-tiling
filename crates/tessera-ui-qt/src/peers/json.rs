@@ -267,6 +267,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         "heading": child.text == Some(tessera_ui::toolkit::names::Text::Heading),
         // A text the core sets at the brand size (`Text::Brand`).
         "brand": child.text == Some(tessera_ui::toolkit::names::Text::Brand),
+        // A text the core sets at the caption size (`Text::Caption`).
+        "caption": child.text == Some(tessera_ui::toolkit::names::Text::Caption),
         // How a reader is told the text changed: a polite status or an assertive alert.
         "live": node.live.map(|live| match live {
             tessera_ui::toolkit::component::Live::Polite => "polite",

@@ -21,6 +21,7 @@ Item {
     readonly property string nodeId: band ? band.id : ""
     readonly property bool failed: band !== null && band.level === "failure"
     readonly property bool warned: band !== null && band.level === "warning"
+    readonly property bool alarm: failed || warned
     readonly property string text: band ? (band.accessibleName ?? "") : ""
     visible: band !== null
     Accessible.role: failed ? Accessible.AlertMessage : Accessible.StatusBar
@@ -29,7 +30,7 @@ Item {
     Kirigami.InlineMessage {
         anchors.fill: parent
         objectName: bandItem.objectName + "-message"
-        visible: bandItem.failed || bandItem.warned
+        visible: bandItem.alarm
         type: bandItem.failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Warning
         Accessible.ignored: true
     }
@@ -37,7 +38,7 @@ Item {
     Rectangle {
         readonly property var metrics: bandItem.drawn?.notice
         anchors.fill: parent
-        visible: !bandItem.failed && !bandItem.warned
+        visible: !bandItem.alarm
         radius: metrics?.radius ?? 0
         color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(bandItem.tone, metrics?.fill ?? 0))
         border.width: metrics?.width ?? 0
@@ -73,15 +74,14 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property string nodeId: modelData.id
-                readonly property bool detail: ShellActions.bannerLineMuted(index)
-                readonly property font face: detail ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
+                readonly property font face: modelData.caption ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
                 objectName: bandItem.objectName + "-line-" + index
                 Layout.fillWidth: true
                 text: Ui.text(modelData)
                 font.family: face.family
                 font.pointSize: face.pointSize
                 font.weight: Ui.weight(modelData)
-                color: detail ? Ui.mutedText : Kirigami.Theme.textColor
+                color: ShellActions.bannerLineMuted(bandItem.alarm, index) ? Ui.mutedText : Kirigami.Theme.textColor
                 wrapMode: Text.Wrap
                 Accessible.ignored: true
             }

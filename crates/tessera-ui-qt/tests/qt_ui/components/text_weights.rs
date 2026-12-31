@@ -165,6 +165,11 @@ crate::support::qt_tests! {
         ] {
             assert_eq!(open.text(line, "font.weight"), weight.css().to_string(), "{line}");
         }
+        assert_ne!(
+            open.text("layouts-swap-offer-line-1", "color"),
+            open.text("layouts-swap-offer-line-0", "color"),
+            "the details of an offer are muted"
+        );
     }
 
     /// The band over the shortcuts is one warning: a semibold title and a regular text in it.
@@ -190,6 +195,11 @@ crate::support::qt_tests! {
             assert!(y >= end && y + h <= top + height, "{line} stands under the one before, in the band");
             end = y + h;
         }
+        assert_eq!(
+            open.text("shortcuts-conflicts-line-1", "color"),
+            open.text("shortcuts-conflicts-line-0", "color"),
+            "the text reads on the tint of a warning"
+        );
     }
 
     /// "Where to use" draws the names of its monitors semibold and the names of its areas bold.

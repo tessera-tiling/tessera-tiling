@@ -298,3 +298,43 @@ fn state_text_reaches_four_and_a_half_to_one(
         assert_eq!(share, 0.0, "a state colour that reads stays as it is");
     }
 }
+
+/// The box Kirigami draws for a failure or a warning lays the colour of the state on the window
+/// with a fifth of its strength, more than any tint of the core. Every line of a band reads on its
+/// ground in the ink the core gives it, whatever the accent does to the muted ink.
+#[rstest::rstest]
+#[case::breeze_light([112, 125, 138], [35, 38, 41], [239, 240, 241], [255, 255, 255])]
+#[case::breeze_dark([161, 169, 177], [252, 252, 252], [32, 35, 38], [20, 22, 24])]
+fn every_line_of_a_band_reads_on_the_ground_of_its_band(
+    #[case] muted: [u8; 3],
+    #[case] text: [u8; 3],
+    #[case] window: [u8; 3],
+    #[case] card: [u8; 3],
+    #[values([61, 174, 233], [255, 246, 200], [24, 24, 72])] accent: [u8; 3],
+    #[values((false, 4.5), (true, 7.0))] (asked, least): (bool, f64),
+) {
+    use tessera_ui::preferences::page_composition::banner_line_muted;
+    use tessera_ui::provider::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::wcag::{composite, contrast_ratio, secondary_text_ink, text_grounds};
+
+    let grounds = text_grounds(window, card, window, accent, 0.3);
+    let detail = secondary_text_ink(muted, text, window, &grounds, asked);
+    let offer = f64::from(DrawnValues::for_design(Design::Kde).notice_fill_percent) / 100.0;
+    for (band, alarm, tone, share) in [
+        ("failure", true, [218, 68, 83], 0.2),
+        ("warning", true, [246, 116, 0], 0.2),
+        ("offer", false, accent, offer),
+    ] {
+        let ground = composite(tone, window, share).map(f64::from);
+        for line in 0..2 {
+            let ink = if banner_line_muted(alarm, line) {
+                detail
+            } else {
+                text
+            };
+            let ratio = contrast_ratio(ink.map(f64::from), ground);
+            assert!(ratio >= least, "line {line} of the {band}: {ratio:.2}:1");
+        }
+    }
+}

@@ -355,10 +355,10 @@ crate::support::qt_tests! {
             assert_eq!(window.text(&line, "text"), text);
             assert_eq!(window.text(&line, "font.weight"), weight, "{line}");
         }
-        assert_ne!(
+        assert_eq!(
             window.text("layouts-failure-line-1", "color"),
             window.text("layouts-failure-line-0", "color"),
-            "the reason has the ink of a detail"
+            "the reason reads on the tint of a failure"
         );
         assert!(
             window.number("layouts-failure-line-1", "font.pointSize")
