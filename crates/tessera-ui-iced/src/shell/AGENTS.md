@@ -22,9 +22,14 @@ Parts of the daemon loop (`../shell.rs`).
 | `guide.rs` | The guide window and its work area |
 | `guide/observation.rs` | Records the layout and renderer calls of the guide for the tests |
 | `menu.rs` | The menu of a drop-down and its keyboard preview |
+| `minimized.rs` | Asks the system whether a pane window is minimized |
+| `raise.rs` | Brings an open window to the reader when it is asked for again |
+| `redraws.rs` | Asks for the next frame of a picture after the window has drawn the last one |
 | `pane.rs` | Carries out the commands of a pane window |
 | `turns.rs` | What starts a turn of the loop: a post from any thread, and the one timer armed |
 | `tests/turns.rs` | Every work that waits starts a turn by itself, and an idle daemon sleeps |
+| `tests/raise.rs` | A request restores the open window, or shows it anew on Wayland |
+| `tests/redraws.rs` | A window whose redraws the system holds back prepares no picture |
 | `welcome.rs` | The focus order of the Welcome window |
 
 ## For AI Agents

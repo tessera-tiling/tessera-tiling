@@ -40,7 +40,7 @@ use notice::notice_ink;
 mod page;
 #[cfg(test)]
 pub(crate) use page::content_height;
-pub(crate) use page::{WELCOME_SCROLL, element_at_scale, focus_offset};
+pub(crate) use page::{element_at_scale, focus_offset, scroll_id};
 mod parts;
 pub(crate) use parts::words;
 use parts::{keycap, number_slider, reason, title_bar};
@@ -261,6 +261,7 @@ fn control(item: &Item, dark: bool, scale: f32) -> Element<'_, Msg> {
             let mut label = label;
             if item.style.scrolls {
                 return iced::widget::scrollable(label.width(Length::Fill))
+                    .id(id.to_string())
                     .height(Length::Fill)
                     .into();
             }

@@ -14,6 +14,17 @@ use super::*;
 /// Sleeps as the loop does and runs the turns that a post or the armed timer starts, and no other,
 /// until `done`.
 fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) -> bool) {
+    turns_where(state, shared, None, done);
+}
+
+/// [`turns_until`] on a system that answers `minimized` when it is asked about a window. iced
+/// redraws every window after a turn.
+fn turns_where(
+    state: &mut State,
+    shared: &Arc<Shared>,
+    minimized: Option<bool>,
+    done: impl Fn(&State) -> bool,
+) {
     let executor = iced::executor::Default::new().expect("an executor");
     let limit = Instant::now() + Duration::from_secs(5);
     while !done(state) {
@@ -22,7 +33,41 @@ fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) ->
         let mut turn = stream::select(posts, crate::shell::turns::once_at(at)).boxed();
         executor.block_on(turn.next());
         assert!(Instant::now() < limit, "the loop sleeps over waiting work");
-        let _ = update(state, Message::Tick, shared);
+        let task = update(state, Message::Tick, shared);
+        answer(state, shared, task, minimized);
+        let windows: Vec<_> = state.panes.windows.keys().copied().collect();
+        for window in windows {
+            let _ = update(state, Message::Redrawn(window), shared);
+        }
+    }
+}
+
+/// Answers `minimized` to each question of `task`, and hands the loop the messages it gives.
+pub(super) fn answer(
+    state: &mut State,
+    shared: &Arc<Shared>,
+    task: iced::Task<Message>,
+    minimized: Option<bool>,
+) {
+    use iced_runtime::Action;
+    use iced_runtime::window::Action::GetMinimized;
+    let Some(mut actions) = iced_runtime::task::into_stream(task) else {
+        return;
+    };
+    let mut reported = Vec::new();
+    iced::futures::executor::block_on(async {
+        while let Some(action) = actions.next().await {
+            match action {
+                Action::Window(GetMinimized(_, reply)) => {
+                    let _ = reply.send(minimized);
+                }
+                Action::Output(message @ Message::Minimized(..)) => reported.push(message),
+                _ => {}
+            }
+        }
+    });
+    for message in reported {
+        let _ = update(state, message, shared);
     }
 }
 
@@ -211,10 +256,12 @@ fn what_a_window_reports_starts_a_turn() {
 
 #[test]
 fn a_card_goes_away_by_itself() {
-    let (runtime, hud) = hud_of_the_shell(Duration::from_millis(50));
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
     hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Work")));
     let mut state = State::default();
     turns_until(&mut state, &runtime.shared, |state| !state.slots.is_empty());
+    // Only now: a first turn slower than this would end the card before the test sees it.
+    hud.set_timeout(Duration::from_millis(50));
     turns_until(&mut state, &runtime.shared, |state| state.slots.is_empty());
     run_posts(&mut state, &runtime.shared);
     assert_eq!(due(&state, &runtime.shared), None);
@@ -286,65 +333,44 @@ fn the_pictures_of_a_swap_offer_arrive_by_themselves() {
 }
 
 /// A picture of a layout, which plays or stands still.
-fn picture(plays: bool) -> Item {
-    use tessera_ui::preferences::pages::previews::sample_preview;
-    use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
-    let (width, height) = (160, 100);
-    let root = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences);
-    let node = sample_preview(
-        &root,
-        "picture",
-        tessera_core::layout::LayoutId::Tall,
-        &DrawnValues::DEFAULT,
-        None,
-        5,
-        Some(tessera_core::layout::LayoutOptions::default()),
-    );
-    let node = ResolvedNode::of(
-        &node,
-        None,
-        0,
-        Position::Frame(tessera_ui::toolkit::layout::Rect {
-            x: 0,
-            y: 0,
-            width,
-            height,
-        }),
-        &tessera_i18n::Localizer::with_locale("en"),
-        Rc::new(DrawnValues::DEFAULT),
-    );
-    let mut picture = crate::picture::Picture::new(&node);
-    picture.set_reduced_motion(!plays);
+pub(super) fn picture(plays: bool) -> Item {
     Item {
-        id: root.child("picture"),
-        frame: (0, 0, width, height),
-        widget: surface_draw::Widget::Picture(Box::new(picture)),
+        id: NodeId::root(tessera_ui::toolkit::id::Surface::Preferences).child("picture"),
+        frame: (0, 0, 160, 100),
+        widget: surface_draw::Widget::Picture(Box::new(crate::picture::Picture::sample(plays))),
         enabled: true,
         style: surface_draw::Style::default(),
         semantics: surface_draw::Semantics::default(),
     }
 }
 
+/// Opens a window with [`picture`] and runs the turns that its first request needs.
+fn open_picture(state: &mut State, shared: &Arc<Shared>, plays: bool) -> window::Id {
+    shared.send_pane(PaneCommand::Show {
+        key: 1,
+        parent: None,
+        size: (400, 300),
+        dark: false,
+        items: vec![picture(plays)],
+    });
+    run_posts(state, shared);
+    let window = state.panes.scenes[&1].window.expect("the window opens");
+    let _ = update(state, Message::Rescaled(window, 1.0), shared);
+    window
+}
+
+/// What the window of [`open_picture`] shows.
+fn drawn(state: &State) -> Option<iced::widget::image::Handle> {
+    let (.., (width, height), picture) = state.panes.pictures().next()?;
+    picture.image(false, width, height)
+}
+
 #[test]
 fn a_picture_of_a_window_is_prepared_and_played_by_itself() {
-    let drawn = |state: &State| {
-        let (_, _, (width, height), picture) = state.panes.pictures().next()?;
-        picture.image(false, width, height)
-    };
     for plays in [false, true] {
         let shared = Shared::new();
         let mut state = State::default();
-        shared.send_pane(PaneCommand::Show {
-            key: 1,
-            parent: None,
-            size: (400, 300),
-            dark: false,
-            items: vec![picture(plays)],
-        });
-        run_posts(&mut state, &shared);
-        let window = state.panes.scenes[&1].window.expect("the window opens");
-        let _ = update(&mut state, Message::Rescaled(window, 1.0), &shared);
+        let window = open_picture(&mut state, &shared, plays);
         turns_until(&mut state, &shared, |state| drawn(state).is_some());
         if plays {
             let first = drawn(&state);
@@ -355,4 +381,70 @@ fn a_picture_of_a_window_is_prepared_and_played_by_itself() {
         }
         a11y::adapter::detach(window);
     }
+}
+
+/// A minimized window holds its picture still and the loop sleeps. The picture plays on in a window
+/// that only lost the focus, and on a system that cannot tell.
+#[test]
+fn a_picture_plays_until_its_window_is_minimized_and_again_when_it_is_restored() {
+    let shared = Shared::new();
+    let mut state = State::default();
+    let window = open_picture(&mut state, &shared, true);
+    turns_until(&mut state, &shared, |state| drawn(state).is_some());
+
+    let task = update(&mut state, Message::Blur(window), &shared);
+    answer(&mut state, &shared, task, Some(false));
+    for minimized in [None, Some(false)] {
+        let before = drawn(&state);
+        turns_where(&mut state, &shared, minimized, |state| {
+            drawn(state) != before
+        });
+    }
+
+    turns_where(&mut state, &shared, Some(true), |state| {
+        due(state, &shared).is_none()
+    });
+    run_posts(&mut state, &shared);
+    assert_eq!(due(&state, &shared), None, "the loop sleeps");
+    let still = drawn(&state);
+    assert!(still.is_some(), "the still picture stays");
+
+    let task = update(&mut state, Message::Focused(window), &shared);
+    answer(&mut state, &shared, task, Some(false));
+    plays_again(&mut state, &shared, still);
+    a11y::adapter::detach(window);
+}
+
+/// Waits until the picture that was `still` moves. The first new picture is a still of its own.
+fn plays_again(
+    state: &mut State,
+    shared: &Arc<Shared>,
+    still: Option<iced::widget::image::Handle>,
+) {
+    turns_where(state, shared, Some(false), |state| drawn(state) != still);
+    let fresh = drawn(state);
+    turns_where(state, shared, Some(false), |state| drawn(state) != fresh);
+}
+
+/// Windows gives a minimized window no size, and restores it without the focus when the reader
+/// works in another one.
+#[test]
+fn a_window_restored_without_the_focus_plays_its_picture_again() {
+    let shared = Shared::new();
+    let mut state = State::default();
+    let window = open_picture(&mut state, &shared, true);
+    turns_until(&mut state, &shared, |state| drawn(state).is_some());
+    turns_where(&mut state, &shared, Some(true), |state| {
+        due(state, &shared).is_none()
+    });
+    let still = drawn(&state);
+
+    let task = update(
+        &mut state,
+        Message::Resized(window, size(400., 300.)),
+        &shared,
+    );
+    answer(&mut state, &shared, task, Some(false));
+    plays_again(&mut state, &shared, still);
+    a11y::adapter::detach(window);
 }

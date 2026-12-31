@@ -101,7 +101,7 @@ pub enum WindowInput {
         held: bool,
     },
     /// The reader (or the app) asked for the window, optionally on the page of `page` (a section
-    /// slug or the permissions page).
+    /// slug or the permissions page). An open window that shows this page only comes forward.
     Open {
         page: Option<String>,
     },
@@ -180,7 +180,9 @@ pub enum WindowInput {
 /// What the controller asks the provider to do.
 #[derive(Debug, PartialEq)]
 pub enum WindowCommand {
-    /// Present the window (create it when there is none) and raise it.
+    /// Bring the window to the reader: create it when there is none, restore it when it is
+    /// minimized, and raise it with the focus. A toolkit that cannot ask the system for that shows
+    /// the same page in a new window, unless the reader works in the open one.
     Present,
     /// Show the page of `0` ([`WindowController::page`]) and select its sidebar row.
     Show(SectionId),

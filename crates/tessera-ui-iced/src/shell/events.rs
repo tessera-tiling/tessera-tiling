@@ -22,6 +22,7 @@ pub(super) fn due(state: &State, shared: &Shared) -> Option<ArmedTimer> {
 pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Message> {
     Subscription::batch([
         turns(&shared.waker, due(state, shared)).map(|()| Message::Tick),
+        state.panes.redraws(),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),

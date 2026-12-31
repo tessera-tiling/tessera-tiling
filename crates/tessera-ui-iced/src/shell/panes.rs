@@ -70,6 +70,8 @@ impl Panes {
         let typed = open.and_then(|scene| scene.typed.clone());
         let size = open.map_or(size, |scene| scene.size);
         let scale = open.and_then(|scene| scene.scale);
+        let minimized = open.is_some_and(|scene| scene.minimized);
+        let active = open.is_some_and(|scene| scene.active);
         self.scenes.insert(
             key,
             Scene {
@@ -81,6 +83,8 @@ impl Panes {
                 parent,
                 size,
                 scale,
+                minimized,
+                active,
                 origin,
                 drag,
                 typed: None,
@@ -95,11 +99,11 @@ impl Panes {
         self.scenes.get_mut(key)
     }
 
-    /// Each picture of the windows on the screen: the scheme and the scale of its window, its
-    /// size, and its player.
+    /// Each picture of the open windows: the scheme and the scale of its window, whether that is
+    /// minimized, its size, and its player.
     pub(super) fn pictures(
         &self,
-    ) -> impl Iterator<Item = (bool, f32, (u32, u32), &crate::picture::Picture)> {
+    ) -> impl Iterator<Item = (bool, f32, bool, (u32, u32), &crate::picture::Picture)> {
         let open = self.scenes.values().filter(|scene| scene.window.is_some());
         let open = open.filter_map(|scene| Some((scene, scene.scale?)));
         open.flat_map(|(scene, scale)| {
@@ -108,7 +112,8 @@ impl Panes {
                     return None;
                 };
                 let (_, _, width, height) = item.frame;
-                Some((scene.dark, scale, (width, height), &**picture))
+                let size = (width, height);
+                Some((scene.dark, scale, scene.minimized, size, &**picture))
             })
         })
     }
@@ -116,6 +121,8 @@ impl Panes {
     pub(super) fn opened(&mut self, key: u64, window: window::Id) {
         if let Some(scene) = self.scenes.get_mut(&key) {
             scene.window = Some(window);
+            scene.minimized = false;
+            scene.active = false;
             self.windows.insert(window, key);
         }
     }

@@ -51,6 +51,7 @@ pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> 
 pub(super) fn services() -> Services {
     Services {
         focus: Box::new(|_| {}),
+        raise: Box::new(|| {}),
         copy: Box::new(|_| {}),
         run: Box::new(|_| {}),
         paint_dialog: Rc::new(|_, _| {}),

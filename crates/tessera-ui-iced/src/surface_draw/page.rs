@@ -18,7 +18,11 @@ pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u
         .unwrap_or(0)
 }
 
-pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
+/// The name of the scroller of `items`: a page and the dialog over it have one each.
+pub(crate) fn scroll_id(items: &[Item]) -> iced::advanced::widget::Id {
+    let first = items.first().map(|item| item.id.to_string());
+    format!("scroll:{}", first.unwrap_or_default()).into()
+}
 
 fn footer_id(items: &[Item]) -> Option<&NodeId> {
     dialog_footer(items.iter().map(|item| &item.id))
@@ -115,11 +119,9 @@ pub(crate) fn element_at_scale<'a>(
             .y(y as f32)
             .into()
         });
-    let mut form =
-        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
-    if focus.is_some() {
-        form = form.id(WELCOME_SCROLL);
-    }
+    let form =
+        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height))
+            .id(scroll_id(items));
     if pinned.is_empty() {
         return form.into();
     }
