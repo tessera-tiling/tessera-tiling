@@ -192,6 +192,7 @@ fn the_winui_provider_repeats_no_core_value() {
     trees.push(layout_suggestion_page_tree::<
         tessera_ui_windows::WinUiProfile,
     >());
+    trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
     let by_id = node_map(&trees);
     let hidden = hidden_ids(&trees);
     // UI Automation omits decorative and layout-only nodes with no accessible name. Every
@@ -1629,19 +1630,23 @@ fn the_live_hud_shows_the_core_card() {
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 
-/// The swap offer stays whole in every shipped language at 430 and 1120.
+/// The swap offer stays whole in every shipped language at 430 and 1120, in both schemes.
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    use tessera_ui::color_scheme::SchemeChoice;
     let _window = common::uia::live_window();
-    tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
-        let localizer = std::sync::Arc::new(Localizer::with_locale(locale));
-        LiveHud {
-            surface: live_hud(&localizer),
-            localizer,
-            window: None,
-        }
-    });
+    for choice in [SchemeChoice::Light, SchemeChoice::Dark] {
+        let _scheme = platform::notice_test_scheme(choice);
+        tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+            let localizer = std::sync::Arc::new(Localizer::with_locale(locale));
+            LiveHud {
+                surface: live_hud(&localizer),
+                localizer,
+                window: None,
+            }
+        });
+    }
 }
 
 #[test]

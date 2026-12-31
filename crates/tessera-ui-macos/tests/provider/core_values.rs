@@ -224,6 +224,7 @@ pub fn run() {
             trees.push(contributed_page_tree());
             trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
+            trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
             trees.extend([true, false].map(granted_page_tree));
             let mut provided = Vec::new();
             for tree in &trees {
@@ -1404,11 +1405,24 @@ pub fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
     common::close_all(mtm);
 }
 
-/// The swap offer stays whole in every shipped language at 430 and 1120.
+/// The swap offer stays whole in every shipped language at 430 and 1120, in both appearances.
 pub fn swap_offer_provider_shows_the_whole_offer_in_every_language(mtm: MainThreadMarker) {
-    tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
-        mac_hud::MacHud::new(mtm, locale)
-    });
+    let app = NSApplication::sharedApplication(mtm);
+    let original = app.appearance();
+    // SAFETY: the appearance name statics are valid on macOS.
+    let names = unsafe {
+        [
+            objc2_app_kit::NSAppearanceNameAqua,
+            objc2_app_kit::NSAppearanceNameDarkAqua,
+        ]
+    };
+    for name in names {
+        app.setAppearance(objc2_app_kit::NSAppearance::appearanceNamed(name).as_deref());
+        tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+            mac_hud::MacHud::new(mtm, locale)
+        });
+    }
+    app.setAppearance(original.as_deref());
     common::close_all(mtm);
 }
 

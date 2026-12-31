@@ -23,8 +23,8 @@ use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
 use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
     AboutState, ArrangementChoice, ChangeFailure, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
-    PreferencesChange, PreferencesModel, RulesState, SessionTerms, WindowPlacement,
-    WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    PreferencesChange, PreferencesModel, RulesState, SessionTerms, SwapOfferRow, SwapUndoRow,
+    WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
@@ -73,6 +73,8 @@ pub enum SessionState {
     ShortcutsBasesOpen,
     /// A suggestion the session has not dismissed.
     LayoutSuggestion,
+    /// A swap that does not fit, with its offer, while the swap before it can still be undone.
+    SwapOffer,
     /// A layout edit that could not be saved.
     SaveFailed,
     /// The sheet for adding a rule.
@@ -112,6 +114,7 @@ impl SessionState {
                 Self::Fresh,
                 Self::Populated,
                 Self::LayoutSuggestion,
+                Self::SwapOffer,
                 Self::SaveFailed,
             ],
             SectionId::Shortcuts => &[
@@ -206,6 +209,21 @@ pub(super) fn session(platform: Platform) -> PreferencesModel {
     model
 }
 
+/// The offer for a swap that does not fit, with every line it can show, and the swap before it.
+pub(super) fn swap_rows() -> (SwapOfferRow, SwapUndoRow) {
+    let offer = SwapOfferRow {
+        id: "offer".to_owned(),
+        layout: "Wide".to_owned(),
+        conflict: "Music and Messages do not fit in the same column.".to_owned(),
+        outside_cycle: true,
+    };
+    let undo = SwapUndoRow {
+        id: "before".to_owned(),
+        receipt: "Mail and Calendar swapped places.".to_owned(),
+    };
+    (offer, undo)
+}
+
 /// One open window of `app` on monitor `output`, in `area`; every third one floats.
 fn open_window(app: &str, title: &str, window: u64, area: u32, output: u32) -> OpenWindowRow {
     OpenWindowRow {
@@ -281,6 +299,7 @@ fn populated_session(
         | SessionState::Populated
         | SessionState::ShortcutsBasesOpen
         | SessionState::LayoutSuggestion
+        | SessionState::SwapOffer
         | SessionState::SaveFailed
         | SessionState::RuleEditor
         | SessionState::ShortcutCollision
@@ -377,6 +396,13 @@ pub fn swept_session(
             .into();
             (model, Vec::new())
         }
+        SessionState::SwapOffer => {
+            let mut model = session(platform);
+            let (offer, undo) = swap_rows();
+            model.swap_offer = Some(offer);
+            model.swap_undo = Some(undo);
+            (model, Vec::new())
+        }
         SessionState::Fresh
         | SessionState::LayoutSuggestion
         | SessionState::SaveFailed
@@ -471,6 +497,11 @@ fn page_tree<P: Profile>(
                 use crate::preferences::pages::notices::{state::NoticesState, with_band};
                 let mut notices = NoticesState::new(window, content, true, false);
                 notices.offer_layout_suggestion(&model.layout_suggestions);
+                with_band(page.tree(), &notices)
+            } else if state == SessionState::SwapOffer {
+                use crate::preferences::pages::notices::{state::NoticesState, with_band};
+                let mut notices = NoticesState::new(window, content, true, false);
+                notices.offer_swap(&model.swap_offer, &model.swap_undo);
                 with_band(page.tree(), &notices)
             } else {
                 page.tree().clone()

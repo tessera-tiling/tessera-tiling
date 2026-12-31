@@ -867,6 +867,7 @@ Window {
         trees.extend(tessera_ui_test_support::conformance::problem_trees());
         trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<QtProfile>());
+        trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
         let mut given = Vec::new();
         for tree in &trees {
             let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
@@ -1061,9 +1062,13 @@ Window {
         assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
     }
 
-    /// The swap offer stays whole in every shipped language at 430 and 1120.
+    /// The swap offer stays whole in every shipped language at 430 and 1120, on a light and on a
+    /// dark desktop.
     fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
-        assert_swap_offer_conforms(LiveHud::new);
+        for dark in [false, true] {
+            let _scheme = crate::support::fixtures::PinnedScheme::new(dark);
+            assert_swap_offer_conforms(LiveHud::new);
+        }
     }
 
     /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.

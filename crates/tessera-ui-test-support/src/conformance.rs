@@ -63,7 +63,7 @@ pub use peers::{
     assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
     contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
     integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
-    realized_from_inventory, unchanged_by_probe,
+    realized_from_inventory, swap_bands_tree, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
