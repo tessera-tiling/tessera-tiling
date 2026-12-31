@@ -530,7 +530,6 @@ fn refreshing_swap() -> (Box<dyn tessera_ui::HudSurface>, Rect) {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_replacement_survives_the_previous_swap_expiry() {
-    use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;
     let _alone = DESKTOP
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -553,22 +552,22 @@ fn a_replacement_survives_the_previous_swap_expiry() {
             tessera_core::layout::LayoutId::Grid,
         ));
     hud.input().expect("input").bind(Arc::new(|_| {}));
-    hud.show(&Hud::tree(&receipt));
+    let tree = Hud::tree(&receipt);
+    let name = spoken_text(&tree, &Localizer::with_locale("en"));
+    hud.show(&tree);
     let replacement = crate::common::uia::wait_until(Duration::from_secs(5), || {
-        crate::hud_area::hud_windows().into_iter().find(|window| {
-            let mut title = [0u16; 128];
-            // SAFETY: the window is from this process and the buffer is writable.
-            let len = unsafe { InternalGetWindowText(*window, &mut title) }.max(0) as usize;
-            String::from_utf16_lossy(&title[..len]).contains("Replacement swap")
-        })
+        crate::hud_area::card_named(&name)
     });
     std::thread::sleep(Duration::from_secs(3));
     let still_visible = replacement.is_some_and(|window| {
-        crate::hud_area::hud_windows().contains(&window)
+        crate::hud_area::card_named(&name) == Some(window)
             && crate::common::uia::has_named_element(window, "Undo")
     });
     hud.destroy();
-    crate::hud_area::wait_for_hud(false);
+    crate::common::uia::wait_until(Duration::from_secs(20), || {
+        crate::hud_area::card_named(&name).is_none().then_some(())
+    });
+    assert!(replacement.is_some(), "the new card is shown");
     assert!(
         still_visible,
         "the previous swap must not replace or expire the new card"
