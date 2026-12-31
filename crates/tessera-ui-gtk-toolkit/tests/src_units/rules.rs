@@ -526,7 +526,7 @@ fn focused_control_ring_tracks_user_accent_in_both_schemes() {
         "focused_control_ring_tracks_user_accent_in_both_schemes",
         || {
             tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
-            // The theme of GTK fades the outline in: without animations the ring shows at once.
+            // The GTK theme fades the outline in. Without animations the ring shows at once.
             let settings = gtk4::Settings::default().expect("GTK settings");
             let animations = settings.is_gtk_enable_animations();
             settings.set_gtk_enable_animations(false);

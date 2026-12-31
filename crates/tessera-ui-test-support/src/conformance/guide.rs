@@ -173,13 +173,14 @@ fn native_reference(
 ) -> Value {
     let panel = fixture(mode);
     let mut expected = reference(&panel, contrast).unwrap();
-    if let Some(platform) = opaque {
+    let radius = opaque.map(|platform| {
         let scene = panel.scene_in(&[], contrast).without_clear_window(platform);
-        for state in ["idle", "held", "released"] {
-            expected[state]["cells"][0]["radius"] = json!(scene.cells[0].radius);
-        }
-    }
+        scene.cells[0].radius
+    });
     for state in ["idle", "held", "released"] {
+        if let Some(radius) = radius {
+            expected[state]["cells"][0]["radius"] = json!(radius);
+        }
         // Preserve platform roles. A window control alone cannot establish a dialog subtype.
         expected[state]["role"] = json!(match provider {
             "macos" => "AXWindow",

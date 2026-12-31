@@ -387,10 +387,10 @@ fn each_look_takes_the_accent_it_declares() {
                 "plain" => {
                     assert!(
                         focus_ring,
-                        "the plain look focused row did not paint focus {:?}; midline BGRA {:?}; size {ring_width}x{ring_height}",
+                        "the plain look rings a focused row with its text-safe focus token {:?}; middle row {:?}; size {ring_width}x{ring_height}",
                         focus(win.window.has_css_class("tessera-dark")),
                         (0..ring_width.min(24))
-                            .map(|x| &ring[((ring_height / 2 * ring_width + x) * 4)..][..4])
+                            .map(|x| pixel_rgb(&ring, ring_width, x, ring_height / 2))
                             .collect::<Vec<_>>()
                     );
                     assert!(
@@ -497,9 +497,9 @@ fn item_ring_fault(
     let band = inset_band(&bytes, w, h, ring);
     if band != expected {
         return Some(format!(
-            "the {name} look rings its item {band} px wide, the table says {expected} px; expected ring {ring:?}; midline BGRA {:?}",
+            "the {name} look rings its item {band} px wide, the table says {expected} px; expected ring {ring:?}; middle row {:?}",
             (0..w.min(12))
-                .map(|x| &bytes[((h / 2 * w + x) * 4)..][..4])
+                .map(|x| pixel_rgb(&bytes, w, x, h / 2))
                 .collect::<Vec<_>>()
         ));
     }

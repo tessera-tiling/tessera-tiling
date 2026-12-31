@@ -144,7 +144,7 @@ fn selected_area_and_focus_follow_the_accent() {
                             && p[1].abs_diff(expected[1]) <= 5
                             && p[0].abs_diff(expected[2]) <= 5
                     }),
-                    "selected area border expected {expected:?}; pixels at x={x}, y={}..={}: {:?}; card bounds {bounds:?}",
+                    "selected area border must paint {expected:?}; RGBA pixels at x={x}, y={}..={}: {:?}; card bounds {bounds:?}",
                     y - 4,
                     y + 4,
                     (y - 4..=y + 4)
@@ -176,15 +176,7 @@ fn selected_area_and_focus_follow_the_accent() {
                         let i = (row * width + col) * 4;
                         focused[i..i + 4] != unfocused[i..i + 4]
                     })),
-                    "focused area control must paint a focus indicator; bounds {bounds:?}, sampled before/after BGRA {:?}",
-                    (top..=bottom)
-                        .flat_map(|row| (left..=right).map(move |col| (row, col)))
-                        .take(24)
-                        .map(|(row, col)| {
-                            let i = (row * width + col) * 4;
-                            (&unfocused[i..i + 4], &focused[i..i + 4])
-                        })
-                        .collect::<Vec<_>>()
+                    "focused area control must paint a focus indicator; bounds {bounds:?}"
                 );
             }
         }

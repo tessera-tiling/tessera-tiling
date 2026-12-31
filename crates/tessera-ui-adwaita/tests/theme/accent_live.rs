@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout previews of an open window take the accent chosen in the GNOME settings. The change
-//! travels through GSettings, the portal and the libadwaita style manager; no source stands in.
+//! travels through GSettings, the portal and the libadwaita style manager, without a fake source.
 
 use std::mem::DropGuard;
 
