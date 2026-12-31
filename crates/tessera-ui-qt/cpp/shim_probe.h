@@ -78,6 +78,10 @@ int tessera_qt_type_of(void *root, const char *object_name, char *out, int capac
 // -1 when there is none.
 int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity);
 int tessera_qt_accessible_names(void *root, const char *object_name, char *out, int capacity);
+// What the window `root` exposes to a screen reader, depth first, one tab-separated line each: depth,
+// object name, role, disabled, checked (empty when it has no such state), value, name and
+// description; -1 when `root` has no accessible interface.
+int tessera_qt_accessible_dump(void *root, char *out, int capacity);
 // As `tessera_qt_accessible_name` for the accessible description (`Accessible.description`).
 int tessera_qt_accessible_description(void *root, const char *object_name, char *out, int capacity);
 // How many buttons below the child `object_name` of `root` (`root` itself for an empty name;
@@ -86,6 +90,9 @@ int tessera_qt_count_buttons(void *root, const char *object_name, const char *te
 // The visible texts of the window `root` that are cut (`truncated`) and its visible views whose
 // content is wider than they are, one line each, copied into `out`; -1 when `root` is no window.
 int tessera_qt_cut_items(void *root, char *out, int capacity);
+// The drawn texts of the window `root` with a line wider than their room, which no elision marks as
+// cut, one line each; -1 when `root` is no window.
+int tessera_qt_overflowing_texts(void *root, char *out, int capacity);
 // The visible controls (buttons, text fields, combo and spin boxes, sliders) of the window
 // `root` whose accessible name is empty, one line each; -1 when `root` is no window.
 int tessera_qt_unnamed_controls(void *root, char *out, int capacity);
