@@ -3,6 +3,17 @@
 use crate::{live_session, runner};
 use std::process::{Command, ExitCode};
 
+const FIXTURE: &str = "runner::tests::single_case::runner_fixture";
+const BESIDE: &str = "runner::tests::single_case::runner_fixture_beside";
+
+/// The second case of a run of two; the child process that runs it finds it under this name.
+#[test]
+fn runner_fixture_beside() {
+    if std::env::var_os(runner::CHILD).is_some() {
+        runner_fixture();
+    }
+}
+
 #[test]
 fn runner_fixture() {
     if std::env::var_os("TESSERA_RUNNER_FIXTURE").is_none() {
@@ -17,6 +28,17 @@ fn runner_fixture() {
             "unrun" => live_session::exit_unrun("fixture", "tool", "missing"),
             "desktop-in-use" => live_session::needs_disposable_desktop("fixture"),
             "marked-unrun" => live_session::mark_unrun("missing fixture"),
+            "inner-failure" => live_session::mark_failure("inner"),
+            "inner-failure-then-unrun" => {
+                live_session::mark_failure("inner");
+                live_session::exit_unrun("fixture", "tool", "missing");
+            }
+            "exit-zero" => std::process::exit(0),
+            "exit-passed" => runner::exit_passed(),
+            "inner-failure-then-passed" => {
+                live_session::mark_failure("inner");
+                runner::exit_passed();
+            }
             "profile" => {
                 live_session::require_profile("fixture", &["fixture"]);
             }
@@ -26,9 +48,9 @@ fn runner_fixture() {
     let case = if std::env::var("TESSERA_RUNNER_FIXTURE").as_deref() == Ok("no-match") {
         "another_case"
     } else {
-        "runner::tests::single_case::runner_fixture"
+        FIXTURE
     };
-    let code = runner::run_cases("fixture", "fixture", &[(case, body)]);
+    let code = runner::run_cases("fixture", "fixture", &[(case, body), (BESIDE, || {})]);
     std::process::exit(if code == ExitCode::SUCCESS {
         0
     } else if code == ExitCode::from(3) {
@@ -73,7 +95,14 @@ fn single_case_results_are_reported_but_child_does_not_report() {
             3,
             "case result: ok. 0 passed; 0 failed; 1 unrun",
         ),
+        (
+            "marked-unrun",
+            false,
+            3,
+            "case result: ok. 0 passed; 0 failed; 1 unrun",
+        ),
         ("pass", true, 0, ""),
+        ("marked-unrun", true, 3, ""),
         ("unrun", true, 3, ""),
     ] {
         let mut command = Command::new(std::env::current_exe().unwrap());
@@ -185,5 +214,91 @@ fn single_case_writes_plan_and_outcome_alongside_summary() {
         );
         assert_eq!(records[1]["result"], expected_result);
         std::fs::remove_file(path).unwrap();
+    }
+}
+
+/// Runs the fixture in `mode` with `args` and returns its exit code, its `case` lines and the
+/// results in its report.
+fn outcome(mode: &str, args: &[&str], reported: bool) -> (Option<i32>, Vec<String>, Vec<String>) {
+    let path = std::env::temp_dir().join(format!(
+        "tessera-runner-outcome-{}-{mode}-{}.jsonl",
+        std::process::id(),
+        args.len()
+    ));
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args(args)
+        .arg("--nocapture")
+        .env("TESSERA_RUNNER_FIXTURE", mode)
+        .env_remove("TESSERA_TEST_REPORT")
+        .env_remove("TESSERA_RUNNER_CHILD")
+        .env_remove("TESSERA_TEST_ENV");
+    if reported {
+        command.env("TESSERA_TEST_REPORT", &path);
+    }
+    let output = command.output().unwrap();
+    let lines = String::from_utf8(output.stdout).unwrap();
+    // libtest can leave the name of the test in front of the line.
+    let lines = lines
+        .lines()
+        .filter_map(|line| Some(&line[line.find("case ")?..]));
+    let records = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::remove_file(&path);
+    let results = records
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|record| record["type"] == "case")
+        .map(|record| record["result"].as_str().unwrap().to_owned());
+    (
+        output.status.code(),
+        lines.map(str::to_owned).collect(),
+        results.collect(),
+    )
+}
+
+#[test]
+fn a_report_records_a_result_and_never_changes_it() {
+    for (mode, code, result) in [
+        ("pass", 0, "passed"),
+        ("fail", 1, "failed"),
+        ("inner-failure", 1, "failed"),
+        ("inner-failure-then-unrun", 1, "failed"),
+        ("unrun", 3, "unrun"),
+        ("marked-unrun", 3, "unrun"),
+        ("exit-zero", 0, "passed"),
+        ("exit-passed", 0, "passed"),
+        ("inner-failure-then-passed", 1, "failed"),
+    ] {
+        // One case runs in this process, two run in a child process each.
+        for args in [&["--exact", FIXTURE][..], &[FIXTURE]] {
+            let (plain, plain_lines, _) = outcome(mode, args, false);
+            let (reported, lines, results) = outcome(mode, args, true);
+            assert_eq!(plain, Some(code), "{mode} {args:?}");
+            assert_eq!(
+                (reported, lines),
+                (plain, plain_lines),
+                "{mode} {args:?}: with a report"
+            );
+            // A case that ends the one process of the run leaves its plan without a result.
+            if !(mode == "exit-zero" && args.len() == 2) {
+                assert_eq!(results[0], result, "{mode} {args:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_run_that_leaves_out_what_was_asked_for_is_no_pass() {
+    for (args, code) in [
+        (&[FIXTURE, "no_such_case"][..], 2),
+        (&["--exact", FIXTURE, "no_such_case"], 3),
+    ] {
+        for (mode, reported) in [("pass", false), ("pass", true), ("exit-passed", false)] {
+            assert_eq!(
+                outcome(mode, args, reported).0,
+                Some(code),
+                "{mode} {args:?}"
+            );
+        }
     }
 }

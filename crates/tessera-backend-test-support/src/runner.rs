@@ -97,10 +97,25 @@ static SINGLE_CASE: OnceLock<&'static str> = OnceLock::new();
 
 /// The command-line filters of the sub-cases of the running case: those that select no case
 /// of the binary (see [`Selection::sub_filters`]). Empty when the run names no sub-case, so a
-/// case started by its own name runs all its sub-cases.
+/// case started by its own name runs all its sub-cases. Such a run is `UNRUN` when nothing in it
+/// failed: it leaves sub-cases out, or the name is wrong.
 #[must_use]
 pub fn sub_filters() -> Vec<String> {
-    Selection::parse(std::env::args().skip(1)).sub_filters(CASES.get().map_or(&[], Vec::as_slice))
+    CASES.get().map_or_else(Vec::new, |cases| {
+        Selection::parse(std::env::args().skip(1)).sub_filters(cases)
+    })
+}
+
+/// Why the case that just ended is no pass, when it is none.
+fn unrun_reason() -> Option<String> {
+    crate::live_session::take_unrun().or_else(|| {
+        let names = sub_filters();
+        (!names.is_empty()).then(|| {
+            let reason = format!("only the sub-cases of these names ran: {}", names.join(" "));
+            eprintln!("{}", crate::live_session::skip_line("runner", &reason));
+            reason
+        })
+    })
 }
 
 /// Marks the child process that runs exactly one case.
@@ -108,9 +123,26 @@ const CHILD: &str = "TESSERA_RUNNER_CHILD";
 /// Seconds a case may run before the runner kills it; `TESSERA_RUNNER_CASE_TIMEOUT` overrides.
 const CASE_TIMEOUT_SECONDS: u64 = 180;
 
+/// Why nothing may start, with the exit code: a name for no case (2), or a run without a case (3).
+/// With one case selected, the other names can be those of its sub-cases (see [`sub_filters`]).
+fn refusal(selection: &Selection, cases: &[&str]) -> Option<(u8, String)> {
+    let selected = cases.iter().filter(|name| selection.selects(name)).count();
+    let unknown = selection.sub_filters(cases);
+    if selected != 1 && !unknown.is_empty() {
+        Some((2, format!("no case matches {}", unknown.join(" "))))
+    } else if selected == 0 {
+        Some((
+            3,
+            "UNRUN: the command line leaves out every case".to_owned(),
+        ))
+    } else {
+        None
+    }
+}
+
 /// Runs the selected `cases` and returns the process exit code: 2 for an option the runner does not
-/// know or for names that match no case, 1 when a case failed, else 3 when a case could not run (a
-/// missing precondition), else 0.
+/// know or for a name that matches no case, 1 when a case failed, else 3 when a case could not run (a
+/// missing precondition) or no case was left to run, else 0. A report only records these results.
 ///
 /// Each case runs in its own child process, the test binary run again with `--exact <case>`: an
 /// AppKit or Qt application is process-global state (windows, activation policy, run loop), so the
@@ -134,12 +166,9 @@ pub fn run_cases(package: &str, binary: &str, cases: &[Case]) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    if selected.is_empty() && !selection.filters.is_empty() {
-        eprintln!(
-            "{binary}: no case matches {}; no case was run",
-            selection.filters.join(" ")
-        );
-        return ExitCode::from(2);
+    if let Some((code, why)) = refusal(&selection, CASES.get().map_or(&[], Vec::as_slice)) {
+        eprintln!("{why}; {binary}: no case was run");
+        return ExitCode::from(code);
     }
     let suite = format!("{package}::{binary}");
     let mut report = if std::env::var_os(CHILD).is_some() {
@@ -159,16 +188,7 @@ pub fn run_cases(package: &str, binary: &str, cases: &[Case]) -> ExitCode {
     if selected.len() == 1 {
         let _ = SINGLE_CASE.set(selected[0].0);
         let result = run_in_child(&selected, report.as_mut());
-        if result == ExitCode::SUCCESS {
-            println!("case {} ... ok", selected[0].0);
-            print_summary(1, 0, 0);
-        } else if result == ExitCode::from(3) {
-            println!("case {} ... UNRUN", selected[0].0);
-            print_summary(0, 0, 1);
-        } else {
-            println!("case {} ... FAILED", selected[0].0);
-            print_summary(0, 1, 0);
-        }
+        print_single(result);
         return result;
     }
     let forwarded: Vec<String> = std::env::args()
@@ -217,12 +237,41 @@ fn print_summary(passed: usize, failed: usize, unrun: usize) {
     );
 }
 
-pub(crate) fn report_single_unrun() {
-    if let Some(name) = SINGLE_CASE.get() {
-        println!("case {name} ... UNRUN");
-        print_summary(0, 0, 1);
-        let _ = std::io::Write::flush(&mut std::io::stdout());
-    }
+/// The closing lines of a run of one case; a child process has none.
+fn print_single(result: ExitCode) {
+    let Some(name) = SINGLE_CASE.get() else {
+        return;
+    };
+    let (word, passed, failed, unrun) = if result == ExitCode::SUCCESS {
+        ("ok", 1, 0, 0)
+    } else if result == ExitCode::from(3) {
+        ("UNRUN", 0, 0, 1)
+    } else {
+        ("FAILED", 0, 1, 0)
+    };
+    println!("case {name} ... {word}");
+    print_summary(passed, failed, unrun);
+}
+
+/// Ends the process of the running case. A failed inner case wins over `unrun`, and that over a pass.
+pub(crate) fn exit_case(unrun: Option<&str>) -> ! {
+    use crate::report::Outcome;
+    let failure =
+        crate::live_session::take_failure().map(|name| format!("inner case {name} failed"));
+    let (outcome, code) = match (&failure, unrun) {
+        (Some(failure), _) => (Outcome::Failed(failure), 1),
+        (None, Some(reason)) => (Outcome::Unrun(reason), 3),
+        (None, None) => (Outcome::Passed, 0),
+    };
+    crate::report::end_case(outcome);
+    print_single(ExitCode::from(code));
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    std::process::exit(code.into());
+}
+
+/// Ends the process of a case that has passed but whose run loop never returns to the runner.
+pub fn exit_passed() -> ! {
+    exit_case(unrun_reason().as_deref())
 }
 
 enum Outcome {
@@ -241,9 +290,9 @@ fn run_in_child(selected: &[&Case], mut report: Option<&mut crate::report::Repor
         }
         let result = catch_unwind(AssertUnwindSafe(case));
         crate::report::clear_case();
-        let skipped = crate::live_session::take_unrun();
+        let skipped = unrun_reason();
         let inner_failure = crate::live_session::take_failure();
-        let failed = result.is_err() || (report.is_some() && inner_failure.is_some());
+        let failed = result.is_err() || inner_failure.is_some();
         if let Some(report) = &mut report {
             let failure = inner_failure.map_or_else(
                 || {
@@ -276,7 +325,7 @@ fn run_in_child(selected: &[&Case], mut report: Option<&mut crate::report::Repor
         if failed {
             return ExitCode::FAILURE;
         }
-        if skipped.is_some() && report.is_some() {
+        if skipped.is_some() {
             return ExitCode::from(3);
         }
     }
@@ -315,7 +364,7 @@ fn run_child(
     if let Some(path) = &child_report {
         command.env("TESSERA_TEST_REPORT", path);
     }
-    let mut outcome = match command.spawn() {
+    let outcome = match command.spawn() {
         Err(error) => Outcome::Failed(format!("cannot start: {error}")),
         Ok(mut child) => {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
@@ -346,16 +395,14 @@ fn run_child(
         std::fs::remove_file(path).expect("cannot remove child report");
         if !written {
             let result = match &outcome {
-                Outcome::Passed => crate::report::Outcome::Unrun("case ended without a result"),
+                // The case ended its own process with 0, which is a pass without a report too.
+                Outcome::Passed => crate::report::Outcome::Passed,
                 Outcome::Unrun => crate::report::Outcome::Unrun("case prerequisite unavailable"),
                 Outcome::Failed(why) => crate::report::Outcome::Failed(why),
             };
             report
                 .case(name, result, started.elapsed())
                 .expect("cannot write test report case");
-            if matches!(outcome, Outcome::Passed) {
-                outcome = Outcome::Unrun;
-            }
         }
     }
     outcome

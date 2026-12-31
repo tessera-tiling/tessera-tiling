@@ -8,16 +8,12 @@ thread_local! {
     static ACTIVE: std::cell::RefCell<Option<(String, String, std::time::Instant)>> = const { std::cell::RefCell::new(None) };
 }
 
-pub(crate) fn exit_unrun(reason: &str) {
+/// Records the running case, before it ends its own process.
+pub(crate) fn end_case(outcome: Outcome<'_>) {
     ACTIVE.with_borrow_mut(|active| {
         if let Some((suite, name, start)) = active.take()
             && let Some(mut report) = Report::without_plan(&suite).expect("cannot open test report")
         {
-            let failure =
-                crate::live_session::take_failure().map(|name| format!("inner case {name} failed"));
-            let outcome = failure
-                .as_deref()
-                .map_or(Outcome::Unrun(reason), Outcome::Failed);
             report
                 .case(&name, outcome, start.elapsed())
                 .expect("cannot write test report case");

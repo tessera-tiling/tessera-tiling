@@ -80,7 +80,7 @@ else
         # Exit 3 when a case could not run.
         ! grep -Eq '^case result: ok\..* [1-9][0-9]* unrun' "$work/stdout.log" || status=3
         # Nothing ran, so nothing passed.
-        ! grep -q '^case result: ok\. 0 passed; 0 failed; 0 unrun' "$work/stdout.log" || status=3
+        ! grep -Eq '^(test|case) result: ok\. 0 passed; 0 failed' "$work/stdout.log" || status=3
     elif grep -q '^UNRUN: ' "$work/stderr.log" && ! grep -q 'panicked at' "$work/stderr.log" \
         && ! grep -Eq '^(test|case) result: FAILED' "$work/stdout.log"; then
         status=3

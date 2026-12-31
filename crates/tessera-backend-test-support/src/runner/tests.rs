@@ -56,6 +56,26 @@ fn the_name_that_selects_a_case_is_no_filter_of_its_sub_cases() {
 }
 
 #[test]
+fn a_run_with_a_wrong_name_or_no_case_does_not_start() {
+    let cases = ["accent_well", "accent_chip", "notices"];
+    for (args, code) in [
+        (&[][..], None),
+        (&["accent"], None),
+        (&["notices", "a_sub_case"], None),
+        (&["notices", "accent"], None),
+        (&["typo"], Some(2)),
+        (&["accent", "typo"], Some(2)),
+        (&["accent", "--skip", "accent"], Some(3)),
+        (&["--skip", "accent", "--skip", "notices"], Some(3)),
+    ] {
+        let refused = super::refusal(&parse(args), &cases).map(|(code, _)| code);
+        assert_eq!(refused, code, "{args:?}");
+    }
+    let empty = super::refusal(&parse(&[]), &[]).map(|(code, _)| code);
+    assert_eq!(empty, Some(3), "a binary without a case");
+}
+
+#[test]
 fn libtest_flags_with_values_do_not_become_filters() {
     let selection = parse(&[
         "--test-threads",
