@@ -683,6 +683,11 @@ mod native {
         use tessera_ui::toolkit::realize::resolve_tree;
         use tessera_ui::toolkit::reference::reference_symbols;
 
+        println!(
+            "symbols drawn with increased contrast: {}",
+            objc2_app_kit::NSWorkspace::sharedWorkspace()
+                .accessibilityDisplayShouldIncreaseContrast()
+        );
         let page = NodeId::root(Surface::Preferences).child("page");
         let id = page.child("sign");
         for symbol in reference_symbols() {
