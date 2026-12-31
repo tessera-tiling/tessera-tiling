@@ -119,11 +119,13 @@ impl Text {
 pub enum DrawnText {
     /// The first line of the HUD card: the name of the layout, or the whole notice.
     HudTitle,
-    /// The second line of the HUD card: the place and the window count.
+    /// The second line of the HUD card, and the captions and the arrow of a swap comparison.
     HudDetail,
+    /// The name of a layout under its picture in a swap comparison.
+    HudName,
 }
 
 impl DrawnText {
     /// Every name, in declaration order.
-    pub const ALL: &'static [Self] = &[Self::HudTitle, Self::HudDetail];
+    pub const ALL: &'static [Self] = &[Self::HudTitle, Self::HudDetail, Self::HudName];
 }
