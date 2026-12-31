@@ -14,7 +14,7 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
     }
 }
 
-pub(super) fn run() -> Option<&'static str> {
+pub(super) fn run() -> Option<String> {
     #[path = "../smoke_macos/limit_gap.rs"]
     mod limit_gap;
     if std::env::args().any(|argument| argument == "limit_gap_live") {
@@ -32,6 +32,16 @@ pub(super) fn run() -> Option<&'static str> {
     if std::env::args().any(|argument| argument == "windows_return") {
         windows_return::run();
         return None;
+    }
+    #[path = "../smoke_macos/system_notice_live.rs"]
+    mod system_notice_live;
+    if std::env::args().any(|argument| argument == "system_notice_answers_live") {
+        return system_notice_live::run();
+    }
+    #[path = "../smoke_macos/swap_offer_live.rs"]
+    mod swap_offer_live;
+    if std::env::args().any(|argument| argument == "swap_offer_live") {
+        return swap_offer_live::run();
     }
 
     use std::sync::Arc;
@@ -252,7 +262,7 @@ pub(super) fn run() -> Option<&'static str> {
     drop(windows);
     drop(display);
     if missing_display.get() {
-        return Some("the virtual second display did not attach");
+        return Some("the virtual second display did not attach".to_owned());
     }
     match result.borrow_mut().take() {
         Some(Ok(())) => {
