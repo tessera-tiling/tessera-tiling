@@ -34,7 +34,7 @@ pub enum UiEvent {
         input: Edit,
     },
     /// The reader pressed Alt and `arrow` on the node `node` to move what it shows one place
-    /// (a layout of the cycle). The window turns it into
+    /// (a layout of the cycle, an area rule). The window turns it into
     /// [`WindowInput::Reorder`](crate::preferences::window_controller::WindowInput::Reorder).
     Reorder {
         node: NodeId,

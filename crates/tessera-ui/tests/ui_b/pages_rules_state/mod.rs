@@ -25,6 +25,7 @@ use tessera_ui::view_model::RulesRequest;
 use tessera_ui_test_support::test_support::session::Rig;
 
 mod drops;
+mod keys;
 mod language_and_small_window;
 mod pick_on_leave;
 mod save_and_apply;

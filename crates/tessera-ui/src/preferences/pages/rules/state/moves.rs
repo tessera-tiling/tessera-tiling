@@ -2,7 +2,8 @@
 //! Moving, removing and restoring rules.
 
 use super::*;
-use crate::preferences::WorkspaceAssignmentRow;
+use crate::preferences::pages::rules::unmoved_reason;
+use crate::preferences::{OrderArrow, WorkspaceAssignmentRow};
 
 pub(super) struct AreaKey(WorkspaceAssignmentRow, usize);
 
@@ -72,15 +73,51 @@ impl RulesPageState {
         self.focus_return = Some(row_node(&page_id(&self.content()), &rows, place));
     }
 
-    /// The move a drop of the row `node` onto the row `onto` asks for, as places of rules: a rule
-    /// with several titles has a row for each one, so the place of a row is not that of its rule.
-    pub fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+    /// The place of the area rule whose row is `node` or holds it: a rule with several titles has
+    /// a row for each one, so the place of a row is not that of its rule.
+    fn rule_of(&self, node: &NodeId) -> Option<usize> {
         let (rows, page) = (self.state.rows(), page_id(&self.content()));
-        let rule_of = |node: &NodeId| {
-            let at = (0..rows.len()).find(|&at| row_node(&page, &rows, at) == *node)?;
-            self.state.area_index(&rows[at])
+        let at = (0..rows.len()).find(|&at| {
+            let row = row_node(&page, &rows, at);
+            *node == row || node.is_under(&row)
+        })?;
+        self.state.area_index(&rows[at])
+    }
+
+    /// The move a drop of the row `node` onto the row `onto` asks for, as places of rules.
+    pub fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        Some((self.rule_of(node)?, self.rule_of(onto)?))
+    }
+
+    /// The move Alt and `arrow` ask for on the row `node` of an area rule or on a control in it,
+    /// as places of rules. A rule at that end keeps its place; an exception has no order.
+    pub fn reorder(&self, node: &NodeId, arrow: OrderArrow) -> Option<(usize, usize)> {
+        let from = self.rule_of(node)?;
+        let earlier = arrow.moves_earlier();
+        let to = match (self.state.can_move_area_rule(from, earlier), earlier) {
+            (false, _) => from,
+            (true, true) => from - 1,
+            (true, false) => from + 1,
         };
-        Some((rule_of(node)?, rule_of(onto)?))
+        Some((from, to))
+    }
+
+    /// The keys move the area rule at `from` one place. A rule that keeps its place says why, and
+    /// the focus stays where it is.
+    pub(crate) fn move_rule_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
+        self.announcement = None;
+        self.focus_return = None;
+        if from == to {
+            self.announcement = unmoved_reason(&self.state, from, from == 0)
+                .map(|(_, reason)| TextRef::new(reason));
+            return Vec::new();
+        }
+        let target = if to < from {
+            MoveTo::Earlier
+        } else {
+            MoveTo::Later
+        };
+        self.queue_move(from, target)
     }
 
     /// The reader dropped an area rule at `from` onto the place `to`: it moves one place at

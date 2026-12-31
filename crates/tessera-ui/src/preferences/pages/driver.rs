@@ -192,13 +192,15 @@ pub trait PreferencesPage {
         Vec::new()
     }
 
-    /// Moves an item one place from where it stands when its keyboard move runs.
+    /// Moves an item one place from where it stands when its keyboard move runs. The same place
+    /// twice is an item at the edge: the page says why it stays.
     fn move_item_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
         self.move_item(from, to)
     }
 
-    /// The cycle move Alt and `arrow` on `node` asks for, as `(from, to)`. Only the Layouts page
-    /// has one; at the edge of the cycle there is none.
+    /// The move Alt and `arrow` on `node` asks for, as `(from, to)` for
+    /// [`PreferencesPage::move_item_by_key`]: of a layout of the cycle, which has none at the edge,
+    /// or of an area rule, which keeps its place there.
     fn reorder(&self, _node: &NodeId, _arrow: OrderArrow) -> Option<(usize, usize)> {
         None
     }
