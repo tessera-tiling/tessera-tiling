@@ -69,6 +69,8 @@ struct ManualLoop(
     Rc<RefCell<ManualTickCallback>>,
     /// Why each tick finds a failure of the shell, if it does.
     Rc<std::cell::Cell<Option<&'static str>>>,
+    /// The application actions the loop activated, such as the one that opens the window.
+    Rc<RefCell<Vec<String>>>,
 );
 
 impl ManualLoop {
@@ -109,7 +111,9 @@ impl tessera_ui::AppLifecycle for ManualLoop {
 }
 
 impl tessera_ui::ActionBus for ManualLoop {
-    fn activate_action(&self, _name: &str) {}
+    fn activate_action(&self, name: &str) {
+        self.2.borrow_mut().push(name.to_owned());
+    }
     fn add_action(&self, _name: &str, _callback: Rc<dyn Fn()>) {}
     fn has_action(&self, _name: &str) -> bool {
         false
@@ -544,6 +548,7 @@ fn notice_card_focus_live() {
     notice_live::run(true, || {});
 }
 
+mod broken_start;
 mod stopped;
 
 #[test]

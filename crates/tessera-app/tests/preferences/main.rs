@@ -3,6 +3,7 @@
 
 mod every_control;
 mod fake_application;
+mod log_folder;
 mod new_version;
 mod platform_ui;
 mod platform_ui_selection;

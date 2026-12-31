@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+mod session;
+
 #[test]
 fn release_order_and_hostile_documents() {
     let list=br#"[{"tag_name":"1.0.0-alpha.10","draft":false,"assets":[]},{"tag_name":"2.0.0","draft":true,"assets":[]},{"tag_name":"<evil>","draft":false,"assets":[]}]"#;

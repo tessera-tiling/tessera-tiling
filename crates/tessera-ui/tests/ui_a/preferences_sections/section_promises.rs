@@ -438,7 +438,9 @@ fn shortcuts_panel_session_row() {
         ShortcutSubject::of_command(&row.command),
         Some(ShortcutSubject::Session)
     );
-    assert!(row.accelerator.ends_with('/') || row.accelerator.ends_with("slash"));
+    let caps =
+        tessera_ui::preferences::pages::shortcuts::keycap_titles(&row.accelerator, &english());
+    assert_eq!(caps.last().map(String::as_str), Some("/"), "{caps:?}");
 }
 
 #[test]
