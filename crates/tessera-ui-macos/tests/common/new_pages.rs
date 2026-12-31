@@ -12,12 +12,12 @@ use std::ops::Deref;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, Message};
+use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSButton, NSClipView, NSControl, NSPopUpButton,
-    NSTextField, NSView, NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSButton, NSClipView, NSTextField, NSView,
+    NSWindow,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::NSSize;
 use tessera_core::layout::LayoutId;
 use tessera_ui::PreferencesHost;
 use tessera_ui::preferences::edit::ControlId;
@@ -304,40 +304,6 @@ pub fn session() -> Session {
 
 pub fn text_of(value: Option<Retained<objc2_foundation::NSString>>) -> String {
     value.map(|value| value.to_string()).unwrap_or_default()
-}
-
-/// Whether the text of a label or button is cut: a single line wider than the view, or a
-/// wrapping one taller than the view at the width it has.
-pub fn text_is_cut(control: &NSControl) -> bool {
-    // A pop-up shows its chosen title; the cell's size counts the longest item of its menu.
-    if let (Some(popup), Some(mtm)) = (
-        control.downcast_ref::<NSPopUpButton>(),
-        MainThreadMarker::new(),
-    ) && let Some(title) = popup.titleOfSelectedItem()
-    {
-        let shown = NSPopUpButton::initWithFrame_pullsDown(
-            NSPopUpButton::alloc(mtm),
-            NSRect::new(NSPoint::ZERO, NSSize::ZERO),
-            false,
-        );
-        shown.addItemWithTitle(&title);
-        return shown.intrinsicContentSize().width > popup.frame().size.width + 0.5;
-    }
-    let Some(cell) = control.cell() else {
-        return false;
-    };
-    let frame = control.frame();
-    let unbounded = NSSize::new(100_000.0, 100_000.0);
-    let line = cell.cellSizeForBounds(NSRect::new(NSPoint::ZERO, unbounded));
-    if cell.wraps() {
-        let wrapped = cell.cellSizeForBounds(NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(frame.size.width, 100_000.0),
-        ));
-        wrapped.height > frame.size.height + 0.5 || wrapped.width > frame.size.width + 0.5
-    } else {
-        line.width > frame.size.width + 0.5 || line.height > frame.size.height + 0.5
-    }
 }
 
 /// Whether an ancestor that clips to its bounds (a row, a stack) hides part of `view`: what

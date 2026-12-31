@@ -14,7 +14,7 @@
 mod native {
     use std::rc::Rc;
 
-    use crate::common::settle;
+    use crate::common::{settle, text_is_cut};
     use crate::new_pages::*;
     use objc2::rc::Retained;
     use objc2_app_kit::{NSBox, NSStackView, NSTextField, NSView};
