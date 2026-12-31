@@ -105,6 +105,19 @@ impl Painter<'_, '_> {
         }
     }
 
+    /// The width of `limit` characters in the font `note` draws `node` in: the core counts in
+    /// `ch`, the advance of the digit zero.
+    fn line_length(&self, node: &TreeNode, limit: Measure) -> f64 {
+        let size = if node.heading.is_some() {
+            text_size(node).round() as u32
+        } else {
+            Win32Translation::FONT_PIXELS
+        };
+        let zeros = "0".repeat(self.table.metric(limit) as usize);
+        let weight = self.child_hint(node).weight.css().into();
+        f64::from(text::text_width(&zeros, size, weight))
+    }
+
     pub(super) fn note(&self, node: &TreeNode) -> View {
         if paint::is_page_title(node) {
             return self.page_title(node).into();
@@ -125,7 +138,7 @@ impl Painter<'_, '_> {
         if let SizeRule::Metric(measure) = self.child_hint(node).size {
             text = text.width(f64::from(self.table.metric(measure)));
         }
-        if matches!(
+        let centered = matches!(
             child_hints(
                 node,
                 false,
@@ -134,8 +147,16 @@ impl Painter<'_, '_> {
             )
             .text_align,
             Align::Center
-        ) {
+        );
+        if centered {
             text = text.text_alignment(TextAlignment::Center);
+        }
+        if let Some(limit) = self.child_hint(node).wrap_at {
+            text = text.max_width(self.line_length(node, limit));
+            // A stretched text under its limit stands in the middle of the room it leaves.
+            if !centered {
+                text = text.horizontal_alignment(HorizontalAlignment::Left);
+            }
         }
         if let Some(level) = node.heading {
             text = text.automation_heading_level(automation_heading(level));
