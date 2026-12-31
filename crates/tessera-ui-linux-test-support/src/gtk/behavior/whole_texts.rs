@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The texts of every page in every shipped language, at one width of the window.
+//! The texts of every page in every shipped language, at one width of the window, and the two parts
+//! of the pages that wrap when a language is long.
 
 use std::rc::Rc;
 
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
+use tessera_ui::SectionId;
 use tessera_ui::preferences::navigation::SECTIONS;
 use tessera_ui_gtk_toolkit::preferences::GtkLook;
+use tessera_ui_test_support::conformance::{drag_row_faults, fill_wrapped_parts, places_line};
 
-use super::super::{cut_on_page, new_pages, open_folds, settle_page_layout, sidebar, sidebar_rows};
+use super::super::{
+    ancestors, bounds_in, cut_on_page, new_pages, open_folds, settle_page_layout, sidebar,
+    sidebar_rows,
+};
 use super::keyed_window::drawn;
 use super::{OpenPreferences, descendants};
 
@@ -45,6 +51,74 @@ pub fn assert_whole_texts(look: &Rc<dyn GtkLook>, width: u32) {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Checks the parts that wrap, in a window of `look`, `width` wide: the line with the places of the
+/// layout in use is whole on more lines than one, and the link of the drag modifier stands after its
+/// keys or under them.
+pub fn assert_wrapped_parts(look: &Rc<dyn GtkLook>, width: u32) {
+    let mut faults = Vec::new();
+    for locale in tessera_i18n::shipped_locales() {
+        let words = Localizer::with_locale(locale);
+        let open = new_pages(Rc::clone(look))
+            .id(&format!(
+                "wrappedParts.{}.w{width}",
+                locale.replace('-', "")
+            ))
+            .locale(locale)
+            .size(width as i32, 900)
+            .model(fill_wrapped_parts)
+            .open();
+        let mut found = drag_faults(&open.page(SectionId::Mouse), &words);
+        found.extend(places_faults(
+            &open.page(SectionId::Layouts),
+            &places_line(&words),
+        ));
+        faults.extend(found.iter().map(|fault| format!("{locale}: {fault}")));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The label of `page` that shows exactly `text`.
+fn shown(page: &gtk4::Widget, text: &str) -> Option<gtk4::Label> {
+    drawn(page).find(|label| label.text() == text)
+}
+
+fn places_faults(page: &gtk4::Widget, line: &str) -> Option<String> {
+    settle_page_layout();
+    let Some(label) = shown(page, line) else {
+        return Some(format!("'{line}' is not shown"));
+    };
+    let text = label.layout();
+    let (lines, (width, height)) = (text.line_count(), text.pixel_size());
+    let room = (label.width(), label.height());
+    (text.is_ellipsized() || lines < 2 || width > room.0 || height > room.1)
+        .then(|| format!("'{line}' has {lines} lines, {width} x {height} px in a room of {room:?}"))
+}
+
+fn drag_faults(page: &gtk4::Widget, words: &Localizer) -> Vec<String> {
+    settle_page_layout();
+    let title = shown(page, &words.text("ui-mouse-drag-modifier"));
+    let link = shown(page, &words.text("ui-mouse-shortcuts-link"));
+    let (Some(title), Some(link)) = (title, link) else {
+        return vec!["the drag modifier has no title or no link".to_owned()];
+    };
+    let row = ancestors(link.upcast_ref())
+        .find(|above| title.is_ancestor(above))
+        .expect("the title and the link stand in one page");
+    let keys: Vec<_> = descendants(&row)
+        .iter()
+        .filter(|part| part.is_mapped() && part.has_css_class("keycap"))
+        .map(|key| bounds_in(key, &row))
+        .collect();
+    let button = ancestors(link.upcast_ref())
+        .find(|above| above.is::<gtk4::Button>())
+        .expect("the link is a button");
+    drag_row_faults(
+        bounds_in(title.upcast_ref(), &row),
+        &keys,
+        bounds_in(&button, &row),
+    )
 }
 
 /// The faults of the page name outside the page: in the header, the page selector and the title.

@@ -34,6 +34,7 @@ mod swap_offer_text;
 mod sweep;
 mod undo;
 mod window;
+mod wrapped_parts;
 pub use accent::{
     RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
     assert_permission_paint,
@@ -86,6 +87,7 @@ pub use window::{
     BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
     assert_tiling_search_hits_header, assert_window_conforms,
 };
+pub use wrapped_parts::{drag_row_faults, fill_wrapped_parts, places_line};
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
