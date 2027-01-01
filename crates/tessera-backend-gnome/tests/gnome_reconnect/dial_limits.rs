@@ -28,7 +28,7 @@ fn a_silent_shell_holds_a_redial_no_longer_than_the_dial_limit() {
     );
     // Room for a loaded machine.
     assert!(
-        held < LINK_DIAL_LIMIT * 3,
+        held < LINK_DIAL_LIMIT * 2,
         "a silent Shell held the tick for {held:?}"
     );
     assert!(!client.is_connected());
@@ -98,6 +98,70 @@ fn a_shell_slow_with_its_snapshot_is_found_again() {
         "the slow Shell was not found: {tick:?}"
     );
     shell.crash();
+}
+
+#[test]
+fn a_shell_that_greets_but_never_answers_its_snapshot_times_out_and_disconnects() {
+    use std::sync::mpsc::channel;
+    use tessera_backend::link::Redial;
+    use tessera_backend::timing::IPC_COMMAND_DEADLINE;
+    use tessera_backend_gnome::client::GnomeIpcClient;
+    use tessera_backend_gnome::doubles::fake_shell::Serving;
+    use tessera_backend_gnome::doubles::peer::ack_for_epoch;
+    use tessera_backend_gnome::error::GnomeIpcError;
+    use tessera_backend_gnome::protocol::GnomeCommand;
+
+    let dir = Dir::new("silent-snapshot");
+    let (requested, waiting) = channel();
+    let shell = Serving::start(
+        &dir,
+        |_| {},
+        move |command| match command {
+            GnomeCommand::Handshake(hello) => {
+                let epoch = hello.session_epoch;
+                Some(ack_for_epoch(hello, epoch))
+            }
+            GnomeCommand::RequestSnapshotPage { .. } => {
+                requested.send(()).unwrap();
+                None
+            }
+            other => panic!("unexpected command: {other:?}"),
+        },
+    );
+    let socket = dir.socket();
+    let (snapshot, held, connected) = std::thread::scope(|scope| {
+        let (ended, read) = channel();
+        scope.spawn(move || {
+            let redialer = Redialer::new(GnomeConnector::new(socket, UID), VERIFIER);
+            let mut client = GnomeIpcClient::new();
+            let clock = tessera_backend_test_support::FakeClock::new();
+            assert_eq!(
+                redialer.redial(&mut client, &clock),
+                Redial::Connected(client.epoch())
+            );
+            let begun = Instant::now();
+            let snapshot = client.fetch_snapshot();
+            let _ = ended.send((snapshot, begun.elapsed(), client.is_connected()));
+        });
+        waiting
+            .recv_timeout(SETTLE)
+            .expect("the greeted client requests its snapshot");
+        let result = read.recv_timeout(SETTLE);
+        shell.crash();
+        result.expect("the silent snapshot read must finish within the test deadline")
+    });
+    assert!(
+        matches!(snapshot, Err(GnomeIpcError::Timeout)),
+        "the silent snapshot must report its timeout: {snapshot:?}"
+    );
+    assert!(
+        held >= IPC_COMMAND_DEADLINE && held < SETTLE,
+        "the snapshot must use the command deadline, not the greeting limit: {held:?}"
+    );
+    assert!(
+        !connected,
+        "a timed-out snapshot must disconnect the client"
+    );
 }
 
 /// A Shell that hangs accepts nobody: a dial that finds its queue full fails at once.
