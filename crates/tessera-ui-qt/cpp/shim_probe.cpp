@@ -6,6 +6,8 @@
 #include <QtCore/QByteArrayList>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
 #include <QtCore/QMetaObject>
 #include <QtCore/QMetaEnum>
 #include <QtCore/QMetaProperty>
@@ -729,7 +731,9 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
     const auto loaded = icon_loaded(item, icon);
     const QByteArray loaded_field = loaded ? QByteArray::number(*loaded ? 1 : 0) : QByteArray();
     auto *accessible = QAccessible::queryAccessibleInterface(item);
-    const QByteArray accessible_name = accessible ? clean(accessible->text(QAccessible::Name)) : QByteArray();
+    const QJsonArray name_value{accessible ? QJsonValue(accessible->text(QAccessible::Name)) : QJsonValue(QJsonValue::Null)};
+    const QByteArray name_json = QJsonDocument(name_value).toJson(QJsonDocument::Compact);
+    const QByteArray accessible_name = name_json.mid(1, name_json.size() - 2);
     lines <<  QByteArray::number(depth) + '\t' + item->metaObject()->className() + '\t' +
                  item->objectName().toUtf8() + '\t' + QByteArray::number(at.x()) + '\t' +
                  QByteArray::number(at.y()) + '\t' + QByteArray::number(item->width()) + '\t' +

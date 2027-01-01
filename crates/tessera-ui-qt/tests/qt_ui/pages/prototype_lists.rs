@@ -164,6 +164,8 @@ crate::support::qt_tests! {
         for line in dump.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
             assert!(fields.len() == 19, "the dump is 19 columns (iconLoaded 14, text extent 15 to 17, accessible name 18)");
+            let name: serde_json::Value = serde_json::from_str(fields[18]).expect("accessible name JSON");
+            assert!(name.is_string() || name.is_null(), "a name is measured text or unavailable");
             let is_text = fields
                 .get(1)
                 .is_some_and(|class| class.contains("Label") || class.contains("Text"));
