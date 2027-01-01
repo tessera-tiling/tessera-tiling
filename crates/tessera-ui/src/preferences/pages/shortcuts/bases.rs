@@ -118,7 +118,7 @@ pub fn active_bases_summary(model: &PreferencesModel) -> Option<String> {
                 return None;
             }
             Some(format!(
-                "Mod{number}: {}",
+                "{number}: {}",
                 held.iter()
                     .map(|key| modifier_label(key, names, &localizer))
                     .collect::<Vec<_>>()

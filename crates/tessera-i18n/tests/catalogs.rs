@@ -50,6 +50,8 @@ mod operation_diagnostics;
 mod orphan_ids;
 #[path = "page_slogan.rs"]
 mod page_slogan;
+#[path = "preferences_copy_localized.rs"]
+mod preferences_copy_localized;
 #[path = "preferences_navigation_i18n.rs"]
 mod preferences_navigation_i18n;
 #[path = "preferences_tabs_i18n.rs"]

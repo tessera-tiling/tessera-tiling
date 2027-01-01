@@ -16,7 +16,7 @@ fn a_row_button_draws_an_icon_and_is_named_by_its_sentence() {
         .expect("the first area rule is listed")
         .id
         .clone();
-    let sentence = "Firefox · all windows → Open on Workspace 1";
+    let sentence = "Firefox · all windows → Open in Workspace 1";
     let app = "app=\"Firefox\"".to_owned();
     let rule = format!("rule=\"{sentence}\"");
     for (key, symbol, long, arg) in [
