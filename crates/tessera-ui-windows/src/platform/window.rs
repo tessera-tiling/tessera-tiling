@@ -18,11 +18,11 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_STYLE, GetClassNameW, GetClientRect, GetPropW, GetWindow,
-    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, MINMAXINFO, RemovePropW,
-    SC_MAXIMIZE, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetPropW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_CLOSE, WM_DISPLAYCHANGE,
-    WM_DPICHANGED, WM_GETMINMAXINFO, WM_NCDESTROY, WM_SYSCOMMAND, WS_MAXIMIZEBOX,
+    EnumWindows, GW_OWNER, GWL_STYLE, GetClassNameW, GetPropW, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, MINMAXINFO, RemovePropW, SC_MAXIMIZE,
+    SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetPropW,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_NCDESTROY, WM_SYSCOMMAND, WS_MAXIMIZEBOX,
 };
 use windows::core::{BOOL, w};
 
@@ -93,7 +93,7 @@ fn attach_preferences_window(secondary: bool) {
     };
     remove_maximize_box(window);
     if !secondary {
-        apply_preferences_size(window, false);
+        apply_preferences_size(window, None);
     }
     move_into_work_area(window);
 }
@@ -247,14 +247,6 @@ fn logical(pixels: i32, dpi: u32) -> u32 {
         .unwrap_or(0)
 }
 
-/// The window's client size in physical pixels.
-fn client_size(hwnd: HWND) -> Option<(i32, i32)> {
-    let mut client = RECT::default();
-    // SAFETY: `client` is a valid out-structure.
-    unsafe { GetClientRect(hwnd, &mut client) }.ok()?;
-    Some((client.right - client.left, client.bottom - client.top))
-}
-
 /// The window's visible frame in physical pixels: what the reader sees, without the drop shadow.
 fn visible_frame(hwnd: HWND) -> Option<(i32, i32)> {
     let mut frame = RECT::default();
@@ -279,18 +271,13 @@ fn outer_size(hwnd: HWND) -> Option<(i32, i32)> {
     Some((outer.right - outer.left, outer.bottom - outer.top))
 }
 
-/// The margins between the window's client, its visible frame and its outer rectangle, in physical
-/// pixels: `(client -> frame, frame -> outer)`.
-fn frame_margins(hwnd: HWND) -> ((i32, i32), (i32, i32)) {
-    let client = client_size(hwnd).unwrap_or_default();
+/// What the outer rectangle adds to the visible frame, in physical pixels.
+fn shadow_size(hwnd: HWND) -> (i32, i32) {
     let frame = visible_frame(hwnd)
         .or_else(|| outer_size(hwnd))
         .unwrap_or_default();
     let outer = outer_size(hwnd).unwrap_or(frame);
-    (
-        (frame.0 - client.0, frame.1 - client.1),
-        (outer.0 - frame.0, outer.1 - frame.1),
-    )
+    (outer.0 - frame.0, outer.1 - frame.1)
 }
 
 /// Takes the maximize box away: the title bar offers no maximize control, and the system keeps
@@ -315,20 +302,19 @@ fn remove_maximize_box(hwnd: HWND) {
 }
 
 /// Applies the core's size to the window's visible frame: the fixed width, and the fitted height
-/// or the one the reader kept when the monitor or its scale changed.
-pub(crate) fn apply_preferences_size(hwnd: HWND, kept_height: bool) {
+/// or what the core keeps of `outer_height`, the one the window has in physical pixels.
+fn apply_preferences_size(hwnd: HWND, outer_height: Option<i32>) {
     let dpi = window_dpi(hwnd);
     let work = work_area(hwnd, dpi);
     let policy = PreferencesWindowPolicy::for_work_area(work);
     let spec = WindowSpec::PREFERENCES;
-    let fitted = spec.fit(work);
-    let (client_border, shadow) = frame_margins(hwnd);
-    let height = if kept_height && let Some((_, client_height)) = client_size(hwnd) {
-        logical(client_height + client_border.1, dpi)
-            .clamp(spec.fit_min_height(work), fitted.height)
-    } else {
-        fitted.height
-    };
+    let shadow = shadow_size(hwnd);
+    let own = outer_height.map(|outer| logical(outer - shadow.1, dpi));
+    let height = own.map_or(spec.fit(work).height, |own| spec.keep_height(own, work));
+    // A height that stays keeps its pixels: logical ones would round it.
+    let outer_height = outer_height
+        .filter(|_| own == Some(height))
+        .unwrap_or_else(|| physical(height, dpi) + shadow.1);
     // SAFETY: `hwnd` is the live window; the flags keep its place and stacking.
     let _ = unsafe {
         SetWindowPos(
@@ -337,7 +323,7 @@ pub(crate) fn apply_preferences_size(hwnd: HWND, kept_height: bool) {
             0,
             0,
             physical(policy.fixed_width, dpi) + shadow.0,
-            physical(height, dpi) + shadow.1,
+            outer_height,
             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
         )
     };
@@ -353,10 +339,10 @@ fn confine_track_sizes(hwnd: HWND, lparam: LPARAM) {
     let work = work_area(hwnd, dpi);
     let policy = PreferencesWindowPolicy::for_work_area(work);
     let spec = WindowSpec::PREFERENCES;
-    let (_, shadow) = frame_margins(hwnd);
+    let shadow = shadow_size(hwnd);
     let width = physical(policy.fixed_width, dpi) + shadow.0;
     let least = physical(spec.fit_min_height(work), dpi) + shadow.1;
-    let most = physical(work.height, dpi).max(least);
+    let most = physical(work.height, dpi) + shadow.1;
     // SAFETY: `WM_GETMINMAXINFO` carries a live `MINMAXINFO` pointer in `lparam`.
     let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
     info.ptMinTrackSize.x = width;
@@ -420,10 +406,22 @@ unsafe extern "system" fn preferences_window_proc(
             confine_track_sizes(hwnd, lparam);
             result
         }
-        WM_DPICHANGED | WM_DISPLAYCHANGE => {
+        // The end of a drag too: a monitor of the same scale sends neither of the others.
+        WM_DPICHANGED | WM_DISPLAYCHANGE | WM_EXITSIZEMOVE => {
+            let scaled = if msg == WM_DPICHANGED {
+                // SAFETY: this message carries the window's rectangle at the new scale in `lparam`.
+                unsafe { (lparam.0 as *const RECT).as_ref() }.map(|rect| rect.bottom - rect.top)
+            } else {
+                None
+            };
             // SAFETY: forwards the window's own message unchanged.
             let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-            apply_preferences_size(hwnd, true);
+            // SAFETY: plain query about the live window.
+            let minimized = unsafe { IsIconic(hwnd) }.as_bool();
+            // A minimized window shows no height that it could keep.
+            if !minimized && let Some(height) = scaled.or_else(|| Some(outer_size(hwnd)?.1)) {
+                apply_preferences_size(hwnd, Some(height));
+            }
             result
         }
         WM_NCDESTROY => {

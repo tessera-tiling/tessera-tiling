@@ -573,11 +573,12 @@ fn welcome_window_named_pages_remain_explicit() {
     );
     assert_eq!(
         welcome::destination(Some(SectionId::Application), true),
-        welcome::Destination::Preferences(SectionId::Application)
+        welcome::Destination::Preferences(Some(SectionId::Application))
     );
     assert_eq!(
         welcome::destination(None, false),
-        welcome::Destination::Preferences(SectionId::Application)
+        welcome::Destination::Preferences(None),
+        "an open window keeps its page"
     );
 }
 

@@ -25,6 +25,7 @@ impl Default for Welcome {
 
 impl Host {
     pub(crate) fn present(&mut self, page: Option<SectionId>) {
+        (self.services.raise)();
         match welcome::destination(page, (self.session.snapshot_provider)().welcome.is_some()) {
             welcome::Destination::Welcome => {
                 // An open window keeps its size, so this page opens one of its own.

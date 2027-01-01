@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The regions that draw nothing and speak for the window: its failure bands and the
-//! answer of a retry.
+//! The regions that draw nothing and speak for the window: its failure bands, the answer of a
+//! retry and the status of the search.
 
 use super::*;
 
@@ -73,6 +73,23 @@ fn band_alert(
         AutomationLiveSetting::Assertive,
         &words,
         repeat.map(|node| node.id.to_string()),
+    )
+}
+
+/// What the core says of the search in the shell tree `shell`: how many results it has, or that
+/// it has none.
+pub(super) fn search_status(shell: &Tree, localizer: &Localizer) -> KeyedView {
+    let words = shell
+        .get(&search_node().child("popup"))
+        .and_then(|popup| popup.children.iter().find(|node| node.live.is_some()))
+        .and_then(|node| node.accessible_name.as_ref().or(node.text.as_ref()))
+        .map(|text| text.resolve(localizer))
+        .unwrap_or_default();
+    spoken_region(
+        "search-status",
+        windows_reactor::AutomationLiveSetting::Polite,
+        &words,
+        None,
     )
 }
 

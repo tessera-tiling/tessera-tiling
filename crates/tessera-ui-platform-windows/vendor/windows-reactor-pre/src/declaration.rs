@@ -1345,7 +1345,13 @@ impl<T> PartialEq for Callback<T> {
     }
 }
 
-type RoutedHandler<T> = dyn Fn(T, &dyn Fn() -> Option<String>) -> bool;
+type RoutedHandler<T> = dyn Fn(T, &KeySource) -> bool;
+
+/// What a preview key can read of the Border it passes.
+pub(crate) struct KeySource<'a> {
+    pub(crate) text: &'a dyn Fn() -> Option<String>,
+    pub(crate) list_item: &'a dyn Fn() -> Option<usize>,
+}
 
 pub struct RoutedCallback<T>(Rc<RoutedHandler<T>>);
 
@@ -1361,11 +1367,17 @@ impl<T> RoutedCallback<T> {
     }
 
     pub fn call(&self, value: T) -> bool {
-        self.call_with_text(value, &|| None)
+        self.call_from(
+            value,
+            &KeySource {
+                text: &|| None,
+                list_item: &|| None,
+            },
+        )
     }
 
-    pub(crate) fn call_with_text(&self, value: T, read_text: &dyn Fn() -> Option<String>) -> bool {
-        (self.0)(value, read_text)
+    pub(crate) fn call_from(&self, value: T, source: &KeySource) -> bool {
+        (self.0)(value, source)
     }
 }
 
@@ -1375,8 +1387,20 @@ impl RoutedCallback<KeyEventInfo> {
         select: impl Fn(KeyEventInfo) -> Option<K> + 'static,
         callback: impl Fn(K, String) -> bool + 'static,
     ) -> Self {
-        Self(Rc::new(move |info, read_text| {
-            select(info).is_some_and(|key| read_text().is_some_and(|text| callback(key, text)))
+        Self(Rc::new(move |info, source| {
+            select(info).is_some_and(|key| (source.text)().is_some_and(|text| callback(key, text)))
+        }))
+    }
+
+    /// Reads which item has the focus, itself or in a control it holds, in the ListView of a
+    /// Border's StackPanel child for selected preview keys.
+    pub fn with_list_item<K: 'static>(
+        select: impl Fn(KeyEventInfo) -> Option<K> + 'static,
+        callback: impl Fn(K, usize) -> bool + 'static,
+    ) -> Self {
+        Self(Rc::new(move |info, source| {
+            select(info)
+                .is_some_and(|key| (source.list_item)().is_some_and(|item| callback(key, item)))
         }))
     }
 }

@@ -138,7 +138,7 @@ pub(super) fn open_preferences(
     snapshot: &dyn Fn() -> PreferencesModel,
     open_windows: &dyn Fn() -> OpenWindows,
     sections: &[std::sync::Arc<dyn tessera_ui::extension::SectionContribution>],
-    page: tessera_ui::SectionId,
+    page: Option<tessera_ui::SectionId>,
     requests: std::sync::mpsc::Sender<OwnerRequest>,
     trigger: tessera_ui::WakeTrigger,
     alert: &dyn tessera_ui::FatalAlert,

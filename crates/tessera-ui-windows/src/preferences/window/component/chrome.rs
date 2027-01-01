@@ -4,10 +4,7 @@
 use super::shell_chord::key_event;
 use super::*;
 use crate::platform::window::prepare_preferences_window;
-use tessera_ui::preferences::navigation::starts_search;
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::recorder::KeyCaptureTranslator as _;
-use tessera_ui_platform_windows::Win32KeyCaptureTranslator;
 use windows_reactor::{TextTrimming, TooltipExt};
 
 mod page;
@@ -102,7 +99,7 @@ impl PreferencesWindow {
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
-        let (mut children, notice) = self.live_regions(page.as_mut(), &localizer);
+        let (mut children, notice) = self.live_regions(page.as_mut(), &tree, &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
         let pane = (!compact).then(|| sidebar::width(&sections, &localizer, &tree));
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
@@ -305,7 +302,7 @@ impl PreferencesWindow {
                 .find(|node| node.children.iter().any(|child| child.id == selector));
             let mut top = vec![KeyedView::new(
                 "search",
-                self.search_box(context, &announcer),
+                self.search_box(context, &announcer, compact),
             )];
             if let Some(band) = band {
                 top.push(KeyedView::new(
@@ -337,7 +334,7 @@ impl PreferencesWindow {
                 .keyed_menu_items(menu)
                 .keyed_footer_menu_items(footer)
                 .content(page_view)
-                .pane_custom_content(self.search_box(context, &announcer));
+                .pane_custom_content(self.search_box(context, &announcer, compact));
             let navigation =
                 match rule {
                     // WinUI shows a line of its own there once the items overflow the pane.
@@ -478,34 +475,9 @@ impl PreferencesWindow {
                 GridLength::Auto,
             ])
             .keyed_children(children);
-        let editing = self.field_focus;
-        let recording = self
-            .app
-            .page_tree()
-            .as_ref()
-            .and_then(recording_recorder)
-            .is_some();
-        let asks = self.app.has_modal();
-        let sender = context.sender();
         Border::new()
             .content(grid)
-            .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
-                if crate::preferences::window::settings_undo(
-                    info.key.0,
-                    info.modifiers == InputModifiers::CONTROL,
-                    editing,
-                    recording,
-                ) {
-                    sender.send(Message::Undo)
-                } else if Win32KeyCaptureTranslator
-                    .translate(&key_event(&info, true))
-                    .is_some_and(|stroke| starts_search(Design::Windows, &stroke, recording, asks))
-                {
-                    sender.send(Message::FocusSearch)
-                } else {
-                    false
-                }
-            }))
+            .on_preview_key_down(self.window_keys(context))
             .into()
     }
 }

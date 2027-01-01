@@ -133,6 +133,7 @@ impl PreferencesWindow {
     pub(super) fn live_regions(
         &self,
         mut page: Option<&mut TreeNode>,
+        shell: &Tree,
         localizer: &Localizer,
     ) -> (Vec<KeyedView>, Vec<TreeNode>) {
         let floating = page.as_deref_mut().map(take_toasts).unwrap_or_default();
@@ -153,6 +154,7 @@ impl PreferencesWindow {
         );
         let mut regions = alerts::regions(page, voice, localizer);
         regions.extend(speech);
+        regions.push(alerts::search_status(shell, localizer));
         (regions, toasts)
     }
 }

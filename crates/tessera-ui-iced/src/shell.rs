@@ -77,6 +77,8 @@ pub(crate) enum PaneCommand {
         items: Vec<Item>,
     },
     Close(u64),
+    /// Brings the window of this key to the reader, with its dialog; nothing when it is not open.
+    Raise(u64),
     /// Move focus within an existing pane without activating its window.
     Focus(u64, NodeId),
     /// Puts text on the system clipboard.
@@ -137,6 +139,8 @@ enum Message {
     Rescaled(window::Id, f32),
     /// The system minimized the window, or restored it.
     Minimized(window::Id, bool),
+    /// The system restores no window: the one of this pane key is shown in a new one.
+    Reopen(u64, raise::Place),
     /// The window has drawn a picture that waited for it.
     Redrawn(window::Id),
     /// A turn of the loop: something was posted, or the armed timer went off.
@@ -177,6 +181,7 @@ pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod panes;
+mod raise;
 mod redraws;
 mod shared;
 mod stepper;
@@ -223,6 +228,8 @@ struct Scene {
     scale: Option<f32>,
     /// The system last answered that the window is minimized; a repaint keeps it.
     minimized: bool,
+    /// The window has the focus of the system; a repaint keeps it.
+    active: bool,
     /// Where the window last reported it stands; unknown until it does.
     origin: Option<iced::Point>,
     /// The cycle row being dragged; a repaint keeps it.
@@ -292,6 +299,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         }
         return Task::none();
     }
+    if let Message::Reopen(key, place) = message {
+        return raise::reopen(&mut state.panes, key, place, shared);
+    }
     if let Message::Redrawn(window) = message {
         if let Some(scene) = state.panes.scene_of(window) {
             scene.pictures().for_each(crate::picture::Picture::drawn);
@@ -333,6 +343,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         };
         shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
         return Task::none();
+    }
+    if let Message::Focused(window) | Message::Blur(window) = message
+        && let Some(scene) = state.panes.scene_of(window)
+    {
+        scene.active = matches!(message, Message::Focused(_));
     }
     if let Message::Focused(window) = message {
         if let Some(guide) = state.guide.as_mut().filter(|guide| guide.id == window) {
@@ -413,12 +428,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             let event = PaneEvent::Resized(*key, size.width as u32, size.height as u32);
             shared.report(event);
             state.panes.resized(window, size);
-        } else {
-            // A resize can drop what the dress set, so it is applied again.
-            card_window::dress(state);
-            return shape(state, window);
+            return state.panes.ask_minimized(window);
         }
-        return Task::none();
+        // A resize can drop what the dress set, so it is applied again.
+        card_window::dress(state);
+        return shape(state, window);
     }
     if let Message::Moved(window, origin) = message {
         state.panes.moved(window, origin);

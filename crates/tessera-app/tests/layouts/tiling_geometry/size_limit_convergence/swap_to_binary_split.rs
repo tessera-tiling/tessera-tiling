@@ -27,7 +27,6 @@ fn swap_offer_accepted_into_binary_split_survives_the_next_observation() {
             },
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     let a = output_id(&fx.session, "A");
@@ -82,7 +81,6 @@ fn swap_offer_accepted_into_binary_split_exchanges_a_window_its_tree_lacks() {
             },
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     let a = output_id(&fx.session, "A");

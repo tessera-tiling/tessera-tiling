@@ -19,7 +19,7 @@ pub(crate) enum RemoteEvent {
     /// The window's DPI changed: the symbol images are drawn again at the new scale.
     Scale,
     Open {
-        page: SectionId,
+        page: Option<SectionId>,
         model: Box<PreferencesModel>,
         open_windows: OpenWindows,
         channel: OwnerChannel,
@@ -181,9 +181,9 @@ pub(crate) fn ask(question: ConfirmDialog) -> Receiver<NodeId> {
     answer
 }
 
-/// Asks the running window to reopen with a fresh model on `page`.
+/// Asks the running window to come to the front with a fresh model, on `page` when it names one.
 pub(crate) fn request_open(
-    page: SectionId,
+    page: Option<SectionId>,
     model: PreferencesModel,
     open_windows: OpenWindows,
     channel: OwnerChannel,

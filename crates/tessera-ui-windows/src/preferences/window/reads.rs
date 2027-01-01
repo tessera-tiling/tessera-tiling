@@ -4,6 +4,7 @@
 use super::*;
 use tessera_ui::preferences::navigation::SearchPresentation;
 use tessera_ui::preferences::pages::driver::active_sheet;
+use tessera_ui::toolkit::event::reorder::ordered_rows;
 
 impl WinUiApp {
     pub(super) fn hold_notice(&self, id: NodeId, held: bool) {
@@ -86,6 +87,32 @@ impl WinUiApp {
         self.search_hits(&self.search_query())
     }
 
+    /// What the search says beside its results: the lines and buttons that open no result. They
+    /// are not live here, because a region of the window speaks for the search.
+    #[must_use]
+    pub fn search_messages(&self) -> Vec<TreeNode> {
+        self.shell_tree()
+            .get(&search_node().child("popup"))
+            .into_iter()
+            .flat_map(|popup| &popup.children)
+            .filter(|node| node.opens.is_none() && node.text.is_some())
+            .map(|node| TreeNode {
+                live: None,
+                ..node.clone()
+            })
+            .collect()
+    }
+
+    /// The line at the end of a list that leaves results out ("Showing 8 of 12").
+    #[must_use]
+    pub fn search_note(&self) -> Option<String> {
+        if self.search_suggestions().is_empty() {
+            return None;
+        }
+        let text = self.search_messages().into_iter().next()?.text?;
+        Some(text.resolve(&self.localizer()))
+    }
+
     /// The core shell tree for the current model, shown section, badges and search state.
     #[must_use]
     pub fn shell_tree(&self) -> Tree {
@@ -160,6 +187,19 @@ impl WinUiApp {
         Some(tree.root().clone())
     }
 
+    /// The row that the reader puts in order and that waits for the keyboard after a move.
+    #[must_use]
+    pub fn row_under_way(&self) -> Option<NodeId> {
+        let host = self.host.borrow();
+        let focused = host.focused().filter(|_| host.focus_under_way())?;
+        let renderer = self.renderer.borrow();
+        let tree = renderer.tree()?;
+        tree.root().focus_target(focused)?;
+        ordered_rows(tree)
+            .any(|row| *focused == row.id || focused.is_under(&row.id))
+            .then(|| focused.clone())
+    }
+
     /// The controller's open question or sheet tree, if any.
     #[must_use]
     pub fn question(&self) -> Option<Tree> {
@@ -175,7 +215,7 @@ impl WinUiApp {
     /// Whether any modal surface (controller question or page dialog) is open.
     #[must_use]
     pub fn has_modal(&self) -> bool {
-        self.host.borrow().question_open() || self.page_dialog().is_some()
+        self.controller.borrow().asks()
     }
 }
 

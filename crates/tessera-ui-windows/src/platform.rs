@@ -34,12 +34,13 @@ const PREFERENCES: &str = "preferences";
 /// close box hid when this process already runs it, else starts the shell run once on
 /// its own thread and returns as the window is on its way up.
 ///
-/// `page` is the section the window turns to, whether it starts now or is already up.
+/// `page` is the section the window turns to, whether it starts now or is already up. Without one
+/// an open window keeps its page.
 pub(crate) fn open(
     model: &PreferencesModel,
     open_windows: OpenWindows,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
-    page: SectionId,
+    page: Option<SectionId>,
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) -> Result<(), WinUiBootstrapError> {
@@ -82,13 +83,7 @@ pub(crate) fn recorded_tree_in(
     let (channel, _owner) = OwnerChannel::detached();
     let model = PreferencesModel::new(localizer);
     windows_reactor::View::component::<PreferencesWindow>(
-        WinUiInit::new(
-            model,
-            OpenWindows::Unsupported,
-            channel,
-            SectionId::Application,
-        )
-        .with_trees(vec![tree]),
+        WinUiInit::new(model, OpenWindows::Unsupported, channel, None).with_trees(vec![tree]),
     )
 }
 #[cfg(debug_assertions)]
@@ -184,13 +179,9 @@ pub fn open_trees(
 ) -> Result<crate::preferences::window::DetachedOwner, WinUiBootstrapError> {
     let model = model.clone();
     let (channel, owner) = OwnerChannel::detached();
-    let init = crate::preferences::window::WinUiInit::new(
-        model,
-        OpenWindows::Unsupported,
-        channel,
-        SectionId::Application,
-    )
-    .with_trees(trees);
+    let init =
+        crate::preferences::window::WinUiInit::new(model, OpenWindows::Unsupported, channel, None)
+            .with_trees(trees);
     tessera_ui_platform_windows::shell::open_window(
         PREFERENCES,
         Box::new(move || {
@@ -268,14 +259,7 @@ pub(crate) fn ask(
     let answer = crate::preferences::window::ask(question);
     let mut page_model = model.clone();
     page_model.welcome = None;
-    open(
-        &page_model,
-        open_windows,
-        sections,
-        SectionId::Application,
-        requests,
-        trigger,
-    )?;
+    open(&page_model, open_windows, sections, None, requests, trigger)?;
     // A question nobody can answer (the window never showed it) ends as an error, not a hang.
     let deadline = std::time::Instant::now() + tessera_ui::application::MODAL_ANSWER_LIMIT;
     loop {

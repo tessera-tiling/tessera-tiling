@@ -10,8 +10,9 @@ use common::uia::{
     bring_to_foreground, named_condition, named_toggle, number_element, process_window,
     stepper_part, wait_until, with_uia,
 };
+use tessera_core::rules::{RuleDestination, StableMonitor};
 use tessera_ui::preferences::navigation::preferences_page_action;
-use tessera_ui::preferences::pages::rules;
+use tessera_ui::preferences::pages::{rule_editor, rules};
 use tessera_ui::preferences::{PreferencesChange, WorkspaceAssignmentRow};
 use tessera_ui::toolkit::component::NodeState;
 use tessera_ui::{ActionBus as _, PreferencesHost as _};
@@ -55,15 +56,14 @@ impl LiveReader {
         let mut model = PreferencesModel::new(&words);
         model.general.ui_style = tessera_settings::UiStyle::new(crate::platform::STYLE);
         model.general.accent_color = "#336699".to_owned();
+        // Windows sends no window to a workspace, so the rules that work there name a monitor.
         tessera_ui_test_support::test_support::platform_session::apply_platform_session(
             &mut model,
             &words,
             tessera_ui::Platform::Windows,
         );
         model.rule_monitor_choices = [("left", "Left"), ("right", "Right")]
-            .map(|(key, name)| {
-                tessera_core::rules::StableMonitor::new(key, name).expect("a monitor")
-            })
+            .map(|(key, name)| StableMonitor::new(key, name).expect("a monitor"))
             .into();
         model.workspace_assignment_rows = ["Reader", "Writer"]
             .into_iter()
@@ -71,7 +71,7 @@ impl LiveReader {
             .map(|(app, monitor)| WorkspaceAssignmentRow {
                 id: app.to_owned(),
                 window_titles: Vec::new(),
-                destination: tessera_core::rules::RuleDestination::current_on(monitor),
+                destination: RuleDestination::current_on(monitor),
                 enabled: true,
             })
             .collect();
@@ -451,4 +451,35 @@ fn a_rule_moved_by_keys_is_heard_in_the_live_window() {
     let _live = common::uia::live_window();
     let mut reader = LiveReader::open();
     assert_moved_rule_is_heard(&mut reader, &Localizer::with_locale("en"));
+}
+
+/// The tray asks for Preferences, or for the page on the screen, while a rule is being written.
+#[test]
+fn a_request_for_preferences_keeps_the_rule_in_the_editor_of_the_live_window() {
+    const WRITTEN: &str = "firef";
+    let _live = common::uia::live_window();
+    let mut reader = LiveReader::open();
+    reader.show(SectionId::Rules);
+    reader.add_rule();
+    let field = rule_editor::dialog_id(&window_id())
+        .child("when")
+        .child("app")
+        .child("entry");
+    let editor = reader.tree();
+    reader.change(editor.get(&field).expect("the field"), WRITTEN);
+    let written = Some(ReadValue::Text(WRITTEN.to_owned()));
+    assert_eq!(reader.value(&field), written);
+    for action in [
+        tessera_ui::PREFERENCES_ACTION.to_owned(),
+        preferences_page_action(SectionId::Rules),
+    ] {
+        reader.adapter.activate_action(&action);
+        // No event says that the window has answered a request that changes nothing.
+        common::uia::pump_for(Duration::from_secs(1));
+        assert!(
+            LiveReader::ask(Message::ReadDialog).is_some(),
+            "{action} closed the editor"
+        );
+        assert_eq!(reader.value(&field), written, "{action}");
+    }
 }

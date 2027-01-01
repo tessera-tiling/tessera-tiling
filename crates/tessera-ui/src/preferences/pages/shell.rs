@@ -187,8 +187,9 @@ pub struct ShellSearch<'a> {
 }
 
 /// The popup children for `search`: nothing while the query is blank; else the hits (with
-/// section icon, section tag, and an optional "Showing X of N" footer), or the empty note with
-/// a clear-search button.
+/// section icon and section tag), or the empty note with a clear-search button. One of them is
+/// the status of the search: the empty note, the "Showing X of N" footer of a cut list, or the
+/// count of a whole one, which is said and not drawn.
 fn popup_children(popup: &NodeId, search: &ShellSearch<'_>) -> Vec<TreeNode> {
     if search.query.is_blank() {
         return Vec::new();
@@ -207,10 +208,6 @@ fn popup_children(popup: &NodeId, search: &ShellSearch<'_>) -> Vec<TreeNode> {
                 .with_symbol(Symbol::Clear),
         ];
     }
-    let count = TextRef::new(tessera_i18n::ids::UI_NAV_SEARCH_RESULT_COUNT).arg(
-        "count",
-        TextArg::Count(i64::try_from(hits.len()).unwrap_or(i64::MAX)),
-    );
     let shown_count = hits.len();
     let mut children: Vec<TreeNode> = hits
         .into_iter()
@@ -236,28 +233,22 @@ fn popup_children(popup: &NodeId, search: &ShellSearch<'_>) -> Vec<TreeNode> {
                 .with_child(TreeNode::new(id.child("opened"), NodeKind::Toast).with_text(opened))
         })
         .collect();
-    if total > shown_count {
-        children.push(
-            TreeNode::new(popup.child("more"), NodeKind::Note)
-                .with_look(Look::Muted)
-                .with_text(
-                    TextRef::new(tessera_i18n::ids::UI_NAV_SEARCH_SHOWING_OF)
-                        .arg(
-                            "shown",
-                            TextArg::Count(i64::try_from(shown_count).unwrap_or(i64::MAX)),
-                        )
-                        .arg(
-                            "total",
-                            TextArg::Count(i64::try_from(total).unwrap_or(i64::MAX)),
-                        ),
-                ),
-        );
-    }
-    children.push(
-        TreeNode::new(popup.child("count"), NodeKind::Info)
-            .with_accessible_name(count)
-            .with_live(Live::Polite),
-    );
+    let number = |count: usize| TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX));
+    let status = if total > shown_count {
+        TreeNode::new(popup.child("more"), NodeKind::Note)
+            .with_look(Look::Muted)
+            .with_text(
+                TextRef::new(tessera_i18n::ids::UI_NAV_SEARCH_SHOWING_OF)
+                    .arg("shown", number(shown_count))
+                    .arg("total", number(total)),
+            )
+    } else {
+        TreeNode::new(popup.child("count"), NodeKind::Info).with_accessible_name(
+            TextRef::new(tessera_i18n::ids::UI_NAV_SEARCH_RESULT_COUNT)
+                .arg("count", number(shown_count)),
+        )
+    };
+    children.push(status.with_live(Live::Polite));
     children
 }
 

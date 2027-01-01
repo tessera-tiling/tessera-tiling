@@ -91,14 +91,23 @@ pub fn focused(window: HWND) -> Option<Read> {
     })
 }
 
-fn send(window: HWND, keys: &[(VIRTUAL_KEY, u16, KEYBD_EVENT_FLAGS)]) {
+fn in_front(window: HWND) -> bool {
     // SAFETY: reads the foreground window.
-    let front = unsafe { GetForegroundWindow() };
+    unsafe { GetForegroundWindow() == window }
+}
+
+fn send(window: HWND, keys: &[(VIRTUAL_KEY, u16, KEYBD_EVENT_FLAGS)]) {
     assert!(
-        front == window || bring_to_foreground(window),
+        in_front(window) || bring_to_foreground(window),
         "no key was sent: another window is in front of {:?}",
         process_windows()
     );
+    inject(keys);
+    // The window answers a key in its own message loop; no event says that it did.
+    pump_for(Duration::from_millis(150));
+}
+
+fn inject(keys: &[(VIRTUAL_KEY, u16, KEYBD_EVENT_FLAGS)]) {
     let events: Vec<INPUT> = keys
         .iter()
         .map(|(key, scan, flags)| INPUT {
@@ -116,8 +125,6 @@ fn send(window: HWND, keys: &[(VIRTUAL_KEY, u16, KEYBD_EVENT_FLAGS)]) {
     // SAFETY: the events are initialized and live through the call.
     let sent = unsafe { SendInput(&events, size_of::<INPUT>() as i32) };
     assert_eq!(sent as usize, events.len(), "Windows takes every key");
-    // The window answers a key in its own message loop; no event says that it did.
-    pump_for(Duration::from_millis(150));
 }
 
 /// Presses `key` with `held` down. Another program can take the front at any time: the window gets
@@ -128,6 +135,38 @@ pub fn press_with(window: HWND, held: &[VIRTUAL_KEY], key: VIRTUAL_KEY) {
     keys.extend([(key, 0, down), (key, 0, KEYEVENTF_KEYUP)]);
     keys.extend(held.iter().rev().map(|key| (*key, 0, KEYEVENTF_KEYUP)));
     send(window, &keys);
+}
+
+/// Holds `modifier` and `key` as a finger does: `times` key-downs, `every` apart, and the key-ups
+/// after the last one. Answers how many key-downs went out: none goes to another program.
+pub fn hold(
+    window: HWND,
+    modifier: VIRTUAL_KEY,
+    key: VIRTUAL_KEY,
+    times: usize,
+    every: Duration,
+) -> usize {
+    assert!(
+        in_front(window) || bring_to_foreground(window),
+        "no key was sent: another window is in front of {:?}",
+        process_windows()
+    );
+    let down = KEYBD_EVENT_FLAGS::default();
+    inject(&[(modifier, 0, down)]);
+    let sent = (0..times)
+        .take_while(|at| {
+            if *at > 0 {
+                pump_for(every);
+            }
+            let front = in_front(window);
+            if front {
+                inject(&[(key, 0, down)]);
+            }
+            front
+        })
+        .count();
+    inject(&[(key, 0, KEYEVENTF_KEYUP), (modifier, 0, KEYEVENTF_KEYUP)]);
+    sent
 }
 
 pub fn press(window: HWND, key: VIRTUAL_KEY) {

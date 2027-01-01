@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Whether a window is minimized. iced reports no such event, so the loop asks the system in the
-//! turns of a playing picture, and when the focus of a window changes, as it does when the system
-//! hides or shows it. Wayland gives no answer, and there the window counts as shown.
+//! turns of a playing picture, and when the focus or the size of a window changes, as it does when
+//! the system hides or shows it. Wayland gives no answer, and there the window counts as shown.
 
 use super::*;
 

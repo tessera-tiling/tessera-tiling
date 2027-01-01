@@ -13,23 +13,26 @@ use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 use tessera_ui::preferences::change_port::ANSWER_TIMEOUT;
 use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::navigation::{build_search_index, search_node};
 use tessera_ui::preferences::pages::about::{self, Action};
 use tessera_ui::preferences::pages::areas::follow_control;
-use tessera_ui::preferences::pages::dialogs::window_id;
+use tessera_ui::preferences::pages::dialogs::{DialogRequest, window_id};
 use tessera_ui::preferences::pages::layouts;
-use tessera_ui::preferences::pages::rules;
 use tessera_ui::preferences::pages::shortcuts::{filter_key, keycap_titles_on};
+use tessera_ui::preferences::pages::{rule_editor, rules};
 use tessera_ui::preferences::sections::{
     ShortcutFilter, describe_command_shortcuts, shortcut_filter_choices,
 };
 use tessera_ui::preferences::window_controller::{TimerId, WindowInput};
 use tessera_ui::preferences::{
-    ModifierNames, OpenWindows, PreferencesChange, PreferencesModel, RuleSource,
+    ModifierNames, OpenWindows, OrderArrow, PreferencesChange, PreferencesModel, RuleSource,
     ShortcutCollisionRow,
 };
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::event::reorder::ordered_rows;
 use tessera_ui::toolkit::layout::{Compact, Span};
 use tessera_ui::{ChangeFailure, SectionId};
+use tessera_ui_test_support::conformance::rapid_moves;
 use tessera_ui_windows::ChangeResponse;
 use tessera_ui_windows::preferences::window::{
     DetachedOwner, OwnerChannel, WinUiApp, WinUiPlatform, content_id,
@@ -524,6 +527,61 @@ fn search_suggestions_come_from_core_index_and_titles_from_core_shell() {
 }
 
 #[test]
+fn a_cut_list_of_results_ends_with_the_line_that_says_so() {
+    let en = Localizer::with_locale("en");
+    let model = PreferencesModel::new(&en);
+    let (hits, total) = build_search_index(&en)
+        .offered(&model)
+        .search_with_total("a");
+    assert!(total > hits.len(), "the list leaves results out");
+    let rig = TestRig::new(model);
+    rig.open(SectionId::Application);
+    assert_eq!(rig.app.search_note(), None, "nothing is searched yet");
+
+    rig.app.post(WindowInput::Search("a".to_owned()));
+    let line = en.text_with(
+        "ui-nav-search-showing-of",
+        &tessera_i18n::FluentArgs::from_iter([
+            ("shown", hits.len() as u128),
+            ("total", total as u128),
+        ]),
+    );
+    assert_eq!(rig.app.search_note(), Some(line));
+}
+
+#[test]
+fn a_search_without_results_has_a_message_and_a_button_that_clears_it() {
+    let en = Localizer::with_locale("en");
+    let rig = TestRig::new(PreferencesModel::new(&en));
+    rig.open(SectionId::Application);
+    rig.app.post(WindowInput::Search("zzzz".to_owned()));
+
+    let messages = rig.app.search_messages();
+    let texts: Vec<_> = messages
+        .iter()
+        .filter_map(|node| Some(node.text.as_ref()?.resolve(&en)))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            en.text("ui-nav-search-nothing-found"),
+            en.text("ui-nav-search-clear")
+        ]
+    );
+    assert!(
+        messages.iter().all(|node| node.live.is_none()),
+        "the region of the window says the message, and the drawn text does not repeat it"
+    );
+    assert_eq!(rig.app.search_note(), None, "no list, no line at its end");
+
+    let clear = messages[1].id.clone();
+    rig.app.post(WindowInput::Edit(clear, Edit::Press));
+    assert_eq!(rig.app.search_query(), "");
+    assert!(rig.app.search_messages().is_empty());
+    assert_eq!(rig.app.host().focused(), Some(&search_node()));
+}
+
+#[test]
 fn a_confirmed_cycle_move_is_handed_to_the_screen_reader() {
     let localizer = Localizer::with_locale("en");
     let model = PreferencesModel::new(&localizer);
@@ -573,4 +631,142 @@ fn undo_from_the_sidebar_submits_the_previous_value_once() {
         rig.answer_all(&model, Ok(())),
         [PreferencesChange::SetMainPaneRatio(before)]
     );
+}
+
+fn assert_a_repeat_moves_the_same_row(section: SectionId) {
+    let mut model = rapid_moves::model();
+    let rig = TestRig::new(model.clone());
+    rig.open(section);
+    let opened = rig.app.host().focus_seq();
+    rig.app.land_focus(opened);
+    let row = |place: usize| {
+        let page = Tree::new(rig.app.page_tree().expect("page rendered")).expect("page tree");
+        ordered_rows(&page)
+            .nth(place)
+            .expect("three rows")
+            .id
+            .clone()
+    };
+    let mut press = |pressed: usize, from: usize| {
+        let moved = if section == SectionId::Rules {
+            PreferencesChange::MoveWorkspaceAssignment {
+                index: from,
+                to: from + 1,
+            }
+        } else {
+            let mut cycle = model.layouts.active_cycle.clone();
+            cycle.swap(from, from + 1);
+            PreferencesChange::SetLayoutCycle(cycle)
+        };
+        rapid_moves::advance(&mut model, &moved);
+        rig.app.order(row(pressed), OrderArrow::Down);
+        assert_eq!(
+            rig.answer_all(&model, Ok(())),
+            [moved],
+            "the key at place {pressed} moves the row at place {from}"
+        );
+    };
+    press(0, 0);
+    // The keyboard is still on the first place, where the neighbour stands now.
+    press(0, 1);
+
+    assert_eq!(rig.app.row_under_way(), Some(row(2)));
+    let landed = rig.app.host().focus_seq();
+    rig.app.land_focus(landed - 1);
+    assert_eq!(rig.app.row_under_way(), Some(row(2)), "an older focus");
+    rig.app.land_focus(landed);
+    assert_eq!(rig.app.row_under_way(), None);
+    press(0, 0);
+}
+
+#[test]
+fn a_repeated_order_key_moves_the_same_layout_until_the_keyboard_is_back_on_it() {
+    assert_a_repeat_moves_the_same_row(SectionId::Layouts);
+}
+
+#[test]
+fn a_repeated_order_key_moves_the_same_rule_until_the_keyboard_is_back_on_it() {
+    assert_a_repeat_moves_the_same_row(SectionId::Rules);
+}
+
+/// The tray asks for Preferences, or for the page on the screen, while a rule is being written.
+#[test]
+fn a_request_for_an_open_window_keeps_the_page_and_the_rule_in_the_editor() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    let rig = TestRig::new(model.clone());
+    rig.open(SectionId::Rules);
+    let add_rule = rules::new_id(&rules::page_id(&content_id()));
+    rig.app.post(WindowInput::Edit(add_rule, Edit::Press));
+    let field = rule_editor::dialog_id(&window_id())
+        .child("when")
+        .child("app")
+        .child("entry");
+    let text = |rig: &TestRig| Some(rig.app.page_dialog()?.get(&field)?.state.clone());
+    rig.app.post(WindowInput::Edit(
+        field.clone(),
+        Edit::Text("firef".to_owned()),
+    ));
+    let written = Some(NodeState::Text("firef".to_owned()));
+    assert_eq!(text(&rig), written);
+
+    model.tiling_enabled = !model.tiling_enabled;
+    for page in [None, Some(SectionId::Rules)] {
+        let (channel, _owner) = OwnerChannel::detached();
+        rig.app
+            .open_page(page, model.clone(), OpenWindows::Unsupported, channel);
+        assert_eq!(rig.app.shown(), SectionId::Rules, "{page:?}");
+        assert_eq!(text(&rig), written, "{page:?}");
+    }
+
+    let (channel, _owner) = OwnerChannel::detached();
+    let other = Some(SectionId::Application);
+    rig.app
+        .open_page(other, model, OpenWindows::Unsupported, channel);
+    assert_eq!(rig.app.shown(), SectionId::Application);
+    assert!(
+        rig.app.page_dialog().is_none(),
+        "another page has no editor"
+    );
+}
+
+/// The page that stays shows what changed in the session.
+#[test]
+fn a_request_for_an_open_window_brings_the_session_to_the_page_that_stays() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.follow_space_thrown_windows = false;
+    let rig = TestRig::new(model.clone());
+    rig.open(SectionId::Session);
+    let follows = |rig: &TestRig| {
+        rig.nodes_of(NodeKind::Switch)
+            .into_iter()
+            .find(|node| follow_control(&node.id).is_some())
+            .map(|node| node.state)
+    };
+    assert_eq!(follows(&rig), Some(NodeState::Checked(false)));
+
+    model.general.follow_space_thrown_windows = true;
+    let (channel, _owner) = OwnerChannel::detached();
+    rig.app
+        .open_page(None, model, OpenWindows::Unsupported, channel);
+    assert_eq!(follows(&rig), Some(NodeState::Checked(true)));
+}
+
+/// WinUI closes the dialog of a question itself, and the close box takes a question along.
+#[test]
+fn a_question_that_has_ended_keeps_no_key_from_the_window() {
+    let rig = TestRig::new(PreferencesModel::new(&Localizer::with_locale("en")));
+    for (end, how) in [
+        (WindowInput::QuestionClosed, "an answer"),
+        (WindowInput::Closed, "the close box"),
+    ] {
+        rig.open(SectionId::Rules);
+        assert!(!rig.app.has_modal());
+        rig.app.post(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+        assert!(rig.app.has_modal());
+        rig.app.post(end);
+        assert!(!rig.app.has_modal(), "the question is over after {how}");
+    }
 }

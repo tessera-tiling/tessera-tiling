@@ -158,7 +158,7 @@ impl Painter<'_, '_> {
             .map(|row| Key::from(row.id.to_string()))
             .collect();
         let ids: Vec<NodeId> = rows.iter().map(|row| row.id.clone()).collect();
-        let sender = self.context.sender();
+        let (moved, sender) = (ids.clone(), self.context.sender());
         let list = ListView::new()
             .automation_name(self.spoken(node))
             .can_drag_items(true)
@@ -174,7 +174,7 @@ impl Painter<'_, '_> {
             }))
             .on_reordered(move |after: Vec<Key>| {
                 if let Some((from, to)) = dragged(&before, &after) {
-                    let _ = sender.send(Message::Reorder(ids[from].clone(), ids[to].clone()));
+                    let _ = sender.send(Message::Reorder(moved[from].clone(), moved[to].clone()));
                 }
             });
         // Native selection covers keyboard and pointer input. Only cycle rows have a detail view.
@@ -198,28 +198,13 @@ impl Painter<'_, '_> {
                 KeyedView::new(child.id.to_string(), self.member(child, &node.children))
             }),
         );
-        let frame = self.card_frame(Border::new());
-        // shortcut: the `ListView` binding reports no focused item, so Alt + an arrow moves the
-        // shown row (the one a press picks); track the focused item once the binding exposes it.
-        let frame = match selected.map(|index| rows[index]) {
-            Some(shown_row) => {
-                let id = shown_row.id.clone();
-                let sender = self.context.sender();
-                frame.on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
-                    let mods = ChordMods {
-                        control: info.modifiers.contains(InputModifiers::CONTROL),
-                        alt: info.modifiers.contains(InputModifiers::ALT)
-                            || info.status.is_menu_down,
-                        shift: info.modifiers.contains(InputModifiers::SHIFT),
-                        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
-                    };
-                    order_arrow(info.key.0, mods)
-                        .is_some_and(|arrow| sender.send(Message::Order(id.clone(), arrow)))
-                }))
-            }
-            None => frame,
-        };
-        frame
+        let sender = self.context.sender();
+        let order = RoutedCallback::with_list_item(order_key, move |arrow, at| {
+            ids.get(at)
+                .is_some_and(|id| sender.send(Message::Order(id.clone(), arrow)))
+        });
+        self.card_frame(Border::new())
+            .on_preview_key_down(order)
             .content(StackPanel::new().keyed_children(views))
             .into()
     }
@@ -281,6 +266,17 @@ impl Painter<'_, '_> {
             .min_height(f64::from(min_height))
             .into()
     }
+}
+
+/// The arrow of a key that moves a row, if it is one.
+pub(crate) fn order_key(info: KeyEventInfo) -> Option<tessera_ui::preferences::OrderArrow> {
+    let mods = ChordMods {
+        control: info.modifiers.contains(InputModifiers::CONTROL),
+        alt: info.modifiers.contains(InputModifiers::ALT) || info.status.is_menu_down,
+        shift: info.modifiers.contains(InputModifiers::SHIFT),
+        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
+    };
+    order_arrow(info.key.0, mods)
 }
 
 fn order_arrow(virtual_key: u32, mods: ChordMods) -> Option<tessera_ui::preferences::OrderArrow> {

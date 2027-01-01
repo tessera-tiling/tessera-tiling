@@ -581,7 +581,7 @@ impl Default for WinUiAdapter {
             live_regions: HashSet::new(),
             tree_template: None,
             list_template: None,
-            data_content_key: HSTRING::from("Content"),
+            data_content_key: HSTRING::from(item_focus::DATA_CONTENT),
             data_text_key: HSTRING::from("Text"),
             data_text_visibility_key: HSTRING::from("TextVisibility"),
             event_queue: Rc::new(NativeEventQueue::default()),

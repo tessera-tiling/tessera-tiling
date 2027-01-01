@@ -304,4 +304,10 @@ impl WindowSpec {
     pub fn fit_min_height(self, available: Size) -> u32 {
         self.min_height.min(available.height)
     }
+
+    /// The height a window `height` tall keeps on a screen with `available` room: its own, also
+    /// above the height it opened with, between the least one and the room.
+    pub fn keep_height(self, height: u32, available: Size) -> u32 {
+        height.clamp(self.fit_min_height(available), available.height)
+    }
 }

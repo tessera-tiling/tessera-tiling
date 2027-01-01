@@ -6246,11 +6246,17 @@ impl GeneratedBorder {
                             .callback
                             .as_ref()
                             .is_some_and(|callback| {
-                                callback.call_with_text(value, &|| {
-                                    let field: native::TextBox =
-                                        border.Child().ok()?.cast().ok()?;
-                                    field.Text().ok()
-                                })
+                                callback.call_from(
+                                    value,
+                                    &KeySource {
+                                        text: &|| {
+                                            let field: native::TextBox =
+                                                border.Child().ok()?.cast().ok()?;
+                                            field.Text().ok()
+                                        },
+                                        list_item: &|| item_focus::focused_item(&border, args),
+                                    },
+                                )
                             });
                     args.SetHandled(handled).unwrap();
                 },

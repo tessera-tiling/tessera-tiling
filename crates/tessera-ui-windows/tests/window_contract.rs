@@ -28,6 +28,7 @@ use tessera_ui_windows::preferences::window::{
 
 struct WinUiHarness {
     host: WinUiHost,
+    question: bool,
     order: Vec<SectionId>,
     mutate_toast_lifetime: bool,
     mutate_section_order: bool,
@@ -35,6 +36,12 @@ struct WinUiHarness {
 
 impl WindowHost for WinUiHarness {
     fn apply(&mut self, command: WindowCommand) {
+        // The window asks its controller, and the one of the kit has no dialogs to show.
+        match &command {
+            WindowCommand::OpenQuestion(_) => self.question = true,
+            WindowCommand::CloseQuestion | WindowCommand::Close => self.question = false,
+            _ => {}
+        }
         self.host.apply(command);
     }
 }
@@ -53,7 +60,7 @@ impl WindowHarness for WinUiHarness {
     }
 
     fn question_open(&self) -> bool {
-        self.host.question_open()
+        self.question
     }
 
     fn focused(&self) -> Option<NodeId> {
@@ -114,6 +121,7 @@ fn the_winui_window_conforms_to_the_window_contract() {
     let (app, _wake) = app_for(&localizer);
     let mut harness = WinUiHarness {
         host: WinUiHost::default(),
+        question: false,
         order: app.sections(),
         mutate_toast_lifetime: false,
         mutate_section_order: false,
@@ -137,6 +145,7 @@ fn a_window_that_restates_a_core_value_fails_the_kit() {
         tessera_ui_test_support::expect_refusal(expected, move || {
             let mut harness = WinUiHarness {
                 host: WinUiHost::default(),
+                question: false,
                 order,
                 mutate_toast_lifetime,
                 mutate_section_order,

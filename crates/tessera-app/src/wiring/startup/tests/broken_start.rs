@@ -13,7 +13,6 @@ const BROKEN: &str = "layouts: [tall]\nwindow-max-count: ]\n";
 #[test]
 fn a_start_at_login_on_a_broken_file_waits_for_the_correction() {
     let shared = std::sync::Arc::new(Shared::default());
-    *shared.apply_frames.lock().unwrap() = true;
     let mut desktop = snapshot();
     desktop.windows = [100, 150, 200]
         .into_iter()

@@ -33,8 +33,8 @@ use tessera_ui::preferences::window_controller::{
     WindowInput,
 };
 use tessera_ui::preferences::{
-    AboutState, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange, PreferencesModel,
-    WindowPicker, WindowSession,
+    AboutState, ClickPickOutcome, OpenWindows, OrderArrow, PickStartError, PreferencesChange,
+    PreferencesModel, WindowPicker, WindowSession,
 };
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
@@ -110,6 +110,12 @@ pub struct WinUiApp {
     platform: WinUiPlatform,
     me: Weak<Self>,
 }
+
+/// The order keys that came while a moved row waited for the keyboard. Only a live test reads it.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub static ORDER_KEYS_UNDER_WAY: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 
 impl WinUiApp {
     /// Builds a closed window coordinator over `model`, `open_windows`, `channel` and `platform`.
@@ -236,6 +242,23 @@ impl WinUiApp {
         self.busy.set(false);
     }
 
+    /// The reader pressed Alt and `arrow` while `pressed` had the keyboard. A held key repeats
+    /// before the keyboard is back on the row it moved: that row then moves on, not `pressed`.
+    pub fn order(&self, pressed: NodeId, arrow: OrderArrow) {
+        let under_way = self.row_under_way();
+        #[cfg(debug_assertions)]
+        if under_way.is_some() {
+            ORDER_KEYS_UNDER_WAY.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        let node = under_way.unwrap_or(pressed);
+        self.post(WindowInput::Reorder { node, arrow });
+    }
+
+    /// The window answered the focus generation `seq`.
+    pub fn land_focus(&self, seq: u64) {
+        self.host.borrow_mut().land_focus(seq);
+    }
+
     /// Completes a cross-thread change reply on the UI thread.
     pub fn complete_change(&self, id: u64, response: ChangeResponse) {
         self.port.complete(id, response);
@@ -246,19 +269,18 @@ impl WinUiApp {
         self.picker.finish(outcome);
     }
 
-    /// Refreshes the snapshot and opens (or raises) the window on `page`.
+    /// Refreshes the snapshot and opens (or raises) the window, on `page` when there is one.
     pub fn open_page(
         &self,
-        page: SectionId,
+        page: Option<SectionId>,
         model: PreferencesModel,
         open_windows: OpenWindows,
         channel: OwnerChannel,
     ) {
-        self.port.refresh(model, open_windows, channel);
-        self.rebuild_search_index();
-        self.follow_language();
+        // The page may be on the screen already, and then only this shows what changed.
+        self.reload(model, open_windows, channel);
         self.post(WindowInput::Open {
-            page: Some(page.id().to_owned()),
+            page: page.map(|page| page.id().to_owned()),
         });
     }
 

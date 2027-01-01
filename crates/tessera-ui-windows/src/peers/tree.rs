@@ -57,6 +57,7 @@ mod surfaces;
 mod symbol;
 mod toasts;
 mod window_row;
+pub(crate) use groups::order_key;
 pub(crate) use labels::cap_face;
 pub(crate) use symbol::{symbol_data, symbol_image};
 pub(crate) use toasts::take_toasts;
@@ -359,7 +360,11 @@ impl Painter<'_, '_> {
 
     fn named(&self, node: &TreeNode, view: View) -> View {
         if !self.expose_ids
-            && (node.kind != NodeKind::Group || node.accessible_name.is_none() || node.decorative)
+            && (node.kind != NodeKind::Group
+                || node.accessible_name.is_none()
+                || node.decorative
+                // The live frame of a result carries the name.
+                || node.look == Look::Verdict)
         {
             return view;
         }
@@ -404,11 +409,10 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => {
-                verdict_frame(node.level, is_dark())
-                    .content(self.group(node))
-                    .into()
-            }
+            NodeKind::Group if matches!(node.look, Look::Verdict) => self
+                .told(node, verdict_frame(node.level, is_dark()))
+                .content(self.group(node))
+                .into(),
             NodeKind::List if node.reorderable => self.reorderable_list(node),
             // `.list.boxed`: the list carries the border its heading stands over.
             NodeKind::List if matches!(node.look, Look::Boxed) => {

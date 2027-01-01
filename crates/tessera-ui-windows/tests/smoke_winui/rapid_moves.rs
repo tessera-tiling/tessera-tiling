@@ -20,7 +20,7 @@ use windows::Win32::{
 
 use crate::common::uia;
 
-fn focus(window: HWND, name: &str) -> bool {
+pub(crate) fn focus(window: HWND, name: &str) -> bool {
     uia::with_uia(window, |automation, root| {
         let element = uia::named_element(automation, root, name)?;
         // SAFETY: the automation element belongs to the live test window.
@@ -47,7 +47,7 @@ fn focused_move_button(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
-fn cycle_row(
+pub(crate) fn cycle_row(
     automation: &windows::Win32::UI::Accessibility::IUIAutomation,
     root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
     name: &str,

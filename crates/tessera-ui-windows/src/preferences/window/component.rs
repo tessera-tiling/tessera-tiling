@@ -5,7 +5,7 @@ use super::*;
 use crate::ChangeResponse;
 use crate::peers::tree::{Typing, render, render_with_focus, take_toasts, title_bar_mark_icon};
 use crate::platform::theme;
-use crate::platform::window::{apply_preferences_size, preferences_window};
+use crate::platform::window::preferences_window;
 use crate::preferences::pages;
 use crate::preferences::window::{OwnerChannel, WinUiApp, WinUiPlatform};
 use std::cell::{Cell, RefCell};
@@ -57,6 +57,7 @@ mod search_box;
 mod shell_chord;
 #[cfg(test)]
 mod tests;
+mod window_keys;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
 #[derive(Clone)]
@@ -64,7 +65,7 @@ pub(crate) struct WinUiInit {
     model: PreferencesModel,
     open_windows: OpenWindows,
     channel: OwnerChannel,
-    first_page: SectionId,
+    first_page: Option<SectionId>,
     custom_trees: Option<Vec<Tree>>,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
     #[cfg(test)]
@@ -76,7 +77,7 @@ impl WinUiInit {
         model: PreferencesModel,
         open_windows: OpenWindows,
         channel: OwnerChannel,
-        first_page: SectionId,
+        first_page: Option<SectionId>,
     ) -> Self {
         Self {
             model,
@@ -169,8 +170,10 @@ pub(crate) struct PreferencesWindow {
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
-    /// The result the reader marked with an arrow in the search list: the field shows it.
+    /// The line the reader marked with an arrow in the search list: the field shows it.
     marked: Option<String>,
+    /// The last line of the search list was pressed before the field reported its text.
+    note_pressed: bool,
     /// The width of the window in logical pixels, as it last reported it.
     #[cfg(test)]
     focus_probe: Option<NodeId>,
@@ -332,6 +335,9 @@ impl Component for PreferencesWindow {
                     WindowCommand::Close => pending.close.set(true),
                     WindowCommand::SetScheme => pending.scheme.set(true),
                     WindowCommand::CloseQuestion => pending.close_question.set(true),
+                    WindowCommand::Focus(node) if *node == search_node() => {
+                        pending.focus_search.set(true);
+                    }
                     _ => {}
                 })
             },
@@ -343,7 +349,7 @@ impl Component for PreferencesWindow {
             platform,
         );
         app.post(WindowInput::Open {
-            page: Some(input.first_page.id().to_owned()),
+            page: input.first_page.map(|page| page.id().to_owned()),
         });
         let welcome = input.model.welcome.is_some();
         if let Some(change) = tessera_ui::preferences::welcome::opened(input.model.welcome) {
@@ -371,6 +377,7 @@ impl Component for PreferencesWindow {
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
             marked: None,
+            note_pressed: false,
             width: WindowSpec::PREFERENCES.width(),
             #[cfg(test)]
             focus_probe: input.focus_probe.clone(),
@@ -382,8 +389,8 @@ impl Component for PreferencesWindow {
         window
     }
 
-    /// The window is declared again (a new open of a window the close box hid): it takes the
-    /// new trees and model and opens on the new first page, as a fresh window would.
+    /// The window is declared again (a new open, also of a window the close box hid): it takes the
+    /// new trees and model and turns to the page that was asked for.
     fn input_changed(&mut self, input: &WinUiInit, context: &ComponentContext<Self>) {
         guarded_winui("winui input", (), || {
             self.custom_trees = input.custom_trees.clone();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use crate::preferences::change_port::ANSWER_TIMEOUT;
+use crate::preferences::navigation::search_node;
 use crate::preferences::pages::shell::nav_item_id;
 use crate::preferences::pages::shell_state::OPENING_PAGE;
 use crate::toolkit::id::Surface;
@@ -165,6 +166,28 @@ fn escape_closes_the_question_then_clears_search_then_closes_the_window() {
     window.handle(WindowInput::Escape, &mut host);
     assert_eq!(host, vec![WindowCommand::Close]);
     assert!(!window.is_open());
+}
+
+/// "Clear search" under a search without results, and the mark in the field.
+#[test]
+fn a_press_on_clear_empties_the_search_and_gives_the_field_the_focus() {
+    let field = search_node();
+    for clear in [field.child("popup").child("clear"), field.child("clear")] {
+        let (mut window, mut host) = opened();
+        window.handle(WindowInput::Search("zzzz".into()), &mut host);
+        host.clear();
+        window.handle(WindowInput::Edit(clear, Edit::Press), &mut host);
+        assert_eq!(window.search(), "");
+        assert_eq!(
+            host,
+            [
+                WindowCommand::ClearSearch,
+                WindowCommand::Render,
+                WindowCommand::Focus(field.clone()),
+            ]
+        );
+        assert_eq!(window.carried().focus.as_ref(), Some(&field));
+    }
 }
 
 /// A window follows the focus the controller holds: it must be the one the question gives back.
@@ -2371,6 +2394,7 @@ pub(super) mod with_pages {
             tessera_i18n::ids::UI_PRO_ENDED
         ))));
         assert!(!host.contains(&WindowCommand::Present));
+        host.clear();
         window.handle(
             WindowInput::Open {
                 page: Some("rules".into()),
@@ -2378,6 +2402,7 @@ pub(super) mod with_pages {
             &mut host,
         );
         assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+        assert_eq!(host, [WindowCommand::Present], "that page is there already");
     }
 
     struct SpyPages(Rc<std::cell::Cell<u32>>);
@@ -2413,6 +2438,45 @@ pub(super) mod with_pages {
             &mut host,
         );
         assert!(host.contains(&WindowCommand::Show(other_section())));
+    }
+
+    /// A page that is dropped takes its drafts and what it runs with it.
+    #[test]
+    fn a_request_for_the_page_on_screen_keeps_that_page() {
+        let (mut window, mut host, left) = spied();
+        let shown = window.shown().id().to_owned();
+        for page in [None, Some(shown)] {
+            host.clear();
+            window.handle(WindowInput::Open { page }, &mut host);
+            assert_eq!(host, [WindowCommand::Present]);
+        }
+        assert_eq!(left.get(), 0);
+
+        let other = other_section();
+        for closed in [false, true] {
+            if closed {
+                window.handle(WindowInput::Closed, &mut host);
+            }
+            host.clear();
+            let page = Some(other.id().to_owned());
+            window.handle(WindowInput::Open { page }, &mut host);
+            assert!(
+                host.contains(&WindowCommand::Show(other)),
+                "closed: {closed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_for_the_permissions_page_on_screen_only_raises_it() {
+        let mut window = super::controller();
+        let mut host = Vec::new();
+        window.set_permission_listed(true);
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        host.clear();
+        let page = Some(crate::PERMISSIONS_PAGE.to_owned());
+        window.handle(WindowInput::Open { page }, &mut host);
+        assert_eq!(host, [WindowCommand::Present]);
     }
 
     #[test]

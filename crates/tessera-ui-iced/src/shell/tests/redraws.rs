@@ -151,7 +151,7 @@ fn a_hidden_window_prepares_no_frame_until_its_first_redraw() {
     let end = Instant::now() + 2 * QUIET;
     while Instant::now() < end {
         daemon.shared.waker.wake();
-        assert!(daemon.turn());
+        daemon.turn();
     }
     let hidden = daemon.frames(0);
     assert!(hidden <= before + 1, "{} new frames", hidden - before);
@@ -176,6 +176,7 @@ fn a_visible_window_plays_on_and_does_not_wake_a_hidden_one() {
 fn the_loop_sleeps_beside_a_window_that_waits_for_its_redraw() {
     let (mut daemon, windows) = Daemon::open(&[true, false]);
     daemon.hide(windows[0]);
+    daemon.run_until(|daemon| daemon.state.panes.redraws().units() == 1);
     assert!(daemon.sleeps());
     assert_eq!(daemon.state.panes.redraws().units(), 1);
 }

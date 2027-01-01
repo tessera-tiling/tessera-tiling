@@ -466,6 +466,10 @@ impl PreferencesHost for IcedRuntime {
                     let shared = Arc::clone(&shared);
                     move |node| shared.send_pane(shell::PaneCommand::Focus(PREFERENCES_PANE, node))
                 }),
+                raise: Box::new({
+                    let shared = Arc::clone(&shared);
+                    move || shared.send_pane(shell::PaneCommand::Raise(PREFERENCES_PANE))
+                }),
                 copy: Box::new({
                     let shared = Arc::clone(&shared);
                     move |text| shared.send_pane(shell::PaneCommand::Copy(text))

@@ -17,7 +17,7 @@ fn the_about_mark_frame_is_a_png_of_the_exe_icon() {
 
 #[test]
 fn the_window_mark_uses_the_smallest_frame_that_fits() {
-    for side in ICON_SIZES {
+    for side in ICON_SIZES.into_iter().chain([256]) {
         let frame = app_icon::frame_for(side).expect("a window icon frame");
         assert!(frame.starts_with(b"\x89PNG"));
         let width = u32::from_be_bytes(frame[16..20].try_into().expect("PNG width"));

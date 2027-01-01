@@ -8,6 +8,7 @@ use tessera_ui::toolkit::component::Level;
 pub(crate) mod conformance;
 mod order_keys;
 mod page;
+mod raise;
 mod redraws;
 mod row_ring;
 mod swap_playback;

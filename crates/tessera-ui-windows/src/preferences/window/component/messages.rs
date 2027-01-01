@@ -140,6 +140,13 @@ impl PreferencesWindow {
                 self.handle_message(Message::Section(slug));
             }
             Message::Search(text) => {
+                // The report of a pressed line can come after the press: the query stays shown.
+                if self.app.search_note().as_ref() == Some(&text) {
+                    let pressed = std::mem::take(&mut self.note_pressed);
+                    self.marked = (!pressed).then_some(text);
+                    return;
+                }
+                self.note_pressed = false;
                 // An arrow in the list writes the result into the field: the query stays.
                 let marked =
                     SearchPresentation::marked(&self.app.search_suggestions(), &text, |hit| {
@@ -156,6 +163,11 @@ impl PreferencesWindow {
             }
             Message::FocusSearch => self.pending.focus_search.set(true),
             Message::SearchSubmitted(text) => {
+                // "Showing 8 of 12" is a line of the native list and no result: it opens nothing.
+                if self.app.search_note().as_ref() == Some(&text) {
+                    self.note_pressed = self.marked.take().as_ref() != Some(&text);
+                    return;
+                }
                 let mut hits = self.app.search_suggestions();
                 let marked = SearchPresentation::marked(&hits, &text, |hit| &hit.label);
                 // Return can come before the report of the last typed letters.
@@ -194,7 +206,7 @@ impl PreferencesWindow {
                 self.app.post(WindowInput::Drop { node, onto });
             }
             Message::Order(node, arrow) => {
-                self.app.post(WindowInput::Reorder { node, arrow });
+                self.app.order(node, arrow);
             }
             Message::RecorderStep(id, report) => {
                 if let Some(report) = report {
@@ -203,7 +215,13 @@ impl PreferencesWindow {
             }
             Message::FocusPage(seq) => {
                 if self.app.host().focus_seq() == seq {
-                    let _ = self.page_item.request_focus();
+                    let app = Rc::clone(&self.app);
+                    if !self
+                        .page_item
+                        .request_focus_result(move |_| app.land_focus(seq))
+                    {
+                        self.app.land_focus(seq);
+                    }
                 }
             }
             Message::FocusNav => {
@@ -274,8 +292,7 @@ impl PreferencesWindow {
                 self.app.post(WindowInput::PageTargetOpened(id, outcome));
             }
             Message::QuestionClosed(generation, result) => {
-                if generation != self.app.host().question_gen() || !self.app.host().question_open()
-                {
+                if generation != self.app.host().question_gen() || self.app.question().is_none() {
                     return;
                 }
                 if let Some(ask) = self.external_ask.take() {
@@ -320,11 +337,6 @@ impl PreferencesWindow {
                 open_windows,
                 channel,
             }) => {
-                if !self.secondary
-                    && let Some(window) = preferences_window()
-                {
-                    apply_preferences_size(window, false);
-                }
                 let shown = tessera_ui::preferences::welcome::opened(model.welcome);
                 self.welcome = shown.is_some();
                 self.app.open_page(page, *model, open_windows, channel);
@@ -371,8 +383,7 @@ impl PreferencesWindow {
 
     pub(super) fn handle_external_ask(&mut self, question: ConfirmDialog, reply: Sender<NodeId>) {
         use tessera_ui::preferences::pages::dialogs::external_question_may_open;
-        if !external_question_may_open(self.external_ask.is_some(), self.app.host().question_open())
-        {
+        if !external_question_may_open(self.external_ask.is_some(), self.app.question().is_some()) {
             let _ = reply.send(question.cancel.0);
             return;
         }

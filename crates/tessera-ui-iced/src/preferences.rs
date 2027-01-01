@@ -61,6 +61,8 @@ pub(crate) type Paint = Box<dyn Fn(Vec<Item>, (u32, u32), bool)>;
 /// window of the dialog.
 pub(crate) struct Services {
     pub(crate) focus: Box<dyn Fn(NodeId)>,
+    /// Brings the open window to the reader; nothing when there is none.
+    pub(crate) raise: Box<dyn Fn()>,
     pub(crate) copy: Box<dyn Fn(String)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
@@ -172,15 +174,15 @@ impl Host {
     }
 
     /// Opens the window on `section`, or shows that page in the open window: the controller builds
-    /// the page and the window draws it.
-    pub(crate) fn open(&mut self, section: SectionId) {
+    /// the page and the window draws it. Without a section an open window keeps its page.
+    pub(crate) fn open(&mut self, section: impl Into<Option<SectionId>>) {
         // An open window keeps its size, so Preferences opens one of its own.
         if self.welcome.active {
             (self.close)();
         }
         self.welcome = Default::default();
         self.handle_input(WindowInput::Open {
-            page: Some(section.id().to_owned()),
+            page: section.into().map(|page| page.id().to_owned()),
         });
     }
 

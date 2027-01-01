@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The focus ring of a row of the layout cycle, read from the pixels of the live window.
+//! The focus frame of a row of the layout cycle, read from the pixels of the live window. WinUI
+//! draws the frame and decides its place, width and colours; the ring of the core is for the
+//! toolkits that draw their own.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use tessera_i18n::Localizer;
+use tessera_ui::plugin::notify_accent;
 use tessera_ui::toolkit::component::TextRef;
-use tessera_ui_test_support::conformance::{RowRing, assert_row_ring_conforms};
+use tessera_ui::toolkit::names::Color;
+use tessera_ui::wcag::{contrast_ratio, minimum_contrast};
+use tessera_ui_test_support::conformance::RING_ACCENT;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_UP};
 
@@ -15,6 +20,10 @@ use super::winui_reorder_live::{open_cycle, seek_items};
 use crate::common::keys::{focus_when, focused, press, tab_to};
 use crate::common::scheme::{SystemColors, show_scheme};
 use crate::common::uia::{Printed, click_at, live_window, process_window, pump_for};
+
+/// How far outside and inside the edge of a row its frame is looked for, in points.
+const OUTSIDE: f64 = 3.0;
+const INSIDE: f64 = 5.0;
 
 struct Cycle {
     window: HWND,
@@ -31,21 +40,6 @@ impl Cycle {
         pump_for(Duration::from_millis(400));
         self.rows = seek_items(self.window, &self.list).expect("the rows stay on the page");
         self.shot = Printed::of(self.window);
-    }
-
-    fn scale(&self) -> f64 {
-        f64::from(self.shot.dpi) / 96.0
-    }
-}
-
-impl RowRing for Cycle {
-    fn show(&mut self, dark: bool) {
-        show_scheme(self.window, dark);
-        self.look();
-    }
-
-    fn rows(&self) -> usize {
-        self.rows.len()
     }
 
     fn click(&mut self, row: usize) {
@@ -78,21 +72,46 @@ impl RowRing for Cycle {
         self.look();
     }
 
-    fn size(&self, row: usize) -> (f64, f64) {
+    /// The pixels across the edge of row `row`, from outside to inside: top, right, bottom and
+    /// left, each at a quarter, the middle and three quarters of the side.
+    fn edges(&self, row: usize) -> Vec<Vec<[f64; 3]>> {
         let at = self.rows[row].1;
-        (
-            f64::from(at.right - at.left) / self.scale(),
-            f64::from(at.bottom - at.top) / self.scale(),
-        )
+        let device = |points: f64| (points * f64::from(self.shot.dpi) / 96.0).round() as i32;
+        let across = -device(OUTSIDE)..device(INSIDE);
+        let line = |pixel: &dyn Fn(i32) -> (i32, i32)| {
+            across
+                .clone()
+                .map(|step| {
+                    let (x, y) = pixel(step);
+                    self.shot.at(x, y).map(f64::from)
+                })
+                .collect()
+        };
+        let mut lines = Vec::new();
+        for part in 1..4 {
+            let x = at.left + (at.right - at.left) * part / 4;
+            let y = at.top + (at.bottom - at.top) * part / 4;
+            lines.push(line(&|step| (x, at.top + step)));
+            lines.push(line(&|step| (at.right - 1 - step, y)));
+            lines.push(line(&|step| (x, at.bottom - 1 - step)));
+            lines.push(line(&|step| (at.left + step, y)));
+        }
+        lines
     }
+}
 
-    fn pixel(&self, row: usize, x: f64, y: f64) -> [u8; 3] {
-        let at = self.rows[row].1;
-        let device = |points: f64| (points * self.scale()) as i32;
-        self.shot
-            .at(at.left + device(x), at.top + device(y))
-            .map(|channel| channel as u8)
-    }
+/// How many pixels of each line stand out from the same line of the row without the frame.
+fn frame(with: &[Vec<[f64; 3]>], without: &[Vec<[f64; 3]>]) -> Vec<usize> {
+    let least = minimum_contrast(Color::Focus, false).expect("a focus mark has a contrast");
+    with.iter()
+        .zip(without)
+        .map(|(with, without)| {
+            with.iter()
+                .zip(without)
+                .filter(|(with, without)| contrast_ratio(**with, **without) >= least)
+                .count()
+        })
+        .collect()
 }
 
 #[test]
@@ -104,10 +123,29 @@ fn the_ring_of_a_cycle_row_is_whole_and_belongs_to_the_keyboard() {
     let window = process_window().expect("the window is open");
     let list = TextRef::new(tessera_i18n::ids::UI_SECTION_LAYOUTS_CYCLE)
         .resolve(&Localizer::with_locale("en"));
-    assert_row_ring_conforms(&mut Cycle {
+    let mut cycle = Cycle {
         window,
         list,
         rows,
         shot: Printed::of(window),
-    });
+    };
+    notify_accent(Some(RING_ACCENT));
+    for dark in [false, true] {
+        show_scheme(window, dark);
+        cycle.look();
+        let last = cycle.rows.len() - 1;
+        assert!(last > 0, "the list has a first and a last row");
+        for row in [0, last] {
+            cycle.click(row);
+            let clicked = cycle.edges(row);
+            cycle.key(row);
+            let widths = frame(&cycle.edges(row), &clicked);
+            let (least, most) = (widths.iter().min().unwrap(), widths.iter().max().unwrap());
+            assert!(
+                *least > 0 && most - least <= 1,
+                "row {row}, dark {dark}: the frame that a key adds is cut, weak or missing; \
+                 pixels at top, right, bottom, left, three times: {widths:?}"
+            );
+        }
+    }
 }

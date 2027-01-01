@@ -19,6 +19,8 @@ mod artwork_scale_change;
 
 #[path = "smoke_winui/count_live.rs"]
 mod count_live;
+#[path = "smoke_winui/held_order_keys.rs"]
+mod held_order_keys;
 #[path = "smoke_winui/hud_area.rs"]
 mod hud_area;
 
@@ -84,6 +86,8 @@ mod winui_pro_withdrawal;
 mod winui_radio_help;
 #[path = "smoke_winui/winui_reload_live.rs"]
 mod winui_reload_live;
+#[path = "smoke_winui/winui_reopen_size.rs"]
+mod winui_reopen_size;
 #[path = "smoke_winui/winui_reorder_live.rs"]
 mod winui_reorder_live;
 #[path = "smoke_winui/winui_row_gap.rs"]
@@ -98,6 +102,8 @@ mod winui_row_wrap;
 mod winui_rules_no_areas;
 #[path = "smoke_winui/winui_search_keys.rs"]
 mod winui_search_keys;
+#[path = "smoke_winui/winui_search_messages.rs"]
+mod winui_search_messages;
 #[path = "smoke_winui/winui_smoke.rs"]
 mod winui_smoke;
 
