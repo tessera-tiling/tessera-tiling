@@ -60,4 +60,10 @@ fn a_window_keeps_its_height_when_the_monitor_or_the_scale_changes() {
     assert_eq!(spec.keep_height(tall, room(933)), tall, "150 percent");
     assert_eq!(spec.keep_height(1400, room(933)), 933, "it still fits");
     assert_eq!(spec.keep_height(0, room(1400)), spec.min_height());
+    let low = spec.min_height() - 100;
+    assert_eq!(
+        spec.keep_height(tall, room(low)),
+        low,
+        "under the least height"
+    );
 }

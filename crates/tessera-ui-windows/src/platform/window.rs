@@ -342,7 +342,7 @@ fn confine_track_sizes(hwnd: HWND, lparam: LPARAM) {
     let shadow = shadow_size(hwnd);
     let width = physical(policy.fixed_width, dpi) + shadow.0;
     let least = physical(spec.fit_min_height(work), dpi) + shadow.1;
-    let most = physical(work.height, dpi).max(least);
+    let most = physical(work.height, dpi) + shadow.1;
     // SAFETY: `WM_GETMINMAXINFO` carries a live `MINMAXINFO` pointer in `lparam`.
     let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
     info.ptMinTrackSize.x = width;
