@@ -127,10 +127,7 @@ fn a_session_without_a_connection_has_no_network() {
     });
     assert_eq!(
         findings(&[interface("enp*"), ssid("Office*")], &facts),
-        [
-            Finding::NoNetwork,
-            Finding::OtherNetwork("Office*".to_owned())
-        ]
+        [Finding::NoNetwork]
     );
 }
 

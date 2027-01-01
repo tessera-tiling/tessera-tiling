@@ -151,6 +151,7 @@ fn run_with(
                         &v,
                         manual && body["active"] == name,
                         &[],
+                        false,
                     );
                     line(out, &format!("{name} · {}", state.resolve(localizer)))?;
                 }

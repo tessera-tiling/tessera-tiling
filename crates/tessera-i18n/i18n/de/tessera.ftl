@@ -2163,3 +2163,5 @@ ui-swap-offer-suggested = Vorgeschlagen
 ui-swap-offer-description-now = Aktuelle Anordnung: { $layout }.
 ui-swap-offer-description-suggested = Vorgeschlagene Anordnung: { $layout }.
 ui-swap-offer-open-layouts = Öffnen Sie Anordnungen, um zu antworten.
+
+error-profile-time-missing = Der Zeitangabe fehlt { $key }.

@@ -512,8 +512,16 @@ ui-pe-first = 「{ $value }」が優先
 ui-pe-because = { $verdict }：{ $reasons }。
 ui-pe-and = { $first }、{ $next }
 ui-pe-comma = { $first }、{ $next }
-ui-pe-is-connected = { $names } 接続中
-ui-pe-not-connected = { $names } 未接続
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } 接続中
+       *[other] { $names } 接続中
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } 未接続
+       *[other] { $names } 未接続
+    }
 ui-pe-none-connected = { $names } はいずれも未接続
 ui-pe-at-least = 接続中の画面 { $count } 台 (最低 { $limit } 台必要)
 ui-pe-at-most = 接続中の画面 { $count } 台 (最大 { $limit } 台まで)
@@ -547,3 +555,9 @@ ui-pe-need-when = 条件を選択してください。
 ui-pe-need-set = 変更を選択してください。
 ui-pe-bad-px = 0～100 px で指定してください。
 ui-pe-invalid = 手動設定を確認してください。
+
+ui-pe-range-overnight = { $days } に始まり、{ $from } から翌日の { $to } まで
+
+ui-pe-in-range = 現在の時刻は { $range } の範囲内
+
+ui-pe-out-of-range = 現在の時刻は { $range } の範囲外

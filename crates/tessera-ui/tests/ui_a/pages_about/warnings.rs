@@ -222,6 +222,7 @@ fn with_problems(problems: &[Problem]) -> PreferencesModel {
                 ]
                 .map(|(row, name, kind)| FileWarning {
                     row: row.into(),
+                    report_row: row.into(),
                     name: name.into(),
                     kind,
                 })
@@ -303,6 +304,7 @@ fn the_notice_of_one_unused_setting_has_a_title_and_one_sentence(
     let mut model = model();
     model.debug.file_warnings = vec![FileWarning {
         row: "156  margns — reason".into(),
+        report_row: "156  margns — reason".into(),
         name: "margns".into(),
         kind,
     }];
@@ -344,6 +346,7 @@ fn the_other_settings_are_in_use_only_when_all_unused_ones_are_named(
     model.debug.file_warnings = (0..unused)
         .map(|n| FileWarning {
             row: format!("{n}  key-{n}: unknown"),
+            report_row: format!("{n}  key-{n}: unknown"),
             name: format!("key-{n}"),
             kind: UnusedReason::Unknown,
         })

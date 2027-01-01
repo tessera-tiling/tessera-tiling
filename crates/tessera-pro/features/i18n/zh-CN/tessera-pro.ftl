@@ -512,8 +512,16 @@ ui-pe-first = “{ $value }” 优先
 ui-pe-because = { $verdict }：{ $reasons }。
 ui-pe-and = { $first }，且{ $next }
 ui-pe-comma = { $first }，{ $next }
-ui-pe-is-connected = { $names } 已连接
-ui-pe-not-connected = { $names } 未连接
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } 已连接
+       *[other] { $names } 已连接
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } 未连接
+       *[other] { $names } 未连接
+    }
 ui-pe-none-connected = { $names } 均未连接
 ui-pe-at-least = 已连接 { $count } 台显示器，至少需要 { $limit } 台
 ui-pe-at-most = 已连接 { $count } 台显示器，最多允许 { $limit } 台
@@ -547,3 +555,9 @@ ui-pe-need-when = 至少选择一个条件。
 ui-pe-need-set = 至少选择一项更改。
 ui-pe-bad-px = 间距须在 0 到 100 px 之间。
 ui-pe-invalid = 检查手动设置。
+
+ui-pe-range-overnight = 从{ $days }的 { $from } 到次日 { $to }
+
+ui-pe-in-range = 当前时间在 { $range } 之内
+
+ui-pe-out-of-range = 当前时间不在 { $range } 之内

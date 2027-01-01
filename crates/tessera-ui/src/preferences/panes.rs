@@ -382,8 +382,11 @@ pub enum UnusedReason {
 /// A setting of the configuration file that was not used.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FileWarning {
-    /// The line, the name and the reason, as the page and the report list them.
+    /// The line, the name and the reason, as the page lists them.
     pub row: String,
+    /// The warning without private values, for a report that can be shared.
+    #[serde(default)]
+    pub report_row: String,
     /// The setting, or the id of the reason when it names none.
     pub name: String,
     pub kind: UnusedReason,

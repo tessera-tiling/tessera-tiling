@@ -7,11 +7,12 @@ use tessera_core::profiles::{
     Finding, LocalTime, TimeCondition, Trigger, UnknownReason, Verdict, Weekday,
 };
 use tessera_i18n::Message;
-use tessera_ui::toolkit::component::{TextArg, TextRef};
+use tessera_ui::toolkit::component::{Live, NodeKind, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::id::NodeId;
 
 /// `found` is what the session finds for the conditions of the profile. Without it, as in the report
 /// of the running session, the sentence names only the kind of each condition that fails.
-pub(crate) fn verdict(verdict: &Verdict, manual: bool, found: &[Finding]) -> TextRef {
+pub(crate) fn verdict(verdict: &Verdict, manual: bool, found: &[Finding], clock: bool) -> TextRef {
     let head = TextRef::new(match verdict {
         Verdict::Active => UI_PE_NOW,
         Verdict::Waiting => UI_PE_TRUE,
@@ -24,7 +25,10 @@ pub(crate) fn verdict(verdict: &Verdict, manual: bool, found: &[Finding]) -> Tex
             .iter()
             .map(|(fact, why)| why.map_or_else(|| kind(*fact), |why| unread(*fact, why)))
             .collect(),
-        _ => found.iter().map(sentence).collect(),
+        _ => found
+            .iter()
+            .map(|finding| sentence(finding, clock))
+            .collect(),
     };
     match list(reasons) {
         Some(reasons) => TextRef::new(UI_PE_BECAUSE)
@@ -54,14 +58,17 @@ fn list(items: Vec<TextRef>) -> Option<TextRef> {
     joined.map(|(_, text)| text)
 }
 
-fn sentence(finding: &Finding) -> TextRef {
+fn sentence(finding: &Finding, clock: bool) -> TextRef {
     let named = |id, name: &str| data(id, "name", name);
     let outputs = |id, names: &[String]| {
+        let names_count = i64::try_from(names.len()).unwrap_or(i64::MAX);
         let names = list(names.iter().map(TextRef::verbatim).collect());
-        TextRef::new(id).arg(
-            "names",
-            names.map_or_else(|| TextArg::Data(String::new()), TextArg::Text),
-        )
+        TextRef::new(id)
+            .arg("count", TextArg::Count(names_count))
+            .arg(
+                "names",
+                names.map_or_else(|| TextArg::Data(String::new()), TextArg::Text),
+            )
     };
     let count = |id, connected: usize, limit: u32| {
         TextRef::new(id)
@@ -79,8 +86,14 @@ fn sentence(finding: &Finding) -> TextRef {
         Finding::NoneConnected(names) => outputs(UI_PE_NONE_CONNECTED, names),
         Finding::AtLeast { connected, least } => count(UI_PE_AT_LEAST, *connected, *least),
         Finding::AtMost { connected, most } => count(UI_PE_AT_MOST, *connected, *most),
-        Finding::InTime { now, when } => hours(UI_PE_IN_TIME, now, when),
-        Finding::OutOfTime { now, when } => hours(UI_PE_OUT_OF_TIME, now, when),
+        Finding::InTime { now, when } if clock => hours(UI_PE_IN_TIME, now, when),
+        Finding::OutOfTime { now, when } if clock => hours(UI_PE_OUT_OF_TIME, now, when),
+        Finding::InTime { when, .. } => {
+            TextRef::new(UI_PE_IN_RANGE).arg("range", TextArg::Text(range(when)))
+        }
+        Finding::OutOfTime { when, .. } => {
+            TextRef::new(UI_PE_OUT_OF_RANGE).arg("range", TextArg::Text(range(when)))
+        }
         Finding::InFocus(app) => named(UI_PE_IN_FOCUS, app),
         Finding::NotInFocus(app) => named(UI_PE_NOT_IN_FOCUS, app),
         Finding::Network(name) => named(UI_PE_ON_NETWORK, name),
@@ -131,7 +144,7 @@ fn day(day: Weekday) -> TextRef {
     })
 }
 
-fn moment(now: LocalTime) -> TextRef {
+pub(super) fn moment(now: LocalTime) -> TextRef {
     TextRef::new(UI_PE_MOMENT)
         .arg("day", TextArg::Text(day(now.day)))
         .arg("time", TextArg::Data(now.minute.to_string()))
@@ -145,11 +158,36 @@ fn range(when: &TimeCondition) -> TextRef {
     } else {
         list(when.days.iter().copied().map(day).collect())
     };
-    TextRef::new(UI_PE_RANGE)
-        .arg("from", TextArg::Data(when.from.to_string()))
-        .arg("to", TextArg::Data(when.to.to_string()))
-        .arg(
-            "days",
-            days.map_or_else(|| TextArg::Data(String::new()), TextArg::Text),
-        )
+    TextRef::new(if when.to < when.from {
+        UI_PE_RANGE_OVERNIGHT
+    } else {
+        UI_PE_RANGE
+    })
+    .arg("from", TextArg::Data(when.from.to_string()))
+    .arg("to", TextArg::Data(when.to.to_string()))
+    .arg(
+        "days",
+        days.map_or_else(|| TextArg::Data(String::new()), TextArg::Text),
+    )
+}
+
+/// The editor announces a stable reason and leaves the current minute for reading.
+pub(super) fn editor_notes(
+    id: &NodeId,
+    result: &Verdict,
+    manual: bool,
+    found: &[Finding],
+) -> Vec<TreeNode> {
+    let mut notes = vec![
+        TreeNode::new(id.child("verdict"), NodeKind::Note)
+            .with_text(verdict(result, manual, found, false))
+            .with_live(Live::Polite),
+    ];
+    if let Some(now) = found.iter().find_map(|finding| match finding {
+        Finding::InTime { now, .. } | Finding::OutOfTime { now, .. } => Some(*now),
+        _ => None,
+    }) {
+        notes.push(TreeNode::new(id.child("observed-time"), NodeKind::Note).with_text(moment(now)));
+    }
+    notes
 }

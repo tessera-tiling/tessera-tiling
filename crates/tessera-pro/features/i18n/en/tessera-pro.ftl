@@ -524,8 +524,16 @@ ui-pe-first = Its conditions are true, but “{ $value }” comes first.
 ui-pe-because = { $verdict }: { $reasons }.
 ui-pe-and = { $first } and { $next }
 ui-pe-comma = { $first }, { $next }
-ui-pe-is-connected = { $names } connected
-ui-pe-not-connected = { $names } not connected
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } connected
+       *[other] { $names } connected
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } not connected
+       *[other] { $names } not connected
+    }
 ui-pe-none-connected = none of { $names } is connected
 ui-pe-at-least = monitors connected: { $count }, at least { $limit } needed
 ui-pe-at-most = monitors connected: { $count }, at most { $limit } allowed
@@ -559,3 +567,9 @@ ui-pe-need-when = Select at least one condition.
 ui-pe-need-set = Select at least one change.
 ui-pe-bad-px = Spacing must be 0 to 100 px.
 ui-pe-invalid = Check the handwritten fields.
+
+ui-pe-range-overnight = from { $from } to { $to } the next day, starting { $days }
+
+ui-pe-in-range = the time is in { $range }
+
+ui-pe-out-of-range = the time is outside { $range }

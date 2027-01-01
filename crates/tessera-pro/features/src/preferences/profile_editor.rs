@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! A single window owns the original snapshot and the mutable form separately.
-use super::profile_verdict::verdict;
 use super::profiles_pane::{ProfilesPaneModel, network_offer};
 use crate::i18n::ids::*;
 use serde_json::{Value, json};
@@ -757,19 +756,13 @@ impl Draft {
                     .iter()
                     .position(|p| p.name.as_str() == self.file_name())
                 {
-                    nodes.push(
-                        note(
-                            id.child("verdict"),
-                            verdict(
-                                &results[i],
-                                model.manual
-                                    && model.active.as_deref()
-                                        == old.and_then(|v| v["name"].as_str()),
-                                &findings(&profiles[i].when, &facts.context),
-                            ),
-                        )
-                        .with_live(Live::Polite),
-                    );
+                    nodes.extend(super::profile_verdict::editor_notes(
+                        &id,
+                        &results[i],
+                        model.manual
+                            && model.active.as_deref() == old.and_then(|v| v["name"].as_str()),
+                        &findings(&profiles[i].when, &facts.context),
+                    ));
                 }
             }
             nodes.push(

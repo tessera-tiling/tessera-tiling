@@ -2119,3 +2119,5 @@ ui-swap-offer-suggested = 建议
 ui-swap-offer-description-now = 当前布局：{ $layout }。
 ui-swap-offer-description-suggested = 建议布局：{ $layout }。
 ui-swap-offer-open-layouts = 打开布局以作出选择。
+
+error-profile-time-missing = 时间条件缺少 { $key }。

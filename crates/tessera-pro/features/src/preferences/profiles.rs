@@ -236,9 +236,8 @@ fn profile_row(page: &NodeId, profiles: &ProfilesPaneModel, index: usize) -> Tre
     let verdict = profiles.verdicts.get(index).map(|verdict| {
         let line = row_help(
             copy.child("verdict"),
-            super::profile_verdict::verdict(verdict, profiles.manual && in_use, found),
-        )
-        .with_live(Live::Polite);
+            super::profile_verdict::verdict(verdict, profiles.manual && in_use, found, true),
+        );
         if matches!(verdict, Verdict::Failed(_)) {
             line
         } else {

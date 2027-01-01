@@ -18,6 +18,22 @@ fn faults() -> Vec<(String, &'static str)> {
     vec![
         (format!("{{ {WHEN}, {SET} }}"), "The profile has no name."),
         (
+            format!("{{ name: 2024, {WHEN}, {SET} }}"),
+            "Tessera cannot read the value of name.",
+        ),
+        (
+            when("{ outputs: { connected-all: DP-1 } }"),
+            "Tessera cannot read the value of connected-all.",
+        ),
+        (
+            when("{ network: { ssid: 5 } }"),
+            "Tessera cannot read the value of ssid.",
+        ),
+        (
+            time("{ days: [mon], to: \"18:00\" }"),
+            "The time has no from.",
+        ),
+        (
             format!("{{ name: {}, {WHEN}, {SET} }}", "x".repeat(65)),
             "name can have at most 64 characters.",
         ),
@@ -68,7 +84,7 @@ fn faults() -> Vec<(String, &'static str)> {
         ),
         (
             time("{ days: [mon], from: \"18:00\" }"),
-            "to must be a time between 00:00 and 23:59, not null.",
+            "The time has no to.",
         ),
         (
             time("{ days: [mon], from: \"18:00\", to: \"18:00\" }"),

@@ -524,8 +524,16 @@ ui-pe-first = «{ $value }» ha la precedenza
 ui-pe-because = { $verdict }: { $reasons }.
 ui-pe-and = { $first } e { $next }
 ui-pe-comma = { $first }, { $next }
-ui-pe-is-connected = { $names } con collegamento
-ui-pe-not-connected = { $names } senza collegamento
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } è collegato
+       *[other] { $names } sono collegati
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } non è collegato
+       *[other] { $names } non sono collegati
+    }
 ui-pe-none-connected = nessuno di questi è collegato: { $names }
 ui-pe-at-least = schermi collegati: { $count }, almeno { $limit }
 ui-pe-at-most = schermi collegati: { $count }, al massimo { $limit }
@@ -559,3 +567,9 @@ ui-pe-need-when = Scegli una condizione.
 ui-pe-need-set = Scegli una modifica.
 ui-pe-bad-px = Usa da 0 a 100 px.
 ui-pe-invalid = Controlla i campi manuali.
+
+ui-pe-range-overnight = dalle { $from } alle { $to } del giorno successivo, con inizio { $days }
+
+ui-pe-in-range = l’ora è in { $range }
+
+ui-pe-out-of-range = l’ora è fuori da { $range }

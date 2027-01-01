@@ -524,8 +524,16 @@ ui-pe-first = « { $value } » passe avant
 ui-pe-because = { $verdict } : { $reasons }.
 ui-pe-and = { $first } et { $next }
 ui-pe-comma = { $first }, { $next }
-ui-pe-is-connected = { $names } avec connexion
-ui-pe-not-connected = { $names } sans connexion
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } est connecté
+       *[other] { $names } sont connectés
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } n’est pas connecté
+       *[other] { $names } ne sont pas connectés
+    }
 ui-pe-none-connected = aucun de ces écrans n’est connecté : { $names }
 ui-pe-at-least = écrans connectés : { $count }, au moins { $limit } requis
 ui-pe-at-most = écrans connectés : { $count }, au plus { $limit }
@@ -559,3 +567,9 @@ ui-pe-need-when = Choisissez une condition.
 ui-pe-need-set = Choisissez une modification.
 ui-pe-bad-px = Utilisez 0 à 100 px.
 ui-pe-invalid = Vérifiez les champs manuels.
+
+ui-pe-range-overnight = de { $from } à { $to } le lendemain, en commençant { $days }
+
+ui-pe-in-range = l’heure est dans { $range }
+
+ui-pe-out-of-range = l’heure est hors de { $range }

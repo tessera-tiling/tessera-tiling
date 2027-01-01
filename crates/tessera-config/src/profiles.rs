@@ -33,6 +33,8 @@ pub enum ProfileError {
     Malformed(&'static str),
     #[error("{key}: expected a time, got {got}")]
     NotATime { key: &'static str, got: String },
+    #[error("time has no {0}")]
+    MissingTime(&'static str),
     #[error("days: expected a weekday, got {0}")]
     NotADay(String),
     #[error("unknown field {0}")]
@@ -277,6 +279,7 @@ fn told(error: &ProfileError) -> (&'static str, Vec<(&'static str, String)>) {
         ProfileError::NotATime { key: field, got } => {
             ("error-profile-time", vec![key(field), ("got", got.clone())])
         }
+        ProfileError::MissingTime(field) => ("error-profile-time-missing", vec![key(field)]),
         ProfileError::NotADay(got) => ("error-profile-day", vec![("got", got.clone())]),
         ProfileError::Invalid(kind) => match kind {
             Kind::NoCondition => ("error-profile-no-condition", vec![]),
@@ -326,12 +329,11 @@ fn decode_profile(entry: &Value) -> Result<Profile, ProfileError> {
     {
         return Err(ProfileError::UnknownField(unknown.clone()));
     }
-    let name = ProfileName::parse(
-        fields
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default(),
-    )?;
+    let name = match fields.get("name") {
+        Some(value) => text(value, "name")?,
+        None => String::new(),
+    };
+    let name = ProfileName::parse(&name)?;
     let priority = match fields.get("priority") {
         None => 0,
         Some(value) => Profile::checked_priority(whole_number(value, "priority")?)?,
@@ -362,10 +364,10 @@ fn conditions(when: &Map<String, Value>) -> Result<Vec<Condition>, ProfileError>
                 for (test, value) in object(value, "outputs")? {
                     conditions.push(Condition::Outputs(match test.as_str() {
                         "connected-all" => {
-                            OutputsCondition::ConnectedAll(strings(value, "outputs")?)
+                            OutputsCondition::ConnectedAll(strings(value, "connected-all")?)
                         }
                         "connected-any" => {
-                            OutputsCondition::ConnectedAny(strings(value, "outputs")?)
+                            OutputsCondition::ConnectedAny(strings(value, "connected-any")?)
                         }
                         "count-at-least" => {
                             OutputsCondition::CountAtLeast(count(value, "count-at-least")?)
@@ -384,7 +386,12 @@ fn conditions(when: &Map<String, Value>) -> Result<Vec<Condition>, ProfileError>
             )?)?)),
             "network" => {
                 for (test, value) in object(value, "network")? {
-                    let pattern = text(value, "network")?;
+                    let field = match test.as_str() {
+                        "ssid" => "ssid",
+                        "interface" => "interface",
+                        _ => return Err(ProfileError::UnknownField(test.clone())),
+                    };
+                    let pattern = text(value, field)?;
                     conditions.push(Condition::Network(match test.as_str() {
                         "ssid" => NetworkCondition::Ssid(pattern),
                         "interface" => NetworkCondition::Interface(pattern),
@@ -407,7 +414,7 @@ fn time(fields: &Map<String, Value>) -> Result<TimeCondition, ProfileError> {
         None => BTreeSet::new(),
     };
     let minute = |key: &'static str| {
-        let value = fields.get(key).unwrap_or(&Value::Null);
+        let value = fields.get(key).ok_or(ProfileError::MissingTime(key))?;
         value
             .as_str()
             .and_then(|hm| hm.split_once(':'))

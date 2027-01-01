@@ -2119,3 +2119,5 @@ ui-swap-offer-suggested = 提案
 ui-swap-offer-description-now = 現在のレイアウト: { $layout }。
 ui-swap-offer-description-suggested = 提案されたレイアウト: { $layout }。
 ui-swap-offer-open-layouts = レイアウトを開いて選択してください。
+
+error-profile-time-missing = 時間条件に { $key } がありません。

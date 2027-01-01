@@ -59,7 +59,14 @@ pub fn findings(when: &[Condition], facts: &ContextFacts) -> Vec<Finding> {
     } else {
         failed
     };
-    told.into_iter().map(|c| c.finding(facts)).collect()
+    let mut found = Vec::new();
+    for condition in told {
+        let finding = condition.finding(facts);
+        if finding != Finding::NoNetwork || !found.contains(&Finding::NoNetwork) {
+            found.push(finding);
+        }
+    }
+    found
 }
 
 impl Condition {
@@ -88,7 +95,8 @@ impl Condition {
                 };
                 match ssid {
                     Fact::Known(Some(name)) if holds => Finding::Network(name.clone()),
-                    Fact::Known(_) => Finding::OtherNetwork(wanted.clone()),
+                    Fact::Known(Some(_)) => Finding::OtherNetwork(wanted.clone()),
+                    Fact::Known(None) => Finding::NoNetwork,
                     Fact::Unknown(reason) => Finding::NameUnknown(wanted.clone(), *reason),
                 }
             }

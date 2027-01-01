@@ -17,6 +17,7 @@ fn model() -> PreferencesModel {
     model.debug.window_sizes_unsaved = true;
     model.debug.file_warnings = vec![tessera_ui::preferences::FileWarning {
         row: "2  key: unknown".to_owned(),
+        report_row: "2  key: unknown".to_owned(),
         name: "key".to_owned(),
         kind: tessera_ui::preferences::UnusedReason::Unknown,
     }];

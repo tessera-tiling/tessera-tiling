@@ -79,6 +79,7 @@ fn the_report_lists_the_ignored_settings_after_the_warnings() {
     model.debug.file_warnings = ["3  a-key: unknown", "/home/me/x.yml"]
         .map(|row| tessera_ui::preferences::FileWarning {
             row: row.into(),
+            report_row: row.into(),
             ..Default::default()
         })
         .into();
@@ -89,4 +90,24 @@ fn the_report_lists_the_ignored_settings_after_the_warnings() {
         "{line}"
     );
     assert!(!report.contains("/home/me"), "{report}");
+}
+
+#[test]
+fn a_shared_report_uses_the_safe_warning_and_the_page_keeps_the_value() {
+    let english = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&english);
+    model.debug.diagnostic_summary = Some(session_snapshot(1));
+    model.debug.file_warnings = vec![
+        serde_json::from_value(serde_json::json!({
+            "row": "profiles[0] — priority must be a whole number, not secret-office-wifi",
+            "report_row": "profiles[0] — priority must be a whole number, not [redacted]",
+            "name": "profiles[0]",
+            "kind": "Value"
+        }))
+        .expect("a warning with separate page and report texts"),
+    ];
+    assert!(model.debug.file_warning_rows()[0].contains("secret-office-wifi"));
+    let report = debug_summary(&model, &english, &DebugRuntimeFacts::default());
+    assert!(!report.contains("secret-office-wifi"), "{report}");
+    assert!(report.contains("priority"), "{report}");
 }

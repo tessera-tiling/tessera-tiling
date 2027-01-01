@@ -2234,3 +2234,5 @@ ui-swap-offer-suggested = Предлагается
 ui-swap-offer-description-now = Текущее расположение: { $layout }.
 ui-swap-offer-description-suggested = Предлагаемое расположение: { $layout }.
 ui-swap-offer-open-layouts = Откройте раздел «Расположения», чтобы ответить.
+
+error-profile-time-missing = В интервале времени отсутствует { $key }.

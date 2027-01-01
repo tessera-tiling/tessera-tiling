@@ -1130,3 +1130,6 @@ fn a_second_up_press_waits_for_the_first_profile_move(#[case] accepted: bool) {
         );
     }
 }
+
+#[path = "profiles_review.rs"]
+mod review;

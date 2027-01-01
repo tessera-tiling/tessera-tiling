@@ -532,8 +532,16 @@ ui-pe-first = «{ $value }» имеет приоритет
 ui-pe-because = { $verdict }: { $reasons }.
 ui-pe-and = { $first } и { $next }
 ui-pe-comma = { $first }, { $next }
-ui-pe-is-connected = подключено: { $names }
-ui-pe-not-connected = не подключено: { $names }
+ui-pe-is-connected =
+    { $count ->
+        [one] подключено: { $names }
+       *[other] подключено: { $names }
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] не подключено: { $names }
+       *[other] не подключено: { $names }
+    }
 ui-pe-none-connected = ни один не подключён: { $names }
 ui-pe-at-least = подключено экранов: { $count }, нужно не менее { $limit }
 ui-pe-at-most = подключено экранов: { $count }, допустимо не более { $limit }
@@ -567,3 +575,9 @@ ui-pe-need-when = Выберите условие.
 ui-pe-need-set = Выберите изменение.
 ui-pe-bad-px = От 0 до 100 пкс.
 ui-pe-invalid = Проверьте ручные настройки.
+
+ui-pe-range-overnight = с { $from } до { $to } следующего дня, начало: { $days }
+
+ui-pe-in-range = время входит в { $range }
+
+ui-pe-out-of-range = время не входит в { $range }

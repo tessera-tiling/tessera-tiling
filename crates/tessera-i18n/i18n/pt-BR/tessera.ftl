@@ -2186,3 +2186,5 @@ ui-swap-offer-suggested = Sugerido
 ui-swap-offer-description-now = Layout atual: { $layout }.
 ui-swap-offer-description-suggested = Layout sugerido: { $layout }.
 ui-swap-offer-open-layouts = Abra Layouts para responder.
+
+error-profile-time-missing = O horário não tem { $key }.

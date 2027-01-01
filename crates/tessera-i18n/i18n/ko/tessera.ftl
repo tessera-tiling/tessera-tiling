@@ -2119,3 +2119,5 @@ ui-swap-offer-suggested = 제안
 ui-swap-offer-description-now = 현재 배치: { $layout }.
 ui-swap-offer-description-suggested = 제안된 배치: { $layout }.
 ui-swap-offer-open-layouts = 응답하려면 배치를 여세요.
+
+error-profile-time-missing = 시간 조건에 { $key }이(가) 없습니다.

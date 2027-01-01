@@ -512,8 +512,16 @@ ui-pe-first = “{ $value }” 우선
 ui-pe-because = { $verdict }: { $reasons }.
 ui-pe-and = { $first }, { $next }
 ui-pe-comma = { $first }, { $next }
-ui-pe-is-connected = { $names } 연결됨
-ui-pe-not-connected = { $names } 연결 안 됨
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } 연결됨
+       *[other] { $names } 연결됨
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } 연결 안 됨
+       *[other] { $names } 연결 안 됨
+    }
 ui-pe-none-connected = { $names } 모두 연결 안 됨
 ui-pe-at-least = 연결된 모니터 { $count }대, 최소 { $limit }대 필요
 ui-pe-at-most = 연결된 모니터 { $count }대, 최대 { $limit }대 허용
@@ -547,3 +555,9 @@ ui-pe-need-when = 조건을 선택하세요.
 ui-pe-need-set = 변경 사항을 선택하세요.
 ui-pe-bad-px = 0~100 px를 입력하세요.
 ui-pe-invalid = 수동 설정을 확인하세요.
+
+ui-pe-range-overnight = { $days }에 시작하여 { $from }부터 다음 날 { $to }까지
+
+ui-pe-in-range = 현재 시간은 { $range } 범위 안
+
+ui-pe-out-of-range = 현재 시간은 { $range } 범위 밖
