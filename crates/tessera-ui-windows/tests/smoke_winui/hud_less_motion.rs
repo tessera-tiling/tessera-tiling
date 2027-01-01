@@ -19,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
 use crate::artwork_playback::MotionSetting;
 use crate::common::uia::{live_window, pump_for, wait_until};
-use crate::hud_area::{find_hud, wait_for_hud};
+use crate::hud_area::{find_hud, hud_windows};
 
 /// The animation plays its pass twice and only then keeps the last picture.
 const PASS: Duration = Duration::from_millis(PASS_MS as u64);
@@ -54,7 +54,10 @@ impl Card {
     fn close(&mut self) {
         if let Some(hud) = self.hud.take() {
             hud.destroy();
-            assert!(wait_for_hud(false).is_none(), "the old card is gone");
+            wait_until(Duration::from_secs(20), || {
+                hud_windows().is_empty().then_some(())
+            })
+            .expect("the old card is gone");
         }
     }
 }

@@ -55,16 +55,26 @@ impl LiveReader {
         let mut model = PreferencesModel::new(&words);
         model.general.ui_style = tessera_settings::UiStyle::new(crate::platform::STYLE);
         model.general.accent_color = "#336699".to_owned();
-        model.workspace_assignment_rows = [("Reader", 1), ("Writer", 2)]
-            .map(|(app, area)| WorkspaceAssignmentRow {
-                id: app.to_owned(),
-                window_titles: Vec::new(),
-                destination: tessera_core::rules::RuleDestination::named(
-                    tessera_core::model::WorkspaceId::new(area),
-                ),
-                enabled: true,
+        tessera_ui_test_support::test_support::platform_session::apply_platform_session(
+            &mut model,
+            &words,
+            tessera_ui::Platform::Windows,
+        );
+        model.rule_monitor_choices = [("left", "Left"), ("right", "Right")]
+            .map(|(key, name)| {
+                tessera_core::rules::StableMonitor::new(key, name).expect("a monitor")
             })
             .into();
+        model.workspace_assignment_rows = ["Reader", "Writer"]
+            .into_iter()
+            .zip(model.rule_monitor_choices.iter().cloned())
+            .map(|(app, monitor)| WorkspaceAssignmentRow {
+                id: app.to_owned(),
+                window_titles: Vec::new(),
+                destination: tessera_core::rules::RuleDestination::current_on(monitor),
+                enabled: true,
+            })
+            .collect();
         let held = Rc::new(RefCell::new(model.clone()));
         let read = Rc::clone(&held);
         let adapter = crate::Win32RuntimeAdapter::new();
