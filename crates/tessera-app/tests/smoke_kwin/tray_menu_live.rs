@@ -2,7 +2,7 @@
 //! The tray menu as the panel of Plasma draws it: opened with the pointer, walked with the keys and
 //! read through the accessibility of `plasmashell`.
 
-use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{self, BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -109,35 +109,78 @@ fn setting_command(operation: &str) -> Command {
     command
 }
 
-fn bounded_command(command: &mut Command) -> io::Result<String> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    let mut stdout = child.stdout.take().expect("piped");
-    let (send, said) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut output = String::new();
-        let result = stdout.read_to_string(&mut output).map(|_| output);
-        let _ = send.send(result);
-    });
-    match Reader::wait_until(&mut child, Instant::now() + EXIT_WAIT) {
-        Ok(Some(status)) if status.success() => said
-            .recv_timeout(EXIT_WAIT)
-            .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error))?,
-        Ok(Some(status)) => Err(io::Error::new(
-            io::ErrorKind::NotConnected,
-            format!("accessibility command: {status}"),
-        )),
-        result => {
-            let killed = child.kill();
-            let reaped = Reader::wait_until(&mut child, Instant::now() + EXIT_WAIT);
-            Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                format!(
-                    "accessibility command deadline: wait={result:?}, kill={killed:?}, reap={reaped:?}"
-                ),
-            ))
+struct CommandChild {
+    child: Option<Child>,
+    wait: fn(&mut Child, Instant) -> io::Result<Option<ExitStatus>>,
+}
+
+impl CommandChild {
+    fn new() -> Self {
+        Self {
+            child: None,
+            wait: Reader::wait_until,
+        }
+    }
+
+    fn run(&mut self, command: &mut Command) -> io::Result<String> {
+        assert!(self.child.is_none(), "the previous command must be reaped");
+        let mut output = tempfile::tempfile()?;
+        let stdout = output.try_clone()?;
+        self.child = Some(command.stdin(Stdio::null()).stdout(stdout).spawn()?);
+        let result = (self.wait)(
+            self.child.as_mut().expect("owned"),
+            Instant::now() + EXIT_WAIT,
+        );
+        match result {
+            Ok(Some(status)) => {
+                drop(self.child.take());
+                if !status.success() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::NotConnected,
+                        format!("accessibility command: {status}"),
+                    ));
+                }
+                output.rewind()?;
+                let mut text = String::new();
+                output.read_to_string(&mut text)?;
+                Ok(text)
+            }
+            result => {
+                self.stop()?;
+                Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("accessibility command deadline: wait={result:?}"),
+                ))
+            }
+        }
+    }
+
+    fn stop(&mut self) -> io::Result<()> {
+        let Some(child) = &mut self.child else {
+            return Ok(());
+        };
+        let killed = child.kill();
+        let reaped = (self.wait)(child, Instant::now() + EXIT_WAIT);
+        if matches!(reaped, Ok(Some(_))) {
+            drop(self.child.take());
+            return Ok(());
+        }
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("accessibility writer still unconfirmed: kill={killed:?}, reap={reaped:?}"),
+        ))
+    }
+}
+
+impl Drop for CommandChild {
+    fn drop(&mut self) {
+        if let Err(error) = self.stop() {
+            eprintln!("restoration unverified; retaining command ownership: {error}");
+            // An unconfirmed child must not be dropped or permit a later restore.
+            Box::leak(Box::new(Self {
+                child: self.child.take(),
+                wait: self.wait,
+            }));
         }
     }
 }
@@ -145,28 +188,43 @@ fn bounded_command(command: &mut Command) -> io::Result<String> {
 struct Accessibility {
     original: bool,
     restore: Option<Command>,
+    command: CommandChild,
+    restored: bool,
 }
 
 impl Accessibility {
     fn enable(mut read: Command, mut enable: Command, restore: Command) -> io::Result<Self> {
-        let original = match bounded_command(&mut read)?.trim() {
+        let mut command = CommandChild::new();
+        let original = match command.run(&mut read)?.trim() {
             "b true" => true,
             "b false" => false,
             reply => panic!("invalid original accessibility setting: {reply:?}"),
         };
-        let setting = Self {
+        let mut setting = Self {
             original,
             restore: Some(restore),
+            command,
+            restored: false,
         };
-        bounded_command(enable.arg("true")).expect("enable accessibility with restoration armed");
+        setting
+            .command
+            .run(enable.arg("true"))
+            .expect("enable accessibility with restoration armed");
         Ok(setting)
     }
 
     fn restore(&mut self) -> io::Result<()> {
+        self.command.stop()?;
         let Some(mut command) = self.restore.take() else {
-            return Ok(());
+            return if self.restored {
+                Ok(())
+            } else {
+                Err(io::Error::other("accessibility restoration unverified"))
+            };
         };
-        bounded_command(command.arg(self.original.to_string())).map(|_| ())
+        self.command.run(command.arg(self.original.to_string()))?;
+        self.restored = true;
+        Ok(())
     }
 }
 
@@ -374,153 +432,5 @@ fn the_open_tray_menu_is_the_menu_of_the_core() {
     menu::the_open_menu_is_the_menu_of_the_core(&mut panel, &provider, Design::Kde);
 }
 
-#[test]
-fn a_partial_reader_line_hits_the_deadline_and_reaps_its_child() {
-    let started = Instant::now();
-    let pid = std::cell::Cell::new(None);
-    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let reader = Reader::spawn(
-            "import time; print('ready', 'partial', sep=chr(10), end='', flush=True); time.sleep(30)",
-        ).expect("the private reader starts");
-        pid.set(Some(reader.child.id()));
-        assert_eq!(reader.line(ANSWER_WAIT), "ready");
-        reader.line(Duration::from_millis(50))
-    }));
-    let error = failed.expect_err("an incomplete line must reach its deadline");
-    let reason = error
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| error.downcast_ref::<&str>().copied())
-        .expect("the deadline has a reason");
-    assert!(reason.contains("response deadline: Timeout"), "{reason}");
-    assert!(started.elapsed() < Duration::from_secs(8));
-    let pid = pid.get().expect("the case started its own child");
-    assert!(
-        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
-        "the reader left its child alive or unreaped"
-    );
-}
-
-fn fake_setting_command(directory: &std::path::Path, script: &str) -> Command {
-    let mut command = Command::new("/usr/bin/python3");
-    command
-        .args(["-I", "-c"])
-        .arg(format!(
-            "import os, pathlib, sys, time\ndirectory = pathlib.Path(sys.argv[1])\nsetting = directory / 'enabled'\n{script}"
-        ))
-        .arg(directory);
-    command
-}
-
-#[rstest::rstest]
-#[case::disabled("false")]
-#[case::enabled("true")]
-fn a_forced_reader_shutdown_restores_the_original_accessibility_value(#[case] original: &str) {
-    let directory = tempfile::tempdir().expect("private setting");
-    let setting = directory.path().join("enabled");
-    std::fs::write(&setting, original).expect("the original setting");
-    let accessibility = Accessibility::enable(
-        fake_setting_command(directory.path(), "print('b ' + setting.read_text())"),
-        fake_setting_command(directory.path(), "setting.write_text(sys.argv[2])"),
-        fake_setting_command(directory.path(), "assert not pathlib.Path('/proc/' + (directory / 'reader').read_text()).exists()\nsetting.write_text(sys.argv[2])"),
-    ).expect("the parent enables the private setting");
-    let started = Instant::now();
-    let mut reader = Reader::spawn("import time; print('ready', flush=True); time.sleep(30)")
-        .expect("the private reader starts");
-    let pid = reader.child.id();
-    std::fs::write(directory.path().join("reader"), pid.to_string()).unwrap();
-    reader.accessibility = Some(accessibility);
-    assert_eq!(reader.line(ANSWER_WAIT), "ready");
-    assert_eq!(std::fs::read_to_string(&setting).unwrap(), "true");
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(reader)))
-        .expect_err("forced shutdown must remain a failure");
-    assert_eq!(std::fs::read_to_string(&setting).unwrap(), original);
-    assert!(started.elapsed() < Duration::from_secs(8));
-    assert!(
-        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
-        "forced shutdown left the reader alive or unreaped"
-    );
-}
-
-#[rstest::rstest]
-#[case::disabled_delayed(
-    "false",
-    "while not (directory / 'late-write').exists(): time.sleep(0.01)\nsetting.write_text('late')"
-)]
-#[case::enabled_delayed(
-    "true",
-    "while not (directory / 'late-write').exists(): time.sleep(0.01)\nsetting.write_text('late')"
-)]
-#[case::disabled_hung("false", "while True: time.sleep(1)")]
-#[case::enabled_hung("true", "while True: time.sleep(1)")]
-fn a_setting_writer_is_reaped_before_restoration(#[case] original: &str, #[case] hang: &str) {
-    let directory = tempfile::tempdir().expect("private setting");
-    let setting = directory.path().join("enabled");
-    std::fs::write(&setting, original).unwrap();
-    let started = Instant::now();
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        Accessibility::enable(
-            fake_setting_command(directory.path(), "print('b ' + setting.read_text())"),
-            fake_setting_command(directory.path(), &format!(
-                "(directory / 'writer').write_text(str(os.getpid()))\nsetting.write_text('true')\n{hang}"
-            )),
-            fake_setting_command(directory.path(), "assert not pathlib.Path('/proc/' + (directory / 'writer').read_text()).exists()\nsetting.write_text(sys.argv[2])\n(directory / 'restored').write_text('writer reaped')"),
-        ).expect("read the private original");
-    })).expect_err("a writer deadline remains a failure");
-    assert_eq!(std::fs::read_to_string(&setting).unwrap(), original);
-    assert_eq!(
-        std::fs::read_to_string(directory.path().join("restored")).unwrap(),
-        "writer reaped"
-    );
-    let pid = std::fs::read_to_string(directory.path().join("writer")).unwrap();
-    assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
-    std::fs::write(
-        directory.path().join("late-write"),
-        "released after restore",
-    )
-    .unwrap();
-    assert_eq!(std::fs::read_to_string(&setting).unwrap(), original);
-    assert!(started.elapsed() < Duration::from_secs(8));
-}
-
-#[rstest::rstest]
-#[case::restored(3, "setting.write_text(sys.argv[2])", true)]
-#[case::wrong_status(1, "setting.write_text(sys.argv[2])", false)]
-#[case::restore_failed(3, "sys.exit(1)", false)]
-#[case::restore_hung(3, "time.sleep(30)", false)]
-fn unavailable_requires_a_reaped_status_three_and_successful_restore(
-    #[case] status: i32,
-    #[case] restore: &str,
-    #[case] unavailable: bool,
-) {
-    let directory = tempfile::tempdir().expect("private setting");
-    let setting = directory.path().join("enabled");
-    std::fs::write(&setting, "false").unwrap();
-    let accessibility = Accessibility::enable(
-        fake_setting_command(directory.path(), "print('b ' + setting.read_text())"),
-        fake_setting_command(directory.path(), "setting.write_text(sys.argv[2])"),
-        fake_setting_command(directory.path(), &format!(
-            "assert not pathlib.Path('/proc/' + (directory / 'reader').read_text()).exists()\n(directory / 'restore').write_text(str(os.getpid()))\n{restore}"
-        )),
-    ).unwrap();
-    let mut reader = Reader::spawn(&format!(
-        "import sys; print('UNRUN: missing prerequisite', flush=True); sys.exit({status})"
-    ))
-    .unwrap();
-    let pid = reader.child.id();
-    std::fs::write(directory.path().join("reader"), pid.to_string()).unwrap();
-    reader.accessibility = Some(accessibility);
-    assert_eq!(reader.line(ANSWER_WAIT), "UNRUN: missing prerequisite");
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        reader.restore_unavailable()
-    }));
-    assert_eq!(result.is_ok(), unavailable);
-    assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
-    if unavailable {
-        assert_eq!(std::fs::read_to_string(&setting).unwrap(), "false");
-    }
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(reader)))
-        .expect_err("a nonzero reader exit cannot pass ordinary shutdown");
-    let restore_pid = std::fs::read_to_string(directory.path().join("restore")).unwrap();
-    assert!(!std::path::Path::new(&format!("/proc/{restore_pid}")).exists());
-}
+#[path = "tray_menu_live/tests.rs"]
+mod tests;
