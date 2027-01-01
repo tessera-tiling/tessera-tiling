@@ -28,7 +28,7 @@ use tessera_backend::operation::OperationResult;
 
 mod sized;
 pub use super::gnome_pointer::ShellState;
-use super::shell_process::session_xwayland;
+use super::shell_process::{session_xwayland, with_x11_display};
 
 pub use tessera_core::timing::LIVE_SESSION_DEADLINE as DEADLINE;
 const GNOME_SHELL: &str = "org.gnome.Shell";
@@ -80,26 +80,6 @@ pub fn x11_display_known() -> bool {
         .iter()
         .all(|key| std::env::var_os(key).is_some())
         || session_xwayland().is_some()
-}
-
-/// `session` with the X11 display and authority of the Shell's own Xwayland where neither it nor this
-/// process names them: its command line names the display and the authority file it was started with.
-fn with_x11_display<'a>(session: &[(&'a str, String)]) -> Vec<(&'a str, String)> {
-    let mut session = session.to_vec();
-    let named = |session: &[(&str, String)], key: &str| {
-        session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
-    };
-    if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
-        let (display, auth) = session_xwayland()
-            .expect("no Xwayland of this user's session is running, so the X11 display is unknown");
-        if !named(&session, "DISPLAY") {
-            session.push(("DISPLAY", display));
-        }
-        if !named(&session, "XAUTHORITY") {
-            session.push(("XAUTHORITY", auth));
-        }
-    }
-    session
 }
 
 /// A client process, killed and reaped on drop.

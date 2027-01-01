@@ -15,6 +15,9 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 
 mod common;
 
+#[path = "winui_row_spacing/row_lines.rs"]
+mod row_lines;
+
 #[test]
 fn the_appearance_margin_number_box_is_32_logical_pixels_high() {
     let adapter = Win32RuntimeAdapter::new();

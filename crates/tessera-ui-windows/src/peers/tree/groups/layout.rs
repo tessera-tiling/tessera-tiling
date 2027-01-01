@@ -117,7 +117,7 @@ impl Painter<'_, '_> {
             .map(|child| {
                 let view = self.member(child, siblings);
                 // A flush row brings no padding: only the gap of its group sets it apart.
-                let view: View = if is_row_card(child) && !child.layout.flush {
+                let view: View = if is_row_card(child) && !self.container_hint(child).flush {
                     // A titled row paints its own picked fill.
                     let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
                     let row = Border::new().content(view);

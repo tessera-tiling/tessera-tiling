@@ -15,7 +15,7 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 | `prefs_metrics.rs` | `PrefsMetrics`: the indents of the radio column and row title. |
 | `winui_chrome.rs`, `winui_banner.rs`, `winui_notices.rs`, `winui_content_dialog.rs`, `winui_rule_dialog_focus.rs`, `winui_nav_badge.rs`, `winui_row_spacing.rs` | Live window tests (`cfg(windows)`), driven through UI Automation. |
 | `winui_areas_compact.rs`, `winui_min_width_longest_locale.rs` | Live layout and size tests (`cfg(windows)`). |
-| `winui_row_lines.rs` | Live: the widths, the gaps and the cards the core gives the parts of a row (`cfg(windows)`) |
+| `winui_row_spacing/row_lines.rs` | Live: the widths, the gaps and the cards the core gives the parts of a row, included by `winui_row_spacing.rs` (`cfg(windows)`) |
 | `tray_popup_menu.rs`, `wake_registration.rs`, `winui_toast_native.rs` | Live tray, wake trigger and toast tests (`cfg(windows)`). |
 | `surface_hud_stacking.rs` | Host-neutral: the core stacks the HUD above other windows and Preferences normally. |
 | `provider_core_values.rs` | Provider conformance against the core's decisions, cycle rows included; `cfg(windows)`. |

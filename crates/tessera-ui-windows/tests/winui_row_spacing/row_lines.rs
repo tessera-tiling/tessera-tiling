@@ -3,7 +3,7 @@
 //! native elements of a WinUI window.
 #![cfg(windows)]
 
-mod common;
+use crate::common;
 
 use std::rc::Rc;
 use std::time::Duration;
