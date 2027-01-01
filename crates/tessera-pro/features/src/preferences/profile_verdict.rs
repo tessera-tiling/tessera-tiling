@@ -144,7 +144,7 @@ fn day(day: Weekday) -> TextRef {
     })
 }
 
-pub(super) fn moment(now: LocalTime) -> TextRef {
+fn moment(now: LocalTime) -> TextRef {
     TextRef::new(UI_PE_MOMENT)
         .arg("day", TextArg::Text(day(now.day)))
         .arg("time", TextArg::Data(now.minute.to_string()))

@@ -386,15 +386,9 @@ fn conditions(when: &Map<String, Value>) -> Result<Vec<Condition>, ProfileError>
             )?)?)),
             "network" => {
                 for (test, value) in object(value, "network")? {
-                    let field = match test.as_str() {
-                        "ssid" => "ssid",
-                        "interface" => "interface",
-                        _ => return Err(ProfileError::UnknownField(test.clone())),
-                    };
-                    let pattern = text(value, field)?;
                     conditions.push(Condition::Network(match test.as_str() {
-                        "ssid" => NetworkCondition::Ssid(pattern),
-                        "interface" => NetworkCondition::Interface(pattern),
+                        "ssid" => NetworkCondition::Ssid(text(value, "ssid")?),
+                        "interface" => NetworkCondition::Interface(text(value, "interface")?),
                         _ => return Err(ProfileError::UnknownField(test.clone())),
                     }));
                 }
