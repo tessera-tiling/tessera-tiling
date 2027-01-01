@@ -15,6 +15,7 @@
 # page scrolled to its end, switches to the page through the sidebar, and writes the view dump
 # and the page scroll to <dir>/<page>-<light|dark>[-430].tsv and .pagescroll, wide at 1120 px
 # and narrow at a 430 pt work area.
+# TESSERA_CAPTURE_BUILT=1: status_menu_preview is already built beside the binary, so nothing is built here.
 # TESSERA_CAPTURE_DUMP_STATES supplies space-separated <checklist cell>:<preview state>
 # pairs to capture and dump in light and dark in the same signed bundle.
 # TESSERA_CAPTURE_QUIET=1 (with TESSERA_CAPTURE_DUMP and TESSERA_CAPTURE_PAGES, without state names):
@@ -34,7 +35,7 @@ fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 target=$(dirname "$exe")/../..
 if [ -z "${TESSERA_CAPTURE_LOCKED:-}" ]; then
-    if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
+    if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [ -z "${TESSERA_CAPTURE_BUILT:-}" ]; then
         cargo build --locked -q --manifest-path "$repo/Cargo.toml" --target-dir "$target" \
             -p tessera-ui-macos --example status_menu_preview
     fi

@@ -644,6 +644,8 @@ impl WinUiAdapter {
             .SetStyle(&background_style)?;
         surface.SetChild(&root)?;
         window.SetContent(&surface)?;
+        #[cfg(feature = "test")]
+        inspection::show(surface.cast()?);
         let state = Rc::new(NativeWindowState {
             window,
             root: root_object,

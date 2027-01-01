@@ -229,6 +229,12 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let foreground = widget
             .is::<gtk4::Label>()
             .then(|| rgba_json(widget.color()));
+        let label = widget.downcast_ref::<gtk4::Label>();
+        let text_need = label.map(|label| text_need(label) + box_width - f64::from(label.width()));
+        let text_at = label.map(|label| {
+            let (at, width) = text_at(label);
+            (x + (box_width - f64::from(label.width())) / 2.0 + at, width)
+        });
         let image = widget.downcast_ref::<gtk4::Image>();
         let icon = image
             .and_then(|image| image.icon_name())
@@ -244,7 +250,7 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         };
         let state = widget.state_flags();
         entries.push(format!(
-            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"press\":{},\"icon\":{},\"icon_loaded\":{},\"scroll\":{}}}",
+            "{{\"type\":{},\"css_name\":{},\"classes\":[{}],\"x\":{x},\"y\":{y},\"width\":{},\"height\":{},\"font_px\":{},\"text\":{},\"surface_rgba\":{},\"foreground_rgba\":{},\"border_radius_px\":{},\"parent\":{},\"mapped\":{},\"hovered\":{},\"pressed\":{},\"press\":{},\"icon\":{},\"icon_loaded\":{},\"scroll\":{},\"text_need_px\":{},\"text_x\":{},\"text_width\":{}}}",
             json_str(widget.type_().name()),
             json_str(&css_name),
             classes.join(","),
@@ -263,11 +269,31 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             icon.unwrap_or_else(|| "null".to_owned()),
             icon_loaded_json(icon_loaded),
             scroll.map_or("null".to_owned(), |value| format!("{value:.1}")),
+            text_need.map_or("null".to_owned(), |px| format!("{px:.1}")),
+            text_at.map_or("null".to_owned(), |(at, _)| format!("{at:.1}")),
+            text_at.map_or("null".to_owned(), |(_, width)| format!("{width:.1}")),
         ));
     }
     settings.set_gtk_enable_animations(animated);
     std::fs::write(path, format!("[\n{}\n]\n", entries.join(",\n")))
         .expect("the measure file is written");
+}
+
+/// The width that Pango needs to draw the text of `label` whole. A wrapped text needs the lines it has.
+fn text_need(label: &gtk4::Label) -> f64 {
+    let layout = label.layout().copy();
+    if !label.wraps() || layout.is_ellipsized() {
+        layout.set_ellipsize(gtk4::pango::EllipsizeMode::None);
+        layout.set_width(-1);
+    }
+    f64::from(layout.pixel_size().0)
+}
+
+/// Where `label` draws its text, from the left edge of the label, and how wide.
+fn text_at(label: &gtk4::Label) -> (f64, f64) {
+    let (_, text) = label.layout().pixel_extents();
+    let at = label.layout_offsets().0 + text.x();
+    (f64::from(at), f64::from(text.width()))
 }
 
 /// Whether a card or a row answers a click and a key as a button does. A real button is told by its type.

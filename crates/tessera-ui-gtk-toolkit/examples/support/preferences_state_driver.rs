@@ -15,7 +15,7 @@ use std::time::Duration;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::Platform;
-use tessera_ui::preferences::capture::{self, Needle, STATES, State, Step, Text};
+use tessera_ui::preferences::capture::{self, Needle, State, Step, Text};
 
 // The accessible name has no public getter; the helper reads it through GTK's test API.
 use tessera_ui_linux_test_support::gtk::accessible;
@@ -450,7 +450,7 @@ pub fn state_of_env() -> Option<&'static State> {
     capture::find(&name)
         .filter(|state| here(state))
         .or_else(|| {
-            for state in STATES.iter().filter(|state| here(state)) {
+            for state in capture::all().filter(|state| here(state)) {
                 println!("{}", state.name);
             }
             std::process::exit(if name == "list" { 0 } else { 2 });

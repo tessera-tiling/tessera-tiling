@@ -549,7 +549,8 @@ fn areas_capture_shows_the_missing_integration_and_install_action() {
     let model = prepared(state);
     assert!(!model.debug.window_manager_reachable());
     let mut gnome = model.clone();
-    tessera_ui::preferences::capture::missing_gnome_integration(&mut gnome);
+    gnome.about.window_manager = tessera_ui::preferences::WindowManagerId::GnomeShell;
+    tessera_ui::preferences::capture::missing_integration(&mut gnome);
     for (model, title) in [
         (model, "ui-integration-script-missing"),
         (gnome, "ui-integration-shell-missing"),

@@ -135,6 +135,8 @@ impl WinUiAdapter {
             else {
                 unreachable!()
             };
+            #[cfg(feature = "test")]
+            inspection::show(value.value.cast()?);
             self.event_queue
                 .content_dialogs
                 .borrow_mut()

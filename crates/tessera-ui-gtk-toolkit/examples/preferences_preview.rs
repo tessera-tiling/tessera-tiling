@@ -303,10 +303,37 @@ pub(crate) mod imp {
         let mut model =
             PreferencesModel::from_config(Settings::default(), &Localizer::with_locale(&lang));
         tessera_ui::preferences::preview_monitors(&mut model);
-        capture::reference(&mut model);
-        reference(&mut model);
         let xdg = cfg.xdg_desktop().unwrap_or_default();
         let design = gtk_preview_design(&xdg);
+        model.about = AboutPaneModel {
+            ui_provider: if design == Design::Xfce {
+                "GTK 4 · Greybird".to_owned()
+            } else {
+                "GTK 4".to_owned()
+            },
+            toolkit_version: String::new(),
+            session: SessionKind::Desktop {
+                desktop: Some(
+                    xdg.split(':')
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                ),
+                display: Some(if cfg.wayland() {
+                    DisplayServer::Wayland
+                } else {
+                    DisplayServer::X11
+                }),
+            },
+            window_manager: if design == Design::Xfce {
+                WindowManagerId::Named("xfwm4 (X11)".to_owned())
+            } else {
+                WindowManagerId::Unreported
+            },
+            language: tessera_i18n::language_name(&lang),
+        };
+        capture::reference(&mut model);
+        reference(&mut model);
         model.drawn = DrawnValues::for_design(design);
         model.active_tab = page;
         model.general.ui_styles = vec![
@@ -408,33 +435,6 @@ pub(crate) mod imp {
             tessera_ui::preferences::DecorationsSupport::Supported {
                 refusals: Vec::new(),
             };
-        model.about = AboutPaneModel {
-            ui_provider: if design == Design::Xfce {
-                "GTK 4 · Greybird".to_owned()
-            } else {
-                "GTK 4".to_owned()
-            },
-            toolkit_version: String::new(),
-            session: SessionKind::Desktop {
-                desktop: Some(
-                    xdg.split(':')
-                        .filter(|n| !n.is_empty())
-                        .map(str::to_owned)
-                        .collect(),
-                ),
-                display: Some(if cfg.wayland() {
-                    DisplayServer::Wayland
-                } else {
-                    DisplayServer::X11
-                }),
-            },
-            window_manager: if design == Design::Xfce {
-                WindowManagerId::Named("xfwm4 (X11)".to_owned())
-            } else {
-                WindowManagerId::Unreported
-            },
-            language: tessera_i18n::language_name(&lang),
-        };
         model.fill_desktop_copy(tessera_ui::Desktop::named_by(&xdg));
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),

@@ -163,7 +163,9 @@ crate::support::qt_tests! {
         let mut missing = Vec::new();
         for line in dump.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
-            assert!(fields.len() == 15, "the dump is 15 columns (radius 13, iconLoaded 14)");
+            assert!(fields.len() == 19, "the dump is 19 columns (iconLoaded 14, text extent 15 to 17, accessible name 18)");
+            let name: serde_json::Value = serde_json::from_str(fields[18]).expect("accessible name JSON");
+            assert!(name.is_string() || name.is_null(), "a name is measured text or unavailable");
             let is_text = fields
                 .get(1)
                 .is_some_and(|class| class.contains("Label") || class.contains("Text"));
@@ -177,6 +179,28 @@ crate::support::qt_tests! {
         }
         assert!(labels > 0, "the Rules page shows no label text");
         assert!(missing.is_empty(), "the dump names no font size for {}", missing.join(", "));
+    }
+    fn tree_dump_reports_where_a_text_is_drawn_and_how_wide_it_is() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        let mut texts = 0;
+        for line in dump.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let number = |column: usize| fields[column].parse::<f64>().ok();
+            let [Some(x), Some(drawn), Some(need)] = [15, 16, 17].map(number) else {
+                continue;
+            };
+            let (left, width) = (number(3).expect("x"), number(5).expect("width"));
+            if fields[7].is_empty() || width <= 0.0 {
+                continue;
+            }
+            texts += 1;
+            assert!(
+                x >= left - 0.5 && x + drawn <= left + width + 0.5 && need > 0.0,
+                "a text outside its item: {line}"
+            );
+        }
+        assert!(texts > 0, "the Rules page tells the extent of no text");
     }
     fn tree_dump_reports_foreground_and_fill_as_rgba() {
         let open = shown(SectionId::Rules, "RulesPagePanel");

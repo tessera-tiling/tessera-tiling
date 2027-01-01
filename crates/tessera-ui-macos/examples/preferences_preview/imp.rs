@@ -46,7 +46,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSSize, NSString};
 
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::capture::{self, Mode, Needle, STATES, Shot, State, Step, Text};
+use tessera_ui::preferences::capture::{self, Mode, Needle, Shot, State, Step, Text};
 use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::preferences::{
     ClickPickOutcome, OpenWindowRow, OpenWindows, PickStartError, PreferencesChange, WindowPicker,
@@ -964,7 +964,7 @@ pub(crate) fn main(extension: PreviewExtension) {
     // The state of the capture table the run asked for, if any (`list` prints them all).
     let state = std::env::var("TESSERA_PREVIEW_STATE").ok().map(|name| {
         capture::find(&name).unwrap_or_else(|| {
-            for state in STATES {
+            for state in capture::all() {
                 println!("{}", state.name);
             }
             std::process::exit(if name == "list" { 0 } else { 2 });

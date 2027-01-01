@@ -151,6 +151,13 @@ impl State {
         }
     }
 
+    /// Whether pressing buttons is all that reaches the state, which every preview can do.
+    pub fn only_presses(&self) -> bool {
+        self.steps
+            .iter()
+            .all(|step| matches!(step, Step::Press(..) | Step::Wait(_)))
+    }
+
     /// Whether a window of a session with these `terms` has the controls the steps drive.
     pub fn reachable_with(&self, terms: &SessionTerms) -> bool {
         self.notices
@@ -250,7 +257,7 @@ const fn only(notices: SystemNotices, state: State) -> State {
 const SELECT: Text = Text::Id("ui-areas-select-hint");
 
 /// A state that opens `page`, drives it with `steps` and exports the window.
-const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [Step]) -> State {
+pub const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [Step]) -> State {
     State {
         name,
         notices: None,
@@ -263,12 +270,12 @@ const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [St
 }
 
 /// The same with the model prepared.
-const fn with(prepare: fn(&mut PreferencesModel), state: State) -> State {
+pub const fn with(prepare: fn(&mut PreferencesModel), state: State) -> State {
     State { prepare, ..state }
 }
 
 /// The same with a sheet as the shot.
-const fn sheet(shot: &'static str, state: State) -> State {
+pub const fn sheet(shot: &'static str, state: State) -> State {
     State {
         shot: Shot::Sheet(shot),
         ..state
@@ -284,7 +291,8 @@ const fn first(name: &'static str, prepare: fn(&mut PreferencesModel)) -> State 
     }
 }
 
-const fn press(id: &'static str) -> Step {
+/// Presses the first control with the catalog message `id`.
+pub const fn press(id: &'static str) -> Step {
     Step::Press(Text::Id(id), 0)
 }
 
@@ -297,8 +305,23 @@ const fn chip(id: &'static str) -> Step {
     Step::Segment(Text::Id(id))
 }
 
+static CONTRIBUTED: std::sync::OnceLock<&'static [State]> = std::sync::OnceLock::new();
+
+/// Adds the states of the sections that the extensions of this preview contribute. The first call in
+/// a process stays, as for the sections themselves.
+pub fn register_states(states: &'static [State]) {
+    let _ = CONTRIBUTED.set(states);
+}
+
+/// Every state a preview can open: the ones of the core, then the contributed ones.
+pub fn all() -> impl Iterator<Item = &'static State> {
+    STATES
+        .iter()
+        .chain(CONTRIBUTED.get().copied().unwrap_or_default())
+}
+
 pub fn find(name: &str) -> Option<&'static State> {
-    STATES.iter().find(|state| state.name == name)
+    all().find(|state| state.name == name)
 }
 
 /// The model as it is once `change` is saved: for a preview that confirms the edits
@@ -479,27 +502,41 @@ fn broken_configuration(model: &mut PreferencesModel) {
     });
 }
 
-/// Reference session without an answering integration. Its provider can never write files.
+/// Reference session without an answering integration.
 pub fn missing_integration(model: &mut PreferencesModel) {
-    missing(
-        model,
-        crate::IntegrationKind::script(),
-        "~/.local/share/kwin/scripts/tessera-kwin-wayland",
-    );
+    model.debug.backend = Some(crate::preferences::BackendFacts::default());
+    integration(model, crate::IntegrationState::Absent);
 }
 
-/// The same session on GNOME, whose integration has its own words.
-pub fn missing_gnome_integration(model: &mut PreferencesModel) {
+/// The integration of the session in `state`: the extension of GNOME Shell where the model names
+/// it, and the script of KWin otherwise. Its provider can never write files.
+fn integration(model: &mut PreferencesModel, state: crate::IntegrationState) {
     use tessera_i18n::ids;
-    missing(
-        model,
-        crate::IntegrationKind::new(
-            ids::UI_INTEGRATION_GNOME_TITLE,
-            ids::UI_INTEGRATION_GNOME_DESCRIPTION,
-            ids::UI_SECTION_INTEGRATION,
-        ),
-        "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
-    );
+    let (kind, location) =
+        if model.about.window_manager == crate::preferences::WindowManagerId::GnomeShell {
+            (
+                crate::IntegrationKind::new(
+                    ids::UI_INTEGRATION_GNOME_TITLE,
+                    ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+                    ids::UI_SECTION_INTEGRATION,
+                ),
+                "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
+            )
+        } else {
+            (
+                crate::IntegrationKind::script(),
+                "~/.local/share/kwin/scripts/tessera-kwin-wayland",
+            )
+        };
+    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
+        crate::integration::wire::Detached {
+            status: crate::IntegrationStatus {
+                kind,
+                state,
+                location: location.into(),
+            },
+        },
+    )));
 }
 
 /// The first question of a session that can arrange windows.
@@ -523,17 +560,4 @@ fn first_start_missing(model: &mut PreferencesModel) {
         start_at_login: Some(true),
         needs_permission,
     });
-}
-
-fn missing(model: &mut PreferencesModel, kind: crate::IntegrationKind, location: &str) {
-    model.debug.backend = Some(crate::preferences::BackendFacts::default());
-    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
-        crate::integration::wire::Detached {
-            status: crate::IntegrationStatus {
-                kind,
-                state: crate::IntegrationState::Absent,
-                location: location.into(),
-            },
-        },
-    )));
 }

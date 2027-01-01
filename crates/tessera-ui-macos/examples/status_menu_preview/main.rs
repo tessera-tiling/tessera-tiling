@@ -4,6 +4,8 @@
 
 #[cfg(target_os = "macos")]
 mod imp;
+#[cfg(target_os = "macos")]
+mod late;
 
 #[cfg(target_os = "macos")]
 fn main() {

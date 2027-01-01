@@ -52,6 +52,8 @@ mod question_dialog;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod save_toast;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod settled_tree;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod shim_load;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 #[path = "../support/mod.rs"]
@@ -100,6 +102,7 @@ fn main() -> std::process::ExitCode {
         provider::tests(),
         question_dialog::TESTS.to_vec(),
         save_toast::saves::TESTS.to_vec(),
+        settled_tree::TESTS.to_vec(),
         shim_load::TESTS.to_vec(),
         window::tests(),
         window_contract::TESTS.to_vec(),

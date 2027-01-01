@@ -55,6 +55,23 @@ pub(crate) mod imp {
     use tessera_ui_qt::platform::shim;
     use tessera_ui_qt::preferences::window::Services;
     use tessera_ui_qt::runtime::PREFERENCES_URL;
+
+    /// The facts of a Plasma session on Wayland. The interface has the name the application gives it.
+    fn about(localizer: &tessera_i18n::Localizer) -> AboutPaneModel {
+        use tessera_ui::UiProviderFactory as _;
+        let toolkit = tessera_ui_qt::QtProvider.toolkit().unwrap_or_default();
+        AboutPaneModel {
+            ui_provider: tessera_ui::Desktop::Plasma.about_provider(&toolkit),
+            toolkit_version: String::new(),
+            session: SessionKind::Desktop {
+                desktop: Some(vec!["Plasma".to_owned()]),
+                display: Some(DisplayServer::Wayland),
+            },
+            window_manager: WindowManagerId::KWin,
+            language: tessera_i18n::language_name(localizer.locale()),
+        }
+    }
+
     fn hud_count_state(name: &str) -> Option<bool> {
         match name {
             "10-aviso-na-tela-troca-de-layout" => Some(false),
@@ -312,6 +329,41 @@ pub(crate) mod imp {
         }
     }
 
+    /// Presses the buttons that the steps of `state` name, by the text that each one shows.
+    #[cfg(feature = "probe")]
+    fn press_steps(
+        root: shim::Root,
+        localizer: &Localizer,
+        state: &tessera_ui::preferences::capture::State,
+    ) {
+        use tessera_ui::preferences::capture::Step;
+        for step in state.steps {
+            let Step::Press(text, nth) = step else {
+                settle();
+                continue;
+            };
+            let needle = text.needle(localizer);
+            let press = || {
+                let dump = root.tree_dump().unwrap_or_default();
+                dump.lines()
+                    .filter_map(|line| {
+                        let fields: Vec<&str> = line.split('\t').collect();
+                        let [_, class, name, _, _, _, _, shown, ..] = fields[..] else {
+                            return None;
+                        };
+                        (class.contains("Button")
+                            && !name.is_empty()
+                            && needle.matches(shown, false))
+                        .then_some(name)
+                    })
+                    .nth(*nth)
+                    .is_some_and(|name| root.emit(name, "clicked"))
+            };
+            assert!(retry(press), "{}: no button shows {needle:?}", state.name);
+            settle();
+        }
+    }
+
     /// Tries `step` until it works: the page's panel loads a moment after the section opens.
     fn retry(step: impl Fn() -> bool) -> bool {
         let until = Instant::now() + Duration::from_secs(10);
@@ -438,6 +490,7 @@ pub(crate) mod imp {
         let mut prefs = UiModel::for_locale(&lang).preferences;
         prefs.drawn = DrawnValues::for_design(Design::Kde);
         tessera_ui::preferences::preview_monitors(&mut prefs);
+        prefs.about = about(&localizer);
         tessera_ui::preferences::capture::reference(&mut prefs);
         reference(&mut prefs);
         // Reuse the shared fixtures for static states and native moves.
@@ -445,7 +498,7 @@ pub(crate) mod imp {
             .ok()
             .and_then(|name| tessera_ui::preferences::capture::find(&name))
             .filter(|state| {
-                state.steps.is_empty() || state.name == "areas-janela-movida-com-desfazer"
+                state.only_presses() || state.name == "areas-janela-movida-com-desfazer"
             });
         if let Some(state) = shared {
             (state.prepare)(&mut prefs);
@@ -554,16 +607,6 @@ pub(crate) mod imp {
         let _ = prefs
             .floating
             .set_rule_titles(1, vec![tr(&lang, "^Caixa de ferramentas")]);
-        prefs.about = AboutPaneModel {
-            ui_provider: localizer.text("ui-ui-style-qt"),
-            toolkit_version: String::new(),
-            session: SessionKind::Desktop {
-                desktop: Some(vec!["Plasma".to_owned()]),
-                display: Some(DisplayServer::Wayland),
-            },
-            window_manager: WindowManagerId::KWin,
-            language: tessera_i18n::language_name(localizer.locale()),
-        };
         // The desktop a Plasma session reports in `XDG_CURRENT_DESKTOP`, as the app reads it.
         prefs.fill_desktop_copy(tessera_ui::Desktop::named_by("KDE"));
         prefs.debug.diagnostic_summary = Some(DiagnosticSummary {
@@ -764,8 +807,14 @@ pub(crate) mod imp {
                     );
                 }
                 _ if hud_count_state(&which).is_some() => {}
-                _ if shared.is_some() => {}
-                _ => panic!("unknown TESSERA_PREVIEW_STATE {which}"),
+                _ => {
+                    let state =
+                        shared.unwrap_or_else(|| panic!("unknown TESSERA_PREVIEW_STATE {which}"));
+                    #[cfg(feature = "probe")]
+                    press_steps(root, &localizer, state);
+                    #[cfg(not(feature = "probe"))]
+                    let _ = state;
+                }
             }
             #[cfg(feature = "probe")]
             {
@@ -831,7 +880,9 @@ pub(crate) mod imp {
             });
         #[cfg(feature = "probe")]
         if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
-            let tree = root.tree_dump().expect("the preview root is a window");
+            let tree = root
+                .settled_tree(Duration::from_secs(10))
+                .expect("the page stands still within 10 s");
             std::fs::write(&path, tree).expect("the tree dump is written");
         }
         #[cfg(feature = "probe")]
@@ -1089,6 +1140,16 @@ pub(crate) mod imp {
                 super::scheme(Some("dark"), Some("kde"), Some(dark)),
                 Scheme::Platform
             );
+        }
+
+        #[test]
+        fn the_about_page_names_the_interface_as_the_application_does() {
+            use tessera_ui::preferences::{AboutField, AboutState};
+            let localizer = std::rc::Rc::new(tessera_i18n::Localizer::with_locale("en"));
+            let mut prefs = UiModel::for_locale("en").preferences;
+            prefs.about = super::about(&localizer);
+            let state = AboutState::new(prefs, localizer);
+            assert_eq!(state.fact(AboutField::Interface), "Qt 6 · Kirigami");
         }
 
         #[test]
