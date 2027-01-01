@@ -26,5 +26,7 @@ mod overflow_policy;
 mod swap_covers;
 #[path = "overflow/swap_outputs.rs"]
 mod swap_outputs;
+#[path = "overflow/swap_ranks.rs"]
+mod swap_ranks;
 #[path = "overflow/tall_stack.rs"]
 mod tall_stack;

@@ -1606,7 +1606,7 @@ impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
         let buttons = self.placed(&[UIA_ButtonControlTypeId]).1;
         let px = |dips: i32| common::uia::px(window, dips.unsigned_abs());
         let sample = |text: &String| {
-            let named = |(name, _): &&(String, Rect)| name == text;
+            let named = |(name, _): &&(String, tessera_core::geometry::Rect)| name == text;
             let label = labels.iter().find(named);
             let place = label.or_else(|| buttons.iter().find(named));
             let at = place.expect("the place of the text").1;

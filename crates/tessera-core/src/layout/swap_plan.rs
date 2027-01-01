@@ -287,19 +287,21 @@ impl SwapInverse {
             match self.before.before.areas.get(&key) {
                 Some(old) => {
                     let area = restored.areas.entry(key).or_default();
-                    let added: Vec<_> = area
+                    // New windows can join at either end, regardless of the opening policy.
+                    let first_old = area
                         .rank
                         .iter()
-                        .copied()
-                        .filter(|id| !old.rank.contains(id))
-                        .collect();
-                    area.rank.clone_from(&old.rank);
-                    // A window that opened since then keeps the end it was added at.
-                    if current.policy.new_windows_to_main {
-                        area.rank.splice(0..0, added);
-                    } else {
-                        area.rank.extend(added);
-                    }
+                        .position(|id| old.rank.contains(id))
+                        .unwrap_or(area.rank.len());
+                    let mut rank = area.rank[..first_old].to_vec();
+                    rank.extend_from_slice(&old.rank);
+                    rank.extend(
+                        area.rank[first_old..]
+                            .iter()
+                            .copied()
+                            .filter(|id| !old.rank.contains(id)),
+                    );
+                    area.rank = rank;
                     area.weights.clone_from(&old.weights);
                     area.bsp.clone_from(&old.bsp);
                     area.previous_main = old.previous_main;

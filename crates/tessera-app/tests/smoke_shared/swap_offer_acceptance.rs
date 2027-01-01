@@ -207,7 +207,12 @@ fn card<D: Application>(desktop: &mut D, text: &str) -> Card {
     let pid = desktop.pid();
     let said = wait_said(desktop, pid, text);
     assert!(says(&said, TITLE), "the card has no title: {said:?}");
-    assert!(desktop.has_window(), "the card is no window of {pid}");
+    // Accessibility can expose the words before the entrance fade makes the window visible.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !desktop.has_window() {
+        assert!(Instant::now() < deadline, "the card is no window of {pid}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     Card {
         asked,
         before,

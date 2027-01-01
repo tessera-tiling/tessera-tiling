@@ -15,7 +15,9 @@ public static class Card {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint process);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT rect);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int index);
+    [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint size, ref int value, uint flags);
@@ -34,13 +36,24 @@ public static class Card {
     // Whether a part of the window is on a monitor and the window manager draws it. A cloaked window
     // counts as visible and shows its elements, but nobody sees it.
     public static bool Stands(IntPtr h) {
+        if (!IsWindowVisible(h)) return false;
         int cloaked;
-        if (DwmGetWindowAttribute(h, 14, out cloaked, 4) != 0) throw new Exception("DWMWA_CLOAKED failed");
-        var at = Bounds(h);
-        int left = GetSystemMetrics(76), top = GetSystemMetrics(77);
-        return cloaked == 0 && at[2] > 0 && at[3] > 0
-            && at[0] < left + GetSystemMetrics(78) && at[0] + at[2] > left
-            && at[1] < top + GetSystemMetrics(79) && at[1] + at[3] > top;
+        if (DwmGetWindowAttribute(h, 14, out cloaked, 4) != 0) {
+            if (!IsWindowVisible(h)) return false;
+            throw new Exception("DWMWA_CLOAKED failed");
+        }
+        if (cloaked != 0) return false;
+        // GWL_EXSTYLE, WS_EX_LAYERED and LWA_ALPHA: the card fades through its window alpha.
+        if ((GetWindowLongW(h, -20) & 0x80000) != 0) {
+            uint key, flags;
+            byte alpha;
+            if (!GetLayeredWindowAttributes(h, out key, out alpha, out flags)) {
+                if (!IsWindowVisible(h)) return false;
+                throw new Exception("GetLayeredWindowAttributes failed");
+            }
+            if ((flags & 2) != 0 && alpha == 0) return false;
+        }
+        return IsWindowVisible(h) && MonitorFromWindow(h, 0) != IntPtr.Zero;
     }
     public static int[] Bounds(IntPtr h) {
         RECT r;
