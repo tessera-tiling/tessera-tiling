@@ -82,7 +82,7 @@ impl CompactWrap {
         rule: Compact,
         actual_room: u32,
         compact_page_pad: u32,
-        gap: Option<Spacing>,
+        gap: u32,
         pad: Option<Spacing>,
         table: &impl TranslationTable,
     ) -> Self {
@@ -98,7 +98,7 @@ impl CompactWrap {
         Self {
             compact,
             room: available.saturating_sub(Pads::of(pad.map(Inset::Space), table).inline()),
-            gap: table.spacing(gap.unwrap_or(Spacing::Tight)),
+            gap,
         }
     }
 

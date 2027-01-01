@@ -342,18 +342,12 @@ pub fn flow_frames_with_last_lines(
     };
     let flow = Flow {
         axis: hint.axis,
-        gap: hint
-            .drawn_gap
-            .unwrap_or_else(|| hint.gap.map_or(0, |name| table.spacing(name))),
+        gap: hint.resolved_gap(table),
         align: hint.align,
         wrap: hint.wrap,
-        line_gap: hint.line_gap.map_or_else(
-            || {
-                hint.drawn_gap
-                    .unwrap_or_else(|| hint.gap.map_or(0, |name| table.spacing(name)))
-            },
-            |name| table.spacing(name),
-        ),
+        line_gap: hint
+            .line_gap
+            .map_or_else(|| hint.resolved_gap(table), |name| table.spacing(name)),
         shares: hint.shares,
         grid,
         trail: false,

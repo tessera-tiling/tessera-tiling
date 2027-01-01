@@ -288,7 +288,7 @@ impl Painter<'_, '_> {
     }
 
     fn gap(&self, node: &TreeNode) -> f64 {
-        spacing(&self.table, self.container_hint(node).gap)
+        f64::from(self.container_hint(node).resolved_gap(&self.table))
     }
 
     fn padding(&self, node: &TreeNode) -> f64 {

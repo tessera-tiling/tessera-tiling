@@ -118,7 +118,7 @@ impl Painter<'_, '_> {
             }
             (Some((minimum, columns)), _) if columns > 1 && node.children.len() > 1 => {
                 let gap = self.gap(node);
-                let gap_units = self.table.spacing(hints.gap.unwrap_or(Spacing::Related));
+                let gap_units = hints.resolved_gap(&self.table);
                 let columns = tessera_ui::toolkit::layout::grid_columns(
                     self.room.get(),
                     gap_units,
@@ -168,8 +168,8 @@ impl Painter<'_, '_> {
                     self.child_hint(node).compact,
                     self.room.get(),
                     drawn.page_padding_compact,
-                    hints.gap,
-                    self.container_hint(node).pad_name,
+                    hints.resolved_gap(&self.table),
+                    hints.pad_name,
                     &self.table,
                 );
                 let gap = packing.gap();

@@ -61,6 +61,7 @@ fn groups(node: &TreeNode, found: &mut BTreeMap<String, TreeNode>) {
 #[case::korean("ko")]
 fn wrapping_catalogue_groups_leave_the_same_room_as_the_solver(#[case] locale: &str) {
     let table = Win32Translation;
+    assert_eq!(table.spacing(Spacing::Tight), 4);
     let drawn = DrawnValues::for_design(Design::Windows);
     let localizer = Localizer::with_locale(locale);
     let mut catalogue = BTreeMap::new();
@@ -100,7 +101,7 @@ fn wrapping_catalogue_groups_leave_the_same_room_as_the_solver(#[case] locale: &
                     child_hints(&node, compact, &table, &drawn).compact,
                     width,
                     drawn.page_padding_compact,
-                    hints.gap,
+                    hints.resolved_gap(&table),
                     hints.pad_name,
                     &table,
                 );
@@ -132,9 +133,10 @@ fn wrapping_catalogue_groups_leave_the_same_room_as_the_solver(#[case] locale: &
                         height: 20,
                     },
                 );
-                if packing.room() != frames[0].width {
+                let expected = room.saturating_sub(if pad.is_some() { 8 } else { 0 });
+                if packing.room() != expected || frames[0].width != expected {
                     faults.push(format!(
-                        "{} {locale} at {width}, padding {pad:?}: native {}, solver {}",
+                        "{} {locale} at {width}, padding {pad:?}: native {}, solver {}, expected {expected}",
                         node.id,
                         packing.room(),
                         frames[0].width,
@@ -144,4 +146,94 @@ fn wrapping_catalogue_groups_leave_the_same_room_as_the_solver(#[case] locale: &
         }
     }
     assert_eq!(faults, Vec::<String>::new());
+}
+
+fn mouse_header() -> TreeNode {
+    for page in sweep::<Kinds>(Platform::Windows) {
+        if page.section == tessera_ui::SectionId::Mouse
+            && let Some(header) = page
+                .tree
+                .nodes()
+                .find(|node| node.id.to_string().ends_with("/drag-modifier"))
+        {
+            return header.clone();
+        }
+    }
+    panic!("the Mouse catalogue has a modifier header");
+}
+
+#[rstest]
+#[case::none_before(429, None, 401, [150, 242], false)]
+#[case::none_at(430, None, 402, [150, 242], true)]
+#[case::none_after(431, None, 403, [150, 242], true)]
+#[case::named_before(429, Some(Spacing::Tight), 393, [150, 234], false)]
+#[case::named_at(430, Some(Spacing::Tight), 394, [150, 234], true)]
+#[case::named_after(431, Some(Spacing::Tight), 395, [150, 234], true)]
+fn the_mouse_caller_counts_each_inset_once_at_the_line_break(
+    #[case] outer: u32,
+    #[case] pad: Option<Spacing>,
+    #[case] expected: u32,
+    #[case] widths: [u32; 2],
+    #[case] fits: bool,
+    #[values("en", "pt-BR", "es", "fr", "de", "it", "ru", "zh-CN", "ja", "ko")] locale: &str,
+) {
+    use tessera_ui::toolkit::layout::{Compact, flow_lines, row_room};
+
+    let table = Win32Translation;
+    let mut drawn = DrawnValues::for_design(Design::Windows);
+    drawn.card.padding_inline = 13;
+    drawn.card.border_width = 1;
+    let mut node = mouse_header();
+    node.layout.pad = pad;
+    assert_eq!(node.kind, NodeKind::ListRow);
+    assert_eq!(node.layout.compact, Compact::Keep);
+    let caller = row_room(&node, true, outer, &drawn);
+    assert_eq!(caller.width, outer - 28);
+    let hint = container_hints(&node, true, &drawn);
+    let gap = hint.resolved_gap(&table);
+    assert_eq!(gap, 10);
+    let packing = CompactWrap::new(
+        true,
+        Compact::Keep,
+        caller.width,
+        drawn.page_padding_compact,
+        gap,
+        hint.pad_name,
+        &table,
+    );
+    let words = node
+        .children
+        .last()
+        .unwrap()
+        .text
+        .as_ref()
+        .unwrap()
+        .resolve(&Localizer::with_locale(locale));
+    assert_eq!(packing.room(), expected, "{locale}: {words}");
+    let lines = flow_lines(&widths, packing.room(), |_| packing.gap(), |_| false);
+    let expected_lines = if fits {
+        std::iter::once(0..2).collect()
+    } else {
+        vec![0..1, 1..2]
+    };
+    assert_eq!(lines, expected_lines, "{locale}: {words}");
+}
+
+#[rstest]
+#[case::plain_flush(Look::Plain, false, 430)]
+#[case::formed_flush(Look::FormRow, true, 402)]
+fn a_flush_header_is_distinct_from_a_formed_row(
+    #[case] look: Look,
+    #[case] formed: bool,
+    #[case] expected: u32,
+) {
+    let mut drawn = DrawnValues::for_design(Design::Windows);
+    drawn.card.padding_inline = 13;
+    drawn.card.border_width = 1;
+    let mut row = mouse_header();
+    row.look = look;
+    row.layout.flush = true;
+    let actual = tessera_ui::toolkit::layout::row_room(&row, true, 430, &drawn);
+    assert_eq!(actual.width, expected);
+    assert_eq!(actual.formed, formed);
 }

@@ -81,7 +81,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
 
     /// The band above the children of a titled group, where the group draws its title: the
     /// native group reserves it inside its own frame. A titled row that has turned vertical
-    /// draws its title on a line of its own above its parts (and a stacked gap under it), and so
+    /// draws its title on a line of its own above its parts, with its gap under it, and so
     /// does a node that heads a column.
     pub(in crate::toolkit::layout) fn title_band(&self, node: &TreeNode, room: u32) -> u32 {
         if node.kind == NodeKind::Fold {

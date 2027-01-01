@@ -2,7 +2,7 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
-use tessera_ui::toolkit::layout::{row_turns, widest_kept_run};
+use tessera_ui::toolkit::layout::{row_room, row_turns, widest_kept_run};
 use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 /// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
@@ -34,24 +34,13 @@ impl Painter<'_, '_> {
     /// Draw a row in the room its card leaves it. Change form only for this row and its
     /// descendants. The sidebar stays in place.
     pub(super) fn responsive_row(&self, node: &TreeNode) -> View {
-        let formed = matches!(
-            node.look,
-            Look::FormRow | Look::ReadRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
-        );
         let drawn = DrawnValues::for_design(Design::Windows);
-        let inset = drawn
-            .look_box(node.look)
-            .map_or(drawn.card.padding_inline, |b| b.padding_inline);
         let outer = self.room.get();
-        // A flush row brings no padding.
-        let room = if self.container_hint(node).flush && !formed {
-            outer
-        } else {
-            outer.saturating_sub(2 * (inset + drawn.card.border_width))
-        };
+        let resolved = row_room(node, self.compact, outer, &drawn);
+        let room = resolved.width;
         let compact = if !self.compact && row_turns(node, &self.table, outer) {
             true
-        } else if formed {
+        } else if resolved.formed {
             tessera_ui::toolkit::layout::responsive_row_stacks(
                 self.compact,
                 node.look,

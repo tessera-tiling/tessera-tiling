@@ -93,7 +93,7 @@ fn allocation_caps_the_compact_wrap_room_before_applying_its_insets() {
         Compact::Wrap,
         narrow + 100,
         12,
-        None,
+        4,
         Some(Spacing::Tight),
         &super::super::tests::Table,
     );

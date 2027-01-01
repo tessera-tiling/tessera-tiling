@@ -15,6 +15,7 @@ mod layout_invariants;
 mod layout_meta_consistency;
 mod layout_thumbnail;
 mod layouts_knob_gap;
+mod look_gaps;
 mod mouse_controls_unreachable;
 mod nav_icons;
 mod navigation_rows;

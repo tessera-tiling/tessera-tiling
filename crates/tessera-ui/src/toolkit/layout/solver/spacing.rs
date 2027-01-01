@@ -185,11 +185,11 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
     }
 
     pub(in crate::toolkit::layout) fn gap(&self, node: &TreeNode) -> u32 {
-        if let Some(Some(gap)) = self.drawn.look_box(node.look).map(|look| look.gap) {
-            return gap;
-        }
-        gap_of(&node.layout, self.compact || self.is_turned(node))
-            .map_or(0, |name| self.table.spacing(name))
+        gap_value(
+            gap_of(&node.layout, self.compact || self.is_turned(node)),
+            self.drawn.look_box(node.look).and_then(|look| look.gap),
+            self.table,
+        )
     }
 
     /// The space before `child`, when it is not first: its own `lead`, else the flow's `gap`.

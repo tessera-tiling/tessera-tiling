@@ -126,6 +126,31 @@ pub struct RowMeasure {
     pub min_text: u32,
 }
 
+pub struct RowRoom {
+    pub width: u32,
+    pub formed: bool,
+}
+
+/// The room left inside a row's drawn inset and border, before any named inner padding.
+/// A flush row without a form keeps the whole width.
+pub fn row_room(node: &TreeNode, compact: bool, outer: u32, drawn: &DrawnValues) -> RowRoom {
+    let formed = matches!(
+        node.look,
+        Look::FormRow | Look::ReadRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
+    );
+    let inset = drawn
+        .look_box(node.look)
+        .map_or(drawn.card.padding_inline, |look| look.padding_inline);
+    RowRoom {
+        width: if container_hints(node, compact, drawn).flush && !formed {
+            outer
+        } else {
+            outer.saturating_sub(2 * (inset + drawn.card.border_width))
+        },
+        formed,
+    }
+}
+
 pub fn window_tag_wrap_start(
     says: &TreeNode,
     compact: bool,

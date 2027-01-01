@@ -549,7 +549,7 @@ fn the_foot_stacks_one_pixel_after_the_least_width_of_its_help() {
             child_hints(foot, compact, &table, &drawn).compact,
             table.metric(Measure::PageColumnMaxWidth),
             drawn.page_padding_compact,
-            hints.gap,
+            hints.resolved_gap(&table),
             hints.pad_name,
             &table,
         );

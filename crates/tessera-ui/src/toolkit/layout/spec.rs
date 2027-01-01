@@ -535,3 +535,18 @@ pub struct ContainerHint {
     /// ([`LayoutSpec::pad`]), before a look or the form gives `pad`.
     pub pad_name: Option<Spacing>,
 }
+
+impl ContainerHint {
+    /// The gap between children, with the look's value before the layout's name.
+    pub fn resolved_gap(&self, table: &impl TranslationTable) -> u32 {
+        gap_value(self.gap, self.drawn_gap, table)
+    }
+}
+
+pub(super) fn gap_value(
+    gap: Option<Spacing>,
+    drawn_gap: Option<u32>,
+    table: &impl TranslationTable,
+) -> u32 {
+    drawn_gap.unwrap_or_else(|| gap.map_or(0, |name| table.spacing(name)))
+}
