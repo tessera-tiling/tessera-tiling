@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Checks of the shared swap scenario for the Linux desktops: the card and the notice each alone,
+//! Checks of the shared swap scenario on the real application: the card and the notice each alone,
 //! refusal, motion and the answer from Layouts. The including module names the scenario
-//! `swap_offer`.
+//! `swap_offer`. The checks read and press the windows through the accessibility bus of Linux, or
+//! through the methods that a desktop of another system implements.
 
 use std::time::{Duration, Instant};
 
@@ -9,7 +10,7 @@ use tessera_core::geometry::Rect;
 use tessera_ui::preview::artwork::PASS_MS;
 
 use super::swap_offer::{
-    Desktop, ExpectedOffer, body_press, focus_fourth, hud_card, hud_offer, wait_for_frames,
+    Desktop, ExpectedOffer, body_press, focus_fourth, hud_card, wait_for_frames,
 };
 
 const TITLE: &str = "This swap does not fit here";
@@ -21,8 +22,9 @@ const WATCHED: Duration = Duration::from_secs(3);
 /// A visible accessible node of an application.
 #[derive(Clone, Debug)]
 pub struct Said {
-    role: String,
-    name: String,
+    /// A button is `button`, whatever the desktop calls it.
+    pub role: String,
+    pub name: String,
 }
 
 /// What these checks need of the real application besides the shared scenario.
@@ -205,7 +207,12 @@ fn card<D: Application>(desktop: &mut D, text: &str) -> Card {
     let pid = desktop.pid();
     let said = wait_said(desktop, pid, text);
     assert!(says(&said, TITLE), "the card has no title: {said:?}");
-    assert!(desktop.has_window(), "the card is no window of {pid}");
+    // Accessibility can expose the words before the entrance fade makes the window visible.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !desktop.has_window() {
+        assert!(Instant::now() < deadline, "the card is no window of {pid}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     Card {
         asked,
         before,
@@ -260,11 +267,34 @@ pub fn hud_no_fit<D: Application>(desktop: &mut D) {
     card.alone(desktop);
 }
 
+/// The card asks first, its button exchanges the windows and the button of its receipt takes the
+/// exchange back. It says when the layout is outside the cycle.
+pub fn hud_accept<D: Application>(desktop: &mut D, expected: &ExpectedOffer) {
+    let card = card(desktop, TITLE);
+    assert_eq!(
+        says(&card.said, OUTSIDE),
+        expected.outside_cycle,
+        "the note about the cycle: {:?}",
+        card.said
+    );
+    assert_eq!(
+        desktop.frames(),
+        card.before,
+        "the offer moved a window without consent"
+    );
+    card.alone(desktop);
+    let pid = desktop.pid();
+    desktop.press(pid, TITLE, APPLY);
+    wait_for_frames(desktop, &expected.frames, "the accepted offer");
+    desktop.press(pid, "swapped places", "Undo");
+    wait_for_frames(desktop, &card.before, "Undo on the card");
+    card.alone(desktop);
+}
+
 /// The card of an offer outside the cycle says so, applies and undoes.
 pub fn hud_outside<D: Application>(desktop: &mut D, expected: &ExpectedOffer) {
     assert!(expected.outside_cycle, "the fixture stays in the cycle");
-    let pid = desktop.pid();
-    hud_offer(desktop, pid, expected, || hud_card(pid, OUTSIDE, None));
+    hud_accept(desktop, expected);
 }
 
 /// The card refuses an offer whose windows changed, before the offer expires.
@@ -295,6 +325,11 @@ pub fn system_channel_alone<D: Application>(desktop: &mut D) {
         "a window of the application stood before the offer"
     );
     let watch = desktop.watch_notices("swap_channel");
+    assert_eq!(
+        watch.count(TITLE),
+        0,
+        "the notice of an earlier request still stands"
+    );
     desktop.press_shortcut("swap-main");
     watch.wait_for(TITLE);
     let until = Instant::now() + WATCHED;
@@ -406,7 +441,7 @@ fn motion_after(press: impl FnOnce(), mut pixels: impl FnMut() -> Option<Vec<u8>
 
 /// The HUD read over one pass: the pictures move, and stand still under Reduce Motion. `pixels`
 /// reads the HUD window alone, `None` while there is none.
-pub fn hud_motion<D: Desktop>(
+pub fn hud_motion<D: Application>(
     desktop: &mut D,
     pid: u32,
     reduced: bool,
@@ -416,7 +451,7 @@ pub fn hud_motion<D: Desktop>(
     focus_fourth(desktop);
     let press = || {
         desktop.press_shortcut("swap-main");
-        hud_card(pid, TITLE, None);
+        wait_said(desktop, pid, TITLE);
     };
     let changes = motion_after(press, pixels);
     eprintln!("Reduce Motion is {reduced}: {changes} changes in one pass");
@@ -687,6 +722,10 @@ fn fake_dismiss(fault: Fault) {
     );
 }
 
+fn fake_accept(fault: Fault) {
+    hud_accept(&mut Fake::new(fault, false, true), &Fake::expected());
+}
+
 fn fake_no_fit(fault: Fault) {
     hud_no_fit(&mut Fake::new(fault, false, false));
 }
@@ -711,6 +750,7 @@ fn an_application_that_follows_the_rules_passes_every_check() {
         for check in [
             fake_channel,
             fake_dismiss,
+            fake_accept,
             fake_no_fit,
             fake_stale,
             fake_layouts,
@@ -724,11 +764,16 @@ type Check = fn(Fault);
 
 #[test]
 fn each_broken_answer_fails_its_check() {
-    let cases: [(Check, Fault, &str); 10] = [
+    let cases: [(Check, Fault, &str); 13] = [
         (
             fake_channel,
             Fault::CardOnTheSystemChannel,
             "also showed a card",
+        ),
+        (
+            fake_channel,
+            Fault::NoticeOnTheCardChannel,
+            "an earlier request still stands",
         ),
         (
             fake_dismiss,
@@ -737,6 +782,16 @@ fn each_broken_answer_fails_its_check() {
         ),
         (fake_dismiss, Fault::DismissMoves, "Dismiss moved a window"),
         (fake_dismiss, Fault::CardStays, "stayed after Dismiss"),
+        (
+            fake_accept,
+            Fault::NoticeOnTheCardChannel,
+            "also posted a system notification",
+        ),
+        (
+            fake_accept,
+            Fault::UndoKeepsTheExchange,
+            "Undo on the card did not reach",
+        ),
         (
             fake_no_fit,
             Fault::ButtonWithoutASuggestion,

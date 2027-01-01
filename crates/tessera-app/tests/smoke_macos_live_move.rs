@@ -6,8 +6,8 @@
 //! session and Accessibility trust for this process; otherwise it exits 3.
 //! It starts only the scenario that its argument names (`CASES`), here `move_window_to_monitor_live`.
 //! With the argument `windows_return` it runs the return of a window with its display instead, with
-//! `system_notice_answers_live` the answers of a system notice, and with `swap_offer_live` a swap
-//! that the application offers and the person accepts.
+//! `system_notice_answers_live` the answers of a system notice, with `swap_offer_live` a swap that
+//! the application offers in a system notice, and with `swap_card_live` one that it offers on its card.
 
 use tessera_app::{StartupMode, platform};
 
@@ -37,7 +37,7 @@ mod notice_live;
 
 const MOVE: &str = "move_window_to_monitor_live";
 /// The scenarios; each one reports under its own name.
-const CASES: [&str; 8] = [
+const CASES: [&str; 9] = [
     MOVE,
     "windows_return",
     "limit_gap_live",
@@ -46,6 +46,7 @@ const CASES: [&str; 8] = [
     "notice_buttons_live",
     "system_notice_answers_live",
     "swap_offer_live",
+    "swap_card_live",
 ];
 
 /// The scenario the command line names. Without a name of [`CASES`] the program ends here.
@@ -58,7 +59,9 @@ fn main() {
     let started = std::time::Instant::now();
     let case = selected();
     let needs = match case {
-        "system_notice_answers_live" | "swap_offer_live" => "a session of the Smoke bundle",
+        "system_notice_answers_live" | "swap_offer_live" | "swap_card_live" => {
+            "a session of the Smoke bundle"
+        }
         _ => "second display",
     };
     let Some(mut report) =

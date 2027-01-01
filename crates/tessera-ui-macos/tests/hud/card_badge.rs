@@ -25,7 +25,7 @@ mod native {
     use tessera_ui_test_support::macos::quiet;
 
     use crate::common;
-    use crate::mac_hud::{MacHud, badge_of, downwards};
+    use crate::mac_hud::{MacHud, Paint, badge_of, downwards};
 
     /// The panel is see-through, has no shadow of a window and takes no click.
     fn assert_clear(badge: &NSWindow) {
@@ -208,7 +208,7 @@ mod native {
     fn painted_card_contrast(mtm: MainThreadMarker) {
         use objc2_app_kit::{
             NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
-            NSAppearanceNameDarkAqua, NSButton, NSColorSpace,
+            NSAppearanceNameDarkAqua, NSButton,
         };
         use tessera_ui::hud::NoticeAction;
         use tessera_ui::toolkit::component::TextRef;
@@ -246,51 +246,23 @@ mod native {
             window.setAppearance(Some(&appearance));
             common::spin_for(0.1);
             let view = window.contentView().expect("the card");
-            let bounds = view.bounds();
-            let bitmap = view
-                .bitmapImageRepForCachingDisplayInRect(bounds)
-                .expect("view pixels");
-            view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
-            #[allow(clippy::cast_precision_loss)]
-            let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
-            let display_bounds = |part: &NSView| {
-                let frame = part.convertRect_toView(part.bounds(), Some(&view));
-                let y = if view.isFlipped() {
-                    frame.origin.y
-                } else {
-                    bounds.size.height - frame.origin.y - frame.size.height
-                };
-                (frame.origin.x, y, frame.size.width, frame.size.height)
-            };
-            let pixel = |x: isize, y: isize| {
-                let color = bitmap
-                    .colorAtX_y(x, y)
-                    .expect("a sample")
-                    .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
-                    .expect("sRGB sample");
-                let alpha = color.alphaComponent();
-                let paper = if dark { 0.0 } else { 1.0 };
-                [
-                    color.redComponent(),
-                    color.greenComponent(),
-                    color.blueComponent(),
-                ]
-                .map(|channel| ((channel * alpha + paper * (1.0 - alpha)) * 255.0).round() as u8)
-            };
+            let paint = Paint::of(&view, dark);
+            let scale = paint.scale;
             let px = |n: f64| (scale * n) as isize;
             let button = common::first_of::<NSButton>(&view).expect("the action");
-            let (x, y, w, h) = display_bounds(&button);
-            let label =
-                painted_label_pair((px(y + h / 4.0)..px(y + 3.0 * h / 4.0)).flat_map(|y| {
-                    (px(x + w / 8.0)..px(x + 7.0 * w / 8.0)).map(move |x| pixel(x, y))
-                }));
+            let (x, y, w, h) = paint.place(&button);
+            let label = painted_label_pair(
+                (px(y + h / 4.0)..px(y + 3.0 * h / 4.0))
+                    .flat_map(|y| (px(x + w / 8.0)..px(x + 7.0 * w / 8.0)).map(move |x| [x, y]))
+                    .map(|[x, y]| paint.at(x, y)),
+            );
             let thumbnail = common::first_of::<NSImageView>(&view).expect("the drawing");
-            let (x, y, w, h) = display_bounds(&thumbnail);
+            let (x, y, w, h) = paint.place(&thumbnail);
             PaintedHudContrast {
                 label,
                 drawing: [
-                    pixel(px(x + w / 4.0), px(y + h / 2.0)),
-                    pixel(px(x + 1.0), px(y + h / 2.0)),
+                    paint.at(px(x + w / 4.0), px(y + h / 2.0)),
+                    paint.at(px(x + 1.0), px(y + h / 2.0)),
                 ],
             }
         });

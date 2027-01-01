@@ -11,15 +11,15 @@ use tessera_core::overflow::{LearnedMinimum, window_to_take_out};
 use super::rects::rect;
 use super::windows::window;
 
-const OUTPUT: OutputId = OutputId::new(0);
-const SEPARATE: [u64; 4] = [1, 2, 3, 4];
+pub(super) const OUTPUT: OutputId = OutputId::new(0);
+pub(super) const SEPARATE: [u64; 4] = [1, 2, 3, 4];
 const STACKED: [u64; 4] = [4, 2, 3, 1];
 const FLOOR: LearnedMinimum = LearnedMinimum {
     width: 800,
     height: 600,
 };
 
-fn tall(order: &[u64]) -> Session {
+pub(super) fn tall(order: &[u64]) -> Session {
     let mut state = Session::default();
     state.set_work_area(OUTPUT, rect(0, 40, 1800, 1129));
     state.set_output_layout(OUTPUT, LayoutId::Tall);
@@ -396,7 +396,7 @@ fn swap_offer_rank_waits_for_all_trials_and_breaks_ties_by_cycle_order() {
 }
 
 /// The refusal of swap 1 and 4 and the isolated search plan for it.
-fn refused_plan(state: &mut Session) -> tessera_core::layout::SwapSearchPlan {
+pub(super) fn refused_plan(state: &mut Session) -> tessera_core::layout::SwapSearchPlan {
     for id in [1, 3] {
         state.set_declared_minimum(WindowId::new(id), FLOOR);
     }
@@ -431,26 +431,22 @@ fn swap_offer_bsp_candidate_carries_the_exchange_into_the_stored_tree() {
 }
 
 #[test]
-fn swap_offer_undo_keeps_a_window_that_appeared_without_a_tile() {
+fn swap_offer_bsp_candidate_exchanges_a_window_that_the_stored_tree_lacks() {
     use tessera_core::layout::SwapChoice;
     let mut state = tall(&SEPARATE);
+    // Window 4 was observed after another layout replaced Binary split.
+    let key = state.area_key(state.workspace, OUTPUT);
+    let mut stored = tessera_core::layout::bsp::BspTree::new();
+    for id in [1, 2, 3] {
+        stored.insert(WindowId::new(id));
+    }
+    state.areas.get_mut(&key).unwrap().bsp = Some(stored);
     let plan = refused_plan(&mut state);
-    let mut confirmed = plan
-        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
-        .unwrap();
-    let inverse = plan
-        .witness
-        .inverse(&confirmed, [WindowId::new(1), WindowId::new(4)]);
-    let mut own = window(5);
-    own.observed.own_process = tessera_core::observed::Observed::Known(true);
-    apply_command(&mut confirmed, Command::AddWindow(Box::new(own))).unwrap();
-    let restored = inverse.restore(&confirmed).unwrap();
-    let key = restored.area_key(restored.workspace, OUTPUT);
-    assert_eq!(
-        restored.areas[&key].rank,
-        [1, 2, 3, 4, 5].map(WindowId::new)
-    );
+    let candidate = plan.candidate(&SwapChoice::Builtin(LayoutId::Bsp)).unwrap();
+    let tree = candidate.areas[&key].bsp.as_ref().unwrap();
+    assert_eq!(tree.windows(), STACKED.map(WindowId::new));
 }
+
 #[test]
 fn a_refused_exchange_reports_its_proposed_stack() {
     let mut state = tall(&SEPARATE);

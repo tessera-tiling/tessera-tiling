@@ -192,6 +192,7 @@ fn the_winui_provider_repeats_no_core_value() {
     trees.push(layout_suggestion_page_tree::<
         tessera_ui_windows::WinUiProfile,
     >());
+    trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
     let by_id = node_map(&trees);
     let hidden = hidden_ids(&trees);
     // UI Automation omits decorative and layout-only nodes with no accessible name. Every
@@ -1670,6 +1671,67 @@ impl LiveHud {
     }
 }
 
+/// A black or a white window over the whole work area, below the cards, which stay on top.
+struct Desktop(HWND);
+
+impl Desktop {
+    fn plain(dark: bool) -> Self {
+        use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+        use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH, WHITE_BRUSH};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, RegisterClassW, WNDCLASSW, WS_EX_NOACTIVATE, WS_POPUP,
+            WS_VISIBLE,
+        };
+        use windows::core::w;
+        unsafe extern "system" fn procedure(
+            window: HWND,
+            message: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            // SAFETY: passes the arguments of the system on.
+            unsafe { DefWindowProcW(window, message, wparam, lparam) }
+        }
+        let (class, brush) = if dark {
+            (w!("TesseraBlackDesktop"), BLACK_BRUSH)
+        } else {
+            (w!("TesseraWhiteDesktop"), WHITE_BRUSH)
+        };
+        let area = common::work_area::work_area();
+        // SAFETY: a plain class, which a second call finds registered, and a window of this thread.
+        let window = unsafe {
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(procedure),
+                hbrBackground: HBRUSH(GetStockObject(brush).0),
+                lpszClassName: class,
+                ..Default::default()
+            });
+            CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                class,
+                w!("desktop"),
+                WS_POPUP | WS_VISIBLE,
+                area.left,
+                area.top,
+                area.right - area.left,
+                area.bottom - area.top,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        Self(window.expect("the plain desktop"))
+    }
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        // SAFETY: the window belongs to this thread.
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0) };
+    }
+}
+
 impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
     /// The same announcement in another work area keeps its window title, so the card is read only
     /// once it has the width the core gives it there.
@@ -1716,6 +1778,50 @@ impl tessera_ui_test_support::conformance::RealizedOffer for LiveHud {
         let (card, buttons) = self.placed(&[UIA_ButtonControlTypeId]);
         let button = buttons.into_iter().find(|(name, _)| name == label);
         (card, button.expect("the button with the label").1)
+    }
+    fn painted(
+        &mut self,
+        desktop: tessera_ui::toolkit::names::ColorScheme,
+        texts: &[String],
+    ) -> Vec<[[u8; 3]; 2]> {
+        use tessera_ui_test_support::conformance::hud::painted_label_pair;
+        use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+        let window = self.window.expect("the card is shown");
+        let screen = {
+            let _desktop = Desktop::plain(desktop.is_dark());
+            // The fade of the card ends, and the desktop is painted behind it.
+            common::uia::pump_for(Duration::from_secs(1));
+            common::uia::Printed::on_screen(window)
+        };
+        let labels = self.placed(&[UIA_TextControlTypeId]).1;
+        let buttons = self.placed(&[UIA_ButtonControlTypeId]).1;
+        let px = |dips: i32| common::uia::px(window, dips.unsigned_abs());
+        let sample = |text: &String| {
+            let named = |(name, _): &&(String, tessera_core::geometry::Rect)| name == text;
+            let label = labels.iter().find(named);
+            let place = label.or_else(|| buttons.iter().find(named));
+            let at = place.expect("the place of the text").1;
+            let (width, height) = (px(at.width() as i32), px(at.height() as i32));
+            // Of a button the middle: what shows beside a rounded corner is no ink.
+            let (side, end) = if label.is_none() {
+                (width / 8, height / 4)
+            } else {
+                (0, 0)
+            };
+            let (x, y) = (
+                screen.bounds.left + px(at.x()),
+                screen.bounds.top + px(at.y()),
+            );
+            let (left, top) = (x + side, y + end);
+            let right = (x + width - side).min(screen.bounds.right);
+            let bottom = (y + height - end).min(screen.bounds.bottom);
+            painted_label_pair(
+                (top..bottom)
+                    .flat_map(|y| (left..right).map(move |x| [x, y]))
+                    .map(|[x, y]| screen.at(x, y).map(|channel| channel as u8)),
+            )
+        };
+        texts.iter().map(sample).collect()
     }
     fn close(&mut self) {
         tessera_ui::HudSurface::destroy(&self.surface);
@@ -1820,19 +1926,23 @@ fn the_live_hud_shows_the_core_card() {
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 
-/// The swap offer stays whole in every shipped language at 430 and 1120.
+/// The swap offer stays whole in every shipped language at 430 and 1120, in both schemes.
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    use tessera_ui::color_scheme::SchemeChoice;
     let _window = common::uia::live_window();
-    tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
-        let localizer = std::sync::Arc::new(Localizer::with_locale(locale));
-        LiveHud {
-            surface: live_hud(&localizer),
-            localizer,
-            window: None,
-        }
-    });
+    for choice in [SchemeChoice::Light, SchemeChoice::Dark] {
+        let _scheme = platform::notice_test_scheme(choice);
+        tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+            let localizer = std::sync::Arc::new(Localizer::with_locale(locale));
+            LiveHud {
+                surface: live_hud(&localizer),
+                localizer,
+                window: None,
+            }
+        });
+    }
 }
 
 #[test]

@@ -4,7 +4,7 @@
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::Headless as _;
 use tessera_ui::toolkit::component::{Level, Symbol, Tree};
-use tessera_ui_test_support::conformance::hud::DrawnBadge;
+use tessera_ui_test_support::conformance::hud::{DrawnBadge, painted_label_pair};
 use tessera_ui_test_support::conformance::{
     RealizedHud, RealizedOffer, assert_hud_conforms, assert_swap_offer_conforms,
 };
@@ -80,6 +80,44 @@ impl Realized {
 
     fn slot(&self) -> &Slot {
         self.state.slots.values().next().expect("a card shows")
+    }
+
+    /// The pixels of the whole card over a desktop of `scheme`, and their width.
+    fn paint(&mut self, scheme: tessera_ui::ColorScheme) -> (Vec<u8>, u32) {
+        let slot = self.state.slots.values_mut().next().expect("a card");
+        slot.shown = Instant::now()
+            .checked_sub(Duration::from_secs(5))
+            .expect("past the fade");
+        let (_, size) = card_window::frame(slot).expect("fits");
+        let mut view = view(&self.state, slot_window(&self.state));
+        let mut tree = iced::advanced::widget::Tree::new(&view);
+        let limits = layout::Limits::new(iced::Size::ZERO, size);
+        let node = view
+            .as_widget_mut()
+            .layout(&mut tree, &self.renderer, &limits);
+        let layout = Layout::new(&node);
+        let style = iced::advanced::renderer::Style {
+            text_color: iced::Color::WHITE,
+        };
+        let (theme, ground) = if scheme.is_dark() {
+            (iced::Theme::Dark, iced::Color::BLACK)
+        } else {
+            (iced::Theme::Light, iced::Color::WHITE)
+        };
+        view.as_widget().draw(
+            &tree,
+            &mut self.renderer,
+            &theme,
+            &style,
+            layout,
+            iced::mouse::Cursor::Unavailable,
+            &layout.bounds(),
+        );
+        let (width, height) = (size.width as u32, size.height as u32);
+        let pixels = self
+            .renderer
+            .screenshot(iced::Size::new(width, height), 1.0, ground);
+        (pixels, width)
     }
 }
 
@@ -179,6 +217,21 @@ impl RealizedOffer for Realized {
             at.height as u32,
         );
         (card, button.expect("a button has a size"))
+    }
+    fn painted(&mut self, desktop: tessera_ui::ColorScheme, texts: &[String]) -> Vec<[[u8; 3]; 2]> {
+        let (pixels, width) = self.paint(desktop);
+        let pixels = pixels.as_chunks::<4>().0;
+        let sample = |text: &String| {
+            let drawn = self.parts.texts.iter().find(|(drawn, _)| drawn == text);
+            let at = drawn.expect("the drawn text").1;
+            painted_label_pair((at.y as usize..(at.y + at.height) as usize).flat_map(|y| {
+                (at.x as usize..(at.x + at.width) as usize).map(move |x| {
+                    let [r, g, b, _] = pixels[y * width as usize + x];
+                    [r, g, b]
+                })
+            }))
+        };
+        texts.iter().map(sample).collect()
     }
     fn close(&mut self) {
         self.surface.destroy();
@@ -582,39 +635,7 @@ fn paint_notice(
         around: Default::default(),
     };
     hud.show(tree);
-    let slot = hud.state.slots.values_mut().next().expect("a card");
-    slot.shown = Instant::now()
-        .checked_sub(Duration::from_secs(5))
-        .expect("past the fade");
-    let (_, size) = card_window::frame(slot).expect("fits");
-    let mut view = view(&hud.state, slot_window(&hud.state));
-    let mut tree = iced::advanced::widget::Tree::new(&view);
-    let limits = layout::Limits::new(iced::Size::ZERO, size);
-    let node = view
-        .as_widget_mut()
-        .layout(&mut tree, &hud.renderer, &limits);
-    let layout = Layout::new(&node);
-    let style = iced::advanced::renderer::Style {
-        text_color: iced::Color::WHITE,
-    };
-    let (theme, ground) = if scheme.is_dark() {
-        (iced::Theme::Dark, iced::Color::BLACK)
-    } else {
-        (iced::Theme::Light, iced::Color::WHITE)
-    };
-    view.as_widget().draw(
-        &tree,
-        &mut hud.renderer,
-        &theme,
-        &style,
-        layout,
-        iced::mouse::Cursor::Unavailable,
-        &layout.bounds(),
-    );
-    let (width, height) = (size.width as u32, size.height as u32);
-    let pixels = hud
-        .renderer
-        .screenshot(iced::Size::new(width, height), 1.0, ground);
+    let (pixels, width) = hud.paint(scheme);
     (pixels, hud.parts, width)
 }
 
@@ -643,7 +664,7 @@ fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
     use tessera_ui::toolkit::component::TextRef;
     use tessera_ui::tray::TrayAction;
     use tessera_ui_test_support::conformance::hud::{
-        PaintedHudContrast, assert_painted_hud_contrast, painted_label_pair,
+        PaintedHudContrast, assert_painted_hud_contrast,
     };
     let localizer = tessera_i18n::Localizer::with_locale("de");
     let layout = tessera_core::layout::LayoutId::Tall;

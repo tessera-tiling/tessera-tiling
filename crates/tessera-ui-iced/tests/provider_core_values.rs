@@ -215,6 +215,7 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 #[case::welcome_window(tessera_ui_test_support::conformance::welcome_window_tree())]
 #[case::integration(tessera_ui_test_support::conformance::integration_page_tree())]
 #[case::layout_suggestion(layout_suggestion_page_tree::<IcedProfile>())]
+#[case::swap_bands(tessera_ui_test_support::conformance::swap_bands_tree())]
 #[case::problems(tessera_ui_test_support::conformance::problem_trees()[0].clone())]
 #[case::file_sheet(tessera_ui_test_support::conformance::problem_trees()[1].clone())]
 #[case::contributed_page(contributed_page_tree())]

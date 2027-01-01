@@ -4,7 +4,7 @@
 use crate::CoreError;
 use crate::commands::stage_swap;
 use crate::error::ExchangeRefusal;
-use crate::model::{ArrangementMode, LayoutChoice, OutputId, Session};
+use crate::model::{Area, ArrangementMode, LayoutChoice, OutputId, Session};
 
 use super::{LayoutId, SwapChoice, WindowId};
 
@@ -187,6 +187,13 @@ impl SwapWitness {
                         restored.layouts.remove(&slot);
                     }
                 }
+                // A layout chosen since then leaves the mark of Apply on the cover as it is, so the
+                // cover goes back only with the shared layout.
+                let left = after.before.profile_covers().get(&output);
+                if current.profile_covers().get(&output) == left {
+                    let cover = self.before.profile_covers().get(&output).cloned();
+                    restored.restore_profile_cover(output, cover);
+                }
             }
         }
         (restored, complete)
@@ -205,14 +212,12 @@ impl SwapWitness {
             let new_key = state.area_key(state.workspace, output);
             // The order of the tiled windows is compared below. The rank also holds windows
             // without a tile, such as the card that shows the offer itself.
-            let old_area = before
-                .areas
-                .get(&old_key)
-                .map(|area| (&area.weights, &area.bsp, area.previous_main));
-            let new_area = state
-                .areas
-                .get(&new_key)
-                .map(|area| (&area.weights, &area.bsp, area.previous_main));
+            // A window without a tile also gives an empty output its first area.
+            let unused = Area::default();
+            let [old_area, new_area] = [(before, &old_key), (state, &new_key)].map(|(at, key)| {
+                let area = at.areas.get(key).unwrap_or(&unused);
+                (&area.weights, &area.bsp, area.previous_main)
+            });
             let old_members = before.tiled_window_ids(output);
             old_key == new_key
                 && before.output(output) == state.output(output)
@@ -282,26 +287,39 @@ impl SwapInverse {
             match self.before.before.areas.get(&key) {
                 Some(old) => {
                     let area = restored.areas.entry(key).or_default();
-                    let added: Vec<_> = area
+                    // New windows can join at either end, regardless of the opening policy.
+                    let first_old = area
                         .rank
                         .iter()
-                        .copied()
-                        .filter(|id| !old.rank.contains(id))
-                        .collect();
-                    area.rank.clone_from(&old.rank);
-                    area.rank.extend(added);
+                        .position(|id| old.rank.contains(id))
+                        .unwrap_or(area.rank.len());
+                    let mut rank = area.rank[..first_old].to_vec();
+                    rank.extend_from_slice(&old.rank);
+                    rank.extend(
+                        area.rank[first_old..]
+                            .iter()
+                            .copied()
+                            .filter(|id| !old.rank.contains(id)),
+                    );
+                    area.rank = rank;
                     area.weights.clone_from(&old.weights);
                     area.bsp.clone_from(&old.bsp);
                     area.previous_main = old.previous_main;
                 }
                 None => {
                     if let Some(area) = restored.areas.get_mut(&key) {
-                        area.rank.clear();
+                        // The exchange moved no window of this rank, so the order stays.
                         area.weights.clear();
                         area.bsp = None;
                         area.previous_main = None;
                     }
                 }
+            }
+            // A cover that changed since then is not the one that Apply left.
+            let left = self.after.before.profile_covers().get(&output);
+            if current.profile_covers().get(&output) == left {
+                let cover = self.before.before.profile_covers().get(&output).cloned();
+                restored.restore_profile_cover(output, cover);
             }
             let slot = self.before.before.layout_slot(Some(output));
             match self.before.before.layouts.get(&slot) {
@@ -443,15 +461,23 @@ impl SwapSearchPlan {
         if *choice == SwapChoice::Builtin(LayoutId::Bsp)
             && self.staged.effective(Some(self.target)).layout() != LayoutId::Bsp
         {
+            let before = self.witness.before.tiled_window_ids(self.target);
             let key = candidate.area_key(candidate.workspace, self.target);
             if let Some(tree) = candidate
                 .areas
                 .get_mut(&key)
                 .and_then(|area| area.bsp.as_mut())
+                && self.pair.iter().all(|id| before.contains(id))
             {
+                // A window that opened under the other layout has no leaf to exchange yet.
+                for id in before {
+                    tree.insert(id);
+                }
                 tree.swap_windows(self.pair[0], self.pair[1]);
             }
         }
+        // The next observation stores these trees: without them it would look like a change.
+        candidate.sync_bsp_trees();
         Some(candidate)
     }
 }

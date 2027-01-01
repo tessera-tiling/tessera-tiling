@@ -77,6 +77,7 @@ fn the_provider_repeats_no_value_the_core_decides() {
         trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
         trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<GtkProfile>());
+        trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
         let mut provided = Vec::new();
         for tree in &trees {
             // The control tree has a group root, not a window: realize without presenting.

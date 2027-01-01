@@ -1083,6 +1083,44 @@ pub struct Printed {
 
 impl Printed {
     pub fn of(window: HWND) -> Self {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn PrintWindow(hwnd: HWND, dc: windows::Win32::Graphics::Gdi::HDC, flags: u32) -> i32;
+        }
+        // SAFETY: draws the live window into the bitmap of `read`.
+        Self::read(window, |dc, _| unsafe { PrintWindow(window, dc, 2) != 0 })
+    }
+
+    /// The part of the screen where `window` stands, with what shows through the window.
+    pub fn on_screen(window: HWND) -> Self {
+        use windows::Win32::Graphics::Gdi::{BitBlt, GetDC, ReleaseDC, SRCCOPY};
+        Self::read(window, |dc, at| {
+            let (width, height) = (at.right - at.left, at.bottom - at.top);
+            // SAFETY: copies a part of the screen into the bitmap of `read`.
+            unsafe {
+                let screen = GetDC(None);
+                let copied = BitBlt(
+                    dc,
+                    0,
+                    0,
+                    width,
+                    height,
+                    Some(screen),
+                    at.left,
+                    at.top,
+                    SRCCOPY,
+                );
+                ReleaseDC(None, screen);
+                copied.is_ok()
+            }
+        })
+    }
+
+    /// `draw` fills the bitmap of its device context, as large as the place of the window.
+    fn read(
+        window: HWND,
+        draw: impl FnOnce(windows::Win32::Graphics::Gdi::HDC, windows::Win32::Foundation::RECT) -> bool,
+    ) -> Self {
         use windows::Win32::Graphics::Gdi::{
             BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
             DIB_RGB_COLORS, DeleteDC, DeleteObject, SelectObject,
@@ -1091,7 +1129,6 @@ impl Printed {
 
         #[link(name = "user32")]
         unsafe extern "system" {
-            fn PrintWindow(hwnd: HWND, dc: windows::Win32::Graphics::Gdi::HDC, flags: u32) -> i32;
             fn GetDpiForWindow(hwnd: HWND) -> u32;
         }
         // SAFETY: GDI and window queries target the live window and a bitmap owned here.
@@ -1117,13 +1154,13 @@ impl Printed {
             let dc = CreateCompatibleDC(None);
             assert!(!dc.is_invalid() && !bits.is_null());
             let old = SelectObject(dc, bitmap.into());
-            let printed = PrintWindow(window, dc, 2) != 0;
+            let printed = draw(dc, bounds);
             let pixels =
                 std::slice::from_raw_parts(bits.cast::<u32>(), (width * height) as usize).to_vec();
             SelectObject(dc, old);
             let _ = DeleteDC(dc);
             let _ = DeleteObject(bitmap.into());
-            assert!(printed, "PrintWindow failed");
+            assert!(printed, "the window was not captured");
             Self {
                 bounds,
                 pixels,

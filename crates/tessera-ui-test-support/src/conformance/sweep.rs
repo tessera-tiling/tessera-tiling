@@ -11,19 +11,11 @@ use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 
 use crate::Platform;
-use crate::preferences::edit::Edit;
 use crate::preferences::navigation::{SECTIONS, SectionId};
-use crate::preferences::pages::about;
-use crate::preferences::pages::areas_state::{AreasPageState, AreasSnapshot};
-use crate::preferences::pages::layouts_state::LayoutsPageState;
-use crate::preferences::pages::rules::RulesPageState;
-use crate::preferences::pages::settings_state::SettingsState;
 use crate::preferences::pages::shell::shell;
-use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
-use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
-    AboutState, ArrangementChoice, ChangeFailure, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
-    PreferencesChange, PreferencesModel, RulesState, SessionTerms, WindowPlacement,
+    ArrangementChoice, ChangeFailure, LayoutSuggestionRow, OpenWindowRow, PreferencesChange,
+    PreferencesModel, SessionTerms, SwapOfferRow, SwapUndoRow, WindowPlacement,
     WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
@@ -31,12 +23,13 @@ use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Axis, Direction, Rect, Region, Size, Viewport, WindowSpec};
 use crate::toolkit::names::ColorScheme;
 use crate::toolkit::profile::Profile;
-use crate::view_model::{PreferencesDraft, UiModel};
+use crate::view_model::UiModel;
 
 use super::PeerInventory;
 use super::disabled_reason::controls;
 
 mod dump;
+mod page;
 mod transitions;
 mod welcome;
 pub use dump::{dump_swept_page, node_dump};
@@ -73,6 +66,8 @@ pub enum SessionState {
     ShortcutsBasesOpen,
     /// A suggestion the session has not dismissed.
     LayoutSuggestion,
+    /// A swap that does not fit, with its offer, while the swap before it can still be undone.
+    SwapOffer,
     /// A layout edit that could not be saved.
     SaveFailed,
     /// The sheet for adding a rule.
@@ -112,6 +107,7 @@ impl SessionState {
                 Self::Fresh,
                 Self::Populated,
                 Self::LayoutSuggestion,
+                Self::SwapOffer,
                 Self::SaveFailed,
             ],
             SectionId::Shortcuts => &[
@@ -206,6 +202,21 @@ pub(super) fn session(platform: Platform) -> PreferencesModel {
     model
 }
 
+/// The offer for a swap that does not fit, with every line it can show, and the swap before it.
+pub(super) fn swap_rows() -> (SwapOfferRow, SwapUndoRow) {
+    let offer = SwapOfferRow {
+        id: "offer".to_owned(),
+        layout: "Wide".to_owned(),
+        conflict: "Music and Messages do not fit in the same column.".to_owned(),
+        outside_cycle: true,
+    };
+    let undo = SwapUndoRow {
+        id: "before".to_owned(),
+        receipt: "Mail and Calendar swapped places.".to_owned(),
+    };
+    (offer, undo)
+}
+
 /// One open window of `app` on monitor `output`, in `area`; every third one floats.
 fn open_window(app: &str, title: &str, window: u64, area: u32, output: u32) -> OpenWindowRow {
     OpenWindowRow {
@@ -281,6 +292,7 @@ fn populated_session(
         | SessionState::Populated
         | SessionState::ShortcutsBasesOpen
         | SessionState::LayoutSuggestion
+        | SessionState::SwapOffer
         | SessionState::SaveFailed
         | SessionState::RuleEditor
         | SessionState::ShortcutCollision
@@ -377,6 +389,13 @@ pub fn swept_session(
             .into();
             (model, Vec::new())
         }
+        SessionState::SwapOffer => {
+            let mut model = session(platform);
+            let (offer, undo) = swap_rows();
+            model.swap_offer = Some(offer);
+            model.swap_undo = Some(undo);
+            (model, Vec::new())
+        }
         SessionState::Fresh
         | SessionState::LayoutSuggestion
         | SessionState::SaveFailed
@@ -388,99 +407,6 @@ pub fn swept_session(
             (model, Vec::new())
         }
         populated => populated_session(populated, platform),
-    }
-}
-
-/// The page of `section` in `session` as the core builds it, under the content column, in the
-/// page state `state` names.
-fn page_tree<P: Profile>(
-    section: SectionId,
-    state: SessionState,
-    (model, windows): (PreferencesModel, Vec<OpenWindowRow>),
-    localizer: &Rc<Localizer>,
-) -> Tree {
-    let window = NodeId::root(Surface::Preferences).child("window");
-    let content = window.child("content");
-    let draft = || -> Snapshot {
-        let model = model.clone();
-        Box::new(move || {
-            let mut ui = UiModel::for_locale(model.locale);
-            ui.preferences = model.clone();
-            PreferencesDraft::from_model(ui)
-        })
-    };
-    let snapshot = || {
-        let model = model.clone();
-        Box::new(move || model.clone()) as Box<dyn Fn() -> PreferencesModel>
-    };
-    let settings = |section| {
-        SettingsState::<P>::new(content.clone(), section, Rc::clone(localizer), draft())
-            .expect("the settings page builds")
-            .tree()
-            .clone()
-    };
-    match section {
-        SectionId::Application | SectionId::Spacing | SectionId::Mouse => settings(section),
-        SectionId::Session => {
-            let model = model.clone();
-            let snapshot = Box::new(move || (model.clone(), OpenWindows::Listed(windows.clone())))
-                as AreasSnapshot;
-            AreasPageState::new(content, snapshot).tree().clone()
-        }
-        SectionId::Rules => {
-            let rules = RulesState::new(
-                model.clone(),
-                Rc::clone(localizer),
-                Rc::new(move || OpenWindows::Listed(windows.clone())),
-                None,
-            );
-            let mut page = RulesPageState::new(window, rules, snapshot());
-            if state == SessionState::RuleEditor {
-                page.open_new_rule(None, None);
-                return page.dialog().expect("the editor opens").clone();
-            }
-            page.tree().clone()
-        }
-        SectionId::Shortcuts => {
-            let bases = shortcuts::page_id(&content).child("bases");
-            let mut page = ShortcutsPageState::new(content, Rc::clone(localizer), snapshot());
-            if state == SessionState::ShortcutsBasesOpen {
-                page.on_event(&bases, Edit::Press);
-            } else if state == SessionState::ShortcutCollision {
-                page.show_conflicts();
-            }
-            page.tree().clone()
-        }
-        SectionId::Layouts => {
-            let page = LayoutsPageState::<P>::new(content.clone(), Rc::clone(localizer), draft())
-                .expect("the layouts page builds");
-            if state == SessionState::SaveFailed {
-                use crate::preferences::pages::notices::{state::NoticesState, with_band};
-                use crate::preferences::{ChangeFailure, PreferencesChange, SessionTerms};
-                let mut notices = NoticesState::new(window, content, true, false);
-                notices.record(
-                    &PreferencesChange::SetMainPaneCount(2),
-                    &Err(ChangeFailure::NotSaved {
-                        message: "The settings file is read-only".to_owned(),
-                        detail: "EACCES".to_owned(),
-                    }),
-                    SessionTerms::default(),
-                );
-                with_band(page.tree(), &notices)
-            } else if state == SessionState::LayoutSuggestion {
-                use crate::preferences::pages::notices::{state::NoticesState, with_band};
-                let mut notices = NoticesState::new(window, content, true, false);
-                notices.offer_layout_suggestion(&model.layout_suggestions);
-                with_band(page.tree(), &notices)
-            } else {
-                page.tree().clone()
-            }
-        }
-        SectionId::About => {
-            let state = AboutState::new(model.clone(), Rc::clone(localizer));
-            Tree::new(about::page(&content, &state, &model)).expect("the about page is a tree")
-        }
-        SectionId::Contributed(_) => panic!("the sweep builds only the core pages"),
     }
 }
 
@@ -509,7 +435,7 @@ pub(super) fn window_tree<P: Profile>(
             SessionTerms::default(),
         );
     }
-    let page = page_tree::<P>(section, state, session, &localizer);
+    let page = page::page_tree::<P>(section, state, session, &localizer);
     // The modal editor has its own root and viewport, outside the content column.
     if state == SessionState::RuleEditor {
         return page;
