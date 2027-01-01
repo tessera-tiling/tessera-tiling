@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::Selection;
+use super::{Selection, choose};
 
 fn parse(args: &[&str]) -> Selection {
     Selection::parse(args.iter().map(|arg| (*arg).to_owned()))
@@ -53,6 +53,79 @@ fn the_name_that_selects_a_case_is_no_filter_of_its_sub_cases() {
         ["language_sends"]
     );
     assert!(parse(&["--skip", "x"]).sub_filters(&cases).is_empty());
+}
+
+#[test]
+fn a_program_that_needs_a_name_starts_nothing_without_it() {
+    let cases = ["move_live", "move_live_back"];
+    let chosen = |args: &[&str]| choose(&parse(args), &cases).map_err(|(code, _)| code);
+    for args in [
+        &["move_live"][..],
+        &["--ignored", "move_live", "--nocapture"],
+        &["--test-threads", "1", "--exact", "move_live"],
+    ] {
+        assert_eq!(chosen(args), Ok("move_live"), "{args:?}");
+    }
+    for args in [
+        &[][..],
+        &[""],
+        &["--ignored"],
+        &["move"],
+        &["move_liv"],
+        &["move_live", "move_live_back"],
+        &["move_live", "--no-such-option"],
+        &["move_live", "--skip", "move_live"],
+    ] {
+        assert_eq!(chosen(args), Err(2), "{args:?}");
+    }
+    for args in [
+        &["--list"][..],
+        &["--list", "--format", "terse", "move_live"],
+    ] {
+        let listed = Err((0, "the cases: move_live move_live_back".to_owned()));
+        assert_eq!(choose(&parse(args), &cases), listed, "{args:?}");
+    }
+}
+
+#[test]
+fn list_fixture() {
+    if std::env::var_os("TESSERA_LIST_FIXTURE").is_some() {
+        super::named(&parse(&["--list"]), "program", &["move_live"]);
+    }
+}
+
+/// Nextest starts every name that a program lists on stdout.
+#[test]
+fn the_list_of_a_program_that_needs_a_name_leaves_stdout_empty() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "runner::tests::list_fixture", "--nocapture"])
+        .env("TESSERA_LIST_FIXTURE", "1")
+        .output()
+        .unwrap();
+    let [stdout, stderr] = [output.stdout, output.stderr].map(|b| String::from_utf8(b).unwrap());
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    assert!(stderr.contains("program: the cases: move_live"), "{stderr}");
+    assert!(!stdout.contains("move_live"), "{stdout}");
+}
+
+#[test]
+fn a_run_with_a_wrong_name_or_no_case_does_not_start() {
+    let cases = ["accent_well", "accent_chip", "notices"];
+    for (args, code) in [
+        (&[][..], None),
+        (&["accent"], None),
+        (&["notices", "a_sub_case"], None),
+        (&["notices", "accent"], None),
+        (&["typo"], Some(2)),
+        (&["accent", "typo"], Some(2)),
+        (&["accent", "--skip", "accent"], Some(3)),
+        (&["--skip", "accent", "--skip", "notices"], Some(3)),
+    ] {
+        let refused = super::refusal(&parse(args), &cases).map(|(code, _)| code);
+        assert_eq!(refused, code, "{args:?}");
+    }
+    let empty = super::refusal(&parse(&[]), &[]).map(|(code, _)| code);
+    assert_eq!(empty, Some(3), "a binary without a case");
 }
 
 #[test]
@@ -124,6 +197,17 @@ fn report_fixture() {
     let mut report = crate::report::Report::from_env("fixture::cases", &["case"])
         .unwrap()
         .unwrap();
+    // A program that writes its own report, without the runner.
+    if mode.starts_with("own") {
+        report.begin_case("case");
+        if mode == "own_record" {
+            let outcome = crate::report::Outcome::Unrun("unavailable (needs fixture)");
+            report
+                .case("case", outcome, std::time::Duration::ZERO)
+                .unwrap();
+        }
+        crate::live_session::exit_unrun("case", "fixture", "unavailable");
+    }
     fn killed() {
         use std::io::Write as _;
         println!("REPORT_FIXTURE_READY");
@@ -191,6 +275,8 @@ fn report_process_outcomes_and_interrupted_plan() {
         ("panic", "failed"),
         ("skip", "unrun"),
         ("exit_skip", "unrun"),
+        ("own_exit", "unrun"),
+        ("own_record", "unrun"),
         ("killed", ""),
     ] {
         let path = dir.join(format!("{mode}.jsonl"));
@@ -225,7 +311,7 @@ fn report_process_outcomes_and_interrupted_plan() {
             child.wait().unwrap();
         } else {
             let output = child.wait_with_output().unwrap();
-            if mode == "exit_skip" {
+            if matches!(mode, "exit_skip" | "own_exit" | "own_record") {
                 assert_eq!(output.status.code(), Some(3));
             } else {
                 assert!(
@@ -261,7 +347,9 @@ fn report_process_outcomes_and_interrupted_plan() {
                     "fail" => assert!(reason.contains("assertion failure")),
                     "panic" => assert!(reason.contains("synthetic panic")),
                     "skip" => assert!(reason.contains("missing fixture prerequisite")),
-                    "exit_skip" => assert!(reason.contains("unavailable (needs fixture)")),
+                    "exit_skip" | "own_exit" | "own_record" => {
+                        assert!(reason.contains("unavailable (needs fixture)"))
+                    }
                     _ => unreachable!(),
                 }
             }

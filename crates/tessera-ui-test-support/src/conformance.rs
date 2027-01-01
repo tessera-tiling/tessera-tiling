@@ -67,10 +67,11 @@ pub use peers::{
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
-    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
-    searchable_anchors, section_control_ids, state_built_anchors,
+    BuiltAnchors, MAIN_PANE_KEPT_SIZES, MainPaneArrowCase, MainPanePointerCase, PreferenceRow,
+    RowAction, RowInput, RowOutcome, anchors_match, main_pane_arrow_cases, main_pane_pointer_cases,
+    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
+    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
+    state_built_anchors,
 };
 pub use swap_offer::{
     OfferCardCase, OfferPreparationWork, RealizedOfferCard, assert_offer_card_conforms,

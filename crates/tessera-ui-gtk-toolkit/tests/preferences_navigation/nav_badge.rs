@@ -18,7 +18,7 @@ use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_gtk_toolkit::preferences::{NavigationShell, PlainLook};
 use tessera_ui_linux_test_support::gtk::badge_contrast::{
-    drawn_badge, painted_badge_contrast, painted_outline_contrast,
+    assert_unfocused_badge, drawn_badge, painted_badge_contrast, painted_outline_contrast,
 };
 use tessera_ui_test_support::conformance::assert_badge_is_core;
 
@@ -265,5 +265,68 @@ fn the_conflict_badge_text_holds_aa_contrast_on_its_painted_fill() {
             }
         }
         assert!(low.is_empty(), "the count is under 4.5:1: {low:?}");
+    });
+}
+
+/// The badge of the selected row keeps the values of the core and its contrast while another
+/// window has the focus, in both schemes.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_conflict_badge_of_the_selected_row_holds_in_a_window_without_focus() {
+    if !tessera_ui_test_support::test_support::test_env::require_profile(
+        "the_conflict_badge_of_the_selected_row_holds_in_a_window_without_focus",
+        &["x11", "all", "xfce"],
+    ) {
+        return;
+    }
+    support::synced(|| {
+        let _exclusive = support::exclusive();
+        support::light_theme_named("Greybird");
+        let open = OpenPreferences::builder(Rc::new(PlainLook::xfce()))
+            .id("nav_badge_unfocused")
+            .model(|model| {
+                model.shortcuts.collisions.push(ShortcutCollisionRow {
+                    command: ShortcutAction::CycleLayoutForward.action_id().into(),
+                    accelerator: "<Super>space".to_owned(),
+                    owner: "org.example.Owner".to_owned(),
+                });
+            })
+            .open();
+        let list = sidebar(open.window.upcast_ref());
+        let row = sidebar_rows(&list)
+            .into_iter()
+            .find(|row| row.widget_name() == SectionId::Shortcuts.id())
+            .expect("the sidebar lists the Shortcuts section");
+        let pill = row
+            .child()
+            .and_then(|content| content.last_child())
+            .and_downcast::<gtk4::Label>()
+            .expect("the row ends in its badge pill");
+        let spoken = section_badges(&open.model)[&SectionId::Shortcuts]
+            .spoken
+            .resolve(&Localizer::with_locale("en"));
+        list.select_row(Some(&row));
+        let other = gtk4::Window::new();
+        other.present();
+        assert!(
+            support::wait_until(|| other.is_active() && !open.window.is_active()),
+            "the other window takes the focus"
+        );
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        for (theme, dark) in [
+            ("Greybird", false),
+            ("Greybird-dark", true),
+            ("Greybird", false),
+        ] {
+            settings.set_gtk_theme_name(Some(theme));
+            assert_unfocused_badge(
+                open.window.upcast_ref(),
+                &row,
+                &pill,
+                &open.model.drawn,
+                &spoken,
+                dark,
+            );
+        }
     });
 }

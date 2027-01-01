@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The two buttons of the sync folder share a line in the narrow window on AppKit.
 
+fn main() -> std::process::ExitCode {
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-pro-preview",
+        "macos_sync_folder_geometry",
+        &[(CASE, sync_folder_buttons_share_a_line_at_430px)],
+    )
+}
+
+const CASE: &str = "sync_folder_buttons_share_a_line_at_430px";
+
 #[cfg(target_os = "macos")]
-fn main() {
+fn sync_folder_buttons_share_a_line_at_430px() {
     use std::rc::Rc;
     use std::sync::Arc;
 
@@ -18,14 +28,6 @@ fn main() {
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui_macos::peers::AppKitFactory;
 
-    // The list protocol of nextest, for this one case.
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|arg| arg == "--list") {
-        if !args.iter().any(|arg| arg == "--ignored") {
-            println!("sync_folder_buttons_share_a_line_at_430px: test");
-        }
-        return;
-    }
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm);
     let _extension = tessera_pro_preview::for_capture_page("sync");
@@ -82,4 +84,6 @@ fn main() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {}
+fn sync_folder_buttons_share_a_line_at_430px() {
+    tessera_backend_test_support::live_session::unrun(CASE, "macOS", "AppKit draws these buttons");
+}

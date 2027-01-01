@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tessera_app_test_support::macos_smoke_controller::MacSmokeController;
 use tessera_backend::FrameExtents;
 use tessera_backend_macos::client::{AxClient, SystemAxClient};
-use tessera_backend_test_support::own_windows::{OwnWindows, wait_for_mac_app};
+use tessera_backend_test_support::own_windows::{OwnWindows, beside_a_person, wait_for_mac_app};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::{LayoutId, WindowId};
 use tessera_ui::notification::{NotificationError, native_notice_lifetime};
@@ -34,8 +34,7 @@ mod acceptance;
 use acceptance::{Application, Said};
 
 const CYCLE: [LayoutId; 2] = [LayoutId::Tall, LayoutId::Wide];
-/// Only the fixture windows are tiled, whatever else is open.
-const CONFIG: &str = "tiling-enabled: true\nlayout-suggestions: false\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloating-is-blacklist: false\nfloating:\n  - id: '*'\n    window-titles:\n      - '^tessera-swap-[1-4]$'\n";
+const CONFIG: &str = "tiling-enabled: true\nlayout-suggestions: false\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\n";
 /// Every explanation of a refused swap starts with it.
 const TITLE: &str = "This swap does not fit here";
 /// The explanation of a swap that no layout fits.
@@ -186,11 +185,20 @@ fn press_notice(mark: &str, target: Press) {
 }
 
 impl Desktop for Mac {
+    /// Only the fixture windows are tiled, whatever else is open.
     fn start(&mut self, config: &str) {
-        self.controller = Some(
-            MacSmokeController::start(&self.bundle, config)
-                .expect("the signed Smoke application starts"),
-        );
+        let titles = [1, 2, 3, 4].map(|number| format!("tessera-swap-{number}"));
+        let guard = beside_a_person(&titles.each_ref().map(String::as_str));
+        let config = format!("{config}{guard}");
+        let started = MacSmokeController::start(&self.bundle, &config);
+        if matches!(&started, Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied) {
+            tessera_backend_test_support::live_session::exit_unrun(
+                crate::selected(),
+                "Accessibility",
+                "the copied Smoke bundle has no Accessibility grant",
+            );
+        }
+        self.controller = Some(started.expect("the signed Smoke application starts"));
     }
 
     /// One process per window, and the next one only after Tessera has placed the last: the order

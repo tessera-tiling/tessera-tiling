@@ -91,6 +91,35 @@ pub fn main_pane_arrow_cases() -> [MainPaneArrowCase; 2] {
     ]
 }
 
+/// A press or the end of a drag on the main-pane slider, `at` this part of the track from its start.
+#[derive(Clone, Copy, Debug)]
+pub struct MainPanePointerCase {
+    pub initial: u32,
+    pub at: f64,
+    pub expected: u32,
+}
+
+/// The shared pointer cases, from the two sizes the slider shows without stopping at them.
+pub fn main_pane_pointer_cases() -> [MainPanePointerCase; 2] {
+    use tessera_ui::preferences::pages::layouts::MAIN_PANE_SIZES;
+    let [between, outside] = MAIN_PANE_KEPT_SIZES;
+    [
+        MainPanePointerCase {
+            initial: between,
+            at: 0.25,
+            expected: MAIN_PANE_SIZES[1],
+        },
+        MainPanePointerCase {
+            initial: outside,
+            at: 0.75,
+            expected: MAIN_PANE_SIZES[3],
+        },
+    ]
+}
+
+/// Sizes between and outside the steps: the slider shows each one and reports no change for it.
+pub const MAIN_PANE_KEPT_SIZES: [u32; 2] = [57, 80];
+
 /// One row of the table.
 pub struct PreferenceRow {
     /// The search key of the row (`section.row`).

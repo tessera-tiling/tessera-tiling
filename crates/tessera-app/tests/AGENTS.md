@@ -16,8 +16,8 @@ Integration tests of `tessera-app`, in three tiers. Display-free wiring tests li
 | `smoke_gnome.rs, smoke_kwin.rs, smoke_windows.rs, smoke_macos.rs` | Tier 4 targets of the GNOME, KWin, Windows and macOS sessions; each includes the directory of the same name. |
 | `smoke_xfwm4.rs, smoke_xfwm4_conciliation.rs, smoke_xfwm4_fullscreen.rs, smoke_xfwm4_gui.rs` | Tier 4 targets on xfwm4; all include files of `smoke_xfwm4/`. |
 | `smoke_scrolling_feasibility.rs` | Measurement probe, not an acceptance test: what the window system does with the frames a scrolling layout would ask for. |
-| `smoke_macos_live_move.rs` | Live macOS test with `harness = false` and `test = false` in `Cargo.toml`; `cargo test` skips it. Run it with `--test smoke_macos_live_move` in a logged-in session through the Accessibility smoke bundle (root `AGENTS.md`). It opens its own windows and tiles only those. The argument `system_notice_answers_live` opens no window: it posts and presses system notices of that bundle, and needs its notification permission too. The arguments `swap_offer_live` and `swap_card_live` run a swap that the application offers, in a system notice and on its card. |
-| `smoke_macos_live_main_pane.rs` | Live macOS test with `harness = false` and `test = false`: a Preferences main-pane change retiles its three windows once and survives a restart. Run it with `--test smoke_macos_live_main_pane` through `.github/workflows/packages/macos/smoke-test-runner.sh`. It opens its own windows and tiles only those. |
+| `smoke_macos_live_move.rs` | Live macOS test with `harness = false` and `test = false` in `Cargo.toml`; `cargo test` skips it. Run it with `cargo test --test smoke_macos_live_move -- <case>` in a logged-in session through the Accessibility smoke bundle (root `AGENTS.md`). It opens its own windows and tiles only those. It starts only the case that its argument names; `--list` prints the names to stderr, so Nextest finds no test in it. The argument `system_notice_answers_live` opens no window: it posts and presses system notices of that bundle, and needs its notification permission too. The arguments `swap_offer_live` and `swap_card_live` run a swap that the application offers, in a system notice and on its card. |
+| `smoke_macos_live_main_pane.rs` | Live macOS test with `harness = false` and `test = false`: a Preferences main-pane change retiles its three windows once and survives a restart. Run it with `--test smoke_macos_live_main_pane -- smoke_macos_live_main_pane` through `.github/workflows/packages/macos/smoke-test-runner.sh`. It opens its own windows and tiles only those. |
 | `preferences_session_live/undo_live.rs` | Module of `preferences_session_live.rs`: on GNOME and Xfce, Undo of the gap puts the control, the file and two windows back. The scenario is `tessera_app_test_support::undo_live`; KDE Plasma runs it in `tessera-ui-qt/tests/runtime/undo.rs`, macOS in `tessera-ui-macos/tests/undo/undo_live.rs` (`native_loop`), Windows in `tessera-ui-windows/tests/smoke_winui/undo_live.rs`. |
 
 ## Subdirectories
@@ -52,7 +52,7 @@ A test that needs a real session is `#[ignore]`d. Most live in a `smoke_*` targe
 | `smoke_kwin` | `kwin_wayland --virtual` and the private bus | `smoke_kwin/` |
 | `smoke_windows` / `smoke_macos` | interactive Windows / macOS desktop | `smoke_windows/`, `smoke_macos/` |
 
-Run them with `cargo nextest run --locked -p tessera-app --profile tier4 --run-ignored only --test <target>` inside the matching live session.
+Run them with `cargo nextest run --locked -p tessera-app --profile tier4 --run-ignored only --test <target>` inside the matching live session. `smoke_macos_live_move` and `smoke_macos_live_main_pane` are not among them: Nextest finds no test there, and `cargo test --test <program> -- <case>` runs one case.
 
 ## For AI Agents
 

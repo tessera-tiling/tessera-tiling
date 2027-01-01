@@ -15,6 +15,8 @@ mod wayland_drag_live;
 mod wayland_hotkeys_live;
 #[path = "smoke_gnome/wayland_live.rs"]
 mod wayland_live;
+#[path = "smoke_gnome/wayland_restart_identity_live.rs"]
+mod wayland_restart_identity_live;
 #[path = "smoke_gnome/wayland_window_workspace_live.rs"]
 mod wayland_window_workspace_live;
 #[path = "smoke_gnome/wayland_workspaces_live.rs"]

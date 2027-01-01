@@ -57,6 +57,7 @@ mod surfaces;
 mod symbol;
 mod toasts;
 mod window_row;
+pub(crate) use labels::cap_face;
 pub(crate) use symbol::{symbol_data, symbol_image};
 pub(crate) use toasts::take_toasts;
 
@@ -425,7 +426,7 @@ impl Painter<'_, '_> {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
                                 .border_brush(ThemeBrush::CardStroke)
                         };
-                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None))
+                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None, None))
                     })
                     .collect();
                 self.card_frame(Border::new())
@@ -524,7 +525,7 @@ impl Painter<'_, '_> {
                         hint.lead,
                         gap,
                     )
-                    .content(view)
+                    .content(self.under_line(index, &hint, view))
                     .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)

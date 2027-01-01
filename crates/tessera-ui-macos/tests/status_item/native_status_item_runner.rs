@@ -31,7 +31,7 @@ fn run_native(run_all: impl Fn(&Backend, &Fired) + 'static) {
     });
     after(Duration::from_millis(300), move || {
         run_all(&backend, &fired);
-        std::process::exit(0);
+        tessera_backend_test_support::runner::exit_passed();
     });
     app.run();
 }

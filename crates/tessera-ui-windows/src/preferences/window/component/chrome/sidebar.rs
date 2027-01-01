@@ -59,7 +59,7 @@ pub(super) fn outlined(badge: &TreeNode, selected: bool) -> Border {
     let Some(width) = outline.map(f64::from) else {
         return Border::new();
     };
-    let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+    let dark = crate::peers::tree::is_dark();
     Border::new()
         .border_thickness(Thickness::uniform(width))
         .border_brush(crate::peers::tree::ink(

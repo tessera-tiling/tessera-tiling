@@ -644,13 +644,11 @@ mod native {
         let mtm = MainThreadMarker::new().expect("the main thread (harness = false)");
         let client = SystemAxClient::new();
         if quiet_mode() && !client.is_process_trusted() {
-            println!(
-                "macos_reconcile_probe: UNRUN: no Accessibility permission; nothing was started"
+            tessera_backend_test_support::live_session::exit_unrun(
+                "macos_reconcile_probe",
+                "Accessibility permission",
+                "the permission is not granted; nothing was started",
             );
-            tessera_backend_test_support::live_session::mark_unrun(
-                "Accessibility permission unavailable",
-            );
-            return;
         }
         assert!(client.is_process_trusted(), "needs Accessibility trust");
         let app = NSApplication::sharedApplication(mtm);
@@ -710,7 +708,6 @@ mod native {
             host(&PathBuf::from(state));
             return;
         }
-        tessera_backend_test_support::live_session::mark_unrun("measurement, not a test assertion");
         drive();
     }
 

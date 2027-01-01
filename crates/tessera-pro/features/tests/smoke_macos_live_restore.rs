@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! macOS, live: a restore launches the application a saved session names and places its window.
 //! `harness = false`: AppKit display reads answer only on the process main thread, so the
-//! scenario shared with the libtest suite runs from this `main`.
+//! scenario shared with the libtest suite runs from this `main`. The session moves windows of other
+//! programs, so every scenario needs `TESSERA_DISPOSABLE_DESKTOP=1`.
 
 #[cfg(target_os = "macos")]
 #[path = "session_launcher/agent_live.rs"]
@@ -20,110 +21,58 @@ mod window_sessions_live;
 #[path = "session_launcher/working_set.rs"]
 mod working_set;
 
-const CASE: &str = "smoke_macos_live_restore";
+fn main() -> std::process::ExitCode {
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-pro",
+        "smoke_macos_live_restore",
+        &[(scenario(), case)],
+    )
+}
 
-#[cfg(target_os = "macos")]
-fn main() {
-    use tessera_ui_test_support::report::{Outcome, Report};
-
-    let started = std::time::Instant::now();
-    let Some(mut report) = Report::from_env("tessera-pro::smoke_macos_live_restore", &[CASE])
-        .expect("open test report")
-    else {
-        if let Err(reason) = run() {
-            tessera_backend_test_support::live_session::exit_unrun(
-                "working_set::working_set_live",
-                "isolated working set fixtures",
-                &reason,
-            );
-        }
-        return;
-    };
-    if std::env::var_os("TESSERA_DESK_LIVE").is_some() {
-        use tessera_backend_macos::client::AxClient;
-        if !tessera_backend_macos::client::SystemAxClient::new().is_process_trusted() {
-            report
-                .case(
-                    CASE,
-                    Outcome::Unrun("this process has no Accessibility trust"),
-                    started.elapsed(),
-                )
-                .expect("write test report");
-            let _ = run();
-            return;
-        }
-    }
-    match std::panic::catch_unwind(run) {
-        Ok(Ok(())) => report
-            .case(CASE, Outcome::Passed, started.elapsed())
-            .expect("write test report"),
-        Ok(Err(reason)) => {
-            report
-                .case(CASE, Outcome::Unrun(&reason), started.elapsed())
-                .expect("write test report");
-            tessera_backend_test_support::live_session::exit_unrun(
-                "working_set::working_set_live",
-                "isolated working set fixtures",
-                &reason,
-            );
-        }
-        Err(panic) => {
-            let reason = panic
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| panic.downcast_ref::<&str>().copied())
-                .unwrap_or("test panicked");
-            report
-                .case(CASE, Outcome::Failed(reason), started.elapsed())
-                .expect("write test report");
-            std::panic::resume_unwind(panic);
-        }
-    }
+/// The scenario that the argument names. No variable gives a name, and nothing starts without one:
+/// each scenario can move windows of a person.
+fn scenario() -> &'static str {
+    const CASES: [&str; 8] = [
+        "desk_live::first_start",
+        "desk_live::reorganize",
+        "desk_live::other_program",
+        "desk_live::custom_layout",
+        "desk_live::profile",
+        "agent_live",
+        "working_set_live",
+        "window_sessions_live",
+    ];
+    tessera_backend_test_support::runner::named_case("smoke_macos_live_restore", &CASES)
 }
 
 #[cfg(target_os = "macos")]
-fn run() -> Result<(), String> {
-    if let Ok(case) = std::env::var("TESSERA_DESK_LIVE") {
-        desk_live::run(&case);
-        return Ok(());
+fn case() {
+    use tessera_backend_macos::client::AxClient;
+    use tessera_backend_test_support::live_session::{exit_unrun, needs_disposable_desktop};
+    let name = scenario();
+    needs_disposable_desktop(name);
+    if !tessera_backend_macos::client::SystemAxClient::new().is_process_trusted() {
+        exit_unrun(
+            name,
+            "Accessibility",
+            "this process has no Accessibility trust",
+        );
     }
-    if std::env::var_os("TESSERA_AGENT_LIVE").is_some() {
-        agent_live::run();
-        println!("test agent_live ... ok\ntest result: ok. 1 passed; 0 failed");
-        return Ok(());
+    match name {
+        "agent_live" => agent_live::run(),
+        "working_set_live" => {
+            if let Err(reason) = working_set::run() {
+                exit_unrun(name, "isolated working set fixtures", &reason);
+            }
+        }
+        "window_sessions_live" => {
+            window_sessions_live::restore_launches_the_saved_application_and_places_its_window();
+        }
+        desk => desk_live::run(desk.trim_start_matches("desk_live::")),
     }
-    if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
-        working_set::run()?;
-        println!("test working_set_live ... ok\ntest result: ok. 1 passed; 0 failed");
-        return Ok(());
-    }
-    window_sessions_live::restore_launches_the_saved_application_and_places_its_window();
-    println!(
-        "test window_sessions_live_launches_the_saved_application_and_places_its_window ... ok"
-    );
-    println!("test result: ok. 1 passed; 0 failed");
-    Ok(())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {
-    if let Some(mut report) = tessera_ui_test_support::report::Report::from_env(
-        "tessera-pro::smoke_macos_live_restore",
-        &[CASE],
-    )
-    .expect("open test report")
-    {
-        report
-            .case(
-                CASE,
-                tessera_ui_test_support::report::Outcome::Unrun("needs macOS"),
-                std::time::Duration::ZERO,
-            )
-            .expect("write test report");
-    }
-    tessera_ui_test_support::test_support::test_env::unrun(
-        "smoke_macos_live_restore",
-        "macOS",
-        "needs macOS",
-    );
+fn case() {
+    tessera_backend_test_support::live_session::exit_unrun(scenario(), "macOS", "needs macOS");
 }

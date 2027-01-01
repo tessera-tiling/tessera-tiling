@@ -19,8 +19,22 @@ use tessera_ui::{ActionBus, AppLifecycle, PreferencesHost, PreferencesModel, Tim
 use tessera_ui_iced::IcedRuntime;
 use tessera_ui_iced::runtime::IcedRenderer;
 
+#[cfg(target_os = "linux")]
+#[path = "preferences_live/pro_withdrawal.rs"]
+mod pro_withdrawal;
+
 /// How long the window stays up after it was asked for.
 const HOLD: Duration = Duration::from_secs(150);
+
+/// The case this run reports.
+fn scenario() -> &'static str {
+    let scenarios: &[&str] = if cfg!(target_os = "linux") {
+        &["pro_withdrawal"]
+    } else {
+        &[]
+    };
+    tessera_ui_test_support::report::scenario("preferences_live", scenarios)
+}
 
 static REPORT: std::sync::Mutex<
     Option<(tessera_ui_test_support::report::Report, std::time::Instant)>,
@@ -29,17 +43,21 @@ static REPORT: std::sync::Mutex<
 fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
         report
-            .case("preferences_live", outcome, started.elapsed())
+            .case(scenario(), outcome, started.elapsed())
             .expect("write test report");
     }
 }
 fn main() -> ExitCode {
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::preferences_live",
-        &["preferences_live"],
+        &[scenario()],
     )
     .expect("open test report")
     .map(|report| (report, std::time::Instant::now()));
+    #[cfg(target_os = "linux")]
+    if let Some(result) = pro_withdrawal::requested() {
+        return result;
+    }
     #[cfg(target_os = "macos")]
     if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
         finish_report(tessera_ui_test_support::report::Outcome::Unrun(
