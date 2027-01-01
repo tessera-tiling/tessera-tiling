@@ -51,3 +51,4 @@ mod turned_rows;
 mod ui_provider_registry;
 mod ux_prefs_polish;
 mod working_set;
+mod wrap_padding;

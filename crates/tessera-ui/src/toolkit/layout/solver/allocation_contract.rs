@@ -94,7 +94,7 @@ fn allocation_caps_the_compact_wrap_room_before_applying_its_insets() {
         narrow + 100,
         12,
         None,
-        None,
+        Some(Spacing::Tight),
         &super::super::tests::Table,
     );
     assert_eq!(compact.room(), narrow - 24 - 8);

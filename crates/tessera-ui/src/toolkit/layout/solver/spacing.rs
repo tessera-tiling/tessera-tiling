@@ -162,40 +162,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             let row = DrawnValues::list_row();
             return even(row.padding.inline, row.padding.block);
         }
-        let page = node.kind == NodeKind::Page;
-        let by = match pad_of(&node.layout, node.look, self.compact, self.drawn) {
-            Some(Inset::Space(Spacing::Page)) if page => {
-                return Pads {
-                    start: self.page_side(),
-                    end: self.page_side(),
-                    block: self.table.shell_frame(ShellFrame::PageBlock),
-                    top: 0,
-                    foot: None,
-                };
-            }
-            None => 0,
-            Some(Inset::Space(name)) => self.table.spacing(name),
-            Some(Inset::Metric(name)) => self.table.metric(name),
-            Some(Inset::Drawn { inline, block, top }) => {
-                return Pads {
-                    start: inline,
-                    end: inline,
-                    block,
-                    top,
-                    foot: None,
-                };
-            }
-            Some(Inset::Start(name)) => {
-                return Pads {
-                    start: self.table.spacing(name),
-                    end: 0,
-                    block: 0,
-                    top: 0,
-                    foot: None,
-                };
-            }
-        };
-        even(by, by)
+        let pad = pad_of(&node.layout, node.look, self.compact, self.drawn);
+        if node.kind == NodeKind::Page && matches!(pad, Some(Inset::Space(Spacing::Page))) {
+            return Pads {
+                start: self.page_side(),
+                end: self.page_side(),
+                block: self.table.shell_frame(ShellFrame::PageBlock),
+                top: 0,
+                foot: None,
+            };
+        }
+        Pads::of(pad, self.table)
     }
 
     /// The start inset of `child` in a flow along `axis`; only a stack has one.
