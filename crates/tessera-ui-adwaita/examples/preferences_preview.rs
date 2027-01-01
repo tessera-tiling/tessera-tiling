@@ -652,13 +652,14 @@ pub(crate) mod imp {
             (true, "Calculadora") => "Calculator",
             (true, "Arquivos") => "Files",
             (true, "Caixa de entrada") => "Inbox",
+            (true, "Caixa de ferramentas") => "Toolbox",
             (true, "^Caixa de ferramentas") => "^Toolbox",
             _ => pt,
         }
         .to_owned()
     }
 
-    fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
+    pub(super) fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
                 identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
@@ -683,6 +684,15 @@ pub(crate) mod imp {
             }
         };
         vec![
+            // The window the tester opens on (the first).
+            row(
+                "org.mozilla.firefox",
+                "Firefox",
+                "Caixa de entrada",
+                7,
+                2,
+                false,
+            ),
             row(
                 "org.mozilla.firefox",
                 "Firefox",
@@ -723,15 +733,18 @@ pub(crate) mod imp {
                 1,
                 false,
             ),
+            // Named by the system, placed by no one: the rule of the tester that names it by title.
+            OpenWindowRow {
+                identity: tessera_core::model::ApplicationIdentity::from_wm_class("org.gimp.GIMP"),
+                app_name: Some("Gimp".to_owned()),
+                size: None,
+                app: "org.gimp.GIMP".to_owned(),
+                instance: "gimp".to_owned(),
+                title: Some(tr(lang, "Caixa de ferramentas")),
+                placement: None,
+                workspace: None,
+            },
             row("org.gnome.Nautilus", "Arquivos", "Downloads", 6, 1, false),
-            row(
-                "org.mozilla.firefox",
-                "Firefox",
-                "Caixa de entrada",
-                7,
-                2,
-                false,
-            ),
         ]
     }
 
@@ -901,6 +914,37 @@ fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::annotate_dump;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_rules_reach_the_sample_windows() {
+        use tessera_ui_test_support::assert_eq;
+
+        let windows = super::imp::sample_windows("en");
+        assert_eq!(windows[0].title.as_deref(), Some("Inbox"));
+        assert_eq!(windows[0].workspace, Some(2));
+        let toolbox = windows
+            .iter()
+            .find(|window| window.app == "org.gimp.GIMP")
+            .expect("the Rules preview includes the Gimp toolbox window");
+        assert_eq!(toolbox.app_name.as_deref(), Some("Gimp"));
+        assert!(toolbox.placement.is_none());
+        let rule = tessera_core::rules::WindowRule::with_titles("org.gimp.GIMP", ["^Toolbox"]);
+        assert!(rule.matches(
+            &toolbox.identity,
+            tessera_core::model::WindowRole::Normal,
+            toolbox.title.as_deref(),
+        ));
+        let windows = super::imp::sample_windows("pt-BR");
+        assert_eq!(windows[0].title.as_deref(), Some("Caixa de entrada"));
+        assert_eq!(
+            windows
+                .iter()
+                .find(|window| window.app == "org.gimp.GIMP")
+                .and_then(|window| window.title.as_deref()),
+            Some("Caixa de ferramentas"),
+        );
+    }
 
     /// An image gains the boolean the icon rule reads; a widget that is not an image is unchanged.
     #[test]
