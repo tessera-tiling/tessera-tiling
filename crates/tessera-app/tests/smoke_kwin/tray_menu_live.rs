@@ -2,8 +2,10 @@
 //! The tray menu as the panel of Plasma draws it: opened with the pointer, walked with the keys and
 //! read through the accessibility of `plasmashell`.
 
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{self, BufRead as _, BufReader, Write as _};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
 
 use crate::common::test_env;
 use tessera_backend_test_support::assert_eq;
@@ -16,18 +18,34 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 mod menu;
 use menu::{Entry, Key, Panel};
 
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
+const EXIT_WAIT: Duration = Duration::from_secs(3);
+
 /// Answers one line of JSON for each line it reads: `items` gives the middle of each Tessera icon,
 /// `menus` the entries of each open menu, `focus` the entry that took the keyboard since `forget`.
 /// Plasma lists an open menu in no accessible window: the menu comes with the event that shows it.
 const READER: &str = r#"
 import json, subprocess, sys, threading
-import gi
-gi.require_version('Atspi', '2.0')
-from gi.repository import Atspi, GLib
+def unrun(error):
+    print(f'UNRUN: {error}', flush=True)
+    sys.exit(3)
+try:
+    import gi
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi, GLib
+except (ImportError, ValueError) as error:
+    unrun(error)
 BUS = ['org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled']
 def busctl(*args):
-    return subprocess.run(['busctl', '--user', *args], check=True, capture_output=True, text=True).stdout
-enabled = busctl('get-property', *BUS).split()[1]
+    try:
+        return subprocess.run(['busctl', '--user', *args], check=True, capture_output=True,
+                              text=True, timeout=2).stdout
+    except FileNotFoundError as error:
+        unrun(error)
+try:
+    enabled = busctl('get-property', *BUS).split()[1]
+except subprocess.CalledProcessError as error:
+    unrun(error)
 busctl('set-property', *BUS, 'b', 'true')
 S = Atspi.StateType
 menus, focused = [], [None]
@@ -93,36 +111,75 @@ finally:
 struct Reader {
     child: Child,
     ask: Option<ChildStdin>,
-    said: BufReader<ChildStdout>,
+    said: Receiver<io::Result<String>>,
 }
 
 impl Reader {
-    fn start() -> Self {
+    fn spawn(script: &str, test: &str) -> Self {
         let mut child = Command::new("/usr/bin/python3")
-            .args(["-c", READER])
+            .args(["-c", script])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .expect("python3 with AT-SPI");
-        let mut reader = Self {
+            .unwrap_or_else(|error| {
+                if error.kind() == io::ErrorKind::NotFound {
+                    test_env::exit_unrun(test, "python3", &error.to_string());
+                }
+                panic!("cannot start the AT-SPI reader: {error}");
+            });
+        let stdout = child.stdout.take().expect("piped");
+        let (send, said) = mpsc::channel();
+        let reader = Self {
             ask: child.stdin.take(),
-            said: BufReader::new(child.stdout.take().expect("piped")),
+            said,
             child,
         };
-        assert_eq!(reader.line(), "ready", "the reader of the panel starts");
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let failed = line.is_err();
+                if send.send(line).is_err() || failed {
+                    break;
+                }
+            }
+        });
         reader
     }
 
-    fn line(&mut self) -> String {
-        let mut line = String::new();
-        self.said.read_line(&mut line).expect("the reader answers");
-        line.trim().to_owned()
+    fn start(test: &str) -> Self {
+        let reader = Self::spawn(READER, test);
+        let ready = reader.line(ANSWER_WAIT);
+        if let Some(reason) = ready.strip_prefix("UNRUN: ") {
+            test_env::exit_unrun(test, "AT-SPI reader", reason);
+        }
+        assert_eq!(ready, "ready", "the reader of the panel starts");
+        reader
+    }
+
+    fn line(&self, timeout: Duration) -> String {
+        self.said
+            .recv_timeout(timeout)
+            .unwrap_or_else(|error| panic!("AT-SPI reader response deadline: {error:?}"))
+            .expect("the reader answers")
+            .trim()
+            .to_owned()
     }
 
     fn ask<T: serde::de::DeserializeOwned>(&mut self, question: &str) -> T {
         writeln!(self.ask.as_mut().expect("piped"), "{question}").expect("the reader listens");
-        let line = self.line();
+        let line = self.line(ANSWER_WAIT);
         serde_json::from_str(&line).unwrap_or_else(|error| panic!("{question}: {line:?}: {error}"))
+    }
+
+    fn wait_until(&mut self, deadline: Instant) -> io::Result<Option<ExitStatus>> {
+        loop {
+            if let Some(status) = self.child.try_wait()? {
+                return Ok(Some(status));
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 
@@ -130,7 +187,19 @@ impl Drop for Reader {
     /// The reader puts the accessibility setting of the session back once its input ends.
     fn drop(&mut self) {
         drop(self.ask.take());
-        let _ = self.child.wait();
+        match self.wait_until(Instant::now() + EXIT_WAIT) {
+            Ok(Some(status)) if status.success() => return,
+            Ok(Some(status)) => eprintln!("the AT-SPI reader exited with {status}"),
+            Ok(None) => {
+                let killed = self.child.kill();
+                let reaped = self.wait_until(Instant::now() + EXIT_WAIT);
+                eprintln!("AT-SPI reader shutdown deadline: kill={killed:?}, reap={reaped:?}");
+            }
+            Err(error) => eprintln!("cannot wait for the AT-SPI reader: {error}"),
+        }
+        if !std::thread::panicking() {
+            panic!("the AT-SPI reader did not stop cleanly");
+        }
     }
 }
 
@@ -177,11 +246,40 @@ fn the_open_tray_menu_is_the_menu_of_the_core() {
     }
     needs_disposable_desktop(TEST);
     let mut panel = PlasmaPanel {
-        reader: Reader::start(),
+        reader: Reader::start(TEST),
         pointer: Pointer::start(),
         keyboard: Keyboard::start(),
     };
     let provider =
         tessera_ui_platform_freedesktop::sni_tray_provider(&DrawnValues::for_design(Design::Kde));
     menu::the_open_menu_is_the_menu_of_the_core(&mut panel, &provider, Design::Kde);
+}
+
+#[test]
+fn a_partial_reader_line_hits_the_deadline_and_reaps_its_child() {
+    const TEST: &str = "a_partial_reader_line_hits_the_deadline_and_reaps_its_child";
+    let started = Instant::now();
+    let pid = std::cell::Cell::new(None);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let reader = Reader::spawn(
+            "import time; print('ready', 'partial', sep=chr(10), end='', flush=True); time.sleep(30)",
+            TEST,
+        );
+        pid.set(Some(reader.child.id()));
+        assert_eq!(reader.line(ANSWER_WAIT), "ready");
+        reader.line(Duration::from_millis(50))
+    }));
+    let error = failed.expect_err("an incomplete line must reach its deadline");
+    let reason = error
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| error.downcast_ref::<&str>().copied())
+        .expect("the deadline has a reason");
+    assert!(reason.contains("response deadline: Timeout"), "{reason}");
+    assert!(started.elapsed() < Duration::from_secs(8));
+    let pid = pid.get().expect("the case started its own child");
+    assert!(
+        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+        "the reader left its child alive or unreaped"
+    );
 }
