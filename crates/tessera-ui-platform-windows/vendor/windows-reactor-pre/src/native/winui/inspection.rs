@@ -63,8 +63,8 @@ pub fn texts() -> Vec<ShownText> {
         .collect()
 }
 
-/// Gives the text blocks that show `text` half their width, so that a check has a text that is cut
-/// for certain. Says whether there was one.
+/// Gives matching text blocks half their width and says whether any were found.
+/// This does not guarantee clipping: the words can still fit or wrap. Read `texts` after layout to prove it.
 pub fn halve(text: &str) -> bool {
     let named: Vec<_> = blocks()
         .into_iter()

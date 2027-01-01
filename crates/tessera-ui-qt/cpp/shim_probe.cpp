@@ -728,6 +728,8 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
     const QByteArray icon = clean(icon_name(item));
     const auto loaded = icon_loaded(item, icon);
     const QByteArray loaded_field = loaded ? QByteArray::number(*loaded ? 1 : 0) : QByteArray();
+    auto *accessible = QAccessible::queryAccessibleInterface(item);
+    const QByteArray accessible_name = accessible ? clean(accessible->text(QAccessible::Name)) : QByteArray();
     lines <<  QByteArray::number(depth) + '\t' + item->metaObject()->className() + '\t' +
                  item->objectName().toUtf8() + '\t' + QByteArray::number(at.x()) + '\t' +
                  QByteArray::number(at.y()) + '\t' + QByteArray::number(item->width()) + '\t' +
@@ -735,7 +737,7 @@ static void dump_item(QQuickItem *item, QQuickItem *content, int depth, QByteArr
                  clean(item->property("text").toString()) + '\t' + icon + '\t' +
                  (flickable ? QByteArray::number(item->property("contentY").toReal()) : QByteArray()) + '\t' +
                  font_px(item) + '\t' + foreground_color(item) + '\t' + fill_color(item, depth) + '\t' + corner_radius(item) + '\t' +
-                 loaded_field + '\t' + text_extent(item, at.x());
+                 loaded_field + '\t' + text_extent(item, at.x()) + '\t' + accessible_name;
     for (auto *child : item->childItems()) {
         dump_item(child, content, depth + 1, lines);
     }
