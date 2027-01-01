@@ -67,7 +67,6 @@ pub fn xfce_rules() -> String {
         .expect("Xfce detail fill has a GTK theme name");
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
-    let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
     let control_h = format!("{}px", table.metric(Measure::ControlHeight));
     let slider_w = format!("{}px", table.metric(Measure::SliderPreferredWidth));
     let body_px = XFCE_BODY_FONT;
@@ -103,12 +102,15 @@ pub fn xfce_rules() -> String {
 {window} .tessera-stepper > button.tessera-stepper-button:hover {{ background-image: {hover}; }}
 {window} .tessera-stepper > button.tessera-stepper-button:active {{ background-image: {pressed}; }}
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
+{window} dropdown > button > box {{ border-spacing: {XFCE_DROPDOWN_GAP}; }}
+{window} dropdown > button > box > stack > row {{ padding: {NO_PADDING}; }}
+{window} dropdown > button arrow {{ -gtk-icon-size: {XFCE_ARROW_SIZE}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
 {window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {description_font}%; }}
-{window} spinbutton {{ min-width: {entry_w}; min-height: {control_h}; border-radius: {radius}; }}
+{window} spinbutton {{ min-width: {NO_MIN_SIZE}; min-height: {control_h}; padding: {NO_PADDING}; border-radius: {radius}; }}
 {window} spinbutton > text {{ min-width: {XFCE_SPIN_TEXT_MIN_WIDTH}; min-height: {control_h}; padding: {XFCE_FIELD_PADDING}; }}
-{window} spinbutton > button {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
+{window} spinbutton > button:not(.tessera-icon-button) {{ min-width: {XFCE_SPIN_BUTTON_WIDTH}; min-height: {control_h}; padding: {NO_PADDING}; }}
 {window} scale {{ min-width: {slider_w}; min-height: {XFCE_SCALE_HEIGHT}; margin: {NO_MARGIN}; padding: {NO_PADDING}; }}
 {window} scale > trough {{ min-height: {XFCE_TROUGH_HEIGHT}; }}
 {window} scale > trough > slider {{ min-width: {XFCE_KNOB_SIZE}; min-height: {XFCE_KNOB_SIZE}; margin: {XFCE_KNOB_MARGIN} 0; }}

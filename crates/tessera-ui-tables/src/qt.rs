@@ -5,7 +5,7 @@ use tessera_ui::toolkit::{
     component::{Look, NodeKind},
     design_values::DesignValues,
     drawn::DrawnValues,
-    layout::{LayoutSpec, ShellFrame, TranslationTable, container_form},
+    layout::{LayoutSpec, ShellFrame, TranslationTable, container_form, number_box_width},
     names::{ControlSize, Measure, Spacing, Text},
 };
 
@@ -32,6 +32,8 @@ impl QtTable {
         mono: 18.,
     };
     pub const BODY_POINTS: f64 = DesignValues::QT_BODY_POINTS;
+    /// The icon margin in the desktop StyleItem's native push-button content measurement.
+    pub const NATIVE_BUTTON_ICON_GAP: f64 = 4.0;
 
     /// Reconstruct from the native inputs alone, independently of the exported values.
     pub fn from_units(units: &std::collections::BTreeMap<String, f64>) -> Self {
@@ -63,10 +65,15 @@ impl QtTable {
     const TITLE_BELOW: f64 = 8.0;
 
     /// KDE-specific chrome beyond the semantic names. Fractional lengths stay unrounded.
-    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 114] {
+    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 116] {
         use tessera_ui::toolkit::{layout::Weight, names::Tint};
         let weight = |weight: Weight| f64::from(weight.css());
         [
+            (
+                "buttonPaddingInline",
+                f64::from(drawn.button_padding_inline),
+            ),
+            ("buttonIconSize", f64::from(drawn.button_icon_size)),
             (
                 "spacingCompactPageTop",
                 f64::from(DesignValues::PAGE_TOP_COMPACT),
@@ -101,7 +108,13 @@ impl QtTable {
             ("spacingPromptBodyInset", self.large),
             ("measureSliderHandle", 16.0),
             ("measureSliderGroove", 7.0),
-            ("measureNumericWidth", 76.0),
+            (
+                "measureNumericWidth",
+                f64::from(number_box_width(
+                    self.metric(Measure::NumberBoxWidth),
+                    self.body / Self::REFERENCE.body,
+                )),
+            ),
             ("measureSwitchWidth", 36.0),
             ("measureSwitchHeight", 18.0),
             (
@@ -319,7 +332,6 @@ impl TranslationTable for QtTable {
             Measure::CardMinWidth => (self.grid * 10.0).round() as u32,
             Measure::EntryMinWidth => (self.grid * 8.0).round() as u32,
             Measure::AgentCommandMinWidth => (self.grid * 9.0).round() as u32,
-            Measure::SliderPreferredWidth => (self.grid * 5.0).round() as u32,
             Measure::PopupMaxWidth => (self.grid * 24.0).round() as u32,
             Measure::CardRadius => 5,
             Measure::CharPx => (self.grid / 2.0).round() as u32,
@@ -330,7 +342,6 @@ impl TranslationTable for QtTable {
             Measure::ControlHeight | Measure::SearchHeight => 32,
             Measure::SidebarInset | Measure::SearchResultRows => 8,
             Measure::HeaderGap => self.large.round() as u32,
-            Measure::SliderNarrowWidth => (self.grid * 6.0).round() as u32,
             // The solver adds `Spacing::Heading` under the line.
             Measure::GroupTitleBand => Self::TITLE_LINE.ceil() as u32,
             Measure::NavRowHeight => 36,
@@ -394,6 +405,16 @@ mod tests {
                 ("weightHereTag", 600.0),
             ]
         );
+    }
+    #[test]
+    fn button_metrics_follow_the_drawn_values_of_the_window() {
+        let mut drawn = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT;
+        drawn.button_padding_inline = 23;
+        drawn.button_icon_size = 17;
+        let values: std::collections::BTreeMap<_, _> =
+            QtTable::REFERENCE.chrome(&drawn).into_iter().collect();
+        assert_eq!(values["buttonPaddingInline"], 23.0);
+        assert_eq!(values["buttonIconSize"], 17.0);
     }
 
     #[test]

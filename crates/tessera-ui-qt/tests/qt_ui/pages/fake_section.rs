@@ -284,6 +284,50 @@ crate::support::qt_tests! {
         check(card("0"), card("1"), false);
     }
 
+    /// The outline stands out from the page in the accent of the theme and in a free one, and the
+    /// ring of the keyboard shows inside it.
+    fn the_chosen_level_shows_its_outline_and_its_focus_ring() {
+        use crate::support::fixtures::{KEY_TAB, PinnedAccent, PinnedScheme};
+        use tessera_ui::accent::parse_hex_rgb;
+        use tessera_ui::wcag::contrast_ratio;
+        use tessera_ui_qt::platform::bridge::{Announcement, announce};
+        if !in_the_child("the_chosen_level_shows_its_outline_and_its_focus_ring") {
+            return;
+        }
+        let sections = sections();
+        let _accent = PinnedAccent::new((0x3d, 0xae, 0xe9));
+        for dark in [false, true] {
+            let _scheme = PinnedScheme::new(dark);
+            let open = shown(OpenWindow::builder().sections(sections.clone()).edit(offer_fake_page).open());
+            let level = |key: &str| page().child("panel").child("levels").keyed("level", key).to_string();
+            let chosen = level("selected");
+            let [outline, ring] = ["outline", "ring"].map(|part| format!("{chosen}-{part}"));
+            assert!(!drawn(&open, &ring), "the ring shows without the keyboard");
+            let reached = (0..80).any(|_| {
+                let _ = open.root.press_key("", KEY_TAB, 0, "");
+                support::settle();
+                open.text(&chosen, "visualFocus") == "true"
+            });
+            assert!(reached, "Tab never reaches the chosen level");
+            let [start, line] = [(&ring, "x"), (&outline, "border.width")].map(|(part, name)| open.text(part, name).parse::<f64>().unwrap());
+            assert!(start >= line.ceil(), "the ring at {start} shares a pixel with the outline of {line}");
+            let (r, g, b) = tessera_ui_qt::platform::shim::window_background();
+            for free in [None, Some([0x3d, 0xae, 0xe9]), Some([0xff, 0xff, 0x00])] {
+                announce(Announcement::FreeAccent(free));
+                support::settle();
+                let ink = |part: &str| parse_hex_rgb(&open.text(part, "border.color")).expect("opaque RGB");
+                let (edge, mark) = (ink(&outline), ink(&ring));
+                let ratio = contrast_ratio(edge.map(f64::from), [r, g, b].map(f64::from));
+                assert!(ratio >= 3.0, "{free:?}, dark={dark}: the outline has {ratio}:1");
+                assert_ne!(edge, mark, "{free:?}, dark={dark}");
+                assert_eq!(open.root.items_painting(&outline, edge), Some(1), "{free:?}, dark={dark}: no outline");
+                assert_eq!(open.root.items_painting(&ring, mark), Some(1), "{free:?}, dark={dark}: no ring");
+            }
+            announce(Announcement::FreeAccent(None));
+            assert!(!drawn(&open, &format!("{}-outline", level("other"))));
+        }
+    }
+
     fn a_search_answer_focuses_a_button_of_the_page_itself() {
         if !in_the_child("a_search_answer_focuses_a_button_of_the_page_itself") {
             return;

@@ -16,7 +16,7 @@ use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
 use tessera_ui::toolkit::layout::{
     GiveWay, InlineMeasure, allocate_inline_line, can_inline_sentence, flow_break_points,
-    give_way_priority, kept_group_width,
+    give_way_priority, kept_group_width, segment_widths,
 };
 
 /// Set on a row that wraps now (the compact form of a `Compact::Wrap` row).
@@ -64,6 +64,8 @@ mod imp {
         /// A box with this layout has no native spacing between columns or lines.
         pub column_gap: std::cell::Cell<i32>,
         pub line_gap: std::cell::Cell<i32>,
+        /// The children are segments that share their line equally.
+        pub equal: std::cell::Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -245,7 +247,12 @@ mod imp {
                     accepts_full_line: !child.full || !child.widget.is::<gtk4::MenuButton>(),
                     give_way: child.give_way,
                 });
-                let widths = allocate_inline_line(parts, width, column, row, wrapping);
+                let widths = if self.equal.get() {
+                    let own: Vec<i32> = part.iter().map(|child| child.natural).collect();
+                    segment_widths(&own, width, column)
+                } else {
+                    allocate_inline_line(parts, width, column, row, wrapping)
+                };
                 line.height = part
                     .iter()
                     .zip(&widths)
@@ -274,6 +281,15 @@ impl InlineFlow {
     /// Lays the children of `flow` out on lines of their own widths.
     pub fn apply(flow: &gtk4::FlowBox) {
         flow.set_layout_manager(Some(glib::Object::new::<Self>()));
+    }
+
+    /// Says whether the children of `flow` share their line equally, where it has this layout.
+    pub fn set_equal(flow: &gtk4::FlowBox, equal: bool) {
+        if let Some(manager) = flow.layout_manager().and_downcast::<Self>()
+            && manager.imp().equal.replace(equal) != equal
+        {
+            manager.layout_changed();
+        }
     }
 
     /// [`Self::apply_row`] unless `line` already has this layout, with `gap` between its lines.

@@ -4,7 +4,9 @@
 mod layout;
 use super::*;
 pub(crate) use layout::order_key;
-use tessera_ui::toolkit::layout::{CompactWrap, TrackShare, WrapTrack};
+use tessera_ui::toolkit::layout::{
+    CompactWrap, TrackShare, WrapTrack, segment_widths, segments_share_line,
+};
 
 impl Painter<'_, '_> {
     pub(super) fn group(&self, node: &TreeNode) -> View {
@@ -174,6 +176,7 @@ impl Painter<'_, '_> {
                     &self.table,
                 );
                 let gap = packing.gap();
+                let equal = segments_share_line(&node.layout, node.look, self.compact);
                 let widths: Vec<u32> = kids
                     .iter()
                     .map(|child| {
@@ -215,6 +218,29 @@ impl Painter<'_, '_> {
                         views.push(KeyedView::new(
                             format!("line-{line}"),
                             self.member(only, &node.children),
+                        ));
+                        continue;
+                    }
+                    if equal {
+                        let own: Vec<i32> = widths[run.clone()].iter().map(|&w| w as i32).collect();
+                        let room = self.room.get() as i32 - 2 * self.padding(node) as i32;
+                        let parts = segment_widths(&own, room, gap as i32);
+                        let cells: Vec<KeyedView> = kids[run]
+                            .iter()
+                            .zip(parts)
+                            .map(|(child, part)| {
+                                self.segment.set(Some(part as u32));
+                                let view = self.member(child, &node.children);
+                                self.segment.set(None);
+                                KeyedView::new(child.id.to_string(), view)
+                            })
+                            .collect();
+                        views.push(KeyedView::new(
+                            format!("line-{line}"),
+                            StackPanel::new()
+                                .orientation(Orientation::Horizontal)
+                                .spacing(f64::from(gap))
+                                .keyed_children(cells),
                         ));
                         continue;
                     }

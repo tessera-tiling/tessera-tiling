@@ -23,7 +23,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::fold::FoldState;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Span, Weight};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 use tessera_ui::view_model::{
     ControlGroup, ControlKind, IntegrationStrip, McpSectionState, PreferencesPage,

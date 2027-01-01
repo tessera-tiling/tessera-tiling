@@ -54,17 +54,33 @@ Item {
             }
         }
         Flow {
+            id: levelsFlow
             Layout.fillWidth: !levelsLine.across
             Layout.alignment: Ui.alignment(levelsRow.node, levelsLine.across)
+            readonly property bool shared: Ui.compact && Ui.part(levelsRow.node, "level").sharesLine
+            // The width each segment needs by itself, in order.
+            readonly property string own: {
+                const widths = [];
+                for (const part of children) {
+                    if (part.own !== undefined)
+                        widths.push(Math.ceil(part.own));
+                }
+                return JSON.stringify(widths);
+            }
             Repeater {
                 model: levelsRow.levels
                 ActionButton {
                     required property var modelData
+                    required property int index
+                    readonly property real own: Math.max(implicitWidth, Ui.measure(modelData.size))
+                    width: levelsFlow.shared ? ShellActions.segmentWidth(levelsFlow.own, levelsFlow.width, index) : own
                     // `Ui.redraw` gives the focus back by this name.
                     objectName: modelData.id
                     text: Ui.text(modelData)
                     checked: modelData.checked === true
                     checkable: true
+                    level: true
+                    metrics: levelsRow.drawn.button
                     Accessible.name: Ui.text(levelsRow.heading) + " " + text
                     // Qt clears the mark on a press; the page decides which level is chosen.
                     onClicked: {

@@ -20,7 +20,7 @@ use super::helpers::priority;
 use super::native::Built;
 use super::peer::AppKitPeer;
 use super::window::DialogButton;
-use crate::peers::helpers::child;
+use crate::peers::helpers::{child, container};
 use crate::preferences::widgets::{self};
 use crate::translation::SfSymbol;
 use tessera_ui_tables::macos::AppKitTable;
@@ -173,15 +173,30 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
 }
 
 impl AppKitFactory {
+    /// A button with no bezel. Beside its text it keeps the padding and the border of a push button,
+    /// unless its node is flush.
+    fn borderless(&self, node: &ResolvedNode) -> Retained<NSButton> {
+        let inline = if node.text.is_none() || container(node).flush {
+            0
+        } else {
+            node.drawn.button_padding_inline + self.table.metric(Measure::Hairline)
+        };
+        Retained::into_super(KeyboardButton::new(self.mtm, f64::from(inline)))
+    }
+
     pub(super) fn button_of(
         &mut self,
         node: &ResolvedNode,
         kind: NodeKind,
         borderless: bool,
     ) -> AppKitPeer {
-        // SAFETY: a button with no target and no action is valid; it reports nothing yet.
-        let button = unsafe {
-            NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
+        let button = if borderless {
+            self.borderless(node)
+        } else {
+            // SAFETY: a button with no target and no action is valid; it reports nothing yet.
+            unsafe {
+                NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
+            }
         };
         button.setBordered(!borderless);
         decorate_button(&button, node);
@@ -225,7 +240,7 @@ impl AppKitFactory {
         // The borderless button and the disclosure one keep the system's own look; every other
         // button draws the face the core declares, and the main action the accent in force.
         let button = if !node.prominent && node.look == Look::Borderless {
-            Retained::into_super(KeyboardButton::new(self.mtm))
+            self.borderless(node)
         } else if !node.prominent && node.opens.is_some() {
             // SAFETY: a button with no target and no action is valid; `reporting` sets both.
             unsafe {

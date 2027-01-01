@@ -143,6 +143,13 @@ pub const fn shares_extent(layout: &LayoutSpec, compact: bool) -> bool {
     !(compact && matches!(layout.compact, Compact::Stack))
 }
 
+/// Whether the segments of a strip of `layout` and `look` are equal parts of its line in the form
+/// (`compact` or wide): the levels of a permission do where their group spans the line
+/// (`.mcp-levels button { flex: 1 }`). A segment of any other strip keeps its own width.
+pub const fn segments_share_line(layout: &LayoutSpec, look: Look, compact: bool) -> bool {
+    matches!(look, Look::Levels) && matches!(layout.span_in(compact), Span::Full)
+}
+
 /// Whether the child `id` of `kind` is a line the titled row `row` says under its title: its
 /// description, the reason one of its controls is off, the collision of its shortcut, the reason its last edit was refused. They stand
 /// under the title, one column with it, before the parts that trail. The one rule [`solve`] and

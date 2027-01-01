@@ -61,6 +61,10 @@ mod monitor_cards_narrow;
 mod chip_fill_appearance;
 
 #[cfg(target_os = "macos")]
+#[path = "appearance/control_widths.rs"]
+mod control_widths;
+
+#[cfg(target_os = "macos")]
 #[path = "appkit/swap_playback.rs"]
 mod swap_playback;
 
@@ -585,6 +589,7 @@ fn main() -> std::process::ExitCode {
             "push_button_ink",
             "tag_and_key_cap_ink",
             "choice_width_from_core",
+            "control_widths",
             "fold_header_from_core",
             "first_window_fits_offscreen",
             "hud_icon_unbundled",
@@ -626,6 +631,7 @@ fn main() -> std::process::ExitCode {
             "playback_ticks_stop_for_still_and_reduced_motion",
             "empty_picture_does_not_request_repeated_redraws",
             "probe",
+            "recorder_draws_what_the_node_declares",
             "row_text_gives_way",
             "shortcuts_panel",
             "sidebar_nav_badge",
@@ -705,6 +711,7 @@ fn main() -> std::process::ExitCode {
             ),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
+            ("control_widths", control_widths::run),
             ("contributed_page", contributed_page::run),
             ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),
@@ -962,6 +969,10 @@ fn main() -> std::process::ExitCode {
             ("rules_verdict_fits", rules_verdict_fits::run),
             ("shell_from_core_tree", shell_from_core_tree::run),
             ("shortcut_chip_ax", shortcut_chip_ax::run),
+            (
+                "recorder_draws_what_the_node_declares",
+                shortcut_chip_ax::run_windowless,
+            ),
             ("sidebar_language_switch", sidebar_language_switch::run),
             ("sidebar_nav_badge", sidebar_nav_badge::run),
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),

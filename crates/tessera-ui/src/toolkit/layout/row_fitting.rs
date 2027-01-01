@@ -13,6 +13,40 @@ pub const fn fitted_row_axis(compact: bool) -> Axis {
 
 pub const NUMBER_STEPPERS_VISIBLE: bool = false;
 
+/// The width of the box of a number: `least`, the width its system declares, grown by the text
+/// scale of the reader, so a larger font cuts no digit.
+pub fn number_box_width(least: u32, text_scale: f64) -> u32 {
+    text_scaled_length(least, text_scale)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaddedButtonSize {
+    pub inline_inset: f64,
+    pub width: f64,
+}
+
+/// Resolved text-button inset and width, retaining its intrinsic width; icon-only buttons stay native.
+pub fn padded_button_size(
+    intrinsic: f64,
+    content: f64,
+    padding: u32,
+    border: u32,
+    captioned: bool,
+) -> Option<PaddedButtonSize> {
+    if !captioned {
+        return None;
+    }
+    let inline_inset = f64::from(padding) + f64::from(border);
+    Some(PaddedButtonSize {
+        inline_inset,
+        width: intrinsic.max(content + 2.0 * inline_inset),
+    })
+}
+
+#[cfg(test)]
+#[path = "button_size_tests.rs"]
+mod button_size_tests;
+
 pub struct ComboRowForm {
     pub axis: Axis,
     pub expand_value: bool,

@@ -116,6 +116,8 @@ pub enum Measure {
     /// The narrowest the name that leads a line of a small table may be (64 px): a monitor beside
     /// a cell of a compact table, a system beside its keys.
     MonitorNameMinWidth,
+    /// The narrowest a segment of a permission level may be (`.mcp-levels button`).
+    LevelMinWidth,
     /// The least a target the pointer or a finger presses may measure on a side (WCAG 2.5.8).
     MinTarget,
     /// The widest the column of a page grows in a wide window.
@@ -212,6 +214,7 @@ impl Measure {
             | Self::GalleryDialogWidth
             | Self::CardMinWidth
             | Self::AreaCardMinWidth
+            | Self::LevelMinWidth
             | Self::MonitorNameMinWidth
             | Self::PageColumnMaxWidth
             | Self::ParagraphMaxWidth
@@ -358,5 +361,6 @@ impl Measure {
         Self::LicenseFeatureMinHeight,
         Self::GalleryDialogWidth,
         Self::FootHelpMinWidth,
+        Self::LevelMinWidth,
     ];
 }

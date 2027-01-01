@@ -110,6 +110,27 @@ pub fn allocate_measured_flow(
     widths
 }
 
+/// The widths of the segments that share a line of `room`, `gap` apart, from the width each needs
+/// by itself: equal parts, except that a segment never gets less than it needs. The last one takes
+/// the spare pixels, so the line is full.
+pub fn segment_widths(own: &[i32], room: i32, gap: i32) -> Vec<i32> {
+    let room = room - gap * i32::try_from(own.len().saturating_sub(1)).unwrap_or(0);
+    let parts: Vec<FlowMeasure> = own
+        .iter()
+        .map(|&width| FlowMeasure {
+            minimum: width,
+            natural: width,
+            rule: SizeRule::Fill,
+        })
+        .collect();
+    let mut widths = allocate_measured_flow(Axis::Horizontal, &parts, room, |_| true, |_| 0);
+    let spare = room - widths.iter().sum::<i32>();
+    if let Some(last) = widths.last_mut() {
+        *last += spare.max(0);
+    }
+    widths
+}
+
 fn give(size: &mut i32, target: i32, remaining: &mut i32) {
     let share = (target - *size).max(0).min(*remaining);
     *size += share;

@@ -2,6 +2,7 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
+use tessera_ui::toolkit::layout::text_scaled_length;
 use tessera_ui::toolkit::layout::{row_room, row_turns, widest_kept_run};
 use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
@@ -165,6 +166,14 @@ pub(super) fn chip_width(text: &str) -> u32 {
     ) + drawn.chip_padding
 }
 
+/// The least width the core gives `node`, 0 where it names none.
+pub(super) fn least_width(node: &TreeNode, table: &WinUiTranslation) -> u32 {
+    match node.layout.size.along(Axis::Horizontal) {
+        SizeRule::AtLeast(name) => table.metric(name),
+        _ => 0,
+    }
+}
+
 /// The width `node` asks for on one line of a flow, `text` being what it shows: a sentence and a
 /// heading take their text, a key cap its frame too, and any other part stands as a chip.
 pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation) -> u32 {
@@ -180,7 +189,14 @@ pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation)
         (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
         (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
         (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),
-        _ => chip_width(text),
+        // A permission level: its face past the glyph of the radio button.
+        (NodeKind::Chip, _) if least_width(node, table) > 0 => {
+            let size = text_scaled_length(Win32Translation::FONT_PIXELS, text_scale());
+            let face = text::text_width(text, size, Weight::Regular.css().into())
+                + 2 * drawn.chip.padding_inline;
+            (RADIO_LEAD + face).max(least_width(node, table))
+        }
+        _ => chip_width(text).max(least_width(node, table)),
     }
 }
 

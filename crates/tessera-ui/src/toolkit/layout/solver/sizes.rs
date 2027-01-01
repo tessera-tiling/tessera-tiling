@@ -204,13 +204,15 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 // own width.
                 let beside = axis == Axis::Vertical && child.layout.keeps_with_previous;
                 // A group drawn as one segmented control is as wide as its segments (`.segc`),
-                // never the width of the flow that holds it; a button keeps its own width in a
-                // stretching flow (`.page-head { align-items: flex-start }`, narrow `.ctl`).
+                // never the width of the flow that holds it, unless they share the line; a button
+                // keeps its own width in a stretching flow (`.page-head { align-items: flex-start }`,
+                // narrow `.ctl`).
                 // A box of a named width (the box of a number in a stacked row) keeps that
                 // width across a stack, as `realize` pins it.
                 let named = named_across(child, axis).map(|measure| self.table.metric(measure));
                 let stretches = space.height.is_some()
-                    && !matches!(child.look, Look::Segmented | Look::Levels)
+                    && (!matches!(child.look, Look::Segmented | Look::Levels)
+                        || segments_share_line(&child.layout, child.look, self.compact))
                     && !beside
                     && named.is_none()
                     && stretches_across(align, axis, child.kind, self.child(child).span);
@@ -247,6 +249,10 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .iter()
             .filter(|line| flow.grid.is_none() || line.len() == full)
         {
+            if flow.equal {
+                share_segments(&mut sizes[line.clone()], room, flow.gap);
+                continue;
+            }
             self.share_line(
                 &children[line.clone()],
                 &mut sizes[line.clone()],
@@ -326,5 +332,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         if let Some(last) = sizes.last_mut() {
             last.width += total - each * count;
         }
+    }
+}
+
+/// Gives the segments of a line of `room` their equal widths ([`segment_widths`]).
+pub(super) fn share_segments(sizes: &mut [Size], room: u32, gap: u32) {
+    let px = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
+    let own: Vec<i32> = sizes.iter().map(|size| px(size.width)).collect();
+    for (size, width) in sizes
+        .iter_mut()
+        .zip(segment_widths(&own, px(room), px(gap)))
+    {
+        size.width = u32::try_from(width).unwrap_or(0);
     }
 }

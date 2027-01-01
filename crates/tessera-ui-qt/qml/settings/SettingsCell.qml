@@ -332,6 +332,7 @@ Item {
 
                     ActionButton {
                         required property var modelData
+                        metrics: cell.drawn.button
                         primary: modelData.prominent === true
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
@@ -768,13 +769,11 @@ Item {
         Item {
             implicitHeight: plain.implicitHeight
 
-            ActionButton {
+            NodeActionButton {
                 id: plain
-                primary: cell.node?.prominent === true
-                readonly property string nodeId: cell.node?.id ?? ""
+                entry: cell.node
+                drawn: cell.drawn
                 objectName: "settings-button-" + cell.anchor
-                text: Ui.text(cell.node)
-                enabled: cell.node ? cell.node.enabled : false
                 Accessible.name: text
                 onClicked: cell.controller.press(cell.node.id)
             }
@@ -784,15 +783,11 @@ Item {
     Component {
         id: formButton
 
-        ActionButton {
-            readonly property var entry: parent ? parent.entry : null
-            primary: entry?.prominent === true
-            readonly property string nodeId: entry?.id ?? ""
+        NodeActionButton {
+            entry: parent ? parent.entry : null
+            drawn: cell.drawn
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
-            text: Ui.text(entry)
-            enabled: entry ? entry.enabled : false
-            // A button with no words shows its symbol.
-            icon.source: entry && (entry.link || text === "") ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
+            icon.source: Ui.symbolSource(entry?.symbolArt, Ui.dark, Screen.devicePixelRatio)
             icon.color: "transparent"
             icon.width: Translation.iconSmall
             icon.height: Translation.iconSmall
@@ -804,7 +799,7 @@ Item {
     Component {
         id: formSwitch
 
-        QQC2.Switch {
+        PillSwitch {
             id: toggle
             readonly property var entry: parent ? parent.entry : null
             readonly property string nodeId: entry?.id ?? ""

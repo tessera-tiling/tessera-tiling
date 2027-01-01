@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 
 pub mod adwaita;
+#[cfg(test)]
+mod control_widths;
 pub mod gtk;
 pub mod iced;
 pub mod macos;

@@ -92,12 +92,9 @@ impl Painter<'_, '_> {
             NodeKind::Color => {
                 let [red, green, blue] = swatch_rgb(&node.state, accent);
                 // The swatch is one text line high, the height of the button's own label.
-                let mut swatch = Border::new()
+                let swatch = Border::new()
                     .background(Color::rgb(red, green, blue))
                     .content(TextBlock::new().text(" "));
-                if let SizeRule::Metric(measure) = self.child_hint(node).size {
-                    swatch = swatch.width(f64::from(self.table.metric(measure)));
-                }
                 let picker = ColorPicker::new()
                     .color(Color::rgb(red, green, blue))
                     .is_alpha_enabled(false)
@@ -110,11 +107,16 @@ impl Painter<'_, '_> {
                             Edit::Text(tessera_ui::accent::to_hex([color.r, color.g, color.b])),
                         )
                     }));
-                let button = Button::new()
+                let mut button = Button::new()
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
                     .automation_help_text(self.help(node))
+                    .horizontal_content_alignment(HorizontalAlignment::Stretch)
                     .content(swatch);
+                // The core's width is the one of the whole control, with the padding of the button.
+                if let SizeRule::Metric(measure) = self.child_hint(node).size {
+                    button = button.width(f64::from(self.table.metric(measure)));
+                }
                 // The flyout makes a view of the button, which takes no reference any more.
                 let button = match &self.focus_button {
                     Some((target, reference)) if *target == node.id => {
@@ -152,6 +154,10 @@ impl Painter<'_, '_> {
                         }))
                 };
                 let number_box = NumberBox::new()
+                    .width(f64::from(tessera_ui::toolkit::layout::number_box_width(
+                        self.table.metric(Measure::NumberBoxWidth),
+                        text_scale(),
+                    )))
                     .minimum(f64::from(number.low))
                     .maximum(f64::from(number.high))
                     .value(f64::from(number.value))

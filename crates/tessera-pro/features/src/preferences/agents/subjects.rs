@@ -160,11 +160,16 @@ pub(super) fn rows(
             .with_layout(LayoutSpec {
                 axis: Axis::Horizontal,
                 wrap: true,
+                span_compact: Span::Full,
                 ..LayoutSpec::of(NodeKind::Group)
             });
         for (index, key) in LEVELS.iter().enumerate() {
             let text = loc.text(format!("ui-mcp-level-{key}"));
             let mut chip = TreeNode::new(id.keyed("level", *key), NodeKind::Chip)
+                .with_layout(LayoutSpec {
+                    size: SizeRule::AtLeast(Measure::LevelMinWidth),
+                    ..LayoutSpec::of(NodeKind::Chip)
+                })
                 .with_text(TextRef::verbatim(text.clone()))
                 .with_accessible_name(TextRef::verbatim(format!("{title} — {text}")))
                 .with_state(NodeState::Checked(level == index));

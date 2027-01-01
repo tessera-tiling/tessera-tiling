@@ -181,6 +181,7 @@ fn measure_index(name: Measure) -> usize {
         Measure::LicenseFeatureMinHeight => 72,
         Measure::GalleryDialogWidth => 73,
         Measure::FootHelpMinWidth => 74,
+        Measure::LevelMinWidth => 75,
     }
 }
 

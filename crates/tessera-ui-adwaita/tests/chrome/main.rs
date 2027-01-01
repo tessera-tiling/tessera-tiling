@@ -24,6 +24,7 @@ mod narrow_layout;
 mod narrow_minimum;
 mod narrow_no_truncation;
 mod not_above;
+mod number_box;
 mod rejection_opens_fold;
 mod responsive_widths;
 mod restore_foot;

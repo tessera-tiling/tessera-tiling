@@ -14,7 +14,8 @@ use tessera_ui::toolkit::component::{
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
-    Align, Anchor, Axis, Compact, Gap, SizeRule, child_form, container_form, stretches_across,
+    Align, Anchor, Axis, Compact, Gap, SizeRule, child_form, container_form, segments_share_line,
+    stretches_across,
 };
 use tessera_ui::toolkit::names::{Color, ControlSize};
 
@@ -241,6 +242,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         // ([`LayoutSpec::size`], [`LayoutSpec::min_height`]): the name, so the QML maps it to
         // its native value (`Ui.measure`), as a look maps every measure of `toolkit/names.rs`.
         "size": measure_name(child.size),
+        // Whether the segments are equal parts of their line in the compact form.
+        "sharesLine": segments_share_line(&record.layout, node.look, true),
         "minHeight": child.min_height_name.map(|measure| word(&measure)),
         // Where an overlay sits over its window, the end the buttons of a question share one
         // line at and the measure its text wraps at: the core declares them, QML obeys.

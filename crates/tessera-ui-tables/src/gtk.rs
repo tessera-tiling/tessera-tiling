@@ -128,7 +128,6 @@ impl TranslationTable for GnomeHig {
             Measure::NumberBoxWidth => 112,
             Measure::EntryMinWidth => 160,
             Measure::SliderWidth | Measure::SliderPreferredWidth => 200,
-            Measure::SliderNarrowWidth => 96,
             Measure::CompactInset => 12,
             Measure::GroupTitleBand => 27,
             Measure::NavIconSize => 16,
@@ -225,7 +224,6 @@ impl TranslationTable for XfceGreybird {
             Measure::SidebarMaxPercent => 100,
             Measure::SidebarInset => 0,
             Measure::HeaderGap
-            | Measure::SliderNarrowWidth
             | Measure::NavRowHeight
             | Measure::NavIconSize
             | Measure::SearchHeight
@@ -235,7 +233,7 @@ impl TranslationTable for XfceGreybird {
             Measure::RowHeight => 24,
             Measure::ControlHeight => 28,
             Measure::GroupTitleBand => 19,
-            Measure::EntryMinWidth => 96,
+            Measure::EntryMinWidth | Measure::NumberBoxWidth => 96,
             // `--r-list: 0`: the cards of the prototype have square corners.
             Measure::CardRadius => 0,
             Measure::RadioTitleInset => 27,

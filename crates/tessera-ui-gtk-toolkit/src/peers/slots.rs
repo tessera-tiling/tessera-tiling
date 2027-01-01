@@ -353,6 +353,9 @@ pub(super) struct Entry {
     pub(super) hint: ChildHint,
     /// The child takes a line of its own in the compact form ([`ChildHint::own_line`]).
     pub(super) own_line: bool,
+    /// The child is a strip whose segments share its line in the compact form
+    /// ([`segments_share_line`]), so it spans that line.
+    pub(super) shares_line: bool,
     /// The space a group indented in the compact form stands in by ([`Compact::Indent`]).
     pub(super) indent: Option<Spacing>,
 }

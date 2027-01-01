@@ -244,6 +244,9 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "mainCountWidth"]
         fn main_count_width(self: &ShellActions, detail_width: f64) -> f64;
+        #[qinvokable]
+        #[cxx_name = "segmentWidth"]
+        fn segment_width(self: &ShellActions, own: &QString, room: i32, index: i32) -> i32;
         /// Whether the window is in compact form for the given width and threshold.
         #[qinvokable]
         #[cxx_name = "isCompact"]

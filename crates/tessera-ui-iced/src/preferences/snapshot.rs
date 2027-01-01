@@ -10,6 +10,7 @@ use super::*;
 use crate::surface_draw::theme;
 
 mod agents;
+mod level_ring;
 mod picture_place;
 mod whole_texts;
 

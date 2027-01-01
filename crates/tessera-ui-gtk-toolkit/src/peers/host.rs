@@ -36,6 +36,9 @@ pub(super) struct Host {
     /// Whether the container is a segmented strip: every segment keeps one line, so the strip
     /// holds as many children per line as the core declares, never a provider guess.
     pub(super) segmented: Cell<bool>,
+    /// Whether the segments share their line in the wide form and in the compact one
+    /// ([`segments_share_line`]).
+    pub(super) equal: Cell<[bool; 2]>,
     /// The surface the children belong to, when the node is one.
     pub(super) surface: Option<Surface>,
     /// Inner `FlowWidget` created on demand when a `Slots::Flow` holds a `SizeRule::Fraction`
@@ -65,6 +68,7 @@ impl Host {
             grid: Cell::new(None),
             track: Rc::new(Cell::new(0)),
             segmented: Cell::new(false),
+            equal: Cell::new([false; 2]),
             surface,
             fraction_flow: RefCell::new(None),
             table: RefCell::default(),
@@ -158,6 +162,7 @@ impl Host {
             placed: None,
             hint,
             own_line: child_form(&node.layout, true).own_line,
+            shares_line: segments_share_line(&node.layout, node.look, true),
             indent: Self::indent_name(node, &hint),
         };
         self.insert(entry, node.index);
@@ -299,6 +304,7 @@ impl Host {
             inline_flow::mark_give_way(&entries[at].widget, hint.give_way);
             inline_flow::mark_can_break_before(&entries[at].widget, hint.can_break_before);
             entries[at].own_line = child_form(&node.layout, true).own_line;
+            entries[at].shares_line = segments_share_line(&node.layout, node.look, true);
             entries[at].indent = Self::indent_name(node, &entries[at].hint);
             self.ensure_fraction_flow(&entries);
             self.arrange(&entries, at);

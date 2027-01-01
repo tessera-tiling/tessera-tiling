@@ -258,6 +258,39 @@ fn catalog_grid_spec_reaches_qml() {
 }
 
 #[test]
+fn the_width_rule_of_the_permission_levels_reaches_qml() {
+    use tessera_ui::toolkit::component::Look;
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::layout::{Axis, LayoutSpec, SizeRule, Span};
+    use tessera_ui::toolkit::names::Measure;
+
+    let id = NodeId::root(Surface::Preferences);
+    let strip = |look| {
+        let node = TreeNode::new(id.clone(), NodeKind::Group)
+            .with_look(look)
+            .with_layout(LayoutSpec {
+                axis: Axis::Horizontal,
+                wrap: true,
+                span_compact: Span::Full,
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_child(
+                TreeNode::new(id.keyed("level", "see"), NodeKind::Chip).with_layout(LayoutSpec {
+                    size: SizeRule::AtLeast(Measure::LevelMinWidth),
+                    ..LayoutSpec::of(NodeKind::Chip)
+                }),
+            );
+        let tree = Tree::new(node).expect("tree builds");
+        let peers = qt_inventory(&tree, &DrawnValues::DEFAULT);
+        node_json(&peers.factory, tree.root()).expect("peer serializes")
+    };
+    let levels = strip(Look::Levels);
+    assert_eq!(levels["sharesLine"], true);
+    assert_eq!(levels["children"][0]["size"], "levelminwidth");
+    assert_eq!(strip(Look::Segmented)["sharesLine"], false);
+}
+
+#[test]
 fn scroll_and_height_spec_reaches_qml() {
     use tessera_ui::toolkit::id::Surface;
     use tessera_ui::toolkit::layout::LayoutSpec;

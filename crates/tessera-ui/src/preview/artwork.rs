@@ -143,6 +143,7 @@ impl Artwork {
             S::MoveLater => "down",
             S::Search => "search",
             S::Clear => "close",
+            S::Notice => "bell",
             S::BrandMark | S::OwnApplication => {
                 return Some(Self::Brand {
                     size: 64,

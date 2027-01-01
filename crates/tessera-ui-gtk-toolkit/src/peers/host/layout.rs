@@ -175,6 +175,8 @@ impl Host {
             let margin = 2 * self.board_margin.get();
             wrap.set_row_spacing(line + margin);
             wrap.set_column_spacing(column + margin);
+            let equal = self.equal.get()[usize::from(self.compact.get())];
+            inline_flow::InlineFlow::set_equal(wrap, equal);
         }
         let entries = self.entries.borrow();
         if let Slots::Wrap(wrap) = &self.slots {
@@ -355,7 +357,12 @@ impl Host {
         if (self.slots.flow().is_some() || matches!(self.slots, Slots::Rows(_)))
             && entry.hint.anchor.is_none()
         {
-            align_across(&entry.widget, axis, hint.align, entry.kind, entry.hint.span);
+            let span = if entry.shares_line && self.compact.get() {
+                Span::Full
+            } else {
+                entry.hint.span
+            };
+            align_across(&entry.widget, axis, hint.align, entry.kind, span);
             // A box the core caps across a stack keeps its own width, not the row's: GTK has
             // no maximum size, so it stands at the start at the width its value column asks.
             // A libadwaita row is a whole row of its list and spans it.
@@ -451,6 +458,9 @@ impl Host {
         };
         let forms = [form(false), form(true)];
         self.forms.set(Some(forms));
+        self.equal.set(
+            [false, true].map(|compact| segments_share_line(&node.layout, node.look, compact)),
+        );
         // The area board takes its columns from the core's board rule (`lay_out_board`), not
         // from the grid: laid out again on an update, the grid would give it other columns.
         self.grid

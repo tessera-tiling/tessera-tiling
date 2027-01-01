@@ -135,7 +135,12 @@ pub(super) fn role_in_theme(color: Color, dark: bool, theme: &Theme, high: fn() 
             Rgb::from_rgb8(r, g, b)
         }
         Color::Hover | Color::Inset => palette.background.weak.color,
-        Color::Accent | Color::Focus => palette.primary.base.color,
+        Color::Accent => palette.primary.base.color,
+        Color::Focus if high() => palette.primary.base.color,
+        Color::Focus => {
+            let [r, g, b] = accent_paint(theme, dark).control_mark();
+            Rgb::from_rgb8(r, g, b)
+        }
         Color::Selection if high() => palette.primary.weak.color,
         Color::OnAccent if high() => palette.primary.base.text,
         Color::OnSelection if high() => palette.primary.weak.text,

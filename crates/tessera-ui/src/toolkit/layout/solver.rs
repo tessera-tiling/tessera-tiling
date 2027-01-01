@@ -4,7 +4,9 @@
 use super::*;
 
 mod allocation;
-pub use allocation::{FlowMeasure, InlineMeasure, allocate_inline_line, allocate_measured_flow};
+pub use allocation::{
+    FlowMeasure, InlineMeasure, allocate_inline_line, allocate_measured_flow, segment_widths,
+};
 #[cfg(test)]
 mod allocation_contract;
 mod chords;
@@ -50,6 +52,8 @@ pub(super) struct Flow {
     /// The buttons among the children end the line ([`LayoutSpec::buttons`] at [`Align::End`]):
     /// the run they make stands against its end, whatever the children before it leave free.
     pub(super) buttons_end: bool,
+    /// The children are equal parts of their line ([`segments_share_line`]).
+    pub(super) equal: bool,
 }
 
 impl Flow {
@@ -67,6 +71,7 @@ impl Flow {
             glyph: 0,
             full_lines: false,
             buttons_end: false,
+            equal: false,
         }
     }
 }

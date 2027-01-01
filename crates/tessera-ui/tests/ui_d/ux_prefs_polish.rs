@@ -394,6 +394,11 @@ fn application_notice_channel_keeps_test_button_and_help_without_preview() {
         test_button.text.as_ref().map(|t| t.id.as_str()),
         Some("ui-button-test-notification")
     );
+    assert_eq!(
+        test_button.symbol,
+        Some(tessera_ui::toolkit::component::Symbol::Notice),
+        "a bell leads the words of the button"
+    );
 
     let test_help = find_node(channel, &|n| {
         n.kind == NodeKind::Note

@@ -452,9 +452,29 @@ fn assert_permission_segment_colors(
             .or_else(tessera_ui_macos::peers::system_accent_rgb)
             .expect("the reported or native system accent");
         let (fill, ink) = tessera_ui::accent::accent_fill(accent);
+        // The colours follow the appearance the control draws in, not that of this thread.
+        let seen = std::cell::Cell::new(([[0; 3]; 4], [0; 3]));
+        app.effectiveAppearance()
+            .performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                seen.set((actual.each_ref().map(|c| srgb_of(c)), srgb_of(&track)));
+            }));
+        let ([painted_track, painted_fill, painted_ink, outline], track) = seen.get();
         assert_eq!(
-            actual.each_ref().map(|c| srgb_of(c)),
-            [srgb_of(&track), fill, ink]
+            [painted_track, painted_fill, painted_ink],
+            [track, fill, ink]
+        );
+        let ratio = tessera_ui::wcag::contrast_ratio(outline.map(f64::from), track.map(f64::from));
+        assert!(ratio >= 3.0, "outline {outline:?} on {track:?}: {ratio}");
+        let control = peer
+            .object
+            .as_deref()
+            .and_then(|object| object.downcast_ref::<NSView>());
+        let control = control.expect("the segmented control");
+        control.setFrameSize(control.intrinsicContentSize());
+        let [r, g, b] = outline;
+        assert!(
+            common::shows(control, tessera_ui::preview::PreviewColor(r, g, b)),
+            "the chosen level paints no outline {outline:?}, dark: {dark}"
         );
         checked += 1;
     }

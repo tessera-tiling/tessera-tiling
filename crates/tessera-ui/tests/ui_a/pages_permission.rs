@@ -122,6 +122,7 @@ fn outline(node: &TreeNode, depth: usize, out: &mut String) {
         Symbol::MoveLater => "move-later",
         Symbol::Search => "search",
         Symbol::Clear => "clear",
+        Symbol::Notice => "notice",
         Symbol::Level(_) => "level",
         Symbol::Application(_) => "application",
         Symbol::OwnApplication => "own-application",

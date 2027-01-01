@@ -214,10 +214,9 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
 
     /// The width before the parts of a row on one line, where the row draws its title: the
     /// title column and the gap after it in a row with [`Columns`]; else, in a titled row, the
-    /// title gives way to its parts, never to less than `MinTextWidth` (to nothing in the compact
-    /// form: it wraps in what they leave), and the gap of the row stands after it (a title never touches its parts); in a banner led by a glyph (on one
-    /// line, or over the title and the line under it), the glyph and the gap after it. `room` is
-    /// the width inside the padding.
+    /// title gives way to its parts, normally keeping `MinTextWidth`. In the compact form it
+    /// wraps in what they leave. The gap stands after it; a banner's glyph and gap lead its title.
+    /// `room` is the width inside the padding.
     pub(in crate::toolkit::layout) fn title_width(&self, node: &TreeNode, room: u32) -> u32 {
         if node.kind == NodeKind::Banner
             && node.symbol.is_some()
@@ -244,7 +243,20 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             // they stay on one line beside a title that wraps.
             None if self.titled_row(node) && self.compact => self.gap(node),
             None if self.titled_row(node) => {
-                self.table.metric(Measure::MinTextWidth) + self.gap(node)
+                let gap = self.gap(node);
+                let sections = self.sections(node);
+                let (_, parts) = self.split_description(node, &sections.content);
+                let minimum = self.table.metric(Measure::MinTextWidth) + gap;
+                if parts
+                    .iter()
+                    .any(|part| value_box_width(part.kind, &part.layout).is_some())
+                    && parts.iter().any(|part| part.layout.keeps_with_previous)
+                {
+                    let parts_width = self.block(&parts, self.flow(node), room).width;
+                    minimum.min(room.saturating_sub(parts_width))
+                } else {
+                    minimum
+                }
             }
             None => 0,
         }

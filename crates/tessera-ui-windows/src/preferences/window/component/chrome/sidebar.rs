@@ -5,7 +5,6 @@ use super::*;
 use tessera_ui::toolkit::component::Look;
 use tessera_ui::toolkit::layout::{LayoutSpec, Weight, sidebar_width};
 use tessera_ui_platform_windows::render::text::text_width;
-use windows::UI::ViewManagement::UISettings;
 
 pub(super) fn compact_padding() -> Thickness {
     let (inline, block) = DesignValues::COMPACT_NAV_PADDING;
@@ -71,15 +70,17 @@ pub(super) fn outlined(badge: &TreeNode, selected: bool) -> Border {
 }
 
 pub(super) fn width(entries: &[pages::NavEntry], localizer: &Localizer, tree: &Tree) -> u32 {
-    let scale = UISettings::new()
-        .and_then(|settings| settings.TextScaleFactor())
-        .unwrap_or(1.0);
-    measure(entries, localizer, scale, |entry| {
-        badge(tree, entry)?
-            .text
-            .as_ref()
-            .map(|text| text.resolve(localizer))
-    })
+    measure(
+        entries,
+        localizer,
+        crate::peers::tree::text_scale(),
+        |entry| {
+            badge(tree, entry)?
+                .text
+                .as_ref()
+                .map(|text| text.resolve(localizer))
+        },
+    )
 }
 
 fn measure(

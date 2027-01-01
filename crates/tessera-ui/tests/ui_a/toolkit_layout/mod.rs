@@ -18,6 +18,7 @@ use tessera_ui::toolkit::reference::reference_trees;
 
 mod compact_hints;
 mod goldens_and_tokens;
+mod level_segments;
 mod row_wrapping;
 mod support;
 

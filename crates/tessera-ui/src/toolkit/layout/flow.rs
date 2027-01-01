@@ -354,6 +354,7 @@ pub fn flow_frames_with_last_lines(
         // spans in the compact form alone `Span::Full`, and `Span::Content` in the wide one.
         full_lines: true,
         buttons_end: false,
+        equal: false,
     };
     let children: Vec<&TreeNode> = cards.iter().collect();
     let mut frames = Vec::with_capacity(count);

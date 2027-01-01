@@ -128,6 +128,7 @@ fn xfce_overrides() {
                     "ControlSize::Regular",
                     "Measure::ControlHeight",
                     "Measure::EntryMinWidth",
+                    "Measure::NumberBoxWidth",
                 ],
             ),
             (
@@ -190,12 +191,10 @@ fn appkit_overrides() {
                     "ControlSize::Compact",
                     "Measure::MinTextWidth",
                     "Measure::ValueWidth",
-                    "Measure::SliderPreferredWidth",
                     "Measure::PopupMaxWidth",
                     "Measure::MinTarget",
                     "Measure::ControlHeight",
                     "Measure::EntryMinWidth",
-                    "Measure::NumberBoxWidth",
                 ],
             ),
             (
@@ -305,7 +304,6 @@ fn windows_overrides() {
                     "Measure::PopupMaxWidth",
                     "Measure::ControlHeight",
                     "Measure::EntryMinWidth",
-                    "Measure::NumberBoxWidth",
                 ],
             ),
             (
@@ -346,8 +344,8 @@ fn adwaita_overrides() {
                 &["Spacing::RowPadV", "Measure::CompactInset"],
             ),
             (
-                "Libadwaita — The spin button of an AdwSpinRow and a field wide enough for a name",
-                &["Measure::NumberBoxWidth", "Measure::EntryMinWidth"],
+                "Libadwaita — A field wide enough for a name",
+                &["Measure::EntryMinWidth"],
             ),
         ],
     );
@@ -420,7 +418,6 @@ fn qt_overrides() {
                     "ControlSize::Compact",
                     "Measure::MinTextWidth",
                     "Measure::ValueWidth",
-                    "Measure::SliderPreferredWidth",
                     "Measure::PopupMaxWidth",
                     "Measure::ControlHeight",
                     "Measure::EntryMinWidth",
