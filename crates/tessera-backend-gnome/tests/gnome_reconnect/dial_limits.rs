@@ -143,12 +143,11 @@ fn a_shell_that_greets_but_never_answers_its_snapshot_times_out_and_disconnects(
             let snapshot = client.fetch_snapshot();
             let _ = ended.send((snapshot, begun.elapsed(), client.is_connected()));
         });
-        waiting
+        let result = waiting
             .recv_timeout(SETTLE)
-            .expect("the greeted client requests its snapshot");
-        let result = read.recv_timeout(SETTLE);
+            .and_then(|()| read.recv_timeout(SETTLE));
         shell.crash();
-        result.expect("the silent snapshot read must finish within the test deadline")
+        result.expect("the client must request its snapshot and finish within the test deadline")
     });
     assert!(
         matches!(snapshot, Err(GnomeIpcError::Timeout)),
