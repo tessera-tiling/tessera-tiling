@@ -264,6 +264,9 @@ pub fn a_window_closed_before_the_app_hides_opens_on_the_first_page() {
     harness.window().expect("open window").close();
     app.hide(None);
     common::wait_until("the app hides", || app.isHidden());
+    common::wait_until("the closed window is released", || {
+        harness.window().is_none()
+    });
     harness.post(WindowInput::Open { page: None });
     common::wait_until("a window opens", || harness.visible());
     assert_eq!(harness.section(), Some(SectionId::Session));
