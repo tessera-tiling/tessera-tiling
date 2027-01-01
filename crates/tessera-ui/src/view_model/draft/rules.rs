@@ -6,6 +6,7 @@ use tessera_i18n::Message;
 
 use crate::preferences::edit::ControlId;
 use crate::preferences::length_unit_message_on;
+use crate::preferences::rule_form::{destination_list_words, lists_destination_rules};
 use crate::preferences::{
     RuleEffect, RuleRow, RuleSource, rule_condition_label, rule_effect_label, rule_switch_label,
 };
@@ -16,8 +17,8 @@ use super::super::{
 };
 
 impl PreferencesDraft {
-    /// The rules page: the area rules (only while the session can open a window on an
-    /// area), the exceptions to the default, and the default for every other window. Each
+    /// The rules page: the area rules (when the page lists them), the exceptions to the
+    /// default, and the default for every other window. Each
     /// list is a read-only table followed by one switch per rule; the switch of a rule is a
     /// control of its own, which the native providers draw like any other toggle.
     pub(in crate::view_model) fn rules_controls(
@@ -89,19 +90,10 @@ impl PreferencesDraft {
             title: id.text(localizer),
         };
         let mut controls = Vec::new();
-        if prefs.general.workspace_assignments_unsupported.is_none() {
-            let area = group(tessera_i18n::ids::UI_RULES_AREA_TITLE);
-            controls.push(
-                table(
-                    "rules.areas",
-                    &areas,
-                    (
-                        tessera_i18n::ids::UI_RULES_AREA_TITLE,
-                        tessera_i18n::ids::UI_RULES_AREA_HINT,
-                    ),
-                )
-                .in_group(&area),
-            );
+        if lists_destination_rules(prefs) {
+            let words = destination_list_words(prefs);
+            let area = group(words.0);
+            controls.push(table("rules.areas", &areas, words).in_group(&area));
             controls.extend(switches(&areas).into_iter().map(|c| c.in_group(&area)));
         }
         let exception = group(tessera_i18n::ids::UI_RULES_EXCEPTIONS_TITLE);

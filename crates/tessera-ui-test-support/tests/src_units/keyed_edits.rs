@@ -155,9 +155,14 @@ impl KeyedReader for Window {
         self.focus = Some(id);
     }
 
-    fn move_later(&mut self, _: &TreeNode) {
+    fn move_later(&mut self, row: &TreeNode) {
         let tree = self.tree();
         let [first, second] = [0, 1].map(|at| area_rules(&tree)[at].id.clone());
+        if row.id != first {
+            self.focus = Some(row.id.clone());
+            self.say(self.words.text("ui-rules-already-last"));
+            return;
+        }
         let app = |row: &NodeId| row.child("copy").child("words").child("when").child("app");
         let texts =
             [&second, &first].map(|row| tree.get(&app(row)).expect("the name").text.clone());

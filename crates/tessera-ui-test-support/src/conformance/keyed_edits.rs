@@ -36,7 +36,7 @@ pub trait KeyedReader {
     /// Gives `node` the keyboard and presses the keys its native control takes to go to another
     /// value; a text or a colour gets `typed`. Returns when the window has taken the change.
     fn change(&mut self, node: &TreeNode, typed: &str);
-    /// Gives `node` the keyboard and presses Alt+Down.
+    /// Gives the row `node` of an area rule the keyboard and presses Alt+Down.
     fn move_later(&mut self, node: &TreeNode);
     /// The value read for `id`; `None` when the interface gives none.
     fn value(&self, id: &NodeId) -> Option<ReadValue>;
@@ -208,7 +208,7 @@ pub fn assert_rule_result_is_heard<H: KeyedReader>(host: &mut H, words: &Localiz
 }
 
 /// Moves the first area rule down with native keys: its new position is heard and the keyboard
-/// stays with the rule.
+/// stays with the rule. The last rule stays, and the reason is heard.
 pub fn assert_moved_rule_is_heard<H: KeyedReader>(host: &mut H, words: &Localizer) {
     host.show(SectionId::Rules);
     let tree = host.tree();
@@ -243,4 +243,11 @@ pub fn assert_moved_rule_is_heard<H: KeyedReader>(host: &mut H, words: &Localize
         heard.iter().any(|text| text.ends_with(place.trim_start())),
         "{place:?} is not in {heard:?}"
     );
+
+    let last = area_rules(&tree).pop().expect("the page has rules");
+    host.move_later(last);
+    crate::assert_eq!(host.focused().as_ref(), Some(&last.id));
+    let reason = words.text("ui-rules-already-last");
+    let heard = host.heard();
+    assert!(heard.contains(&reason), "{reason:?} is not in {heard:?}");
 }

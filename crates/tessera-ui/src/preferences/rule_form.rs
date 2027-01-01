@@ -52,6 +52,26 @@ pub fn workspace_effect_unavailable(model: &PreferencesModel) -> Option<&str> {
     model.general.workspace_assignments_unsupported.as_deref()
 }
 
+/// Whether the Rules page lists the rules that say where a window opens: on a system that sends
+/// windows to a workspace, and wherever one is saved, as for a monitor or out of the configuration
+/// of another system.
+pub(crate) fn lists_destination_rules(model: &PreferencesModel) -> bool {
+    workspace_effect_unavailable(model).is_none() || !model.workspace_assignment_rows.is_empty()
+}
+
+/// The title of that list and its hint: a system that sends no window to a workspace still
+/// chooses the monitor.
+pub(crate) fn destination_list_words(
+    model: &PreferencesModel,
+) -> (tessera_i18n::Message, tessera_i18n::Message) {
+    use tessera_i18n::ids;
+    if workspace_effect_unavailable(model).is_none() {
+        (ids::UI_RULES_AREA_TITLE, ids::UI_RULES_AREA_HINT)
+    } else {
+        (ids::UI_RULES_MONITOR_TITLE, ids::UI_RULES_MONITOR_HINT)
+    }
+}
+
 /// The class field of an editor for a window of application `class`: the
 /// literal pattern that matches that class and no other.
 pub fn class_field_text(class: &str) -> String {

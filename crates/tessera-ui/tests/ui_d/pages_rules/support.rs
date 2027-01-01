@@ -60,6 +60,8 @@ pub(crate) fn untitled_firefox() -> OpenWindowRow {
 /// What a session of the rules page is built over.
 pub(crate) struct Setup {
     pub(crate) areas: bool,
+    /// Whether the session holds two rules that name a workspace.
+    pub(crate) area_rules: bool,
     pub(crate) windows: Vec<OpenWindowRow>,
     pub(crate) picker: bool,
     pub(crate) titles: Vec<String>,
@@ -69,6 +71,7 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             areas: true,
+            area_rules: true,
             windows: vec![firefox()],
             picker: true,
             titles: Vec::new(),
@@ -101,6 +104,7 @@ impl Setup {
         ];
         model.workspace_assignment_rows = ["org.mozilla.firefox", "org.slack.Slack"]
             .iter()
+            .filter(|_| self.area_rules)
             .zip(0u32..)
             .map(|(id, workspace)| WorkspaceAssignmentRow {
                 id: (*id).to_owned(),

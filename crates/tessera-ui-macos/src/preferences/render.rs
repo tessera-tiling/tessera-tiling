@@ -28,6 +28,7 @@ use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, searc
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::event::reorder::ordered_rows;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
@@ -39,6 +40,7 @@ use tessera_ui::toolkit::recorder::RecordingSheet;
 use tessera_ui_tables::macos::AppKitTable;
 
 use crate::peers::{AppKitFactory, EscapeHook, begin_capture, editable_field, focus_in};
+use crate::preferences::widgets::holds_focus;
 use crate::preferences::widgets::rows::{Context, content_id};
 
 mod sheets;
@@ -300,6 +302,14 @@ impl PageView {
             .factory()
             .view_of(id)
             .or_else(|| self.float.as_ref()?.factory().view_of(id))
+    }
+
+    /// The row the reader puts in order that holds the keyboard focus, on itself or on a control
+    /// in it.
+    pub(crate) fn focused_order_row(&self) -> Option<NodeId> {
+        ordered_rows(self.tree.as_ref()?)
+            .find(|row| self.view(&row.id).is_some_and(|view| holds_focus(&view)))
+            .map(|row| row.id.clone())
     }
 
     /// The space the page keeps under its last row.

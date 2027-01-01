@@ -53,9 +53,13 @@ fn expect_shortcut<R>(
     let NodeState::Text(binding) = &node.state else {
         return;
     };
-    let keys = crate::preferences::pages::shortcuts::keycap_titles(binding, words).join("+");
+    let mut keys = crate::preferences::pages::shortcuts::keycap_titles(binding, words).join("+");
     if keys.is_empty() {
-        return;
+        // An action without keys has its caption, which is the name of the button.
+        if node.shortcut_action {
+            return;
+        }
+        keys = words.text("ui-shortcut-disabled");
     }
     if has_value {
         expected.shortcut_value = Some(keys.clone());

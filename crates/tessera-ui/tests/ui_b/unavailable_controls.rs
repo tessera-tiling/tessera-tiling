@@ -125,7 +125,7 @@ fn every_hidden_control_is_declared_with_a_reason() {
 }
 
 #[test]
-fn saved_area_rules_are_counted_only_where_areas_are_missing() {
+fn only_the_rules_without_effect_are_counted_where_areas_are_missing() {
     let mut draft = draft_with(&[]);
     let row = tessera_ui::preferences::WorkspaceAssignmentRow {
         id: "firefox".into(),
@@ -135,7 +135,14 @@ fn saved_area_rules_are_counted_only_where_areas_are_missing() {
         ),
         enabled: true,
     };
-    draft.model.preferences.workspace_assignment_rows = vec![row];
+    let monitor = tessera_ui::preferences::WorkspaceAssignmentRow {
+        id: "slack".into(),
+        destination: tessera_core::rules::RuleDestination::current_on(
+            tessera_core::rules::StableMonitor::new("two", "Two").expect("a monitor"),
+        ),
+        ..row.clone()
+    };
+    draft.model.preferences.workspace_assignment_rows = vec![row, monitor];
     assert_eq!(
         tessera_ui::preferences::area_rules_without_effect(&draft.model.preferences),
         0

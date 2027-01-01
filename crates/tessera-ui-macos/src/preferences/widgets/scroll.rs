@@ -101,6 +101,9 @@ define_class!(
         fn send_event(&self, event: &AnyObject) {
             if let Some(event) = event.downcast_ref::<objc2_app_kit::NSEvent>() {
                 super::focus_ring::follow_input(self, event);
+                if self.ivars().locked && crate::preferences::window::order_key(event) {
+                    return;
+                }
             }
             // SAFETY: AppKit handles the event before we read focus and pointer.
             let _: () = unsafe { msg_send![super(self), sendEvent: event] };

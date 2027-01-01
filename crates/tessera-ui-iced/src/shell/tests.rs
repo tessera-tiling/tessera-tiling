@@ -7,6 +7,7 @@ use tessera_ui::toolkit::component::Level;
 #[cfg(test)]
 pub(crate) mod conformance;
 mod page;
+mod order_keys;
 mod row_ring;
 mod swap_playback;
 mod turns;

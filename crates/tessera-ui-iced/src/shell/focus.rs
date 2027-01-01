@@ -16,6 +16,17 @@ fn ordered(items: &[Item]) -> Vec<&Item> {
     controls
 }
 
+/// The control that takes the keyboard when the core names `id`: a row takes none itself, so its
+/// first control does.
+pub(super) fn landing<'a>(items: &'a [Item], id: &NodeId) -> Option<&'a NodeId> {
+    let controls = ordered(items);
+    controls
+        .iter()
+        .find(|item| item.id == *id)
+        .or_else(|| controls.iter().find(|item| item.id.is_under(id)))
+        .map(|item| &item.id)
+}
+
 pub(super) fn step<'a>(
     ids: &[&'a NodeId],
     current: Option<&NodeId>,
