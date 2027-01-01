@@ -4,7 +4,8 @@
 use super::*;
 use iced::Subscription;
 use tessera_ui::application::ArmedTimer;
-use tessera_ui::preferences::chord::{ChordKey, ChordMods};
+use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
+use tessera_ui::toolkit::event::reorder::{DirectionalOrder, order_arrow};
 
 /// The one timer the windows need until the next turn: a card that goes away, a picture's next
 /// frame, a card that fades in, or a card's window the platform could not dress yet.
@@ -21,6 +22,7 @@ pub(super) fn due(state: &State, shared: &Shared) -> Option<ArmedTimer> {
 pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Message> {
     Subscription::batch([
         turns(&shared.waker, due(state, shared)).map(|()| Message::Tick),
+        state.panes.redraws(),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),
@@ -54,6 +56,16 @@ pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Messa
                 })
             ) {
                 return Some(Message::CheckEntry(window, false));
+            }
+            if let iced::Event::Keyboard(Event::KeyPressed {
+                key: Key::Named(key),
+                modifiers,
+                ..
+            }) = &event
+                && status == iced::event::Status::Ignored
+                && let Some(arrow) = order_key(*key, *modifiers)
+            {
+                return Some(Message::Order(window, arrow));
             }
             if let iced::Event::Keyboard(Event::KeyPressed {
                 key:
@@ -99,12 +111,7 @@ pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Messa
             } if modifiers.control() || modifiers.logo() => c.chars().next().map(|c| {
                 Message::Chord(RawKeyStroke {
                     key: ChordKey::Char(c.to_ascii_lowercase()),
-                    mods: ChordMods {
-                        control: modifiers.control(),
-                        alt: modifiers.alt(),
-                        shift: modifiers.shift(),
-                        super_key: modifiers.logo(),
-                    },
+                    mods: chord_mods(modifiers),
                     pressed: true,
                 })
             }),
@@ -114,6 +121,29 @@ pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Messa
             _ => None,
         }),
     ])
+}
+
+fn chord_mods(held: iced::keyboard::Modifiers) -> ChordMods {
+    ChordMods {
+        control: held.control(),
+        alt: held.alt(),
+        shift: held.shift(),
+        super_key: held.logo(),
+    }
+}
+
+/// The move of a row that `key` asks for with the `held` keys, by the rule of the core.
+pub(super) fn order_key(
+    key: iced::keyboard::key::Named,
+    held: iced::keyboard::Modifiers,
+) -> Option<OrderArrow> {
+    use iced::keyboard::key::Named;
+    let key = match key {
+        Named::ArrowUp => NamedKey::Up,
+        Named::ArrowDown => NamedKey::Down,
+        _ => return None,
+    };
+    order_arrow(key, chord_mods(held), DirectionalOrder::Vertical)
 }
 
 /// The scheme a system theme change sets. A change without a preference sets none: an X11

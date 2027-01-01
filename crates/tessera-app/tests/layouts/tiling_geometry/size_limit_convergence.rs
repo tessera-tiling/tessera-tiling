@@ -35,6 +35,8 @@ mod reorganize_per_monitor;
 mod start_beside_a_full_monitor;
 #[path = "size_limit_convergence/swap_or_flip.rs"]
 mod swap_or_flip;
+#[path = "size_limit_convergence/swap_to_binary_split.rs"]
+mod swap_to_binary_split;
 #[path = "size_limit_convergence/user_tiled.rs"]
 mod user_tiled;
 

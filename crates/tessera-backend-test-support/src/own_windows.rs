@@ -6,7 +6,9 @@ use std::process::{Child, Command};
 
 /// One application with a window per argument, from a script: it needs no bundle, and a regular
 /// activation policy lists it beside every other application. The windows are larger than the
-/// size under which Tessera floats a window.
+/// size under which Tessera floats a window. An argument is a title, or a title, a minimum width and
+/// a minimum height of the whole window with tabs between them. It ends by itself after ten minutes,
+/// longer than any case runs, because nothing else closes the windows after the test was killed.
 #[cfg(target_os = "macos")]
 const SCRIPT: &str = "function run(argv) {
     ObjC.import('Cocoa');
@@ -15,14 +17,17 @@ const SCRIPT: &str = "function run(argv) {
         throw new Error('AppKit refused the regular activation policy');
     }
     app.finishLaunching;
-    var windows = argv.map(function (title, i) {
+    var windows = argv.map(function (argument, i) {
+        var part = argument.split('\\t');
         var window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
             $.NSMakeRect(100 + 30 * i, 100 + 30 * i, 640, 560), 15, 2, false);
-        window.title = title;
+        window.title = part[0];
+        if (part.length === 3) window.minSize = $.NSMakeSize(Number(part[1]), Number(part[2]));
         window.makeKeyAndOrderFront(null);
         return window;
     });
     app.activateIgnoringOtherApps(true);
+    app.performSelectorWithObjectAfterDelay('terminate:', null, 600);
     app.run;
 }";
 
@@ -229,23 +234,45 @@ pub fn tiles_only(app_id: &str) -> String {
     format!("layouts:\n  - tall\nfloating-is-blacklist: false\nfloating:\n  - id: {app_id}\n")
 }
 
-/// A configuration whose session tiles only the named windows of `app_id`.
+/// The settings of every session that a test opens beside the windows of a person, whatever else its
+/// file holds: only the windows with these titles are tiled, a monitor that comes back moves no
+/// window, and no command takes a global shortcut.
 #[must_use]
-pub fn tiles_only_titles(app_id: &str, titles: &[&str]) -> String {
+pub fn beside_a_person(titles: &[&str]) -> String {
+    guarded("*", titles)
+}
+
+/// [`beside_a_person`] for the applications that the pattern `app` matches.
+fn guarded(app: &str, titles: &[&str]) -> String {
+    use std::fmt::Write;
+    use tessera_core::actions::{action_ids, ids::TOGGLE_STICKY};
+
     assert!(
-        !app_id.is_empty() && !titles.is_empty() && titles.iter().all(|title| !title.is_empty()),
+        !app.is_empty() && !titles.is_empty() && titles.iter().all(|title| !title.is_empty()),
         "a live fixture needs an application id and window titles"
     );
-    let id = tessera_core::rules::literal_class_pattern(app_id);
     let patterns: Vec<_> = titles
         .iter()
         .map(|title| tessera_core::rules::exact_title_pattern(title))
         .collect();
-    let id = serde_json::to_string(&id).expect("application id is JSON");
+    let app = serde_json::to_string(app).expect("application id is JSON");
     let patterns = serde_json::to_string(&patterns).expect("window titles are JSON");
-    format!(
-        "layouts:\n  - tall\nfloating-is-blacklist: false\nfloating:\n  - id: {id}\n    window-titles: {patterns}\n"
-    )
+    let mut settings = format!(
+        "return-windows-with-monitor: false\nfloating-is-blacklist: false\nfloating:\n  - id: {app}\n    window-titles: {patterns}\n"
+    );
+    // The configuration takes no shortcut for `toggle-sticky`.
+    for action in action_ids().iter().filter(|id| *id != TOGGLE_STICKY) {
+        let _ = writeln!(settings, "{action}: false");
+    }
+    settings
+}
+
+/// A configuration whose session tiles only the named windows of `app_id`, with the settings of
+/// [`beside_a_person`].
+#[must_use]
+pub fn tiles_only_titles(app_id: &str, titles: &[&str]) -> String {
+    let app = tessera_core::rules::literal_class_pattern(app_id);
+    format!("layouts:\n  - tall\n{}", guarded(&app, titles))
 }
 
 #[cfg(all(test, target_os = "macos"))]

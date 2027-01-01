@@ -218,13 +218,9 @@ fn rules_state_without_areas_drops_the_area_list_and_the_area_effect() {
     let localizer = english();
     let mut model = model(&localizer);
     model.general.workspace_assignments_unsupported = Some("x".into());
+    model.workspace_assignment_rows.clear();
     let state = state_over(model, &localizer, Vec::new());
-    let groups = state.groups();
-    assert!(
-        groups
-            .iter()
-            .all(|group| group.title != localizer.text("ui-rules-area-title"))
-    );
+    assert_eq!(state.groups().len(), 1);
     let plan = state.editor_plan(&state.new_rule_form(Some("a")));
     assert_eq!(plan.area_label, None);
     assert_eq!(state.verdict_lines(&firefox(), false).len(), 1);

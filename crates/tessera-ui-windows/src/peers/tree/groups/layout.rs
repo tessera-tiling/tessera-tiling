@@ -54,6 +54,27 @@ impl Painter<'_, '_> {
             .into()
     }
 
+    /// `view` under the line the core draws above a part that is not the first, with the space
+    /// the core keeps between the two.
+    pub(in crate::peers::tree) fn under_line(
+        &self,
+        index: usize,
+        hint: &ChildHint,
+        view: View,
+    ) -> View {
+        let Some(pad) = hint.divider_pad.filter(|_| hint.ruled && index > 0) else {
+            return view;
+        };
+        let line = f64::from(self.table.metric(Measure::Hairline));
+        let pad = f64::from(self.table.spacing(pad));
+        Border::new()
+            .border_thickness(Thickness::new(0.0, line, 0.0, 0.0))
+            .border_brush(ThemeBrush::CardStroke)
+            .padding(Thickness::new(0.0, pad, 0.0, 0.0))
+            .content(view)
+            .into()
+    }
+
     pub(in crate::peers::tree) fn in_card_group(&self, node: &TreeNode) -> View {
         let outer = self.in_card.replace(true);
         let view = self.group(node);
@@ -95,8 +116,12 @@ impl Painter<'_, '_> {
             })
             .map(|child| {
                 let view = self.member(child, siblings);
-                let view: View = if is_row_card(child) {
-                    self.chrome(Border::new().content(view), true, Some(child.look))
+                // A flush row brings no padding: only the gap of its group sets it apart.
+                let view: View = if is_row_card(child) && !self.container_hint(child).flush {
+                    // A titled row paints its own picked fill.
+                    let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
+                    let row = Border::new().content(view);
+                    self.chrome(row, true, Some(child.look), picked)
                 } else {
                     view
                 };
@@ -194,16 +219,31 @@ impl Painter<'_, '_> {
         let drawn = DrawnValues::for_design(Design::Windows);
         row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
             .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
+            .background(self.card_face())
             .corner_radius(f64::from(drawn.card.radius))
     }
 
-    /// The card of a row: the drawn border, fill, radius and the height of one row.
+    /// The fill of a card, as translucent as the core gives it: the backdrop of the window shows
+    /// through. A contrast theme paints its own opaque surface.
+    pub(in crate::peers::tree) fn card_face(&self) -> Color {
+        let values = DrawnValues::for_design(Design::Windows).card.fill;
+        let dark = is_dark();
+        let spec = if dark { values.dark } else { values.light };
+        let mut face = fill(spec.alpha(100), dark);
+        if crate::platform::theme::contrast().is_none() {
+            face.a = ((u32::from(spec.alpha) * 255 + 50) / 100) as u8;
+        }
+        face
+    }
+
+    /// The card of a row: the drawn border, fill, radius and the height of one row. `picked` lies
+    /// over the fill and reaches the border.
     pub(in crate::peers::tree) fn chrome(
         &self,
         row: Border,
         full: bool,
         look: Option<Look>,
+        picked: Option<Color>,
     ) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
         let look_box = look.and_then(|look| drawn.look_box(look));
@@ -224,9 +264,15 @@ impl Painter<'_, '_> {
         let min_height = look_box
             .and_then(|value| value.min_height)
             .unwrap_or_else(|| self.table.metric(Measure::SingleRowHeight));
-        self.card_frame(row)
-            .min_height(f64::from(min_height))
-            .into()
+        let card = match picked {
+            Some(fill) => {
+                let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
+                let row = row.background(fill).corner_radius(f64::from(radius));
+                self.card_frame(Border::new()).content(row)
+            }
+            None => self.card_frame(row),
+        };
+        card.min_height(f64::from(min_height)).into()
     }
 }
 

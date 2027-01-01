@@ -758,6 +758,8 @@ fn sweep_includes_transient_controls() {
         let pages: Vec<_> = sweep::<Kinds>(platform).collect();
         for (section, segment) in [
             (SectionId::Layouts, "banner:layout-suggestion"),
+            (SectionId::Layouts, "swap-offer:offer"),
+            (SectionId::Layouts, "swap-undo:before"),
             (SectionId::Layouts, "banner:save-failed"),
             (SectionId::Rules, "editor"),
             (SectionId::Shortcuts, "/conflict"),

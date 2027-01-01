@@ -52,6 +52,7 @@ pub fn dump_swept_page(
             SessionState::ShortcutsBasesOpen => "-bases-open",
             SessionState::SaveFailed => "-save-failed",
             SessionState::LayoutSuggestion => "-suggestion",
+            SessionState::SwapOffer => "-swap-offer",
             SessionState::RuleEditor => "-rule-editor",
             SessionState::ShortcutCollision => "-collision",
             SessionState::ControlsOff => "-controls-off",

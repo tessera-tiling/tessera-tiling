@@ -117,6 +117,26 @@ impl NativeWindow {
         None
     }
 
+    /// The tree the window shows: its open question or sheet, else its page.
+    #[must_use]
+    pub fn tree(&self) -> Option<tessera_ui::toolkit::component::Tree> {
+        let controller = self.app.controller.borrow();
+        let sheet = tessera_ui::preferences::pages::driver::active_sheet(
+            controller.question(),
+            controller.page(),
+        );
+        sheet.cloned().or_else(|| controller.finished_page())
+    }
+
+    /// The control that realizes the node `id` of the page on screen or of its editor; the whole
+    /// widget of a node that has no control.
+    #[must_use]
+    pub fn control(&self, id: &NodeId) -> Option<gtk4::Widget> {
+        let ui = self.app.ui()?;
+        let view = ui.shown_view()?;
+        view.control(id).or_else(|| view.native(id))
+    }
+
     /// The timers armed and not yet fired, oldest first.
     #[must_use]
     pub fn armed(&self) -> Vec<TimerId> {

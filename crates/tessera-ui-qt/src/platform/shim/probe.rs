@@ -10,7 +10,7 @@ use tessera_ui::color_scheme::SchemeChoice;
 
 mod announcements;
 mod artwork;
-pub use announcements::{Politeness, record_announcements, take_announcements};
+pub use announcements::{Exposed, Politeness, record_announcements, take_announcements};
 
 use super::scheme::Appearance;
 use super::{Root, c_string, copy_text, milliseconds, on_app_thread};

@@ -6,6 +6,8 @@
 #![cfg(windows)]
 
 mod common;
+#[path = "winui_chrome/welcome_fills.rs"]
+mod welcome_fills;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -89,8 +91,81 @@ fn welcome_renders_the_login_control_and_both_answers() {
             common::uia::dip(window, control.left - frame.left) >= inset - 1.0,
             "{key} inside page margin: frame={frame:?} control={control:?}"
         );
+        assert!(
+            control.top >= frame.top && control.bottom <= frame.bottom,
+            "{key} is in view when the window opens: frame={frame:?} control={control:?}"
+        );
     }
     assert_title(window, &localizer.text("ui-welcome-title"));
+}
+
+/// In a window lower than its content the shortcuts scroll, and the line of all shortcuts, the
+/// login choice and both buttons stay whole at its foot.
+#[test]
+fn welcome_answers_stay_whole_in_a_low_window() {
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+    };
+
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    let names = [
+        "All shortcuts   Alt+Shift+/".to_owned(),
+        localizer.text("ui-welcome-login"),
+        localizer.text("ui-welcome-later"),
+        localizer.text("ui-welcome-arrange"),
+    ];
+    let places = || -> Option<Vec<RECT>> {
+        names
+            .iter()
+            .map(|name| rect_of(window, name).filter(|r| r.right > r.left && r.bottom > r.top))
+            .collect()
+    };
+    let frame = || {
+        let mut frame = RECT::default();
+        // SAFETY: the adapter keeps the window alive and frame is writable.
+        unsafe { GetWindowRect(window, &mut frame) }.expect("welcome window bounds");
+        frame
+    };
+    wait_until(APPEAR, places).expect("the answers are drawn");
+    let opened = frame();
+    let low = common::uia::px(window, 400);
+    // SAFETY: resize only the live window owned by this test.
+    unsafe {
+        SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            opened.right - opened.left,
+            low,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    }
+    .expect("set a low window");
+    let margin = common::uia::px(window, Win32Translation.spacing(Spacing::Page));
+    let whole = wait_until(APPEAR, || {
+        let frame = frame();
+        places().filter(|all| {
+            frame.bottom - frame.top == low
+                && all
+                    .iter()
+                    .all(|r| r.top >= frame.top && r.bottom + margin <= frame.bottom)
+        })
+    })
+    .unwrap_or_else(|| panic!("the answers are cut in {:?}: {:?}", frame(), places()));
+
+    let row = || rect_of(window, "Cycle layout forward   Alt+Shift+Space");
+    let before = row();
+    with_uia(window, common::uia::scroll_to_end).expect("scroll the content");
+    wait_until(APPEAR, || (row() != before).then_some(()))
+        .unwrap_or_else(|| panic!("the content does not scroll: {before:?}"));
+    assert_eq!(places(), Some(whole), "the answers do not scroll");
 }
 
 fn welcome_control_names() -> Vec<String> {
@@ -277,6 +352,115 @@ fn welcome_title_and_shortcut_rows_keep_core_metrics() {
         "row height {height} DIP includes vertical padding"
     );
     assert!(second.top >= first.bottom, "shortcut rows do not overlap");
+    // Each row is a card of its own: its content in the padding and the line of the card, never
+    // under the least height of the core, and one list gap before the next.
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
+    let row = drawn
+        .look_box(tessera_ui::toolkit::component::Look::ReadRow)
+        .expect("a read row has a box");
+    let card = height + f64::from(2 * (row.padding_block + drawn.card.border_width));
+    let gap = tessera_ui::toolkit::layout::LayoutSpec::of(
+        tessera_ui::toolkit::component::NodeKind::Group,
+    )
+    .gap
+    .map_or(0, |name| Win32Translation.spacing(name));
+    let wanted = card.max(f64::from(row.min_height.unwrap_or(0))) + f64::from(gap);
+    let pitch = common::uia::dip(window, second.top - first.top);
+    assert!(
+        (pitch - wanted).abs() <= 1.0,
+        "rows repeat every {pitch} DIP, not {wanted}: content {height}"
+    );
+}
+
+#[test]
+fn welcome_hint_is_painted_in_view_in_light_and_dark() {
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::notify_scheme;
+    use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
+    // The product opens its provider first; from there on its windows follow the scheme.
+    let _session = tessera_ui_windows::WinUiProviderFactory::SYSTEM
+        .open(&UiSessionFacts::new(Platform::Windows))
+        .expect("the WinUI provider opens");
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    // The line is one group for a reader; its label and caps are silent.
+    let hint = wait_until(APPEAR, || rect_of(window, "All shortcuts   Alt+Shift+/"))
+        .expect("the line of all shortcuts");
+    let login = rect_of(window, &localizer.text("ui-welcome-login")).expect("login choice");
+    assert!(
+        hint.bottom <= login.top,
+        "the hint {hint:?} stands whole over the login choice {login:?}"
+    );
+    for (choice, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+        notify_scheme(choice);
+        // Ink on a ground of the scheme: most of the line is ground, some of it far from that.
+        let seen = wait_until(APPEAR, || {
+            greens(window, hint).filter(|(ground, spread)| (*ground < 128) == dark && *spread > 60)
+        });
+        assert!(
+            seen.is_some(),
+            "{choice:?}: the hint is not painted at {hint:?}: {:?}",
+            greens(window, hint)
+        );
+    }
+    notify_scheme(SchemeChoice::System);
+}
+
+/// The median and the spread of the green channel inside `area`, from one capture of the window.
+fn greens(window: HWND, area: RECT) -> Option<(u32, u32)> {
+    use windows::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, HDC, SelectObject,
+    };
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(window: HWND, dc: HDC, flags: u32) -> i32;
+    }
+
+    // SAFETY: the window is live, and the bitmap and the DC are owned and released here.
+    let mut greens: Vec<u32> = unsafe {
+        let mut frame = RECT::default();
+        GetWindowRect(window, &mut frame).ok()?;
+        let (width, height) = (frame.right - frame.left, frame.bottom - frame.top);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
+        let dc = CreateCompatibleDC(None);
+        let old = SelectObject(dc, bitmap.into());
+        // 2 is PW_RENDERFULLCONTENT: the composed XAML content too.
+        let printed = PrintWindow(window, dc, 2) != 0;
+        let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (width * height) as usize);
+        let inside = |v: i32, low: i32, high: i32| (v - low).clamp(0, high) as usize;
+        let columns = inside(area.left, frame.left, width)..inside(area.right, frame.left, width);
+        let greens = (inside(area.top, frame.top, height)..inside(area.bottom, frame.top, height))
+            .flat_map(|y| pixels[y * width as usize..][columns.clone()].iter())
+            .map(|pixel| (pixel >> 8) & 0xff)
+            .collect();
+        SelectObject(dc, old);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bitmap.into());
+        printed.then_some(greens)?
+    };
+    greens.sort_unstable();
+    Some((
+        *greens.get(greens.len() / 2)?,
+        greens.last()? - greens.first()?,
+    ))
 }
 
 #[test]

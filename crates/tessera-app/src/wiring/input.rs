@@ -123,8 +123,8 @@ pub enum Reply {
     OpenPage(SectionId),
     /// Ask for consent to install the missing integration.
     AskIntegrationInstall,
-    /// Ask the system for the permission it withholds.
-    AskPermission,
+    /// Open Permissions without requesting access from the system.
+    OpenPermissions,
     /// Ask before restoring the layouts: present the "Restore layouts?" prompt
     /// (the tray's "Restore layouts…"). Nothing was restored.
     ConfirmResetLayouts,
@@ -360,13 +360,13 @@ impl App {
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
             TrayAction::AskIntegrationInstall => Ok(Reply::AskIntegrationInstall),
-            TrayAction::AskPermission => Ok(Reply::AskPermission),
+            TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
             TrayAction::RestoreWindowPositions => {
                 self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)
             }
             TrayAction::ArrangeAgain => self.action(tessera_core::actions::ids::ENABLE_TILING),
             TrayAction::NewVersionNotes(version) => {
-                super::new_version::open_notes(&version, crate::platform::opener().as_ref())?;
+                super::new_version::open_notes(&version, self.host.services.opener.as_ref())?;
                 Ok(Reply::Applied)
             }
             TrayAction::Reevaluate => self.action(tessera_core::actions::ids::REEVALUATE_WINDOWS),

@@ -281,7 +281,7 @@ impl TickState {
             | Reply::Announce(_)
             | Reply::OpenPage(_)
             | Reply::AskIntegrationInstall
-            | Reply::AskPermission
+            | Reply::OpenPermissions
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
             | Reply::Quit
@@ -354,14 +354,14 @@ impl TickState {
                 Ok(Reply::AskIntegrationInstall) => {
                     show_integration_install(&self.control, &self.application);
                 }
-                Ok(Reply::AskPermission) => {
-                    // A provider with no permission to ask for opens Preferences.
+                Ok(Reply::OpenPermissions) => {
+                    // A provider without a Permissions page opens Preferences.
                     let action = if self
                         .application
                         .actions()
-                        .has_action(tessera_ui::ASK_PERMISSION_ACTION)
+                        .has_action(tessera_ui::PERMISSIONS_ACTION)
                     {
-                        tessera_ui::ASK_PERMISSION_ACTION
+                        tessera_ui::PERMISSIONS_ACTION
                     } else {
                         PREFERENCES_ACTION
                     };

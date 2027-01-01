@@ -112,7 +112,8 @@ impl PictureAssets {
             result => result,
         }
     }
-    /// Starts retention when the system accepts the notification.
+    /// Starts retention when the system accepts the notification. A picture that the system
+    /// already moved into its own store has nothing left to retain.
     pub fn retain_for(
         &self,
         path: &std::path::Path,
@@ -129,10 +130,11 @@ impl PictureAssets {
                 "not a picture asset",
             ));
         }
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(path)?
-            .set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))?;
+        let file = match std::fs::OpenOptions::new().write(true).open(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            result => result?,
+        };
+        file.set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now()))?;
         let store = Self::new(self.directory.clone());
         let path = path.to_owned();
         std::thread::Builder::new()

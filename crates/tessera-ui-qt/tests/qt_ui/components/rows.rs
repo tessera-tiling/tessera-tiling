@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{KEY_BACKTAB, KEY_ESCAPE, OpenWindow, Probe, QmlProbe, SHIFT};
+use crate::support::fixtures::{
+    KEY_BACKTAB, KEY_DOWN, KEY_ESCAPE, OpenWindow, Probe, QmlProbe, SHIFT,
+};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 
@@ -241,15 +243,37 @@ Window {
     }
 
     fn a_refused_number_edit_shows_its_reason_under_the_control() {
+        let refusing = std::rc::Rc::new(std::cell::Cell::new(true));
+        let refuses = std::rc::Rc::clone(&refusing);
         let open = OpenWindow::builder()
-            .refuse(Some("refused by the session"))
+            .judge(move |_, _| {
+                if !refuses.get() {
+                    return Ok(());
+                }
+                Err(tessera_ui::ChangeFailure::Rejected(
+                    "refused by the session".to_owned(),
+                ))
+            })
             .open();
         open.show(SectionId::Spacing);
         let row = open.row("tiling.padding");
         let name = row.clone();
         let field = format!("{name}-field");
+        let height = || open.item_bounds(&name)[3];
+        let spoken = || {
+            let names = open.root.accessible_names(&name).unwrap_or_default();
+            names.contains("refused by the session")
+        };
+        let resting = height();
+        assert!(!spoken(), "a row at rest has nothing to say");
+
         assert!(open.root.set_text(&field, "value", "25"));
         assert!(open.root.emit(&field, "valueModified"));
+        let message = format!("{name}-message");
+        assert!(
+            support::until(|| open.root.text_of(&message, "animating").as_deref() == Some("true")),
+            "the reason appears with its animation"
+        );
         support::settle();
         // The tree carries the refusal under the row, and the row draws it under its control.
         assert!(
@@ -257,6 +281,20 @@ Window {
                 .contains("refused by the session"),
             "the row says why: {:?}",
             open.text(&name, "statusMessage")
+        );
+        assert!(spoken(), "a screen reader reaches the reason");
+        assert!(height() > resting, "the row makes room for the reason");
+
+        refusing.set(false);
+        assert!(open.root.set_text(&field, "value", "20"));
+        assert!(open.root.emit(&field, "valueModified"));
+        support::settle();
+        assert_eq!(open.text(&name, "statusMessage"), "");
+        assert!(!spoken(), "the reason leaves the accessibility tree");
+        assert!(
+            (height() - resting).abs() < 0.5,
+            "the row is as tall as before: {} and {resting}",
+            height()
         );
     }
 
@@ -459,6 +497,67 @@ Window {
         assert!(open.root.set_text("probe", "help", ""));
         support::settle();
         assert_eq!(open.text("probe-help", "visible"), "false");
+    }
+
+    /// Red when a reader hears what a closed box is for and not which option it holds.
+    fn a_closed_box_says_its_chosen_option_to_a_reader() {
+        let probe = QmlProbe::write_file(
+            "ChoiceRead.qml",
+            "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+             QQC2.ApplicationWindow {\n width: 700\n height: 300\n visible: true\n \
+             property bool compact: false\n ChoiceRow {\n objectName: \"probe\"\n width: 640\n \
+             label: \"Mode\"\n model: [\"One\", \"Two\", \"Three\"]\n selected: 0\n \
+             help: \"What it does.\"\n }\n}\n",
+        );
+        let open = OpenWindow::builder().open_at(&probe.url);
+        for (selected, said) in [
+            ("0", "One What it does."),
+            ("2", "Three What it does."),
+            ("-1", "What it does."),
+        ] {
+            assert!(open.root.set_text("probe", "selected", selected));
+            support::settle();
+            assert_eq!(open.root.accessible_name("probe-box").as_deref(), Some("Mode"));
+            assert_eq!(open.root.accessible_description("probe-box").as_deref(), Some(said));
+        }
+    }
+
+    /// Red when one key makes a reader hear the new option, the old one and the new one again.
+    fn a_closed_box_says_each_new_option_once() {
+        let probe = QmlProbe::write_file(
+            "ChoiceOnce.qml",
+            r#"import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: window
+    objectName: "wrapper"
+    width: 700; height: 300; visible: true
+    property bool translated: false
+    property int chosen: 0
+    property string said: ""
+    ChoiceBox {
+        objectName: "probe"
+        model: window.translated ? ["Um", "Dois"] : ["One", "Two"]
+        selected: window.chosen
+        onActivated: index => window.chosen = index
+        Accessible.onDescriptionChanged: window.said += Accessible.description + ";"
+    }
+}"#,
+        );
+        let open = OpenWindow::builder().open_at(&probe.url);
+        assert_eq!(open.root.accessible_description("probe").as_deref(), Some("One"));
+
+        assert!(open.root.set_text("wrapper", "said", ""));
+        assert!(open.root.press_key("probe", KEY_DOWN, 0, ""));
+        support::settle();
+        assert_eq!(open.text("wrapper", "chosen"), "1");
+        assert_eq!(open.text("wrapper", "said"), "Two;");
+
+        assert!(open.root.set_text("wrapper", "said", ""));
+        assert!(open.root.set_text("wrapper", "translated", "true"));
+        support::settle();
+        assert_eq!(open.text("wrapper", "said"), "Dois;");
     }
 
     /// A colour that follows the system has a disabled entry and a swatch in the system accent.

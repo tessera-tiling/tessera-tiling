@@ -63,6 +63,7 @@ struct Prepared {
     duration_ms: u32,
     loop_ms: u32,
     frame_ms: u32,
+    letters_pending: bool,
     reservation: PictureReservation,
 }
 
@@ -113,6 +114,7 @@ mod qobject {
             contrast: bool,
             reduced: bool,
             visible: bool,
+            exposed: bool,
         );
         #[qinvokable]
         fn wake(self: Pin<&mut ArtworkPlayer>);
@@ -144,6 +146,7 @@ impl qobject::ArtworkPlayer {
         contrast: bool,
         reduced: bool,
         visible: bool,
+        exposed: bool,
     ) {
         let key = key.to_string();
         if key.is_empty() {
@@ -195,6 +198,8 @@ impl qobject::ArtworkPlayer {
             .as_ref()
             .expect("resolved picture source")
             .clone();
+        self.as_mut()
+            .event(PictureEvent::Occlusion { visible: exposed });
         self.as_mut()
             .event(PictureEvent::Input(Box::new(PictureSpec {
                 source,
@@ -288,6 +293,7 @@ impl qobject::ArtworkPlayer {
                             duration_ms: frame.duration_ms,
                             loop_ms: frame.loop_ms,
                             frame_ms: frame.frame_ms,
+                            letters_pending: frame.letters_pending,
                             reservation,
                         })
                     },
@@ -329,6 +335,7 @@ impl qobject::ArtworkPlayer {
                 duration_ms: frame.duration_ms,
                 loop_ms: frame.loop_ms,
                 frame_ms: frame.frame_ms,
+                letters_pending: frame.letters_pending,
             },
             None => PictureEvent::Failed { ticket },
         };

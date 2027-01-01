@@ -5,7 +5,7 @@
 //!
 //! Needs no TCC grant (geometry, layer and owner come without Screen Recording), but opens two
 //! transparent, click-through windows in the real session, so it only runs with `--ignored`:
-//! `cargo test -p tessera-backend-macos --test macos_screen_windows_live -- --ignored --nocapture`.
+//! `cargo test -p tessera-backend-macos --test macos_live -- macos_screen_windows_live --ignored`.
 //! `harness = false`: `NSWindow` is main-thread only, and libtest runs tests off the main thread.
 #![allow(unsafe_code)]
 

@@ -13,6 +13,7 @@ mod gallery_bounds;
 mod layouts;
 mod margins;
 mod matrix;
+mod occluded_pictures;
 mod rich_controls;
 mod rich_layouts;
 mod rich_rules;
@@ -28,6 +29,7 @@ mod shortcut_recorder;
 mod shortcuts;
 mod sidebar_search;
 mod surface_tokens;
+mod unfocused_badge;
 
 /// The tests of this group; the ones whose QML holds KDE's `KeySequenceItem` need `org/kde/kquickcontrols`.
 pub fn tests() -> Vec<(&'static str, fn())> {
@@ -52,6 +54,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
             layouts::TESTS,
             margins::TESTS,
             matrix::TESTS,
+            occluded_pictures::TESTS,
             rows::TESTS,
             rules_editor::TESTS,
             rules_list::TESTS,
@@ -62,6 +65,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
             shortcuts::TESTS,
             sidebar_search::TESTS,
             surface_tokens::TESTS,
+            unfocused_badge::TESTS,
         ]
         .concat(),
     ));

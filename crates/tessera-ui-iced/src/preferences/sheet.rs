@@ -14,6 +14,11 @@ impl Host {
             .as_ref()
             .or_else(|| active_sheet(self.controller.question(), self.controller.page()));
         let dark = self.dark.get();
+        let (_, height) = if self.welcome.active {
+            self.welcome.size
+        } else {
+            self.size
+        };
         match tree {
             Some(tree) => {
                 let painted = dialogs::paint_tree(
@@ -26,7 +31,7 @@ impl Host {
                         self.dialog_width,
                         self.controller.question().is_some(),
                     ),
-                    self.size.1,
+                    height,
                 );
                 (self.services.paint_dialog)(Some(painted), dark);
                 self.sheet_shown = true;

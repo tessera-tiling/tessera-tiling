@@ -15,7 +15,11 @@ mod hud_click;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod language;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod notice_click;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod reload;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod row_ring;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod sheet_accessibility;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
@@ -40,6 +44,7 @@ fn main() -> std::process::ExitCode {
                     undo_input::TESTS,
                     count::TESTS,
                     hud_click::TESTS,
+                    notice_click::TESTS,
                     sheet_accessibility::TESTS,
                 ]
                 .concat()
@@ -49,6 +54,7 @@ fn main() -> std::process::ExitCode {
                     tray_open_page::TESTS,
                     language::TESTS,
                     accent::TESTS,
+                    row_ring::TESTS,
                 ]
                 .concat()
             };
@@ -74,6 +80,7 @@ fn main() -> std::process::ExitCode {
             undo_input::TESTS,
             count::TESTS,
             hud_click::TESTS,
+            notice_click::TESTS,
             sheet_accessibility::TESTS,
         ]
         .concat();
@@ -87,6 +94,7 @@ fn main() -> std::process::ExitCode {
                 tray_open_page::TESTS,
                 language::TESTS,
                 accent::TESTS,
+                row_ring::TESTS,
             ]
             .concat(),
             &[],
@@ -100,6 +108,7 @@ fn main() -> std::process::ExitCode {
         tray_open_page::TESTS,
         language::TESTS,
         accent::TESTS,
+        row_ring::TESTS,
     ]
     .concat();
     support::run_with_skips("runtime", &all, &[], None)
@@ -107,7 +116,7 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]
 fn main() -> std::process::ExitCode {
-    unrun::unrun(
+    unrun::unrun_without_qt(
         "runtime",
         "Qt is unavailable or the runtime tests are not supported on this platform",
     )

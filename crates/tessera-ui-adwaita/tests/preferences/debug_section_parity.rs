@@ -1038,7 +1038,7 @@ fn route(action: TrayAction) -> Route {
         TrayAction::AskIntegrationInstall => {
             Route::Exempt("it opens the integration consent question")
         }
-        TrayAction::AskPermission => Route::Exempt("it opens this window on its permissions page"),
+        TrayAction::OpenPermissions => Route::Exempt("it opens the permissions page"),
         TrayAction::OpenPage(section) => Route::Page(section),
         TrayAction::SessionCard(_) | TrayAction::RestoreSession(_) => {
             Route::Exempt("the Window sessions page is contributed by Pro, not the core window")

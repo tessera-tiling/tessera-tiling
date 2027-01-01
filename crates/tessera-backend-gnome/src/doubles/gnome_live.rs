@@ -28,7 +28,7 @@ use tessera_backend::operation::OperationResult;
 
 mod sized;
 pub use super::gnome_pointer::ShellState;
-use super::shell_process::session_xwayland;
+use super::shell_process::{session_xwayland, with_x11_display};
 
 pub use tessera_core::timing::LIVE_SESSION_DEADLINE as DEADLINE;
 const GNOME_SHELL: &str = "org.gnome.Shell";
@@ -74,24 +74,12 @@ plain.present()
 GLib.MainLoop().run()
 "#;
 
-/// `session` with the X11 display and authority of the Shell's own Xwayland where neither it nor this
-/// process names them: its command line names the display and the authority file it was started with.
-fn with_x11_display<'a>(session: &[(&'a str, String)]) -> Vec<(&'a str, String)> {
-    let mut session = session.to_vec();
-    let named = |session: &[(&str, String)], key: &str| {
-        session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
-    };
-    if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
-        let (display, auth) = session_xwayland()
-            .expect("no Xwayland of this user's session is running, so the X11 display is unknown");
-        if !named(&session, "DISPLAY") {
-            session.push(("DISPLAY", display));
-        }
-        if !named(&session, "XAUTHORITY") {
-            session.push(("XAUTHORITY", auth));
-        }
-    }
-    session
+/// Whether a client of this session can be started on X11.
+pub fn x11_display_known() -> bool {
+    ["DISPLAY", "XAUTHORITY"]
+        .iter()
+        .all(|key| std::env::var_os(key).is_some())
+        || session_xwayland().is_some()
 }
 
 /// A client process, killed and reaped on drop.
@@ -276,7 +264,7 @@ struct PeersGuard {
     previous: Option<Vec<u8>>,
 }
 
-fn reload_extension() {
+pub fn reload_extension() {
     converge_extension(
         "DisableExtension",
         "the extension to read as inactive",

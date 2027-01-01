@@ -92,6 +92,7 @@ pub(super) struct Around {
     pub(super) badge: Option<Rect>,
 }
 struct Comparison {
+    _held: Option<std::sync::Arc<probe::Held>>,
     frames: Option<tessera_ui::preview::artwork::PreparedSwap<EncodedImage>>,
     captions: [String; 2],
     names: [String; 2],
@@ -102,6 +103,8 @@ struct Comparison {
 }
 
 mod planning;
+/// The fixed values a playback test reads the offer card with.
+pub(crate) mod probe;
 pub(crate) use planning::{RefreshHandle, RefreshSource, plan_show, refresh_worker};
 
 /// What one card shows and where it goes, resolved on the owner thread.
@@ -115,9 +118,9 @@ pub(crate) struct HudShow {
     comparison: Option<Comparison>,
     /// The window of the shadow and the badge around the card.
     pub(super) around: Option<Around>,
-    /// The sign of a warning or a failure, drawn as an SVG image before the title, and how far it
-    /// stands below the top of the title: in the middle of its first line.
-    sign: Option<(Level, String, f64)>,
+    /// The sign of a warning or a failure, the picture before the title, and how far it stands
+    /// below the top of the title: in the middle of its first line.
+    sign: Option<(Level, EncodedImage, f64)>,
     /// What starts the title: the room of the sign, if there is one.
     lead: String,
     /// The space between two lines of the card, in logical pixels.
@@ -231,7 +234,7 @@ impl Component for HudWindow {
                     comparison
                         .frames
                         .as_ref()
-                        .filter(|_| !comparison.reduced)
+                        .filter(|_| !comparison.reduced || probe::pinned().is_some())
                         .map(|frames| {
                             context.set_timeout(
                                 Duration::from_millis(u64::from(frames.frame_ms)),
@@ -263,7 +266,7 @@ impl Component for HudWindow {
                 comparison
                     .frames
                     .as_ref()
-                    .filter(|_| !comparison.reduced)
+                    .filter(|_| !comparison.reduced || probe::pinned().is_some())
                     .map(|frames| {
                         context.set_timeout(
                             Duration::from_millis(u64::from(frames.frame_ms)),
@@ -290,7 +293,7 @@ impl Component for HudWindow {
                         comparison
                             .frames
                             .as_ref()
-                            .filter(|_| clock.needs_frame())
+                            .filter(|_| clock.needs_frame() || probe::pinned().is_some())
                             .map(|frames| {
                                 context.set_timeout(
                                     Duration::from_millis(u64::from(frames.frame_ms)),
@@ -390,13 +393,13 @@ impl Component for HudWindow {
                 )
                 .foreground(brush(text)),
         )];
-        if let Some((level, svg, above)) = &show.sign {
+        if let Some((level, picture, above)) = &show.sign {
             let side = f64::from(card.sign);
             title.push(KeyedView::new(
                 "sign",
                 Image::new()
                     .automation_id(format!("{level:?}"))
-                    .source_svg(EncodedImage::new(svg.clone().into_bytes()))
+                    .source_data(picture.clone())
                     .width(side)
                     .height(side)
                     .stretch(Stretch::Uniform)
@@ -435,7 +438,8 @@ impl Component for HudWindow {
             && let Some(frames) = &comparison.frames
         {
             let mut clock = tessera_ui::hud::SwapContentTimeline::new(comparison.reduced);
-            clock.advance(self.started.elapsed());
+            clock
+                .advance(probe::pinned().map_or_else(|| self.started.elapsed(), |pin| pin.elapsed));
             let pair = frames.at(clock.elapsed_ms());
             let column = |index: usize| {
                 StackPanel::new()
@@ -538,7 +542,15 @@ impl Component for HudWindow {
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
-            .background(brush(ground(card.background, show.contrast)))
+            .background(brush(probe::pinned().map_or_else(
+                || ground(card.background, show.contrast),
+                |pin| tessera_ui::hud::HudColor {
+                    red: pin.ground,
+                    green: pin.ground,
+                    blue: pin.ground,
+                    alpha_percent: 100,
+                },
+            )))
             .border_brush(brush(text))
             .border_thickness(Thickness::uniform(border))
             .padding(if show.comparison.is_some() {

@@ -15,11 +15,13 @@ use crate::watcher_lock::WatcherLock;
 use futures_lite::future::block_on;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::tray::{tray_items, tray_menu};
+use tessera_ui::tray::{ICON_SIZES, TrayIcon, icon_rgba};
 use tessera_ui::tray::{
     TrayAction, TrayActionCallback, TrayError, TrayMenuItem, TrayMenuModel, TrayProvider,
     UnsupportedTrayProvider, spawn_offered_or,
 };
 use tessera_ui_platform_freedesktop::sni_tray_provider;
+use tessera_ui_test_support::assert_eq;
 use zbus::{Connection, Proxy};
 use zbus::{OwnedVariant, Variant};
 
@@ -207,6 +209,39 @@ fn published_labels(menu: &Proxy<'_>) -> Vec<String> {
     labels
 }
 
+fn assert_published_icon(properties: &Proxy<'_>, icon: TrayIcon) {
+    let get = |name| -> OwnedVariant {
+        block_on(properties.call("Get", &("org.kde.StatusNotifierItem", name)))
+            .expect("the live icon property")
+    };
+    let name: String = get("IconName").try_into().expect("the icon name");
+    assert_eq!(
+        name,
+        match icon {
+            TrayIcon::Enabled => "tessera-tray",
+            TrayIcon::Disabled => "tessera-tray-disabled",
+        }
+    );
+    let actual: Vec<(i32, i32, Vec<u8>)> = get("IconPixmap").try_into().expect("ARGB pixmaps");
+    let expected: Vec<_> = ICON_SIZES
+        .into_iter()
+        .zip(icon_rgba(icon))
+        .map(|(side, rgba)| {
+            let argb = rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|&[r, g, b, a]| [a, r, g, b])
+                .collect();
+            (side as i32, side as i32, argb)
+        })
+        .collect();
+    assert_eq!(
+        actual, expected,
+        "the live SNI publishes {icon:?} at every size"
+    );
+}
+
 #[test]
 #[ignore = "needs dbus-no-watcher: run via the live-session harness"]
 fn spawn_fails_without_a_watcher_and_registers_with_one() {
@@ -262,6 +297,14 @@ fn spawn_fails_without_a_watcher_and_registers_with_one() {
 
     // The menu a panel would read: `en` labels, then a click, then `pt-BR`.
     let client = block_on(Connection::session()).expect("client connection");
+    let properties = block_on(Proxy::new(
+        &client,
+        service.clone(),
+        "/StatusNotifierItem",
+        "org.freedesktop.DBus.Properties",
+    ))
+    .expect("the SNI properties proxy");
+    assert_published_icon(&properties, model().icon());
     let menu = block_on(Proxy::new(
         &client,
         service,
@@ -302,6 +345,7 @@ fn spawn_fails_without_a_watcher_and_registers_with_one() {
             &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
         )
         .expect("the live tray accepts the update");
+    assert_published_icon(&properties, disabled.icon());
     let published = published_labels(&menu);
     assert_eq!(published, expected_labels(&disabled, "en"));
     let en = Localizer::with_locale("en");
@@ -340,6 +384,7 @@ fn spawn_fails_without_a_watcher_and_registers_with_one() {
             &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
         )
         .expect("the live tray accepts the menu with a shortcut hint");
+    assert_published_icon(&properties, hinted.icon());
     let dump = layout_dump(&menu);
     if let Some(dir) = std::env::var_os("TRAY_DUMP_DIR") {
         std::fs::write(std::path::Path::new(&dir).join("en.txt"), &dump).expect("write the dump");

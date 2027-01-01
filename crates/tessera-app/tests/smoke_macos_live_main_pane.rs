@@ -1,32 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! macOS, live: a Preferences main-pane change retiles three real windows once and survives a restart.
 //! `harness = false`: AppKit display reads answer only on the process main thread.
-//! Needs a logged-in session and Accessibility trust for this process; otherwise it prints `UNRUN`.
+//! Needs a logged-in session where nobody works (`TESSERA_DISPOSABLE_DESKTOP=1`) and Accessibility
+//! trust for this process; otherwise it prints `UNRUN`. It starts only with the name of its case.
 
 const CASE: &str = "smoke_macos_live_main_pane";
 
-fn report_start() -> Option<tessera_ui_test_support::report::Report> {
-    tessera_ui_test_support::report::Report::from_env(
-        "tessera-app::smoke_macos_live_main_pane",
-        &[CASE],
-    )
-    .expect("open test report")
-}
-
-fn record(
-    report: &mut Option<tessera_ui_test_support::report::Report>,
-    outcome: tessera_ui_test_support::report::Outcome<'_>,
-    started: std::time::Instant,
-) {
-    if let Some(report) = report {
-        report
-            .case(CASE, outcome, started.elapsed())
-            .expect("write test report");
-    }
+fn main() -> std::process::ExitCode {
+    use tessera_backend_test_support::runner::{named_case, run_cases};
+    let case = named_case(CASE, &[CASE]);
+    run_cases("tessera-app", CASE, &[(case, run)])
 }
 
 #[cfg(target_os = "macos")]
-fn main() {
+fn run() {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -37,23 +24,15 @@ fn main() {
     use tessera_core::geometry::Rect;
     use tessera_ui::PreferencesChange;
 
-    let started = Instant::now();
-    let mut report = report_start();
+    // The session arranges every window it finds, not only those of the test.
+    tessera_backend_test_support::live_session::needs_disposable_desktop(CASE);
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
-        record(
-            &mut report,
-            tessera_ui_test_support::report::Outcome::Unrun(
-                "this process has no Accessibility trust",
-            ),
-            started,
-        );
-        tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_main_pane",
+        tessera_ui_test_support::test_support::test_env::exit_unrun(
+            CASE,
             "Accessibility",
             "this process has no Accessibility trust",
         );
-        return;
     }
     let dir = tempfile::tempdir().expect("config dir");
     let path = dir.path().join("tessera.yml");
@@ -239,47 +218,13 @@ fn main() {
     drop(foreign_windows);
     drop(windows);
     match result.borrow_mut().take() {
-        Some(Ok(())) => {
-            record(
-                &mut report,
-                tessera_ui_test_support::report::Outcome::Passed,
-                started,
-            );
-            println!("test main_pane_change_retiles_once_and_survives_a_restart ... ok");
-            println!("test result: ok. 1 passed; 0 failed");
-        }
-        Some(Err(message)) => {
-            record(
-                &mut report,
-                tessera_ui_test_support::report::Outcome::Failed(&message),
-                started,
-            );
-            panic!("{message}");
-        }
-        None => {
-            let reason = "the AppKit loop ended before the check ran";
-            record(
-                &mut report,
-                tessera_ui_test_support::report::Outcome::Failed(reason),
-                started,
-            );
-            panic!("{reason}");
-        }
+        Some(Ok(())) => {}
+        Some(Err(message)) => panic!("{message}"),
+        None => panic!("the AppKit loop ended before the check ran"),
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {
-    let started = std::time::Instant::now();
-    let mut report = report_start();
-    record(
-        &mut report,
-        tessera_ui_test_support::report::Outcome::Unrun("needs macOS"),
-        started,
-    );
-    tessera_ui_test_support::test_support::test_env::unrun(
-        "smoke_macos_live_main_pane",
-        "macOS",
-        "needs macOS",
-    );
+fn run() {
+    tessera_ui_test_support::test_support::test_env::exit_unrun(CASE, "macOS", "needs macOS");
 }

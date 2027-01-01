@@ -5,6 +5,7 @@ use crate::toolkit::{
     factory::{Position, ResolvedNode},
     id::{NodeId, Surface},
     layout::Rect,
+    reference::reference_symbols,
 };
 use tessera_ui_test_support::{assert_eq, assert_ne};
 
@@ -49,62 +50,9 @@ fn context(dark: bool, high: bool, side: f64, scale: f64) -> SymbolPictureContex
     }
 }
 
-fn symbols() -> Vec<Symbol> {
-    use crate::{preferences::navigation::SectionId, toolkit::app_glyph::AppGlyph};
-    let mut all = vec![
-        Symbol::Copy,
-        Symbol::StatusUnknown,
-        Symbol::StatusGranted,
-        Symbol::StatusDenied,
-        Symbol::StatusRevoked,
-        Symbol::Warning,
-        Symbol::Permission,
-        Symbol::Disclosure,
-        Symbol::Remove,
-        Symbol::Monitor,
-        Symbol::Plus,
-        Symbol::Edit,
-        Symbol::Target,
-        Symbol::Grip,
-        Symbol::MoveEarlier,
-        Symbol::MoveLater,
-        Symbol::Search,
-        Symbol::Clear,
-        Symbol::BrandMark,
-        Symbol::OwnApplication,
-    ];
-    all.extend([Level::Info, Level::Success, Level::Warning, Level::Failure].map(Symbol::Level));
-    all.extend(
-        [
-            SectionId::Application,
-            SectionId::Session,
-            SectionId::Layouts,
-            SectionId::Rules,
-            SectionId::Spacing,
-            SectionId::Shortcuts,
-            SectionId::Mouse,
-            SectionId::About,
-        ]
-        .map(Symbol::Section),
-    );
-    all.extend(
-        [
-            AppGlyph::Browser,
-            AppGlyph::Terminal,
-            AppGlyph::Editor,
-            AppGlyph::Calculator,
-            AppGlyph::Folder,
-            AppGlyph::Music,
-            AppGlyph::Window,
-        ]
-        .map(Symbol::Application),
-    );
-    all
-}
-
 #[test]
 fn approved_symbols_render_at_provider_sizes_and_scales() {
-    for symbol in symbols() {
+    for symbol in reference_symbols() {
         for side in [12., 16., 19., 22., 24., 32.] {
             for scale in [1., 2.] {
                 for dark in [false, true] {
@@ -189,7 +137,7 @@ fn status_hues_do_not_follow_the_text_ink_and_other_symbols_do() {
 
 #[test]
 fn every_monochrome_symbol_uses_the_supplied_foreground() {
-    for symbol in symbols() {
+    for symbol in reference_symbols() {
         if matches!(
             symbol,
             Symbol::StatusUnknown
@@ -292,7 +240,7 @@ fn high_contrast_status_disc_is_readable_on_the_actual_background() {
 
 #[test]
 fn monochrome_symbol_essential_shapes_contrast_with_their_ground() {
-    for symbol in symbols() {
+    for symbol in reference_symbols() {
         if matches!(
             symbol,
             Symbol::StatusUnknown

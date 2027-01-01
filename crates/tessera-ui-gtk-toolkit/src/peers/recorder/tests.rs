@@ -29,6 +29,7 @@ fn saved_shortcut_describes_the_action_after_a_prompt_update() {
             if action {
                 tree = tree
                     .with_shortcut_action(TextRef::verbatim("Change"))
+                    .with_subject(TextRef::verbatim("Pause"))
                     .with_state(NodeState::Text("<Control>F9".into()));
             }
             ResolvedNode::of(
@@ -68,6 +69,11 @@ fn saved_shortcut_describes_the_action_after_a_prompt_update() {
         recording.take(&node(None, true));
         recording.show();
         assert_eq!(recording.combination_text(), "Ctrl+F9");
+        assert_eq!(
+            recording.description.borrow().as_deref(),
+            Some("Pause, shortcut Ctrl+F9"),
+            "a reader hears the command with its keys"
+        );
         assert!(gtk4::test_accessible_has_property(
             &button,
             gtk4::AccessibleProperty::Description

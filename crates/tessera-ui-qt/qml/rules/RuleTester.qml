@@ -71,6 +71,16 @@ QQC2.Frame {
             readonly property string nodeId: tester.verdictNode?.id ?? ""
             objectName: "rules-verdict-panel"
             visible: tester.verdictNode !== null
+            // The words of the result. A new result is said; the one a page opens with is not.
+            readonly property string spoken: tester.verdictNode?.accessibleName ?? ""
+            property string last: ""
+            onSpokenChanged: {
+                if (last !== "" && spoken !== "")
+                    Accessible.announce(spoken, Accessible.Polite);
+                last = spoken;
+            }
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: spoken
             Layout.fillWidth: true
             topPadding: tester.drawn ? tester.drawn.verdict.paddingBlock : 0
             bottomPadding: tester.drawn ? tester.drawn.verdict.paddingBlock : 0

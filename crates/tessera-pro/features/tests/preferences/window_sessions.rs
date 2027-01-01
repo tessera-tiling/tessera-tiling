@@ -467,9 +467,12 @@ fn delete_asks_for_confirmation_and_rename_takes_the_new_name() {
         node(sessions.tree(), &field).map(|n| n.state),
         Some(NodeState::Text("writing".into()))
     );
+    let focus = PreferencesPage::focus_return;
+    assert_eq!(focus(&sessions), Some(field.clone()), "the field is ready");
     sessions
         .handle_event(&field, Edit::Text("notes".into()))
         .expect("a bound control");
+    assert_eq!(focus(&sessions), None, "typing keeps the focus where it is");
     assert_eq!(
         changes(
             sessions

@@ -16,7 +16,7 @@ pub(crate) fn read(url: &str) -> Option<(u16, Vec<u8>)> {
     request(url, true)
 }
 
-fn request(url: &str, secure: bool) -> Option<(u16, Vec<u8>)> {
+pub(crate) fn request(url: &str, secure: bool) -> Option<(u16, Vec<u8>)> {
     #[allow(
         deprecated,
         reason = "The supported TLS provider in this build is ring"

@@ -204,24 +204,28 @@ pub(super) fn copy(
         )
 }
 
-/// The line of the area rule `row` that says why it does not move that way: it is the only one,
-/// the same line both ways, or already the first, or the last. `None` while it moves.
-fn unmoved(state: &RulesState, id: &NodeId, row: &RuleRow, earlier: bool) -> Option<TreeNode> {
-    let moves = |earlier| {
-        state
-            .area_index(row)
-            .is_some_and(|index| state.can_move_area_rule(index, earlier))
-    };
-    if moves(earlier) {
+/// Why the area rule at `index` does not move that way, with the key of the line that says it: it
+/// is the only one, the same both ways, or already the first, or the last. `None` while it moves.
+pub(super) fn unmoved_reason(
+    state: &RulesState,
+    index: usize,
+    earlier: bool,
+) -> Option<(&'static str, tessera_i18n::Message)> {
+    if state.can_move_area_rule(index, earlier) {
         return None;
     }
-    let (key, message) = if !moves(!earlier) {
+    Some(if !state.can_move_area_rule(index, !earlier) {
         ("only", tessera_i18n::ids::UI_RULES_ONLY_RULE)
     } else if earlier {
         ("first", tessera_i18n::ids::UI_RULES_ALREADY_FIRST)
     } else {
         ("last", tessera_i18n::ids::UI_RULES_ALREADY_LAST)
-    };
+    })
+}
+
+/// The line of the area rule `row` that says why it does not move that way.
+fn unmoved(state: &RulesState, id: &NodeId, row: &RuleRow, earlier: bool) -> Option<TreeNode> {
+    let (key, message) = unmoved_reason(state, state.area_index(row)?, earlier)?;
     let words = id.child("copy").child("words");
     Some(row_help(words.child(key), TextRef::new(message)))
 }
@@ -344,6 +348,12 @@ pub(super) fn rule_row(
                 .with_level(Level::Warning)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_SHADOWED_WARNING))
         });
+    let idle = state.idle_workspace_reason(row).map(|reason| {
+        TreeNode::new(id.child("idle"), NodeKind::Note)
+            .with_symbol(Symbol::Warning)
+            .with_level(Level::Warning)
+            .with_text(TextRef::verbatim(reason))
+    });
     let mut unmoved: Vec<_> = [true, false]
         .into_iter()
         .filter(|_| orderable)
@@ -367,5 +377,6 @@ pub(super) fn rule_row(
         })
         .with_child(copy(state, &id, row, order, unmoved))
         .with_children(shadowed)
+        .with_children(idle)
         .with_child(controls(bindings, index, state, &id, row, orderable))
 }

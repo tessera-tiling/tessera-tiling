@@ -11,6 +11,7 @@ Parts of the Windows-only window component in `../component.rs`.
 |---|---|
 | `alerts.rs` | Regions that draw nothing and speak the failure bands and the answer of a retry |
 | `chrome.rs` | Navigation shell, search box and page frame |
+| `keyed_reader.rs` | Tests: the live window under real keys, read through UI Automation |
 | `messages.rs` | Turns reactor messages, external asks and recorder keys into neutral core inputs |
 | `shell_chord.rs` | Low-level hook that takes Win+arrow while a recorder listens, so the shell does not snap the window |
 | `welcome.rs` | The Welcome view |

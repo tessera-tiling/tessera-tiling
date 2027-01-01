@@ -21,7 +21,7 @@ Test targets of the Qt provider. Tests that start Qt are plain-`main` binaries (
 | `qt_ui/` | Offscreen binary `qt_ui` (see `qt_ui/AGENTS.md`) |
 | `runtime/` | The `runtime` binary: Qt tests that start Qt through `QtRuntime`, the object the composition root holds, sharing its one Qt application |
 | `support/` | Scaffolding the Qt test binaries share, layered: `base` (plain-`main` table of tests, `UNRUN` reporting), `host` (loaded windows, private X server check, starting the application), then per-binary files |
-| `x11/` | The `x11` binary: Qt tests that need an X server (the HUD card as an X window, stacking, a chord held by another client), on the xcb platform inside the private server of the `x11` live session |
+| `x11/` | The `x11` binary: Qt tests that need an X server (the HUD card as an X window, stacking, a chord held by another client, the real pointer on a control, a window of another application in front), on the xcb platform inside the private server of the `x11` live session |
 
 ## For AI Agents
 

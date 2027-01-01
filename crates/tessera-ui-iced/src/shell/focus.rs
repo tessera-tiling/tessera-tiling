@@ -7,12 +7,24 @@ use super::{
 use crate::{input::IcedInput, surface_draw::Widget};
 use iced::keyboard::key::Named;
 use tessera_ui::toolkit::component::NumberState;
+use tessera_ui::toolkit::event::routing::vertical_goes_back;
 use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
 
 fn ordered(items: &[Item]) -> Vec<&Item> {
     let mut controls: Vec<_> = items.iter().filter(|item| a11y::focusable(item)).collect();
     controls.sort_by_key(|item| item.semantics.order.unwrap_or(usize::MAX));
     controls
+}
+
+/// The control that takes the keyboard when the core names `id`: a row takes none itself, so its
+/// first control does.
+pub(super) fn landing<'a>(items: &'a [Item], id: &NodeId) -> Option<&'a NodeId> {
+    let controls = ordered(items);
+    controls
+        .iter()
+        .find(|item| item.id == *id)
+        .or_else(|| controls.iter().find(|item| item.id.is_under(id)))
+        .map(|item| &item.id)
 }
 
 pub(super) fn step<'a>(
@@ -187,7 +199,13 @@ impl Scene {
                 .map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)));
         }
         let activate = matches!(key, Named::Enter | Named::Space);
-        let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
+        let slider = |item: &Item| item.id == *id && matches!(item.widget, Widget::Slider { .. });
+        let reverse = match key {
+            Named::ArrowUp | Named::ArrowDown => {
+                vertical_goes_back(key == Named::ArrowUp, self.items.iter().any(slider))
+            }
+            _ => key == Named::ArrowLeft,
+        };
         let msg = if let Some(options) = super::menu::actions(&self.items, id) {
             let previous = self.menu;
             let msg = super::menu::press(&mut self.menu, id, options.len(), activate, reverse);

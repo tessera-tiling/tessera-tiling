@@ -1,13 +1,67 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The two buttons of the sync folder share a line in the narrow window on AppKit.
+//! The Pro pages on AppKit, one case after another on the main thread (`harness = false`). No case
+//! orders a window in.
+
+fn main() -> std::process::ExitCode {
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-pro-preview",
+        "macos_sync_folder_geometry",
+        &[
+            (
+                "sync_folder_buttons_share_a_line_at_430px",
+                sync_folder_buttons_share_a_line_at_430px,
+            ),
+            (
+                "pro_pages_fit_in_every_language",
+                pro_pages_fit_in_every_language,
+            ),
+            (
+                "one_selected_row_with_its_icon_at_both_scales",
+                one_selected_row_with_its_icon_at_both_scales,
+            ),
+            (
+                "the_agents_page_keeps_the_focus_when_it_refreshes",
+                the_agents_page_keeps_the_focus_when_it_refreshes,
+            ),
+        ],
+    )
+}
 
 #[cfg(target_os = "macos")]
-fn main() {
+fn sync_folder_buttons_share_a_line_at_430px() {
+    pages::in_background(sync_folder_buttons_share_a_line);
+}
+
+#[cfg(target_os = "macos")]
+fn pro_pages_fit_in_every_language() {
+    pages::in_background(pages::every_language_fits);
+}
+
+#[cfg(target_os = "macos")]
+fn one_selected_row_with_its_icon_at_both_scales() {
+    pages::in_background(pages::one_selected_row_with_its_icon);
+}
+
+#[cfg(target_os = "macos")]
+fn the_agents_page_keeps_the_focus_when_it_refreshes() {
+    pages::in_background(pages::a_refresh_keeps_the_focus);
+}
+
+#[cfg(target_os = "macos")]
+#[path = "../../../tessera-ui-macos/tests/common/cut_text.rs"]
+mod cut_text;
+#[cfg(target_os = "macos")]
+#[path = "macos_pro_pages/pages.rs"]
+mod pages;
+
+/// The two buttons of the sync folder share a line in the narrow window.
+#[cfg(target_os = "macos")]
+fn sync_folder_buttons_share_a_line() {
     use std::rc::Rc;
     use std::sync::Arc;
 
     use objc2::{MainThreadMarker, MainThreadOnly as _};
-    use objc2_app_kit::{NSApplication, NSView};
+    use objc2_app_kit::NSView;
     use objc2_core_foundation::{CGPoint, CGRect, CGSize};
     use tessera_i18n::Localizer;
     use tessera_pro::preferences::{sync, sync_state::SyncPageState};
@@ -18,16 +72,7 @@ fn main() {
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui_macos::peers::AppKitFactory;
 
-    // The list protocol of nextest, for this one case.
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|arg| arg == "--list") {
-        if !args.iter().any(|arg| arg == "--ignored") {
-            println!("sync_folder_buttons_share_a_line_at_430px: test");
-        }
-        return;
-    }
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
-    NSApplication::sharedApplication(mtm);
     let _extension = tessera_pro_preview::for_capture_page("sync");
     let words = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&words);
@@ -82,4 +127,37 @@ fn main() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {}
+fn sync_folder_buttons_share_a_line_at_430px() {
+    tessera_backend_test_support::live_session::unrun(
+        "sync_folder_buttons_share_a_line_at_430px",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pro_pages_fit_in_every_language() {
+    tessera_backend_test_support::live_session::unrun(
+        "pro_pages_fit_in_every_language",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn one_selected_row_with_its_icon_at_both_scales() {
+    tessera_backend_test_support::live_session::unrun(
+        "one_selected_row_with_its_icon_at_both_scales",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn the_agents_page_keeps_the_focus_when_it_refreshes() {
+    tessera_backend_test_support::live_session::unrun(
+        "the_agents_page_keeps_the_focus_when_it_refreshes",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}

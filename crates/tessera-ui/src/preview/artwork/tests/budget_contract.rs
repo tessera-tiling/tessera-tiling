@@ -60,6 +60,7 @@ impl Picture {
             duration_ms: 0,
             loop_ms: 0,
             frame_ms: 1,
+            letters_pending: false,
         });
         assert!(action.show.is_some());
     }
@@ -238,7 +239,8 @@ fn replacement_cancels_old_wait_and_ignores_its_preparation() {
                 ticket: old,
                 duration_ms: 0,
                 loop_ms: 0,
-                frame_ms: 1
+                frame_ms: 1,
+                letters_pending: false,
             })
             .show
             .is_none()

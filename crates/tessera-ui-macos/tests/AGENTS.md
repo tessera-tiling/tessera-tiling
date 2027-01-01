@@ -10,7 +10,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 | File | Description |
 |---|---|
 | `native_views.rs` | Runs windows-and-views cases one after another on the process main thread via `tessera_backend_test_support::runner::run_cases`, each in a child process. |
-| `native_loop.rs` | Cases that own the `NSApplication` run loop (`appkit/`, three `status_item/` cases). |
+| `native_loop.rs` | Cases that own the `NSApplication` run loop (`appkit/`, `status_item/`, `undo/`). |
 | `provider_core_values.rs` | Realizes the reference trees and compares live views with the core's decision functions. |
 | `parity_fill_column.rs` | The `fill_column` of the preview dump reports only colours a button paints. |
 
@@ -33,6 +33,7 @@ Integration tests of the provider. Top-level targets are `native_views` and `nat
 | `parity/` | Realized pages compared with the core's declaration |
 | `parts/` | The probe |
 | `permission/` | The permissions page |
+| `provider/` | Core values and what VoiceOver hears, over the realized trees |
 | `rows/` | Row updates and conformance |
 | `rules/` | The Rules page and the rule editor |
 | `shortcuts/` | The Shortcuts page |

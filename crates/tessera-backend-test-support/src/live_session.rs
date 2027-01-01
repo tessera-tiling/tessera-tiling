@@ -17,7 +17,7 @@ thread_local! {
     static FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Records that the current native case did not run, without changing its console output.
+/// Records that the current native case, or a part of it, did not run: the case is then `UNRUN`.
 pub fn mark_unrun(reason: &str) {
     SKIP_REASON.with_borrow_mut(|value| *value = Some(reason.to_owned()));
 }
@@ -98,9 +98,7 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
             mark_unrun(&line);
             let _ = writeln!(std::io::stderr(), "{line}");
             if env.is_none() {
-                crate::report::exit_unrun(&line);
-                crate::runner::report_single_unrun();
-                std::process::exit(EXIT_UNRUN);
+                crate::runner::exit_case(Some(&line));
             }
             false
         }
@@ -126,10 +124,9 @@ pub fn needs_disposable_desktop(test: &str) {
 
 /// Like [`unrun`], usable in a match arm that must not return.
 pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
-    skip(test, &format!("{reason} (needs {tool})"));
-    crate::report::exit_unrun(&format!("{reason} (needs {tool})"));
-    crate::runner::report_single_unrun();
-    std::process::exit(EXIT_UNRUN);
+    let reason = format!("{reason} (needs {tool})");
+    skip(test, &reason);
+    crate::runner::exit_case(Some(&reason));
 }
 
 /// Whether `list` (the value of `TESSERA_REQUIRE_TOOLS`: comma-separated tools, or `all`) names `tool`.

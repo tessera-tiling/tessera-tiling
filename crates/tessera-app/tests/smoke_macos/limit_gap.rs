@@ -11,12 +11,16 @@ pub(super) fn run() {
     use tessera_backend::BackendRegistry;
     use tessera_backend_macos::MacOsAxFactory;
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
+    use tessera_backend_test_support::own_windows::{OwnWindows, tiles_only_titles};
     use tessera_ui::{AppLifecycle, Timers};
 
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
-        eprintln!("UNRUN: Smoke has no Accessibility trust");
-        std::process::exit(3);
+        tessera_backend_test_support::live_session::exit_unrun(
+            "limit_gap_live",
+            "Accessibility",
+            "Smoke has no Accessibility trust",
+        );
     }
     let config = tempfile::tempdir().expect("private config directory");
     let path = config.path().join("tessera.yml");
@@ -38,11 +42,12 @@ pub(super) fn run() {
             return w;
         });
         app.activateIgnoringOtherApps(true);
+        app.performSelectorWithObjectAfterDelay('terminate:', null, 600);
         app.run;
     }"#;
     let mut command = std::process::Command::new("osascript");
     command.args(["-l", "JavaScript", "-e", script, &prefix]);
-    let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    let mut windows = OwnWindows::default();
     let own = windows.start(&mut command);
     static FACTORY: std::sync::OnceLock<MacOsAxFactory<SystemAxClient>> =
         std::sync::OnceLock::new();
@@ -67,9 +72,9 @@ pub(super) fn run() {
             };
             println!("before={:?}", frames());
             let app_id = &owned[0].app_id;
-            std::fs::write(&path, format!(
-                "layouts: [tall]\nwindow-margins: false\nfloating-is-blacklist: false\nfloating:\n  - id: '{app_id}'\n    window-titles: ['^{prefix}-[0-2]$']\n"
-            )).expect("private config");
+            let titles = [0, 1, 2].map(|index| format!("{prefix}-{index}"));
+            let settings = tiles_only_titles(app_id, &titles.each_ref().map(String::as_str));
+            std::fs::write(&path, format!("window-margins: false\n{settings}")).expect("private config");
             let (mut session, _) = App::load_with_registry(path, "en", &registry).expect("session");
             session.handle(Input::Start).result.expect("start session");
             let deadline = Instant::now() + Duration::from_secs(45);

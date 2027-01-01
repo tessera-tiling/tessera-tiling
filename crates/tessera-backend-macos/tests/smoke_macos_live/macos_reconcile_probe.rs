@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Measurement probe (not a test): times each step between a window event and a confirmed frame.
-//! Runs only in the signed Smoke bundle with `TESSERA_RECONCILE_PROBE=1`. Hosts are fixed-size
+//! Runs only in the signed Smoke bundle. `TESSERA_RECONCILE_PROBE=1` is the full run and needs
+//! `TESSERA_DISPOSABLE_DESKTOP=1`; a value that is not named here starts nothing. Hosts are fixed-size
 //! windows of a child instance of this bundle, so a running Tessera leaves them floating.
 //! `TESSERA_RECONCILE_PROBE=read` opens no window and starts no host: the reads and the idle ticks.
 //! `TESSERA_RECONCILE_PROBE=quiet` runs beside a person: its hosts are no regular apps, their
@@ -32,6 +33,8 @@ mod native {
     use tessera_backend_macos::MacOsAxSession;
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_core::geometry::Rect;
+
+    use crate::probe_limits::{Quiet, TICK, quantile};
 
     const STEP: Duration = Duration::from_secs(20);
     /// The bundle the smoke runner builds: what every host, and nothing else, runs as.
@@ -114,6 +117,16 @@ mod native {
         spent.tv_sec as f64 * 1e3 + spent.tv_nsec as f64 / 1e6
     }
 
+    /// Whether a compiler or a linker runs: it takes the processors the times depend on.
+    fn building() -> bool {
+        std::process::Command::new("pgrep")
+            .args(["-x", "rustc|clang|ld|swift-frontend"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("pgrep runs")
+            .success()
+    }
+
     fn load() -> f64 {
         let mut avg = [0f64; 1];
         // SAFETY: the buffer holds one entry.
@@ -121,20 +134,19 @@ mod native {
         avg[0]
     }
 
-    fn stats(label: &str, mut values: Vec<f64>) {
+    fn stats(label: &str, values: Vec<f64>) {
         if values.is_empty() {
             println!("STAT {label} n=0");
             return;
         }
-        values.sort_by(|a, b| a.total_cmp(b));
         let n = values.len();
-        let pick = |q: f64| values[((n as f64 - 1.0) * q).round() as usize];
+        let pick = |part: f64| quantile(&values, part).expect("a value");
         println!(
             "STAT {label} n={n} min={:.1} median={:.1} p90={:.1} max={:.1} sum={:.1} load={:.1}",
-            values[0],
+            pick(0.0),
             pick(0.5),
             pick(0.9),
-            values[n - 1],
+            pick(1.0),
             values.iter().sum::<f64>(),
             load()
         );
@@ -246,7 +258,7 @@ mod native {
             let mut took = Vec::new();
             let (at, cpu) = (begin.elapsed(), cpu_ms());
             let tick = timed_tick(&session, &mut took);
-            if took[0] > 5.0 {
+            if took[0] > TICK {
                 println!(
                     "I slow tick at={:.3}s ms={:.1} cpu_ms={:.1} inventory={} events={:?} pointer={:?}",
                     at.as_secs_f64(),
@@ -264,7 +276,7 @@ mod native {
             }
             pump(Duration::from_millis(1));
         }
-        let slow = |ticks: &[f64]| ticks.iter().filter(|took| **took > 5.0).count();
+        let slow = |ticks: &[f64]| ticks.iter().filter(|took| **took > TICK).count();
         println!(
             "I ticks over 5 ms: {} of {} without an inventory, {} of {} with one",
             slow(&quiet),
@@ -360,8 +372,9 @@ mod native {
     }
 
     /// Phase C: a window opens; when the event, the inventory and the confirmed frame arrive.
-    /// The quiet mode writes no frame. Then phase D, `starts` times.
-    fn phase_c(label: &str, reps: usize, starts: usize) {
+    /// The quiet mode writes no frame. Then phase D, `starts` times. Returns the times to the event
+    /// and to the inventory of the windows, and to the inventory of the first windows.
+    fn phase_c(label: &str, reps: usize, starts: usize) -> [Vec<f64>; 3] {
         let (_, state) = open_host("live", if quiet_mode() { 0 } else { 3 });
         pump(Duration::from_secs(1));
         let mut ticks = Vec::new();
@@ -474,20 +487,23 @@ mod native {
             assert_eq!(to_snapshot.len(), reps, "missing window snapshots");
             assert_eq!(to_event.len(), reps, "missing window events");
         }
-        stats(&format!("C {label} open to event ms"), to_event);
-        stats(&format!("C {label} open to snapshot ms"), to_snapshot);
+        stats(&format!("C {label} open to event ms"), to_event.clone());
+        stats(
+            &format!("C {label} open to snapshot ms"),
+            to_snapshot.clone(),
+        );
         stats(&format!("C {label} frame write call ms"), write_call);
         stats(
             &format!("C {label} frame write to confirmation ms"),
             to_confirm,
         );
-        let slow = ticks.iter().filter(|took| **took > 5.0).count();
+        let slow = ticks.iter().filter(|took| **took > TICK).count();
         println!("C {label} ticks over 5 ms: {slow} of {}", ticks.len());
         stats(&format!("C {label} one tick ms"), ticks);
         close_host(&state);
 
         // Phase D: an application starts; when its first window is listed.
-        let (mut to_event, mut to_snapshot) = (Vec::new(), Vec::new());
+        let (mut first_event, mut first_listed) = (Vec::new(), Vec::new());
         for rep in 0..starts {
             quiet(&mut known, Duration::from_millis(1500));
             let asked = wall_ns();
@@ -534,23 +550,24 @@ mod native {
                 since(listed, shown),
                 load()
             );
-            to_event.extend(since(event, shown));
-            to_snapshot.extend(since(listed, shown));
+            first_event.extend(since(event, shown));
+            first_listed.extend(since(listed, shown));
             quiet(&mut known, Duration::from_millis(300));
             close_host(&state);
         }
         if quiet_mode() {
-            assert_eq!(to_snapshot.len(), starts, "missing first windows");
+            assert_eq!(first_listed.len(), starts, "missing first windows");
         }
         stats(
             &format!("D {label} first window shown to event ms"),
-            to_event,
+            first_event,
         );
         stats(
             &format!("D {label} first window shown to snapshot ms"),
-            to_snapshot,
+            first_listed.clone(),
         );
         drop(session);
+        [to_event, to_snapshot, first_listed]
     }
 
     thread_local! {
@@ -580,8 +597,8 @@ mod native {
     }
 
     /// Phase H: what the ticks hold the calling thread for while the pointer rests on a window of
-    /// a host, again and again at two points of it.
-    fn phase_hover(rests: i32) {
+    /// a host, again and again at two points of it. Returns the time of each tick.
+    fn phase_hover(rests: i32) -> Vec<f64> {
         let client = Arc::new(measured_client());
         let session = MacOsAxSession::new(Arc::clone(&client));
         let mut known = HashSet::new();
@@ -630,27 +647,31 @@ mod native {
             }
         }
         assert!(entered, "the pointer never entered the host window");
-        let slow = ticks.iter().filter(|took| **took > 5.0).count();
+        let slow = ticks.iter().filter(|took| **took > TICK).count();
         println!(
             "H pointer at rest ticks over 5 ms: {slow} of {}",
             ticks.len()
         );
-        stats("H pointer at rest one tick ms", ticks);
+        stats("H pointer at rest one tick ms", ticks.clone());
         drop(session);
         close_host(&state);
+        ticks
     }
 
     fn drive() {
+        if probe_mode() == "1" {
+            tessera_backend_test_support::live_session::needs_disposable_desktop(
+                "macos_reconcile_probe",
+            );
+        }
         let mtm = MainThreadMarker::new().expect("the main thread (harness = false)");
         let client = SystemAxClient::new();
         if quiet_mode() && !client.is_process_trusted() {
-            println!(
-                "macos_reconcile_probe: UNRUN: no Accessibility permission; nothing was started"
+            tessera_backend_test_support::live_session::exit_unrun(
+                "macos_reconcile_probe",
+                "Accessibility permission",
+                "the permission is not granted; nothing was started",
             );
-            tessera_backend_test_support::live_session::mark_unrun(
-                "Accessibility permission unavailable",
-            );
-            return;
         }
         assert!(client.is_process_trusted(), "needs Accessibility trust");
         let app = NSApplication::sharedApplication(mtm);
@@ -671,14 +692,23 @@ mod native {
             });
             // Supply a repeatable inventory in place of the person’s applications.
             let crowd: Vec<PathBuf> = (0..CROWD).map(|_| open_host("live", 2).1).collect();
-            phase_c("quiet", 0, 5);
+            let [_, windows, first_windows] = phase_c("quiet", 9, 5);
             let (_, never) = open_host("never", 0);
             pump(Duration::from_secs(1));
-            phase_c("one app never answers", 9, 0);
-            phase_hover(20);
+            let [events_beside_silence, windows_beside_silence, _] =
+                phase_c("one app never answers", 9, 0);
+            let ticks_under_pointer = phase_hover(20);
             close_host(&never);
             crowd.iter().for_each(|state| close_host(state));
             println!("PROBE end load={:.1}", load());
+            let run = Quiet {
+                windows,
+                first_windows,
+                windows_beside_silence,
+                events_beside_silence,
+                ticks_under_pointer,
+            };
+            assert!(run.broken().is_empty(), "{}", run.broken().join("\n"));
             println!("macos_reconcile_probe: ok");
             return;
         }
@@ -688,18 +718,21 @@ mod native {
             println!("macos_reconcile_probe: ok");
             return;
         }
-        phase_c("quiet", 9, 5);
+        let _ = phase_c("quiet", 9, 5);
         phase_b();
         let (_, never) = open_host("never", 0);
         pump(Duration::from_secs(1));
-        phase_c("one app never answers", 9, 5);
+        let _ = phase_c("one app never answers", 9, 5);
         close_host(&never);
         println!("PROBE end load={:.1}", load());
         println!("macos_reconcile_probe: ok");
     }
 
     pub fn main() {
-        if std::env::var_os("TESSERA_RECONCILE_PROBE").is_none() {
+        let known = ["1", "read", "quiet"];
+        if tessera_backend_test_support::runner::scenario("TESSERA_RECONCILE_PROBE", &known)
+            .is_none()
+        {
             println!("macos_reconcile_probe: ignored; set TESSERA_RECONCILE_PROBE=1");
             tessera_backend_test_support::live_session::mark_unrun(
                 "TESSERA_RECONCILE_PROBE is not set",
@@ -710,7 +743,15 @@ mod native {
             host(&PathBuf::from(state));
             return;
         }
-        tessera_backend_test_support::live_session::mark_unrun("measurement, not a test assertion");
+        if !quiet_mode() {
+            tessera_backend_test_support::live_session::mark_unrun(
+                "measurement, not a test assertion",
+            );
+        } else if building() {
+            println!("macos_reconcile_probe: UNRUN: a build runs on this Mac");
+            tessera_backend_test_support::live_session::mark_unrun("a build runs on this Mac");
+            return;
+        }
         drive();
     }
 

@@ -28,7 +28,7 @@ impl PreparedImage {
 enum Delivery {
     Ready {
         ticket: u64,
-        image: Option<(PreparedImage, u32, u32, u32)>,
+        image: Option<(PreparedImage, u32, u32, u32, bool)>,
     },
     BudgetAvailable(u64),
 }
@@ -39,6 +39,8 @@ struct State {
     receiver: mpsc::Receiver<Delivery>,
     wait: Option<(u64, PictureBudgetWait)>,
     image: Option<Image>,
+    /// The window has not drawn `image` yet.
+    undrawn: bool,
     pending: Option<u64>,
     wake: Option<u128>,
     started: Instant,
@@ -56,6 +58,7 @@ impl Default for State {
             receiver,
             wait: None,
             image: None,
+            undrawn: false,
             pending: None,
             wake: None,
             started: Instant::now(),
@@ -144,6 +147,12 @@ impl State {
         }
     }
 
+    /// When the player asked to be called again. That waits until the window has drawn the last
+    /// image, because a hidden window draws none and its renderer keeps every image until it does.
+    fn next_wake(&self) -> Option<u128> {
+        self.wake.filter(|_| !self.undrawn)
+    }
+
     fn receive(&mut self, now: u128) {
         while let Ok(delivery) = self.receiver.try_recv() {
             self.deliver(now, delivery);
@@ -167,7 +176,7 @@ impl State {
                     return;
                 }
                 self.pending = None;
-                let Some((image, duration_ms, loop_ms, frame_ms)) = image else {
+                let Some((image, duration_ms, loop_ms, frame_ms, letters_pending)) = image else {
                     self.event(now, PictureEvent::Failed { ticket });
                     return;
                 };
@@ -178,10 +187,12 @@ impl State {
                         duration_ms,
                         loop_ms,
                         frame_ms,
+                        letters_pending,
                     },
                 );
                 if action.show.is_some() {
                     self.image = Some(image.show());
+                    self.undrawn = true;
                 } else {
                     drop(image);
                 }
@@ -195,7 +206,7 @@ fn render(
     mut spec: PictureSpec,
     playback: Playback,
     reservation: PictureReservation,
-) -> Option<(PreparedImage, u32, u32, u32)> {
+) -> Option<(PreparedImage, u32, u32, u32, bool)> {
     spec.context.playback = playback;
     let frame = spec.source.artwork(spec.context)?;
     let timing = (frame.duration_ms, frame.loop_ms, frame.frame_ms);
@@ -212,6 +223,7 @@ fn render(
         timing.0,
         timing.1,
         timing.2,
+        frame.letters_pending,
     ))
 }
 
@@ -290,10 +302,29 @@ impl Picture {
         self.prepare_at(dark, width, height, scale, now);
     }
 
-    /// When the player asked to be called again.
+    /// Tells the player whether the window of the picture is minimized.
+    pub(crate) fn occlude(&self, minimized: bool) {
+        let mut state = self.state.lock().unwrap();
+        let now = state.started.elapsed().as_millis();
+        let visible = !minimized;
+        state.event(now, PictureEvent::Occlusion { visible });
+    }
+
+    /// Whether the next frame waits for a redraw of the window.
+    pub(crate) fn waits_for_redraw(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.undrawn && state.wake.is_some() && !state.closed
+    }
+
+    /// The window has drawn the image of the picture.
+    pub(crate) fn drawn(&self) {
+        self.state.lock().unwrap().undrawn = false;
+    }
+
+    /// When the next turn for the picture is due.
     pub(crate) fn due(&self) -> Option<Instant> {
         let state = self.state.lock().unwrap();
-        let wake = state.wake.filter(|_| !state.closed)?;
+        let wake = state.next_wake().filter(|_| !state.closed)?;
         let wake = Duration::from_millis(u64::try_from(wake).ok()?);
         state.started.checked_add(wake)
     }
@@ -333,7 +364,7 @@ impl Picture {
             },
         );
         state.receive(now);
-        if state.wake.is_some_and(|wake| now >= wake) {
+        if state.next_wake().is_some_and(|wake| now >= wake) {
             state.wake = None;
             state.event(now, PictureEvent::Wake);
         }
@@ -352,6 +383,10 @@ impl Picture {
         loop {
             self.prepare_at(dark, width, height, scale, elapsed);
             let mut state = self.state.lock().unwrap();
+            // The snapshot draws each image at once, whoever took it from the worker.
+            if std::mem::take(&mut state.undrawn) {
+                continue;
+            }
             if state.pending.is_none() {
                 break;
             }
@@ -382,6 +417,9 @@ impl Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod frames;
+    mod pace;
 
     #[test]
     fn empty_picture_does_not_restart_or_schedule_another_wake() {
@@ -486,86 +524,5 @@ mod tests {
             "visible pictures do not use the preparation budget"
         );
         assert_eq!(visible.len(), 32);
-    }
-}
-
-#[cfg(test)]
-mod frame_tests {
-    use super::*;
-
-    #[test]
-    fn replacing_the_visible_frame_releases_the_old_frame() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        struct Pixels {
-            data: [u8; 4],
-            drops: Arc<AtomicUsize>,
-        }
-        impl AsRef<[u8]> for Pixels {
-            fn as_ref(&self) -> &[u8] {
-                &self.data
-            }
-        }
-        impl Drop for Pixels {
-            fn drop(&mut self) {
-                self.drops.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-        let drops = Arc::new(AtomicUsize::new(0));
-        let bytes = iced::advanced::graphics::core::Bytes::from_owner(Pixels {
-            data: [1, 2, 3, 255],
-            drops: Arc::clone(&drops),
-        });
-        let first = Image::from_rgba(1, 1, bytes);
-        let retained = first.clone();
-        let mut state = State {
-            image: Some(first),
-            ..State::default()
-        };
-        state.image = Some(Image::from_rgba(1, 1, vec![4, 5, 6, 255]));
-        assert_eq!(
-            drops.load(Ordering::SeqCst),
-            0,
-            "an external clone still owns the old bytes"
-        );
-        drop(retained);
-        assert_eq!(
-            drops.load(Ordering::SeqCst),
-            1,
-            "the adapter released its old frame"
-        );
-    }
-
-    #[test]
-    fn discarding_future_frames_keeps_the_visible_image() {
-        let budget = PictureBudget::new(8);
-        let mut state = State::default();
-        let visible = Image::from_rgba(1, 1, vec![1, 2, 3, 255]);
-        state.image = Some(visible.clone());
-        assert!(
-            state
-                .sender
-                .send(Delivery::Ready {
-                    ticket: 1,
-                    image: Some((
-                        PreparedImage {
-                            image: Image::from_rgba(1, 1, vec![4, 5, 6, 255]),
-                            reservation: budget.reserve(8).unwrap(),
-                        },
-                        0,
-                        0,
-                        0,
-                    )),
-                })
-                .is_ok()
-        );
-        state.apply(
-            0,
-            PictureAction {
-                discard_non_visible: true,
-                ..PictureAction::default()
-            },
-        );
-        assert!(budget.reserve(8).is_some());
-        assert_eq!(state.image, Some(visible));
     }
 }

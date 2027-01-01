@@ -13,8 +13,8 @@ use std::sync::MutexGuard;
 use tessera_ui_tables::gtk::{CHIP_CLASS, DARK_CLASS};
 
 use crate::support::{
-    OpenPreferences, descendants, exclusive, light_theme_named, pump_frames, section_stack,
-    settle_until, theme_color,
+    OpenPreferences, application, configure_with_snapshot, descendants, exclusive,
+    light_theme_named, pump_frames, section_stack, settle_until, theme_color,
 };
 
 /// The sRGB bytes of `widget` as the window paints it.
@@ -186,6 +186,118 @@ fn a_xfce_chooser_is_a_grey_button_with_a_trailing_arrow() {
             centre[0].abs_diff(centre[1]) <= 4 && centre[1].abs_diff(centre[2]) <= 4,
             "the chooser is not grey: {centre:?}"
         );
+    });
+}
+
+/// The card around a group of rows has the corner of the core: both ends of its upper edge have the
+/// colour of the edge exactly when the core declares a square corner.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_group_card_has_the_corner_of_the_core() {
+    if !crate::test_env::require_profile(
+        "the_xfce_group_card_has_the_corner_of_the_core",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let (_exclusive, open) = open_xfce("xfce.group", SectionId::Application, 1120);
+        let card = mapped_with_class(&open.page(SectionId::Application), "tessera-group-frame")
+            .into_iter()
+            .next()
+            .expect("the page has a card around a group of rows");
+        let (bytes, width, _) = paint_box(&open.window, &card);
+        let [start, edge, end] = [0, width / 2, width - 1].map(|x| rgb(&bytes, width, x, 0));
+        let radius = tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Xfce)
+            .card
+            .radius;
+        for corner in [start, end] {
+            assert_eq!(
+                corner == edge,
+                radius == 0,
+                "the core declares a corner of {radius}: corner {corner:?}, edge {edge:?}"
+            );
+        }
+        open.window.destroy();
+    });
+}
+
+/// In both schemes of Greybird, the card around the shortcuts of the first window has the field
+/// colour of the theme. A key cap has, at half its height, the middle colour of the button gradient
+/// that the core declares.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_xfce_first_window_paints_its_card_and_its_key_caps_in_both_schemes() {
+    if !crate::test_env::require_profile(
+        "the_xfce_first_window_paints_its_card_and_its_key_caps_in_both_schemes",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_ui::toolkit::{design_values::DesignValues, drawn::DrawnValues};
+
+        let _exclusive = exclusive();
+        light_theme_named("Greybird");
+        let app = application("app.tesseratiling.test.preferences.xfce.first");
+        let mut model = tessera_ui::PreferencesModel::from_config(
+            tessera_settings::Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.drawn = DrawnValues::for_design(tessera_ui::Design::Xfce);
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let session = model.clone();
+        configure_with_snapshot(
+            &app,
+            Rc::new(PlainLook::xfce()),
+            model,
+            move || session.clone(),
+            |_| Ok(()),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        let window = app
+            .windows()
+            .pop()
+            .and_downcast::<gtk4::ApplicationWindow>()
+            .expect("the first window opens");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        // The light scheme last: no later test of the process starts in the dark one.
+        for dark in [true, false] {
+            settings.set_gtk_application_prefer_dark_theme(dark);
+            // The theme name reloads the theme in the variant of the scheme.
+            settings.set_gtk_theme_name(Some("Default"));
+            settings.set_gtk_theme_name(Some("Greybird"));
+            settle_until("the first window follows the scheme", || {
+                window.has_css_class(DARK_CLASS) == dark
+            });
+            pump_frames(&window, 30);
+            let cap = mapped_with_class(window.upcast_ref(), "keycap")
+                .remove(0)
+                .compute_bounds(&window)
+                .expect("the key cap is laid out");
+            let (pixels, width, _) = paint(&window, window.upcast_ref());
+            let middle = (cap.y() + cap.height() / 2.0) as usize;
+            // Beside the cap is the card; inside its border and before its letter is its face.
+            let [card, face] =
+                [cap.x() - 3.0, cap.x() + 3.0].map(|x| rgb(&pixels, width, x as usize, middle));
+            let field = theme_color(&window, "@theme_base_color");
+            assert!(
+                near(card, field, 3),
+                "dark={dark}: the card is {card:?}, the field of the theme {field:?}"
+            );
+            let [top, bottom] = <[f64; 2]>::from(DesignValues::XFCE_BUTTON_GRADIENT)
+                .map(|shade| theme_color(&window, &format!("shade(@theme_bg_color, {shade})")));
+            let halfway = std::array::from_fn(|part| top[part].midpoint(bottom[part]));
+            assert!(
+                near(face, halfway, 3),
+                "dark={dark}: the key cap is {face:?}, halfway in its gradient is {halfway:?}"
+            );
+        }
+        window.destroy();
     });
 }
 

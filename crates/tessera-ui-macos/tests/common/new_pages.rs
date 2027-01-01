@@ -4,6 +4,7 @@
 //! views walks the page tests use. A case builds its own session, so no case depends on another.
 #![allow(dead_code)]
 
+pub use crate::common::cut_text::clipped_by_ancestors;
 pub use crate::common::find_view as find;
 use crate::common::{self, Language, placed};
 
@@ -12,12 +13,11 @@ use std::ops::Deref;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, Message};
+use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSButton, NSClipView, NSControl, NSPopUpButton,
-    NSTextField, NSView, NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSButton, NSTextField, NSView, NSWindow,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::NSSize;
 use tessera_core::layout::LayoutId;
 use tessera_ui::PreferencesHost;
 use tessera_ui::preferences::edit::ControlId;
@@ -304,67 +304,6 @@ pub fn session() -> Session {
 
 pub fn text_of(value: Option<Retained<objc2_foundation::NSString>>) -> String {
     value.map(|value| value.to_string()).unwrap_or_default()
-}
-
-/// Whether the text of a label or button is cut: a single line wider than the view, or a
-/// wrapping one taller than the view at the width it has.
-pub fn text_is_cut(control: &NSControl) -> bool {
-    // A pop-up shows its chosen title; the cell's size counts the longest item of its menu.
-    if let (Some(popup), Some(mtm)) = (
-        control.downcast_ref::<NSPopUpButton>(),
-        MainThreadMarker::new(),
-    ) && let Some(title) = popup.titleOfSelectedItem()
-    {
-        let shown = NSPopUpButton::initWithFrame_pullsDown(
-            NSPopUpButton::alloc(mtm),
-            NSRect::new(NSPoint::ZERO, NSSize::ZERO),
-            false,
-        );
-        shown.addItemWithTitle(&title);
-        return shown.intrinsicContentSize().width > popup.frame().size.width + 0.5;
-    }
-    let Some(cell) = control.cell() else {
-        return false;
-    };
-    let frame = control.frame();
-    let unbounded = NSSize::new(100_000.0, 100_000.0);
-    let line = cell.cellSizeForBounds(NSRect::new(NSPoint::ZERO, unbounded));
-    if cell.wraps() {
-        let wrapped = cell.cellSizeForBounds(NSRect::new(
-            NSPoint::ZERO,
-            NSSize::new(frame.size.width, 100_000.0),
-        ));
-        wrapped.height > frame.size.height + 0.5 || wrapped.width > frame.size.width + 0.5
-    } else {
-        line.width > frame.size.width + 0.5 || line.height > frame.size.height + 0.5
-    }
-}
-
-/// Whether an ancestor that clips to its bounds (a row, a stack) hides part of `view`: what
-/// it may show is smaller than its own bounds. A clip view only scrolls the view out of
-/// sight, so the walk up stops at the document view it scrolls.
-pub fn clipped_by_ancestors(view: &NSView) -> bool {
-    let bounds = view.bounds();
-    let (mut left, mut bottom) = (bounds.origin.x, bounds.origin.y);
-    let (mut right, mut top) = (left + bounds.size.width, bottom + bounds.size.height);
-    // SAFETY: a plain getter of a view of the window, on the main thread.
-    let parent = |view: &NSView| unsafe { view.superview() };
-    let mut ancestor = parent(view);
-    while let Some(up) = ancestor {
-        if up.downcast_ref::<NSClipView>().is_some() {
-            break;
-        }
-        if up.clipsToBounds() {
-            let shown = view.convertRect_fromView(up.bounds(), Some(&up));
-            left = left.max(shown.origin.x);
-            bottom = bottom.max(shown.origin.y);
-            right = right.min(shown.origin.x + shown.size.width);
-            top = top.min(shown.origin.y + shown.size.height);
-        }
-        ancestor = parent(&up);
-    }
-    bounds.size.width - (right - left).max(0.0) > 0.5
-        || bounds.size.height - (top - bottom).max(0.0) > 0.5
 }
 
 /// Every visible view under `view` that satisfies `matches`.

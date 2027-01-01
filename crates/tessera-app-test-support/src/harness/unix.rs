@@ -19,6 +19,8 @@ pub mod x11_session;
 
 #[cfg(target_os = "macos")]
 pub mod macos_ax;
+#[cfg(target_os = "macos")]
+pub mod macos_session;
 
 /// GTK and libadwaita support for the smoke tests that open the real windows.
 #[cfg(target_os = "linux")]

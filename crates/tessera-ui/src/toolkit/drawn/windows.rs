@@ -9,13 +9,15 @@ impl DrawnValues {
         const RADIUS: u32 = 4; // --r-ctl, --r-list
         let base = Self::DEFAULT;
         // .window: --r-list: 4px, --row-pad: 10px 12px, --card: #fbfbfb / #2b2b2b
+        // The fill is the translucent card of Fluent, which gives those two over the window and
+        // lets its Mica show through.
         let card = CardValues {
             radius: RADIUS,
             padding_block: 10,
             padding_inline: 12,
             fill: CardFill {
-                light: ColorSpec::role(Color::Card),
-                dark: ColorSpec::role(Color::Card),
+                light: ColorSpec::role(Color::OnOverlay).alpha(70),
+                dark: ColorSpec::role(Color::OnOverlay).alpha(5),
             },
             ..base.card
         };

@@ -7,6 +7,8 @@ mod agent_live;
 mod desktop_parts;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod linux_layouts_live;
 #[cfg(target_os = "macos")]
 mod macos;
 // The live restore polls with `rustix`. AppKit reads displays only on the main thread, which
@@ -16,6 +18,8 @@ mod window_sessions_live;
 
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_layouts_live;
 #[cfg(windows)]
 mod windows_restore_live;
 

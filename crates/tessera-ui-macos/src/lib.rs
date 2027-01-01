@@ -18,6 +18,9 @@ mod error;
 mod hud;
 pub use hud::AppKitHudSurface;
 #[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub use hud::ComparisonProbe;
+#[cfg(target_os = "macos")]
 pub use hud::NativeHud;
 #[cfg(target_os = "macos")]
 #[doc(hidden)]

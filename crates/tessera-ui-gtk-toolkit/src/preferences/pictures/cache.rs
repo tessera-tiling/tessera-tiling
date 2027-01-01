@@ -55,7 +55,7 @@ impl Pixels {
 
 struct Prepared {
     ticket: u64,
-    frame: Option<(Pixels, PictureReservation, u32, u32, u32)>,
+    frame: Option<(Pixels, PictureReservation, u32, u32, u32, bool)>,
 }
 
 pub(super) struct Driver {
@@ -97,6 +97,11 @@ impl Driver {
 
     pub fn surface(&self) -> Option<&cairo::ImageSurface> {
         self.surface.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn has_armed_timer(&self) -> bool {
+        self.timer.is_some()
     }
 }
 
@@ -211,6 +216,7 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
                             frame.duration_ms,
                             frame.loop_ms,
                             frame.frame_ms,
+                            frame.letters_pending,
                         ))
                     })();
                     #[cfg(test)]
@@ -269,23 +275,27 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
             if let Some(prepared) = prepared {
                 driver.borrow_mut().receiver.take();
                 let rendered = prepared.frame.and_then(
-                    |(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
+                    |(pixels, reservation, duration_ms, loop_ms, frame_ms, letters_pending)| {
                         Some((
                             pixels.surface()?,
                             reservation,
                             duration_ms,
                             loop_ms,
                             frame_ms,
+                            letters_pending,
                         ))
                     },
                 );
                 let next = match &rendered {
-                    Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
-                        ticket: prepared.ticket,
-                        duration_ms: *duration_ms,
-                        loop_ms: *loop_ms,
-                        frame_ms: *frame_ms,
-                    },
+                    Some((_, _, duration_ms, loop_ms, frame_ms, letters_pending)) => {
+                        PictureEvent::Prepared {
+                            ticket: prepared.ticket,
+                            duration_ms: *duration_ms,
+                            loop_ms: *loop_ms,
+                            frame_ms: *frame_ms,
+                            letters_pending: *letters_pending,
+                        }
+                    }
                     None => PictureEvent::Failed {
                         ticket: prepared.ticket,
                     },
@@ -295,7 +305,7 @@ fn apply(driver: &Rc<RefCell<Driver>>, area: &gtk4::DrawingArea, action: Picture
                     let now = state.now();
                     state.player.event(now, next)
                 };
-                if let Some((surface, reservation, _, _, _)) = rendered
+                if let Some((surface, reservation, _, _, _, _)) = rendered
                     && action.show.is_some()
                 {
                     drop(reservation);

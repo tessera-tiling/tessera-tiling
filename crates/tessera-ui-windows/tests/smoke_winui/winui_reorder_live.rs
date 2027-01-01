@@ -27,7 +27,7 @@ const CYCLE: [LayoutId; 3] = [LayoutId::Tall, LayoutId::Wide, LayoutId::Maximize
 
 /// The accessible names and rectangles of the rows of the cycle list (the list named `cycle`),
 /// top to bottom.
-fn list_items(
+pub(super) fn list_items(
     window: windows::Win32::Foundation::HWND,
     cycle: &str,
 ) -> Option<Vec<(String, RECT)>> {
@@ -106,7 +106,7 @@ fn scroll_to(window: windows::Win32::Foundation::HWND, percent: f64) {
 
 /// The on-screen rows of the cycle list, scrolling the page through its extent when the list
 /// lies below the fold.
-fn seek_items(
+pub(super) fn seek_items(
     window: windows::Win32::Foundation::HWND,
     cycle: &str,
 ) -> Option<Vec<(String, RECT)>> {
@@ -121,7 +121,7 @@ fn seek_items(
 }
 
 /// One mouse event at the screen point `(x, y)`.
-fn mouse_at(x: i32, y: i32, flags: MOUSE_EVENT_FLAGS) {
+pub fn mouse_at(x: i32, y: i32, flags: MOUSE_EVENT_FLAGS) {
     // SAFETY: plain metric reads and one fully initialized mouse event.
     unsafe {
         let left = GetSystemMetrics(SM_XVIRTUALSCREEN);
@@ -150,7 +150,7 @@ fn mouse_at(x: i32, y: i32, flags: MOUSE_EVENT_FLAGS) {
 
 /// Opens the Layouts page over the cycle [`CYCLE`] and returns the adapter that keeps it open
 /// with its on-screen cycle rows; every change the page saves lands in `changes`.
-fn open_cycle(
+pub(super) fn open_cycle(
     changes: &Rc<RefCell<Vec<PreferencesChange>>>,
 ) -> (Win32RuntimeAdapter, Vec<(String, RECT)>) {
     let adapter = Win32RuntimeAdapter::new();

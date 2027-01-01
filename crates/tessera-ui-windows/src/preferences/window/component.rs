@@ -27,7 +27,7 @@ use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
-use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
+use tessera_ui::toolkit::names::{ColorSpec, Measure};
 use tessera_ui::toolkit::recorder::CaptureReport as Report;
 use tessera_ui::{OpenError, OpenRequest};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
@@ -49,6 +49,8 @@ mod alerts;
 mod chrome;
 mod welcome;
 
+#[cfg(test)]
+mod keyed_reader;
 mod messages;
 mod notices;
 mod search_box;
@@ -217,6 +219,8 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 pub(crate) enum Message {
     #[cfg(test)]
     ReadPage(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadDialog(Sender<Option<TreeNode>>),
     #[cfg(test)]
     ReadFocusProbe(Sender<bool>),
     Undo,

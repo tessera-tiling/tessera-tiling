@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "artwork_item.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtGui/QImage>
 #include <QtGui/QPainter>
 #include <QtQml/qqml.h>
+#include <QtQuick/QQuickWindow>
 
 TesseraArtworkItem::TesseraArtworkItem(QQuickItem *parent)
     : QQuickPaintedItem(parent) {
@@ -23,6 +26,48 @@ void TesseraArtworkItem::setPlayer(QObject *player) {
         connect(player_, SIGNAL(scheduleWake(int)), this, SLOT(scheduleWake(int)));
         connect(player_, SIGNAL(cancelWake()), this, SLOT(cancelWake()));
     }
+}
+
+// The frame about to be drawn takes what the worker has already posted for an empty place: the
+// event loop would hand it over only after that frame. Nothing is waited for.
+void TesseraArtworkItem::takePostedFrame() {
+    if (pixels_.isEmpty() && player_) {
+        QCoreApplication::sendPostedEvents(player_, QEvent::MetaCall);
+    }
+}
+
+// A window that is not shown counts as exposed, because its visibility already stops the picture.
+void TesseraArtworkItem::readExposed() {
+    const bool exposed = !watched_ || !watched_->isVisible()
+        || (watched_->isExposed() && !(watched_->windowStates() & Qt::WindowMinimized));
+    if (exposed_ == exposed) return;
+    exposed_ = exposed;
+    emit exposedChanged();
+}
+
+bool TesseraArtworkItem::eventFilter(QObject *watched, QEvent *event) {
+    // Qt updates the window before it sends either event.
+    if (watched == watched_
+        && (event->type() == QEvent::Expose || event->type() == QEvent::WindowStateChange)) {
+        readExposed();
+    }
+    return QQuickPaintedItem::eventFilter(watched, event);
+}
+
+void TesseraArtworkItem::itemChange(ItemChange change, const ItemChangeData &value) {
+    if (change == ItemSceneChange) {
+        disconnect(frameStart_);
+        if (watched_) watched_->removeEventFilter(this);
+        watched_ = value.window;
+        if (value.window) {
+            value.window->installEventFilter(this);
+            // Emitted on the GUI thread, after polishing and before the scene graph syncs.
+            frameStart_ = connect(value.window, &QQuickWindow::afterAnimating, this,
+                                  &TesseraArtworkItem::takePostedFrame);
+        }
+    }
+    QQuickPaintedItem::itemChange(change, value);
+    if (change == ItemSceneChange) readExposed();
 }
 
 void TesseraArtworkItem::paint(QPainter *painter) {

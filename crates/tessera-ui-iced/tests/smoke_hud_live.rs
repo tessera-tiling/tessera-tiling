@@ -3,7 +3,7 @@
 //! seconds, on the daemon's own thread, the window the session gave it is inspected: no
 //! frame, above the other windows, never focused, click-through. On X11 a second card has an
 //! action: a held press on it leaves the focus where it was. No harness: winit wants the main
-//! thread. A session without a display prints `UNRUN` and exits 0; UNRUN is never a pass.
+//! thread. A session without a display prints `UNRUN` and exits 3; UNRUN is never a pass.
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -19,6 +19,20 @@ use tessera_ui::{AppLifecycle, HudHost, Timers};
 use tessera_ui_iced::IcedRuntime;
 use tessera_ui_iced::runtime::IcedRenderer;
 
+/// The case this run reports.
+fn scenario() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if let Some(name) = card_badge::scenario() {
+        return name;
+    }
+    let scenarios: &[&str] = if cfg!(windows) {
+        &["card_order", "card_room"]
+    } else {
+        &[]
+    };
+    tessera_ui_test_support::report::scenario("smoke_hud_live", scenarios)
+}
+
 static REPORT: std::sync::Mutex<
     Option<(tessera_ui_test_support::report::Report, std::time::Instant)>,
 > = std::sync::Mutex::new(None);
@@ -26,7 +40,7 @@ static REPORT: std::sync::Mutex<
 fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
     if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
         report
-            .case("smoke_hud_live", outcome, started.elapsed())
+            .case(scenario(), outcome, started.elapsed())
             .expect("write test report");
     }
 }
@@ -47,7 +61,7 @@ mod card_room;
 fn main() -> ExitCode {
     *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
         "tessera-ui-iced::smoke_hud_live",
-        &["smoke_hud_live"],
+        &[scenario()],
     )
     .expect("open test report")
     .map(|report| (report, std::time::Instant::now()));
@@ -83,7 +97,7 @@ fn main() -> ExitCode {
             "no display session",
         ));
         println!("UNRUN hud_live: no display session");
-        return ExitCode::SUCCESS;
+        return ExitCode::from(3);
     };
     let placement = HudPlacement::WindowManager(NativeWindow {
         id: 0,

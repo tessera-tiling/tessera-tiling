@@ -25,6 +25,7 @@ Shared support for GTK widget tests. `../gtk.rs` declares these modules.
 | `line_sizes.rs` | Sizes of a title run and of the last line of a wrapped label. |
 | `looks.rs` | The provider looks that tests loop over, and `LookProbe`. |
 | `notice_parts.rs` | What a retained banner draws: its one leading image and its label. |
+| `other_application.rs` | A window of another process in front of the window under test, on X11 with a window manager. |
 | `pages.rs` | Preferences window fixtures and finders; control actions are in `pages/controls.rs`. |
 | `row_padding.rs` | Checks the space a list row keeps above and below its words. |
 | `search_field.rs` | Checks the Shortcuts search field against its content column. |
@@ -34,6 +35,13 @@ Shared support for GTK widget tests. `../gtk.rs` declares these modules.
 | `behavior/notice_press.rs` | The press on a notice card of GTK |
 | `behavior/session_recorder.rs` | Drives the contributed shortcut row of GTK |
 | `behavior/shown_reason.rs` | The reason of a disabled control as GTK shows it |
+| `behavior/cycle_list.rs` | The focus ring and the border of the cycle list, read from its pixels |
+| `behavior/keyed_window.rs` | `KeyedWindow`: the window driven by keys, with the values a reader gets |
+| `behavior/pixels.rs` | A part of a live widget, painted and read back |
+| `behavior/read_controls.rs` | What GTK gives a reader of each control of a page |
+| `behavior/reduced_motion.rs` | The notice card and the layout pictures without motion |
+| `behavior/selected_page.rs` | The selected sidebar row and its symbol at both scales |
+| `behavior/whole_texts.rs` | The texts of every page in each language, at one width |
 
 ## Subdirectories
 | Directory | Purpose |

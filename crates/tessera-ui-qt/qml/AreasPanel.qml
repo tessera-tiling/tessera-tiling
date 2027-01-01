@@ -546,6 +546,8 @@ QQC2.ScrollView {
                     visible: bar.move !== null
                     displayText: bar.move ? bar.move.text : ""
                     Accessible.name: bar.move ? (bar.move.accessibleName || displayText) : ""
+                    // Nobody chose the option the keys start at.
+                    Accessible.description: ""
                     model: bar.move ? bar.move.options.map(option => option.text) : []
                     // The arrow keys of the closed box start at the first option.
                     selected: areas.closedMoveIndex()

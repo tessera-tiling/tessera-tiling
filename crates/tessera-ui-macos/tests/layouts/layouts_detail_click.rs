@@ -24,7 +24,10 @@ mod native {
     use crate::common;
 
     /// The shown control of type `T` that VoiceOver calls `label`.
-    fn named<T: Message + DowncastTarget>(window: &NSWindow, label: &str) -> Retained<T> {
+    pub(crate) fn named<T: Message + DowncastTarget>(
+        window: &NSWindow,
+        label: &str,
+    ) -> Retained<T> {
         let content = window.contentView().expect("the window has content");
         common::find(&content, &|view| {
             view.downcast_ref::<T>().is_some()
@@ -301,4 +304,4 @@ mod native {
 pub use native::main as run;
 
 #[cfg(target_os = "macos")]
-pub(crate) use native::{click, press_return_now};
+pub(crate) use native::{click, named, press_return_now};

@@ -4,8 +4,10 @@
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::Headless as _;
 use tessera_ui::toolkit::component::{Level, Symbol, Tree};
-use tessera_ui_test_support::conformance::hud::DrawnBadge;
-use tessera_ui_test_support::conformance::{RealizedHud, assert_hud_conforms};
+use tessera_ui_test_support::conformance::hud::{DrawnBadge, painted_label_pair};
+use tessera_ui_test_support::conformance::{
+    RealizedHud, RealizedOffer, assert_hud_conforms, assert_swap_offer_conforms,
+};
 
 use super::*;
 use crate::hud_draw::{CARD, MARK, PICTURE, Parts, SIGN};
@@ -27,7 +29,12 @@ struct Realized {
 }
 
 /// The parts that `window` lays out in `size`.
-fn parts(state: &State, window: window::Id, renderer: &iced::Renderer, size: iced::Size) -> Parts {
+pub(super) fn parts(
+    state: &State,
+    window: window::Id,
+    renderer: &iced::Renderer,
+    size: iced::Size,
+) -> Parts {
     let mut parts = Parts::default();
     let mut view = view(state, window);
     let mut tree = iced::advanced::widget::Tree::new(&view);
@@ -49,7 +56,7 @@ fn around(state: &State, slot: &Slot, renderer: &iced::Renderer) -> (Parts, iced
     (parts(state, window, renderer, size), size)
 }
 
-fn software() -> iced::Renderer {
+pub(super) fn software() -> iced::Renderer {
     iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         iced::Pixels(16.0),
@@ -59,8 +66,58 @@ fn software() -> iced::Renderer {
 }
 
 impl Realized {
+    fn new(locale: &str) -> Self {
+        let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), locale);
+        Self {
+            runtime,
+            surface,
+            renderer: software(),
+            state: State::default(),
+            parts: Parts::default(),
+            around: Default::default(),
+        }
+    }
+
     fn slot(&self) -> &Slot {
         self.state.slots.values().next().expect("a card shows")
+    }
+
+    /// The pixels of the whole card over a desktop of `scheme`, and their width.
+    fn paint(&mut self, scheme: tessera_ui::ColorScheme) -> (Vec<u8>, u32) {
+        let slot = self.state.slots.values_mut().next().expect("a card");
+        slot.shown = Instant::now()
+            .checked_sub(Duration::from_secs(5))
+            .expect("past the fade");
+        let (_, size) = card_window::frame(slot).expect("fits");
+        let mut view = view(&self.state, slot_window(&self.state));
+        let mut tree = iced::advanced::widget::Tree::new(&view);
+        let limits = layout::Limits::new(iced::Size::ZERO, size);
+        let node = view
+            .as_widget_mut()
+            .layout(&mut tree, &self.renderer, &limits);
+        let layout = Layout::new(&node);
+        let style = iced::advanced::renderer::Style {
+            text_color: iced::Color::WHITE,
+        };
+        let (theme, ground) = if scheme.is_dark() {
+            (iced::Theme::Dark, iced::Color::BLACK)
+        } else {
+            (iced::Theme::Light, iced::Color::WHITE)
+        };
+        view.as_widget().draw(
+            &tree,
+            &mut self.renderer,
+            &theme,
+            &style,
+            layout,
+            iced::mouse::Cursor::Unavailable,
+            &layout.bounds(),
+        );
+        let (width, height) = (size.width as u32, size.height as u32);
+        let pixels = self
+            .renderer
+            .screenshot(iced::Size::new(width, height), 1.0, ground);
+        (pixels, width)
     }
 }
 
@@ -115,34 +172,83 @@ impl RealizedHud for Realized {
     }
 }
 
-#[test]
-fn the_card_window_conforms() {
-    let (runtime, surface) = super::hud_of_the_shell_in(Duration::from_secs(8), "de");
-    let mut hud = Realized {
-        runtime,
-        surface,
-        renderer: software(),
-        state: State::default(),
-        parts: Parts::default(),
-        around: Default::default(),
-    };
-    assert_hud_conforms(&mut hud, &tessera_i18n::Localizer::with_locale("de"));
+impl RealizedOffer for Realized {
+    fn show_in(&mut self, area: Rect, tree: &Tree) {
+        self.surface.place_within(area);
+        RealizedHud::show(self, tree);
+    }
+    fn whole_texts(&self) -> Vec<String> {
+        let card = self.parts.of(CARD).expect("the card in its own window");
+        let (right, bottom) = (
+            card.x() as f32 + card.width() as f32,
+            card.y() as f32 + card.height() as f32,
+        );
+        let texts = self.parts.texts.iter();
+        texts
+            .filter(|(_, at)| at.x + at.width <= right && at.y + at.height <= bottom)
+            .map(|(text, _)| text.clone())
+            .collect()
+    }
+    fn spoken(&self) -> String {
+        self.accessible_text()
+    }
+    fn picture_names(&self) -> Vec<String> {
+        let nodes = self.slot().view.accessibility(None).nodes;
+        nodes
+            .iter()
+            .filter(|(_, node)| node.role() == accesskit::Role::Image)
+            .filter_map(|(_, node)| node.label().map(str::to_owned))
+            .collect()
+    }
+    fn card_and_button(&self, label: &str) -> (Rect, Rect) {
+        let card = self.parts.of(CARD).expect("the card in its own window");
+        let (_, at) = self
+            .parts
+            .texts
+            .iter()
+            .find(|(text, _)| text == label)
+            .expect("the label of the button");
+        // The label fills the height of its button and stands between its side paddings.
+        let padding = tessera_ui::hud::HUD_BUTTON.padding;
+        let button = Rect::new(
+            at.x as i32 - padding as i32,
+            at.y as i32,
+            at.width as u32 + 2 * padding,
+            at.height as u32,
+        );
+        (card, button.expect("a button has a size"))
+    }
+    fn painted(&mut self, desktop: tessera_ui::ColorScheme, texts: &[String]) -> Vec<[[u8; 3]; 2]> {
+        let (pixels, width) = self.paint(desktop);
+        let pixels = pixels.as_chunks::<4>().0;
+        let sample = |text: &String| {
+            let drawn = self.parts.texts.iter().find(|(drawn, _)| drawn == text);
+            let at = drawn.expect("the drawn text").1;
+            painted_label_pair((at.y as usize..(at.y + at.height) as usize).flat_map(|y| {
+                (at.x as usize..(at.x + at.width) as usize).map(move |x| {
+                    let [r, g, b, _] = pixels[y * width as usize + x];
+                    [r, g, b]
+                })
+            }))
+        };
+        texts.iter().map(sample).collect()
+    }
+    fn close(&mut self) {
+        self.surface.destroy();
+    }
 }
 
-/// The card of a swap offer, after the turn that shows it.
-fn shown_swap() -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>, State) {
-    use tessera_core::layout::LayoutId;
-    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
-    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
-    let mut notice = HudNotice::told(Level::Info, "Swap offer");
-    notice.comparison = Some((
-        HudPictureSource::BuiltIn(LayoutId::Tall),
-        HudPictureSource::BuiltIn(LayoutId::Grid),
-    ));
-    surface.show(&Hud::tree(&notice));
-    let mut state = State::default();
-    let _ = update(&mut state, Message::Tick, &runtime.shared);
-    (runtime, surface, state)
+#[test]
+fn the_card_window_conforms() {
+    assert_hud_conforms(
+        &mut Realized::new("de"),
+        &tessera_i18n::Localizer::with_locale("de"),
+    );
+}
+
+#[test]
+fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    assert_swap_offer_conforms(Realized::new);
 }
 
 /// Waits for the pictures the worker of the card prepares and hands them back for the next tick.
@@ -162,6 +268,71 @@ fn finish_pictures(state: &State) -> bool {
     sender.send(result).unwrap();
     *source.pending.lock().unwrap() = Some(receiver);
     true
+}
+
+/// The card plays the two passes from the frames it holds: no tick prepares a picture again, and
+/// the same offer shown anew retires them.
+#[test]
+fn swap_offer_provider_plays_prepared_frames_and_replays() {
+    let mut hud = Realized::new("en");
+    let tree = {
+        use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+        let mut notice = HudNotice::told(Level::Info, "Swap offer");
+        notice.comparison = Some((
+            HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Tall),
+            HudPictureSource::BuiltIn(tessera_core::layout::LayoutId::Grid),
+        ));
+        Hud::tree(&notice)
+    };
+    fn pending(hud: &Realized) -> bool {
+        let comparison = hud.slot().view.comparison.as_ref().expect("an offer");
+        let source = comparison.source.as_ref().expect("the pictures");
+        source.pending.lock().unwrap().is_some()
+    }
+    // The window tells its scale after it opened, which prepares the pictures once more.
+    let shown = |hud: &mut Realized| {
+        RealizedHud::show(hud, &tree);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while finish_pictures(&hud.state) {
+            assert!(Instant::now() < deadline, "the pictures never arrived");
+            let _ = update(&mut hud.state, Message::Tick, &hud.runtime.shared);
+        }
+    };
+    let held = |hud: &Realized| {
+        let comparison = hud.slot().view.comparison.as_ref().expect("an offer");
+        Arc::clone(comparison.frames.as_ref().expect("prepared frames"))
+    };
+    shown(&mut hud);
+    let first = held(&hud);
+    for elapsed in [600, 2_450, 3_050, 4_900, 6_000] {
+        let _ = update(&mut hud.state, Message::Tick, &hud.runtime.shared);
+        assert!(
+            !pending(&hud),
+            "the tick at {elapsed} ms asked for pictures"
+        );
+        assert!(Arc::ptr_eq(&first, &held(&hud)), "frames at {elapsed} ms");
+    }
+    shown(&mut hud);
+    assert!(
+        !Arc::ptr_eq(&first, &held(&hud)),
+        "the old frames are retired"
+    );
+}
+
+/// The card of a swap offer, after the turn that shows it.
+fn shown_swap() -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>, State) {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{Hud, HudNotice, HudPictureSource};
+    let (runtime, surface) = hud_of_the_shell(Duration::from_secs(8));
+    let mut notice = HudNotice::told(Level::Info, "Swap offer");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Grid),
+    ));
+    surface.show(&Hud::tree(&notice));
+    let mut state = State::default();
+    let _ = update(&mut state, Message::Tick, &runtime.shared);
+    (runtime, surface, state)
 }
 
 /// The width and the pixels of the first picture the card shows. Every preparation gives its
@@ -464,39 +635,7 @@ fn paint_notice(
         around: Default::default(),
     };
     hud.show(tree);
-    let slot = hud.state.slots.values_mut().next().expect("a card");
-    slot.shown = Instant::now()
-        .checked_sub(Duration::from_secs(5))
-        .expect("past the fade");
-    let (_, size) = card_window::frame(slot).expect("fits");
-    let mut view = view(&hud.state, slot_window(&hud.state));
-    let mut tree = iced::advanced::widget::Tree::new(&view);
-    let limits = layout::Limits::new(iced::Size::ZERO, size);
-    let node = view
-        .as_widget_mut()
-        .layout(&mut tree, &hud.renderer, &limits);
-    let layout = Layout::new(&node);
-    let style = iced::advanced::renderer::Style {
-        text_color: iced::Color::WHITE,
-    };
-    let (theme, ground) = if scheme.is_dark() {
-        (iced::Theme::Dark, iced::Color::BLACK)
-    } else {
-        (iced::Theme::Light, iced::Color::WHITE)
-    };
-    view.as_widget().draw(
-        &tree,
-        &mut hud.renderer,
-        &theme,
-        &style,
-        layout,
-        iced::mouse::Cursor::Unavailable,
-        &layout.bounds(),
-    );
-    let (width, height) = (size.width as u32, size.height as u32);
-    let pixels = hud
-        .renderer
-        .screenshot(iced::Size::new(width, height), 1.0, ground);
+    let (pixels, width) = hud.paint(scheme);
     (pixels, hud.parts, width)
 }
 
@@ -525,7 +664,7 @@ fn the_thumbnail_draws_its_layout_inside_the_window_of_the_card() {
     use tessera_ui::toolkit::component::TextRef;
     use tessera_ui::tray::TrayAction;
     use tessera_ui_test_support::conformance::hud::{
-        PaintedHudContrast, assert_painted_hud_contrast, painted_label_pair,
+        PaintedHudContrast, assert_painted_hud_contrast,
     };
     let localizer = tessera_i18n::Localizer::with_locale("de");
     let layout = tessera_core::layout::LayoutId::Tall;

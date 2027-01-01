@@ -454,11 +454,30 @@ fn pro_pages_follow_the_license_in_an_open_window() {
 fn pro_pages_follow_without_moving_the_open_page() {
     if !crate::test_env::require_profile(
         "pro_pages_follow_without_moving_the_open_page",
-        crate::DISPLAY_PROFILES,
+        // Another application comes forward only through a window manager, and only X11 says so.
+        &["x11", "all", "xfce"],
     ) {
         return;
     }
-    gtk4::test_synced(|| {
+    pro_pages("pro_pages_follow_without_moving_the_open_page", true);
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn every_page_stays_open_while_pro_pages_come_and_go() {
+    if !crate::test_env::require_profile(
+        "every_page_stays_open_while_pro_pages_come_and_go",
+        &["x11-bare", "x11", "gnome-wayland", "all"],
+    ) {
+        return;
+    }
+    pro_pages("every_page_stays_open_while_pro_pages_come_and_go", false);
+}
+
+/// Pro pages come and go: behind another application on the open Pro page, or in the compact window on
+/// each page.
+fn pro_pages(test: &'static str, behind_another_application: bool) {
+    gtk4::test_synced(move || {
         use tessera_ui_test_support::test_support::extension::navigation_fixture::{
             register, update,
         };
@@ -486,35 +505,39 @@ fn pro_pages_follow_without_moving_the_open_page() {
         native.open(Some(activate.id()));
         settle();
         let window = native.window().unwrap();
-        let sync = update(&mut model, true)[1].0;
-        state.replace(model.clone());
-        native.post(WindowInput::ModelChanged);
-        native.post(WindowInput::SectionPicked(sync));
-        settle();
-        assert_eq!(native.section(), Some(sync));
-        let foreground = gtk4::Window::new();
-        foreground.present();
-        assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
-            foreground.is_active()
-        }));
-        tessera_ui_test_support::conformance::assert_pro_withdrawal_in_background(
-            activate,
-            sync,
-            || tessera_ui_test_support::conformance::BackgroundProjection {
-                section: native.section(),
-                focused: native.focused(),
-                preferences_active: window.is_active(),
-                other_active: foreground.is_active(),
-            },
-            || {
-                update(&mut model, false);
-                state.replace(model.clone());
-                native.post(WindowInput::ModelChanged);
-                settle();
-            },
-        );
-        foreground.close();
-
+        if behind_another_application {
+            let sync = update(&mut model, true)[1].0;
+            state.replace(model.clone());
+            native.post(WindowInput::ModelChanged);
+            native.post(WindowInput::SectionPicked(sync));
+            settle();
+            assert_eq!(native.section(), Some(sync));
+            let other = tessera_ui_linux_test_support::gtk::OtherApplication::in_front(test);
+            assert!(tessera_ui_linux_test_support::gtk::wait_until(
+                || !window.is_active()
+            ));
+            tessera_ui_test_support::conformance::assert_pro_withdrawal_in_background(
+                activate,
+                sync,
+                || tessera_ui_test_support::conformance::BackgroundProjection {
+                    section: native.section(),
+                    focused: native.focused(),
+                    preferences_active: window.is_active(),
+                    other_active: other.is_active(),
+                },
+                || {
+                    update(&mut model, false);
+                    state.replace(model.clone());
+                    native.post(WindowInput::ModelChanged);
+                    // Long enough for the window manager to answer a window that asks to come
+                    // forward.
+                    tessera_ui_linux_test_support::gtk::settle_layout();
+                },
+            );
+            drop(other);
+            window.close();
+            return;
+        }
         let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
         let width = i32::try_from(spec.compact_width() / 2).unwrap();
         window.set_default_size(width, i32::try_from(spec.height()).unwrap());

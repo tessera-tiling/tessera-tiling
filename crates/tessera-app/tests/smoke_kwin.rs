@@ -27,6 +27,8 @@ mod prefs_main_pane_live;
 mod swap_offer;
 #[path = "smoke_kwin/swap_offer_live.rs"]
 mod swap_offer_live;
+#[path = "smoke_kwin/tray_menu_live.rs"]
+mod tray_menu_live;
 
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/cli_debug_info_kwin_verified.rs"]
@@ -38,6 +40,8 @@ mod kwin_debug_windows;
 #[path = "smoke_kwin/platform_integrations.rs"]
 mod platform_integrations;
 
+#[path = "smoke_shared/integration_restart.rs"]
+mod integration_restart;
 #[path = "support/integration_window.rs"]
 mod integration_window;
 #[path = "smoke_shared/tray_integration.rs"]

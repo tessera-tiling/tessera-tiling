@@ -168,7 +168,7 @@ pub fn apply_reload(
             | Reply::Announce(_)
             | Reply::OpenPage(_)
             | Reply::AskIntegrationInstall
-            | Reply::AskPermission
+            | Reply::OpenPermissions
             | Reply::ConfirmResetLayouts
             | Reply::CopyReport(_)
             | Reply::Quit

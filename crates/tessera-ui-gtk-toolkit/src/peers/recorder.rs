@@ -109,6 +109,8 @@ pub(super) struct Recording {
     /// What the button asks for while it listens.
     prompt: RefCell<String>,
     off_text: RefCell<String>,
+    /// What a reader hears after the name of the button, as the core words it.
+    description: RefCell<Option<String>>,
     action: Cell<bool>,
     listening: Cell<Listening>,
     machine: RefCell<ShortcutCaptureMachine>,
@@ -149,10 +151,13 @@ impl Recording {
             node.off_text.as_ref(),
         );
         self.off_text.replace(idle.cloned().unwrap_or_default());
+        // GTK passes no value of a button: the core puts the keys in the description.
+        self.description
+            .replace(node.reader_text(false).description);
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
-    /// combination, which also describes the button for a reader.
+    /// combination, and gives a reader the description of the core.
     fn show(&self) {
         let Some(button) = self.button.upgrade() else {
             return;
@@ -198,7 +203,10 @@ impl Recording {
             // The caption is the text of the button, not what names it: the name is the node's.
             button.reset_relation(gtk4::AccessibleRelation::LabelledBy);
         }
-        button.update_property(&[gtk4::accessible::Property::Description(&combination)]);
+        match self.description.borrow().as_deref() {
+            Some(text) => button.update_property(&[gtk4::accessible::Property::Description(text)]),
+            None => button.reset_property(gtk4::AccessibleProperty::Description),
+        }
     }
 
     fn start(&self) {
@@ -344,6 +352,7 @@ impl GtkRecorder {
             accelerator: RefCell::default(),
             prompt: RefCell::default(),
             off_text: RefCell::default(),
+            description: RefCell::default(),
             action: Cell::new(false),
             listening: Cell::new(Listening::Idle),
             machine: RefCell::new(ShortcutCaptureMachine::new()),

@@ -9,6 +9,8 @@
 #[cfg(target_os = "macos")]
 mod native {
     include!("preferences_rule_editor_sheet_support.rs");
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+    use objc2_foundation::NSString;
 
     /// A part the editor adds while it is open (the title field of "Title contains") grows the
     /// sheet up to the window it hangs from; what is taller scrolls, so Cancel and Save are
@@ -387,32 +389,101 @@ mod native {
         spin_pooled();
     }
 
-    /// A row button draws its symbol alone, as the tree declares it (a symbol and no text,
-    /// pages/rules.rs), and is named by the sentence, which a screen reader speaks.
-    fn the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence(mtm: MainThreadMarker) {
-        let model = || {
-            let mut model = rules_model();
-            model.workspace_assignment_rows = ["com.example.first", "com.example.second"]
-                .iter()
-                .zip(0u32..)
-                .map(
-                    |(id, workspace)| tessera_ui::preferences::WorkspaceAssignmentRow {
-                        id: (*id).to_owned(),
-                        window_titles: Vec::new(),
-                        destination: tessera_core::rules::RuleDestination::named(
-                            tessera_core::model::WorkspaceId::new(workspace),
-                        ),
-                        enabled: true,
-                    },
-                )
-                .collect();
-            model
-        };
+    /// Two rules that open their windows on a workspace.
+    fn area_rules_model() -> PreferencesModel {
+        let mut model = rules_model();
+        model.workspace_assignment_rows = ["com.example.first", "com.example.second"]
+            .iter()
+            .zip(0u32..)
+            .map(
+                |(id, workspace)| tessera_ui::preferences::WorkspaceAssignmentRow {
+                    id: (*id).to_owned(),
+                    window_titles: Vec::new(),
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(workspace),
+                    ),
+                    enabled: true,
+                },
+            )
+            .collect();
+        model
+    }
+
+    /// Sends the window the key `code`, as the application does.
+    fn send_key(window: &NSWindow, code: u16, flags: NSEventModifierFlags) {
+        let text = NSString::new();
+        let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown,
+            objc2_core_foundation::CGPoint::ZERO,
+            flags,
+            0.0,
+            window.windowNumber(),
+            None,
+            &text,
+            &text,
+            false,
+            code,
+        )
+        .expect("a key event");
+        window.sendEvent(&event);
+        spin_pooled();
+    }
+
+    /// Option and an arrow move the rule whose button holds the focus, and only that: with no
+    /// Option, or with the focus outside the list, the arrow moves nothing.
+    fn option_and_an_arrow_move_the_rule_that_holds_the_focus(mtm: MainThreadMarker) {
+        let submitted = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let sink = Rc::clone(&submitted);
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
         adapter.configure_preferences(
-            model(),
-            Rc::new(model),
+            area_rules_model(),
+            Rc::new(area_rules_model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(move |change: PreferencesChange| {
+                sink.borrow_mut().push(change);
+                Ok(())
+            }),
+        );
+        let localizer = Localizer::with_locale("en");
+        let window = present(&adapter, mtm, SectionId::Rules);
+        let content = window.contentView().expect("content");
+        let focus = |app: &str| {
+            let sentence =
+                localizer.text_with_pairs("ui-rules-edit-for", &[("app", app.to_owned())]);
+            let button = labelled(&content, &sentence).expect("the rule offers Edit");
+            assert!(window.makeFirstResponder(Some(&button)));
+        };
+        // 125 is the down arrow; an arrow carries the function flag as the keyboard sends it.
+        let arrow = NSEventModifierFlags::Function;
+        let option = NSEventModifierFlags::Option | arrow;
+
+        focus("com.example.rule");
+        send_key(&window, 125, option);
+        focus("com.example.first");
+        send_key(&window, 125, arrow);
+        assert!(submitted.borrow().is_empty(), "{submitted:?}");
+
+        send_key(&window, 125, option);
+        assert_eq!(
+            submitted.borrow().as_slice(),
+            [PreferencesChange::MoveWorkspaceAssignment { index: 0, to: 1 }]
+        );
+        for window in shown(mtm) {
+            window.close();
+        }
+        spin_pooled();
+    }
+
+    /// A row button draws its symbol alone, as the tree declares it (a symbol and no text,
+    /// pages/rules.rs), and is named by the sentence, which a screen reader speaks.
+    fn the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence(mtm: MainThreadMarker) {
+        let adapter = AppKitRuntimeAdapter::new();
+        crate::common::grant(&adapter);
+        adapter.configure_preferences(
+            area_rules_model(),
+            Rc::new(area_rules_model),
             Rc::new(|| OpenWindows::Listed(Vec::new())),
             None,
             Rc::new(|_: PreferencesChange| Ok(())),
@@ -495,6 +566,10 @@ mod native {
             (
                 "the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence",
                 Box::new(move || the_row_buttons_draw_a_symbol_and_are_named_by_the_sentence(mtm)),
+            ),
+            (
+                "option_and_an_arrow_move_the_rule_that_holds_the_focus",
+                Box::new(move || option_and_an_arrow_move_the_rule_that_holds_the_focus(mtm)),
             ),
         ];
         let mut failed = Vec::new();

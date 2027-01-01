@@ -30,7 +30,12 @@ mod hud;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud_button;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud_swap_playback;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod icon_probe;
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod icon_root;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod installed_probe;
@@ -87,7 +92,9 @@ fn main() -> std::process::ExitCode {
         guide::TESTS.to_vec(),
         hud::TESTS.to_vec(),
         hud_button::TESTS.to_vec(),
+        hud_swap_playback::TESTS.to_vec(),
         icon_probe::TESTS.to_vec(),
+        icon_root::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),
         provider::tests(),
@@ -101,11 +108,7 @@ fn main() -> std::process::ExitCode {
         locale::TESTS.to_vec(),
     ]
     .concat();
-    // An extension registers its icons before the application starts, which makes them files then.
-    tessera_ui::extension::register_icons(
-        tessera_ui_test_support::test_support::extension::FAKE_ICONS,
-    )
-    .expect("nothing registered icons before");
+    icon_root::register_extension_icons();
     let skipped = support::take_missing_cases();
     if skipped.is_empty() {
         support::run_binary("qt_ui", &all)
@@ -116,7 +119,7 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]
 fn main() -> std::process::ExitCode {
-    unrun::unrun(
+    unrun::unrun_without_qt(
         "qt_ui",
         "Qt is unavailable or the Qt tests are not supported on this platform",
     )

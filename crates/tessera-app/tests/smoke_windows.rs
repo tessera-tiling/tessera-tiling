@@ -6,6 +6,15 @@
 use tessera_app_test_support::harness as common;
 use tessera_backend_test_support::windows_live;
 
+#[path = "smoke_windows/swap_card_live.rs"]
+mod swap_card_live;
+#[path = "smoke_shared/swap_offer.rs"]
+#[allow(dead_code)] // The HUD reader of the shared scenario is for Linux only.
+mod swap_offer;
+#[path = "smoke_shared/swap_offer_acceptance.rs"]
+mod swap_offer_acceptance;
+#[path = "smoke_windows/swap_offer_live.rs"]
+mod swap_offer_live;
 #[path = "smoke_windows/windows_contrast_live.rs"]
 mod windows_contrast_live;
 #[path = "smoke_windows/windows_drag_retile_live.rs"]

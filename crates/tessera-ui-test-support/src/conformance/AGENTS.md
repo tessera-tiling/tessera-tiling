@@ -16,6 +16,8 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `announcements.rs` | `RecordedAnnouncements`: recorder for `ScreenReaderAnnouncer` conformance |
 | `keyboard.rs` | `NativeKeyboard`, `AccessibleFacts`, `assert_keyboard_conforms`: native keys, focus entry and restoration, accessible name/role/state |
 | `hud.rs` | `RealizedHud`, `assert_hud_conforms`, `assert_hud_plays_timeline`, `ManualTimers` |
+| `swap_offer.rs` | `RealizedOfferCard`, `assert_offer_card_conforms`: playback, replay, replacement and retirement of the two pictures of an offer |
+| `swap_offer_text.rs` | `RealizedOffer`, `assert_swap_offer_conforms`: the swap offer card in every shipped language at 430 and 1120, whole texts, described pictures, buttons inside the card |
 | `chord.rs` | `NativeRecorder`, `assert_recorder_follows_core`: native key event to core chord |
 | `cycle_rows.rs` | `RealizedCycleRow`, `assert_cycle_rows_conform`: the cycle rows of the Layouts page draw the core picture box and no number column |
 | `accent.rs` | `RealizedAccent`, `assert_accent_refresh_conforms`: colour read back from realized previews after a system accent change |
@@ -34,6 +36,7 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `reader.rs` | What a screen reader observes, independent of geometry |
 | `session_recorder.rs` | Checks of the contributed shortcut rows |
 | `undo.rs` | The part of Undo that is visible at the provider boundary |
+| `wrapped_parts.rs` | `fill_wrapped_parts`, `places_line`, `drag_row_faults`: the line with the places of a layout and the link beside the drag modifier, read from a real window in every language |
 
 ## Subdirectories
 | Directory | Purpose |

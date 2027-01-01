@@ -55,6 +55,8 @@ mod ax;
 mod reads;
 mod snapshot;
 mod tracking;
+#[cfg(feature = "test-doubles")]
+use apps::OwnedApps;
 use apps::read_apps;
 use attributes::*;
 use reads::per_app;
@@ -151,6 +153,9 @@ pub struct SystemAxClient {
     only_app: Option<&'static str>,
     #[cfg(feature = "test-doubles")]
     probe_target: Mutex<Option<ProbeTarget>>,
+    /// Read and write only the app instances a test launched.
+    #[cfg(feature = "test-doubles")]
+    owned: Option<OwnedApps>,
 }
 
 #[cfg(feature = "test-doubles")]
@@ -253,6 +258,23 @@ impl SystemAxClient {
         self
     }
 
+    /// Reads only the app instances in `launched` (process and bundle id), which the test started
+    /// itself, and writes only the size of their windows, and the position when `moves` is set.
+    /// Every write checks the window again; every other write is refused.
+    #[cfg(feature = "test-doubles")]
+    #[must_use]
+    pub fn with_owned_apps(mut self, launched: HashMap<u32, String>, moves: bool) -> Self {
+        self.owned = Some(OwnedApps::new(launched, moves));
+        self
+    }
+
+    /// How many windows on screen belong to apps the test did not launch. A number only: nothing
+    /// else of such a window leaves the client.
+    #[cfg(feature = "test-doubles")]
+    pub fn foreign_windows(&self) -> Option<usize> {
+        Some(self.owned.as_ref()?.foreign(&self.screen_windows()?))
+    }
+
     #[must_use]
     pub fn new() -> Self {
         // SAFETY: system-wide element is a process-global token; setting the messaging
@@ -284,14 +306,52 @@ impl SystemAxClient {
     /// Writes need the TCC grant. This never prompts: the system prompt belongs to the
     /// Preferences permissions page the user clicks (`tessera-ui-macos`), never to a mutation.
     fn authorize_write(&self) -> Result<(), AxError> {
-        if self.only_app.is_some() {
+        self.write_rule(|| self.is_process_trusted())
+    }
+
+    fn write_rule(&self, trusted: impl FnOnce() -> bool) -> Result<(), AxError> {
+        if self.restricted() {
             return Err(AxError::ActionUnsupported);
         }
-        if self.is_process_trusted() {
+        if trusted() {
             Ok(())
         } else {
             Err(AxError::ApiDisabled)
         }
+    }
+
+    /// Whether a test limits the client to its own apps; never in a shipped build.
+    fn restricted(&self) -> bool {
+        #[cfg(feature = "test-doubles")]
+        if self.owned.is_some() {
+            return true;
+        }
+        self.only_app.is_some()
+    }
+
+    /// The element a write of `attr` goes to, once that write is allowed.
+    #[cfg_attr(not(feature = "test-doubles"), allow(unused_variables))]
+    fn writable(
+        &self,
+        id: WindowId,
+        attr: AxAttribute,
+        trusted: impl FnOnce() -> bool,
+    ) -> Result<CFRetained<AXUIElement>, AxError> {
+        #[cfg(feature = "test-doubles")]
+        if let Some(owned) = &self.owned {
+            let entry = lock(&self.registry).get(id).cloned();
+            let entry = entry.ok_or(AxError::InvalidUiElement)?;
+            if !owned.may_write(&entry, attr) {
+                return Err(AxError::ActionUnsupported);
+            }
+            return if trusted() {
+                Ok(entry.element.0)
+            } else {
+                Err(AxError::ApiDisabled)
+            };
+        }
+        self.write_rule(trusted)?;
+        Ok(self.element(id)?.0)
     }
 
     fn element(&self, id: WindowId) -> Result<(CFRetained<AXUIElement>, u32, String), AxError> {
@@ -302,8 +362,7 @@ impl SystemAxClient {
 
     /// Settable pre-check, then write.
     fn write(&self, id: WindowId, attr: AxAttribute, value: &CFType) -> Result<(), AxError> {
-        self.authorize_write()?;
-        let (el, _, _) = self.element(id)?;
+        let el = self.writable(id, attr, || self.is_process_trusted())?;
         let name = CFString::from_str(attr.as_str());
         if !settable(&el, &name)? {
             return Err(AxError::AttributeUnsupported);
@@ -312,15 +371,24 @@ impl SystemAxClient {
         check(unsafe { el.set_attribute_value(&name, value) })
     }
 
-    /// Enumerates the running apps' windows from the AX server, never the registry.
-    fn scan_apps(&self) -> ScanOutcome {
-        let apps: Vec<(u32, String)> = read_apps(self.only_app)
+    /// The apps a scan reads.
+    fn apps(&self) -> Vec<(u32, String)> {
+        #[cfg(feature = "test-doubles")]
+        if let Some(owned) = &self.owned {
+            return owned.running();
+        }
+        read_apps(self.only_app)
             .into_iter()
             .filter_map(|(pid, app_id)| Some((u32::try_from(pid).ok()?, app_id)))
-            .collect();
+            .collect()
+    }
+
+    /// Enumerates the running apps' windows from the AX server, never the registry.
+    fn scan_apps(&self) -> ScanOutcome {
         let mut scan = ScanOutcome::default();
-        for (pid, app_id, read) in per_app(apps, |(pid, app_id)| (pid, app_id, self.scan_app(pid)))
-        {
+        for (pid, app_id, read) in per_app(self.apps(), |(pid, app_id)| {
+            (pid, app_id, self.scan_app(pid))
+        }) {
             if pid != std::process::id() {
                 scan.foreign.insert(pid);
             }
@@ -523,6 +591,8 @@ fn replayed(state: AxWindowSnapshot, off_space: bool) -> AxWindowSnapshot {
 
 #[cfg(test)]
 mod tests {
+    mod owned_writes;
+
     #[test]
     fn scan_outcome_records_unlisted_and_unreadable_subrole_apps() {
         let mut scan = ScanOutcome::default();

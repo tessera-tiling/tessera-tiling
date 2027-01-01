@@ -6,17 +6,14 @@ use tessera_ui_test_support::{assert_eq, assert_ne};
 fn preparing() -> (PicturePlayer, u64) {
     let mut player = PicturePlayer::default();
     player.event(0, PictureEvent::Input(Box::new(playback_test_spec())));
-    let ticket = player
-        .event(
-            0,
-            PictureEvent::Visibility {
-                visible: true,
-                attached: true,
-            },
-        )
-        .prepare
-        .unwrap()
-        .0;
+    let still = player.event(
+        0,
+        PictureEvent::Visibility {
+            visible: true,
+            attached: true,
+        },
+    );
+    let ticket = past_the_still(&mut player, 0, still).prepare.unwrap().0;
     (player, ticket)
 }
 
@@ -54,7 +51,8 @@ fn clearing_a_shown_frame_redraws_once() {
                     ticket,
                     duration_ms: 0,
                     loop_ms: 0,
-                    frame_ms: 1
+                    frame_ms: 1,
+                    letters_pending: false,
                 }
             )
             .show
@@ -90,6 +88,7 @@ fn repeated_input_is_inert_in_each_playback_state() {
                         duration_ms: 0,
                         loop_ms: 0,
                         frame_ms: 20,
+                        letters_pending: false,
                     },
                 );
             }
@@ -101,6 +100,7 @@ fn repeated_input_is_inert_in_each_playback_state() {
                         duration_ms: 100,
                         loop_ms: 100,
                         frame_ms: 20,
+                        letters_pending: false,
                     },
                 );
             }
@@ -349,7 +349,8 @@ fn busy_retry_uses_a_new_ticket_and_ignores_old_failure() {
                     ticket: next,
                     duration_ms: 0,
                     loop_ms: 0,
-                    frame_ms: 1
+                    frame_ms: 1,
+                    letters_pending: false,
                 }
             )
             .show
@@ -433,6 +434,7 @@ fn late_preparation_settles_instead_of_showing_obsolete_frame() {
             duration_ms: 1000,
             loop_ms: 0,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(initial.show, Some(Playback::At(0)));
@@ -445,6 +447,7 @@ fn late_preparation_settles_instead_of_showing_obsolete_frame() {
             duration_ms: 1000,
             loop_ms: 0,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert!(late.show.is_none());
@@ -462,6 +465,7 @@ fn late_frame_skips_intermediate_frames() {
             duration_ms: 1000,
             loop_ms: 0,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     let (ticket, _) = player.event(100, PictureEvent::Wake).prepare.unwrap();
@@ -472,6 +476,7 @@ fn late_frame_skips_intermediate_frames() {
             duration_ms: 1000,
             loop_ms: 0,
             frame_ms: 100,
+            letters_pending: false,
         },
     );
     assert_eq!(late.show, Some(Playback::At(100)));

@@ -159,6 +159,7 @@ tessera-ui-linux-test-support = { version = "1.0.0-beta.7", path = "crates/tesse
 # resource overrides on `NavigationView`, and resource overrides that XAML boxes itself for
 # `CornerRadius` and `Thickness`, which a control reads as zero otherwise, and the
 # `QuerySubmitted` event of `AutoSuggestBox`, and AccessibilityView Raw on `TextBlock`, `Grid`
-# and `Image`; drop the patch when upstream has all of them.
+# and `Image`, and an image source made of prepared pixels (`PixelImage`); drop the patch when
+# upstream has all of them.
 [patch.crates-io]
 windows-reactor-pre = { path = "crates/tessera-ui-platform-windows/vendor/windows-reactor-pre" }

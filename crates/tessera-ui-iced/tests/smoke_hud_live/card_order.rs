@@ -31,7 +31,7 @@ pub(super) fn requested() -> Option<ExitCode> {
     {
         return Some(card(handle.parse().expect("foreground handle")));
     }
-    (args == ["--ignored", "card_order"]).then(foreground)
+    (super::scenario() == "card_order").then(foreground)
 }
 
 /// `SS_NOTIFY`: without it a static window answers `HTTRANSPARENT` and `WindowFromPoint` skips it.

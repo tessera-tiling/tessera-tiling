@@ -51,6 +51,7 @@ pub(crate) struct PreparedPicture {
         u32,
         u32,
         u32,
+        bool,
     )>,
 }
 /// The palette of the preview in the scheme `dark` names.
@@ -264,6 +265,63 @@ pub(crate) fn picture_input_changed(
     apply_picture_action(view, action);
 }
 
+/// Shows the prepared picture when the worker has sent it; never waits for the worker.
+fn take_ready_picture(view: &crate::peers::picture::PictureView) -> bool {
+    use tessera_ui::preview::artwork::PictureEvent;
+    let ivars = view.ivars();
+    let result = ivars
+        .receiver
+        .borrow()
+        .as_ref()
+        .and_then(|receiver| receiver.try_recv().ok());
+    let Some(prepared) = result else {
+        return false;
+    };
+    ivars.receiver.borrow_mut().take();
+    let rendered = prepared.frame.and_then(
+        |(pixels, reservation, duration_ms, loop_ms, frame_ms, letters_pending)| {
+            Some((
+                bitmap_image(pixels, prepared.size)?,
+                reservation,
+                duration_ms,
+                loop_ms,
+                frame_ms,
+                letters_pending,
+            ))
+        },
+    );
+    let event = match &rendered {
+        Some((_, _, duration_ms, loop_ms, frame_ms, letters_pending)) => PictureEvent::Prepared {
+            ticket: prepared.ticket,
+            duration_ms: *duration_ms,
+            loop_ms: *loop_ms,
+            frame_ms: *frame_ms,
+            letters_pending: *letters_pending,
+        },
+        None => PictureEvent::Failed {
+            ticket: prepared.ticket,
+        },
+    };
+    let next = ivars.player.borrow_mut().event(view.now_ms(), event);
+    if next.show.is_some() {
+        if let Some((image, _reservation, _, _, _, _)) = rendered {
+            view.setImage(Some(&image));
+        }
+    } else {
+        drop(rendered);
+    }
+    apply_picture_action(view, next);
+    true
+}
+
+/// An empty place takes its picture with the draw it is about to make: the timer that fetches it
+/// runs only after the main thread has drawn the page.
+pub(crate) fn picture_will_draw(view: &crate::peers::picture::PictureView) {
+    if view.image().is_none() {
+        take_ready_picture(view);
+    }
+}
+
 fn apply_picture_action(
     view: &crate::peers::picture::PictureView,
     action: tessera_ui::preview::artwork::PictureAction,
@@ -379,6 +437,7 @@ fn apply_picture_action(
                             frame.duration_ms,
                             frame.loop_ms,
                             frame.frame_ms,
+                            frame.letters_pending,
                         ))
                     })();
                     #[cfg(debug_assertions)]
@@ -421,46 +480,7 @@ fn apply_picture_action(
                     return;
                 };
                 view.ivars().timer.borrow_mut().take();
-                let result = view
-                    .ivars()
-                    .receiver
-                    .borrow()
-                    .as_ref()
-                    .and_then(|receiver| receiver.try_recv().ok());
-                if let Some(prepared) = result {
-                    view.ivars().receiver.borrow_mut().take();
-                    let rendered = prepared.frame.and_then(
-                        |(pixels, reservation, duration_ms, loop_ms, frame_ms)| {
-                            Some((
-                                bitmap_image(pixels, prepared.size)?,
-                                reservation,
-                                duration_ms,
-                                loop_ms,
-                                frame_ms,
-                            ))
-                        },
-                    );
-                    let event = match &rendered {
-                        Some((_, _, duration_ms, loop_ms, frame_ms)) => PictureEvent::Prepared {
-                            ticket: prepared.ticket,
-                            duration_ms: *duration_ms,
-                            loop_ms: *loop_ms,
-                            frame_ms: *frame_ms,
-                        },
-                        None => PictureEvent::Failed {
-                            ticket: prepared.ticket,
-                        },
-                    };
-                    let next = view.ivars().player.borrow_mut().event(view.now_ms(), event);
-                    if next.show.is_some() {
-                        if let Some((image, _reservation, _, _, _)) = rendered {
-                            view.setImage(Some(&image));
-                        }
-                    } else {
-                        drop(rendered);
-                    }
-                    apply_picture_action(&view, next);
-                } else {
+                if !take_ready_picture(&view) {
                     picture_input_changed(&view, PictureEvent::Wake);
                 }
             }),

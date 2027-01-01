@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use tessera_core::layout::{LayoutId, WindowId};
 use tessera_i18n::Localizer;
+use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::edit::ControlId;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{
@@ -147,7 +148,7 @@ fn pixel(x: i32, y: i32) -> (u8, u8, u8) {
 
 /// The screen pixels of `rect`, row by row, copied at one instant: a pixel at a time is too
 /// slow to read a whole button before its toast is gone.
-fn grab(rect: RECT) -> Vec<Vec<(u8, u8, u8)>> {
+pub(super) fn grab(rect: RECT) -> Vec<Vec<(u8, u8, u8)>> {
     use windows::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
@@ -376,6 +377,19 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
     while filled(gap, edge_top - 1) {
         edge_top -= 1;
     }
+    let mut edge_right = right - px(window, 2);
+    assert!(
+        filled(edge_right, middle),
+        "{what}: the toast's right edge {:?} is not its fill {fills:?}",
+        pixel(edge_right, middle)
+    );
+    while filled(edge_right + 1, middle) {
+        edge_right += 1;
+    }
+    let mut edge_bottom = middle;
+    while filled(gap, edge_bottom + 1) {
+        edge_bottom += 1;
+    }
     let corner = pixel(edge_left, edge_top);
     let top_row: Vec<_> = (0..8)
         .map(|step| pixel(edge_left + step, edge_top))
@@ -393,11 +407,19 @@ fn assert_move_toast(window: HWND, localizer: &Localizer, level: Level, what: &s
          ({edge_left}, {edge_top}), fills {fills:?}, top row {top_row:?}, left column {left_column:?}",
         px(window, 100)
     );
-    assert!(
-        !filled(edge_left, edge_top),
-        "{what}: the toast's corner {corner:?} at ({edge_left}, {edge_top}) is square, in its \
-         fill {fills:?}; top row {top_row:?}, left column {left_column:?}"
-    );
+    for (name, x, y) in [
+        ("top left", edge_left, edge_top),
+        ("top right", edge_right, edge_top),
+        ("bottom left", edge_left, edge_bottom),
+        ("bottom right", edge_right, edge_bottom),
+    ] {
+        assert!(
+            !filled(x, y),
+            "{what}: the toast's {name} corner {:?} at ({x}, {y}) is square, in its fill \
+             {fills:?}; top row {top_row:?}, left column {left_column:?}",
+            pixel(x, y)
+        );
+    }
     let shot = grab(button);
     let mut brightest = (0, 0, 0);
     for row in &shot[2..shot.len() - 2] {
@@ -462,6 +484,18 @@ const DESTINATIONS: [&str; 4] = ["Right", "Area 2", "Left", "Area 1"];
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_window_move_shows_a_centered_round_toast_with_a_white_undo() {
+    assert_move_toasts(None);
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_window_move_shows_a_round_toast_in_the_light_theme() {
+    assert_move_toasts(Some(SchemeChoice::Light));
+}
+
+/// `scheme` pins the theme of the window; without one it follows the system.
+fn assert_move_toasts(scheme: Option<SchemeChoice>) {
+    let _scheme = scheme.map(platform::notice_test_scheme);
     let localizer = Localizer::with_locale("pt-BR");
     let destinations: Vec<String> = DESTINATIONS.iter().map(|name| (*name).to_owned()).collect();
 
@@ -480,6 +514,18 @@ fn a_window_move_shows_a_centered_round_toast_with_a_white_undo() {
     let window = open_section(&adapter, SectionId::Session);
     let row = wait_until(TIMEOUT, || combo(window, |name| name.contains("Firefox")))
         .expect("the window row has its destination pop-up");
+    if scheme == Some(SchemeChoice::Light) {
+        // The title bar, clear of the name of the application and the caption buttons.
+        let frame = frame(window);
+        let x = i32::midpoint(frame.left, frame.right);
+        let light = |(red, green, blue): (u8, u8, u8)| {
+            u32::from(red) + u32::from(green) + u32::from(blue) > 3 * 128
+        };
+        wait_until(TIMEOUT, || {
+            light(pixel(x, frame.top + px(window, 6))).then_some(())
+        })
+        .expect("the window took the light theme");
+    }
     pick(&row, &destinations).expect("a destination is picked");
     assert_move_toast(window, &localizer, Level::Info, "a move");
 

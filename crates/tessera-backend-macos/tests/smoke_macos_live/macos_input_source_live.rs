@@ -5,7 +5,7 @@
 //! enabled sources are restored when the test ends.
 //!
 //! Needs a real login session and changes the input source for a few seconds, so it is ignored by
-//! default (`TESSERA_INPUT_SOURCE_LIVE=1`) and runs on the shared runner's main thread: the layout is readable on the
+//! default (`TESSERA_DISPOSABLE_DESKTOP=1` and `TESSERA_INPUT_SOURCE_LIVE=1`) and runs on the shared runner's main thread: the layout is readable on the
 //! main thread only.
 
 #[path = "input_source_restore.rs"]
@@ -207,6 +207,7 @@ fn a_text_chord_follows_the_input_source_in_force() {
 }
 
 pub fn run() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop("macos_input_source_live");
     if std::env::var_os("TESSERA_INPUT_SOURCE_LIVE").is_none() {
         println!(
             "macos_input_source_live: ignored (switches the input source); set TESSERA_INPUT_SOURCE_LIVE=1"

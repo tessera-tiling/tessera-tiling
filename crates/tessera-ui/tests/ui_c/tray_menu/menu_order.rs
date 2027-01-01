@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn a_missing_permission_marks_organize_windows_and_asks_for_it() {
+fn a_missing_permission_marks_organize_windows_and_opens_permissions() {
     let localizer = Localizer::with_locale("pt-BR");
     let cycle = vec![LayoutId::Tall];
     let granted = TrayMenuModel::new(true, LayoutId::Tall, cycle.clone())
@@ -18,17 +18,17 @@ fn a_missing_permission_marks_organize_windows_and_asks_for_it() {
     unanswered.waiting_for_answer = true;
     entry(
         &unanswered.tree_items(&localizer),
-        &TrayAction::AskPermission,
+        &TrayAction::OpenPermissions,
     );
 
     assert_eq!(missing.len(), granted.len());
     let permission_text = localizer.text("ui-tray-state-permission");
     assert_eq!(state_line(&missing).label, permission_text);
     assert!(!state_line(&missing).is_enabled());
-    // The entry never reads as on: it offers the permission, says why, and only asks.
+    // The entry opens Permissions without prompting and never reads as on.
     let organize = entry(&granted, &TrayAction::ToggleTiling);
     assert!(organize.is_checked() && organize.attention.is_none());
-    let paused = entry(&missing, &TrayAction::AskPermission);
+    let paused = entry(&missing, &TrayAction::OpenPermissions);
     assert_eq!(paused.label, localizer.text("ui-tray-give-permission"));
     assert!(paused.is_enabled() && !paused.is_checked());
     assert_eq!(paused.shortcut, None, "the shortcut does nothing either");
@@ -61,7 +61,7 @@ fn a_missing_permission_marks_organize_windows_and_asks_for_it() {
     assert!(
         granted
             .iter()
-            .all(|item| item.action != Some(TrayAction::AskPermission)),
+            .all(|item| item.action != Some(TrayAction::OpenPermissions)),
         "Linux and a granted macOS never show the entry"
     );
 }

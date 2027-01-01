@@ -14,7 +14,7 @@ use tessera_ui::hud::{Hud, HudMessage, HudNotice, centered_origin, spoken_text};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{AppLifecycle, HudHost};
 use tessera_ui_platform_windows::util::{scale_dpi, to_logical};
-use tessera_ui_tables::windows::Win32Translation;
+use tessera_ui_test_support::conformance::hud::approved_sign;
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Gdi::{
@@ -311,8 +311,8 @@ fn narrow_swap_offer_keeps_the_action_without_pictures() {
     );
 }
 
-/// The card shows the icon of Tessera, and a warning and a failure each show a sign in the colour
-/// the core gives it. Good news has no sign.
+/// The card shows the icon of Tessera, and a warning and a failure each show the approved sign.
+/// Good news has no sign.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_card_shows_who_speaks_and_how_bad_the_news_is() {
@@ -326,8 +326,10 @@ fn the_card_shows_who_speaks_and_how_bad_the_news_is() {
         DrawnValues::DEFAULT,
     );
     hud.place_within(crate::common::work_area::primary_work_area());
-    let look = DrawnValues::DEFAULT.hud;
-    let signs = [look.warning, look.failure].map(|sign| Win32Translation::role(sign.role, true));
+    let signs = ["hud-warning", "hud-error"].map(|name| {
+        let [red, green, blue] = approved_sign(name);
+        u32::from_le_bytes([red, green, blue, 0])
+    });
     for (message, expected) in [
         (HudMessage::ScopeChanged("Mail"), [false, false]),
         (HudMessage::IgnoredSettings(2), [true, false]),
@@ -530,29 +532,44 @@ fn refreshing_swap() -> (Box<dyn tessera_ui::HudSurface>, Rect) {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_replacement_survives_the_previous_swap_expiry() {
-    use windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText;
     let _alone = DESKTOP
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let (hud, _) = refreshing_swap();
     hud.set_timeout(Duration::from_secs(8));
-    hud.show(&Hud::tree(&HudNotice::told(
-        Level::Info,
-        "Replacement swap",
-    )));
+    // The receipt that takes the place of an accepted offer, with its own button.
+    let receipt = HudNotice::told(Level::Info, "Replacement swap")
+        .with_actions(
+            tessera_ui::hud::NoticeAction {
+                label: tessera_ui::toolkit::component::TextRef::verbatim("Undo"),
+                action: tessera_ui::tray::TrayAction::AnswerSwap {
+                    id: "receipt".into(),
+                    answer: tessera_ui::preferences::SwapAnswer::Undo,
+                },
+            },
+            None,
+            &Localizer::with_locale("en"),
+        )
+        .with_applied_picture(tessera_ui::hud::HudPictureSource::BuiltIn(
+            tessera_core::layout::LayoutId::Grid,
+        ));
+    hud.input().expect("input").bind(Arc::new(|_| {}));
+    let tree = Hud::tree(&receipt);
+    let name = spoken_text(&tree, &Localizer::with_locale("en"));
+    hud.show(&tree);
     let replacement = crate::common::uia::wait_until(Duration::from_secs(5), || {
-        crate::hud_area::hud_windows().into_iter().find(|window| {
-            let mut title = [0u16; 128];
-            // SAFETY: the window is from this process and the buffer is writable.
-            let len = unsafe { InternalGetWindowText(*window, &mut title) }.max(0) as usize;
-            String::from_utf16_lossy(&title[..len]).contains("Replacement swap")
-        })
+        crate::hud_area::card_named(&name)
     });
     std::thread::sleep(Duration::from_secs(3));
-    let still_visible =
-        replacement.is_some_and(|window| crate::hud_area::hud_windows().contains(&window));
+    let still_visible = replacement.is_some_and(|window| {
+        crate::hud_area::card_named(&name) == Some(window)
+            && crate::common::uia::has_named_element(window, "Undo")
+    });
     hud.destroy();
-    crate::hud_area::wait_for_hud(false);
+    crate::common::uia::wait_until(Duration::from_secs(20), || {
+        crate::hud_area::card_named(&name).is_none().then_some(())
+    });
+    assert!(replacement.is_some(), "the new card is shown");
     assert!(
         still_visible,
         "the previous swap must not replace or expire the new card"

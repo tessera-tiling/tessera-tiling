@@ -53,7 +53,7 @@ pub struct Bench {
     pub sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
     /// What the window asked its provider for, drawing and focus apart.
     pub(super) asked: Vec<WindowCommand>,
-    on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
+    pub(super) on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
 }
 
 /// Whether applying `change` would act on the computer that runs the test: the login items, the

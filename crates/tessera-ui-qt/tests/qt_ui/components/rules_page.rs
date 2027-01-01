@@ -318,6 +318,17 @@ crate::support::qt_tests! {
             heard.contains('3') && heard.to_lowercase().contains('a'),
             "and the move names the place it took: {heard}"
         );
+        let asked = page.sent().len();
+        for (row, key, reason) in [
+            (0, KEY_UP, "Already the first rule."),
+            (2, KEY_DOWN, "Already the last rule."),
+        ] {
+            let row = format!("rules-areas-row-{row}");
+            assert!(page.root.press_key(&row, key, ALT, ""), "{row} takes the keys");
+            assert_eq!(page.text("rules-announcement", "text"), reason);
+        }
+        assert_eq!(page.sent().len(), asked, "a rule at the edge stays");
+        assert_eq!(order(), ["b", "c", "a"]);
     }
 
     /// The drop a pointer makes: the grip carries one rule onto another row and the drop of
@@ -792,6 +803,38 @@ crate::support::qt_tests! {
             super::fixed_font::fixed_width_family(),
             "the hand-written expression is set in the fixed-width font"
         );
+    }
+
+    /// Red when a new result is only drawn: a reader with the focus on the list hears none of it.
+    fn a_new_result_of_the_rule_tester_is_announced_once() {
+        use tessera_ui_qt::platform::shim::{self, Politeness};
+
+        let panel = "rules-verdict-panel";
+        // The recorder keeps the first line of a text: what happens to the window.
+        let result = |page: &super::common::Rules| {
+            let name = page.root.accessible_name(panel).unwrap_or_default();
+            name.lines().next().unwrap_or_default().to_owned()
+        };
+        shim::record_announcements(true);
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let opened = shim::take_announcements();
+        let first = result(&page);
+        let (windows, _) = page.options("/test/window");
+        let terminal = windows.iter().position(|window| window.contains("Terminal")).unwrap();
+        assert!(page.root.activate("rules-test", i32::try_from(terminal).unwrap()));
+        support::settle();
+        let picked = shim::take_announcements();
+        let second = result(&page);
+        bridge::announce(bridge::Announcement::Refresh);
+        support::settle();
+        let drawn_again = shim::take_announcements();
+        shim::record_announcements(false);
+
+        assert!(opened.is_empty(), "a page says nothing on opening: {opened:?}");
+        assert_ne!(first, second, "the two windows have different results");
+        assert_eq!(picked, vec![(Politeness::Polite, second.clone())]);
+        assert_eq!(result(&page), second, "the page kept the picked window");
+        assert!(drawn_again.is_empty(), "the same result is said again: {drawn_again:?}");
     }
 
     /// The rule that decides the verdict: the page draws the way from the window to the

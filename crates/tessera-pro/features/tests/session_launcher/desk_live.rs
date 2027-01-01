@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
-use tessera_app_test_support::undo_live::{RULES, TITLES};
+use tessera_app_test_support::undo_live::{TITLES, rules};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
 use tessera_backend_macos::client::{AxClient, SystemAxClient};
 use tessera_backend_test_support::own_windows::OwnWindows;
@@ -21,6 +21,9 @@ use tessera_ui::preferences::WelcomePress;
 use tessera_ui::tray::TrayAction;
 use tessera_worker::CustomLayoutError;
 use tessera_worker::engine::LayoutEngine;
+
+#[path = "desk_pointer.rs"]
+mod pointer;
 
 /// The titles of the windows that no rule arranges.
 const BESIDE: [&str; 2] = ["tessera-beside-a", "tessera-beside-b"];
@@ -111,7 +114,7 @@ impl Desk {
         let file = dir.path().join("tessera.yml");
         std::fs::write(
             &file,
-            format!("float-small-windows: false\n{config}{RULES}"),
+            format!("float-small-windows: false\n{config}{}", rules()),
         )
         .expect("the settings");
         tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
@@ -304,6 +307,7 @@ pub fn run(name: &str) {
         "other_program" => other_program(),
         "custom_layout" => custom_layout(),
         "profile" => profile(),
+        "pointer" => pointer::run(),
         other => panic!("no case {other}"),
     }
     println!("test desk_live::{name} ... ok\ntest result: ok. 1 passed; 0 failed");

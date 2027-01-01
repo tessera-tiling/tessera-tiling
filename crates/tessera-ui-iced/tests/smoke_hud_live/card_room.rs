@@ -49,7 +49,7 @@ pub(super) fn requested() -> Option<ExitCode> {
     {
         return Some(card(notice));
     }
-    (args == ["--ignored", "card_room"]).then(|| {
+    (super::scenario() == "card_room").then(|| {
         let mut checks = Vec::new();
         for notice in ["layout", "button"] {
             for (ground, color) in [("light", 0x00ff_ffff), ("dark", 0x0020_2020)] {

@@ -15,7 +15,7 @@ use tessera_app::platform::wake_channel;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
 use tessera_app_test_support::{
     live_client,
-    undo_live::{RULES, TITLES},
+    undo_live::{TITLES, rules},
 };
 use tessera_backend_test_support::assert_eq;
 use tessera_i18n::Localizer;
@@ -23,6 +23,11 @@ use tessera_mcp::ipc;
 use tessera_pro::access::{FeatureAccess, ProStatus};
 use tessera_pro::mcp::listener::{LoopOptions, McpHost, policy_from_config, tick_jobs};
 use tessera_pro::{LicenseSource, ProLicense};
+
+#[cfg(target_os = "macos")]
+use super::desk_live as layouts;
+#[cfg(windows)]
+use super::windows_layouts_live as layouts;
 
 const WAIT: Duration = Duration::from_secs(60);
 const TURN: Duration = Duration::from_millis(20);
@@ -149,9 +154,9 @@ pub fn run() {
         .expect("the session integrations");
     tessera_app::platform::wait_for_integrations();
     let config = dir.path().join("tessera.yml");
-    #[cfg(target_os = "macos")]
-    super::desk_live::write_rows(dir.path());
-    let rule = format!("layouts:\n  - tall\n{RULES}");
+    #[cfg(any(target_os = "macos", windows))]
+    layouts::write_rows(dir.path());
+    let rule = format!("layouts:\n  - tall\n{}", rules());
     let _windows = live_client::open(dir.path(), &TITLES).expect("the windows of the test");
     std::fs::write(
         &config,
@@ -170,8 +175,8 @@ pub fn run() {
     app.with_feature_access(tessera_app::uniform_state(
         tessera_app::FeatureGate::Available,
     ));
-    #[cfg(target_os = "macos")]
-    super::desk_live::install_engine(&mut app);
+    #[cfg(any(target_os = "macos", windows))]
+    layouts::install_engine(&mut app);
     app.handle(Input::Start).result.expect("the session starts");
 
     let endpoint = endpoint(dir.path());
@@ -273,7 +278,7 @@ pub fn run() {
     assert_eq!(undone["layout"], "tall", "{undone}");
     assert_eq!(undone["main_ratio"], 0.65, "{undone}");
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         let chosen = desk.call("select_custom_layout", json!({"key": "rows"}));
         assert_eq!(chosen["outcome"], "confirmed", "{chosen}");

@@ -518,6 +518,12 @@ impl WindowWorkspaceMove for Driver {
     ) -> Result<OperationResult<WindowWorkspaceMoveOutcome>, BackendError> {
         self.0
             .record(format!("workspace:{}:{}", window.raw(), workspace.raw()));
+        if *self.0.faults.fail_workspace_move.lock().unwrap() == Some(window) {
+            return Err(BackendError::protocol(
+                tessera_backend::BackendOperation::WindowWorkspaceMove,
+                "mock workspace move refused",
+            ));
+        }
         Ok(OperationResult::Applied {
             observed: WindowWorkspaceMoveOutcome::Executed { window, workspace },
             at: Instant::now(),

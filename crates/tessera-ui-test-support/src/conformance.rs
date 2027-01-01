@@ -29,9 +29,12 @@ mod peers;
 pub mod rapid_moves;
 mod reorder_hint;
 mod rows;
+mod swap_offer;
+mod swap_offer_text;
 mod sweep;
 mod undo;
 mod window;
+mod wrapped_parts;
 pub use accent::{
     RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
     assert_permission_paint,
@@ -61,15 +64,20 @@ pub use peers::{
     assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
     contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
     integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
-    realized_from_inventory, unchanged_by_probe,
+    realized_from_inventory, swap_bands_tree, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, MainPaneArrowCase, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
-    main_pane_arrow_cases, operate_through_state, page_conditions, preference_rows,
-    preference_rows_cover_the_sections, preference_rows_dispatch, provider_rows_conform,
-    searchable_anchors, section_control_ids, state_built_anchors,
+    BuiltAnchors, MAIN_PANE_KEPT_SIZES, MainPaneArrowCase, MainPanePointerCase, PreferenceRow,
+    RowAction, RowInput, RowOutcome, anchors_match, main_pane_arrow_cases, main_pane_pointer_cases,
+    operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
+    preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
+    state_built_anchors,
 };
+pub use swap_offer::{
+    OfferCardCase, OfferPreparationWork, RealizedOfferCard, assert_offer_card_conforms,
+};
+pub use swap_offer_text::{RealizedOffer, assert_swap_offer_conforms};
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
     dump_swept_page, node_dump, order_violations, patched_violations, sweep, swept_session,
@@ -80,6 +88,7 @@ pub use window::{
     BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
     assert_tiling_search_hits_header, assert_window_conforms,
 };
+pub use wrapped_parts::{drag_row_faults, fill_wrapped_parts, places_line};
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -582,6 +591,13 @@ pub fn assert_page_notices<I: PartialEq>(
 mod notice_events;
 #[cfg(any(target_os = "linux", windows))]
 pub use notice_events::NoticeEvents;
+mod keyed_edits;
+pub use keyed_edits::{
+    KeyedReader, ReadValue, area_rules, assert_changed_values_are_read, assert_moved_rule_is_heard,
+    assert_rule_result_is_heard, changeable, model_value,
+};
+mod row_ring;
+pub use row_ring::{RING_ACCENT, RowRing, assert_row_ring_conforms};
 mod reader;
 pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};
 pub mod session_recorder;

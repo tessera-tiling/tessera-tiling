@@ -138,6 +138,7 @@ crate::support::qt_tests! {
         let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
             .expect("the first page loads");
         let drawn = tessera_ui_qt::peers::json::drawn_json(&DrawnValues::DEFAULT);
+        let share = f64::from(DrawnValues::for_design(tessera_ui::Design::Kde).primary_button_fill_alpha) / 255.0;
         let line = |label: &str| serde_json::json!({
             "label": {"text": label, "decorative": true},
             "parts": (["Alt", "+", "Shift", "+", "K"].into_iter().enumerate().map(|(i, text)|
@@ -148,10 +149,10 @@ crate::support::qt_tests! {
         let payload = serde_json::json!({
             "margin": "page", "gap": "related", "buttonGap": "related",
             "width": 640, "title": "Welcome to Tessera",
-            "head": {"symbol": "ownapplication", "size": "brandmarksize", "title": "Welcome to Tessera", "intro": "Intro"},
+            "head": {"symbol": "ownapplication", "size": "brandmarksize", "weight": DrawnValues::DEFAULT.page_heading_weight.css(), "title": "Welcome to Tessera", "intro": "Intro"},
             "notice": {"symbol": "level(warning)", "boxed": true, "title": "Missing", "detail": "Detail"},
             "row": {"inline": 14, "block": 6, "least": 34}, "login": "Login", "available": true, "five": "Shortcuts", "rows": [line("Focus next window"), line("Swap with main window")],
-            "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "enabled": true,
+            "all": line("All shortcuts"), "cap": drawn["keycap"], "card": drawn["card"], "later": "Later", "main": "Main", "primaryFill": share, "enabled": true,
         });
         assert!(page.set_text("welcome", "payload", &payload.to_string()));
         assert!(page.invoke("present"));
@@ -165,7 +166,8 @@ crate::support::qt_tests! {
             ["welcome-mark", "welcome-shortcuts", "welcome-all", "welcome-login", "welcome-later", "welcome-main"].map(rect);
         let found = [
             mark[0],
-            note[1] - rows[1] - rows[3],
+            // The line of all shortcuts stands in the fixed part, one gap over the login choice.
+            login[1] - note[1] - note[3],
             login[0],
             main[0] - later[0] - later[2],
             size("width") - main[0] - main[2],
@@ -174,9 +176,38 @@ crate::support::qt_tests! {
         for (found, wanted) in found.into_iter().zip([margin, gap, margin, gap, margin, margin]) {
             assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {mark:?} {rows:?} {note:?} {login:?} {later:?} {main:?}");
         }
+        assert_eq!(page.text_of("welcome-main-fill", "visible").as_deref(), Some("true"), "the main button is filled with the accent");
+        // The face is that share of the accent over the window, not the solid accent. The edge is
+        // the accent.
+        let channels = |name: &str, property: &str| {
+            let text = page.text_of(name, property).unwrap_or_else(|| panic!("no {property} of {name}"));
+            let hex = &text[text.len() - 6..];
+            [0, 2, 4].map(|at| f64::from(u8::from_str_radix(&hex[at..at + 2], 16).expect("a colour")))
+        };
+        for dark in [false, true] {
+            let _scheme = support::fixtures::PinnedScheme::new(dark);
+            let (ground, accent) = (channels("welcome", "color"), channels("welcome-main", "palette.highlight"));
+            assert_eq!(ground[0] < 128.0, dark, "the window follows the scheme: {ground:?}");
+            let middle = rect("welcome-main-fill")[3] / 2.0;
+            // The edge is the first pixel; the fifth is the face, before the words.
+            let [edge, face] = [0.0, 4.0].map(|x| {
+                let [alpha, painted @ ..] = page.item_pixel("welcome-main-fill", x, middle).expect("the main button is painted");
+                assert_eq!(alpha, 255, "dark={dark}: the main button is opaque at {x}");
+                painted.map(f64::from)
+            });
+            let wanted: [f64; 3] = std::array::from_fn(|part| ground[part] + share * (accent[part] - ground[part]));
+            let apart = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(apart(face, wanted) <= 2.0, "dark={dark}: face {face:?}, not {wanted:?}: {accent:?} over {ground:?}");
+            assert!(apart(edge, accent) < apart(edge, face), "dark={dark}: edge {edge:?} of {accent:?} around {face:?}");
+        }
         assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
         assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));
         assert_eq!(page.text_of("welcome-title", "font.pixelSize").as_deref(), Some("24"));
+        assert_eq!(
+            page.text_of("welcome-title", "font.weight").and_then(|weight| weight.parse::<u16>().ok()),
+            Some(DrawnValues::DEFAULT.page_heading_weight.css()),
+            "the welcome title follows the core page-heading weight"
+        );
         assert_eq!(page.text_of("welcome-notice", "text").as_deref(), Some("Missing"));
         for (place, key) in ["Alt", "Shift", "K"].into_iter().enumerate() {
             for keys in ["welcome-shortcut-0", "welcome-shortcut-1", "welcome-all"] {
@@ -185,6 +216,18 @@ crate::support::qt_tests! {
             }
         }
         support::fixtures::keep_both_schemes(page, "welcome");
+        // On a low screen the content scrolls, and the line of all shortcuts and the answers stay
+        // whole in the window.
+        assert!(page.set_text("welcome", "height", "300"));
+        support::settle();
+        assert_eq!(size("height"), 300.0);
+        for name in ["welcome-all", "welcome-login", "welcome-later", "welcome-main"] {
+            let part = rect(name);
+            assert!(
+                part[3] > 0.0 && part[1] >= 0.0 && part[1] + part[3] <= size("height"),
+                "{name} is cut in a low window: {part:?}"
+            );
+        }
         page.invoke("deleteLater");
         shim::flush_deferred_deletes();
     }

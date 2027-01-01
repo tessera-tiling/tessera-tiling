@@ -18,6 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// The width of the compact window, in logical pixels.
 const COMPACT_WIDTH: i32 = 430;
+/// Every width a test gives the work area, in logical pixels.
+const TEST_WIDTHS: [i32; 4] = [COMPACT_WIDTH, 640, 853, 1120];
 
 /// The narrowed work area: held until drop, it keeps other live-window tests out, since the
 /// preferences window and the work area are shared by the whole test process.
@@ -120,37 +122,46 @@ pub fn primary_work_area() -> Rect {
 /// Narrows the work area to a compact window; the guard restores it on drop, and fails the test
 /// when the desktop does not have it back.
 pub fn narrow_work_area() -> WorkArea {
+    work_area_of(COMPACT_WIDTH)
+}
+
+/// Makes the work area `width` logical pixels wide, one of [`TEST_WIDTHS`]: the preferences window
+/// opens as wide as the area lets it. The guard restores the area as in [`narrow_work_area`].
+pub fn work_area_of(width: i32) -> WorkArea {
+    assert!(TEST_WIDTHS.contains(&width), "{width} would not heal");
     // One process-wide window and one work area: live-window tests run one at a time.
     static LIVE_WINDOW: Mutex<()> = Mutex::new(());
     let guard = LIVE_WINDOW.lock().unwrap_or_else(PoisonError::into_inner);
-    let (old, narrow_width, _) = desktop_work_area();
+    let (old, _) = desktop_work_area();
     let restore = WorkArea(old, guard);
     set_work_area(RECT {
-        right: old.left + narrow_width,
+        right: old.left + device(width),
         ..old
     })
-    .expect("set compact work area");
+    .expect("set the work area");
     NARROWED.store(true, Ordering::SeqCst);
     restore
 }
 
-/// The work area of the desktop, the compact width, and whether the area was stale: a test
-/// process killed mid-run never restores the area it narrowed, so an area of exactly the
-/// compact width reads as the screen's.
-fn desktop_work_area() -> (RECT, i32, bool) {
+/// The work area of the desktop, and whether the area was stale: a test process killed mid-run
+/// never restores the area it narrowed, so an area of exactly a test width reads as the screen's.
+fn desktop_work_area() -> (RECT, bool) {
     let mut area = work_area();
-    let narrow_width = compact_width();
-    let stale = area.right - area.left == narrow_width;
+    let stale = TEST_WIDTHS.map(device).contains(&(area.right - area.left));
     if stale {
         // SAFETY: `SM_CXSCREEN` reads the primary display width in pixels.
         area.right = area.left + unsafe { GetSystemMetrics(SM_CXSCREEN) };
     }
-    (area, narrow_width, stale)
+    (area, stale)
 }
 
 /// The width of the compact window in physical pixels.
 pub fn compact_width() -> i32 {
-    COMPACT_WIDTH * system_dpi() as i32 / 96
+    device(COMPACT_WIDTH)
+}
+
+fn device(logical: i32) -> i32 {
+    logical * system_dpi() as i32 / 96
 }
 
 fn system_dpi() -> u32 {
@@ -159,13 +170,13 @@ fn system_dpi() -> u32 {
     unsafe { GetDpiForSystem() }
 }
 
-/// Widens a work area a killed run left at the compact width, unless this process narrowed it,
+/// Widens a work area a killed run left at a test width, unless this process narrowed it,
 /// so a live window never opens in the compact form by accident.
 pub fn heal_stale_work_area() {
     if NARROWED.load(Ordering::SeqCst) {
         return;
     }
-    let (area, _, stale) = desktop_work_area();
+    let (area, stale) = desktop_work_area();
     if stale {
         let _ = set_work_area(area);
     }

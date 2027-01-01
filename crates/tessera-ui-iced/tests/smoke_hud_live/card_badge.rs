@@ -10,6 +10,14 @@ use x11rb::protocol::shape::{ConnectionExt as _, SK};
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
+/// The name the capture reports under.
+pub(super) fn scenario() -> Option<&'static str> {
+    match std::env::var("TESSERA_ICED_BADGE_CAPTURE").ok()?.as_str() {
+        "guide" => Some("badge_guide"),
+        _ => Some("badge_card"),
+    }
+}
+
 pub(super) fn requested() -> Option<ExitCode> {
     let mode = std::env::var("TESSERA_ICED_BADGE_CAPTURE").ok()?;
     if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
@@ -64,22 +72,33 @@ pub(super) fn requested() -> Option<ExitCode> {
     runtime.once_after(
         Duration::from_secs(3),
         Box::new(move || {
-            if let Some(surface) = &guide {
-                assert!(
-                    !matches!(
-                        surface.borrow_mut().event(),
-                        Some(tessera_ui::panel::PanelEvent::Closed)
-                    ),
-                    "guide stayed open until captured"
-                );
+            let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if let Some(surface) = &guide {
+                    assert!(
+                        !matches!(
+                            surface.borrow_mut().event(),
+                            Some(tessera_ui::panel::PanelEvent::Closed)
+                        ),
+                        "guide stayed open until captured"
+                    );
+                }
+                let _surface = &hud_surface;
+                observed(&mode, &name, area);
+            }));
+            if let Err(panic) = checked {
+                super::finish_report(tessera_ui_test_support::report::Outcome::Failed(
+                    "the badge check panicked",
+                ));
+                std::panic::resume_unwind(panic);
             }
-            let _surface = &hud_surface;
-            observed(&mode, &name, area);
             super::finish_report(tessera_ui_test_support::report::Outcome::Passed);
             std::process::exit(0);
         }),
     );
     runtime.run(&[]);
+    super::finish_report(tessera_ui_test_support::report::Outcome::Failed(
+        "the daemon exited before the check ran",
+    ));
     Some(ExitCode::FAILURE)
 }
 

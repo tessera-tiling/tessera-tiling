@@ -225,11 +225,13 @@ pub fn contributed_page_tree() -> Tree {
         .with_subject(TextRef::verbatim("writing"))
         .with_state(NodeState::Text(String::new()));
     page.children.extend([group, badge, shortcut]);
-    for name in ["restore-help", "restore-page"] {
-        let id = page.id.child(name);
-        page.children
-            .push(finished.get(&id).expect("the core restore footer").clone());
-    }
+    let foot = page.id.child("undo-setting-foot");
+    page.children.push(
+        finished
+            .get(&foot)
+            .expect("the core restore footer")
+            .clone(),
+    );
     Tree::new(page).expect("the fake page ids are unique")
 }
 
@@ -328,6 +330,20 @@ pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile + 'static
     let mut root = tree.root().clone();
     prune(&mut root, &kept);
     Tree::new(root).expect("a pruned tree keeps unique ids")
+}
+
+/// The two bands of a swap on the Layouts page: the offer for one that does not fit, with Apply
+/// and Dismiss, and the Undo of the one before it.
+pub fn swap_bands_tree() -> Tree {
+    use crate::preferences::pages::notices::state::NoticesState;
+    let window = NodeId::root(crate::toolkit::id::Surface::Preferences).child("window");
+    let root = window.keyed("page", "swap");
+    let mut notices = NoticesState::new(window.clone(), window.child("content"), true, false);
+    let (offer, undo) = crate::conformance::sweep::swap_rows();
+    notices.offer_swap(&Some(offer), &Some(undo));
+    let bands = notices.swap_bands_under(&root);
+    Tree::new(TreeNode::new(root, NodeKind::Group).with_children(bands))
+        .expect("each band has its own id")
 }
 
 /// The band of a configuration file that Tessera cannot use.

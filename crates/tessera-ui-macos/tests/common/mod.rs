@@ -42,6 +42,8 @@ pub fn with_system_accents(mtm: MainThreadMarker, mut run: impl FnMut([u8; 3])) 
     }
 }
 
+pub mod cut_text;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -260,6 +262,7 @@ const ASSISTED: &[&str] = &[
     "preferences_pages_spacing",
     "preferences_radio_slider_parity",
     "preferences_rules_parity",
+    "preferences_search_list",
     "preferences_shell_parity",
     "preferences_shortcuts_parity",
     "prefs_idle_layout",

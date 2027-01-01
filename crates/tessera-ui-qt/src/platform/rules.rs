@@ -74,14 +74,14 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "moveOrderDownShortcut"]
         fn move_order_down_shortcut(self: &RulesController) -> QString;
-        /// The reader moved an area rule earlier: `earlier` is the button of that move.
+        /// Alt+Up on the row `id` of an area rule: its rule moves one place earlier.
         #[qinvokable]
         #[cxx_name = "moveOrderUp"]
-        fn move_order_up(self: Pin<&mut RulesController>, earlier: &QString, later: &QString);
-        /// The reader moved an area rule later: `later` is the button of that move.
+        fn move_order_up(self: Pin<&mut RulesController>, id: &QString);
+        /// Alt+Down on the row `id` of an area rule: its rule moves one place later.
         #[qinvokable]
         #[cxx_name = "moveOrderDown"]
-        fn move_order_down(self: Pin<&mut RulesController>, earlier: &QString, later: &QString);
+        fn move_order_down(self: Pin<&mut RulesController>, id: &QString);
         /// The row `id` of an area rule was dragged and dropped on the row `onto`: its rule takes
         /// the place of the other.
         #[qinvokable]
@@ -236,21 +236,21 @@ impl qobject::RulesController {
         QString::from(OrderArrow::Down.shortcut_sequence())
     }
 
-    fn move_order(self: Pin<&mut Self>, earlier: &QString, later: &QString, arrow: OrderArrow) {
-        let id = if arrow.moves_earlier() {
-            earlier
-        } else {
-            later
-        };
-        self.act(id, Edit::Press);
+    fn move_order(self: Pin<&mut Self>, id: &QString, arrow: OrderArrow) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = rule_node(&app, &id.to_string())
+        {
+            app.post(WindowInput::Reorder { node, arrow });
+        }
+        self.render();
     }
 
-    fn move_order_up(self: Pin<&mut Self>, earlier: &QString, later: &QString) {
-        self.move_order(earlier, later, OrderArrow::Up);
+    fn move_order_up(self: Pin<&mut Self>, id: &QString) {
+        self.move_order(id, OrderArrow::Up);
     }
 
-    fn move_order_down(self: Pin<&mut Self>, earlier: &QString, later: &QString) {
-        self.move_order(earlier, later, OrderArrow::Down);
+    fn move_order_down(self: Pin<&mut Self>, id: &QString) {
+        self.move_order(id, OrderArrow::Down);
     }
 
     fn drop_onto(self: Pin<&mut Self>, id: &QString, onto: &QString) {

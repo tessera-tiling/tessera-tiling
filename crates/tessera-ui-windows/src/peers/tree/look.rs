@@ -13,7 +13,7 @@ use windows_reactor::CaptionButtonColors;
 
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
-pub(super) fn is_dark() -> bool {
+pub(crate) fn is_dark() -> bool {
     match theme::current() {
         SchemeChoice::Dark => true,
         SchemeChoice::Light => false,
@@ -197,25 +197,26 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
     Color::rgb(color.0, color.1, color.2)
 }
 
-/// The approved compact Tessera mark in the title bar.
-pub(crate) fn title_bar_mark_icon() -> Image {
-    Image::new()
-        .source_data(EncodedImage::new(
-            include_bytes!("../../../../tessera-ui/assets/menubar/tessera-menubar-18.png").to_vec(),
-        ))
-        .width(f64::from(
-            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
-        ))
-        .height(f64::from(
-            tessera_ui::toolkit::design_values::DesignValues::GLYPH_SIDE,
-        ))
-        .margin(Thickness::new(
-            tessera_ui::toolkit::design_values::DesignValues::WINDOWS_LAYOUT_MARK_INSET,
-            0.0,
-            0.0,
-            0.0,
-        ))
-        .vertical_alignment(VerticalAlignment::Center)
+/// The approved compact Tessera mark in the title bar, at the scale of the window.
+pub(crate) fn title_bar_mark_icon(localizer: &Localizer) -> Option<Image> {
+    let mark = TreeNode::new(
+        NodeId::root(tessera_ui::toolkit::id::Surface::Preferences).child("title-mark"),
+        NodeKind::Diagram,
+    )
+    .with_symbol(Symbol::BrandMark)
+    .with_decorative(true);
+    let resolved = resolved_nodes(&mark, localizer, false);
+    let image = symbol_image(resolved.get(&mark.id)?, localizer)?;
+    Some(
+        image
+            .margin(Thickness::new(
+                DesignValues::WINDOWS_LAYOUT_MARK_INSET,
+                0.0,
+                0.0,
+                0.0,
+            ))
+            .vertical_alignment(VerticalAlignment::Center),
+    )
 }
 
 pub(crate) fn weight(weight: Weight) -> FontWeight {
@@ -343,10 +344,10 @@ pub(super) struct TagPaint {
 
 /// The scheme a picture is drawn in: that of the ground under it.
 pub(super) fn picture_scheme() -> ColorScheme {
-    match theme::contrast() {
-        Some(contrast) if contrast.is_dark() => ColorScheme::Dark,
-        Some(_) => ColorScheme::Light,
-        None => WindowsEnvironmentAppearance::default().color_scheme(),
+    if theme::contrast().map_or_else(is_dark, |contrast| contrast.is_dark()) {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
     }
 }
 

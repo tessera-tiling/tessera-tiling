@@ -33,6 +33,21 @@ use tessera_ui_test_support::conformance::{
 
 use support::conformance::{application, hud_text, selected_of, text_of};
 
+#[path = "provider_core_values/cycle_list.rs"]
+mod cycle_list;
+#[path = "provider_core_values/keyed_edits.rs"]
+mod keyed_edits;
+#[path = "provider_core_values/notice_click.rs"]
+mod notice_click;
+#[path = "provider_core_values/reader.rs"]
+mod reader;
+#[path = "provider_core_values/reduced_motion.rs"]
+mod reduced_motion;
+#[path = "provider_core_values/selected_page.rs"]
+mod selected_page;
+#[path = "provider_core_values/whole_texts.rs"]
+mod whole_texts;
+
 #[test]
 #[ignore = "needs a GTK display"]
 fn rapid_move_native_conformance() {
@@ -62,6 +77,7 @@ fn the_provider_repeats_no_value_the_core_decides() {
         trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
         trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<GtkProfile>());
+        trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
         let mut provided = Vec::new();
         for tree in &trees {
             // The control tree has a group root, not a window: realize without presenting.
@@ -215,6 +231,23 @@ fn the_hud_shows_what_the_core_declares() {
         );
         hud.assert_painted_contrast(&localizer);
     });
+}
+
+/// The swap offer stays whole in every shipped language at 430 and 1120.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+    live(
+        "swap_offer_provider_shows_the_whole_offer_in_every_language",
+        || {
+            let app = tessera_ui_linux_test_support::gtk::application(
+                "app.tesseratiling.test.gtk_behavior",
+            );
+            tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+                LiveHud::new(&app, &Localizer::with_locale(locale))
+            });
+        },
+    );
 }
 
 /// The HUD window's opacity follows the core timeline frame by frame.

@@ -84,6 +84,10 @@ mod native {
             common::spin_for(0.01);
         }
     }
+    /// Turns of 0.05 s that reach past the 2.2 s for which an animated picture holds its opening
+    /// still. A shorter look takes a picture that is about to move for one at rest.
+    const PAST_THE_HOLD: usize = 60;
+
     /// The pictures `view` shows over `frames` turns of the run loop, the first one straight away.
     fn shown_over(view: &NSImageView, frames: usize) -> Vec<Vec<[u8; 4]>> {
         let mut seen = vec![pixels(&view.image().expect("an image"))];
@@ -266,7 +270,7 @@ mod native {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
         show(&view, FRAME);
-        let seen = shown_over(&view, 12);
+        let seen = shown_over(&view, PAST_THE_HOLD);
         set_reduce_motion_for_test(None);
         let mut distinct = seen.clone();
         distinct.dedup();
@@ -282,7 +286,7 @@ mod native {
         set_reduce_motion_for_test(Some(false));
         let view = preview_view();
         show(&view, THUMBNAIL);
-        let seen = shown_over(&view, 12);
+        let seen = shown_over(&view, PAST_THE_HOLD);
         set_reduce_motion_for_test(None);
         assert!(
             seen.windows(2).all(|pair| pair[0] == pair[1]),
@@ -296,7 +300,7 @@ mod native {
         set_reduce_motion_for_test(Some(true));
         show(&view, FRAME);
         let settled = pixels(&view.image().expect("settled image"));
-        let seen = shown_over(&view, 8);
+        let seen = shown_over(&view, PAST_THE_HOLD);
         set_reduce_motion_for_test(None);
         assert!(
             seen.iter().all(|picture| *picture == settled),
@@ -381,7 +385,10 @@ mod native {
             return;
         }
         show(&view, FRAME);
-        common::spin_for(0.15);
+        let opened = pixels(&view.image().expect("an image"));
+        common::wait_until("the picture never moved in its window", || {
+            pixels(&view.image().expect("an image")) != opened
+        });
         view.removeFromSuperview();
         common::spin_for(0.1);
         let left = pixels(&view.image().expect("an image"));
@@ -448,6 +455,119 @@ mod native {
             "old picture replaced the new picture"
         );
         set_reduce_motion_for_test(None);
+    }
+
+    #[cfg(debug_assertions)]
+    fn the_first_draw_takes_a_picture_that_is_ready() {
+        use tessera_ui::preview::artwork::{PictureCancellation, PictureQueue};
+        use tessera_ui_macos::preferences::pictures::gate_next_picture_for_native_test;
+        set_reduce_motion_for_test(Some(false));
+        let view = preview_view();
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release, release_recv) = std::sync::mpsc::channel();
+        gate_next_picture_for_native_test(started_send, release_recv);
+        show_raw(&view, FRAME);
+        started
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the picture job starts");
+        assert!(view.image().is_none(), "nothing has arrived yet");
+        release.send(()).unwrap();
+        // The run loop does not turn from here on: only a draw can take the picture. One worker
+        // prepares the pictures in order, so it has sent this one when it reaches the marker.
+        let (marker, reached) = std::sync::mpsc::channel();
+        assert!(
+            PictureQueue::shared()
+                .submit(
+                    PictureCancellation::default(),
+                    || (),
+                    move |_| {
+                        let _ = marker.send(());
+                    }
+                )
+                .is_ok(),
+            "queue marker"
+        );
+        reached
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the picture is sent");
+        assert!(view.image().is_none(), "nothing has drawn yet");
+        view.viewWillDraw();
+        assert!(view.image().is_some(), "the draw left the place empty");
+        set_reduce_motion_for_test(None);
+    }
+
+    /// The scan of the system fonts is one per process and this case holds it, so it runs before
+    /// every other case of this program.
+    #[cfg(debug_assertions)]
+    pub fn the_first_draw_is_not_empty_during_the_font_scan() {
+        use std::sync::mpsc::{Sender, channel};
+        use std::time::{Duration, Instant};
+        use tessera_ui::preferences::SessionTerms;
+        use tessera_ui::preferences::pages::notices::state::NoticesState;
+        use tessera_ui::preferences::window_controller::WindowController;
+        use tessera_ui::preview::artwork::{
+            PictureCancellation, PictureQueue, gate_font_scan_for_test,
+        };
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        /// The other cases need the fonts, also when this one fails.
+        struct Held(Sender<()>);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let mtm = MainThreadMarker::new().expect("runner must own the main thread");
+        let passed = common::run_case(mtm, "the first draw during the font scan", || {
+            let held = Held(gate_font_scan_for_test());
+            // A window starts the scan when its controller is made.
+            let window = NodeId::root(Surface::Preferences).child("window");
+            let _window = WindowController::new(
+                NoticesState::new(window.clone(), window.child("content"), true, false),
+                SessionTerms::default(),
+                std::rc::Rc::new(tessera_i18n::Localizer::with_locale("en")),
+            );
+            set_reduce_motion_for_test(Some(true));
+            let view = preview_view();
+            show_raw(
+                &view,
+                PreviewFrame {
+                    layout: Some(LayoutId::Maximized),
+                    ..THUMBNAIL
+                },
+            );
+            // The run loop does not turn: only a draw can take the picture. The marker arrives when
+            // the one worker has sent the picture before it.
+            let (marker, reached) = channel();
+            assert!(
+                PictureQueue::shared()
+                    .submit(
+                        PictureCancellation::default(),
+                        || (),
+                        move |_| {
+                            let _ = marker.send(());
+                        }
+                    )
+                    .is_ok(),
+                "queue marker"
+            );
+            let _ = reached.recv_timeout(Duration::from_secs(5));
+            view.viewWillDraw();
+            let first = view.image().expect("the draw left the place empty");
+            drop(held);
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while view
+                .image()
+                .is_some_and(|image| std::ptr::eq(&*image, &*first))
+            {
+                assert!(Instant::now() < deadline, "the letters did not arrive");
+                common::spin_for(0.01);
+            }
+            let last = view.image().expect("the place keeps a picture");
+            assert_eq!(first.size(), last.size(), "the picture changed its size");
+            assert!(pixels(&first) != pixels(&last), "nothing was missing");
+        });
+        set_reduce_motion_for_test(None);
+        assert!(passed, "the first draw during the font scan");
     }
 
     /// The pill of the "+N" badge ends at the corner the plan declares, not at a corner the library
@@ -742,7 +862,7 @@ mod native {
     }
 
     pub fn main() {
-        let cases: [(&str, fn()); 16 + 2 * cfg!(debug_assertions) as usize] = [
+        let cases: [(&str, fn()); 16 + 3 * cfg!(debug_assertions) as usize] = [
             (
                 "removing_a_hidden_picture_clears_its_image",
                 removing_a_hidden_picture_clears_its_image,
@@ -763,6 +883,11 @@ mod native {
             (
                 "ordering_window_out_stops_timer_and_showing_it_restarts",
                 ordering_window_out_stops_timer_and_showing_it_restarts,
+            ),
+            #[cfg(debug_assertions)]
+            (
+                "the_first_draw_takes_a_picture_that_is_ready",
+                the_first_draw_takes_a_picture_that_is_ready,
             ),
             #[cfg(debug_assertions)]
             (
@@ -848,6 +973,7 @@ pub use native::playback_ticks_stop_for_still_and_reduced_motion;
 pub use native::{
     a_new_size_or_scale_prepares_another_picture,
     closing_during_preparation_returns_the_reservation,
+    the_first_draw_is_not_empty_during_the_font_scan,
     visible_frame_does_not_block_a_full_budget_replacement,
 };
 

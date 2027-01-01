@@ -26,3 +26,12 @@ pub fn in_every_appearance(mut check: impl FnMut(ColorScheme, bool, bool)) {
 pub fn dress(window: &gtk4::Window, scheme: ColorScheme) {
     tessera_ui_gtk_toolkit::preferences::style::set_provider_dark(window, scheme.is_dark());
 }
+
+/// Puts GTK in the dark or the light variant of Greybird, the theme of the Xfce look.
+pub fn greybird_scheme(dark: bool) {
+    let settings = gtk4::Settings::default().expect("GTK settings");
+    settings.set_gtk_application_prefer_dark_theme(dark);
+    // Only a new theme name reloads the theme in the variant of the scheme.
+    settings.set_gtk_theme_name(Some("Default"));
+    settings.set_gtk_theme_name(Some("Greybird"));
+}

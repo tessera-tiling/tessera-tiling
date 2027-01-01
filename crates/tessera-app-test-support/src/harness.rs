@@ -5,6 +5,7 @@
 
 pub mod cli;
 pub mod driver_decorators;
+pub mod imports;
 pub mod log_capture;
 pub mod mouse;
 pub mod notification;

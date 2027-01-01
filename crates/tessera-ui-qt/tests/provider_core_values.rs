@@ -47,10 +47,11 @@ mod values {
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
     use tessera_ui_test_support::conformance::{
         AccessibleFacts, DrawnBadge, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
-        RealizedCycleRow, RealizedHud, ReasonRow, ReasonStep, RecorderOutcome, ShownReason,
-        assert_accent_refresh_conforms, assert_cycle_rows_conform, assert_disabled_reason_conforms,
-        assert_hud_conforms, assert_hud_plays_timeline, assert_keyboard_conforms,
-        assert_provider_repeats_no_core_value, assert_recorder_follows_core, contributed_page_tree,
+        RealizedCycleRow, RealizedHud, RealizedOffer, ReasonRow, ReasonStep, RecorderOutcome,
+        ShownReason, assert_accent_refresh_conforms, assert_cycle_rows_conform,
+        assert_disabled_reason_conforms, assert_hud_conforms, assert_hud_plays_timeline,
+        assert_keyboard_conforms, assert_provider_repeats_no_core_value,
+        assert_recorder_follows_core, assert_swap_offer_conforms, contributed_page_tree,
         control_and_rule_form_tree, layout_suggestion_page_tree,
     };
     fn matches_pixel(
@@ -866,6 +867,7 @@ Window {
         trees.extend(tessera_ui_test_support::conformance::problem_trees());
         trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<QtProfile>());
+        trees.push(tessera_ui_test_support::conformance::swap_bands_tree());
         let mut given = Vec::new();
         for tree in &trees {
             let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
@@ -1058,6 +1060,15 @@ Window {
         progress.action = Some("Stop".into());
         hud.show(&progress.tree());
         assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
+    }
+
+    /// The swap offer stays whole in every shipped language at 430 and 1120, on a light and on a
+    /// dark desktop.
+    fn swap_offer_provider_shows_the_whole_offer_in_every_language() {
+        for dark in [false, true] {
+            let _scheme = crate::support::fixtures::PinnedScheme::new(dark);
+            assert_swap_offer_conforms(LiveHud::new);
+        }
     }
 
     /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
@@ -1483,7 +1494,11 @@ Window {
             );
             hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
             hud.show(&Hud::tree(&HudNotice::told(Level::Info, "Tall")));
-            assert!(Self::window().set_text("hud", "lessMotion", "true"));
+            assert!(
+                hud.window_root()
+                    .expect("the HUD window is loaded")
+                    .set_text("hud", "lessMotion", "true")
+            );
             Self {
                 hud,
                 tracked: false,
@@ -1492,6 +1507,9 @@ Window {
 
         fn window() -> shim::Root {
             shim::top_window("hud").expect("the HUD window is loaded")
+        }
+        fn own_window(&self) -> shim::Root {
+            self.hud.window_root().expect("the HUD window is loaded")
         }
     }
     impl Drop for LiveHud {
@@ -1504,13 +1522,13 @@ Window {
         fn show(&mut self, tree: &Tree) {
             self.hud.show(tree);
             if !self.tracked {
-                support::track(Some(Self::window()));
+                support::track(Some(self.own_window()));
                 self.tracked = true;
             }
             support::settle();
         }
         fn drawn_texts(&self) -> Vec<String> {
-            let window = Self::window();
+            let window = self.own_window();
             ["message", "detail"]
                 .into_iter()
                 .filter(|line| window.text_of(line, "visible").as_deref() == Some("true"))
@@ -1519,12 +1537,12 @@ Window {
                 .collect()
         }
         fn accessible_text(&self) -> String {
-            Self::window()
+            self.own_window()
                 .accessible_name("message")
                 .unwrap_or_default()
         }
         fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
-            let window = Self::window();
+            let window = self.own_window();
             let shown = |name: &str| window.text_of(name, "visible").as_deref() == Some("true");
             // An icon that did not load has no size of its own.
             let badge = shown("badge").then(|| {
@@ -1553,7 +1571,115 @@ Window {
             badge.into_iter().chain(sign).collect()
         }
         fn drawn_badge(&self) -> DrawnBadge {
-            support::badge::drawn(Self::window())
+            support::badge::drawn(self.own_window())
+        }
+    }
+
+    /// The items of the card that draw a text of the offer.
+    const OFFER_TEXTS: [&str; 8] = [
+        "message",
+        "detail",
+        "comparison-now-caption",
+        "comparison-now-name",
+        "comparison-suggested-caption",
+        "comparison-suggested-name",
+        "hudButton0Label",
+        "hudButton1Label",
+    ];
+
+    impl RealizedOffer for LiveHud {
+        fn show_in(&mut self, area: Rect, tree: &Tree) {
+            let input = self.hud.input().expect("a card input");
+            input.bind(std::sync::Arc::new(|_| {}));
+            self.hud.place_within(area);
+            RealizedHud::show(self, tree);
+        }
+        fn whole_texts(&self) -> Vec<String> {
+            let window = self.own_window();
+            OFFER_TEXTS
+                .into_iter()
+                .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
+                .filter(|item| window.text_of(item, "truncated").as_deref() == Some("false"))
+                .filter(|item| {
+                    window.number(item, "contentWidth") <= window.number(item, "width") + 1.0
+                        && window.number(item, "contentHeight")
+                            <= window.number(item, "height") + 1.0
+                })
+                .filter_map(|item| window.text_of(item, "text"))
+                .collect()
+        }
+        fn spoken(&self) -> String {
+            self.accessible_text()
+        }
+        fn picture_names(&self) -> Vec<String> {
+            let window = self.own_window();
+            ["comparison-now", "comparison-suggested"]
+                .into_iter()
+                .filter(|item| window.text_of(item, "visible").as_deref() == Some("true"))
+                .filter_map(|item| window.accessible_name(item))
+                .collect()
+        }
+        fn card_and_button(&self, label: &str) -> (Rect, Rect) {
+            let window = self.own_window();
+            let place = |item: &str| {
+                let [x, y, width, height] = window.item_rect(item).expect("a drawn item");
+                let whole = |side: f64| side.round() as i32;
+                Rect::new(
+                    whole(x),
+                    whole(y),
+                    whole(width) as u32,
+                    whole(height) as u32,
+                )
+                .expect("an item has a size")
+            };
+            let button = ["hudButton0", "hudButton1"]
+                .into_iter()
+                .find(|name| window.text_of(name, "text").as_deref() == Some(label))
+                .expect("the button with the label");
+            (place("card"), place(button))
+        }
+        fn painted(
+            &mut self,
+            desktop: tessera_ui::toolkit::names::ColorScheme,
+            texts: &[String],
+        ) -> Vec<[[u8; 3]; 2]> {
+            use tessera_ui_test_support::conformance::hud::painted_label_pair;
+            let window = self.own_window();
+            let scale = window.item_scale("card");
+            let [left, top, width, height] = window.item_rect("card").expect("the card");
+            let (stride, rows) = (
+                (width * scale).round() as usize,
+                (height * scale).round() as usize,
+            );
+            let pixels = window
+                .item_rgba("card", stride as u32, rows as u32)
+                .expect("the painted card");
+            let paper = if desktop.is_dark() { 0 } else { 255 };
+            let at = |x: usize, y: usize| -> [u8; 3] {
+                let i = 4 * (y * stride + x);
+                let alpha = u32::from(pixels[i + 3]);
+                std::array::from_fn(|c| {
+                    ((u32::from(pixels[i + c]) * alpha + paper * (255 - alpha) + 127) / 255) as u8
+                })
+            };
+            let sample = |text: &String| {
+                let item = OFFER_TEXTS
+                    .into_iter()
+                    .find(|item| window.text_of(item, "text").as_ref() == Some(text))
+                    .expect("the item of the text");
+                let [x, y, w, h] = window.item_rect(item).expect("a drawn item");
+                let px = |length: f64| (length * scale) as usize;
+                let (x, y) = (x - left, y - top);
+                painted_label_pair(
+                    (px(y)..px(y + h).min(rows))
+                        .flat_map(|y| (px(x)..px(x + w).min(stride)).map(move |x| [x, y]))
+                        .map(|[x, y]| at(x, y)),
+                )
+            };
+            texts.iter().map(sample).collect()
+        }
+        fn close(&mut self) {
+            self.hud.destroy();
         }
     }
 
@@ -1704,7 +1830,15 @@ Window {
             let ground =
                 tessera_ui::accent::parse_hex_rgb(&self.root().text_of(slider, "markGround")?)?;
             let mark = tessera_ui::accent::AccentPaint::new(accent, self.dark(), ground).mark();
-            (self.root().items_painting(slider, mark)? > 0).then_some(mark)
+            let number = |property| self.root().text_of(slider, property)?.parse::<f64>().ok();
+            // Inside the filled part of the track, left of the handle.
+            let filled = self.root().item_pixel(
+                slider,
+                number("background.x")? + 6.0,
+                number("height")? / 2.0,
+            )?;
+            let [red, green, blue] = mark;
+            (filled == [255, red, green, blue]).then_some(mark)
         }
 
         fn system_part_is_native(&self, part: tessera_ui::accent::AccentPart) -> bool {
@@ -1890,7 +2024,7 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]
 fn main() -> std::process::ExitCode {
-    unrun::unrun(
+    unrun::unrun_without_qt(
         "provider_core_values",
         "Qt is unavailable or the Qt tests are not supported on this platform",
     )

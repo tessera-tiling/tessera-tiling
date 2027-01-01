@@ -4,7 +4,10 @@
 //! `harness = false`: AppKit display reads answer only on the process main thread.
 //! Needs `TESSERA_VDISPLAY_BIN=<helper>` (scripts: `preferences_preview/vdisplay.m`), a logged-in
 //! session and Accessibility trust for this process; otherwise it exits 3.
-//! With the argument `windows_return` it runs the return of a window with its display instead.
+//! It starts only the scenario that its argument names (`CASES`), here `move_window_to_monitor_live`.
+//! With the argument `windows_return` it runs the return of a window with its display instead, with
+//! `system_notice_answers_live` the answers of a system notice, with `swap_offer_live` a swap that
+//! the application offers in a system notice, and with `swap_card_live` one that it offers on its card.
 
 use tessera_app::{StartupMode, platform};
 
@@ -15,7 +18,7 @@ mod macos_move;
 #[cfg(not(target_os = "macos"))]
 mod macos_move {
     pub(super) fn precondition(original: bool) -> Option<&'static str> {
-        if original || std::env::args().nth(1).as_deref() == Some("limit_gap_live") {
+        if original || super::selected() == "limit_gap_live" {
             Some("needs macOS")
         } else if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
             Some("needs TESSERA_DISPOSABLE_DESKTOP=1")
@@ -24,59 +27,71 @@ mod macos_move {
         }
     }
 
-    pub(super) fn run() -> Option<&'static str> {
-        tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_move",
-            "macOS",
-            "needs macOS",
-        );
+    pub(super) fn run() -> Option<String> {
+        tessera_ui_test_support::test_support::test_env::unrun(super::MOVE, "macOS", "needs macOS");
         None
     }
 }
 #[path = "smoke_shared/notice.rs"]
 mod notice_live;
 
+const MOVE: &str = "move_window_to_monitor_live";
+/// The scenarios; each one reports under its own name.
+const CASES: [&str; 9] = [
+    MOVE,
+    "windows_return",
+    "limit_gap_live",
+    "put_windows_back_live",
+    "notice_card_focus_live",
+    "notice_buttons_live",
+    "system_notice_answers_live",
+    "swap_offer_live",
+    "swap_card_live",
+];
+
+/// The scenario the command line names. Without a name of [`CASES`] the program ends here.
+fn selected() -> &'static str {
+    tessera_backend_test_support::runner::named_case("smoke_macos_live_move", &CASES)
+}
+
 fn main() {
     use tessera_ui_test_support::report::{Outcome, Report};
-    const CASE: &str = "smoke_macos_live_move";
     let started = std::time::Instant::now();
+    let case = selected();
+    let needs = match case {
+        "system_notice_answers_live" | "swap_offer_live" | "swap_card_live" => {
+            "a session of the Smoke bundle"
+        }
+        _ => "second display",
+    };
     let Some(mut report) =
-        Report::from_env("tessera-app::smoke_macos_live_move", &[CASE]).expect("open test report")
+        Report::from_env("tessera-app::smoke_macos_live_move", &[case]).expect("open test report")
     else {
-        if let Some(reason) = run(None, started) {
-            tessera_ui_test_support::test_support::test_env::exit_unrun(
-                CASE,
-                "second display",
-                reason,
-            );
+        if let Some(reason) = run(case, None, started) {
+            tessera_ui_test_support::test_support::test_env::exit_unrun(case, needs, &reason);
         }
         return;
     };
-    let selected = std::env::args().nth(1);
-    let original = !matches!(
-        selected.as_deref(),
-        Some(
-            "notice_card_focus_live"
-                | "notice_buttons_live"
-                | "put_windows_back_live"
-                | "limit_gap_live"
-        )
-    );
+    let original = matches!(case, MOVE | "windows_return");
     if let Some(reason) = macos_move::precondition(original) {
         report
-            .case(CASE, Outcome::Unrun(reason), started.elapsed())
+            .case(case, Outcome::Unrun(reason), started.elapsed())
             .expect("write test report");
-        let _ = run(None, started);
+        let _ = run(case, None, started);
         return;
     }
+    report.begin_case(case);
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run(Some(&mut report), started)
+        run(case, Some(&mut report), started)
     })) {
         Ok(reason) => {
-            let outcome = reason.map_or(Outcome::Passed, Outcome::Unrun);
+            let outcome = reason.as_deref().map_or(Outcome::Passed, Outcome::Unrun);
             report
-                .case(CASE, outcome, started.elapsed())
+                .case(case, outcome, started.elapsed())
                 .expect("write test report");
+            if let Some(reason) = reason {
+                tessera_ui_test_support::test_support::test_env::exit_unrun(case, needs, &reason);
+            }
         }
         Err(panic) => {
             let reason = panic
@@ -85,7 +100,7 @@ fn main() {
                 .or_else(|| panic.downcast_ref::<&str>().copied())
                 .unwrap_or("test panicked");
             report
-                .case(CASE, Outcome::Failed(reason), started.elapsed())
+                .case(case, Outcome::Failed(reason), started.elapsed())
                 .expect("write test report");
             std::panic::resume_unwind(panic);
         }
@@ -93,14 +108,15 @@ fn main() {
 }
 
 fn run(
+    case: &str,
     mut report: Option<&mut tessera_ui_test_support::report::Report>,
     started: std::time::Instant,
-) -> Option<&'static str> {
+) -> Option<String> {
     let on_unavailable = || {
         if let Some(report) = &mut report {
             report
                 .case(
-                    "smoke_macos_live_move",
+                    case,
                     tessera_ui_test_support::report::Outcome::Unrun(
                         "cannot observe the active witness window",
                     ),
@@ -109,12 +125,12 @@ fn run(
                 .expect("write test report");
         }
     };
-    match std::env::args().nth(1).as_deref() {
-        Some("notice_card_focus_live") => {
+    match selected() {
+        "notice_card_focus_live" => {
             notice_live::run(true, on_unavailable);
             None
         }
-        Some("notice_buttons_live") => {
+        "notice_buttons_live" => {
             notice_live::run(false, on_unavailable);
             None
         }

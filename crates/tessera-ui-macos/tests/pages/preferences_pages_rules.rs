@@ -15,6 +15,7 @@
 #[cfg(target_os = "macos")]
 mod native {
 
+    use crate::common::cut_text::text_is_cut;
     use crate::common::{find_view as find, settle};
 
     use crate::new_pages::*;

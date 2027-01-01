@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::badge::BADGE;
-use crate::toolkit::component::Level;
 use crate::toolkit::layout::Weight;
-use crate::toolkit::names::{Color, ColorScheme, ColorSpec, Spacing};
+use crate::toolkit::names::{Color, ColorSpec, Spacing};
 
 /// One sRGB colour; `alpha_percent` runs from 0 (clear) to 100 (opaque).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -92,10 +91,6 @@ pub struct HudCard {
     pub sign: u32,
     /// Gap from the sign to the first word of the title, in logical pixels.
     pub sign_gap: u32,
-    /// Colour of the sign of a warning.
-    pub warning: ColorSpec,
-    /// Colour of the sign of a failure.
-    pub failure: ColorSpec,
     /// Width of the layout thumbnail in logical pixels; see
     /// [`HudCard::thumbnail_height`].
     pub thumbnail_width: u32,
@@ -145,38 +140,6 @@ impl HudCard {
     /// layout preview, rounded to the nearest pixel.
     pub const fn thumbnail_height(&self) -> u32 {
         (self.thumbnail_width * 10 + 8) / 16
-    }
-
-    /// The colour of the sign of `level`, `None` when the level has none. `resolve` gives the value
-    /// a role has now. The card is dark in both schemes, and a theme can name a red made for its
-    /// light windows: the sign keeps 3:1 on the card, also over a white page.
-    pub fn sign_color(
-        &self,
-        level: Level,
-        resolve: &dyn Fn(ColorSpec) -> HudColor,
-    ) -> Option<HudColor> {
-        let sign = resolve(match level {
-            Level::Warning => self.warning,
-            Level::Failure => self.failure,
-            Level::Info | Level::Success => return None,
-        });
-        let fill = resolve(self.background);
-        let over_white = |part: u8| {
-            let alpha = u32::from(fill.alpha_percent);
-            ((u32::from(part) * alpha + 255 * (100 - alpha)).div_ceil(100)) as u8
-        };
-        let ground = [fill.red, fill.green, fill.blue].map(over_white);
-        let [red, green, blue] = crate::accent::legible_accent(
-            [sign.red, sign.green, sign.blue],
-            &[ground],
-            ColorScheme::Dark,
-        );
-        Some(HudColor {
-            red,
-            green,
-            blue,
-            ..sign
-        })
     }
 
     /// How far under the top of the first line of the title, `line_height` high, its sign starts:
@@ -303,8 +266,6 @@ pub const HUD_CARD: HudCard = HudCard {
     badge_outside: BADGE.side / 2,
     sign: 19,
     sign_gap: 7,
-    warning: ColorSpec::role(Color::Warning),
-    failure: ColorSpec::role(Color::Danger),
     thumbnail_width: 86,
     thumbnail_radius: 6,
     thumbnail_background: ColorSpec::role(Color::OnOverlay).alpha(8),
@@ -324,6 +285,7 @@ pub const HUD_CARD: HudCard = HudCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tessera_ui_test_support::conformance::hud::approved_sign;
 
     /// Bound the contrast over each cell of the RGB cube, not only at its black and white ends.
     #[test]
@@ -343,6 +305,16 @@ mod tests {
             });
             0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
         };
+        let sign = |name| {
+            let [red, green, blue] = approved_sign(name);
+            HudColor {
+                red,
+                green,
+                blue,
+                alpha_percent: 100,
+            }
+        };
+        let signs = [sign("hud-warning"), sign("hud-error")];
         let steps = 16;
         let channel = |cell: u32| f64::from(cell) / f64::from(steps);
         for fill in [HUD_CARD.background, HUD_CARD_MATERIAL_FILL] {
@@ -359,8 +331,8 @@ mod tests {
                         for (name, ink, least) in [
                             ("title", HUD_CARD.text.resolve(true), 4.5),
                             ("detail", HUD_CARD.detail.resolve(true), 4.5),
-                            ("warning", HUD_CARD.warning.resolve(true), 3.0),
-                            ("failure", HUD_CARD.failure.resolve(true), 3.0),
+                            ("warning", signs[0], 3.0),
+                            ("failure", signs[1], 3.0),
                         ] {
                             let ratio = light(over(ink, dark)) / light(lightest);
                             assert!(
@@ -379,43 +351,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// The red of Adwaita and of Greybird for light windows is too dark for the card.
-    #[test]
-    fn a_sign_in_the_red_of_a_light_theme_becomes_readable_on_the_card() {
-        let theme_red = HudColor {
-            red: 204,
-            green: 0,
-            blue: 0,
-            alpha_percent: 100,
-        };
-        let light_theme = |spec: ColorSpec| {
-            if spec == HUD_CARD.failure {
-                theme_red
-            } else {
-                spec.resolve(true)
-            }
-        };
-        let sign = HUD_CARD.sign_color(Level::Failure, &light_theme).unwrap();
-        let ratio = |ink: HudColor| {
-            crate::wcag::contrast_ratio(
-                [ink.red, ink.green, ink.blue].map(f64::from),
-                [51.0, 51.0, 54.0],
-            )
-        };
-        assert!(ratio(theme_red) < 3.0 && ratio(sign) >= 3.0, "{sign:?}");
-        assert!(sign.red > sign.green && sign.red > sign.blue, "still red");
-        for level in [Level::Warning, Level::Failure] {
-            let own = HUD_CARD.sign_color(level, &|spec| spec.resolve(true));
-            let role = if level == Level::Warning {
-                HUD_CARD.warning
-            } else {
-                HUD_CARD.failure
-            };
-            assert_eq!(own, Some(role.resolve(true)), "a readable colour stays");
-        }
-        assert_eq!(HUD_CARD.sign_color(Level::Info, &light_theme), None);
     }
 
     #[test]

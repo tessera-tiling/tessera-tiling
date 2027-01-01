@@ -119,13 +119,13 @@ fn the_agents_restore_footer_follows_the_saved_settings(
     let (mut window, _) = agents_window(snapshot);
     let page = window.finished_page().expect("the Agents page is open");
     let root = page.root();
-    let restore = root.id.child("restore-page");
+    let foot = root.children.last().expect("the page ends in its footer");
+    let restore = foot.id.child("restore-page");
     let button = page
         .get(&restore)
         .expect("the Agents page declares Restore this page");
-    let help = root.id.child("restore-help");
-    let last = &root.children[root.children.len() - 2..];
-    assert_eq!((&last[0].id, &last[1].id), (&help, &restore));
+    let last: Vec<_> = foot.children.iter().map(|child| &child.id).collect();
+    assert_eq!(last, [&foot.id.child("restore-help"), &restore]);
     assert_eq!(button.enabled, can_restore);
     let mut host = Vec::new();
     window.handle(WindowInput::Edit(restore, Edit::Press), &mut host);
@@ -137,7 +137,9 @@ fn restoring_agents_names_the_changes_and_can_be_cancelled_or_undone() {
     use PreferencesChange::{SetMcpEnabled, SetMcpPermissions};
 
     let (mut window, snapshot) = agents_window(model("en", McpMode::Control, &["focus_window"]));
-    let restore = agents::page_id(&content()).child("restore-page");
+    let restore = agents::page_id(&content())
+        .child("undo-setting-foot")
+        .child("restore-page");
     let mut host = Vec::new();
     window.handle(WindowInput::Edit(restore.clone(), Edit::Press), &mut host);
     let question = window

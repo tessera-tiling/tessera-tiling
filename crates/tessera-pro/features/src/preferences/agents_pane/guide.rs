@@ -171,6 +171,8 @@ fn a_windows_path_that_a_shell_changes_has_no_command() {
         }
     }
 }
+#[cfg(all(test, unix))]
+mod unix_shell;
 #[cfg(all(test, windows))]
 mod windows_shells {
     use super::{AgentsPaneModel, Client, Platform};
