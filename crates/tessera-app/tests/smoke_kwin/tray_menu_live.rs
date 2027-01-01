@@ -175,12 +175,12 @@ impl CommandChild {
 impl Drop for CommandChild {
     fn drop(&mut self) {
         if let Err(error) = self.stop() {
-            eprintln!("restoration unverified; retaining command ownership: {error}");
             // An unconfirmed child must not be dropped or permit a later restore.
             Box::leak(Box::new(Self {
                 child: self.child.take(),
                 wait: self.wait,
             }));
+            eprintln!("restoration unverified; retaining command ownership: {error}");
         }
     }
 }
