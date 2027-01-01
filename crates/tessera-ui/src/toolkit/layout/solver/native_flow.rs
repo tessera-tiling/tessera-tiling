@@ -97,7 +97,7 @@ impl CompactWrap {
         };
         Self {
             compact,
-            room: available.saturating_sub(2 * table.spacing(pad.unwrap_or(Spacing::Tight))),
+            room: available.saturating_sub(Pads::of(pad.map(Inset::Space), table).inline()),
             gap: table.spacing(gap.unwrap_or(Spacing::Tight)),
         }
     }

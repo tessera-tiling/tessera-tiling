@@ -366,32 +366,13 @@ pub fn flow_frames_with_last_lines(
     let children: Vec<&TreeNode> = cards.iter().collect();
     let mut frames = Vec::with_capacity(count);
     // A flow that wraps has no height to share; a column is as tall as its cards need.
-    let (start, end, block, top) = match hint.pad {
-        Some(Inset::Start(name)) => (table.spacing(name), 0, 0, 0),
-        Some(Inset::Space(name)) => {
-            let pad = table.spacing(name);
-            (pad, pad, pad, 0)
-        }
-        Some(Inset::Metric(name)) => {
-            let pad = table.metric(name);
-            (pad, pad, pad, 0)
-        }
-        Some(Inset::Drawn { inline, block, top }) => (inline, inline, block, top),
-        None => (0, 0, 0, 0),
-    };
     let room = Rect {
         x: 0,
         y: 0,
         width,
         height: u32::MAX,
     }
-    .inset_by(Pads {
-        start,
-        end,
-        block,
-        top,
-        foot: None,
-    });
+    .inset_by(Pads::of(hint.pad, table));
     solver.place_flow(&children, room, flow, &mut frames);
     frames.into_iter().map(|frame| frame.rect).collect()
 }

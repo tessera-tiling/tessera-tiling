@@ -118,6 +118,29 @@ pub(super) struct Pads {
 }
 
 impl Pads {
+    pub(super) fn of(pad: Option<Inset>, table: &impl TranslationTable) -> Self {
+        let (start, end, block, top) = match pad {
+            None => (0, 0, 0, 0),
+            Some(Inset::Space(name)) => {
+                let by = table.spacing(name);
+                (by, by, by, 0)
+            }
+            Some(Inset::Metric(name)) => {
+                let by = table.metric(name);
+                (by, by, by, 0)
+            }
+            Some(Inset::Start(name)) => (table.spacing(name), 0, 0, 0),
+            Some(Inset::Drawn { inline, block, top }) => (inline, inline, block, top),
+        };
+        Self {
+            start,
+            end,
+            block,
+            top,
+            foot: None,
+        }
+    }
+
     pub(super) const fn inline(self) -> u32 {
         self.start + self.end
     }
