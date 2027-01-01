@@ -18,7 +18,8 @@ RasterArtwork {
     function updatePlayer() {
         player.configure(pictureKey ? JSON.stringify(pictureKey) : "", width, height,
                          pixelScale, dark, contrast, reducedMotion,
-                         visible && Window.window !== null && Window.window.visible)
+                         visible && Window.window !== null && Window.window.visible,
+                         exposed)
     }
     onPictureKeyChanged: updatePlayer()
     onWidthChanged: updatePlayer()
@@ -28,6 +29,7 @@ RasterArtwork {
     onPixelScaleChanged: updatePlayer()
     onReducedMotionChanged: updatePlayer()
     onVisibleChanged: updatePlayer()
+    onExposedChanged: updatePlayer()
     onAttachedWindowChanged: updatePlayer()
     Component.onCompleted: updatePlayer()
     onWake: player.wake()

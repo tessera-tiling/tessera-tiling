@@ -231,13 +231,21 @@ impl KeyedReader for Reader {
         let node = tree.get(id)?;
         let read = self.read(node).into_iter().next()?;
         let (control, below) = read.split_first()?;
+        if node.kind == NodeKind::Choice {
+            return node
+                .options
+                .iter()
+                .map(|option| option.resolve(&self.words))
+                .filter(|text| !text.is_empty() && control.description.starts_with(text.as_str()))
+                .max_by_key(String::len)
+                .map(ReadValue::Text);
+        }
         match node.state {
             NodeState::Checked(_) => control.checked.map(ReadValue::On),
             NodeState::Number(_) => {
                 let number: f64 = control.value.parse().ok()?;
                 Some(ReadValue::Number(number.round() as u32))
             }
-            // Qt tells the option of a closed list as the text inside it.
             _ => std::iter::once(&control.value)
                 .chain(below.iter().flat_map(|part| [&part.value, &part.name]))
                 .find(|text| !text.is_empty())

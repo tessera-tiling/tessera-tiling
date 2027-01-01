@@ -805,6 +805,38 @@ crate::support::qt_tests! {
         );
     }
 
+    /// Red when a new result is only drawn: a reader with the focus on the list hears none of it.
+    fn a_new_result_of_the_rule_tester_is_announced_once() {
+        use tessera_ui_qt::platform::shim::{self, Politeness};
+
+        let panel = "rules-verdict-panel";
+        // The recorder keeps the first line of a text: what happens to the window.
+        let result = |page: &super::common::Rules| {
+            let name = page.root.accessible_name(panel).unwrap_or_default();
+            name.lines().next().unwrap_or_default().to_owned()
+        };
+        shim::record_announcements(true);
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let opened = shim::take_announcements();
+        let first = result(&page);
+        let (windows, _) = page.options("/test/window");
+        let terminal = windows.iter().position(|window| window.contains("Terminal")).unwrap();
+        assert!(page.root.activate("rules-test", i32::try_from(terminal).unwrap()));
+        support::settle();
+        let picked = shim::take_announcements();
+        let second = result(&page);
+        bridge::announce(bridge::Announcement::Refresh);
+        support::settle();
+        let drawn_again = shim::take_announcements();
+        shim::record_announcements(false);
+
+        assert!(opened.is_empty(), "a page says nothing on opening: {opened:?}");
+        assert_ne!(first, second, "the two windows have different results");
+        assert_eq!(picked, vec![(Politeness::Polite, second.clone())]);
+        assert_eq!(result(&page), second, "the page kept the picked window");
+        assert!(drawn_again.is_empty(), "the same result is said again: {drawn_again:?}");
+    }
+
     /// The rule that decides the verdict: the page draws the way from the window to the
     /// outcome over the lines, and its button opens that rule in the editor.
     fn the_rule_tester_chain_is_drawn_and_its_button_opens_the_rule() {

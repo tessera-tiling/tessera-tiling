@@ -15,7 +15,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
         preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
           * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
-        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related named=ui-verbatim value=<ui-rules-verdict-tile|ui-rules-cause-default|ui-rules-verdict-area-open area="Workspace 1"|ui-rules-cause-area-rule position=1 rule="Firefox · all windows">
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
@@ -138,7 +138,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
         preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
           * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
-        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related named=ui-verbatim value=<ui-rules-verdict-tile|ui-rules-cause-default|ui-rules-verdict-area-open area="Workspace 1"|ui-rules-cause-area-rule position=1 rule="Firefox · all windows">
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
@@ -250,7 +250,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
         preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
           * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
-        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related named=ui-verbatim value=<ui-rules-verdict-tile|ui-rules-cause-default>
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
@@ -369,7 +369,7 @@ preferences/window Window Info
         preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
         preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
           * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
-        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related named=ui-verbatim value=<ui-rules-verdict-tile|ui-rules-cause-default|ui-rules-verdict-area-open area="Workspace 1"|ui-rules-cause-area-rule position=1 rule="Firefox · all windows">
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight

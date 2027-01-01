@@ -13,6 +13,7 @@ mod gallery_bounds;
 mod layouts;
 mod margins;
 mod matrix;
+mod occluded_pictures;
 mod rich_controls;
 mod rich_layouts;
 mod rich_rules;
@@ -53,6 +54,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
             layouts::TESTS,
             margins::TESTS,
             matrix::TESTS,
+            occluded_pictures::TESTS,
             rows::TESTS,
             rules_editor::TESTS,
             rules_list::TESTS,

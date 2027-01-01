@@ -50,6 +50,28 @@ fn verdict_node() -> TreeNode {
         .clone()
 }
 
+/// The live region has a name with the words its lines draw, so a reader hears the result.
+#[test]
+fn the_verdict_is_named_by_the_words_of_its_lines() {
+    let node = verdict_node();
+    let english = tessera_i18n::Localizer::with_locale("en");
+    let said = node
+        .accessible_name
+        .as_ref()
+        .expect("the result has a name")
+        .resolve(&english);
+    let drawn: Vec<String> = node
+        .nodes()
+        .filter(|part| matches!(part.id.name(), Some("what" | "why")))
+        .filter_map(|part| part.text.as_ref())
+        .map(|text| text.resolve(&english))
+        .collect();
+    assert!(!drawn.is_empty(), "the result has lines");
+    for words in drawn {
+        assert!(said.contains(&words), "{words:?} is not in {said:?}");
+    }
+}
+
 #[test]
 fn the_verdict_fills_with_the_accent_soft_fill_at_every_level() {
     let node = verdict_node();

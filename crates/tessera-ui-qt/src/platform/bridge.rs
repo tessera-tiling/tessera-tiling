@@ -405,6 +405,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "ringWidth"]
         fn ring_width(self: &StyleCatalog, increased_contrast: bool) -> f64;
+        /// The colour of the focus ring in the accent of the person, as `#rrggbb`.
+        #[qinvokable]
+        #[cxx_name = "ringColor"]
+        fn ring_color(self: &StyleCatalog, dark: bool) -> QString;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).

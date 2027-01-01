@@ -214,7 +214,7 @@ QQC2.ScrollView {
             color: "transparent"
             radius: StyleCatalog.rowRingCorner(height, ground.boxRadius, Math.min(Math.abs(ground.above), Math.abs(ground.below)))
             border.width: StyleCatalog.ringWidth(ground.moreContrast)
-            border.color: Translation.colorFocus
+            border.color: Ui.freeAccent ? StyleCatalog.ringColor(Ui.dark) : Ui.accentColor
         }
     }
 
