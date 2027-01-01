@@ -20,6 +20,8 @@ pub const XFCE_BUTTON_PADDING: &str = "0 10px";
 pub const XFCE_DROPDOWN_PADDING: &str = "1px 8px";
 /// The side of the arrow of a dropdown.
 pub const XFCE_ARROW_SIZE: &str = "10px";
+/// The room between the chosen text of a dropdown and its arrow.
+pub const XFCE_DROPDOWN_GAP: &str = "8px";
 /// The width of a switch.
 pub const XFCE_SWITCH_WIDTH: &str = "40px";
 /// The height of a switch.

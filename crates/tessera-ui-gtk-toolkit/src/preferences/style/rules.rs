@@ -478,6 +478,9 @@ pub fn xfce_rules() -> String {
 {window} .tessera-stepper > button.tessera-stepper-button:hover {{ background-image: {hover}; }}
 {window} .tessera-stepper > button.tessera-stepper-button:active {{ background-image: {pressed}; }}
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
+{window} dropdown > button > box {{ border-spacing: {XFCE_DROPDOWN_GAP}; }}
+{window} dropdown > button > box > stack > row {{ padding: {NO_PADDING}; }}
+{window} dropdown > button arrow {{ -gtk-icon-size: {XFCE_ARROW_SIZE}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
 {window} label.{SECONDARY_CLASS}, {window} label.dim-label {{ font-size: {description_font}%; }}

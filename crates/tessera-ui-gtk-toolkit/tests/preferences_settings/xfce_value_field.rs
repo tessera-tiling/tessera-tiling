@@ -57,3 +57,41 @@ fn xfce_spin_button_shows_its_whole_value() {
         );
     });
 }
+
+/// A drop-down takes 36 px beside its text, as in the prototype: the borders, 8 px on each side,
+/// the arrow of 10 px and 8 px before it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn xfce_drop_down_keeps_the_room_of_the_prototype_beside_its_text() {
+    if !crate::test_env::require_profile(
+        "xfce_drop_down_keeps_the_room_of_the_prototype_beside_its_text",
+        &["x11-bare", "x11", "all"],
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let open = OpenPreferences::builder(Rc::new(PlainLook::xfce()))
+            .id("settings.dropdown")
+            .size(1120, 780)
+            .open();
+        section_stack(open.window.upcast_ref()).set_visible_child_name(SectionId::Application.id());
+        pump_frames(&open.window, 6);
+        let page = open.page(SectionId::Application);
+        let dropdown = descendants(&page)
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk4::DropDown>().ok())
+            .expect("a drop-down");
+        let button = dropdown.first_child().expect("the button of the drop-down");
+        let text = descendants(&button)
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk4::Label>().ok())
+            .expect("the chosen text");
+        let natural = |widget: &gtk4::Widget| widget.measure(gtk4::Orientation::Horizontal, -1).1;
+        assert_eq!(
+            natural(&button) - natural(text.upcast_ref()),
+            36,
+            "the room beside the text"
+        );
+    });
+}
