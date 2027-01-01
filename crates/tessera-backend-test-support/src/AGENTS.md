@@ -21,7 +21,7 @@ Library root of the backend test support: clock, live-session guard, native-test
 | `pick.rs` | `picks`: the pick events a session reports |
 | `query_hook.rs` | `QueryHook`: injected delay, failure, panic and call counting for query ports |
 | `kwin_settings.rs` | Serializes changes to the script switch of the live KWin profile across test binaries (Linux) |
-| `windows_live.rs` | Desktop observations that the Windows integration tests share |
+| `windows_live.rs` | Desktop observations that the Windows integration tests share; `windows_live/dialog.rs` answers a modal dialog from a second thread and closes it |
 
 ## Subdirectories
 | Directory | Purpose |

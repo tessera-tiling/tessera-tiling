@@ -21,6 +21,8 @@ mod artwork_scale_change;
 mod count_live;
 #[path = "smoke_winui/held_order_keys.rs"]
 mod held_order_keys;
+#[path = "smoke_winui/folder_chooser.rs"]
+mod folder_chooser;
 #[path = "smoke_winui/hud_area.rs"]
 mod hud_area;
 

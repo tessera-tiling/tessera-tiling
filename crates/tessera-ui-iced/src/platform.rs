@@ -233,7 +233,7 @@ fn dress(interactive: bool) -> bool {
 
 #[cfg(target_os = "windows")]
 fn dress(interactive: bool) -> bool {
-    let cards = hud_windows();
+    let cards = own_windows(tessera_ui::application::ICED_HUD_TITLE);
     // The first one is the uppermost: raised last, it stays above the others.
     for &card in cards.iter().rev() {
         dress_card(card, interactive);
@@ -241,14 +241,14 @@ fn dress(interactive: bool) -> bool {
     !cards.is_empty()
 }
 
-/// The HUD windows of this process, the uppermost first.
+/// The windows of this process with this `title`, the uppermost first.
 #[cfg(target_os = "windows")]
-fn hud_windows() -> Vec<windows::Win32::Foundation::HWND> {
+pub(crate) fn own_windows(title: &str) -> Vec<windows::Win32::Foundation::HWND> {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId};
     use windows::core::{HSTRING, PCWSTR};
 
     let mut found = Vec::new();
-    let title = HSTRING::from(tessera_ui::application::ICED_HUD_TITLE);
+    let title = HSTRING::from(title);
     // SAFETY: `title` lives through the call, and the window to go on from came from this API.
     while let Ok(next) = unsafe {
         FindWindowExW(

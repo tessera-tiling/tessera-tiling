@@ -7,7 +7,6 @@
 //! single-instance mutex, fatal alert, GDI, appearance) live in `tessera-ui-platform-windows`.
 
 pub(crate) mod accent;
-pub(crate) mod folder;
 pub(crate) mod theme;
 #[doc(hidden)]
 pub use theme::notice_test_scheme;

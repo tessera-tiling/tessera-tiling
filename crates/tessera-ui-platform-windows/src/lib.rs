@@ -15,6 +15,8 @@ pub mod autostart;
 #[cfg(windows)]
 pub mod clipboard;
 pub mod error;
+#[cfg(windows)]
+pub mod folder;
 pub mod guard;
 pub mod hud;
 pub mod notification;

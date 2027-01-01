@@ -5,7 +5,7 @@
 
 ## Responsibility
 
-The Windows OS service mechanisms of Tessera's user interface: the notification-area tray and its WinUI `MenuFlyout`, the Windows App SDK `AppNotificationManager` toast backend, the Registry `Run` autostart provider, the HUD overlay window, the Win32 message-loop runtime (`SetTimer` / `PostMessageW`), clipboard writes, the single-instance named mutex, the fatal-start message box, GDI text measurement, and appearance/key-capture adapters. They implement the toolkit-neutral ports of `tessera-ui` (`NativeTrayBackend`, `NativeNotificationBackend`, `AutostartProvider`, `HudSurface`, `Timers`) and decide no UI behaviour. `tessera-ui-windows` and `tessera-ui-iced` both consume them, so no provider depends on another. It is the non-provider Windows counterpart of `tessera-ui-platform-freedesktop` and `tessera-ui-platform-macos`.
+The Windows OS service mechanisms of Tessera's user interface: the notification-area tray and its WinUI `MenuFlyout`, the Windows App SDK `AppNotificationManager` toast backend, the Registry `Run` autostart provider, the HUD overlay window, the Win32 message-loop runtime (`SetTimer` / `PostMessageW`), clipboard writes, the folder chooser, the single-instance named mutex, the fatal-start message box, GDI text measurement, and appearance/key-capture adapters. They implement the toolkit-neutral ports of `tessera-ui` (`NativeTrayBackend`, `NativeNotificationBackend`, `AutostartProvider`, `HudSurface`, `Timers`) and decide no UI behaviour. `tessera-ui-windows` and `tessera-ui-iced` both consume them, so no provider depends on another. It is the non-provider Windows counterpart of `tessera-ui-platform-freedesktop` and `tessera-ui-platform-macos`.
 
 `unsafe` Win32 FFI is used here; off Windows `#![cfg_attr(not(windows), forbid(unsafe_code))]` applies. Every `unsafe` block carries a `SAFETY` comment.
 
@@ -19,6 +19,7 @@ This crate must obey `tessera-ui`: it must decide nothing and hold no rule of it
 - `src/hud.rs`, `src/hud/stage.rs`, `src/hud/window.rs`: `Win32HudSurface`, monitor/DPI staging, and the WinUI overlay HUD card window.
 - `src/shell.rs`, `src/shell/native.rs`, `src/shell/lifetime.rs`: the process-wide `windows-reactor` shell application owning the `NotifyIcon` and `HudWindow` and exposing a window-declarator slot for provider windows, plus the native WinUI runtime observations and anchor lifetime.
 - `src/runtime.rs`, `src/runtime/native.rs`, `src/window.rs`: hidden Win32 message-loop window implementing `Timers`, wake triggers, and clipboard ownership.
+- `src/folder.rs`: `choose_folder`, the modal folder chooser (`windows-pickers`) both Windows providers open over their own window.
 - `src/clipboard.rs`, `src/process.rs`, `src/render/gdi.rs`, `src/render/text.rs`, `src/guard.rs`, `src/util.rs`, `src/app_icon.rs`, `src/render.rs`, `src/appearance.rs`, `src/error.rs`: shared OS mechanisms, panic guards, SVG miniature painter, system appearance/accent queries, and typed errors.
 
 ## Subdirectories
@@ -59,7 +60,7 @@ This crate decides no position, size, colour, text or state. It receives the pla
 ## Allowed dependencies
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-tables`
-- External (Windows): `windows`, `windows-registry`, `windows-reactor` (`windows-reactor-pre`), `winappsdk-notifications`
+- External (Windows): `windows`, `windows-pickers` (no default features), `windows-registry`, `windows-reactor` (`windows-reactor-pre`), `winappsdk-notifications`
 - External: `thiserror`, `tracing`
 
 ## Manual Notes

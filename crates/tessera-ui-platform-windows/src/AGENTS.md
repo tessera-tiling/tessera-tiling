@@ -16,6 +16,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 | `hud.rs` | `Win32HudSurface` and HUD parts. |
 | `shell.rs` | Process-wide WinUI shell: `start_shell`, `open_window`, `shell_available`, `take_failures`, `take_first_failure`. |
 | `runtime.rs` | Re-exports the message-loop `Runtime`; a no-op runtime off Windows. |
+| `folder.rs` | `choose_folder`: the modal folder chooser over the window of a provider, `cfg(windows)`. |
 | `clipboard.rs`, `process.rs` | Clipboard writes; `process.rs`: the single-instance named mutex and the fatal-start message box. |
 | `render/gdi.rs`, `render/text.rs`, `window.rs`, `util.rs`, `guard.rs` | GDI wrappers and text measurement, window-class registration and message pump, unit conversion (`to_logical`), panic guards (`guarded_winui`). |
 | `app_icon.rs`, `render.rs`, `appearance.rs` | Embedded `ICO`, SVG miniature painter (`render.rs`, parent of `gdi` and `text`), system appearance and accent queries (`WindowsEnvironmentAppearance`). |
@@ -54,7 +55,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-tables`.
 
 ### External
-`thiserror`, `tracing`; on Windows `windows`, `windows-registry`, `windows-reactor` (`windows-reactor-pre`), `winappsdk-notifications`.
+`thiserror`, `tracing`; on Windows `windows`, `windows-pickers`, `windows-registry`, `windows-reactor` (`windows-reactor-pre`), `winappsdk-notifications`.
 
 ## Manual Notes
 

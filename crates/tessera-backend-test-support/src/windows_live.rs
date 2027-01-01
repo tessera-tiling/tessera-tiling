@@ -16,6 +16,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PWSTR;
 
+mod dialog;
+pub use dialog::{answer_dialog, cancel_dialog};
+
 const CORE: &str = "Windows.UI.Core.CoreWindow";
 
 pub fn is_banner(visible: bool, cloak: u32, class: &str, image: &str) -> bool {
@@ -135,7 +138,9 @@ $names = @($all | Where-Object {{ $_.Current.Name }} | ForEach-Object {{ $_.Curr
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-fn log_and_close_banner(window: HWND) -> bool {
+/// Dismisses a banner that Tessera or the sender of a test posted, and no other. Returns the exit
+/// code of the script: 0 after the press, 3 on a desktop whose banner names it does not know.
+fn log_and_close_banner(window: HWND) -> Option<i32> {
     let script = format!(
         "$bannerHandle = [IntPtr]{}\n{}",
         window.0 as isize,
@@ -151,7 +156,8 @@ fn log_and_close_banner(window: HWND) -> bool {
             &script,
         ])
         .status()
-        .is_ok_and(|status| status.success())
+        .ok()?
+        .code()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -187,11 +193,16 @@ pub fn wait_for_clear_desktop() {
             );
             if disposable && !tried_close {
                 tried_close = true;
-                closed = log_and_close_banner(window);
-                if !closed {
-                    eprintln!(
-                        "Windows notification has no accessible dismiss button; waiting for it to clear"
-                    );
+                match log_and_close_banner(window) {
+                    Some(0) => closed = true,
+                    Some(3) => crate::live_session::exit_unrun(
+                        std::thread::current()
+                            .name()
+                            .unwrap_or("wait_for_clear_desktop"),
+                        "a Windows desktop in English",
+                        "a notification covers the desktop, and its window name is known in English only",
+                    ),
+                    _ => eprintln!("Windows notification not dismissed; waiting for it to clear"),
                 }
             }
         }
