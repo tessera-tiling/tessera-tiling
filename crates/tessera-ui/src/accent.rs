@@ -15,6 +15,10 @@ use crate::toolkit::names::{Color, ColorScheme, ThemePalette};
 use crate::toolkit::profile::Profile;
 use crate::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
+pub(crate) use in_force::{forget_system_accent, report_system_shades, set_user_accent};
+pub use in_force::{
+    publish_accent_in_force, raw_accent_in_force, report_system_accent, user_accent,
+};
 pub use ink::layout_card_fill;
 
 /// Minimum contrast of the accent against the surfaces it is drawn on (WCAG 2 non-text, 3:1).
@@ -28,22 +32,6 @@ fn f(rgb: [u8; 3]) -> [f64; 3] {
 #[must_use]
 pub fn to_hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
-}
-
-thread_local! {
-    /// The user accent this thread paints with; `None` is the system accent. The application sets
-    /// it ([`notify_accent`](crate::plugin::notify_accent)); a provider reads it where it paints.
-    static USER_ACCENT: std::cell::Cell<Option<[u8; 3]>> = const { std::cell::Cell::new(None) };
-}
-
-/// The user accent in force on this thread: `None` means the system accent.
-#[must_use]
-pub fn user_accent() -> Option<[u8; 3]> {
-    USER_ACCENT.with(std::cell::Cell::get)
-}
-
-pub(crate) fn set_user_accent(accent: Option<[u8; 3]>) {
-    USER_ACCENT.with(|cell| cell.set(accent));
 }
 
 /// The user accent in force as a provider paints it in `dark` or light: legible against the core's
@@ -82,50 +70,12 @@ pub fn painted_accent(system: [u8; 3], dark: bool) -> [u8; 3] {
     [painted.red, painted.green, painted.blue]
 }
 
-thread_local! {
-    /// The platform accent the provider reports on this thread; `None` until it does.
-    static SYSTEM_ACCENT: std::cell::Cell<Option<[u8; 3]>> = const { std::cell::Cell::new(None) };
-    /// The shades of the platform accent the platform fills a control with, light then dark;
-    /// `None` where it fills with the accent itself.
-    static SYSTEM_SHADES: std::cell::Cell<Option<[[u8; 3]; 2]>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// A provider reports the platform accent it reads, as an input of the core: the page shows the
-/// swatch of the accent in force from it ([`swatch_hex`]).
-pub fn report_system_accent(accent: [u8; 3]) {
-    report_system_shades(accent, None);
-}
-
-/// [`report_system_accent`] with the shade the platform fills a control with in each scheme.
-pub(crate) fn report_system_shades(accent: [u8; 3], shades: Option<[[u8; 3]; 2]>) {
-    SYSTEM_ACCENT.with(|cell| cell.set(Some(accent)));
-    SYSTEM_SHADES.with(|cell| cell.set(shades));
-}
-
-/// Forgets the platform accent: no provider on this thread reports one any more.
-pub(crate) fn forget_system_accent() {
-    SYSTEM_ACCENT.with(|cell| cell.set(None));
-    SYSTEM_SHADES.with(|cell| cell.set(None));
-}
-
 /// The accent in force as painted in `dark` or light ([`painted_accent`]): the user accent while
 /// one is set, else the platform accent the provider reported, in the shade the platform fills a
 /// control with in that scheme; `None` before either is known.
 #[must_use]
 pub fn accent_in_force(dark: bool) -> Option<[u8; 3]> {
     Some(painted_accent(raw_accent_in_force(dark)?, dark))
-}
-
-/// The chosen colour before Tessera adjusts it for marks and outlines.
-#[must_use]
-pub fn raw_accent_in_force(dark: bool) -> Option<[u8; 3]> {
-    user_accent().or_else(|| {
-        SYSTEM_SHADES
-            .with(std::cell::Cell::get)
-            .map(|shades| shades[usize::from(dark)])
-            .or_else(|| SYSTEM_ACCENT.with(std::cell::Cell::get))
-    })
 }
 
 /// Fluent defaults before Windows reports either shade.
@@ -158,7 +108,7 @@ pub fn swatch_hex(follow: bool, stored: &str) -> String {
     if !follow && parse_hex_rgb(stored).is_some() {
         return stored.to_ascii_lowercase();
     }
-    SYSTEM_ACCENT
+    in_force::SYSTEM_ACCENT
         .with(std::cell::Cell::get)
         .map_or_else(String::new, to_hex)
 }
@@ -383,6 +333,17 @@ impl AccentPaint {
         self.on(&[self.ground], ACCENT_MIN_CONTRAST)
     }
 
+    /// A native fill under fixed `ink`, legible against its Preferences grounds.
+    #[must_use]
+    pub fn fill_under(self, ink: [u8; 3]) -> [u8; 3] {
+        legible(
+            legible_text(self.accent, &[ink], self.scheme),
+            &self.preference_grounds.unwrap_or([self.ground; 3]),
+            self.scheme,
+            ACCENT_MIN_CONTRAST,
+        )
+    }
+
     /// The Accent role used by native marks and tracks, independent of action faces.
     #[must_use]
     pub fn control_mark(self) -> [u8; 3] {
@@ -434,6 +395,7 @@ fn mix(ground: [u8; 3], ink: [u8; 3], share: u32) -> [u8; 3] {
     })
 }
 
+mod in_force;
 pub(crate) mod ink;
 
 /// A part of a surface that shows the accent. A provider profile answers for each one

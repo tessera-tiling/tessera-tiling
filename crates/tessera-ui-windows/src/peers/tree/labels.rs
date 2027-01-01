@@ -81,10 +81,12 @@ impl Painter<'_, '_> {
 
     /// A link: its text, and its symbol's glyph after it (the chevron of a link to a page).
     pub(super) fn link(&self, node: &TreeNode) -> View {
-        let mut parts = vec![KeyedView::new(
-            "text",
-            TextBlock::new().text(self.text(node)),
-        )];
+        let mut text = TextBlock::new().text(self.text(node));
+        let contrast = crate::platform::theme::contrast().is_some();
+        if DrawnValues::windows_link_takes_accent_text(node.enabled, contrast) {
+            text = text.foreground(accent_text());
+        }
+        let mut parts = vec![KeyedView::new("text", text)];
         if let Some(image) = self.symbol(node) {
             parts.push(KeyedView::new("glyph", image));
         }

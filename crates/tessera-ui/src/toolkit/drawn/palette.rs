@@ -173,12 +173,11 @@ impl DrawnValues {
 
     pub fn fluent_control_accent(
         dark: bool,
-        thread: Option<[u8; 3]>,
-        published: impl FnOnce() -> Option<[u8; 3]>,
+        in_force: Option<[u8; 3]>,
         native_shades: impl FnOnce() -> Option<[[u8; 3]; 2]>,
         native_base: impl FnOnce() -> [u8; 3],
     ) -> [u8; 3] {
-        thread.or_else(published).unwrap_or_else(|| {
+        in_force.unwrap_or_else(|| {
             let base = native_base();
             native_shades().map_or(base, |shades| shades[usize::from(dark)])
         })

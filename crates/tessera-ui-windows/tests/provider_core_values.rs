@@ -331,11 +331,24 @@ fn picture_pixels(window: HWND) -> Vec<[u8; 3]> {
     pixels_in(window, &picture_bounds(window))
 }
 
-/// The screen rectangle of the Rules page's prominent "new" button in the live window, found by
-/// the name it is spoken with (the production window exposes no node ids).
+/// The screen rectangle of the Rules page's prominent "new" button in the live window.
 fn rules_new_button_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT> {
     use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
-    let name = Localizer::with_locale("en").text(tessera_i18n::ids::UI_RULES_NEW);
+    bounds_of(
+        window,
+        UIA_ButtonControlTypeId,
+        tessera_i18n::ids::UI_RULES_NEW,
+    )
+}
+
+/// The screen rectangles of the controls of `kind` the live window shows, found by the text `name`
+/// they are spoken with (the production window exposes no node ids).
+fn bounds_of(
+    window: HWND,
+    kind: windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID,
+    name: tessera_i18n::Message,
+) -> Vec<windows::Win32::Foundation::RECT> {
+    let name = Localizer::with_locale("en").text(name);
     with_uia(window, |automation, root| {
         // SAFETY: plain queries over the live UI Automation tree.
         unsafe {
@@ -343,7 +356,7 @@ fn rules_new_button_bounds(window: HWND) -> Vec<windows::Win32::Foundation::RECT
             let mut rects = Vec::new();
             for index in 0..all.Length()? {
                 let element = all.GetElement(index)?;
-                if element.CurrentControlType()? == UIA_ButtonControlTypeId
+                if element.CurrentControlType()? == kind
                     && String::from_utf16_lossy(&element.CurrentName()?) == name
                     && !element.CurrentIsOffscreen()?.as_bool()
                 {
@@ -989,6 +1002,149 @@ fn the_open_rules_button_repaints_its_fill_and_caption_together() {
                 assert!(
                     actual.is_some(),
                     "{scheme:?}: live button did not paint both {fill:?} and {ink:?}"
+                );
+            }
+        }
+    });
+    notify_accent(None);
+    notify_scheme(SchemeChoice::System);
+    destroy_live(Some(open));
+    if let Err(error) = result {
+        std::panic::resume_unwind(error);
+    }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn the_row_that_adds_a_layout_takes_the_chosen_accent() {
+    use windows::Win32::UI::Accessibility::UIA_ButtonControlTypeId;
+    assert_text_takes_the_chosen_accent(
+        "the_row_that_adds_a_layout_takes_the_chosen_accent",
+        tessera_ui::SectionId::Layouts,
+        UIA_ButtonControlTypeId,
+        tessera_i18n::ids::UI_LAYOUTS_ADD_LAYOUT,
+    );
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn a_link_takes_the_chosen_accent() {
+    assert_text_takes_the_chosen_accent(
+        "a_link_takes_the_chosen_accent",
+        tessera_ui::SectionId::Mouse,
+        UIA_HyperlinkControlTypeId,
+        tessera_i18n::ids::UI_MOUSE_SHORTCUTS_LINK,
+    );
+}
+
+/// The hue of `pixel` as a direction, and how strong it is: zero for a grey. A thin stroke mixes
+/// the ink with the grey ground, which weakens the hue and does not turn it.
+fn hue([r, g, b]: [u8; 3]) -> ([f64; 3], f64) {
+    let channels = [r, g, b].map(f64::from);
+    let mean = channels.iter().sum::<f64>() / 3.0;
+    let tint = channels.map(|channel| channel - mean);
+    let strength = tint.iter().map(|part| part * part).sum::<f64>().sqrt();
+    (tint.map(|part| part / strength.max(1.0)), strength)
+}
+
+/// How near the hues of two colours are: 1 for the same hue, -1 for the opposite one.
+fn hue_match(a: [u8; 3], b: [u8; 3]) -> f64 {
+    hue(a).0.iter().zip(hue(b).0).map(|(a, b)| a * b).sum()
+}
+
+/// Scrolls the control of `kind` named `name` into view, as the keyboard focus does.
+fn bring_into_view(
+    window: HWND,
+    kind: windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID,
+    name: tessera_i18n::Message,
+) {
+    let name = Localizer::with_locale("en").text(name);
+    wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live UI Automation tree.
+            unsafe {
+                let condition = automation.CreateAndCondition(
+                    &common::uia::named_condition(automation, &name)?,
+                    &automation.CreatePropertyCondition(
+                        UIA_ControlTypePropertyId,
+                        &VARIANT::from(kind.0),
+                    )?,
+                )?;
+                let element = root.FindFirst(TreeScope_Descendants, &condition)?;
+                let _ = element.SetFocus();
+                Ok(())
+            }
+        })
+    })
+    .unwrap_or_else(|| panic!("the window has no control named {name}"));
+}
+
+/// The text of the control has the hue of the chosen accent in both schemes, and loses it when the
+/// person goes back to the accent of the system. `test` is the case that asks.
+fn assert_text_takes_the_chosen_accent(
+    test: &str,
+    page: tessera_ui::SectionId,
+    kind: windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID,
+    name: tessera_i18n::Message,
+) {
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::{notify_accent, notify_scheme};
+    use tessera_ui_test_support::test_support::test_env::exit_unrun;
+
+    /// Orange and blue, opposite hues.
+    const CHOICES: [[u8; 3]; 2] = [[0xc2, 0x41, 0x0f], [0x1e, 0x5a, 0xd2]];
+    /// The weakest hue that counts as ink: the ground has a trace of one.
+    const FAINT: f64 = 16.0;
+
+    let Some(system) = tessera_ui_platform_windows::accent_shade(0) else {
+        exit_unrun(
+            test,
+            "the accent of Windows",
+            "Windows does not give its accent",
+        );
+    };
+    let [first, second] = CHOICES;
+    let chosen = if hue_match(first, system) <= hue_match(second, system) {
+        first
+    } else {
+        second
+    };
+
+    let _exclusive = common::uia::live_window();
+    let open = open_live(page);
+    let result = std::panic::catch_unwind(|| {
+        let window = open.1;
+        for (scheme, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+            notify_scheme(scheme);
+            for (accent, takes) in [(Some(chosen), true), (None, false)] {
+                notify_accent(accent);
+                bring_into_view(window, kind, name);
+                let (mut strongest, mut on_dark) = (None, false);
+                let settled = wait_until(APPEAR, || {
+                    let pixels = pixels_in(window, &bounds_of(window, kind, name));
+                    // Most pixels are ground: they tell when the window shows the scheme.
+                    let deep = pixels.iter().filter(|pixel| pixel[1] < 128).count();
+                    on_dark = 2 * deep > pixels.len();
+                    strongest = pixels
+                        .into_iter()
+                        .max_by(|a, b| hue(*a).1.total_cmp(&hue(*b).1));
+                    let ink = strongest?;
+                    let has =
+                        hue(ink).1 >= FAINT && hue_match(ink, chosen) > hue_match(ink, system);
+                    (on_dark == dark && has == takes).then_some(())
+                });
+                if strongest.is_none() {
+                    exit_unrun(
+                        test,
+                        "the control on the screen",
+                        "no pixel of the control shows, also after it took the focus",
+                    );
+                }
+                let verb = if takes { "does not have" } else { "keeps" };
+                assert!(
+                    settled.is_some(),
+                    "{scheme:?}: the text {verb} the chosen accent {chosen:?}: its strongest pixel is \
+                     {strongest:?} (dark ground: {on_dark}), the accent of Windows {system:?}"
                 );
             }
         }

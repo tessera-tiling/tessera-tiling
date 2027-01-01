@@ -76,10 +76,6 @@ fn windows_accent_fallback_reads_base_before_shades_even_when_shades_succeed() {
             is_dark,
             None,
             || {
-                reads.borrow_mut().push("published");
-                None
-            },
-            || {
                 reads.borrow_mut().push("shades");
                 shades
             },
@@ -89,8 +85,74 @@ fn windows_accent_fallback_reads_base_before_shades_even_when_shades_succeed() {
             },
         );
         assert_eq!(accent, expected);
-        assert_eq!(reads.into_inner(), ["published", "base", "shades"]);
+        assert_eq!(reads.into_inner(), ["base", "shades"]);
     }
+}
+
+/// WinUI draws its windows on a thread that nobody tells the accent, so that thread reads what the
+/// thread that knows it published.
+#[test]
+fn a_thread_that_was_told_nothing_paints_the_published_accent() {
+    use tessera_ui::accent::{
+        publish_accent_in_force, raw_accent_in_force, report_system_accent, user_accent,
+    };
+    use tessera_ui::plugin::notify_accent;
+
+    let on_the_window = || {
+        std::thread::spawn(|| (user_accent(), raw_accent_in_force(false)))
+            .join()
+            .unwrap()
+    };
+    let (system, chosen) = ([0xff, 0x95, 0x00], [0x33, 0x66, 0x99]);
+    report_system_accent(system);
+    assert_eq!(on_the_window(), (None, None), "nothing is published yet");
+    for accent in [None, Some(chosen), None] {
+        notify_accent(accent);
+        publish_accent_in_force();
+        assert_eq!(on_the_window(), (accent, Some(accent.unwrap_or(system))));
+    }
+    let told = std::thread::spawn(|| {
+        notify_accent(None);
+        raw_accent_in_force(false)
+    });
+    assert_eq!(told.join().unwrap(), None, "a told thread reads its own");
+}
+
+#[test]
+fn a_windows_text_in_the_accent_follows_a_chosen_colour_and_else_the_shade_of_fluent() {
+    use tessera_ui::accent::AccentPaint;
+    use tessera_ui::plugin::notify_accent;
+
+    let chosen = [0xc2, 0x41, 0x0f];
+    for (dark, card, step) in [(false, [0xfb; 3], -2), (true, [0x2b; 3], 3)] {
+        let paint = AccentPaint::new(chosen, dark, card);
+        let shade = |asked: i8| (asked == step).then_some([1, 2, 3]);
+        notify_accent(None);
+        assert_eq!(
+            DrawnValues::windows_accent_text(dark, paint, shade),
+            [1, 2, 3]
+        );
+        assert_eq!(
+            DrawnValues::windows_accent_text(dark, paint, |_| None),
+            paint.text(),
+            "Windows gives no shade"
+        );
+        assert!(!DrawnValues::windows_link_takes_accent_text(true, false));
+
+        notify_accent(Some(chosen));
+        assert_eq!(
+            DrawnValues::windows_accent_text(dark, paint, shade),
+            paint.text()
+        );
+        for (enabled, contrast) in [(true, false), (true, true), (false, false), (false, true)] {
+            assert_eq!(
+                DrawnValues::windows_link_takes_accent_text(enabled, contrast),
+                enabled && !contrast,
+                "enabled={enabled} contrast={contrast}"
+            );
+        }
+    }
+    notify_accent(None);
 }
 
 #[test]

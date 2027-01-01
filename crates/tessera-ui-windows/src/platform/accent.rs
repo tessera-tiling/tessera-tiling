@@ -6,8 +6,9 @@
 
 use std::cell::Cell;
 
+use tessera_ui::accent::publish_accent_in_force;
 use tessera_ui::plugin;
-use tessera_ui_platform_windows::{contrast_theme, publish_accent_in_force};
+use tessera_ui_platform_windows::contrast_theme;
 
 use crate::platform::theme;
 use crate::preferences::window;
