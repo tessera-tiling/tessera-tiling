@@ -66,6 +66,12 @@ crate::support::qt_tests! {
             "the window did not take the compact layout"
         );
         support::settle();
+        assert_eq!(
+            open.number("page-title", "lineHeight"),
+            tessera_ui::toolkit::design_values::DesignValues::qt_title_line_px(
+                tessera_ui::toolkit::design_values::DesignValues::QT_BODY_POINTS,
+            )
+        );
         let head = open.number("page-header", "y");
         let desc = open.number("page-description", "y");
         let pairs = [

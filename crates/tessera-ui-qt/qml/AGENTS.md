@@ -18,11 +18,11 @@ The QML module `app.tesseratiling.tessera`: the Preferences window, the HUD and 
 | `CardBadge.qml` | The mark of Tessera on the top edge of the HUD card and of the shortcuts panel |
 | `RulesPagePanel.qml, LayoutGalleryPanel.qml, AreasPanel.qml, AboutPanel.qml, ShortcutsPanel.qml, SettingsPanel.qml` | Panels of the pages (rich panels and tree-driven pages) |
 | `SwitchRow.qml, ChoiceRow.qml, NumberRow.qml, EntryRow.qml, ColorRow.qml, ButtonRow.qml, RadioRow.qml, InfoRow.qml, FieldRow.qml, FormRow.qml` | Form rows of the preference controls |
-| `Toast.qml, StatusBand.qml, QuestionPrompt.qml, OverlaySheet.qml, ColorDialogHost.qml` | Notices, status band and modal surfaces |
+| `Toast.qml, StatusBand.qml, NoticeBand.qml, QuestionPrompt.qml, OverlaySheet.qml, ColorDialogHost.qml` | Notices, status band and modal surfaces |
 | `FormDelegateCollapsible.qml` | Collapsible form delegate; checks `"expanded" in control.Accessible` for Qt 6.12 |
 | `CardFrame.qml, CardSegment.qml, FormListCard.qml, FoldBackground.qml` | Card frame, the slice of a card behind one row, the rows of a form group and the fold background |
 | `ChoiceBox.qml, OutlineButton.qml, PillSwitch.qml, PrototypeOutline.qml` | Drop-down box, outlined button, on/off switch and the dark-scheme outline of controls |
-| `GroupHeading.qml, Pill.qml, HiddenBadge.qml, Keycap.qml, KeycapRow.qml` | Group title with rule, small outlined label, the "+N" of hidden windows, one shortcut key and the keys of a shortcut |
+| `GroupHeading.qml, HelpText.qml, Pill.qml, HiddenBadge.qml, Keycap.qml, KeycapRow.qml` | Group title with rule, help text of a row, small outlined label, the "+N" of hidden windows, one shortcut key and the keys of a shortcut |
 | `PaintedPicture.qml`, `RowDiagram.qml` | Canvas that replays a picture painted by the core; the diagram of a Mouse switch on it |
 | `areas/AreaCard.qml` | One card of the board: miniature, name, text, layout |
 | `areas/AreaRow.qml` | One window of the list: grip, check box, name, state, "Move to" and rule button |

@@ -37,7 +37,10 @@ fn the_probe_gives_every_field_its_own_value() {
     let mut seen = HashSet::new();
     for (path, value) in &probe {
         // A weight has a few steps only: it differs from its default, not from every field.
-        let few = value == "true" || value == "false" || path.ends_with("weight");
+        let few = value == "true"
+            || value == "false"
+            || path.ends_with("weight")
+            || path.starts_with("weights.");
         assert!(
             few || seen.insert(value),
             "{path} repeats the probe value {value}"

@@ -6,7 +6,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 FieldRow {
@@ -55,15 +54,12 @@ FieldRow {
             onActivated: position => root.activated(position)
         }
 
-        QQC2.Label {
-            textFormat: Text.PlainText
+        HelpText {
             objectName: root.objectName + "-help"
             visible: root.help !== ""
             Layout.fillWidth: true
+            Layout.preferredHeight: linesHeight
             text: root.help
-            font: Kirigami.Theme.smallFont
-            wrapMode: Text.Wrap
-            color: Ui.mutedText
             Accessible.ignored: true
         }
     }

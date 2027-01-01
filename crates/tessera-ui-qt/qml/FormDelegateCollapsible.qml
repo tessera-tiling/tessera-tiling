@@ -105,7 +105,7 @@ FormCard.AbstractFormDelegate {
                 Layout.minimumWidth: ShellActions.collapsibleTitleWidth(implicitWidth, control.availableWidth)
                 Layout.fillWidth: true
                 font.pointSize: Translation.fontPointSizeBody
-                font.weight: Font.Medium
+                font.weight: Translation.values.weightFoldTitle
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
             }

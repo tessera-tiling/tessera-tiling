@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::preferences::pages::notices::{
-    Failure, TOAST_ACTION_LIFETIME, TOAST_LIFETIME, banner, failure_band, lifetime, toast,
+    Failure, TOAST_ACTION_LIFETIME, TOAST_LIFETIME, banner, failure_band, lifetime, titled, toast,
 };
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -315,6 +315,22 @@ fn only_the_lines_under_the_title_of_a_band_are_muted() {
             .iter()
             .all(|line| line.look.ink().is_none())
     );
+}
+
+/// `.banner strong` is semibold with a detail under it or alone.
+#[test]
+fn the_title_of_a_band_is_semibold_with_or_without_details() {
+    let [title, detail] = two_lines();
+    for lines in [vec![title.clone()], vec![title, detail]] {
+        let band = titled(banner(&content(), "titled", Level::Info, lines, None));
+        let (title, details) = band.children[0].children.split_first().expect("a title");
+        assert_eq!(title.layout.weight, Weight::Semibold);
+        assert!(
+            details
+                .iter()
+                .all(|line| line.layout.weight == Weight::Regular)
+        );
+    }
 }
 
 #[test]

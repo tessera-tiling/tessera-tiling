@@ -71,9 +71,10 @@ FocusScope {
                 spacing: Ui.space(dialog.whenGroup ? dialog.whenGroup.gap : null)
                 Kirigami.Heading {
                     textFormat: Text.PlainText
+                    objectName: "rules-editor-when-title"
                     Layout.fillWidth: true
                     level: Ui.heading(dialog.whenGroup)
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(dialog.whenGroup)
                     wrapMode: Text.Wrap
                     text: Ui.text(dialog.whenGroup)
                 }
@@ -151,7 +152,7 @@ FocusScope {
                         textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(dialog.regex)
                         text: Ui.text(dialog.regex)
                     }
                     readonly property var shown: Ui.part(dialog.regex, "shown")
@@ -253,9 +254,10 @@ FocusScope {
                 spacing: Ui.space(dialog.thenGroup ? dialog.thenGroup.gap : null)
                 Kirigami.Heading {
                     textFormat: Text.PlainText
+                    objectName: "rules-editor-then-title"
                     Layout.fillWidth: true
                     level: Ui.heading(dialog.thenGroup)
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(dialog.thenGroup)
                     wrapMode: Text.Wrap
                     text: Ui.text(dialog.thenGroup)
                 }

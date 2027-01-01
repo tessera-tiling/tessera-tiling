@@ -246,7 +246,7 @@ QQC2.ScrollView {
                         Layout.maximumWidth: block.width
                         level: Ui.heading(block.headingNode)
                         font.pointSize: Translation.fontPointSizeBody
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(block.headingNode)
                         wrapMode: Text.Wrap
                         text: Ui.text(block.headingNode)
                     }
@@ -417,7 +417,7 @@ QQC2.ScrollView {
                     Layout.maximumWidth: othersBlock.width
                     level: Ui.heading(root.others)
                     font.pointSize: Translation.fontPointSizeBody
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(root.others)
                     wrapMode: Text.Wrap
                     text: Ui.text(root.others)
                 }
@@ -435,132 +435,136 @@ QQC2.ScrollView {
                 // by its colon and aligned right, takes the left 40 %; the size with its unit and the
                 // switch, then the help. The compact window keeps the line: the label with the help under
                 // it, both aligned left, and the controls at the end.
-                GridLayout {
-                    readonly property string nodeId: group?.id ?? ""
+                Item {
+                    readonly property string nodeId: small.group?.id ?? ""
                     readonly property bool placesItself: true
-                    id: small
+                    readonly property int columns: small.columns
                     objectName: "rules-small-windows"
-                    readonly property var group: Ui.part(root.othersCard, "small-windows")
-                    readonly property var switchNode: Ui.part(group, "switch")
-                    readonly property var thresholdNode: Ui.part(group, "threshold")
                     Layout.fillWidth: true
-                    visible: group !== null
-                    columns: root.compact ? 2 : 3
-                    columnSpacing: root.compact ? Translation.values.spacingRowCompact : Translation.values.spacingRelated
-                    rowSpacing: Translation.values.spacingRowDescription
-                    QQC2.Label {
-                        textFormat: Text.PlainText
-                        objectName: "rules-small-windows-label"
-                        Layout.row: 0
-                        Layout.column: 0
-                        Layout.alignment: Qt.AlignVCenter
-                        Layout.fillWidth: root.compact
-                        Layout.preferredWidth: root.compact ? -1 : Math.floor(small.width * Translation.values.measureFormLabelPercent / 100)
-                        Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : Layout.preferredWidth
-                        horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignRight
-                        wrapMode: Text.Wrap
-                        text: (Bus.revision, TextCatalog.formLabel(Ui.text(small.group), false))
-                        Accessible.ignored: true
-                    }
-                    RowLayout {
-                        Layout.row: 0
-                        Layout.column: 1
-                        Layout.rowSpan: root.compact ? 2 : 1
-                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
-                        spacing: Ui.space(small.switchNode ? small.switchNode.lead : null)
-                        QQC2.SpinBox {
-                            readonly property string nodeId: small.thresholdNode?.id ?? ""
-                            id: threshold
-                            // A box-only number has no visible step controls.
-                            up.indicator: null
-                            down.indicator: null
-                            readonly property int numberStep: up.indicator || down.indicator ? stepSize : 0
-                            objectName: "rules-small-windows-threshold"
-                            readonly property var number: small.thresholdNode ? small.thresholdNode.number : null
-                            enabled: small.thresholdNode ? small.thresholdNode.enabled : false
-                            // QML's `int` ends below the core's u32 range: the range is cut to what the control holds.
-                            from: number ? Math.max(number.low, -2147483648) : 0
-                            to: number ? Math.min(number.high, 2147483647) : 0
-                            stepSize: number ? number.step : 1
-                            editable: true
-                            Accessible.name: Ui.text(small.thresholdNode)
-                            Accessible.description: Ui.spoken(small.thresholdNode)
-                            onValueModified: if (small.thresholdNode) rules.number(small.thresholdNode.id, value)
-                            // Any text is typed: the page decides, and the box shows its draft until
-                            // the reader corrects it or leaves with Escape.
-                            validator: null
-                            valueFromText: (text, locale) => value
-                            function showPage() {
-                                contentItem.text = number ? (number.draft !== null ? number.draft : String(number.value)) : "";
-                            }
-                            onNumberChanged: showPage()
-                            // Escape goes to the page with no node; one the page does not take closes the window.
-                            Keys.onEscapePressed: {
-                                if (!rules.escape())
-                                    root.host.close();
-                                showPage();
-                            }
-                            Connections {
-                                target: threshold.contentItem
-                                function onEditingFinished() {
-                                    if (small.thresholdNode)
-                                        rules.edit(small.thresholdNode.id, threshold.contentItem.text);
-                                }
-                            }
-                            // The value is the page's once the range holds it: a value set before the
-                            // range arrived would be clamped to it.
-                            Binding on value {
-                                value: threshold.number ? threshold.number.value : 0
-                                when: threshold.number !== null && threshold.to >= threshold.number.value && threshold.from <= threshold.number.value
-                                restoreMode: Binding.RestoreNone
-                            }
-                        }
+                    implicitHeight: small.implicitHeight + 2 * Ui.formRowPadding
+                    visible: small.group !== null
+
+                    GridLayout {
+                        id: small
+                        x: Ui.formRowPaddingInline
+                        y: Ui.formRowPadding
+                        width: parent.width - 2 * x
+                        readonly property var group: Ui.part(root.othersCard, "small-windows")
+                        readonly property var switchNode: Ui.part(group, "switch")
+                        readonly property var thresholdNode: Ui.part(group, "threshold")
+                        columns: root.compact ? 2 : 3
+                        columnSpacing: root.compact ? Translation.values.spacingRowCompact : Translation.values.spacingRelated
+                        rowSpacing: Translation.values.spacingRowDescription
                         QQC2.Label {
                             textFormat: Text.PlainText
-                            readonly property string nodeId: Ui.part(small.group, "unit")?.id ?? ""
-                            objectName: "rules-small-windows-unit"
-                            text: Ui.text(Ui.part(small.group, "unit"))
+                            objectName: "rules-small-windows-label"
+                            Layout.row: 0
+                            Layout.column: 0
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.fillWidth: root.compact
+                            Layout.preferredWidth: root.compact ? -1 : Math.floor(small.width * Translation.values.measureFormLabelPercent / 100)
+                            Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : Layout.preferredWidth
+                            horizontalAlignment: root.compact ? Text.AlignLeft : Text.AlignRight
+                            wrapMode: Text.Wrap
+                            text: (Bus.revision, TextCatalog.formLabel(Ui.text(small.group), false))
+                            Accessible.ignored: true
                         }
-                        PillSwitch {
-                            readonly property string nodeId: small.switchNode?.id ?? ""
-                            id: floatSmall
-                            objectName: "rules-small-windows-switch"
-                            Accessible.name: Ui.text(small.switchNode)
-                            onCheckedChanged: {
-                                const node = small.switchNode;
-                                if (node && checked !== (node.checked === true))
-                                    rules.toggle(node.id, checked);
-                                checked = Qt.binding(() => small.switchNode && small.switchNode.checked === true);
+                        RowLayout {
+                            Layout.row: 0
+                            Layout.column: 1
+                            Layout.rowSpan: root.compact ? 2 : 1
+                            Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                            spacing: Ui.space(small.switchNode ? small.switchNode.lead : null)
+                            QQC2.SpinBox {
+                                readonly property string nodeId: small.thresholdNode?.id ?? ""
+                                id: threshold
+                                // A box-only number has no visible step controls.
+                                up.indicator: null
+                                down.indicator: null
+                                readonly property int numberStep: up.indicator || down.indicator ? stepSize : 0
+                                objectName: "rules-small-windows-threshold"
+                                readonly property var number: small.thresholdNode ? small.thresholdNode.number : null
+                                enabled: small.thresholdNode ? small.thresholdNode.enabled : false
+                                // QML's `int` ends below the core's u32 range: the range is cut to what the control holds.
+                                from: number ? Math.max(number.low, -2147483648) : 0
+                                to: number ? Math.min(number.high, 2147483647) : 0
+                                stepSize: number ? number.step : 1
+                                editable: true
+                                Accessible.name: Ui.text(small.thresholdNode)
+                                Accessible.description: Ui.spoken(small.thresholdNode)
+                                onValueModified: if (small.thresholdNode) rules.number(small.thresholdNode.id, value)
+                                // Any text is typed: the page decides, and the box shows its draft until
+                                // the reader corrects it or leaves with Escape.
+                                validator: null
+                                valueFromText: (text, locale) => value
+                                function showPage() {
+                                    contentItem.text = number ? (number.draft !== null ? number.draft : String(number.value)) : "";
+                                }
+                                onNumberChanged: showPage()
+                                // Escape goes to the page with no node; one the page does not take closes the window.
+                                Keys.onEscapePressed: {
+                                    if (!rules.escape())
+                                        root.host.close();
+                                    showPage();
+                                }
+                                Connections {
+                                    target: threshold.contentItem
+                                    function onEditingFinished() {
+                                        if (small.thresholdNode)
+                                            rules.edit(small.thresholdNode.id, threshold.contentItem.text);
+                                    }
+                                }
+                                // The value is the page's once the range holds it: a value set before the
+                                // range arrived would be clamped to it.
+                                Binding on value {
+                                    value: threshold.number ? threshold.number.value : 0
+                                    when: threshold.number !== null && threshold.to >= threshold.number.value && threshold.from <= threshold.number.value
+                                    restoreMode: Binding.RestoreNone
+                                }
                             }
-                            Binding on checked {
-                                value: small.switchNode ? small.switchNode.checked === true : false
-                                restoreMode: Binding.RestoreNone
+                            QQC2.Label {
+                                textFormat: Text.PlainText
+                                readonly property string nodeId: Ui.part(small.group, "unit")?.id ?? ""
+                                objectName: "rules-small-windows-unit"
+                                text: Ui.text(Ui.part(small.group, "unit"))
+                            }
+                            PillSwitch {
+                                readonly property string nodeId: small.switchNode?.id ?? ""
+                                id: floatSmall
+                                objectName: "rules-small-windows-switch"
+                                Accessible.name: Ui.text(small.switchNode)
+                                onCheckedChanged: {
+                                    const node = small.switchNode;
+                                    if (node && checked !== (node.checked === true))
+                                        rules.toggle(node.id, checked);
+                                    checked = Qt.binding(() => small.switchNode && small.switchNode.checked === true);
+                                }
+                                Binding on checked {
+                                    value: small.switchNode ? small.switchNode.checked === true : false
+                                    restoreMode: Binding.RestoreNone
+                                }
                             }
                         }
-                    }
-                    QQC2.Label {
-                        textFormat: Text.PlainText
-                        readonly property string nodeId: Ui.part(small.group, "description")?.id ?? ""
-                        objectName: "rules-small-windows-help"
-                        Layout.row: root.compact ? 1 : 0
-                        Layout.column: root.compact ? 0 : 2
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignVCenter
-                        wrapMode: Text.Wrap
-                        color: Ui.mutedText
-                        text: Ui.text(Ui.part(small.group, "description"))
-                    }
-                    // Why the size is off, under the help.
-                    QQC2.Label {
-                        textFormat: Text.PlainText
-                        objectName: "rules-small-windows-reason"
-                        Layout.row: root.compact ? 2 : 1
-                        Layout.column: root.compact ? 0 : 2
-                        Layout.fillWidth: true
-                        visible: text !== ""
-                        wrapMode: Text.Wrap
-                        color: Ui.mutedText
-                        text: Ui.text(Ui.part(small.group, "reason"))
+                        HelpText {
+                            readonly property string nodeId: Ui.part(small.group, "description")?.id ?? ""
+                            objectName: "rules-small-windows-help"
+                            Layout.row: root.compact ? 1 : 0
+                            Layout.column: root.compact ? 0 : 2
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: linesHeight
+                            text: Ui.text(Ui.part(small.group, "description"))
+                        }
+                        // Why the size is off, under the help.
+                        HelpText {
+                            objectName: "rules-small-windows-reason"
+                            Layout.row: root.compact ? 2 : 1
+                            Layout.column: root.compact ? 0 : 2
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: linesHeight
+                            visible: text !== ""
+                            text: Ui.text(Ui.part(small.group, "reason"))
+                        }
                     }
                 }
 
@@ -578,6 +582,9 @@ QQC2.ScrollView {
                         Layout.leftMargin: Ui.formRowPaddingInline
                         Layout.rightMargin: Ui.formRowPaddingInline
                         Layout.topMargin: Ui.formRowPadding
+                        // The padding above the options is part of the gap the core declares.
+                        Layout.bottomMargin: Ui.space(settingsCard.mode?.gap) - modes.padV
+                        objectName: "rules-mode-title"
                         wrapMode: Text.Wrap
                         text: Ui.text(settingsCard.mode)
                         Accessible.ignored: true
@@ -595,15 +602,17 @@ QQC2.ScrollView {
                         // Choosing a radio sets it; the page decides what the other one becomes.
                         onChosen: position => rules.toggle(parts[position].id, true)
                     }
-                    QQC2.Label {
-                        textFormat: Text.PlainText
+                    HelpText {
                         readonly property string nodeId: settingsCard.defaultNote?.id ?? ""
                         objectName: "rules-default-note"
                         Layout.fillWidth: true
                         Layout.leftMargin: Ui.formRowPaddingInline
                         Layout.rightMargin: Ui.formRowPaddingInline
+                        // The padding under the options is part of the lead the core declares.
+                        Layout.topMargin: Ui.space(settingsCard.defaultNote?.lead) - modes.padV
+                        Layout.bottomMargin: Ui.formRowPadding
+                        Layout.preferredHeight: linesHeight
                         visible: settingsCard.defaultNote !== null
-                        wrapMode: Text.Wrap
                         text: Ui.text(settingsCard.defaultNote)
                     }
                 }

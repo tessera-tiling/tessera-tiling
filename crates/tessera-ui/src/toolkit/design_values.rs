@@ -51,6 +51,12 @@ impl DesignValues {
         (points * 4.0 / 3.0 * (f64::from(Text::BODY_LINE) / 1000.0)).round()
     }
 
+    /// The height in whole pixels of one line of the page title on Qt.
+    pub fn qt_title_line_px(body_points: f64) -> f64 {
+        let line = f64::from(Text::TITLE_LINE) / 1000.0;
+        (body_points * Self::QT_TITLE_EM * 4.0 / 3.0 * line).ceil()
+    }
+
     pub fn qt_toast_type(body_points: f64) -> (f64, f64) {
         let points = body_points * (f64::from(Text::NOTE_EM) / 1000.0);
         (points, Self::qt_line_px(points))
@@ -80,7 +86,6 @@ impl DesignValues {
     pub const ICED_CHECK_CAPTION_GAP: u32 = 9;
     pub const ICED_RADIO_SIDE: u32 = 16;
     pub const ICED_RADIO_CAPTION_GAP: u32 = 8;
-    pub const QT_TITLE_CAPTION_MIN_WIDTH: u32 = 48;
     pub const QT_RECORDER_DASH: [u8; 2] = [3, 2];
     pub const QT_RULE_REORDER_MODIFIER: &str = "Alt";
     pub const WINDOWS_LAYOUT_MARK_INSET: f64 = 8.0;
@@ -360,6 +365,13 @@ mod tests {
             let (points, height) = DesignValues::qt_toast_type(body_points);
             assert!((points - expected_points).abs() < f64::EPSILON * 16.0);
             assert_eq!(height, expected_height);
+        }
+    }
+
+    #[test]
+    fn qt_title_line_is_the_title_line_height_in_whole_pixels() {
+        for (body_points, expected) in [(DesignValues::QT_BODY_POINTS, 22.0), (20.0, 44.0)] {
+            assert_eq!(DesignValues::qt_title_line_px(body_points), expected);
         }
     }
 

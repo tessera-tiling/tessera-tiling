@@ -80,6 +80,8 @@ pub(super) fn table(
                     .with_symbol(Symbol::Monitor)
                     .with_layout(LayoutSpec {
                         size: SizeRule::Fill,
+                        // `.matrix .mhead`
+                        weight: Weight::Semibold,
                         ..field(NodeKind::Info)
                     })
             }))
@@ -150,7 +152,11 @@ pub(super) fn table(
             });
             TreeNode::new(row.clone(), NodeKind::ListRow)
                 .with_look(Look::MatrixRow)
-                .with_layout(row_layout)
+                .with_layout(LayoutSpec {
+                    // `.matrix .mrow strong`
+                    weight: Weight::Bold,
+                    ..row_layout
+                })
                 .with_text(title.clone())
                 .with_children(cells.collect::<Vec<_>>())
         })

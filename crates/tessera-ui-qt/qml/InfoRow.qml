@@ -54,7 +54,7 @@ FieldRow {
             objectName: root.objectName + "-tag"
             readonly property string text: root.tagText
             visible: root.tagPill !== null
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
             radius: root.tagPill ? root.tagPill.radius : 0
             color: root.tagFill
             border.width: root.tagFailure ? 0 : (root.tagPill ? root.tagPill.borderWidth : 0)

@@ -7,7 +7,7 @@
 //! `tests/x11/capped_window.rs`.
 
 use crate::support::fixtures::{
-    OpenWindow, Probe, QmlProbe, kept_screenshot_dir, logged_on_stderr,
+    OpenWindow, PinnedAccent, Probe, QmlProbe, kept_screenshot_dir, logged_on_stderr,
 };
 use tessera_ui::toolkit::layout::{WindowSpec, split_cells};
 
@@ -264,8 +264,12 @@ crate::support::qt_tests! {
         );
     }
 
-    /// A long in-use workspace label wraps inside its card without pushing the list out of bounds.
-    fn a_long_in_use_label_wraps_inside_the_card() {
+    /// A long in-use workspace label wraps in its row and is not cut, in the ink of accent text;
+    /// the tag of the layout shown takes the shape and the ink the core declares.
+    fn the_in_use_line_and_the_detail_tag_follow_the_core() {
+        // The theme's highlight apart from its link: the accent as a face is not its text ink.
+        let _accent = PinnedAccent::new((0x3d, 0xae, 0xe9));
+        let tag = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.areas.tag;
         for (width, compact) in [(430, true), (800, false)] {
             let mut model = gallery_model();
             let cards: Vec<String> = model
@@ -286,6 +290,7 @@ crate::support::qt_tests! {
                 &format!(
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                      QQC2.ApplicationWindow {{\n width: {width}\n height: 900\n visible: true\n \
+                     objectName: \"ink-probe\"\n property color accentText: Ui.tagInk\n property color accentFace: Ui.accentColor\n \
                      property bool compact: {compact}\n \
                      LayoutGalleryPanel {{ id: shown; objectName: \"panel\"; x: compact ? 0 : Translation.values.measureSidebarWidth; height: parent.height; width: Math.min(parent.width - x, Translation.values.measurePageColumnMaxWidth + 2 * Translation.values.spacingPage) }}\n \
              PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
@@ -296,10 +301,18 @@ crate::support::qt_tests! {
                 .model(model)
                 .open_at(&probe.url);
             assert_gallery_bounds(&open, &cards, compact, &format!("long in-use at {width} px"));
-            assert!(
-                open.number("layout-in-use-tall", "lineCount") >= 2.0,
-                "layout-in-use-tall should wrap onto multiple lines at {width} px"
-            );
+            assert!(open.number("layout-in-use-tall", "lineCount") >= 2.0, "{width} px");
+            assert_eq!(open.text("layout-in-use-tall", "truncated"), "false", "{width} px");
+            let ink = open.text("ink-probe", "accentText");
+            assert_ne!(ink, open.text("ink-probe", "accentFace"), "the theme tells the two apart");
+            assert_eq!(open.text("layout-in-use-tall", "color"), ink, "{width} px");
+
+            let badge = "layout-detail-badge";
+            assert_shown(&open, badge, "the tag of the layout shown");
+            assert_eq!(open.text(badge, "ink"), ink, "{width} px");
+            let half = open.number(badge, "height") / 2.0;
+            assert_eq!(open.number(badge, "radius"), f64::from(tag.radius).min(half), "{width} px");
+            assert_eq!(open.number(badge, "inlinePadding"), f64::from(tag.padding_inline));
         }
     }
 }

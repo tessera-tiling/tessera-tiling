@@ -104,9 +104,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Known deviations
 
-- Some QML still picks a text weight. `LayoutGalleryPanel.qml` finds the count and the size of the main pane by control id. `Translation.qml` (the fills of a notice), `PageHeader.qml` (the line height of the title) and `WelcomeWindow.qml` (the room around the window) hold design values. All of them belong in `tessera-ui`.
 - `src/platform/bridge.rs` (five `QObject` types in one bridge) and large QML files (`LayoutGalleryPanel.qml`, `settings/SettingsCell.qml`, `PreferencesWindow.qml`, `RulesPagePanel.qml`) mix several responsibilities. Split them into focused controllers and subviews.
-- Four tests read QML or Rust files as text: two in `tests/src_units/palette.rs`, one in `tests/peer_factory.rs` and one in `tests/provider_core_values.rs`. Replace them with tests of the drawn thing, or remove them.
 
 ## Manual Notes
 

@@ -53,6 +53,7 @@ Item {
         property string fact: ""
 
         objectName: "about-" + kind
+        color: Ui.mutedText
         font.pointSize: Translation.fontPointSizeTag
         leftPadding: Translation.values.spacingRelated
         rightPadding: Translation.values.spacingRelated

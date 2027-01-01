@@ -182,19 +182,32 @@ fn bound_page(
         })
         // The prototype stacks the banner under the head and over the filter row.
         .with_children(unregistered.then(|| {
-            let (key, text) = if model.shortcuts.registration == ShortcutRegistration::Disconnected
+            use tessera_i18n::ids::*;
+            let (key, lines) = if model.shortcuts.registration == ShortcutRegistration::Disconnected
             {
                 (
                     "integration-disconnected",
-                    tessera_i18n::ids::UI_SHORTCUTS_INTEGRATION_DISCONNECTED,
+                    vec![UI_SHORTCUTS_INTEGRATION_DISCONNECTED],
                 )
             } else {
                 (
                     "not-registered",
-                    tessera_i18n::ids::UI_SHORTCUTS_NOT_REGISTERED,
+                    vec![
+                        UI_SHORTCUTS_NOT_REGISTERED_TITLE,
+                        UI_SHORTCUTS_NOT_REGISTERED,
+                    ],
                 )
             };
-            super::notices::banner(&id, key, Level::Warning, [TextRef::new(text)], None)
+            let titled = lines.len() > 1;
+            let mut band = super::notices::banner(
+                &id,
+                key,
+                Level::Warning,
+                lines.into_iter().map(TextRef::new),
+                None,
+            );
+            super::notices::band_shape(&mut band, titled);
+            band
         }))
         .with_children((conflicts > 0).then(|| {
             bindings

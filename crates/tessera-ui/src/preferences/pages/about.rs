@@ -86,7 +86,7 @@ pub(super) fn build(
         parts[0].layout.lead = Some(Spacing::Banner);
         parts.insert(
             0,
-            super::notices::banner(
+            super::notices::titled(super::notices::banner(
                 &id,
                 "new-version",
                 Level::Success,
@@ -95,7 +95,7 @@ pub(super) fn build(
                     version_text(ids::UI_NEW_VERSION_CARD, env!("CARGO_PKG_VERSION")),
                 ],
                 None,
-            )
+            ))
             .with_child(action_button(
                 bindings,
                 &id,

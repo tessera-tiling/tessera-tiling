@@ -256,7 +256,7 @@ QQC2.ApplicationWindow {
     onVisibleChanged: if (!visible)
         ShellActions.windowClosed()
     onVisibilityChanged: function (visibility) {
-        if (visibility === Window.Maximized || visibility === Window.FullScreen)
+        if ((visibility === Window.Maximized && !ShellActions.windowMaximizable()) || visibility === Window.FullScreen)
             showNormal();
     }
     title: trForPage("ui-preferences-window-title", rows.headerTitle)
@@ -270,81 +270,130 @@ QQC2.ApplicationWindow {
     palette.button: Kirigami.Theme.backgroundColor
     palette.buttonText: Kirigami.Theme.textColor
 
+    component CaptionButton: QQC2.ToolButton {
+        implicitWidth: Translation.values.measureCaptionButtonWidth
+        implicitHeight: Translation.values.measureCaptionButtonHeight
+    }
+
     header: QQC2.ToolBar {
         objectName: "title-bar"
         position: QQC2.ToolBar.Header
-        implicitHeight: Translation.values.measureTitlebarHeight
+        // The least height of the row; the texts of a large font make it higher.
+        implicitHeight: Math.max(Translation.values.measureTitlebarHeight, caption.implicitHeight, tilingRow.implicitHeight)
+        topPadding: Translation.spacingNone
+        bottomPadding: Translation.spacingNone
 
-        RowLayout {
+        Item {
+            id: titleRow
+
+            readonly property real gap: Translation.values.spacingRelated
+            // The title takes the centre of the bar and gives it up only to stay clear of the icon
+            // and of the organization line.
+            readonly property real captionStart: titleIcon.width + gap
+            readonly property real captionEnd: controls.x - gap - tilingRow.implicitWidth - gap
+
             anchors.fill: parent
-            spacing: Translation.values.spacingRelated
+
+            MouseArea {
+                anchors.fill: parent
+                onPressed: window.startSystemMove()
+            }
+
+            Kirigami.Icon {
+                id: titleIcon
+
+                objectName: "titlebar.icon"
+                source: ShellActions.applicationIcon()
+                width: Translation.iconSmall
+                height: Translation.iconSmall
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.ignored: true
+            }
 
             QQC2.Label {
+                id: caption
+
                 textFormat: Text.PlainText
                 objectName: "titlebar.caption"
                 text: window.title
                 elide: Text.ElideRight
-                Layout.fillWidth: true
-                Layout.minimumWidth: Translation.values.measureTitleCaptionMinWidth
+                width: Math.max(0, Math.min(implicitWidth, titleRow.captionEnd - titleRow.captionStart))
+                x: Math.max(titleRow.captionStart, Math.min((titleRow.width - width) / 2, titleRow.captionEnd - width))
+                anchors.verticalCenter: parent.verticalCenter
+            }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onPressed: window.startSystemMove()
+            RowLayout {
+                id: tilingRow
+
+                objectName: "header.row"
+                x: caption.x + caption.width + titleRow.gap
+                width: controls.x - titleRow.gap - x
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: titleRow.gap
+
+                // The spacer before the line takes the room when the core trails the switch;
+                // the one after it takes the room when the core packs the line at the start.
+                Item {
+                    objectName: "header.lead-spacer"
+                    visible: window.headerTrail
+                    Layout.fillWidth: true
+                }
+
+                QQC2.Label {
+                    textFormat: Text.PlainText
+                    id: tilingState
+
+                    objectName: "header.tiling-state"
+                    visible: ShellActions.showOrganizationStatus(window.compact)
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: Translation.measureHeaderStateMaxWidth
+                }
+
+                PillSwitch {
+                    id: tiling
+
+                    objectName: "header.tiling"
+                    Accessible.name: Ui.tr("ui-header-tiling-switch")
+                    QQC2.ToolTip.text: Accessible.name
+                    QQC2.ToolTip.visible: hovered
+                    onToggled: ShellActions.setTiling(checked)
+                }
+
+                Item {
+                    objectName: "header.tail-spacer"
+                    visible: !window.headerTrail
+                    Layout.fillWidth: true
                 }
             }
 
             RowLayout {
-                objectName: "header.row"
-                Layout.fillWidth: true
-                spacing: Translation.values.spacingRelated
+                id: controls
 
-            // The spacer before the line takes the room when the core trails the switch;
-            // the one after it takes the room when the core packs the line at the start.
-            Item {
-                objectName: "header.lead-spacer"
-                visible: window.headerTrail
-                Layout.fillWidth: true
-            }
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Translation.spacingNone
 
-            QQC2.Label {
-                textFormat: Text.PlainText
-                id: tilingState
+                CaptionButton {
+                    objectName: "titlebar.minimize"
+                    text: "–"
+                    Accessible.name: Ui.tr("ui-window-minimize")
+                    onClicked: window.showMinimized()
+                }
 
-                objectName: "header.tiling-state"
-                visible: ShellActions.showOrganizationStatus(window.compact)
-                elide: Text.ElideRight
-                Layout.maximumWidth: Translation.measureHeaderStateMaxWidth
-            }
+                CaptionButton {
+                    objectName: "titlebar.maximize"
+                    text: "□"
+                    enabled: ShellActions.windowMaximizable()
+                    Accessible.name: Ui.tr("ui-window-maximize")
+                    onClicked: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+                }
 
-            PillSwitch {
-                id: tiling
-
-                objectName: "header.tiling"
-                Accessible.name: Ui.tr("ui-header-tiling-switch")
-                QQC2.ToolTip.text: Accessible.name
-                QQC2.ToolTip.visible: hovered
-                onToggled: ShellActions.setTiling(checked)
-            }
-
-            Item {
-                objectName: "header.tail-spacer"
-                visible: !window.headerTrail
-                Layout.fillWidth: true
-            }
-        }
-
-            QQC2.ToolButton {
-                objectName: "titlebar.minimize"
-                text: "–"
-                Accessible.name: Ui.tr("ui-macos-menu-minimize")
-                onClicked: window.showMinimized()
-            }
-
-            QQC2.ToolButton {
-                objectName: "titlebar.close"
-                text: "×"
-                Accessible.name: Ui.tr("ui-button-close")
-                onClicked: window.close()
+                CaptionButton {
+                    objectName: "titlebar.close"
+                    text: "×"
+                    Accessible.name: Ui.tr("ui-button-close")
+                    onClicked: window.close()
+                }
             }
         }
     }

@@ -111,7 +111,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredWidth: whereTable.cellWidth
                     elide: Text.ElideRight
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(modelData)
                     text: modelData.text
                 }
             }
@@ -139,7 +139,7 @@ Item {
                     Layout.preferredWidth: group.compact ? -1 : whereTable.cellWidth
                     Layout.fillWidth: group.compact
                     wrapMode: Text.Wrap
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(line.modelData)
                     text: line.modelData.text
                 }
 

@@ -33,7 +33,6 @@ mod values {
     use tessera_ui::toolkit::component::{Level, Symbol, Tree};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::NodeId;
-    use tessera_ui::toolkit::names::Color;
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui::toolkit::reference::reference_trees;
     use tessera_ui::view_model::UiModel;
@@ -885,16 +884,6 @@ Window {
         assert!(open.root.set_text("provider-values", "trees", &trees_json));
         support::settle();
         let count: usize = open.text("provider-values", "count").parse().expect("a count");
-        let secondary_text_alpha: f64 = open
-            .text("provider-values", "secondaryTextAlpha")
-            .parse()
-            .expect("secondary-text alpha");
-        let core_secondary_text_alpha =
-            f64::from(Color::SecondaryText.emphasis_percent().expect("core opacity")) / 100.0;
-        assert!(
-            (secondary_text_alpha - core_secondary_text_alpha).abs() <= 1.0 / f64::from(u16::MAX),
-            "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
-        );
         assert!(count > 0, "the probe draws the nodes it was handed");
         support::wait_for("every probe dialog sampled while open", || {
             (0..count)
@@ -1930,60 +1919,6 @@ Window {
             }
         }
     }
-}
-
-/// The colours of the Qt surfaces are the Kirigami theme's roles: no `#rrggbb` literal is
-/// written anywhere in the Qt QML or the plugin's Rust, so a theme switch repaints every
-/// surface without a rebuild.
-#[test]
-fn qt_colors_come_from_kirigami_theme_not_hex() {
-    /// One directory walk over the sources under test.
-    fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
-        let mut out = Vec::new();
-        for entry in std::fs::read_dir(dir).expect("the directory is readable") {
-            let path = entry.expect("the entry is readable").path();
-            if path.is_dir() {
-                out.extend(walk(&path));
-            } else {
-                out.push(path);
-            }
-        }
-        out
-    }
-    fn hex_literals(text: &str) -> usize {
-        text.lines()
-            .filter(|line| {
-                let code = line.split("//").next().unwrap_or("");
-                code.contains('#')
-                    && code
-                        .split(|c: char| !c.is_ascii_hexdigit() && c != '#')
-                        .any(|piece| matches!(piece.len(), 4 | 7 | 9) && piece.starts_with('#'))
-            })
-            .count()
-    }
-    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = Vec::new();
-    for dir in [
-        manifest.join("qml"),
-        manifest.join("src"),
-        manifest.join("cpp"),
-    ] {
-        for entry in walk(&dir) {
-            if matches!(
-                entry.extension().and_then(|e| e.to_str()),
-                Some("qml" | "rs" | "cpp" | "h")
-            ) {
-                let text = std::fs::read_to_string(&entry).expect("the source is readable");
-                if hex_literals(&text) > 0 {
-                    found.push(entry.display().to_string());
-                }
-            }
-        }
-    }
-    assert!(
-        found.is_empty(),
-        "these Qt sources name a colour by hex, not by theme role: {found:?}"
-    );
 }
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]

@@ -131,6 +131,18 @@ pub struct Failure {
     pub retry: TextRef,
 }
 
+/// The weight of the title of a band (`.banner strong`).
+pub const TITLE_WEIGHT: Weight = Weight::Semibold;
+
+/// The band `band` with its first line, or its only one, as its title.
+#[must_use]
+pub fn titled(mut band: TreeNode) -> TreeNode {
+    if let Some(title) = band.children[0].children.first_mut() {
+        title.layout.weight = TITLE_WEIGHT;
+    }
+    band
+}
+
 /// Stack actions on narrow pages and distinguish a title from its details.
 pub(super) fn band_shape(band: &mut TreeNode, title: bool) {
     band.layout.lead = Some(Spacing::BAND_LEAD);
@@ -138,7 +150,7 @@ pub(super) fn band_shape(band: &mut TreeNode, title: bool) {
     if title && let Some((title, details)) = band.children[0].children.split_first_mut() {
         title.heading = Some(HeadingLevel::Three);
         title.layout.text = Some(Text::Body);
-        title.layout.weight = Weight::Semibold;
+        title.layout.weight = TITLE_WEIGHT;
         title.look = Look::BannerTitle;
         for detail in details {
             detail.layout.text = Some(Text::Caption);
@@ -355,7 +367,7 @@ fn swap_undo_band(parent: &NodeId, row: &crate::preferences::SwapUndoRow) -> Tre
     band.role = crate::toolkit::component::Role::Status;
     band.live = Some(Live::Polite);
     band_shape(&mut band, false);
-    band
+    titled(band)
 }
 /// The configuration fault follows the title. Other bands follow the description.
 /// The layout suggestion joins them on the Layouts page only.

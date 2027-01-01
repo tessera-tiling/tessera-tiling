@@ -155,7 +155,8 @@ Item {
                             id: line
 
                             width: parent.width
-                            implicitHeight: Math.max(Translation.values.measureMinTarget, ring.implicitHeight, textLabel.implicitHeight)
+                            // The option is the target of the pointer: with a help under it, it is high enough.
+                            implicitHeight: Math.max(option.description === "" ? Translation.values.measureMinTarget : 0, ring.implicitHeight, textLabel.implicitHeight)
 
                             // Drawn by hand: the style's ring vanishes on the dark surface. The
                             // option itself is the button, so this only shows its state.
@@ -189,25 +190,22 @@ Item {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: option.text
+                                font.pointSize: Translation.fontPointSizeBody
                                 wrapMode: Text.Wrap
                                 color: option.enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                             }
                         }
 
                         // The help starts at the option's words, under them.
-                        QQC2.Label {
-                            textFormat: Text.PlainText
+                        HelpText {
                             readonly property string nodeId: (Ui.part(option.part, "help") ?? Ui.part(option.part, "hint"))?.id ?? ""
                             id: descriptionLabel
 
                             x: ring.width + Translation.values.spacingSymbol
                             width: parent.width - x
-                            topPadding: Translation.values.spacingHelp
                             visible: option.description !== ""
+                            height: linesHeight
                             text: option.description
-                            font: Kirigami.Theme.smallFont
-                            wrapMode: Text.Wrap
-                            color: Ui.mutedText
                         }
                     }
                 }

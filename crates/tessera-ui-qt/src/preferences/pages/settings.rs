@@ -92,7 +92,7 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
         "focus": app.heard().focus,
         "drawn": drawn_json(&factory.picture_values()),
         "actions": actions(&tree, &localizer),
-        "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
+        "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "weight": tessera_ui::preferences::pages::notices::TITLE_WEIGHT.css(), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
         "mcpArt": mcp_art,
         "result": app.integration_result().map(|(text, failed)| json!({ "text": text, "failed": failed })),
         "busy": app.integration_busy(),

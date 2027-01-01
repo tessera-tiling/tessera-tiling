@@ -30,7 +30,7 @@ Item {
         lineHeightMode: Text.FixedHeight
         lineHeight: Ui.groupTitleLine
         font.pointSize: Translation.fontPointSizeBody
-        font.weight: Font.DemiBold
+        font.weight: Translation.values.weightGroupHeading
         color: Ui.groupHeadingColor
         elide: Text.ElideRight
         Accessible.role: Accessible.Heading

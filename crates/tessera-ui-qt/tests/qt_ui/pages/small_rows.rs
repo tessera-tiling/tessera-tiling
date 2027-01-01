@@ -198,6 +198,28 @@ crate::support::qt_tests! {
         }
     }
 
+    /// A list on a card is no form: its controls stay at the end of the row in the wide window.
+    fn a_list_on_a_card_keeps_its_controls_at_the_end_of_the_row() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::a_list_on_a_card_keeps_its_controls_at_the_end_of_the_row");
+            assert!(rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]).success());
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).unwrap();
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let open = OpenWindow::builder().sections(sections).open();
+        open.show(SECTION);
+        resize(&open, "1120");
+        for key in ["first", "second"] {
+            let rect = |part: &str| {
+                let name = format!("settings-row-{key}{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("missing {name}"))
+            };
+            let ([x, _, w, _], [left, _, wide, _]) = (rect(""), rect("-remote"));
+            assert!(x + w - left - wide <= 24.0, "{key}: the controls end at {}, the row at {}", left + wide, x + w);
+        }
+    }
+
     /// A command the page shows but does not edit is set in the fixed-width font.
     fn a_command_row_draws_its_command_in_the_fixed_width_font() {
         use crate::components::fixed_font::{family_of, fixed_width_family};
@@ -215,20 +237,40 @@ crate::support::qt_tests! {
         assert_eq!(family_of(&open.text(command, "font")), fixed_width_family());
     }
 
-    fn mouse_link_and_arrow_fit_the_row() {
+    /// The link ends at the padding of its card, as the other controls do, and its arrow is in it.
+    fn the_mouse_link_holds_its_arrow_and_ends_the_row() {
+        let pad = f64::from(tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.card.padding_inline);
         for locale in ["en", "de"] {
             let open = OpenWindow::builder().locale(locale).open();
             open.show(SectionId::Mouse);
-            for width in ["430", "640"] {
+            for width in ["430", "640", "1120"] {
                 resize(&open, width);
                 let rect = |name| open.root.item_rect(name).unwrap();
                 let [x, y, w, h] = rect("settings-item-");
                 let [left, top, wide, high] = rect("settings-row--link");
                 let [a, b, s, t] = rect("mouse-link-arrow");
-                assert!(s > 0.0 && t > 0.0 && a >= left + wide && a + s <= x + w);
-                assert!(b >= y && b + t <= y + h && b < top + high && b + t > top);
+                assert!(s > 0.0 && t > 0.0, "{locale} {width}: no arrow");
+                assert!(a > left && a + s <= left + wide && b >= top && b + t <= top + high, "{locale} {width}: the arrow is outside the link");
+                assert!(top >= y && top + high <= y + h, "{locale} {width}: the link is outside the row");
+                assert!((x + w - left - wide - pad).abs() <= 1.0, "{locale} {width}: the link ends at {}, the row at {}", left + wide, x + w);
             }
         }
+    }
+
+    /// The height of a control is the least one of the link: a large font makes its face higher.
+    fn the_mouse_link_grows_with_its_font() {
+        let open = OpenWindow::builder().open();
+        open.show(SectionId::Mouse);
+        let link = "settings-row--link";
+        let before = open.number(link, "height");
+        let font = open.text(link, "font");
+        let mut fields: Vec<&str> = font.split(',').collect();
+        fields[1] = "40";
+        assert!(open.root.set_text(link, "font", &fields.join(",")));
+        support::settle();
+        let words = open.number(link, "implicitContentHeight");
+        assert!(words > before, "the font of the link did not change: {words}");
+        assert!(open.number(link, "height") >= words, "the face of the link cuts its text");
     }
 
     fn short_fold_titles_keep_one_line() {

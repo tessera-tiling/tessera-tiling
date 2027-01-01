@@ -410,7 +410,7 @@ fn an_unregistered_shortcut_state_is_reported_without_a_banner() {
     let banners = child_of_kind(&page, NodeKind::Banner);
     assert_eq!(banners.len(), 1);
     assert_eq!(
-        banners[0].children[0].children[0]
+        banners[0].children[0].children[1]
             .text
             .as_ref()
             .map(|text| text.id.as_str()),

@@ -96,7 +96,7 @@ Rectangle {
                     objectName: "areas-grip-" + line.modelData.key
                     art: line.gripNode?.symbolArt ?? null
                     symbol: line.gripNode?.symbol ?? ""
-                    opacity: Ui.mutedText.a
+                    opacity: Translation.opacitySecondaryText
                     width: implicitWidth
                     height: implicitHeight
                     Accessible.ignored: true

@@ -102,8 +102,8 @@ fn shows_text(kind: NodeKind) -> bool {
 }
 
 /// A library that realizes every node at the frame the resolver gives it.
-struct Resolved<'a> {
-    rects: HashMap<NodeId, Rect>,
+pub(crate) struct Resolved<'a> {
+    pub(crate) rects: HashMap<NodeId, Rect>,
     viewport: Viewport,
     drawn: &'a DrawnValues,
     least: u32,
@@ -151,7 +151,7 @@ fn last_line(node: &TreeNode, width: u32, localizer: &Localizer) -> Option<Size>
     })
 }
 
-fn resolved<'a>(
+pub(crate) fn resolved<'a>(
     tree: &Tree,
     table: &impl TranslationTable,
     viewport: Viewport,
@@ -183,7 +183,7 @@ fn resolved<'a>(
 
 /// Every layout invariant and reading-order violation of `tree` solved in `viewport`, each
 /// prefixed with `place`.
-fn judged(
+pub(crate) fn judged(
     tree: &Tree,
     table: &impl TranslationTable,
     viewport: Viewport,

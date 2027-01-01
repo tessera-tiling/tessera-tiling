@@ -36,9 +36,16 @@ fn least_share<'a>(
     under: Option<[u8; 3]>,
     grounds: impl Iterator<Item = &'a [u8; 3]> + Clone,
 ) -> f64 {
-    let Some(ratio) = minimum_contrast(role, true) else {
-        return 0.0;
-    };
+    minimum_contrast(role, true).map_or(0.0, |ratio| share_reaching(ratio, ink, under, grounds))
+}
+
+/// The least share of `ink` that has the contrast `ratio` on every ground.
+fn share_reaching<'a>(
+    ratio: f64,
+    ink: [u8; 3],
+    under: Option<[u8; 3]>,
+    grounds: impl Iterator<Item = &'a [u8; 3]> + Clone,
+) -> f64 {
     (0..100)
         .map(|percent| f64::from(percent) / 100.0)
         .find(|&share| {
@@ -52,6 +59,52 @@ fn least_share<'a>(
         .unwrap_or(1.0)
 }
 
+/// Whether a person asks for more contrast or `text` on `window` is a palette of high contrast.
+fn high_contrast(text: [u8; 3], window: [u8; 3], asked: bool) -> bool {
+    asked
+        || contrast_ratio(text.map(f64::from), window.map(f64::from)) >= HIGH_CONTRAST_PALETTE_RATIO
+}
+
+/// The grounds that text stands on: `window`, `card`, `inset`, and the tint of `accent` that a
+/// selected row lays with the share `selection` on the window and on the card.
+#[must_use]
+pub fn text_grounds(
+    window: [u8; 3],
+    card: [u8; 3],
+    inset: [u8; 3],
+    accent: [u8; 3],
+    selection: f64,
+) -> [[u8; 3]; 5] {
+    let selected = |ground| composite(accent, ground, selection);
+    [window, card, inset, selected(window), selected(card)]
+}
+
+/// The secondary ink `muted` of a theme, readable on every surface in `grounds`.
+/// The theme's `text` on `window` tells a palette of high contrast, which holds 7:1.
+#[must_use]
+pub fn secondary_text_ink(
+    muted: [u8; 3],
+    text: [u8; 3],
+    window: [u8; 3],
+    grounds: &[[u8; 3]],
+    asked: bool,
+) -> [u8; 3] {
+    readable(
+        Color::SecondaryText,
+        muted,
+        grounds,
+        high_contrast(text, window, asked),
+    )
+}
+
+/// The share of the text colour `text` that is as strong on `window` as the secondary `ink`: the
+/// opacity of a muted icon, which is drawn in the text colour.
+#[must_use]
+pub fn secondary_text_share(ink: [u8; 3], text: [u8; 3], window: [u8; 3]) -> f64 {
+    let ratio = contrast_ratio(ink.map(f64::from), window.map(f64::from));
+    share_reaching(ratio, text, None, std::iter::once(&window))
+}
+
 /// The least share of the text colour `ink` that secondary text keeps. A person who asks for
 /// more contrast, or a palette of high contrast (`ink` on `window`), keeps 7:1 on `window` and on
 /// each of the other `grounds` it is drawn on, so the share is the least that does so; any other
@@ -63,8 +116,7 @@ pub fn secondary_text_floor(
     grounds: &[[u8; 3]],
     asked: bool,
 ) -> f64 {
-    let ratio = contrast_ratio(ink.map(f64::from), window.map(f64::from));
-    if !asked && ratio < HIGH_CONTRAST_PALETTE_RATIO {
+    if !high_contrast(ink, window, asked) {
         return 0.0;
     }
     least_share(
@@ -137,7 +189,8 @@ pub(crate) fn adjust(ink: [u8; 3], grounds: &[[u8; 3]], ratio: f64, light_ink: b
         return ink;
     }
     let mut end = if light_ink { 255 } else { 0 };
-    if !fits([end; 3]) {
+    // Where neither end reads on every ground, the ink stays on the side of its scheme.
+    if !fits([end; 3]) && fits([255 - end; 3]) {
         end = 255 - end;
     }
     let mix = |share| {

@@ -4,6 +4,7 @@
 mod common;
 
 mod application_icon;
+mod band_titles;
 mod capture_second_monitor;
 mod command_message_ids;
 mod conformance_peers;
@@ -11,6 +12,7 @@ mod debug_report_backend;
 mod fill_wraps_in_its_room;
 mod hud_layout_names;
 mod hud_text_room;
+mod key_row;
 mod layout_invariants;
 mod layout_meta_consistency;
 mod layout_thumbnail;

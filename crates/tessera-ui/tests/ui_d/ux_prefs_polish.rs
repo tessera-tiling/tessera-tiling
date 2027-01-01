@@ -537,6 +537,10 @@ fn shell_badges_paused_banner_and_enriched_search() {
     let paused = find_node(root, &|n| n.id.key("banner") == Some("paused")).expect("paused banner");
     assert_eq!(paused.level, Level::Warning);
     assert_eq!(paused.look, Look::StatusBanner);
+    assert_eq!(
+        paused.children[0].children[0].layout.weight,
+        tessera_ui::toolkit::layout::Weight::Semibold
+    );
 
     let badge = find_node(root, &|n| {
         n.id == tessera_ui::preferences::pages::shell::nav_item_id(SectionId::Shortcuts)
@@ -594,7 +598,10 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
     assert_eq!(err_banner.look, Look::StatusBanner);
     assert_eq!(
         err_banner.accessible_name,
-        Some(TextRef::lines([TextRef::verbatim("Broken: SyntaxError")])),
+        Some(TextRef::lines([
+            TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CUSTOM_ERROR_TITLE),
+            TextRef::verbatim("Broken: SyntaxError"),
+        ])),
         "it names the script that fails and why, and no other"
     );
     {

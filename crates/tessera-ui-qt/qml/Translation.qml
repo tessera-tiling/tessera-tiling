@@ -8,6 +8,21 @@ import org.kde.kirigami as Kirigami
 // Keep the live inputs separate from the resolved table so the text probes cannot
 // depend on their own line heights.
 QtObject {
+    // The colour sets of the live theme that the surfaces stand on: Kirigami resolves a set for an
+    // item, so each set has one, in the window the text scale is measured in.
+    readonly property Item windowSurface: Item {
+        parent: Translation.host
+        visible: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+    }
+    readonly property Item viewSurface: Item {
+        parent: Translation.host
+        visible: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.View
+        Kirigami.Theme.inherit: false
+    }
+
     readonly property int longDuration: Kirigami.Units.longDuration
 
     readonly property bool lessMotion: StyleCatalog.reducedMotionForLongDuration(longDuration)
@@ -108,9 +123,12 @@ QtObject {
     }
 
     // Colour (the theme's own roles)
-    readonly property color colorWindowBackground: Kirigami.Theme.backgroundColor
+    readonly property color colorWindowBackground: windowSurface.Kirigami.Theme.backgroundColor
     readonly property color colorText: Kirigami.Theme.textColor
-    readonly property color colorSecondaryText: Qt.rgba(colorText.r, colorText.g, colorText.b, opacitySecondaryText)
+    // What text stands on, as the core lists it.
+    readonly property var textGrounds: StyleCatalog.textGrounds(String(colorWindowBackground), String(colorCard), String(colorInset), String(colorAccent), opacitySelection)
+    // The theme's own secondary ink, laid on the window when it is translucent, as readable as the core asks.
+    readonly property color colorSecondaryText: StyleCatalog.secondaryTextInk(String(Qt.tint(colorWindowBackground, Kirigami.Theme.disabledTextColor)), String(colorText), String(colorWindowBackground), textGrounds, moreContrast)
     readonly property color colorOutline: Qt.tint(colorWindowBackground, Qt.rgba(colorText.r, colorText.g, colorText.b, opacityOutlineSoft))
     readonly property color colorSeparator: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorAccent: Kirigami.Theme.highlightColor
@@ -118,15 +136,15 @@ QtObject {
     readonly property color colorDanger: Kirigami.Theme.negativeTextColor
     readonly property color colorOnAccent: Kirigami.Theme.highlightedTextColor
     readonly property color colorField: Kirigami.Theme.backgroundColor
-    readonly property color colorCard: Kirigami.Theme.backgroundColor
-    readonly property color colorSidebar: Kirigami.Theme.backgroundColor
+    readonly property color colorCard: viewSurface.Kirigami.Theme.backgroundColor
+    readonly property color colorSidebar: viewSurface.Kirigami.Theme.backgroundColor
     readonly property color colorInset: Kirigami.Theme.alternateBackgroundColor
     readonly property color colorOnSelection: Kirigami.Theme.highlightedTextColor
     readonly property color colorSurface: Kirigami.Theme.backgroundColor
     readonly property color colorOverlayAccent: Kirigami.Theme.highlightColor
-    readonly property color colorToastFill: Qt.rgba(38 / 255, 38 / 255, 43 / 255, 1)
-    readonly property color colorToastErrorFill: Qt.rgba(92 / 255, 31 / 255, 27 / 255, 1)
-    readonly property color colorToastOsdFill: Qt.rgba(34 / 255, 34 / 255, 34 / 255, 1)
+    readonly property color colorToastFill: values.colorToastFill
+    readonly property color colorToastErrorFill: values.colorToastErrorFill
+    readonly property color colorToastOsdFill: values.colorToastOsdFill
     readonly property color colorSelection: Kirigami.Theme.highlightColor
     readonly property color colorHover: Kirigami.Theme.hoverColor
     readonly property color colorFocus: Kirigami.Theme.focusColor
@@ -192,18 +210,20 @@ QtObject {
     // `--hover` of the KDE sidebar row: the accent at 15 %.
     readonly property real opacityNavHover: values.opacityNavHover
     // The one place that colours text in a state colour: the core says how much of the text colour
-    // it takes to read on its ground. Icons and fills keep the state colour.
-    function stateText(tone, ground) {
-        const under = ground ?? colorWindowBackground;
-        return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), String(under))));
+    // it takes to read on the window and on a card, or on `fill` laid on each. Icons and fills keep
+    // the state colour.
+    function stateText(tone, fill = "transparent") {
+        const grounds = [colorWindowBackground, colorCard].map(ground => String(Qt.tint(ground, fill)));
+        return Qt.tint(tone, Qt.alpha(colorText, StyleCatalog.stateTextShare(String(tone), String(colorText), grounds)));
     }
     // The failure tag (`.tag.err`): the core's tint of the danger colour, and the ink that reads on it.
     readonly property color failureTagFill: Qt.alpha(colorDanger, StyleCatalog.failureTagOpacity())
     readonly property color failureTagInk: StyleCatalog.failureTagInk(String(colorDanger), String(colorCard), String(colorWindowBackground), String(colorInset))
 
     // A colour scheme of high contrast fades secondary text no further than the core allows.
-    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), String(Qt.tint(colorWindowBackground, Qt.alpha(colorAccent, opacitySelection))), moreContrast)
-    readonly property real opacitySecondaryText: Math.max(values.opacitySecondaryText, opacitySecondaryFloor)
+    readonly property real opacitySecondaryFloor: StyleCatalog.secondaryTextFloor(String(colorText), String(colorWindowBackground), textGrounds, moreContrast)
+    // A muted icon: the share of the text colour that is as strong as the secondary ink.
+    readonly property real opacitySecondaryText: StyleCatalog.secondaryTextShare(String(colorSecondaryText), String(colorText), String(colorWindowBackground))
     readonly property real opacityDescription: Math.max(values.opacityDescription, opacitySecondaryFloor)
     readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
     // The dimmed control: a disabled button of a row.

@@ -521,9 +521,12 @@ DelegateChooser {
             text: rowTitle
             tagPill: rowTag !== "" ? JSON.parse(rowTag) : null
             tagText: tagPill ? tagPill.text : ""
-            body: rowValue !== "" ? rowValue : rowDescription
+            // A tag is the control of its row, with the help under it.
+            description: tagPill ? rowDescription : ""
+            body: rowValue || (tagPill ? tagText : rowDescription)
+            formRow: chooser.formRows
             Accessible.name: rowTitle
-            Accessible.description: tagPill ? body + ", " + tagText : body
+            Accessible.description: tagPill ? (rowValue || rowDescription) + ", " + tagText : body
         }
     }
 

@@ -6,6 +6,7 @@
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{NavRow, navigation_rows};
+use tessera_ui::preferences::pages::rows::stack_form_rows;
 use tessera_ui::preferences::pages::shell::{ShellOptions, section_badges, shell_with};
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
@@ -38,7 +39,7 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
         }
     }
 
-    let mut root = page.root().clone();
+    let mut root = stack_form_rows(page, drawn).root().clone();
     tessera_ui::preferences::page_composition::place_panel_overlays(&mut root, |id| {
         whole(&id.to_string())
     });

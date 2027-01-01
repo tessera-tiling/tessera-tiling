@@ -80,8 +80,8 @@ ApplicationWindow {
     }
 
     title: dataModel.title || ""
-    width: Math.min(dataModel.width || 0, screen.width - inset * 2)
-    height: Math.min(screen.height - inset * 4, scroll.contentHeight + footer.height)
+    width: Math.min(dataModel.width || 0, screen.width - (dataModel.freeWidth || 0))
+    height: Math.min(screen.height - (dataModel.freeHeight || 0), scroll.contentHeight + footer.height)
     function present() { show(); requestActivate(); focusAction() }
     function dismiss() { hide() }
     function ask() { consent.open(); cancel.forceActiveFocus() }
@@ -192,6 +192,7 @@ ApplicationWindow {
                     y: notice.block
                     width: parent.width - 2 * notice.inline
                     text: notice.lines?.title ?? ""
+                    textWeight: notice.lines?.weight ?? Font.Normal
                     detail: notice.lines?.detail ?? ""
                     symbol: notice.lines?.symbol ?? ""
                     art: notice.lines?.symbolArt ?? null
