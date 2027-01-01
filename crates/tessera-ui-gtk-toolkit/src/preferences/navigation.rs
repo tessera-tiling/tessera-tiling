@@ -18,7 +18,7 @@ use tessera_ui::preferences::navigation::{
     NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SearchPresentation, SectionId,
     navigation_rows, result_to_open,
 };
-use tessera_ui::preferences::pages::shell::NavBadge;
+use tessera_ui::preferences::pages::shell::{NavBadge, search_status};
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Measure, Spacing};
@@ -45,8 +45,8 @@ pub struct NavigationShell {
     /// The widget holding the section list.
     pub root: gtk4::Box,
     /// The search bar the window places in the sidebar above the sections: the field
-    /// with its shortcut hint inside, the hidden count of results, and the popover
-    /// that floats the results over the page.
+    /// with its shortcut hint inside, and the popover that floats the results and the
+    /// status of the search over the page.
     pub search_bar: gtk4::Box,
     /// The search entry.
     pub search: gtk4::SearchEntry,
@@ -252,27 +252,23 @@ impl NavigationShell {
             let on_result = Rc::clone(&on_result);
 
             move |entry| {
-                let state = state.borrow();
+                let (state, index) = (state.borrow(), index.borrow());
 
-                if state.is_blank() {
+                let Some(said) = search_status(&state, &index, &localizer) else {
                     results.remove_all();
                     results.set_visible(false);
                     status.set_label("");
 
                     return;
-                }
+                };
 
-                let hits = state.results(&index.borrow());
-                let count = tessera_ui::preferences::navigation::navigation_result_count(
-                    &localizer,
-                    hits.len(),
-                );
-                status.set_label(&count);
+                status.set_label(&said.text);
+                status.set_visible(said.under_answers);
                 // A Status label changed in place is not spoken by GTK, and an unrealized
                 // context drops announcements, so speak politely from the window while
                 // the focus stays in the entry (WCAG 4.1.3).
-                announce_on_window(entry.upcast_ref(), &count);
-                render_results(&results, &localizer, &hits, &on_result);
+                announce_on_window(entry.upcast_ref(), &said.text);
+                render_results(&results, &localizer, &state.results(&index), &on_result);
             }
         });
         shell

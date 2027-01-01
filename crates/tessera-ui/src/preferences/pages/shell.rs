@@ -190,11 +190,11 @@ pub struct ShellSearch<'a> {
 /// section icon and section tag), or the empty note with a clear-search button. One of them is
 /// the status of the search: the empty note, the "Showing X of N" footer of a cut list, or the
 /// count of a whole one, which is said and not drawn.
-fn popup_children(popup: &NodeId, search: &ShellSearch<'_>) -> Vec<TreeNode> {
-    if search.query.is_blank() {
+fn popup_children(popup: &NodeId, query: &NavigationSearch, index: &SearchIndex) -> Vec<TreeNode> {
+    if query.is_blank() {
         return Vec::new();
     }
-    let (hits, total) = search.query.results_with_total(search.index);
+    let (hits, total) = query.results_with_total(index);
     if hits.is_empty() {
         return vec![
             node(
@@ -250,6 +250,29 @@ fn popup_children(popup: &NodeId, search: &ShellSearch<'_>) -> Vec<TreeNode> {
     };
     children.push(status.with_live(Live::Polite));
     children
+}
+
+/// What the popup says of a search, for a library that draws the hits itself.
+pub struct SearchStatus {
+    pub text: String,
+    /// Whether the text also stands under the hits: the list leaves some out.
+    pub under_answers: bool,
+}
+
+/// The status the popup declares for `query`; `None` while it is blank.
+pub fn search_status(
+    query: &NavigationSearch,
+    index: &SearchIndex,
+    localizer: &tessera_i18n::Localizer,
+) -> Option<SearchStatus> {
+    let popup = search_node().child("popup");
+    let status = popup_children(&popup, query, index)
+        .into_iter()
+        .find(|node| node.live.is_some())?;
+    Some(SearchStatus {
+        under_answers: status.id == popup.child("more"),
+        text: status.text.or(status.accessible_name)?.resolve(localizer),
+    })
 }
 
 /// The shell tree with its `options`; see [`shell`] for the rest.
@@ -524,7 +547,9 @@ pub fn shell_with(
                     options
                         .search
                         .as_ref()
-                        .map(|found| popup_children(&search.child("popup"), found))
+                        .map(|found| {
+                            popup_children(&search.child("popup"), found.query, found.index)
+                        })
                         .into_iter()
                         .flatten(),
                 ),

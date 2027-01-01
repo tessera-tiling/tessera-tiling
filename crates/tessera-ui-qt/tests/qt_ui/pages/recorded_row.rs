@@ -283,8 +283,11 @@ crate::support::qt_tests! {
         support::settle();
         let recorder = "settings-row-session-recorder";
         assert_eq!(open.text("settings-row-session-keys", "text"), "Ctrl+F9");
-        assert_eq!(open.root.accessible_name(recorder).as_deref(), Some("Change"));
-        assert_eq!(open.root.accessible_description(recorder).as_deref(), Some("Ctrl+F9"));
+        // KDE's button inside the recorder takes the focus, so it reads the same.
+        for part in [recorder, "settings-row-session-recorder-action"] {
+            assert_eq!(open.root.accessible_name(part).as_deref(), Some("Change"));
+            assert_eq!(open.root.accessible_description(part).as_deref(), Some("Ctrl+F9"));
+        }
         assert_eq!(open.text("settings-row-session-recorder-label", "visible"), "false");
         assert_eq!(open.text("settings-row-session-recorder-action", "text"), "Change");
         assert!(open.root.item_rect("settings-row-session-remove").is_some());

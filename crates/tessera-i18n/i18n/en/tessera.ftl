@@ -1589,6 +1589,12 @@ ui-rules-cause-area-rule = — workspace rule #{ NUMBER($position, type: "ordina
     [few] { $position }
     *[other] { $position }
   }: “{ $rule }”
+ui-rules-cause-monitor-rule = — { NUMBER($position, type: "ordinal") ->
+    [one] { $position }st
+    [two] { $position }nd
+    [few] { $position }rd
+   *[other] { $position }th
+  } monitor rule: “{ $rule }”
 ui-rules-cause-area-none = — no workspace rule
 ui-rules-effect-tile = Organize
 ui-rules-row-sentence = { $app } · { $condition } → { $effect }
@@ -1600,6 +1606,7 @@ ui-rules-area-hint = The first matching rule chooses the workspace.
 ui-rules-monitor-title = Open on a monitor
 ui-rules-monitor-hint = The first matching rule chooses the monitor.
 ui-rules-order-moved = { $rule } is now workspace rule { $position }.
+ui-rules-order-moved-monitor = { $rule } is now monitor rule { $position }.
 ui-rules-move-earlier = Move the rule { $rule } earlier
 ui-rules-move-later = Move the rule { $rule } later
 ui-rules-already-first = Already the first rule.

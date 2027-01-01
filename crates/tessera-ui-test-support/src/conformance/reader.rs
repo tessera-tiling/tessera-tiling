@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reader observations, independent of geometry and of the provider's widget cache.
 use super::disabled_reason::controls;
-use super::sweep::{SessionState, swept_session, window_tree};
+use super::sweep::{SessionState, session, swept_session, window_tree};
 use crate::Platform;
-use crate::preferences::navigation::SECTIONS;
+use crate::preferences::navigation::{SECTIONS, SectionId};
 use crate::preferences::pages::notices::{state::NoticesState, with_band};
-use crate::preferences::{ChangeFailure, PreferencesChange, SessionTerms};
+use crate::preferences::{ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms};
 use crate::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
 use crate::toolkit::factory::described_text;
 use crate::toolkit::id::{NodeId, Surface};
@@ -42,6 +42,23 @@ fn state(node: &TreeNode) -> ReaderState {
         }
     }
     result
+}
+
+/// What the core says of `node`, the keys of a recorder left out.
+fn control<R>(tree: &Tree, node: &TreeNode, words: &Localizer, role: R) -> ReaderControl<R> {
+    ReaderControl {
+        shortcut_value: None,
+        role,
+        name: node
+            .accessible_name
+            .as_ref()
+            .or(node.text.as_ref())
+            .map(|text| text.resolve(words))
+            .unwrap_or_default(),
+        description: described_text(tree, node, words).unwrap_or_default(),
+        enabled: node.enabled,
+        state: state(node),
+    }
 }
 
 fn expect_shortcut<R>(
@@ -133,19 +150,7 @@ pub fn assert_reader_conforms<P: Profile, R: std::fmt::Debug + PartialEq, Read>(
                 continue;
             }
             let observed = read(&node.id);
-            let mut expected = ReaderControl {
-                shortcut_value: None,
-                role: role(node),
-                name: node
-                    .accessible_name
-                    .as_ref()
-                    .or(node.text.as_ref())
-                    .map(|text| text.resolve(&words))
-                    .unwrap_or_default(),
-                description: described_text(tree, node, &words).unwrap_or_default(),
-                enabled: node.enabled,
-                state: state(node),
-            };
+            let mut expected = control(tree, node, &words, role(node));
             if node.kind == ShortcutRecorder && !node.recording {
                 let has_value = observed
                     .as_ref()
@@ -194,13 +199,56 @@ pub fn assert_reader_conforms<P: Profile, R: std::fmt::Debug + PartialEq, Read>(
     }
 }
 
+/// Check the recorders of the Shortcuts page where a reader gets no value of a button: the first
+/// command has keys, then none, then keys again. `show` presents the session and its tree and
+/// answers with the name and the description of each recorder, in the order of the tree.
+pub fn assert_recorders_are_read<P: Profile>(
+    platform: Platform,
+    mut show: impl FnMut(&PreferencesModel, &Tree) -> Vec<(String, String)>,
+) {
+    let words = Localizer::with_locale("en");
+    let mut model = session(platform);
+    let page = |model: &PreferencesModel| {
+        window_tree::<P>(
+            SectionId::Shortcuts,
+            SessionState::Fresh,
+            (model.clone(), Vec::new()),
+        )
+    };
+    let command = recorders(&page(&model))
+        .next()
+        .and_then(|recorder| recorder.id.key("row"))
+        .expect("the page records the keys of a command")
+        .to_owned();
+    for keys in ["<Control><Alt>u", "", "<Control><Alt>u"] {
+        model
+            .shortcuts
+            .command_accelerators
+            .insert(command.clone(), keys.to_owned());
+        let tree = page(&model);
+        let expected: Vec<_> = recorders(&tree)
+            .map(|node| {
+                let mut heard = control(&tree, node, &words, ());
+                expect_shortcut(&mut heard, node, &words, false);
+                (heard.name, heard.description)
+            })
+            .collect();
+        crate::assert_eq!(show(&model, &tree), expected, "{command} with {keys:?}");
+    }
+}
+
+/// The recorders of the wide page, in the order of the tree.
+pub fn recorders(tree: &Tree) -> impl Iterator<Item = &TreeNode> {
+    tree.realized_nodes(false)
+        .filter(|node| node.kind == NodeKind::ShortcutRecorder)
+}
+
 /// Check both positions of the disclosure and the selected shortcut filter.
 /// A native toggle button reports selection as pressed.
 pub fn assert_shortcut_states<P: Profile>(
     platform: Platform,
     mut show: impl FnMut(&Tree) -> std::collections::HashMap<NodeId, bool>,
 ) {
-    use crate::preferences::navigation::SectionId;
     let mut expanded = Vec::new();
     let mut chips = 0;
     for variant in [

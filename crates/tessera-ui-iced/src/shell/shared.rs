@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tessera_ui::application::{ArmedTimer, WakeSchedule};
+use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::{WakeRegistration, WakeTrigger};
 
 use super::{HudCommand, LoopWaker, PaneCommand, PaneEvent, Queued};
@@ -83,6 +84,15 @@ impl Shared {
     }
     pub(crate) fn send_pane(&self, command: PaneCommand) {
         self.push(Queued::Pane(command));
+    }
+
+    /// The node that takes the focus of the pane `key` when the queue runs.
+    pub(crate) fn focus_ahead(&self, key: u64) -> Option<NodeId> {
+        let queue = self.queue.lock().expect("queue");
+        queue.iter().rev().find_map(|queued| match queued {
+            Queued::Pane(PaneCommand::Focus(pane, node)) if *pane == key => Some(node.clone()),
+            _ => None,
+        })
     }
 
     /// Keeps what a painted window reported for the page, which hears it in the next turn.

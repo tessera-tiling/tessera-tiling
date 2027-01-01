@@ -2,8 +2,8 @@
 #![cfg(target_os = "macos")]
 //! The list of search hits of the preferences window: a borderless panel
 //! child of the window, hung under the search box as the core's `hung_rect` says, with one
-//! flat button per hit (the label on the left, its page in grey on the right) or, when
-//! nothing matches, the sentence that says where to look.
+//! flat button per hit (the label on the left, its page in grey on the right) and the note of
+//! the core: how many of the hits are shown, or where to look when nothing matches.
 
 use std::cell::{OnceCell, RefCell};
 use std::ptr::NonNull;
@@ -289,8 +289,8 @@ impl Results {
         );
     }
 
-    /// Lists `items` under `anchor`.
-    pub fn show_items(&self, mtm: MainThreadMarker, anchor: &NSView, items: &[Item]) {
+    /// Lists `items` under `anchor`, and `note` under them when it holds text.
+    pub fn show(&self, mtm: MainThreadMarker, anchor: &NSView, items: &[Item], note: &str) {
         self.fill(anchor, |column, buttons, runs| {
             for item in items {
                 let button = row(mtm, item, self.drawn);
@@ -298,16 +298,13 @@ impl Results {
                 buttons.push(button);
                 runs.push(Rc::clone(&item.run));
             }
-        });
-    }
-
-    /// Shows `text`, a notice, under `anchor`.
-    pub fn show_message(&self, mtm: MainThreadMarker, anchor: &NSView, text: &str) {
-        self.fill(anchor, |column, _, _| {
+            if note.is_empty() {
+                return;
+            }
             let holder = view(mtm);
             pad_content(
                 &holder,
-                &help_label(mtm, text),
+                &help_label(mtm, note),
                 pad(Spacing::TextInset),
                 pad(Spacing::Related),
             );

@@ -236,8 +236,17 @@ pub fn assert_moved_rule_is_heard<H: KeyedReader>(host: &mut H, words: &Localize
     let second = area_rules(&tree)[1];
     crate::assert_eq!(application(second), moved, "the rule moved down");
     crate::assert_eq!(host.focused().as_ref(), Some(&second.id));
+    // A system that sends no window to a workspace names the list and its rules after the monitor.
+    let monitors = tree
+        .get(&rules_page().child("areas").child("heading"))
+        .and_then(|heading| heading.text.as_ref())
+        .is_some_and(|title| title.id == "ui-rules-monitor-title");
     let place = words.text_with_pairs(
-        "ui-rules-order-moved",
+        if monitors {
+            "ui-rules-order-moved-monitor"
+        } else {
+            "ui-rules-order-moved"
+        },
         &[("rule", String::new()), ("position", "2".to_owned())],
     );
     let heard = host.heard();

@@ -130,6 +130,7 @@ impl QtFactory {
                 accessible_name: node.accessible_name.clone(),
                 value_text: node.value_text.clone(),
                 description: node.description.clone(),
+                reader: recorder_reader(node),
                 open: false,
                 scrolled_to: None,
                 focused: false,

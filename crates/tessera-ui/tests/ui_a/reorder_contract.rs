@@ -54,6 +54,10 @@ fn order_chords_keep_each_native_keyboard_contract() {
         order_arrow(NamedKey::Right, alt_shift, DirectionalOrder::AnyArrow),
         Some(OrderArrow::Down)
     );
+    let shown =
+        |look| DirectionalOrder::of(&TreeNode::new(row("row"), NodeKind::ListRow).with_look(look));
+    assert!(shown(Look::RuleRow) == DirectionalOrder::Vertical);
+    assert!(shown(Look::CycleRow) == DirectionalOrder::AnyArrow);
     assert!(activates_focused_row(true, NamedKey::Return));
     assert!(activates_focused_row(true, NamedKey::Space));
     assert!(!activates_focused_row(false, NamedKey::Space));

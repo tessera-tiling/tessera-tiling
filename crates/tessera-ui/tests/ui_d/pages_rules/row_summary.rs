@@ -55,7 +55,7 @@ fn the_row_summary_is_a_readable_sentence_in_every_locale() {
             !preview.is_empty() && preview != "ui-rule-editor-preview-count",
             "{locale} has no preview count"
         );
-        let moved = state.moved_text(row, 2);
+        let moved = state.moved_message(row, 1).resolve(&localizer);
         assert!(
             moved.contains('2') && moved.contains(sentence.as_str()),
             "{locale} moved text {moved:?} loses the count or the rule"

@@ -355,6 +355,37 @@ fn a_second_layout_move_waits_for_the_first_answer(#[case] keyboard: bool) {
 }
 
 #[test]
+fn the_opposite_key_before_the_answer_takes_the_layout_back() {
+    use tessera_ui::preferences::OrderArrow;
+    use tessera_ui::preferences::pages::driver::PreferencesPage;
+
+    let session = Session::new();
+    let mut state = session.state();
+    let first = card(LayoutId::Tall);
+    assert_eq!(state.page.reorder(&first, OrderArrow::Up), None);
+    let mut press = |arrow| {
+        let (from, to) = state.page.reorder(&first, arrow).expect("a layout");
+        state.page.move_item_by_key(from, to)
+    };
+    let there = press(OrderArrow::Down);
+    let back = press(OrderArrow::Up);
+    assert!(
+        !back
+            .iter()
+            .any(|effect| matches!(effect, PageEffect::Submit(_))),
+        "{back:?}"
+    );
+    assert!(shown_errors(&state.settle(there)).is_empty());
+    assert_eq!(
+        session.sent(),
+        vec![
+            cycle_sent(&[LayoutId::Wide, LayoutId::Tall, LayoutId::Maximized]),
+            cycle_sent(&[LayoutId::Tall, LayoutId::Wide, LayoutId::Maximized]),
+        ]
+    );
+}
+
+#[test]
 fn a_control_the_tree_does_not_offer_asks_nothing() {
     let session = Session::new();
     let mut state = session.state();

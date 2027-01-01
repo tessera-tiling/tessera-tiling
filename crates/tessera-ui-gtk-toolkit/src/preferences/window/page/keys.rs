@@ -2,7 +2,7 @@
 //! The keys of a page: the shortcuts it installs, what each key does and the order hint it draws.
 
 use super::*;
-use tessera_ui::preferences::chord::{ChordMods, NamedKey};
+use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::toolkit::event::reorder::{
     DirectionalOrder, combined_order_hint, order_arrow, ordered_rows,
 };
@@ -40,10 +40,7 @@ impl PageView {
     /// of a layout itself, not on a field inside it) presses its remove button. Whether the move or
     /// the press is offered is the state's to say.
     pub(in crate::preferences::window) fn key(&self, key: Key, modifiers: ModifierType) -> bool {
-        let mods = ChordMods {
-            alt: modifiers.contains(ModifierType::ALT_MASK),
-            ..ChordMods::default()
-        };
+        let mods = crate::peers::mods_of(modifiers);
         let Some(tree) = self.tree.borrow().clone() else {
             return false;
         };
@@ -56,13 +53,6 @@ impl PageView {
             Key::Right => Some(NamedKey::Right),
             Key::Delete => None,
             _ => return false,
-        };
-        let arrow = match arrow {
-            Some(key) => match order_arrow(key, mods, DirectionalOrder::AnyArrow) {
-                Some(arrow) => Some(arrow),
-                None => return false,
-            },
-            None => None,
         };
         let Some(focus) = self
             .native(&page)
@@ -95,6 +85,9 @@ impl PageView {
             }
             (self.post)(WindowInput::Edit(remove_id(&page), Edit::Press));
             return true;
+        };
+        let Some(arrow) = order_arrow(arrow, mods, DirectionalOrder::of(held)) else {
+            return false;
         };
         // The core moves what the row or the card shows.
         (self.post)(WindowInput::Reorder {

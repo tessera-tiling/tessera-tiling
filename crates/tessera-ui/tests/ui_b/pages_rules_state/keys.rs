@@ -10,7 +10,11 @@ use tessera_ui::toolkit::event::reorder::ordered_rows;
 use tessera_ui_test_support::test_support::platform_session::apply_platform_session;
 
 /// Presses Alt and `arrow` on `node` as the window does; whether the page took the keys.
-fn press_order(state: &mut Rig<RulesPageState>, node: &NodeId, arrow: OrderArrow) -> bool {
+pub(super) fn press_order(
+    state: &mut Rig<RulesPageState>,
+    node: &NodeId,
+    arrow: OrderArrow,
+) -> bool {
     let Some((from, to)) = PreferencesPage::reorder(&state.page, node, arrow) else {
         return false;
     };
@@ -19,7 +23,7 @@ fn press_order(state: &mut Rig<RulesPageState>, node: &NodeId, arrow: OrderArrow
     true
 }
 
-fn heard(state: &Rig<RulesPageState>) -> Option<String> {
+pub(super) fn heard(state: &Rig<RulesPageState>) -> Option<String> {
     PreferencesPage::announcement(&state.page)
         .map(|text| text.resolve(&Localizer::with_locale("en")))
 }
@@ -131,6 +135,41 @@ fn a_second_press_before_the_answer_moves_the_same_rule_again() {
             PreferencesChange::MoveWorkspaceAssignment { index: 1, to: 2 },
         ]
     );
+}
+
+#[test]
+fn the_opposite_key_before_the_answer_takes_the_rule_back() {
+    for (place, there, back) in [
+        (0, OrderArrow::Down, OrderArrow::Up),
+        (1, OrderArrow::Up, OrderArrow::Down),
+    ] {
+        let (mut state, asked) = page_state();
+        let row = rows(&state, "areas").remove(place);
+        let mut press = |arrow| {
+            let (from, to) = PreferencesPage::reorder(&state.page, &row, arrow).expect("a rule");
+            PreferencesPage::move_item_by_key(&mut state.page, from, to)
+        };
+        let first = press(there);
+        let second = press(back);
+        assert!(second.is_empty(), "{second:?}");
+        state.settle(first);
+
+        let other = 1 - place;
+        assert_eq!(
+            asked.borrow().as_slice(),
+            [
+                PreferencesChange::MoveWorkspaceAssignment {
+                    index: place,
+                    to: other
+                },
+                PreferencesChange::MoveWorkspaceAssignment {
+                    index: other,
+                    to: place
+                },
+            ]
+        );
+        assert_eq!(state.focus_return(), Some(&row));
+    }
 }
 
 /// The sentence about the keys stands over the list of the rules that move and nowhere else. A

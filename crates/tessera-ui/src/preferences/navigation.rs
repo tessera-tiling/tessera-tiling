@@ -526,17 +526,6 @@ pub fn navigation_result_label(localizer: &Localizer, section: SectionId) -> Str
     localizer.text_with("ui-nav-result-in-section", &args)
 }
 
-/// How many results the search kept, as the catalog words it.
-///
-/// The count is an argument, so the id is not part of the plain catalog list; this helper is
-/// the only place that fills it in.
-pub fn navigation_result_count(localizer: &Localizer, count: usize) -> String {
-    let mut args = tessera_i18n::FluentArgs::new();
-    args.set("count", count as u128);
-
-    localizer.text_with("ui-nav-search-result-count", &args)
-}
-
 fn always_offered(_: &super::PreferencesModel) -> bool {
     true
 }

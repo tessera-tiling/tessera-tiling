@@ -39,33 +39,8 @@ pub(super) fn verdict(
         tessera_i18n::ids::UI_RULES_VERDICT_TILE
     };
     let mut lines = vec![(TextRef::new(what), cause)];
-    let workspace = verdict
-        .destination
-        .as_ref()
-        .and_then(|(destination, place)| match destination.workspace {
-            tessera_core::rules::DestinationWorkspace::Named(workspace) => {
-                Some((workspace.raw(), *place))
-            }
-            tessera_core::rules::DestinationWorkspace::Current => None,
-        });
-    if state.lists_areas() {
-        lines.push(match workspace {
-            Some((area, place)) => (
-                TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_AREA_OPEN)
-                    .arg("area", TextArg::Data(state.area_name(area))),
-                TextRef::new(tessera_i18n::ids::UI_RULES_CAUSE_AREA_RULE)
-                    .arg(
-                        "position",
-                        TextArg::Count(crate::preferences::labels::display_ordinal(place)),
-                    )
-                    .arg("rule", TextArg::Data(rule_of(state.area_rows(), place))),
-            ),
-            None => (
-                TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_AREA_CURRENT),
-                TextRef::new(tessera_i18n::ids::UI_RULES_CAUSE_AREA_NONE),
-            ),
-        });
-    }
+    let destination_line = state.destination_line(&verdict);
+    lines.extend(destination_line.clone());
     let verdict_id = id.child("verdict");
     let lines_id = verdict_id.child("lines");
     // A live region says its own name: without one a reader hears nothing of the result.
@@ -74,12 +49,10 @@ pub(super) fn verdict(
             .iter()
             .flat_map(|(what, why)| [what.clone(), why.clone()]),
     );
-    let winning_rule = match (workspace, verdict.cause) {
-        (Some((area, place)), _) => Some((
-            rule_of(state.area_rows(), place),
-            TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_AREA_OPEN)
-                .arg("area", TextArg::Data(state.area_name(area))),
-        )),
+    let winning_rule = match (&verdict.destination, verdict.cause) {
+        (Some((_, place)), _) => {
+            destination_line.map(|(outcome, _)| (rule_of(state.area_rows(), *place), outcome))
+        }
         (None, FloatCause::Rule(place)) => Some((
             rule_of(state.exception_rows(), place),
             TextRef::new(if verdict.floats {

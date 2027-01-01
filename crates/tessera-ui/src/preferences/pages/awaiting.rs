@@ -71,6 +71,16 @@ pub enum MoveTo<I> {
 }
 
 impl<I> MoveTo<I> {
+    /// The step a key asks for from place `from` to place `to`. An item at the edge gets its own
+    /// place twice: the key points past that edge.
+    pub fn step(from: usize, to: usize) -> Self {
+        if to < from || (to == from && from == 0) {
+            Self::Earlier
+        } else {
+            Self::Later
+        }
+    }
+
     /// The destination of a drop onto `other` in the order the reader saw.
     pub fn drop_onto(from: usize, to: usize, other: I) -> Self {
         if to < from {
@@ -115,6 +125,11 @@ impl<I> Default for MoveQueue<I> {
 }
 
 impl<I> MoveQueue<I> {
+    /// Whether a move waits for its save. The order may then change before the next one runs.
+    pub const fn is_waiting(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Starts a move if idle. Otherwise waits without submitting another save.
     pub fn push(&mut self, item: I, target: MoveTo<I>) -> Option<(I, MoveTo<I>)> {
         if let Some(waiting) = &mut self.0 {

@@ -297,10 +297,8 @@ QQC2.ScrollView {
                             readonly property string desiredSequence: root.sequenceOf(node)
                             checkForConflictsAgainst: KQuickControls.ShortcutType.None
                             multiKeyShortcutsAllowed: false
-                            // The name the core gives the recorder when the action changes; the text
-                            // is the prompt the recorder shows while it listens.
-                            Accessible.name: node && node.accessibleName ? node.accessibleName : Ui.text(node)
-                            Accessible.description: row.modelData.text
+                            Accessible.name: node?.reader?.name ?? ""
+                            Accessible.description: node?.reader?.description ?? ""
                             // KDE's button, which records while it is checked. Read once, not
                             // bound: `data` has no change signal, and a binding over it warns on
                             // every read ("depends on non-bindable properties").
@@ -428,7 +426,8 @@ QQC2.ScrollView {
                             border.color: alterButton.visualFocus ? Ui.accentMark(color) : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
-                        Accessible.description: recorder.desiredSequence
+                        // At rest this button has the focus of the recorder and speaks for it.
+                        Accessible.description: recorder.Accessible.description
                         onClicked: recorder.startCapturing()
                     }
 

@@ -11,7 +11,6 @@
 use crate::support;
 
 use std::rc::Rc;
-use std::time::Duration;
 
 use crate::support::atspi::{Announcements, registry_or_unrun};
 use crate::support::{
@@ -19,6 +18,8 @@ use crate::support::{
     wait_until,
 };
 use gtk4::prelude::*;
+use tessera_ui::preferences::navigation::{NavigationSearch, build_search_index};
+use tessera_ui::preferences::pages::shell::search_status;
 use tessera_ui::preferences::{ClickPickOutcome, PreferencesModel};
 use tessera_ui_gtk_toolkit::PreferencesServices;
 use tessera_ui_gtk_toolkit::preferences::GtkLook;
@@ -199,7 +200,7 @@ fn the_first_outcomes_are_announced_without_the_screen_reader_having_read_the_tr
     });
 }
 
-/// The search result count is spoken from the window, so it is delivered even while the
+/// The status of the search is spoken from the window, so it is delivered even while the
 /// tree is unrealized: no screen reader has read it here, and the status line itself would
 /// drop the announcement (WCAG 4.1.3).
 #[test]
@@ -231,27 +232,16 @@ fn the_search_result_count_is_announced_without_the_screen_reader_having_read_th
             "{style}: the search field holds the focus"
         );
         search.set_text("windows");
-        let mut shown = None;
-        support::settle_until_within(
-            &format!("{style}: the result count is shown in a Status label"),
-            Duration::from_secs(30),
-            || {
-                shown = None;
-                support::walk(window.upcast_ref(), &mut |w| {
-                    if let Some(label) = w.downcast_ref::<gtk4::Label>()
-                        && w.accessible_role() == gtk4::AccessibleRole::Status
-                        && label.text().contains("result")
-                    {
-                        shown = Some(label.text().to_string());
-                    }
-                });
-                shown.is_some()
-            },
-        );
-        let shown = shown.expect("the result count is shown in a Status label");
+        let mut typed = NavigationSearch::default();
+        typed.set_query("windows");
+        let words = en_localizer();
+        let index = build_search_index(&words).offered(&model());
+        let said = search_status(&typed, &index, &words)
+            .expect("a query has a status")
+            .text;
         assert!(
-            announcements.wait_for(&shown),
-            "{style}: the count {shown:?} was shown but never announced without the tree read; announced: {:?}",
+            announcements.wait_for(&said),
+            "{style}: {said:?} was never announced without the tree read; announced: {:?}",
             announcements.all()
         );
         window.destroy();

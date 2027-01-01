@@ -158,7 +158,7 @@ Rectangle {
                     if (results.searchHasQuery) {
                         resultList.currentIndex = -1;
                         resultsPopup.open();
-                        const status = results.count > 0 ? countLabel.text : emptyLabel.text;
+                        const status = results.searchStatus;
                         if (status !== lastStatus) {
                             lastStatus = status;
                             Accessible.announce(status, Accessible.Polite);
@@ -240,24 +240,8 @@ Rectangle {
         contentItem: ColumnLayout {
             spacing: Translation.spacingNone
 
-            // How many answers: said to a screen reader, never drawn. Zero height keeps it in the accessibility tree.
             QQC2.Label {
                 textFormat: Text.PlainText
-                id: countLabel
-                objectName: "search-count"
-                visible: results.count > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: 0
-                Layout.maximumHeight: 0
-                opacity: 0
-                text: TextCatalog.searchCountText(results.count)
-                Accessible.role: Accessible.StatusBar
-                Accessible.name: text
-            }
-
-            QQC2.Label {
-                textFormat: Text.PlainText
-                id: emptyLabel
                 objectName: "no-results"
                 visible: results.count === 0
                 Layout.fillWidth: true
@@ -338,6 +322,25 @@ Rectangle {
 
                     onClicked: root.opened(answer.model.section, answer.model.anchor)
                 }
+            }
+
+            // The status of the search. Under a list that leaves answers out it is drawn; a count is
+            // only said, and zero height keeps it in the accessibility tree.
+            QQC2.Label {
+                textFormat: Text.PlainText
+                objectName: "search-count"
+                visible: results.count > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: results.searchLeavesOut ? implicitHeight : 0
+                Layout.maximumHeight: Layout.preferredHeight
+                opacity: results.searchLeavesOut ? 1 : 0
+                text: results.searchStatus
+                wrapMode: Text.Wrap
+                color: Ui.mutedText
+                font: Kirigami.Theme.smallFont
+                padding: Translation.measureNoMatchLineInset
+                Accessible.role: Accessible.StatusBar
+                Accessible.name: text
             }
         }
     }

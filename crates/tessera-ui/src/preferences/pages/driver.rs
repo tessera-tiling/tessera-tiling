@@ -193,7 +193,8 @@ pub trait PreferencesPage {
     }
 
     /// Moves an item one place from where it stands when its keyboard move runs. The same place
-    /// twice is an item at the edge: the page says why it stays.
+    /// twice is an item at the edge: the page says why it stays, or waits with the key while an
+    /// earlier move is saved.
     fn move_item_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
         self.move_item(from, to)
     }

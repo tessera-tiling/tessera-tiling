@@ -142,8 +142,11 @@ pub(super) fn replace_rule(
     .ok_or_else(|| AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED))?;
 
     if let RuleEffect::Workspace(destination) = &effect
-        && held.destination.as_ref() != Some(destination)
-        && !crate::wiring::workspace::assignments::supports_destination(session, destination)
+        && !crate::wiring::workspace::assignments::accepts_destination_edit(
+            session,
+            held.destination.as_ref(),
+            destination,
+        )
     {
         return Err(AppError::new(tessera_i18n::ids::ERROR_APP_RULE_UNSUPPORTED));
     }

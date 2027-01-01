@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The rows of the Rules page: one row per title, the plan that rewrites an edited row and the model that lists them.
 
+use crate::preferences::labels::display_ordinal;
 use crate::preferences::rule_form::{
     destination_list_words, lists_destination_rules, workspace_effect_unavailable,
 };
 use crate::preferences::*;
+use crate::toolkit::component::{TextArg, TextRef};
 /// What the entry of an edited row holds before the edit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeldEntry {
@@ -305,15 +307,15 @@ impl RulesState {
             .text_with_pairs(id, &[("rule", self.row_sentence(row))])
     }
 
-    /// The announcement after a move: the rule and its position counted from 1.
-    pub fn moved_text(&self, row: &RuleRow, position: usize) -> String {
-        self.localizer.text_with_pairs(
-            "ui-rules-order-moved",
-            &[
-                ("rule", self.row_sentence(row)),
-                ("position", position.to_string()),
-            ],
-        )
+    /// The announcement after a move: `row` and its new `place` in its list, counted from 0.
+    pub fn moved_message(&self, row: &RuleRow, place: usize) -> TextRef {
+        TextRef::new(if self.lists_areas() {
+            tessera_i18n::ids::UI_RULES_ORDER_MOVED
+        } else {
+            tessera_i18n::ids::UI_RULES_ORDER_MOVED_MONITOR
+        })
+        .arg("rule", TextArg::Data(self.row_sentence(row)))
+        .arg("position", TextArg::Count(display_ordinal(place)))
     }
 
     /// Whether the system has areas: it can send a window to a workspace.

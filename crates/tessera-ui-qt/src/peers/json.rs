@@ -328,6 +328,12 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         json["rowListEdges"] = serde_json::Value::Array(edges);
     }
     json["monitorTopology"] = monitor_topology;
+    json["reader"] = json!(
+        record
+            .reader
+            .as_ref()
+            .map(|read| json!({ "name": read.name, "description": read.description }))
+    );
     json["maxWidth"] = json!(child.max_width_name.map(|measure| word(&measure)));
     json["lineGap"] = match container.line_gap {
         Some(Gap::Space(name)) => json!(word(&name)),

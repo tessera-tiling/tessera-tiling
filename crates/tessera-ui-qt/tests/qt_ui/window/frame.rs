@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use tessera_ui::preferences::navigation::{navigation_result_count, navigation_result_label};
+use tessera_ui::preferences::navigation::{NavigationSearch, navigation_result_label};
 use tessera_ui_qt::platform::shim::{self, Politeness};
 
 use crate::support;
@@ -268,13 +268,16 @@ crate::support::qt_tests! {
         );
     }
 
-    /// A change of spelling with the same count must not repeat the status.
-    fn search_speaks_the_count_and_no_matches_once() {
+    /// The status of the core is spoken, and a change of spelling with the same status does not
+    /// repeat it. A list that leaves answers out says so under them too.
+    fn search_speaks_the_status_of_the_core_once() {
         let open = open();
         let app = open.app();
-        let count = app.search("margin").len();
-        assert!(count > 0);
-        let words = app.localizer();
+        let status = |query: &str| {
+            let mut search = NavigationSearch::default();
+            search.set_query(query);
+            app.search_status(&search).expect("a query has a status")
+        };
         let edit = |query: &str| {
             shim::record_announcements(true);
             let changed = open.root.set_text("search", "text", query);
@@ -284,16 +287,23 @@ crate::support::qt_tests! {
             assert!(changed);
             heard
         };
-        assert_eq!(
-            edit("margin"),
-            vec![(Politeness::Polite, navigation_result_count(&words, count))]
-        );
-        assert!(edit("Margin").is_empty());
-        assert_eq!(
-            edit("zzzzqqqq"),
-            vec![(Politeness::Polite, words.text("ui-nav-search-no-results"))]
-        );
-        assert!(edit("zzzzqqqqx").is_empty());
+        for (query, respelled, leaves_out) in [
+            ("margin", "Margin", false),
+            ("window", "Window", true),
+            ("zzzzqqqq", "zzzzqqqqx", false),
+        ] {
+            let said = status(query);
+            assert_eq!(said.under_answers, leaves_out, "{query}");
+            assert_eq!(edit(query), vec![(Politeness::Polite, said.text.clone())]);
+            assert!(edit(respelled).is_empty());
+            if app.search(query).is_empty() {
+                continue;
+            }
+            assert_eq!(open.text("search-count", "text"), said.text);
+            let drawn = open.number("search-count", "height") > 0.0
+                && open.number("search-count", "opacity") > 0.0;
+            assert_eq!(drawn, leaves_out, "{query}");
+        }
         assert!(edit("").is_empty());
     }
 

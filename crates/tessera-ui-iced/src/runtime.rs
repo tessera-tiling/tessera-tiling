@@ -561,6 +561,8 @@ impl PreferencesHost for IcedRuntime {
                         host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                     }
                     shell::PaneEvent::Order { node, arrow } => {
+                        // The row an earlier key of this turn moved already has another node.
+                        let node = shared.focus_ahead(PREFERENCES_PANE).unwrap_or(node);
                         host.event(tessera_ui::toolkit::event::UiEvent::Reorder { node, arrow });
                     }
                     shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
