@@ -237,6 +237,12 @@ impl Desktop for Plasma {
     }
 }
 
+impl Drop for Plasma {
+    fn drop(&mut self) {
+        reload_kwin_script();
+    }
+}
+
 /// Red when the restart is dropped while the script is gone, and when the restarted Tessera
 /// leaves the windows as they are.
 #[test]
