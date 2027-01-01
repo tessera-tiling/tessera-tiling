@@ -149,7 +149,6 @@ profiles:
     let (config, diagnostics) = TempConfig::with(yaml).load();
     let invalid: Vec<&str> = diagnostics
         .iter()
-        .filter(|d| d.code == "error-profile-invalid")
         .filter_map(|d| d.args.iter().find(|(name, _)| *name == "name"))
         .map(|(_, value)| value.as_str())
         .collect();
@@ -274,7 +273,7 @@ profiles:
     let (_, diagnostics) = TempConfig::with(yaml).load();
     let codes: Vec<&str> = diagnostics.iter().map(|d| d.code.as_str()).collect();
     assert!(codes.contains(&"error-profile-overlay-key"), "{codes:?}");
-    assert!(codes.contains(&"error-profile-invalid"), "{codes:?}");
+    assert!(codes.contains(&"error-profile-name-character"), "{codes:?}");
 
     for locale in shipped_locales() {
         let localizer = Localizer::with_locale(locale);

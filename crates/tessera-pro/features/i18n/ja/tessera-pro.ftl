@@ -88,17 +88,19 @@ cli-profile-used = 「tessera profile auto」を実行するまで、プロフ�
 cli-profile-auto = プロファイルの条件が再び有効なプロファイルを選びます。
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = プロファイル
-ui-header-desc-profiles = モニター、時刻、ネットワーク、フォーカス中のアプリが変わると、一部の設定を自動で変更します。
+ui-header-desc-profiles = プロファイルは条件が満たされている間、一部の設定を変更します。条件が満たされなくなると、基本設定に戻ります。
 ui-profiles-heading = コンテキストプロファイル
-ui-profiles-description = プロファイルは条件が満たされている間、一部の設定を変更します。プロファイルは設定ファイルに書きます。
+ui-profiles-order-hint = 自動では、すべての条件を満たす最初のプロファイルが有効になります。移動ボタンで順序を変更できます。
 ui-profiles-use-now = 今すぐ使う
 ui-profiles-active = 有効なプロファイル: { $name }
 ui-profiles-default = 有効なプロファイルはありません: 基本設定が適用されます。
 ui-profiles-invalid = 無効: { $reason }
-ui-profiles-row-meta = 優先度 { $priority } · { $keys } を変更
+ui-profiles-in-use = 使用中
+ui-profiles-changes = { $changes } を変更
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] 手動で選択されています。
-        [matched] 現在、条件が満たされています。
+        [manual] 手動で選択されています。自動に戻すまで続きます。
+        [matched] 現在すべての条件を満たす、リストの最初のプロファイルです。
         [settling] 条件が安定すると別のプロファイルが適用されます。
         [held] 別のプロファイルがフォーカス中のアプリの安定を待っています。
        *[none] すべての条件を満たすプロファイルはありません。
@@ -507,6 +509,38 @@ ui-pe-true = 条件を満たしています
 ui-pe-false = 条件未達
 ui-pe-manual = 条件に関係なく手動選択中
 ui-pe-first = 「{ $value }」が優先
+ui-pe-because = { $verdict }：{ $reasons }。
+ui-pe-and = { $first }、{ $next }
+ui-pe-comma = { $first }、{ $next }
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } 接続中
+       *[other] { $names } 接続中
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } 未接続
+       *[other] { $names } 未接続
+    }
+ui-pe-none-connected = { $names } はいずれも未接続
+ui-pe-at-least = 接続中の画面 { $count } 台 (最低 { $limit } 台必要)
+ui-pe-at-most = 接続中の画面 { $count } 台 (最大 { $limit } 台まで)
+ui-pe-in-time = { $now } は { $range } の範囲内
+ui-pe-out-of-time = { $now } は { $range } の範囲外
+ui-pe-moment = { $day } { $time }
+ui-pe-range = { $from }–{ $to } ({ $days })
+ui-pe-every-day = 毎日
+ui-pe-weekdays = 月～金
+ui-pe-in-focus = { $name } にフォーカス中
+ui-pe-not-in-focus = { $name } にフォーカスなし
+ui-pe-on-network = ネットワークは { $name }
+ui-pe-other-network = ネットワークが { $name } ではない
+ui-pe-on-interface = { $name } 経由のネットワーク
+ui-pe-other-interface = ネットワークが { $name } 経由ではない
+ui-pe-no-network = ネットワークなし
+ui-pe-name-hidden = macOS は Wi-Fi 名を通知しない ({ $name })
+ui-pe-name-unread = このシステムでは Wi-Fi 名を取得できない ({ $name })
+ui-pe-unread = { $fact } ({ $reason })
 ui-pe-known = 取得済み
 ui-pe-pending = 未確認
 ui-pe-permission = 権限が必要
@@ -521,3 +555,9 @@ ui-pe-need-when = 条件を選択してください。
 ui-pe-need-set = 変更を選択してください。
 ui-pe-bad-px = 0～100 px で指定してください。
 ui-pe-invalid = 手動設定を確認してください。
+
+ui-pe-range-overnight = { $days } に始まり、{ $from } から翌日の { $to } まで
+
+ui-pe-in-range = 現在の時刻は { $range } の範囲内
+
+ui-pe-out-of-range = 現在の時刻は { $range } の範囲外

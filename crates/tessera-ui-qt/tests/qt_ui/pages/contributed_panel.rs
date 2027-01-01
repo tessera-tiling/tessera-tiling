@@ -32,7 +32,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
-use tessera_ui::toolkit::names::{Measure, Spacing, Text};
+use tessera_ui::toolkit::names::{Color, Measure, Spacing, Text};
 
 /// The search key of the control at the foot of the page.
 const ANCHOR: &str = "tree-panel.act";
@@ -41,7 +41,7 @@ static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "tree-panel",
     title_id: ids::UI_TAB_APPLICATION,
-    heading_id: None,
+    heading_id: Some(ids::UI_SECTION_RETURN_MONITORS),
     header_description_id: ids::UI_HEADER_DESC_APPLICATION,
     icon_name: "",
     glyph: None,
@@ -174,6 +174,7 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child(features)
         .with_child(foot)
         .with_children(lists(&content.child("tree-panel")))
+        .with_child(marked(&content.child("tree-panel")))
         .with_child({
             let group = content.child("tree-panel").child("listener");
             let card = group.child("card");
@@ -222,252 +223,11 @@ fn actions(page: &NodeId) -> [TreeNode; 2] {
     ]
 }
 
-/// The names of the lines of [`lists`].
-const LINES: [&str; 3] = ["docked", "meeting", "travel"];
-
-/// Lists of rows the core draws as cards (`Look::RowList`), as the Profiles page declares them: a
-/// card with the row of a switch, and a titled list of names with a note and a button each. Then
-/// a row of levels, as the agents page declares it.
-fn lists(page: &NodeId) -> [TreeNode; 3] {
-    let card = page.child("automatic");
-    let row = card.keyed("row", "automatic");
-    let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
-        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
-        .with_state(NodeState::Checked(true));
-    let automatic = TreeNode::new(row, NodeKind::ListRow)
-        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
-        .with_child(switch);
-    let access = page.child("access");
-    let row = access.child("card").keyed("row", "levels");
-    let copy = row.child("copy");
-    let levels = row.child("level");
-    let level = |key: &str, checked| {
-        TreeNode::new(levels.keyed("level", key), NodeKind::Chip)
-            .with_text(TextRef::verbatim(key.to_owned()))
-            .with_state(NodeState::Checked(checked))
-    };
-    let may_change = MAY_CHANGE.get();
-    let levels = TreeNode::new(row, NodeKind::ListRow)
-        .with_child(
-            TreeNode::new(copy.clone(), NodeKind::Group)
-                .with_layout(LayoutSpec {
-                    size: SizeRule::Fill,
-                    gap: Some(Spacing::RowDescription),
-                    ..LayoutSpec::of(NodeKind::Group)
-                })
-                .with_child(
-                    TreeNode::new(copy.child("title"), NodeKind::Button)
-                        .with_layout(LayoutSpec {
-                            flush: true,
-                            ..LayoutSpec::of(NodeKind::Button)
-                        })
-                        .with_look(Look::Borderless)
-                        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
-                )
-                .with_child(
-                    TreeNode::new(copy.child("description"), NodeKind::Note)
-                        .with_text(TextRef::new(ids::UI_HEADER_DESC_APPLICATION)),
-                ),
-        )
-        .with_child(
-            TreeNode::new(levels.clone(), NodeKind::Group)
-                .with_look(Look::Levels)
-                .with_children([
-                    level("none", false),
-                    level("see", !may_change),
-                    level("change", may_change),
-                ]),
-        );
-    let list = page.child("list");
-    let lines = LINES.map(|key| {
-        let line = list.child("card").keyed("line", key);
-        TreeNode::new(line.clone(), NodeKind::ListRow)
-            .with_text(TextRef::verbatim(key.to_owned()))
-            .with_child(
-                TreeNode::new(line.child("meta"), NodeKind::Note)
-                    .with_text(TextRef::new(ids::UI_HEADER_DESC_APPLICATION)),
-            )
-            .with_child(
-                TreeNode::new(line.child("use"), NodeKind::Button)
-                    .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
-            )
-    });
-    [
-        card_at(card, vec![automatic]).with_look(Look::RowList),
-        TreeNode::new(list.clone(), NodeKind::Group)
-            .with_child(
-                TreeNode::new(list.child("heading"), NodeKind::Info)
-                    .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
-                    .with_heading(HeadingLevel::Two),
-            )
-            .with_child(card_at(list.child("card"), lines.into()).with_look(Look::RowList)),
-        TreeNode::new(access.clone(), NodeKind::Group)
-            .with_child(card_at(access.child("card"), vec![levels]).with_look(Look::Boxed)),
-    ]
-}
-
-/// The kinds of control a page may hold outside any row, by the last segment of their ids.
-const LOOSE: [&str; 5] = ["switch", "choice", "number", "entry", "color"];
-
-/// One control of each kind of [`LOOSE`] under `parent`, with no row around it.
-fn loose(parent: &NodeId) -> Vec<TreeNode> {
-    let control = |key: &'static str, kind, state| {
-        TreeNode::new(parent.child(key), kind)
-            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
-            .with_state(state)
-    };
-    let option = |key: &str| ChoiceOption {
-        key: key.to_owned(),
-        text: TextRef::verbatim(key.to_owned()),
-        accessible_name: None,
-    };
-    vec![
-        control("switch", NodeKind::Switch, NodeState::Checked(false)),
-        TreeNode::new(parent.child("choice"), NodeKind::Choice)
-            .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
-            .with_options([option("one"), option("two")], Some(0)),
-        control(
-            "number",
-            NodeKind::Number,
-            NodeState::Number(NumberState {
-                value: 3,
-                low: 0,
-                high: 9,
-                step: 1,
-                draft: None,
-            }),
-        ),
-        control(
-            "entry",
-            NodeKind::Entry,
-            NodeState::Text("first".to_owned()),
-        ),
-        control(
-            "color",
-            NodeKind::Color,
-            NodeState::Text("#112233".to_owned()),
-        ),
-    ]
-}
-
-/// The keys of the feature rows and the symbol each leads with.
-const FEATURES: [(&str, Symbol); 2] = [
-    ("edit", Symbol::Edit),
-    ("layouts", Symbol::Section(SectionId::Layouts)),
-];
-
-/// A card of rows, each a glyph before its copy, as the Pro page lists its features.
-fn features(page: &NodeId) -> TreeNode {
-    let id = page.child("features");
-    let mut rows: Vec<_> = FEATURES
-        .iter()
-        .map(|(key, symbol)| {
-            let row = id.child("card").keyed("row", *key);
-            let mut node = form_row(
-                row.clone(),
-                [
-                    TreeNode::new(row.child("copy").child("label"), NodeKind::Info)
-                        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
-                ],
-                [],
-            );
-            node.layout.min_height = Some(Measure::LicenseFeatureMinHeight);
-            node.children.insert(
-                0,
-                TreeNode::new(row.child("glyph"), NodeKind::Diagram)
-                    .with_decorative(true)
-                    .with_symbol(*symbol)
-                    .with_layout(LayoutSpec {
-                        size: SizeRule::Metric(Measure::IconSide),
-                        ..LayoutSpec::of(NodeKind::Diagram)
-                    }),
-            );
-            node
-        })
-        .collect();
-    let row = id.child("card").keyed("row", "stacked");
-    let controls = row.child("controls");
-    rows.push(
-        form_row(
-            row.clone(),
-            [
-                TreeNode::new(row.child("copy").child("path"), NodeKind::Info)
-                    .with_text(TextRef::verbatim("~/Sync/tessera".to_owned())),
-            ],
-            [
-                TreeNode::new(controls.clone(), NodeKind::Group).with_children([
-                    TreeNode::new(controls.child("choose"), NodeKind::Button)
-                        .with_text(TextRef::new(ids::UI_FOLDER_CHOOSER_TITLE)),
-                    TreeNode::new(controls.child("disable"), NodeKind::Button)
-                        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
-                ]),
-            ],
-        )
-        .with_layout(LayoutSpec {
-            axis: Axis::Vertical,
-            align: Align::Start,
-            gap: Some(Spacing::Stacked),
-            ..LayoutSpec::of(NodeKind::ListRow)
-        }),
-    );
-    rows.push(nested(&id));
-    group_card(id, Some(TextRef::new(ids::UI_SECTION_ACTIONS)), rows)
-}
-
-/// The two buttons of [`nested`], by the last segment of their ids.
-const NESTED: [&str; 2] = ["choose", "disable"];
-
-/// The line that holds the buttons of the row `nested` of `features`.
-fn nested_line(features: &NodeId) -> NodeId {
-    features
-        .child("card")
-        .keyed("row", "nested")
-        .child("controls")
-        .child("line")
-}
-
-/// A row whose buttons share a line one group below its controls, as the Sync page lays out its
-/// folder row: side by side while they fit, one under the other in the compact form.
-fn nested(features: &NodeId) -> TreeNode {
-    let row = features.child("card").keyed("row", "nested");
-    let line = nested_line(features);
-    let buttons = TreeNode::new(line.clone(), NodeKind::Group)
-        .with_layout(LayoutSpec {
-            axis: Axis::Horizontal,
-            align: Align::Start,
-            gap: Some(Spacing::Tight),
-            compact: Compact::Stack,
-            ..LayoutSpec::of(NodeKind::Group)
-        })
-        .with_children(NESTED.map(|key| {
-            TreeNode::new(line.child(key), NodeKind::Button)
-                .with_text(TextRef::verbatim(format!("nested {key}")))
-        }));
-    form_row(
-        row.clone(),
-        [
-            TreeNode::new(row.child("copy").child("path"), NodeKind::Info)
-                .with_text(TextRef::verbatim("~/Sync/nested".to_owned())),
-        ],
-        [TreeNode::new(row.child("controls"), NodeKind::Group).with_child(buttons)],
-    )
-    .with_layout(LayoutSpec {
-        axis: Axis::Vertical,
-        align: Align::Start,
-        gap: Some(Spacing::Stacked),
-        ..LayoutSpec::of(NodeKind::ListRow)
-    })
-}
-
-/// The object name of the glyph of the feature row `key`.
-fn glyph(key: &str) -> String {
-    page()
-        .child("features")
-        .child("card")
-        .keyed("row", key)
-        .child("glyph")
-        .to_string()
-}
+mod rows;
+use rows::{
+    FEATURES, LINES, LOOSE, NESTED, features, glyph, lists, loose, marked, marked_title,
+    nested_line,
+};
 
 thread_local! {
     /// What the reader did to the nodes of the page, as the page heard it.
@@ -596,7 +356,12 @@ crate::support::qt_tests! {
             }
             assert!(open.root.press_key("sections", KEY_RETURN, 0, ""));
             support::settle();
-            assert_eq!(open.text("page-title", "text"), pages[target].title, "from row {start}");
+            assert_eq!(open.text("page-title", "text"), open.state.text(ids::UI_SECTION_RETURN_MONITORS.as_str()), "from row {start}");
+            assert_eq!(
+                open.text("preferences", "title"),
+                open.state.text_for_page("ui-preferences-window-title", &pages[target].title),
+                "the window names the page as its row does, not by its longer heading"
+            );
         }
     }
 
@@ -987,6 +752,89 @@ QQC2.ApplicationWindow {{
             HEARD.with_borrow(Vec::clone),
             NESTED.map(|key| (line.child(key).to_string(), Edit::Press))
         );
+    }
+
+    /// A tag beside the name of a row is a pill, and a button with no words is its symbol with
+    /// the name the core gives it.
+    fn a_row_draws_a_tag_beside_its_name_and_a_button_that_is_a_symbol() {
+        if !in_the_child("a_row_draws_a_tag_beside_its_name_and_a_button_that_is_a_symbol") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let tag = marked_title(&page()).child("in-use").to_string();
+        let [_, _, width, height] = open.root.item_rect(&tag).expect("the tag is drawn as a pill");
+        assert!(width > 0.0 && height > 0.0, "the tag has an area: {width} x {height}");
+        let edit = "settings-row-marked-edit";
+        assert!(open.text(edit, "icon.source").starts_with("image://tessera-symbol/"));
+        assert_eq!(open.root.accessible_name(edit).as_deref(), Some("Edit marked"));
+    }
+
+    /// The controls of a row that stacks start under its words, though the core centres them on
+    /// the line of the wide row.
+    fn the_controls_of_a_stacked_row_start_under_its_words() {
+        if !in_the_child("the_controls_of_a_stacked_row_start_under_its_words") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let part = |name: &str| {
+            let name = format!("settings-row-marked-{name}");
+            open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+        };
+        let ([place_x, ..], [edit_x, ..]) = (part("place"), part("edit"));
+        assert!(edit_x > place_x + 100.0, "wide: the button stands at the end of the row");
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        let ([place_x, place_y, _, height], [edit_x, edit_y, ..]) = (part("place"), part("edit"));
+        assert!(edit_y >= place_y + height - 1.0, "narrow: the button stands under the words");
+        assert!((edit_x - place_x).abs() <= 1.0, "narrow: {edit_x} is not {place_x}");
+    }
+
+    /// The core gives a text field the whole width of a row that stacks.
+    fn a_text_field_fills_a_stacked_row() {
+        if !in_the_child("a_text_field_fills_a_stacked_row") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let part = |name: &str| {
+            let name = format!("settings-row-typed-{name}");
+            open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+        };
+        let ([title_x, ..], [field_x, ..]) = (part("title"), part("field"));
+        assert!(field_x > title_x + 100.0, "wide: the field stands beside the words");
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        let ([title_x, _, title_width, _], [x, _, width, _]) = (part("title"), part("field"));
+        assert!((x - title_x).abs() <= 1.0, "narrow: {x} is not {title_x}");
+        assert!((width - title_width).abs() <= 1.0, "narrow: {width} is not {title_width}");
+    }
+
+    /// The name and the order number of a row take the weight and the ink the core declares.
+    fn the_texts_of_a_row_take_the_weight_and_the_ink_of_the_core() {
+        if !in_the_child("the_texts_of_a_row_take_the_weight_and_the_ink_of_the_core") {
+            return;
+        }
+        let open = open("1120", "6000");
+        let (name, place) = ("settings-row-marked-name", "settings-row-marked-place");
+        for text in [name, place] {
+            assert_eq!(open.text(text, "font.weight"), Weight::Semibold.css().to_string(), "{text}");
+        }
+        let (plain, muted) = (&["panel", "copy", "name"], &["panel", "copy", "terms"]);
+        assert_eq!(open.text(name, "color"), open.text(&object(plain), "color"));
+        assert_eq!(open.text(place, "color"), open.text(&object(muted), "color"));
+        assert_ne!(open.text(name, "color"), open.text(place, "color"));
+    }
+
+    /// The order number of a row is drawn, and a screen reader does not read it.
+    fn a_decorative_text_of_a_row_is_drawn_and_not_read() {
+        if !in_the_child("a_decorative_text_of_a_row_is_drawn_and_not_read") {
+            return;
+        }
+        let open = open("1120", "6000");
+        assert_eq!(open.text("settings-row-marked-place", "text"), "7");
+        let read = open.root.accessible_names("settings-row-marked").expect("the row is drawn");
+        let read: Vec<_> = read.lines().collect();
+        assert!(read.contains(&"marked"), "{read:?}");
+        assert!(!read.contains(&"7"), "{read:?}");
     }
 
     fn every_text_a_contributed_page_declares_is_drawn() {

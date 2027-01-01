@@ -88,17 +88,19 @@ cli-profile-used = Профиль { $name } используется, пока �
 cli-profile-auto = Активный профиль снова выбирают условия профилей.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Профили
-ui-header-desc-profiles = Сам меняет часть настроек, когда меняются мониторы, время, сеть или активное приложение.
+ui-header-desc-profiles = Профиль меняет часть настроек, пока выполняются его условия. Затем возвращается базовая конфигурация.
 ui-profiles-heading = Профили контекста
-ui-profiles-description = Профиль меняет часть настроек, пока выполняются его условия. Профили задаются в файле конфигурации.
+ui-profiles-order-hint = В автоматическом режиме действует первый профиль, у которого выполнены все условия. Кнопки перемещения меняют порядок.
 ui-profiles-use-now = Использовать сейчас
 ui-profiles-active = Активный профиль: { $name }
 ui-profiles-default = Нет активного профиля: действует базовая конфигурация.
 ui-profiles-invalid = Недействителен: { $reason }
-ui-profiles-row-meta = приоритет { $priority } · Меняет { $keys }
+ui-profiles-in-use = Используется
+ui-profiles-changes = Меняет { $changes }
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Выбран вручную.
-        [matched] Его условия сейчас выполняются.
+        [manual] Выбран вами. Действует, пока вы не вернётесь к автоматическому режиму.
+        [matched] Это первый в списке профиль, у которого сейчас выполнены все условия.
         [settling] Другой профиль применится, когда условия станут стабильными.
         [held] Другой профиль ждёт, пока активное приложение не устоится.
        *[none] Ни у одного профиля не выполнены все условия.
@@ -527,6 +529,38 @@ ui-pe-true = Условия выполнены
 ui-pe-false = Условия не выполнены
 ui-pe-manual = Выбран вручную вопреки условиям
 ui-pe-first = «{ $value }» имеет приоритет
+ui-pe-because = { $verdict }: { $reasons }.
+ui-pe-and = { $first } и { $next }
+ui-pe-comma = { $first }, { $next }
+ui-pe-is-connected =
+    { $count ->
+        [one] подключено: { $names }
+       *[other] подключено: { $names }
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] не подключено: { $names }
+       *[other] не подключено: { $names }
+    }
+ui-pe-none-connected = ни один не подключён: { $names }
+ui-pe-at-least = подключено экранов: { $count }, нужно не менее { $limit }
+ui-pe-at-most = подключено экранов: { $count }, допустимо не более { $limit }
+ui-pe-in-time = { $now } входит в { $range }
+ui-pe-out-of-time = { $now } не входит в { $range }
+ui-pe-moment = { $day } { $time }
+ui-pe-range = { $from }–{ $to }, { $days }
+ui-pe-every-day = каждый день
+ui-pe-weekdays = с пн по пт
+ui-pe-in-focus = { $name } в фокусе
+ui-pe-not-in-focus = { $name } не в фокусе
+ui-pe-on-network = сеть { $name }
+ui-pe-other-network = сеть не { $name }
+ui-pe-on-interface = сеть через { $name }
+ui-pe-other-interface = сеть не через { $name }
+ui-pe-no-network = нет сети
+ui-pe-name-hidden = macOS не сообщает имя сети Wi-Fi ({ $name })
+ui-pe-name-unread = Tessera не может прочитать имя Wi-Fi в этой системе ({ $name })
+ui-pe-unread = { $fact } ({ $reason })
 ui-pe-known = Известно
 ui-pe-pending = Пока неизвестно
 ui-pe-permission = Нет разрешения
@@ -541,3 +575,9 @@ ui-pe-need-when = Выберите условие.
 ui-pe-need-set = Выберите изменение.
 ui-pe-bad-px = От 0 до 100 пкс.
 ui-pe-invalid = Проверьте ручные настройки.
+
+ui-pe-range-overnight = с { $from } до { $to } следующего дня, начало: { $days }
+
+ui-pe-in-range = время входит в { $range }
+
+ui-pe-out-of-range = время не входит в { $range }

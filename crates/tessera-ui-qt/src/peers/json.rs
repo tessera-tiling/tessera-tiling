@@ -13,7 +13,9 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Anchor, Compact, Gap, SizeRule, child_form, container_form};
+use tessera_ui::toolkit::layout::{
+    Align, Anchor, Axis, Compact, Gap, SizeRule, child_form, container_form, stretches_across,
+};
 use tessera_ui::toolkit::names::{Color, ControlSize};
 
 mod picture;
@@ -263,6 +265,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         ),
         // Its parts still share a line when they fit; `Stack` never does.
         "flows": child.compact == Compact::Wrap,
+        // Whether the core gives it the whole width of a row that stacks.
+        "fillsStack": stretches_across(Align::Stretch, Axis::Vertical, node.kind, child.span),
         // A note whose text is a heading (the title a page opens with): QML draws it as one.
         "heading": child.text == Some(tessera_ui::toolkit::names::Text::Heading),
         // A text the core sets at the brand size (`Text::Brand`).

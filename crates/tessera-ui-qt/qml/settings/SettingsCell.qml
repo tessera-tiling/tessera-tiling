@@ -88,69 +88,15 @@ Item {
 
     Component {
         id: levelsPart
-        Item {
-            id: levelsRow
-            readonly property bool flow: false
-            readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
-            readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
-            implicitHeight: Math.max(levelsLine.implicitHeight + 2 * padBlock, Ui.measure(cell.node.minHeight))
-            GridLayout {
-                id: levelsLine
-                readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, false)
-                columns: across ? 2 : 1
-                x: levelsRow.padInline
-                y: (levelsRow.implicitHeight - implicitHeight) / 2
-                width: levelsRow.width - 2 * levelsRow.padInline
-                columnSpacing: Ui.space(cell.node.gap)
-                rowSpacing: Ui.space(cell.node.gap)
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Ui.space(cell.formCopy.gap)
-                    QQC2.Button {
-                        id: subject
-                        objectName: cell.heading?.id ?? ""
-                        flat: true
-                        text: Ui.text(cell.heading)
-                        readonly property bool flush: cell.heading?.flushButton === true
-                        Binding on leftPadding { when: subject.flush; value: 0 }
-                        Binding on rightPadding { when: subject.flush; value: 0 }
-                        Binding on topPadding { when: subject.flush; value: 0 }
-                        Binding on bottomPadding { when: subject.flush; value: 0 }
-                        // The KDE style draws the text in the background, so there is no contentItem to measure.
-                        TextMetrics { id: subjectText; font: subject.font; text: subject.text }
-                        Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
-                        onClicked: cell.controller.press(cell.heading.id)
-                    }
-                    QQC2.Label {
-                        objectName: cell.description?.id ?? ""
-                        textFormat: Text.PlainText
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: Ui.text(cell.description)
-                    }
-                }
-                Flow {
-                    Layout.fillWidth: !levelsLine.across
-                    Layout.alignment: Ui.alignment(cell.node, levelsLine.across)
-                    Repeater {
-                        model: Ui.part(cell.node, "level").children
-                        ActionButton {
-                            required property var modelData
-                            // `Ui.redraw` gives the focus back by this name.
-                            objectName: modelData.id
-                            text: Ui.text(modelData)
-                            checked: modelData.checked === true
-                            checkable: true
-                            Accessible.name: Ui.text(cell.heading) + " " + text
-                            // Qt clears the mark on a press; the page decides which level is chosen.
-                            onClicked: {
-                                checked = Qt.binding(() => modelData.checked === true);
-                                cell.controller.press(modelData.id);
-                            }
-                        }
-                    }
-                }
-            }
+
+        PermissionLevelsRow {
+            node: cell.node
+            drawn: cell.drawn
+            copyGap: cell.formCopy.gap
+            heading: cell.heading
+            description: cell.description
+            levels: Ui.part(cell.node, "level").children
+            controller: cell.controller
         }
     }
 
@@ -527,6 +473,7 @@ Item {
             height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
+            readonly property color stateGround: cardFace.visible ? cardFace.fill : Kirigami.Theme.backgroundColor
 
             CardSegment {
                 id: cardFace
@@ -539,6 +486,9 @@ Item {
             GridLayout {
                 id: line
                 readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, cell.trailingSwitch)
+                // The declared alignment of a line row is for its line: once the row stacks, its parts start at the leading edge.
+                readonly property bool stacked: cell.node.axis === "horizontal" && !across
+                readonly property int partAlignment: stacked ? Qt.AlignLeading : Ui.alignment(cell.node, across)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: (row.implicitHeight - implicitHeight) / 2
@@ -552,7 +502,7 @@ Item {
                     Loader {
                         required property int index
                         readonly property var entry: cell.formLead[index] ?? null
-                        Layout.alignment: Ui.alignment(cell.node, line.across)
+                        Layout.alignment: line.partAlignment
                         sourceComponent: entry && entry.kind === "Diagram" ? formNode : null
                     }
                 }
@@ -582,7 +532,9 @@ Item {
                     FormControl {
                         required property int index
                         entry: cell.formControls[index] ?? null
-                        Layout.alignment: Ui.alignment(cell.node, line.across)
+                        Layout.alignment: line.partAlignment
+                        // A wider group would spread its parts, so it keeps its own width.
+                        Layout.fillWidth: line.stacked && entry?.kind !== "Group" && (entry?.fillsStack ?? false)
                     }
                 }
             }
@@ -713,7 +665,8 @@ Item {
             case "Button": return formButton;
             case "Group": return formGroup;
             case "ShortcutRecorder": return formRecorder;
-            case "Info": case "Note": return formText;
+            case "Info": return entry.tag ? formNode : formText;
+            case "Note": return formText;
             default: return null;
             }
         }
@@ -793,7 +746,7 @@ Item {
             font.family: face.family
             font.pointSize: face.pointSize
             font.weight: Ui.weight(entry)
-            color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess) : (help && !entry.ink ? Ui.mutedText : Ui.ink(entry))
+            color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help && !entry.ink ? Ui.mutedText : Ui.ink(entry))
             Accessible.name: text
             Accessible.ignored: entry?.decorative ?? false
         }
@@ -839,7 +792,8 @@ Item {
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             enabled: entry ? entry.enabled : false
-            icon.source: entry && entry.link ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
+            // A button with no words shows its symbol.
+            icon.source: entry && (entry.link || text === "") ? Ui.symbolSource(entry.symbolArt, Ui.dark, Screen.devicePixelRatio) : ""
             icon.color: "transparent"
             icon.width: Translation.iconSmall
             icon.height: Translation.iconSmall

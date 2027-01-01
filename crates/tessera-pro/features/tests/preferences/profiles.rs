@@ -3,6 +3,9 @@
 
 use std::rc::Rc;
 
+use tessera_core::profiles::{
+    Finding, LocalMinute, LocalTime, TimeCondition, Trigger, UnknownReason, Verdict, Weekday,
+};
 use tessera_i18n::Localizer;
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles::{self, SECTION};
@@ -13,9 +16,9 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Symbol, TagTone, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Axis, Compact, describes_row};
+use tessera_ui::toolkit::layout::{Axis, Compact};
 
 use crate::registered;
 
@@ -63,6 +66,19 @@ fn with_profiles(
     edit(&mut profiles);
     set_page_state(&mut model, SECTION, &profiles);
     model
+}
+
+/// The licensed page with a second valid profile, which is not in use.
+fn with_evening() -> PreferencesModel {
+    with_profiles(licensed(), |profiles| {
+        profiles.rows.insert(
+            1,
+            ProfileRow {
+                name: "evening".into(),
+                ..ProfileRow::default()
+            },
+        );
+    })
 }
 
 fn use_profile(name: Option<&str>) -> PreferencesChange {
@@ -117,7 +133,7 @@ fn the_section_is_hidden_only_where_context_profiles_are_not_offered() {
 
 #[test]
 fn with_access_the_switch_and_each_valid_profile_can_be_used() {
-    let state = state(licensed());
+    let state = state(with_profiles(licensed(), |profiles| profiles.active = None));
     let tree = state.tree();
     let automatic = node(tree, &profiles::automatic_id(&page()));
     assert!(automatic.enabled);
@@ -135,7 +151,7 @@ fn with_access_the_switch_and_each_valid_profile_can_be_used() {
 
 #[test]
 fn each_control_asks_for_its_change() {
-    let mut state = state(licensed());
+    let mut state = state(with_evening());
     let submitted = |effects: Vec<PageEffect>| match effects.as_slice() {
         [PageEffect::Submit(change)] => change.clone(),
         other => panic!("expected one change, got {other:?}"),
@@ -160,10 +176,10 @@ fn each_control_asks_for_its_change() {
     assert_eq!(
         submitted(
             state
-                .handle_event(&profiles::use_id(&page(), "docked"), Edit::Press)
+                .handle_event(&profiles::use_id(&page(), "evening"), Edit::Press)
                 .expect("a bound control")
         ),
-        use_profile(Some("docked"))
+        use_profile(Some("evening"))
     );
     assert_eq!(
         submitted(
@@ -173,6 +189,37 @@ fn each_control_asks_for_its_change() {
         ),
         PreferencesChange::OpenConfigFolder
     );
+}
+
+/// The profile in use has no "Use now", so the keyboard goes to the Automatic switch.
+#[test]
+fn use_now_gives_the_focus_to_automatic_once_it_is_accepted() {
+    use tessera_ui::preferences::ChangeFailure;
+    let automatic = profiles::automatic_id(&page());
+    let press = |state: &mut ProfilesPageState| {
+        state
+            .handle_event(&profiles::use_id(&page(), "evening"), Edit::Press)
+            .expect("a bound control");
+    };
+    let mut accepted = state(with_evening());
+    press(&mut accepted);
+    accepted.change_answered(&use_profile(Some("evening")), &Ok(()));
+    assert!(node(accepted.tree(), &automatic).enabled);
+    assert_eq!(accepted.focus_return(), Some(automatic));
+
+    let mut refused = state(with_evening());
+    press(&mut refused);
+    let refusal = Err(ChangeFailure::Rejected("refused".into()));
+    refused.change_answered(&use_profile(Some("evening")), &refusal);
+    assert_eq!(refused.focus_return(), None, "the button is still there");
+
+    let mut editing = state(with_evening());
+    press(&mut editing);
+    editing.handle_event(&profiles::new_id(&page()), Edit::Press);
+    let in_the_sheet = editing.focus_return();
+    assert!(in_the_sheet.is_some());
+    editing.change_answered(&use_profile(Some("evening")), &Ok(()));
+    assert_eq!(editing.focus_return(), in_the_sheet, "the sheet keeps it");
 }
 
 #[test]
@@ -233,7 +280,12 @@ fn the_search_offers_use_now_only_while_a_profile_row_draws_it() {
             .any(|entry| entry.key == "profiles.use")
     };
     let model = licensed();
-    assert!(offers_use(&model), "a configured profile draws Use now");
+    assert!(
+        !offers_use(&model),
+        "the one valid profile is in use, so its row has no Use now"
+    );
+    let model = with_profiles(model, |profiles| profiles.active = None);
+    assert!(offers_use(&model), "a profile not in use draws Use now");
     let model = with_profiles(model, |profiles| {
         profiles.rows.clear();
         profiles.active = None;
@@ -244,109 +296,22 @@ fn the_search_offers_use_now_only_while_a_profile_row_draws_it() {
     );
 }
 
-/// The resolved text of every heading of the page in `locale`, in reading order.
-fn headings(locale: &str) -> Vec<String> {
-    tessera_pro::i18n::register();
-    let localizer = Localizer::with_locale(locale);
-    state(licensed())
-        .tree()
-        .nodes()
-        .filter(|n| n.heading.is_some())
-        .filter_map(|n| n.text.as_ref().map(|text| text.resolve(&localizer)))
-        .collect()
-}
+mod presentation;
 
-#[test]
-fn the_page_title_shows_once_and_the_list_has_its_own_heading() {
-    // The prototype (`pageProfiles`) titles the page "Context profiles" and heads the list "Profiles".
-    let en = headings("en");
-    assert!(en.contains(&"Profiles".to_owned()), "{en:?}");
-    for locale in tessera_i18n::shipped_locales() {
-        let shown = headings(locale);
-        let mut unique = shown.clone();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), shown.len(), "{locale}: {shown:?}");
-    }
-}
-
-fn resolved(model: PreferencesModel) -> Vec<String> {
-    tessera_pro::i18n::register();
+/// The texts of the row of `name`, in reading order.
+fn row_texts(tree: &Tree, name: &str) -> Vec<String> {
     let localizer = Localizer::with_locale("en");
-    state(model)
-        .tree()
+    node(tree, &profiles::row_id(&page(), name))
         .nodes()
         .filter_map(|n| n.text.as_ref().map(|text| text.resolve(&localizer)))
         .collect()
-}
-
-#[test]
-fn a_valid_row_joins_priority_and_changes() {
-    let open = resolved(licensed());
-    assert!(
-        open.iter()
-            .any(|text| text == "priority 10 · Changes layouts"),
-        "{open:?}"
-    );
-    assert!(!open.iter().any(|text| text == "Tessera Pro"), "{open:?}");
-}
-
-/// The line of a profile stands under its name, and the button stays at the end of the row in
-/// the narrow window. A line that trails instead pushes the button out of the row.
-#[test]
-fn the_line_of_a_profile_describes_its_row_and_the_button_stays_beside_it() {
-    let tree = state(licensed()).tree().clone();
-    // An invalid profile offers no button.
-    for (name, beside) in [("docked", &[NodeKind::Button][..]), ("broken", &[])] {
-        let row = node(&tree, &profiles::row_id(&page(), name));
-        let [line, rest @ ..] = row.children.as_slice() else {
-            panic!("a profile row starts with its line: {row:?}");
-        };
-        assert!(describes_row(&row.id, &line.id, line.kind), "{}", line.id);
-        assert_eq!(rest.iter().map(|n| n.kind).collect::<Vec<_>>(), beside);
-        assert_eq!(row.layout.compact, Compact::Keep);
-    }
-}
-
-/// In the narrow window the button stays at the end of its row and the text wraps beside it.
-#[test]
-fn a_profile_keeps_its_button_beside_the_text_when_narrow() {
-    let model = model_with(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
-    let tree = Tree::new(profiles::page(&content(), &model)).expect("the page builds");
-    let button = profiles::use_id(&profiles::page_id(&content()), "docked");
-    let row = tree
-        .nodes()
-        .find(|node| node.children.iter().any(|child| child.id == button))
-        .expect("the row of the profile");
-    assert_eq!(row.kind, NodeKind::ListRow);
-    assert_eq!(
-        row.layout.compact,
-        tessera_ui::toolkit::layout::Compact::Keep
-    );
-}
-
-/// The rows of the page stand on cards, not in the columns of a form.
-#[test]
-fn every_card_of_the_page_is_a_list_of_rows() {
-    registered();
-    let page = profiles::page(&content(), &licensed());
-    let cards: Vec<&TreeNode> = page
-        .children
-        .iter()
-        .flat_map(|part| std::iter::once(part).chain(&part.children))
-        .filter(|node| node.kind == NodeKind::Card)
-        .collect();
-    assert_eq!(cards.len(), 3, "status, Automatic and the profiles");
-    for card in cards {
-        assert_eq!(card.look, Look::RowList, "{}", card.id);
-    }
 }
 
 #[test]
 fn profiles_redraw_keeps_unsaved_name_and_cancel_returns_to_editor() {
     registered();
     let mut editor = state(licensed());
-    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    editor.handle_event(&profiles::new_id(&page()), Edit::Press);
     let name = page().keyed("sheet", "edit").child("name");
     editor.handle_event(&name, Edit::Text("Mesa de reunião".into()));
     editor.session_changed();
@@ -385,8 +350,8 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
     });
     let mut editor = state(model);
     let id = page().keyed("sheet", "edit");
-    assert!(node(editor.tree(), &page().child("list").child("new")).enabled);
-    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    assert!(node(editor.tree(), &profiles::new_id(&page())).enabled);
+    editor.handle_event(&profiles::new_id(&page()), Edit::Press);
     assert!(!node(editor.dialog().unwrap(), &id.child("save")).enabled);
     assert_eq!(
         node(editor.dialog().unwrap(), &id.keyed("monitor", "del-a0b1")).state,
@@ -453,7 +418,6 @@ fn editor_model() -> PreferencesModel {
 }
 
 fn with_verdicts(model: PreferencesModel) -> PreferencesModel {
-    use tessera_core::profiles::Verdict;
     with_profiles(model, |p| {
         p.verdicts = vec![Verdict::Active, Verdict::Waiting];
     })
@@ -462,7 +426,7 @@ fn with_verdicts(model: PreferencesModel) -> PreferencesModel {
 #[test]
 fn the_buttons_of_a_profile_share_one_line_that_wraps() {
     let page_state = state(editor_model());
-    let line = node(page_state.tree(), &profiles::actions_id(&page(), 0));
+    let line = node(page_state.tree(), &profiles::actions_id(&page(), "docked"));
     assert!(line.children.len() > 1, "{line:?}");
     assert_eq!(
         (line.layout.axis, line.layout.wrap),
@@ -492,7 +456,7 @@ fn a_monitor_that_the_profile_names_by_its_port_has_one_row() {
         });
     });
     let mut editor = state(model);
-    let edit = profiles::actions_id(&page(), 0).keyed("edit", "0");
+    let edit = profiles::actions_id(&page(), "docked").keyed("edit", "0");
     editor.handle_event(&edit, Edit::Press);
     let id = page().keyed("sheet", "edit");
     let dialog = editor.dialog().unwrap();
@@ -512,7 +476,7 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
     let mut page_state = state(editor_model());
     let id = page().keyed("sheet", "edit");
     page_state.handle_event(
-        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
+        &profiles::actions_id(&page(), "docked").keyed("edit", "0"),
         Edit::Press,
     );
     page_state.handle_event(&id.child("name"), Edit::Text("Nova mesa".into()));
@@ -542,7 +506,7 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
     assert!(page_state.dialog().is_none());
     assert_eq!(
         page_state.focus_return(),
-        Some(profiles::actions_id(&page(), 0).keyed("edit", "0"))
+        Some(profiles::actions_id(&page(), "docked").keyed("edit", "0"))
     );
 }
 
@@ -552,8 +516,9 @@ fn deleting_a_profile_focuses_its_successor_last_or_new() {
     use tessera_ui_test_support::test_support::extension::check_removal_focus;
 
     registered();
-    let list = page().child("list");
-    let edit = |i: usize| profiles::actions_id(&page(), i).keyed("edit", i.to_string());
+    let edit = |model: &PreferencesModel, i: usize| {
+        profiles::edit_id(&page(), &page_state::<ProfilesPaneModel>(model, SECTION), i)
+    };
     check_removal_focus(|removed, remaining, expected| {
         // Priority reverses file order. The middle display slot need not be the file index.
         let model =
@@ -580,7 +545,9 @@ fn deleting_a_profile_focuses_its_successor_last_or_new() {
         let snapshot = Rc::new(RefCell::new(model(false)));
         let read = Rc::clone(&snapshot);
         let mut state = ProfilesPageState::new(content(), Rc::new(move || read.borrow().clone()));
-        state.handle_event(&edit(removed), Edit::Press).unwrap();
+        state
+            .handle_event(&edit(&model(false), removed), Edit::Press)
+            .unwrap();
         state
             .handle_event(&page().keyed("sheet", "edit").child("delete"), Edit::Press)
             .unwrap();
@@ -597,7 +564,7 @@ fn deleting_a_profile_focuses_its_successor_last_or_new() {
         state.session_changed();
         state.change_answered(change, &Ok(()));
         assert!(state.dialog().is_none());
-        let target = expected.map_or_else(|| list.child("new"), edit);
+        let target = expected.map_or_else(|| profiles::new_id(&page()), |i| edit(&model(true), i));
         assert!(node(state.tree(), &target).enabled);
         assert_eq!(state.focus_return(), Some(target));
     });
@@ -608,7 +575,7 @@ fn profiles_reorder_refusal_leaves_the_original_order() {
     let mut editor = state(with_profiles(editor_model(), |p| p.rows[1].error = None));
     let changes = editor
         .handle_event(
-            &profiles::actions_id(&page(), 0).keyed("down", "0"),
+            &profiles::actions_id(&page(), "docked").keyed("down", "0"),
             Edit::Press,
         )
         .expect("a bound control");
@@ -650,7 +617,7 @@ fn profiles_new_is_searchable_and_fix_can_save() {
     );
     let mut editor = state(model);
     editor.handle_event(
-        &profiles::actions_id(&page(), 1).keyed("edit", "1"),
+        &profiles::actions_id(&page(), "broken").keyed("edit", "1"),
         Edit::Press,
     );
     assert!(
@@ -667,7 +634,7 @@ fn profiles_reasons_are_distinct_and_announced_beside_save() {
     registered();
     let mut editor = state(editor_model());
     let id = page().keyed("sheet", "edit");
-    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    editor.handle_event(&profiles::new_id(&page()), Edit::Press);
     let check = |e: &ProfilesPageState, key: &str| {
         let reason = node(e.dialog().unwrap(), &id.child("reason"));
         assert_eq!(reason.text.unwrap().id, format!("ui-pe-{key}"));
@@ -704,7 +671,7 @@ fn profiles_handwritten_time_extension_survives_disabling_the_condition() {
             serde_json::json!({"from":"08:00","to":"12:00","future-zone":"keep"});
     }));
     editor.handle_event(
-        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
+        &profiles::actions_id(&page(), "docked").keyed("edit", "0"),
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
@@ -725,7 +692,7 @@ fn profiles_the_sheet_says_which_fields_become_comments() {
         p.entries[0]["set"]["window-margn-size"] = 4.into();
     }));
     editor.handle_event(
-        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
+        &profiles::actions_id(&page(), "docked").keyed("edit", "0"),
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
@@ -747,7 +714,7 @@ fn profiles_sheet_and_order_use_the_window_contract_at_both_widths() {
     use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
     use tessera_ui_test_support::test_support::TestTable;
     let mut editor = state(editor_model());
-    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    editor.handle_event(&profiles::new_id(&page()), Edit::Press);
     let sheet = editor
         .dialog()
         .expect("the window keeps the sheet above the page");
@@ -915,7 +882,7 @@ fn a_second_up_press_waits_for_the_first_profile_move(#[case] accepted: bool) {
         state.change_answered(&submit("second", 1, 0), &Ok(()));
         assert_eq!(
             state.focus_return(),
-            Some(profiles::actions_id(&page(), 0).keyed("edit", "0"))
+            Some(profiles::actions_id(&page(), "travel").keyed("edit", "0"))
         );
     } else {
         let after =
@@ -939,3 +906,6 @@ fn a_second_up_press_waits_for_the_first_profile_move(#[case] accepted: bool) {
         );
     }
 }
+
+#[path = "profiles_review.rs"]
+mod review;

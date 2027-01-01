@@ -4,6 +4,9 @@
 //! Each provider example uses [`for_capture`] to run with the Pro sections, icons and catalog.
 //! Only Activate uses Free. Feature pages show the licensed sample data.
 
+use tessera_core::profiles::{
+    Finding, LocalMinute, LocalTime, TimeCondition, Trigger, UnknownReason, Verdict, Weekday,
+};
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles_pane::{ProfileRow, ProfilesPaneModel};
 use tessera_pro::preferences::sync_pane::SyncPaneModel;
@@ -144,8 +147,17 @@ fn reference_free(model: &mut PreferencesModel) {
     );
 }
 
+/// The profiles of the prototype, in the words that the session gives the page.
 fn reference_profiles(model: &mut PreferencesModel) {
+    let minute =
+        |hour, minute| LocalMinute::from_hm(hour, minute).expect("sample profile time is valid");
     let owned = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
+    // What the network source of each system says of a Wi-Fi name.
+    let wifi = match std::env::consts::OS {
+        "linux" => None,
+        "macos" => Some(UnknownReason::PermissionMissing),
+        _ => Some(UnknownReason::Unsupported),
+    };
     set_page_state(
         model,
         profiles::SECTION,
@@ -155,21 +167,58 @@ fn reference_profiles(model: &mut PreferencesModel) {
             rows: vec![
                 ProfileRow {
                     name: "docked".to_owned(),
-                    priority: 10,
-                    changes: owned(&["window-margins", "window-margin-size"]),
+                    priority: 30,
+                    changes: owned(&[
+                        "DP-0: Rows",
+                        "DP-2: Main on left",
+                        "Gap between windows (px): 12",
+                        "float-small-dialogs: off",
+                    ]),
                     error: None,
                 },
                 ProfileRow {
                     name: "evening".to_owned(),
-                    priority: 5,
-                    changes: owned(&["layouts"]),
+                    priority: 20,
+                    changes: owned(&["Gap between windows (px): 4"]),
+                    error: None,
+                },
+                ProfileRow {
+                    name: "meeting".to_owned(),
+                    priority: 10,
+                    changes: owned(&["Your cycle: Maximized"]),
                     error: None,
                 },
                 ProfileRow {
                     name: "broken".to_owned(),
-                    error: Some("the priority must be between 0 and 100".to_owned()),
+                    error: Some("priority must be between 0 and 100, not 140.".to_owned()),
                     ..ProfileRow::default()
                 },
+            ],
+            verdicts: vec![
+                Verdict::Active,
+                Verdict::Failed(vec![(Trigger::Time, None)]),
+                Verdict::Failed(vec![(Trigger::FocusedApp, None), (Trigger::Network, wifi)]),
+            ],
+            findings: vec![
+                vec![Finding::Connected(owned(&["DP-2", "DP-0"]))],
+                vec![Finding::OutOfTime {
+                    now: LocalTime {
+                        day: Weekday::Tue,
+                        minute: minute(14, 32),
+                    },
+                    when: TimeCondition {
+                        days: Weekday::ALL.iter().copied().collect(),
+                        from: minute(18, 0),
+                        to: minute(23, 30),
+                    },
+                }],
+                vec![
+                    Finding::NotInFocus("zoom*".to_owned()),
+                    wifi.map_or_else(
+                        || Finding::OtherNetwork("Office*".to_owned()),
+                        |why| Finding::NameUnknown("Office*".to_owned(), why),
+                    ),
+                ],
             ],
             ..ProfilesPaneModel::default()
         },
@@ -418,7 +467,13 @@ mod tests {
         );
         let profiles: tessera_pro::preferences::profiles_pane::ProfilesPaneModel =
             tessera_ui::extension::page_state(&model, tessera_pro::preferences::profiles::SECTION);
-        assert_eq!(profiles.rows.len(), 3);
+        assert_eq!(profiles.rows.len(), 4);
+        assert_eq!(profiles.verdicts.len(), 3, "one for each valid profile");
+        assert_eq!(
+            profiles.findings.len(),
+            3,
+            "one list for each valid profile"
+        );
 
         let extension = super::for_capture_page("sync");
         let mut model = PreferencesModel::new(&Localizer::with_locale("en"));

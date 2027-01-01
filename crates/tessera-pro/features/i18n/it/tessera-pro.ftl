@@ -88,17 +88,19 @@ cli-profile-used = Il profilo { $name } resta in uso finché non esegui "tessera
 cli-profile-auto = Le condizioni dei profili tornano a scegliere il profilo attivo.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Profili
-ui-header-desc-profiles = Cambia alcune impostazioni da solo quando cambiano i monitor, l’ora, la rete o l’applicazione in primo piano.
+ui-header-desc-profiles = Un profilo cambia alcune impostazioni finché le sue condizioni valgono. Quando non valgono più, torna la configurazione di base.
 ui-profiles-heading = Profili di contesto
-ui-profiles-description = Un profilo cambia alcune impostazioni finché le sue condizioni valgono. I profili si scrivono nel file di configurazione.
+ui-profiles-order-hint = In automatico diventa attivo il primo in cui tutto vale. I pulsanti di spostamento cambiano l’ordine.
 ui-profiles-use-now = Usa ora
 ui-profiles-active = Profilo attivo: { $name }
 ui-profiles-default = Nessun profilo attivo: vale la configurazione di base.
 ui-profiles-invalid = Non valido: { $reason }
-ui-profiles-row-meta = priorità { $priority } · Cambia { $keys }
+ui-profiles-in-use = In uso
+ui-profiles-changes = Cambia { $changes }
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Scelto a mano.
-        [matched] Ora le sue condizioni sono soddisfatte.
+        [manual] Scelto da te. Resta finché non torni all’automatico.
+        [matched] È il primo dell’elenco in cui tutto vale ora.
         [settling] Un altro profilo si applicherà quando le condizioni saranno stabili.
         [held] Un altro profilo attende che l’applicazione in primo piano si stabilizzi.
        *[none] Nessun profilo soddisfa tutte le sue condizioni.
@@ -519,6 +521,38 @@ ui-pe-true = Condizioni soddisfatte
 ui-pe-false = Condizioni non soddisfatte
 ui-pe-manual = Scelto a mano anche se le condizioni non sono soddisfatte
 ui-pe-first = «{ $value }» ha la precedenza
+ui-pe-because = { $verdict }: { $reasons }.
+ui-pe-and = { $first } e { $next }
+ui-pe-comma = { $first }, { $next }
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } è collegato
+       *[other] { $names } sono collegati
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } non è collegato
+       *[other] { $names } non sono collegati
+    }
+ui-pe-none-connected = nessuno di questi è collegato: { $names }
+ui-pe-at-least = schermi collegati: { $count }, almeno { $limit }
+ui-pe-at-most = schermi collegati: { $count }, al massimo { $limit }
+ui-pe-in-time = { $now } è in { $range }
+ui-pe-out-of-time = { $now } è fuori da { $range }
+ui-pe-moment = { $day } { $time }
+ui-pe-range = { $from }–{ $to }, { $days }
+ui-pe-every-day = ogni giorno
+ui-pe-weekdays = da lun a ven
+ui-pe-in-focus = { $name } in primo piano
+ui-pe-not-in-focus = { $name } non è in primo piano
+ui-pe-on-network = rete { $name }
+ui-pe-other-network = la rete non è { $name }
+ui-pe-on-interface = rete tramite { $name }
+ui-pe-other-interface = la rete non passa da { $name }
+ui-pe-no-network = nessuna rete
+ui-pe-name-hidden = macOS non comunica il nome della rete Wi-Fi ({ $name })
+ui-pe-name-unread = Tessera non può leggere il nome Wi-Fi su questo sistema ({ $name })
+ui-pe-unread = { $fact } ({ $reason })
 ui-pe-known = Noto
 ui-pe-pending = Non ancora osservato
 ui-pe-permission = Autorizzazione mancante
@@ -533,3 +567,9 @@ ui-pe-need-when = Scegli una condizione.
 ui-pe-need-set = Scegli una modifica.
 ui-pe-bad-px = Usa da 0 a 100 px.
 ui-pe-invalid = Controlla i campi manuali.
+
+ui-pe-range-overnight = dalle { $from } alle { $to } del giorno successivo, con inizio { $days }
+
+ui-pe-in-range = l’ora è in { $range }
+
+ui-pe-out-of-range = l’ora è fuori da { $range }

@@ -12,6 +12,7 @@ mod malformed_layout;
 mod mutation_guards;
 mod persistence_edge_cases;
 mod preserve_save_safety;
+mod profile_errors;
 mod profiles;
 mod retired_layouts;
 mod roundtrip_and_corrosion_resilience;

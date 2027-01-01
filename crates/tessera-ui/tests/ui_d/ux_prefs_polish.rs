@@ -302,7 +302,7 @@ fn shortcuts_closed_fold_summary_and_internal_swap_action() {
         None,
     ];
     let summary = shortcuts::active_bases_summary(&model).expect("base summary");
-    assert!(summary.contains("Mod1: Super+Alt"));
+    assert!(summary.contains("1: Super+Alt"));
     let mut german = PreferencesModel::new(&Localizer::with_locale("de"));
     german.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
         .into_iter()
@@ -315,7 +315,7 @@ fn shortcuts_closed_fold_summary_and_internal_swap_action() {
     ];
     assert_eq!(
         shortcuts::active_bases_summary(&german).as_deref(),
-        Some("Mod1: Strg+Umschalt"),
+        Some("1: Strg+Umschalt"),
     );
 
     let rows = vec![
@@ -669,17 +669,17 @@ fn shortcuts_native_bases_inline_swap() {
     model.general.terms.modifier_names = ModifierNames::Glyphs;
     assert_eq!(
         shortcuts::active_bases_summary(&model).as_deref(),
-        Some("Mod1: \u{2325}+\u{21e7} \u{b7} Mod2: \u{2318}")
+        Some("1: \u{2325}+\u{21e7} \u{b7} 2: \u{2318}")
     );
     model.general.terms.modifier_names = ModifierNames::Win;
     assert_eq!(
         shortcuts::active_bases_summary(&model).as_deref(),
-        Some("Mod1: Alt+Shift \u{b7} Mod2: Win")
+        Some("1: Alt+Shift \u{b7} 2: Win")
     );
     model.general.terms.modifier_names = ModifierNames::Super;
     assert_eq!(
         shortcuts::active_bases_summary(&model).as_deref(),
-        Some("Mod1: Alt+Shift \u{b7} Mod2: Super")
+        Some("1: Alt+Shift \u{b7} 2: Super")
     );
 }
 

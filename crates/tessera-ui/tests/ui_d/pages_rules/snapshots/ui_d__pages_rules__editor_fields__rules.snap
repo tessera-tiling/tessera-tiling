@@ -19,7 +19,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
-              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
+              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-rules-verdict-area-open area="Workspace 1">
               preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
@@ -33,7 +33,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
           preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
         preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open in Workspace 1"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
@@ -43,15 +43,15 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 1"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open in Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open in Workspace 1"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open in Workspace 2"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
@@ -61,11 +61,11 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 2"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open in Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open in Workspace 2" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
@@ -142,7 +142,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
-              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
+              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-rules-verdict-area-open area="Workspace 1">
               preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
@@ -156,7 +156,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
           preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
         preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open in Workspace 1"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
@@ -166,15 +166,15 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 1"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open in Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open in Workspace 1"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open in Workspace 2"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
@@ -184,11 +184,11 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 2"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open in Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open in Workspace 2" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
@@ -262,7 +262,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-monitor-hint
           preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
         preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-monitor-title
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open in Workspace 1"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
@@ -272,16 +272,16 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 1"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/idle Note Warning ui-verbatim value="no areas"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open in Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open in Workspace 1"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open in Workspace 2"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
@@ -291,12 +291,12 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 2"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/idle Note Warning ui-verbatim value="no areas"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open in Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open in Workspace 2" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
@@ -373,7 +373,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/test/verdict/glyph Diagram Info
           preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
             preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
-              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
+              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-rules-verdict-area-open area="Workspace 1">
               preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
             preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
               preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
@@ -387,7 +387,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
           preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
         preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open in Workspace 1"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
@@ -397,15 +397,15 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 1"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open in Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open in Workspace 1"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open in Workspace 2"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
@@ -415,11 +415,11 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 2"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open in Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open in Workspace 2" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
@@ -500,7 +500,7 @@ preferences/window Window Info
           preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
           preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
         preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.mozilla.firefox; match: all windows; action: Open on Workspace 1"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.mozilla.firefox; match: all windows; action: Open in Workspace 1"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
@@ -510,15 +510,15 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.mozilla.firefox"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 1"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.mozilla.firefox · all windows → Open on Workspace 1" [off]
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.mozilla.firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.mozilla.firefox · all windows → Open in Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.mozilla.firefox · all windows → Open in Workspace 1"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.mozilla.firefox" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.mozilla.firefox"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.mozilla.firefox"
-          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open in Workspace 2"
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
@@ -528,11 +528,11 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
-                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open in Workspace 2"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
-              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open in Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open in Workspace 2" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"

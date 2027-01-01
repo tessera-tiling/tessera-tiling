@@ -88,17 +88,19 @@ cli-profile-used = The profile { $name } is in use until you run "tessera profil
 cli-profile-auto = The profile conditions choose the active profile again.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Context profiles
-ui-header-desc-profiles = Change some settings on their own when monitors, time, network or the focused application change.
+ui-header-desc-profiles = A profile changes some settings while its conditions are true. When they stop, the base configuration comes back.
 ui-profiles-heading = Profiles
-ui-profiles-description = A profile changes some settings while its conditions hold. Profiles are written in the configuration file.
+ui-profiles-order-hint = In automatic, the first one with everything true becomes active. The move buttons change the order.
 ui-profiles-use-now = Use now
 ui-profiles-active = Active profile: { $name }
 ui-profiles-default = No profile is active: the base configuration applies.
-ui-profiles-invalid = Not valid: { $reason }
-ui-profiles-row-meta = priority { $priority } · Changes { $keys }
+ui-profiles-invalid = Ignored, with an error in the file: { $reason }
+ui-profiles-in-use = In use
+ui-profiles-changes = Changes { $changes }
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Chosen by hand.
-        [matched] Its conditions hold now.
+        [manual] Chosen by you. It stays until you go back to automatic.
+        [matched] It is the first in the list with everything true now.
         [settling] Another profile applies once the conditions stay stable.
         [held] Another profile waits for the focused application to settle.
        *[none] No profile has all its conditions met.
@@ -515,10 +517,42 @@ ui-pe-confirm = Delete “{ $value }”?
 ui-pe-warning = This also removes handwritten settings.
 ui-pe-failed = Nothing changed. { $value }
 ui-pe-now = Applies now
-ui-pe-true = Conditions met now
-ui-pe-false = Conditions not met
-ui-pe-manual = Chosen manually despite unmet conditions
-ui-pe-first = “{ $value }” comes first
+ui-pe-true = Its conditions are true now
+ui-pe-false = Does not apply now
+ui-pe-manual = Chosen by you, but its conditions are not true now
+ui-pe-first = Its conditions are true, but “{ $value }” comes first.
+ui-pe-because = { $verdict }: { $reasons }.
+ui-pe-and = { $first } and { $next }
+ui-pe-comma = { $first }, { $next }
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } connected
+       *[other] { $names } connected
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } not connected
+       *[other] { $names } not connected
+    }
+ui-pe-none-connected = none of { $names } is connected
+ui-pe-at-least = monitors connected: { $count }, at least { $limit } needed
+ui-pe-at-most = monitors connected: { $count }, at most { $limit } allowed
+ui-pe-in-time = { $now } is in { $range }
+ui-pe-out-of-time = { $now } is outside { $range }
+ui-pe-moment = { $day } { $time }
+ui-pe-range = { $from }–{ $to }, { $days }
+ui-pe-every-day = every day
+ui-pe-weekdays = Mon to Fri
+ui-pe-in-focus = { $name } in focus
+ui-pe-not-in-focus = { $name } is not in focus
+ui-pe-on-network = network { $name }
+ui-pe-other-network = the network is not { $name }
+ui-pe-on-interface = network through { $name }
+ui-pe-other-interface = the network does not go through { $name }
+ui-pe-no-network = no network
+ui-pe-name-hidden = macOS does not tell the Wi-Fi name ({ $name })
+ui-pe-name-unread = Tessera cannot read the Wi-Fi name on this system ({ $name })
+ui-pe-unread = { $fact } ({ $reason })
 ui-pe-known = Known
 ui-pe-pending = Not yet observed
 ui-pe-permission = Permission missing
@@ -533,3 +567,9 @@ ui-pe-need-when = Select at least one condition.
 ui-pe-need-set = Select at least one change.
 ui-pe-bad-px = Spacing must be 0 to 100 px.
 ui-pe-invalid = Check the handwritten fields.
+
+ui-pe-range-overnight = from { $from } to { $to } the next day, starting { $days }
+
+ui-pe-in-range = the time is in { $range }
+
+ui-pe-out-of-range = the time is outside { $range }

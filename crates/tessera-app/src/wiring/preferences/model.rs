@@ -244,23 +244,23 @@ fn preferences_model_with(
         .iter()
         .map(|d| {
             use tessera_ui::preferences::UnusedReason;
-            let reason = d.text(&session.localizer);
-            let (row, kind) = match &d.field {
-                Some(key) => (
-                    match session.store.line_number(key) {
-                        Some(n) => format!("{n}  {key} — {reason}"),
-                        None => format!("{key} — {reason}"),
-                    },
-                    if d.is_unsupported_key() {
-                        UnusedReason::Unknown
-                    } else {
-                        UnusedReason::Value
-                    },
-                ),
-                None => (reason, UnusedReason::Unnamed),
+            let row_of = |reason: String| match &d.field {
+                Some(key) => match session.store.line_number(key) {
+                    Some(n) => format!("{n}  {key} — {reason}"),
+                    None => format!("{key} — {reason}"),
+                },
+                None => reason,
+            };
+            let row = row_of(d.text(&session.localizer));
+            let report_row = row_of(d.for_log().text(&session.localizer));
+            let kind = match &d.field {
+                Some(_) if d.is_unsupported_key() => UnusedReason::Unknown,
+                Some(_) => UnusedReason::Value,
+                None => UnusedReason::Unnamed,
             };
             FileWarning {
                 row,
+                report_row,
                 name: d.field.as_ref().unwrap_or(&d.code).clone(),
                 kind,
             }
@@ -276,6 +276,7 @@ fn preferences_model_with(
                 .iter()
                 .map(|row| FileWarning {
                     row: session.localizer.text(row.message_id),
+                    report_row: session.localizer.text(row.message_id),
                     name: row.message_id.as_str().to_owned(),
                     kind: Default::default(),
                 }),

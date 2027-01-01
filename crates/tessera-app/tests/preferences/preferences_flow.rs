@@ -504,3 +504,37 @@ fn managed_window_count_ignores_windows_of_other_workspaces() {
 fn the_preferences_fakes_expose_exactly_what_they_declare() {
     common::assert_exposes_what_it_declares("HeadlessFactory", &HEADLESS_FACTORY);
 }
+
+#[test]
+fn a_profile_file_value_stays_on_the_page_and_out_of_the_shared_report() {
+    let directory = tempfile::tempdir().expect("a private configuration folder");
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "layouts: [tall]\nprofiles:\n  - name: desk\n    priority: secret-office-wifi\n    when: { outputs: { count-at-least: 1 } }\n    set: { window-margin-size: 4 }\n",
+    ).expect("the configuration fixture is written");
+    let (session, _) = load_headless_session(path, "en").expect("a headless session");
+    let model = preferences_model(&session);
+    assert!(
+        model
+            .debug
+            .file_warning_rows()
+            .iter()
+            .any(|row| row.contains("secret-office-wifi"))
+    );
+    let warning = model
+        .debug
+        .file_warnings
+        .iter()
+        .find(|warning| warning.row.contains("secret-office-wifi"))
+        .expect("the page explains the invalid priority");
+    assert!(!warning.report_row.contains("secret-office-wifi"));
+    assert!(warning.report_row.contains("priority"));
+    let report = tessera_ui::debug_summary(
+        &model,
+        &Localizer::with_locale("en"),
+        &tessera_ui::preferences::DebugRuntimeFacts::default(),
+    );
+    assert!(!report.contains("secret-office-wifi"), "{report}");
+    assert!(report.contains("priority"), "{report}");
+}

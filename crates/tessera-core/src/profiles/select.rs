@@ -60,7 +60,7 @@ pub struct ConnectedOutput {
 }
 
 impl ConnectedOutput {
-    fn named(&self, name: &str) -> bool {
+    pub(super) fn named(&self, name: &str) -> bool {
         self.names.iter().any(|own| own == name)
     }
 }

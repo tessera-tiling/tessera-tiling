@@ -114,8 +114,8 @@ pub fn headed(
 /// The shell tree. The sidebar and the compact selector list, in navigation order, the
 /// sections `offered` accepts (a session may leave a page out, see [`SectionId::offered`]);
 /// the selector is a leaf whose options and whose selected one (`shown`, when offered) come
-/// from the same list as the sidebar items; the page header names the section `shown`. The
-/// description of the page is the page's own ([`headed`]).
+/// from the same list as the sidebar items; the window header names the section `shown` as its row
+/// does. The heading and the description of the page are the page's own ([`headed`]).
 ///
 /// With `tiling`, the window header holds the organization switch, on while `tiling` is: its
 /// id is the row id of the control ([`ControlId::Tiling`]), so a toggle reaches the same change
@@ -273,7 +273,7 @@ pub fn shell_with(
     let title_id = if options.permission == Some(true) {
         super::permission::GROUP_TITLE
     } else {
-        shown.heading_id()
+        shown.message_id()
     };
     // Without the permission nothing else in the header is true: no session reads a window.
     let missing = options.permission_missing;

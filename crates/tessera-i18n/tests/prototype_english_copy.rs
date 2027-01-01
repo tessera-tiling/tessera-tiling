@@ -200,6 +200,66 @@ use tessera_i18n::{FluentArgs, Localizer};
 )]
 #[case::uniform_padding("ui-tooltip-padding", "Same value on all four sides.")]
 #[case::verdict_edit("ui-rules-verdict-edit", "Edit")]
+#[case::about_fold_log_note("ui-about-fold-log-note", "for troubleshooting")]
+#[case::about_fold_recovery_note(
+    "ui-about-fold-recovery-note",
+    "restore layouts, restart, or quit"
+)]
+#[case::about_health_shortcuts_collision(
+    "ui-about-health-shortcuts-collision",
+    "Shortcut conflict"
+)]
+#[case::about_health_reconciliation_warn(
+    "ui-about-health-reconciliation-warn",
+    "Mismatches detected"
+)]
+#[case::debug_snapshot_collected(
+    "ui-debug-snapshot-collected",
+    "Snapshot collected from the running session."
+)]
+#[case::about_health_compositor("ui-about-health-compositor", "Window compositor")]
+#[case::rules_verdict_tile("ui-rules-verdict-tile", "Joins layout")]
+#[case::rule_editor_effect_area("ui-rule-editor-effect-area", "Open in workspace")]
+#[case::rules_cause_default("ui-rules-cause-default", "— default for other windows")]
+#[case::rule_editor_preview_pick_app(
+    "ui-rule-editor-preview-pick-app",
+    "Pick an application to see which windows the rule reaches."
+)]
+#[case::rules_dialog_pick("ui-rules-dialog-pick", "Pick an open window…")]
+#[case::rule_editor_app_help(
+    "ui-rule-editor-app-help",
+    "The window class. Picking an open window fills it in for you."
+)]
+#[case::rule_editor_needs_app(
+    "ui-rule-editor-needs-app",
+    "Specify which application the rule applies to."
+)]
+#[case::rule_editor_match_app("ui-rule-editor-match-app", "All from this app")]
+#[case::rule_editor_match_exact("ui-rule-editor-match-exact", "Title matches exactly")]
+#[case::rule_editor_effect_open_in_main("ui-rule-editor-effect-open-in-main", "Open in main pane")]
+#[case::rule_editor_effect_sticky("ui-rule-editor-effect-sticky", "Pin to all workspaces")]
+#[case::rule_editor_effect_open_fullscreen(
+    "ui-rule-editor-effect-open-fullscreen",
+    "Open fullscreen"
+)]
+#[case::rule_editor_effect_float_help(
+    "ui-rule-editor-effect-float-help",
+    "The window stays outside the layout."
+)]
+#[case::rule_editor_apply_hint(
+    "ui-rule-editor-apply-hint",
+    "When unchecked, the rule applies only to newly opened windows."
+)]
+#[case::mouse_native_tiling_warning(
+    "ui-mouse-native-tiling-warning",
+    "Turn off macOS built-in window arrangement (System Settings → Desktop & Dock → Windows: drag to screen edges, ⌥-drag, and Stage Manager). Otherwise macOS resizes dropped windows and Tessera moves them back."
+)]
+#[case::section_debug_details("ui-section-debug-details", "Report")]
+#[case::section_debug_advanced("ui-section-debug-advanced", "Advanced log")]
+#[case::restore_standard(
+    "ui-restore-standard",
+    "Everything on this page is already at the default."
+)]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
 }
@@ -243,4 +303,40 @@ fn the_exceptions_preview_reads_as_the_prototype_does(
     args.set("effect", "Keep floating");
     let text = Localizer::with_locale("en").text_with("ui-rules-default-flips", &args);
     assert_eq!(text, expected);
+}
+
+#[rstest]
+#[case::area("ui-rules-verdict-area-open", "area", "Personal", "Opens in Personal")]
+#[case::workspace(
+    "ui-rules-effect-workspace",
+    "workspace",
+    "Development",
+    "Open in Development"
+)]
+#[case::monitor("ui-rules-verdict-monitor-open", "monitor", "DP-1", "Opens on DP-1")]
+fn a_destination_keeps_its_actual_name(
+    #[case] id: &str,
+    #[case] parameter: &str,
+    #[case] name: &str,
+    #[case] expected: &str,
+) {
+    let mut args = FluentArgs::new();
+    args.set(parameter, name);
+    assert_eq!(Localizer::with_locale("en").text_with(id, &args), expected);
+}
+
+#[rstest]
+#[case::one(1)]
+#[case::two(2)]
+#[case::three(3)]
+#[case::other(4)]
+#[case::later(21)]
+fn a_workspace_rule_names_its_actual_position(#[case] position: usize) {
+    let mut args = FluentArgs::new();
+    args.set("position", position);
+    args.set("rule", "Chat");
+    assert_eq!(
+        Localizer::with_locale("en").text_with("ui-rules-cause-area-rule", &args),
+        format!("— workspace rule #{position}: “Chat”")
+    );
 }

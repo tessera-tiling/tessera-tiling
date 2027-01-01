@@ -19,7 +19,8 @@ pub const CHEVRON: &str = "-gtk-icontheme(\"pan-down-symbolic\")";
 pub fn xfce_segmented_rules() -> String {
     let window = format!("window.{WINDOW_CLASS}.{XFCE_CLASS}");
     let table = XfceGreybird;
-    let radius = table.metric(Measure::CardRadius);
+    let drawn = DrawnValues::for_design(Design::Xfce);
+    let radius = drawn.control_radius;
     // The toggle's own hairlines add to its content height.
     let toggle_h = table.control_size(ControlSize::Regular) - 2;
     let toggle_pad = table.spacing(Spacing::Related);
@@ -27,7 +28,7 @@ pub fn xfce_segmented_rules() -> String {
     let line = hairline();
     let segc = AREA_SEGMENT_STYLE;
     // The prototype's row is 52 px with its rule inside it; the list's separator is a pixel of its own.
-    let shortcut_row = DrawnValues::for_design(Design::Xfce)
+    let shortcut_row = drawn
         .shortcut_row
         .min_height
         .map_or(0, |least| least - table.metric(Measure::Hairline));

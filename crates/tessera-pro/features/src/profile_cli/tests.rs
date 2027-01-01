@@ -160,6 +160,29 @@ fn status_reads_the_profiles_and_says_which_one_is_active_and_why() {
     assert_eq!(out, expected);
 }
 
+/// The report of the session names the kind of a condition and no value of the context.
+#[test]
+fn status_says_which_kind_of_condition_keeps_a_profile_out() {
+    let report = json!({
+        "profiles": [
+            { "name": "evening", "verdict": { "Failed": [["Time", null]] } },
+            { "name": "travel", "verdict": { "Failed": [["FocusedApp", null], ["Network", "Unsupported"]] } },
+        ],
+        "active": null,
+        "manual": null,
+    });
+    let (_, result, out) = run_against(ProfileAction::Status, false, report);
+    result.expect("status succeeds");
+    let rows: Vec<_> = out.lines().skip(2).collect();
+    assert_eq!(
+        rows,
+        [
+            "evening · Does not apply now: Time of day.",
+            "travel · Does not apply now: Application in focus and Network (Unavailable on this system).",
+        ]
+    );
+}
+
 #[test]
 fn status_without_an_active_profile_says_the_base_configuration_applies() {
     let report = json!({ "profiles": [], "active": null, "manual": null });

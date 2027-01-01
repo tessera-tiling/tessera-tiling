@@ -88,17 +88,19 @@ cli-profile-used = 配置方案 { $name } 将一直使用，直到您运行“te
 cli-profile-auto = 配置方案条件重新选择当前配置方案。
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = 配置文件
-ui-header-desc-profiles = 当显示器、时间、网络或焦点应用变化时，自动更改部分设置。
+ui-header-desc-profiles = 配置在其条件成立时更改部分设置。条件不再成立时，恢复基础配置。
 ui-profiles-heading = 情境配置文件
-ui-profiles-description = 配置文件在其条件成立时更改部分设置。配置文件写在配置文件中。
+ui-profiles-order-hint = 自动模式下，第一个条件全部成立的配置生效。移动按钮可更改顺序。
 ui-profiles-use-now = 立即使用
 ui-profiles-active = 当前配置文件：{ $name }
 ui-profiles-default = 没有启用的配置文件：使用基础配置。
 ui-profiles-invalid = 无效：{ $reason }
-ui-profiles-row-meta = 优先级 { $priority } · 更改 { $keys }
+ui-profiles-in-use = 使用中
+ui-profiles-changes = 更改 { $changes }
+ui-profiles-set = { $name }：{ $value }
 ui-profiles-reason = { $reason ->
-        [manual] 手动选择。
-        [matched] 您当前已满足此配置文件的条件。
+        [manual] 由您选择。在您恢复自动模式之前一直有效。
+        [matched] 它是列表中第一个当前条件全部成立的配置。
         [settling] 条件稳定后将应用另一个配置文件。
         [held] 另一个配置文件正在等待焦点应用稳定。
        *[none] 没有配置文件满足其全部条件。
@@ -507,6 +509,38 @@ ui-pe-true = 条件已满足
 ui-pe-false = 未满足条件
 ui-pe-manual = 条件未满足，已手动选择
 ui-pe-first = “{ $value }” 优先
+ui-pe-because = { $verdict }：{ $reasons }。
+ui-pe-and = { $first }，且{ $next }
+ui-pe-comma = { $first }，{ $next }
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } 已连接
+       *[other] { $names } 已连接
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } 未连接
+       *[other] { $names } 未连接
+    }
+ui-pe-none-connected = { $names } 均未连接
+ui-pe-at-least = 已连接 { $count } 台显示器，至少需要 { $limit } 台
+ui-pe-at-most = 已连接 { $count } 台显示器，最多允许 { $limit } 台
+ui-pe-in-time = { $now } 在 { $range } 之内
+ui-pe-out-of-time = { $now } 不在 { $range } 之内
+ui-pe-moment = { $day } { $time }
+ui-pe-range = { $from }–{ $to }（{ $days }）
+ui-pe-every-day = 每天
+ui-pe-weekdays = 周一至周五
+ui-pe-in-focus = { $name } 处于焦点
+ui-pe-not-in-focus = { $name } 未处于焦点
+ui-pe-on-network = 网络为 { $name }
+ui-pe-other-network = 网络不是 { $name }
+ui-pe-on-interface = 网络经由 { $name }
+ui-pe-other-interface = 网络未经由 { $name }
+ui-pe-no-network = 无网络
+ui-pe-name-hidden = macOS 不提供 Wi-Fi 名称（{ $name }）
+ui-pe-name-unread = Tessera 无法在此系统上读取 Wi-Fi 名称（{ $name }）
+ui-pe-unread = { $fact }（{ $reason }）
 ui-pe-known = 已知
 ui-pe-pending = 尚未检测
 ui-pe-permission = 缺少权限
@@ -521,3 +555,9 @@ ui-pe-need-when = 至少选择一个条件。
 ui-pe-need-set = 至少选择一项更改。
 ui-pe-bad-px = 间距须在 0 到 100 px 之间。
 ui-pe-invalid = 检查手动设置。
+
+ui-pe-range-overnight = 从{ $days }的 { $from } 到次日 { $to }
+
+ui-pe-in-range = 当前时间在 { $range } 之内
+
+ui-pe-out-of-range = 当前时间不在 { $range } 之内

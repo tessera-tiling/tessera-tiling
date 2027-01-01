@@ -338,3 +338,17 @@ fn the_mcp_refusal_messages_exist_everywhere_and_name_their_cause() {
         }
     }
 }
+
+/// The Xfce desktop is written as it writes itself, in every message of every catalog.
+#[test]
+fn every_catalog_writes_xfce_in_capitals() {
+    for locale in shipped_locales() {
+        let text = text_by_id(
+            manifest::catalog_source(locale).unwrap_or_else(|| panic!("{locale} is shipped")),
+        );
+        for (id, value) in &text {
+            assert!(!value.contains("Xfce"), "{locale}: {id} '{value}'");
+        }
+        assert!(text["ui-notification-style-system-xfce"].contains("XFCE"));
+    }
+}

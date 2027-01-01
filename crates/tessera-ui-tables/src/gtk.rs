@@ -236,7 +236,8 @@ impl TranslationTable for XfceGreybird {
             Measure::ControlHeight => 28,
             Measure::GroupTitleBand => 19,
             Measure::EntryMinWidth => 96,
-            Measure::CardRadius => 3,
+            // `--r-list: 0`: the cards of the prototype have square corners.
+            Measure::CardRadius => 0,
             Measure::RadioTitleInset => 27,
             _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
@@ -454,6 +455,13 @@ mod tests {
             GnomeHig::spec_css(ColorSpec::role(Color::Card), true),
             "#303030"
         );
+    }
+
+    #[test]
+    fn xfce_cards_have_the_corner_of_the_core() {
+        let drawn = DrawnValues::for_design(tessera_ui::Design::Xfce);
+        assert_eq!(XfceGreybird.metric(Measure::CardRadius), drawn.card.radius);
+        assert_eq!(drawn.button_radius, drawn.control_radius);
     }
 
     #[test]

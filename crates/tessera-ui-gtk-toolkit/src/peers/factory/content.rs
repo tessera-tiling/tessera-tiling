@@ -329,6 +329,10 @@ impl GtkFactory {
             ),
         }
         limit_lines(&label, node);
+        // A text that only pictures what its row says is not read (`picture_role`).
+        if node.decorative {
+            label.set_accessible_role(gtk4::AccessibleRole::Presentation);
+        }
         self.control(node, Built::new(&label, TextSink::Label(label.clone())))
     }
 

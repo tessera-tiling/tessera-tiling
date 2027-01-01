@@ -259,7 +259,7 @@ QQC2.ApplicationWindow {
         if ((visibility === Window.Maximized && !ShellActions.windowMaximizable()) || visibility === Window.FullScreen)
             showNormal();
     }
-    title: trForPage("ui-preferences-window-title", rows.headerTitle)
+    title: trForPage("ui-preferences-window-title", rows.windowTitleName)
     // The window's colours are the live system theme's roles, so the theme itself resolves them.
     color: Kirigami.Theme.backgroundColor
     palette.window: color

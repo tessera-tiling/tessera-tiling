@@ -81,6 +81,12 @@ impl DesignValues {
     pub const STEPPER_PLUS: &str = "+";
     pub const KNOB_UNIT_GAP: i32 = 3;
     pub const SIDEBAR_SEPARATOR_INSET: u32 = 10;
+    /// The line over a sidebar caption on KDE (`.nav-caption { margin-top: 6px; border-top: 1px;
+    /// padding: 10px 12px 4px }`): the space over the line and the caption's padding under it. The
+    /// outer two include the 2 px gap of the sidebar column.
+    pub const QT_CAPTION_RULE_ABOVE: u32 = 8;
+    pub const QT_CAPTION_PAD_TOP: u32 = 10;
+    pub const QT_CAPTION_PAD_BOTTOM: u32 = 6;
     pub const ICED_FIELD_MIN_WIDTH: u32 = 180;
     pub const ICED_SWITCH_WIDTH: u32 = 48;
     pub const ICED_CHECK_WIDTH: u32 = 20;

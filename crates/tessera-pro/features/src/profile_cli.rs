@@ -147,9 +147,11 @@ fn run_with(
                     row["name"].as_str(),
                     serde_json::from_value(row["verdict"].clone()),
                 ) {
-                    let state = crate::preferences::profile_editor::verdict(
+                    let state = crate::preferences::profile_verdict::verdict(
                         &v,
                         manual && body["active"] == name,
+                        &[],
+                        false,
                     );
                     line(out, &format!("{name} · {}", state.resolve(localizer)))?;
                 }

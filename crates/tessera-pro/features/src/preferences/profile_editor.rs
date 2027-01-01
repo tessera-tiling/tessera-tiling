@@ -502,41 +502,6 @@ impl Draft {
 fn label(id: Message, value: &str) -> TextRef {
     TextRef::new(id).arg("value", TextArg::Data(value.into()))
 }
-pub(crate) fn verdict(v: &Verdict, manual: bool) -> TextRef {
-    match v {
-        Verdict::Active => TextRef::new(UI_PE_NOW),
-        Verdict::Waiting => TextRef::new(UI_PE_TRUE),
-        Verdict::Preceded(name) => label(UI_PE_FIRST, name.as_str()),
-        Verdict::Failed(reasons) => TextRef::lines(
-            std::iter::once(TextRef::new(if manual {
-                UI_PE_MANUAL
-            } else {
-                UI_PE_FALSE
-            }))
-            .chain(reasons.iter().map(|(trigger, why)| {
-                let fact = TextRef::new(match trigger {
-                    Trigger::Outputs => UI_PE_MONITORS,
-                    Trigger::Time => UI_PE_TIME,
-                    Trigger::Network => UI_PE_NET,
-                    Trigger::FocusedApp => UI_PE_APP,
-                });
-                if let Some(why) = why {
-                    TextRef::lines([
-                        fact,
-                        TextRef::new(match why {
-                            UnknownReason::Unsupported => UI_PE_UNSUPPORTED,
-                            UnknownReason::ServiceAbsent => UI_PE_SERVICE,
-                            UnknownReason::PermissionMissing => UI_PE_PERMISSION,
-                            UnknownReason::NotYetObserved => UI_PE_PENDING,
-                        }),
-                    ])
-                } else {
-                    fact
-                }
-            })),
-        ),
-    }
-}
 
 fn field(id: NodeId, title: Message, value: &str, on: bool) -> TreeNode {
     TreeNode::new(id, NodeKind::TextField)
@@ -761,7 +726,11 @@ impl Draft {
             && let Some(e) = &self.base.rows[rank].error
         {
             nodes.push(
-                note(id.child("error"), TextRef::verbatim(e.clone())).with_level(Level::Warning),
+                note(
+                    id.child("error"),
+                    TextRef::new(UI_PROFILES_INVALID).arg("reason", TextArg::Data(e.clone())),
+                )
+                .with_level(Level::Warning),
             );
         }
         nodes.extend(self.conditions(&id));
@@ -787,18 +756,13 @@ impl Draft {
                     .iter()
                     .position(|p| p.name.as_str() == self.file_name())
                 {
-                    nodes.push(
-                        note(
-                            id.child("verdict"),
-                            verdict(
-                                &results[i],
-                                model.manual
-                                    && model.active.as_deref()
-                                        == old.and_then(|v| v["name"].as_str()),
-                            ),
-                        )
-                        .with_live(Live::Polite),
-                    );
+                    nodes.extend(super::profile_verdict::editor_notes(
+                        &id,
+                        &results[i],
+                        model.manual
+                            && model.active.as_deref() == old.and_then(|v| v["name"].as_str()),
+                        &findings(&profiles[i].when, &facts.context),
+                    ));
                 }
             }
             nodes.push(

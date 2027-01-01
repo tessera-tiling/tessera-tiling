@@ -34,14 +34,25 @@ fn choose(session: &mut App, name: &str) -> tessera_app::AppError {
 
 #[test]
 fn the_page_lists_each_profile_with_what_it_changes_and_the_refused_ones() {
+    tessera_pro::i18n::register();
     let (_dir, session) = session_with_access(PROFILES, pro());
     let model = page_state::<ProfilesPaneModel>(&preferences_model(&session), SECTION);
+    let words = session.localizer();
+    let set = |name: &str, value: String| {
+        words.text_with_pairs(
+            "ui-profiles-set",
+            &[("name", words.text(name)), ("value", value)],
+        )
+    };
     assert_eq!(model.rows.len(), 2);
     assert_eq!(model.rows[0].name, "docked", "{:?}", model.rows[0].error);
     assert_eq!(model.rows[0].priority, 10, "{:?}", model.rows[0].error);
     assert_eq!(
         model.rows[0].changes,
-        ["window-margins", "window-margin-size"]
+        [
+            set("ui-label-window-margins", words.text("ui-setting-off")),
+            set("ui-pe-gap", "12".to_owned()),
+        ]
     );
     assert_eq!(model.rows[0].error, None);
     assert_eq!(model.rows[1].name, "broken");
@@ -112,7 +123,10 @@ fn profiles_refuse_stale_and_unwritable_file_without_mutating_session() {
 }
 
 mod editor {
-    use super::{App, Input, assert_eq, preferences_model, pro, session_with_access};
+    use super::{
+        App, Input, ProfilesPaneModel, SECTION, assert_eq, page_state, preferences_model, pro,
+        session_with_access,
+    };
     use std::cell::RefCell;
     use std::rc::Rc;
     use tessera_pro::preferences::profiles;
@@ -175,8 +189,11 @@ profiles:
         }
     }
     impl Rig {
+        fn pane(&self) -> ProfilesPaneModel {
+            page_state(&(self.snapshot)(), SECTION)
+        }
         fn open_first(&mut self) {
-            let id = profiles::actions_id(&self.root, 0).keyed("edit", "0");
+            let id = profiles::edit_id(&self.root, &self.pane(), 0);
             self.page.handle_event(&id, Edit::Press);
             assert!(self.page.dialog().is_some(), "the sheet opened");
         }
@@ -238,6 +255,44 @@ profiles:
             "first {first:?}, typed {typed:?}, retry {second:?}, retry {third:?}\n{}",
             r.text()
         );
+    }
+
+    /// A repaired profile moves behind the valid ones, and another broken one takes its place.
+    #[test]
+    fn a_save_gives_the_focus_to_the_row_of_the_saved_profile() {
+        // A field that no profile has keeps an entry out of force until the editor saves it.
+        let broken = |name: &str| {
+            format!(
+                "  - name: {name}\n    colour: red\n    when:\n      \
+                 time: {{ days: [tue], from: \"08:00\", to: \"12:00\" }}\n    \
+                 set:\n      window-margin-size: 3\n"
+            )
+        };
+        let mut r = rig(&format!("{TWO}{}{}", broken("odd"), broken("other")));
+        let at = |r: &Rig, name: &str| {
+            let rows = r.pane().rows;
+            rows.iter().position(|row| row.name == name).expect(name)
+        };
+        let edit = |r: &Rig, at| profiles::edit_id(&r.root, &r.pane(), at);
+
+        let before = at(&r, "other");
+        r.page.handle_event(&edit(&r, before), Edit::Press);
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("repaired".into()));
+        assert_eq!(r.save(), Some(Ok(())));
+        let after = at(&r, "repaired");
+        assert_eq!(r.pane().rows[after].error, None);
+        assert_ne!(after, before, "the repair moved the row");
+        assert_eq!(r.page.focus_return(), Some(edit(&r, after)));
+
+        r.page.handle_event(&profiles::new_id(&r.root), Edit::Press);
+        r.page
+            .handle_event(&r.sheet.child("name"), Edit::Text("fresh".into()));
+        for on in ["time", "gap-on"] {
+            r.page.handle_event(&r.sheet.child(on), Edit::Toggle(true));
+        }
+        assert_eq!(r.save(), Some(Ok(())));
+        assert_eq!(r.page.focus_return(), Some(edit(&r, at(&r, "fresh"))));
     }
 
     #[test]
@@ -344,7 +399,7 @@ profiles:
             },
             &mut host,
         );
-        let opener = profiles::actions_id(&r.root, 0).keyed("edit", "0");
+        let opener = profiles::edit_id(&r.root, &r.pane(), 0);
         controller.handle(WindowInput::Edit(opener, Edit::Press), &mut host);
         let name = r.sheet.child("name");
         controller.handle(

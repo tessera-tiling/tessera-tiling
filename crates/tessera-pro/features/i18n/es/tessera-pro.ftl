@@ -88,17 +88,19 @@ cli-profile-used = El perfil { $name } está en uso hasta que ejecutes "tessera 
 cli-profile-auto = Las condiciones de los perfiles vuelven a elegir el perfil activo.
 # Context profiles: the Preferences page and the tray submenu.
 ui-tab-profiles = Perfiles
-ui-header-desc-profiles = Cambia algunos ajustes por sí solo cuando cambian los monitores, la hora, la red o la aplicación enfocada.
+ui-header-desc-profiles = Un perfil cambia algunos ajustes mientras se cumplen sus condiciones. Cuando dejan de cumplirse, vuelve la configuración base.
 ui-profiles-heading = Perfiles de contexto
-ui-profiles-description = Un perfil cambia algunos ajustes mientras se cumplen sus condiciones. Los perfiles se escriben en el archivo de configuración.
+ui-profiles-order-hint = En automático, se activa el primero en el que todo se cumple. Los botones de mover cambian el orden.
 ui-profiles-use-now = Usar ahora
 ui-profiles-active = Perfil activo: { $name }
 ui-profiles-default = Ningún perfil está activo: se aplica la configuración base.
 ui-profiles-invalid = No válido: { $reason }
-ui-profiles-row-meta = prioridad { $priority } · Cambia { $keys }
+ui-profiles-in-use = En uso
+ui-profiles-changes = Cambia { $changes }
+ui-profiles-set = { $name }: { $value }
 ui-profiles-reason = { $reason ->
-        [manual] Elegido a mano.
-        [matched] Ahora se cumplen sus condiciones.
+        [manual] Elegido por ti. Se mantiene hasta que vuelvas al modo automático.
+        [matched] Es el primero de la lista en el que todo se cumple ahora.
         [settling] Otro perfil se aplicará cuando las condiciones se estabilicen.
         [held] Otro perfil espera a que la aplicación enfocada se estabilice.
        *[none] Ningún perfil cumple todas sus condiciones.
@@ -519,6 +521,38 @@ ui-pe-true = Se cumplen las condiciones
 ui-pe-false = Condiciones sin cumplir
 ui-pe-manual = Elegido manualmente aunque no se cumplan las condiciones
 ui-pe-first = «{ $value }» tiene prioridad
+ui-pe-because = { $verdict }: { $reasons }.
+ui-pe-and = { $first } y { $next }
+ui-pe-comma = { $first }, { $next }
+ui-pe-is-connected =
+    { $count ->
+        [one] { $names } está conectado
+       *[other] { $names } están conectados
+    }
+ui-pe-not-connected =
+    { $count ->
+        [one] { $names } no está conectado
+       *[other] { $names } no están conectados
+    }
+ui-pe-none-connected = ninguno de estos está conectado: { $names }
+ui-pe-at-least = monitores conectados: { $count }, como mínimo { $limit }
+ui-pe-at-most = monitores conectados: { $count }, como máximo { $limit }
+ui-pe-in-time = { $now } está dentro de { $range }
+ui-pe-out-of-time = { $now } está fuera de { $range }
+ui-pe-moment = { $day } { $time }
+ui-pe-range = { $from }–{ $to }, { $days }
+ui-pe-every-day = todos los días
+ui-pe-weekdays = de lunes a viernes
+ui-pe-in-focus = { $name } en foco
+ui-pe-not-in-focus = { $name } no está en foco
+ui-pe-on-network = red { $name }
+ui-pe-other-network = la red no es { $name }
+ui-pe-on-interface = red por { $name }
+ui-pe-other-interface = la red no pasa por { $name }
+ui-pe-no-network = sin red
+ui-pe-name-hidden = macOS no indica el nombre de la red Wi-Fi ({ $name })
+ui-pe-name-unread = Tessera no puede leer el nombre Wi-Fi en este sistema ({ $name })
+ui-pe-unread = { $fact } ({ $reason })
 ui-pe-known = Conocido
 ui-pe-pending = Sin observar
 ui-pe-permission = Falta permiso
@@ -533,3 +567,9 @@ ui-pe-need-when = Selecciona una condición.
 ui-pe-need-set = Selecciona un cambio.
 ui-pe-bad-px = Usa de 0 a 100 px.
 ui-pe-invalid = Revisa los campos manuales.
+
+ui-pe-range-overnight = de { $from } a { $to } del día siguiente, con inicio en { $days }
+
+ui-pe-in-range = la hora está dentro de { $range }
+
+ui-pe-out-of-range = la hora está fuera de { $range }

@@ -36,6 +36,7 @@ use tessera_ui::view_model::SettingsRequest;
 use tessera_ui_test_support::test_support::{Call, RecordingFactory};
 
 mod compact_layout;
+mod copy_slots;
 mod debug_switch;
 mod golden_and_facts;
 mod integration_group;

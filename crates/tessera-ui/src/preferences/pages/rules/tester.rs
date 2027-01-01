@@ -77,7 +77,8 @@ pub(super) fn verdict(
     let winning_rule = match (workspace, verdict.cause) {
         (Some((area, place)), _) => Some((
             rule_of(state.area_rows(), place),
-            TextRef::verbatim(state.area_name(area)),
+            TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_AREA_OPEN)
+                .arg("area", TextArg::Data(state.area_name(area))),
         )),
         (None, FloatCause::Rule(place)) => Some((
             rule_of(state.exception_rows(), place),

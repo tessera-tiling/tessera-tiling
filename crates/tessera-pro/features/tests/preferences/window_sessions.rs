@@ -952,6 +952,6 @@ fn matched_profile_explains_that_the_conditions_hold_now() {
     let en = Localizer::with_locale("en");
     assert_eq!(
         en.text_with_pairs("ui-profiles-reason", &[("reason", "matched".to_owned())]),
-        "Its conditions hold now."
+        "It is the first in the list with everything true now."
     );
 }

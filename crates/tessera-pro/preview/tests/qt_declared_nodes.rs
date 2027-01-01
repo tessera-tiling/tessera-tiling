@@ -201,7 +201,7 @@ fn main() -> std::process::ExitCode {
                 .text_of(&sheet.child("reason").to_string(), "text")
         };
         open.click(
-            &page.child("list").child("new").to_string(),
+            &profiles::new_id(&page).to_string(),
             "the button of a new profile",
         );
         assert!(

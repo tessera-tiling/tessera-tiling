@@ -408,7 +408,7 @@ impl qobject::RowsModel {
             return;
         };
         let drawn = crate::peers::json::drawn_json(&app.drawn());
-        let (title, description) = app.page_head();
+        let (title, description, window_title) = app.page_head();
         let feedback = app.feedback();
         let bands: serde_json::Value = feedback
             .bands
@@ -431,6 +431,8 @@ impl qobject::RowsModel {
         self.as_mut().set_drawn(QString::from(drawn.to_string()));
         self.as_mut()
             .set_header_title(QString::from(title.as_str()));
+        self.as_mut()
+            .set_window_title_name(QString::from(window_title.as_str()));
         self.as_mut()
             .set_description(QString::from(description.as_str()));
         self.as_mut().set_restart_pending(feedback.restart_pending);

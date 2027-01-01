@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The header of the window: the title of the page on screen. The page heads itself with its
-//! supporting phrase, as the core declares it.
+//! The header of the window: the name of the page on screen, as its row has it. The page heads
+//! itself with its heading and supporting phrase, as the core declares them.
 
 use std::rc::Rc;
 
 use gtk4::prelude::*;
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui::preferences::sections;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
 use tessera_ui::toolkit::names::Spacing;
 use tessera_ui_tables::gtk::GnomeHig;
@@ -47,8 +46,7 @@ impl PageHeader {
 
     /// Shows `section` in the header.
     pub(super) fn show(&self, section: SectionId) {
-        self.title
-            .set_text(&sections::section_header_title(section, &self.localizer));
+        self.title.set_text(&section.title(&self.localizer));
     }
 
     /// What the window reports its width to: `report` hears it (the controller derives the form
@@ -73,7 +71,7 @@ impl PageHeader {
 /// big title page `initial`.
 fn title_label(initial: SectionId, localizer: &tessera_i18n::Localizer) -> gtk4::Label {
     let title = gtk4::Label::builder()
-        .label(sections::section_header_title(initial, localizer).as_str())
+        .label(initial.title(localizer))
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(gtk4::pango::WrapMode::WordChar)
