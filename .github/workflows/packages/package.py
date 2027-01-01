@@ -173,13 +173,7 @@ def stage(destination, binaries, license, systemd=True, worker=False):
         ("app.tesseratiling.Tessera-shortcuts-symbolic", "apps"),
         ("app.tesseratiling.Tessera-mouse-symbolic", "apps"),
         ("app.tesseratiling.Tessera-about-symbolic", "apps"),
-        ("tessera-app-browser-symbolic", "apps"),
-        ("tessera-app-calculator-symbolic", "apps"),
         ("tessera-app-editor-symbolic", "apps"),
-        ("tessera-app-folder-symbolic", "apps"),
-        ("tessera-app-music-symbolic", "apps"),
-        ("tessera-app-terminal-symbolic", "apps"),
-        ("tessera-app-window-symbolic", "apps"),
         ("tessera-tray", "status"),
         ("tessera-tray-disabled", "status"),
     ):

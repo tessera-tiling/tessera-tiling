@@ -140,6 +140,57 @@ fn a_symbol_button_keeps_its_accessible_name() {
     }
 }
 
+struct TitleMark;
+impl Component for TitleMark {
+    type Input = ();
+    type Message = ();
+    fn create(_: &Self::Input, _: &ComponentContext<Self>) -> Self {
+        Self
+    }
+    fn view(&self, _: &Self::Input, _: &mut ViewContext<Self>) -> View {
+        title_bar_mark_icon(&localizer(false))
+            .expect("the core draws the mark")
+            .into()
+    }
+}
+
+#[test]
+fn the_title_bar_shows_the_approved_compact_mark_at_the_scale_of_the_display() {
+    use tessera_ui::preview::artwork::{Artwork, Playback};
+    at_the_scale_of_the_display(|dpi| {
+        let side = DesignValues::GLYPH_SIDE;
+        let pixels = side * dpi / 96;
+        let approved = Artwork::Brand {
+            size: side,
+            active: true,
+        }
+        .frame(is_dark(), None, None, Playback::Still)
+        .and_then(|frame| frame.raster(pixels, pixels))
+        .expect("the approved mark");
+        let approved =
+            EncodedImage::new(crate::preferences::svg::thumbnail_png(&approved).unwrap());
+        let host = ComponentHost::mount(
+            RecordingAdapter::new(),
+            [component::<TitleMark>("mark", ())],
+        );
+        let graph = host.runtime().graph();
+        let image = graph
+            .objects()
+            .find(|&id| graph.kind(id) == Some(ObjectType::Image))
+            .expect("the mark is an image");
+        let properties = graph.properties(image).unwrap();
+        let property = |id| properties.iter().find(|p| p.id == id).map(|p| &p.value);
+        assert_eq!(
+            property(PropertyId::Width),
+            Some(&PropertyValue::F64(f64::from(side)))
+        );
+        assert_eq!(
+            property(PropertyId::Source),
+            Some(&PropertyValue::ImageSource(ImageSource::encoded(approved)))
+        );
+    });
+}
+
 /// The neutral pictures the nodes were compared with, in the scheme and contrast in force.
 fn assert_symbols_match_the_neutral_picture() -> Vec<Vec<u8>> {
     let mut drawn = Vec::new();

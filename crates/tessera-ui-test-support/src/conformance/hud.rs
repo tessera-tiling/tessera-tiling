@@ -18,6 +18,7 @@ use crate::hud::{
     HudWindowLayer,
 };
 use crate::hud::{hud_text, spoken_text, texts};
+use crate::preview::artwork::{Artwork, Playback};
 use crate::toolkit::appearance::EnvironmentAppearance;
 use crate::toolkit::component::{Level, Symbol, Tree};
 use crate::toolkit::names::{ColorScheme, ColorSpec};
@@ -166,6 +167,17 @@ fn assert_symbols(hud: &impl RealizedHud, declared: &[(Symbol, u32)], card: &str
     );
 }
 
+/// The colour of the body of the approved HUD sign `name`: `hud-warning` or `hud-error`.
+pub fn approved_sign(name: &'static str) -> [u8; 3] {
+    let sign = Artwork::Status(name)
+        .frame(true, None, None, Playback::Still)
+        .and_then(|frame| frame.raster(16, 16))
+        .expect("the approved sign");
+    // This pixel is in the body of both signs, below the exclamation mark.
+    let at = (13 * sign.width + 8) * 4;
+    [sign.rgba[at], sign.rgba[at + 1], sign.rgba[at + 2]]
+}
+
 /// Checks the provider's resolved HUD colors at full visibility, including alpha over the desktop.
 /// A solid high-contrast card goes through the same check with its own drawn values.
 pub fn assert_hud_notice_contrast(card: HudCard, resolve: impl Fn(ColorSpec) -> HudColor) {
@@ -192,13 +204,9 @@ pub fn assert_hud_notice_contrast(card: HudCard, resolve: impl Fn(ColorSpec) -> 
                 "HUD button at {state} over {desktop:?}: {ratio:.2}:1"
             );
         }
-        for level in [Level::Warning, Level::Failure] {
-            let sign = card.sign_color(level, &resolve).expect("notice sign");
-            let ratio = contrast_ratio(over(sign, ground), ground);
-            assert!(
-                ratio >= 3.0,
-                "HUD {level:?} sign over {desktop:?}: {ratio:.2}:1"
-            );
+        for name in ["hud-warning", "hud-error"] {
+            let ratio = contrast_ratio(approved_sign(name).map(f64::from), ground);
+            assert!(ratio >= 3.0, "{name} over {desktop:?}: {ratio:.2}:1");
         }
     }
 }

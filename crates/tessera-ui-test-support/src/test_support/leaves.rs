@@ -161,8 +161,6 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             badge_outside,
             sign,
             sign_gap,
-            warning,
-            failure,
             thumbnail_width,
             thumbnail_radius,
             thumbnail_background,
