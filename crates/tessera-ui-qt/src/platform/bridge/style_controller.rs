@@ -140,19 +140,23 @@ impl qobject::StyleCatalog {
         QString::from(tessera_ui::accent::to_hex(mark).as_str())
     }
 
-    /// The outline of a chosen permission level on the window and the card, as `#rrggbb`.
+    /// The outline of a chosen permission level on the window and the card, as `#rrggbb`. `pair` is
+    /// the highlight and its text while the desktop asks for more contrast, else empty.
     pub fn level_outline(
         &self,
         accent: &QString,
         dark: bool,
         window: &QString,
         card: &QString,
+        pair: &QStringList,
     ) -> QString {
         let (Some(raw), Some(window), Some(card)) = (rgb(accent), rgb(window), rgb(card)) else {
             return accent.clone();
         };
+        let mut pair = pair.iter().filter_map(rgb);
+        let pair = pair.next().zip(pair.next());
         let paint = tessera_ui::accent::AccentPaint::in_preferences(raw, dark, window, card, card);
-        QString::from(tessera_ui::accent::to_hex(paint.level_edge(None)).as_str())
+        QString::from(tessera_ui::accent::to_hex(paint.level_edge_in_palette(pair)).as_str())
     }
 
     /// The ink of the key hint in the search field, as `#rrggbb`.

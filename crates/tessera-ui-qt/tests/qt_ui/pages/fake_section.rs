@@ -307,6 +307,8 @@ crate::support::qt_tests! {
                 open.text(&chosen, "visualFocus") == "true"
             });
             assert!(reached, "Tab never reaches the chosen level");
+            let [start, line] = [(&ring, "x"), (&outline, "border.width")].map(|(part, name)| open.text(part, name).parse::<f64>().unwrap());
+            assert!(start >= line.ceil(), "the ring at {start} shares a pixel with the outline of {line}");
             let (r, g, b) = tessera_ui_qt::platform::shim::window_background();
             for free in [None, Some([0x3d, 0xae, 0xe9]), Some([0xff, 0xff, 0x00])] {
                 announce(Announcement::FreeAccent(free));

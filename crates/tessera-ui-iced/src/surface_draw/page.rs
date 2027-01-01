@@ -34,6 +34,30 @@ pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
         .map(|item| item.frame.1)
 }
 
+fn is_chosen_level(item: &Item) -> bool {
+    item.style.levels.is_some_and(|(_, chosen)| chosen)
+}
+
+/// The focus ring of `item`, and how far it stands outside the item.
+fn ring<'a>(item: &Item, dark: bool) -> (f32, Element<'a, Report>) {
+    let (stroke, outset, ink) =
+        tessera_ui::toolkit::focus_ring::painted_outline(is_chosen_level(item));
+    let (stroke, outset) = (stroke as f32, outset as f32);
+    let (_, _, width, height) = item.frame;
+    let ring = container(iced::widget::space())
+        .width(width as f32 + 2.0 * outset)
+        .height(height as f32 + 2.0 * outset)
+        .style(move |_| container::Style {
+            border: iced::Border {
+                width: stroke,
+                color: role(ink, dark),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+    (outset, ring.into())
+}
+
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
 /// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
 pub(crate) fn element_at_scale<'a>(
@@ -81,32 +105,34 @@ pub(crate) fn element_at_scale<'a>(
         };
         let cell = container(drawn).width(width as f32).height(height as f32);
         // The stack drops an item without an area.
-        pin(stack![cell]).x(x as f32).y(y as f32).into()
+        let mut layers = stack![cell];
+        if Some(&item.id) == focus && !is_chosen_level(item) {
+            layers = layers.push(ring(item, dark).1);
+        }
+        pin(layers).x(x as f32).y(y as f32).into()
     };
-    // The ring can stand outside its item, so it is drawn over the neighbours.
-    let ring = move |items: &[&Item], top: u32| {
-        let item = items.iter().find(|item| Some(&item.id) == focus)?;
-        let chosen_level = item.style.levels.is_some_and(|(_, chosen)| chosen);
-        let (stroke, outset, ink) = tessera_ui::toolkit::focus_ring::painted_outline(chosen_level);
-        let (stroke, outset) = (stroke as f32, outset as f32);
-        let (x, y, width, height) = item.frame;
-        let ring = container(iced::widget::space())
-            .width(width as f32 + 2.0 * outset)
-            .height(height as f32 + 2.0 * outset)
-            .style(move |_| container::Style {
-                border: iced::Border {
-                    width: stroke,
-                    color: role(ink, dark),
-                    ..Default::default()
+    // The ring of a chosen level stands outside it, so it covers the levels beside it and nothing
+    // that floats over them. Its place is there without the focus too: the widgets after it keep
+    // their state.
+    let layer = move |items: Vec<&'a Item>, top: u32| {
+        let mut placed: Vec<Element<'a, Report>> =
+            items.iter().map(|item| place(item, top)).collect();
+        if let Some(last) = items.iter().rposition(|item| item.style.levels.is_some()) {
+            let focused = items
+                .iter()
+                .find(|item| Some(&item.id) == focus && is_chosen_level(item));
+            let over = focused.map_or_else(
+                || pin(iced::widget::space()),
+                |item| {
+                    let (outset, ring) = ring(item, dark);
+                    let (x, y) = (item.frame.0 as f32, (item.frame.1 - top) as f32);
+                    pin(ring).x(x - outset).y(y - outset)
                 },
-                ..Default::default()
-            });
-        let at = pin(ring).x(x as f32 - outset).y((y - top) as f32 - outset);
-        Some(Element::from(at))
+            );
+            placed.insert(last + 1, over.into());
+        }
+        placed
     };
-    let scrolled_ring = ring(&scrolled, 0);
-    let pinned_ring = ring(&pinned, foot_top);
-    let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
     let line = drag
         .and_then(|drag| drop_line(items, drag))
@@ -123,7 +149,7 @@ pub(crate) fn element_at_scale<'a>(
             .into()
         });
     let mut form = iced::widget::scrollable(
-        stack(placed.chain(scrolled_ring).chain(line))
+        stack(layer(scrolled, 0).into_iter().chain(line))
             .width(Length::Fill)
             .height(height),
     );
@@ -136,15 +162,10 @@ pub(crate) fn element_at_scale<'a>(
     let foot_height = foot_height + margin;
     // The footer has a layer and a ground of its own: the text of a field at the edge of the
     // scroller is not clipped with it.
-    let foot = container(stack(
-        pinned
-            .into_iter()
-            .map(|item| place(item, foot_top))
-            .chain(pinned_ring),
-    ))
-    .width(Length::Fill)
-    .height(foot_height)
-    .style(|theme: &Theme| container::background(theme.palette().background));
+    let foot = container(stack(layer(pinned, foot_top)))
+        .width(Length::Fill)
+        .height(foot_height)
+        .style(|theme: &Theme| container::background(theme.palette().background));
     stack![
         column![
             form.height(Length::Fill),
