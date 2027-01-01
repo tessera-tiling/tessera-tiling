@@ -12,6 +12,15 @@ fn new_version_card_precedes_identity() {
         .iter()
         .position(|n| n.id.key("banner") == Some("new-version"))
         .unwrap();
+    let lines = &tree.children[pos].children[0].children;
+    assert_eq!(
+        lines[0].layout.weight,
+        tessera_ui::toolkit::layout::Weight::Semibold
+    );
+    assert_eq!(
+        lines[1].layout.weight,
+        tessera_ui::toolkit::layout::Weight::Regular
+    );
     assert_eq!(tree.children.len(), before.children.len() + 1);
     assert_eq!(tree.children[pos + 1].id, before.children[pos].id);
     assert_eq!(

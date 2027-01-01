@@ -187,7 +187,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     verticalAlignment: Text.AlignVCenter
-                    font.weight: Font.Normal
+                    font.weight: Ui.weight(row.modelData)
                     text: Ui.text(row.modelData)
                     Accessible.ignored: true
                 }
@@ -420,7 +420,7 @@ QQC2.ScrollView {
                         implicitHeight: Translation.values.measureControlHeight
                         leftPadding: Translation.values.spacingControlPadH
                         rightPadding: Translation.values.spacingControlPadH
-                        font.weight: Font.Medium
+                        font.weight: Translation.values.weightButton
                         background: Rectangle {
                             radius: Translation.measureControlRadius
                             color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
@@ -532,7 +532,7 @@ QQC2.ScrollView {
                     text: node ? Ui.text(node) : ""
                     leftPadding: Translation.values.spacingControlPadH
                     rightPadding: Translation.values.spacingControlPadH
-                    font.weight: Font.Medium
+                    font.weight: Translation.values.weightButton
                     background: Rectangle {
                         radius: Translation.measureControlRadius
                         color: headButton.down ? Ui.hoverColor : Ui.surfaceBackground
@@ -546,29 +546,10 @@ QQC2.ScrollView {
         }
 
         // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
-        ColumnLayout {
-            readonly property string nodeId: root.conflicts?.id ?? ""
+        NoticeBand {
+            objectName: "shortcuts-conflicts"
             Layout.fillWidth: true
-            Layout.topMargin: Ui.lead(root.conflicts, root.page ? root.page.gap : null)
-            visible: root.conflicts !== null
-            ColumnLayout {
-                readonly property var group: Ui.part(root.conflicts, "text")
-                readonly property string nodeId: group?.id ?? ""
-                Layout.fillWidth: true
-                Repeater {
-                    model: Ui.parts(parent.group, "line")
-                    Kirigami.InlineMessage {
-                        required property var modelData
-                        readonly property string nodeId: modelData.id
-                        objectName: "shortcuts-conflicts"
-                        Layout.fillWidth: true
-                        visible: true
-                        type: Kirigami.MessageType.Information
-                        text: Ui.text(modelData)
-                        Accessible.name: text
-                    }
-                }
-            }
+            band: root.conflicts
         }
 
         // The filter of the page: the field that narrows the list, and the button that clears
@@ -639,7 +620,7 @@ QQC2.ScrollView {
                             text: chip.text
                             font.family: chip.font.family
                             font.pointSize: chip.font.pointSize
-                            font.weight: chip.selected ? Font.DemiBold : Font.Normal
+                            font.weight: chip.selected ? Translation.values.weightSelectedSegment : Font.Normal
                             color: Ui.textColor
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter

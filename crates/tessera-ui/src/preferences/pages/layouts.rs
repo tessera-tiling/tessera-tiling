@@ -195,11 +195,15 @@ pub(super) fn bound_page(
                 &id,
                 "custom-layout-error",
                 Level::Failure,
-                failures,
+                std::iter::once(TextRef::new(
+                    tessera_i18n::ids::UI_LAYOUTS_CUSTOM_ERROR_TITLE,
+                ))
+                .chain(failures),
                 Some(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 )),
             );
+            super::notices::band_shape(&mut banner, true);
             if let Some(open) = banner.children.last_mut() {
                 open.read_only = true;
             }

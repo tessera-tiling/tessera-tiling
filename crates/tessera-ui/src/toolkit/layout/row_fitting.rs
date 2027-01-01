@@ -126,6 +126,75 @@ pub struct RowMeasure {
     pub min_text: u32,
 }
 
+pub(super) const fn compact_form_gap(
+    layout: &LayoutSpec,
+    look: Look,
+    compact: bool,
+    drawn: &DrawnValues,
+) -> Option<Spacing> {
+    if compact
+        && matches!(layout.compact, Compact::Stack)
+        && matches!(look, Look::FormRow)
+        && layout.line_gap.is_none()
+    {
+        drawn.form_rows_stack
+    } else {
+        None
+    }
+}
+
+pub(super) const fn flow_gaps(
+    layout: &LayoutSpec,
+    look: Look,
+    axis: Axis,
+    drawn: &DrawnValues,
+) -> (Option<u32>, Option<Gap>) {
+    let main = match (look, axis) {
+        // The gap of a status banner's look stands between its glyph, text and button along
+        // the row; the lines of a stacked status banner stand the gap it declares.
+        (Look::StatusBanner, Axis::Vertical) => None,
+        (Look::Actions, Axis::Vertical) => Some(drawn.layouts.actions_gap_block),
+        _ => match drawn.look_box(look) {
+            Some(boxed) => boxed.gap,
+            None => None,
+        },
+    };
+    let line = match layout.line_gap {
+        Some(name) => Some(Gap::Space(name)),
+        None if matches!(look, Look::Actions) => Some(Gap::Drawn(match axis {
+            Axis::Horizontal => drawn.layouts.actions_gap_block,
+            Axis::Vertical => drawn.layouts.actions_gap_inline,
+        })),
+        None => None,
+    };
+    (main, line)
+}
+
+pub struct RowRoom {
+    pub width: u32,
+    pub formed: bool,
+}
+
+/// The room left inside a row's drawn inset and border, before any named inner padding.
+/// A flush row without a form keeps the whole width.
+pub fn row_room(node: &TreeNode, compact: bool, outer: u32, drawn: &DrawnValues) -> RowRoom {
+    let formed = matches!(
+        node.look,
+        Look::FormRow | Look::ReadRow | Look::WindowRow | Look::ShortcutRow | Look::RuleRow
+    );
+    let inset = drawn
+        .look_box(node.look)
+        .map_or(drawn.card.padding_inline, |look| look.padding_inline);
+    RowRoom {
+        width: if container_hints(node, compact, drawn).flush && !formed {
+            outer
+        } else {
+            outer.saturating_sub(2 * (inset + drawn.card.border_width))
+        },
+        formed,
+    }
+}
+
 pub fn window_tag_wrap_start(
     says: &TreeNode,
     compact: bool,
@@ -162,6 +231,15 @@ pub fn responsive_row_stacks(
                 measured.gap,
                 measured.min_text,
             )
+}
+
+/// Whether the wide form of `node`, `width` wide, puts its parts under its title: a row on one line
+/// that is narrower than its [`stack_width`]. The compact form stacks the row already. [`solve`] and
+/// a library that lays the row out natively both ask here.
+pub fn row_turns(node: &TreeNode, table: &impl TranslationTable, width: u32) -> bool {
+    let axis = node.layout.axis;
+    axis == Axis::Horizontal
+        && row_form(axis, &node.layout, stack_width(node, table), width) == RowForm::Stacked
 }
 
 pub fn compact_auto_grid(

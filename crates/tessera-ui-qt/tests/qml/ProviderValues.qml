@@ -17,7 +17,6 @@ Window {
 
     property string trees: "[]"
     readonly property var nodes: JSON.parse(probe.trees)
-    readonly property real secondaryTextAlpha: Translation.colorSecondaryText.a
     readonly property int count: nodes.length
     // A row with no control of its own draws an empty choice, so the cell draws the row's box; a
     // link, or a button that opens a page, is the control of a row of its own, so the cell draws

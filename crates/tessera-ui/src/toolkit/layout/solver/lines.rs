@@ -6,6 +6,7 @@ use super::*;
 impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
     /// The flow the children of `node` go in, in this form.
     pub(in crate::toolkit::layout) fn flow(&self, node: &TreeNode) -> Flow {
+        let gap = self.part_gap(node);
         Flow {
             axis: self.axis(node),
             // The gap of a status banner's look stands between its glyph, text and button along
@@ -13,16 +14,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             gap: if node.look == Look::StatusBanner && self.axis(node) == Axis::Vertical {
                 node.layout.gap.map_or(0, |name| self.table.spacing(name))
             } else {
-                self.gap(node)
+                gap
             },
             align: self.align(node),
             wrap: wraps(&node.layout, self.compact) && !self.is_turned(node),
-            line_gap: node
-                .layout
+            line_gap: container_hints(node, self.compact, self.drawn)
                 .line_gap
-                .map_or_else(|| self.gap(node), |name| self.table.spacing(name)),
-            // A row turned vertical at its width stacks its children like the compact form.
-            shares: shares_extent(&node.layout, self.compact) && !self.is_turned(node),
+                .map_or(gap, |line| line.resolve(self.table)),
+            // A row of a number that stands vertical, turned at its width or declared so, stacks
+            // its children like the compact form.
+            shares: shares_extent(&node.layout, self.compact)
+                && (self.axis(node) == Axis::Horizontal || stack_width(node, self.table).is_none()),
             grid: node.layout.grid,
             trail: node.text.is_some()
                 && row_form(self.axis(node), &node.layout, None, 0) == RowForm::Trailing,
@@ -164,11 +166,11 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 height: 0,
             };
             let runs = self.runs(children, &sizes, gap);
-            for (number, line) in self
-                .lines(children, &sizes, flow, width)
-                .into_iter()
-                .enumerate()
-            {
+            let lines = self.lines(children, &sizes, flow, width);
+            let mut shared = sizes.clone();
+            self.share_lines(children, &mut shared, &lines, flow, width);
+            for (number, line) in lines.into_iter().enumerate() {
+                let height = shared[line.clone()].iter().map(|size| size.height).max();
                 let run = &sizes[line.clone()];
                 // A child that runs on in the text before it adds nothing along the line.
                 let inline = line
@@ -180,8 +182,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     + self.gaps(&children[line], gap))
                 .saturating_sub(inline);
                 block.width = block.width.max(along);
-                block.height += run.iter().map(|size| size.height).max().unwrap_or(0)
-                    + if number > 0 { flow.line_gap } else { 0 };
+                block.height += height.unwrap_or(0) + if number > 0 { flow.line_gap } else { 0 };
             }
             return block;
         }

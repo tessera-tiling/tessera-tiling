@@ -18,7 +18,6 @@ use tessera_ui::toolkit::component::{Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
-use tessera_ui::toolkit::names::Color;
 use tessera_ui::toolkit::native_exceptions::TRANSLATION_TABLES;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -28,8 +27,6 @@ use tessera_ui_qt::profile::{QtProfile, QtRole};
 use tessera_ui_test_support::conformance::{
     PeerFacts, PeerInventory, assert_names_follow_tree, assert_tolerance_ratchet, peer_violations,
 };
-
-const QML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/qml/Translation.qml");
 
 use tessera_ui_tables::qt::QtTable;
 
@@ -207,18 +204,9 @@ fn symbol_rasters_follow_neutral_appearance_and_scale_for_each_peer_kind() {
     }
 }
 
-/// The theme remains in QML. The dimensions come from the registered Rust table.
+/// The dimensions come from the registered Rust table.
 #[test]
-fn qt_registers_the_table_and_binds_every_colour() {
-    let qml = std::fs::read_to_string(QML).expect("Translation.qml reads");
-    let mut missing = Vec::new();
-    let has = |prefix: &str, name: String| qml.contains(&format!("property color {prefix}{name}:"));
-    for name in Color::ALL {
-        if !has("color", format!("{name:?}")) {
-            missing.push(format!("color {name:?}"));
-        }
-    }
-    assert!(missing.is_empty(), "Translation.qml lacks: {missing:?}");
+fn qt_registers_its_table() {
     let entry = TRANSLATION_TABLES
         .iter()
         .find(|table| table.provider == "tessera-ui-qt")

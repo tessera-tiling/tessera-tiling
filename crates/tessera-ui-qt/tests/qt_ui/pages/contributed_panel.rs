@@ -196,8 +196,30 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
         .with_child({
             let group = content.child("tree-panel").child("group");
             TreeNode::new(group.clone(), NodeKind::Group).with_children(loose(&group))
-        });
+        })
+        .with_children(actions(&content.child("tree-panel")));
     Tree::new(shell::headed(root, SECTION, model, None)).expect("the panel is a tree")
+}
+
+/// A line of actions of the page, as the Pro page declares "Recover key", and an integration with
+/// a change it offers.
+fn actions(page: &NodeId) -> [TreeNode; 2] {
+    let label = || TextRef::new(ids::UI_SECTION_ACTIONS);
+    let line = page.child("actions");
+    let integration = page.child("integration");
+    [
+        TreeNode::new(line.clone(), NodeKind::Group)
+            .with_child(TreeNode::new(line.child("recover"), NodeKind::Button).with_text(label())),
+        TreeNode::new(integration.clone(), NodeKind::Group)
+            .with_text(label())
+            .with_child(
+                TreeNode::new(integration.child("title"), NodeKind::Info).with_text(label()),
+            )
+            .with_child(
+                TreeNode::new(integration.keyed("action", "install"), NodeKind::Button)
+                    .with_text(label()),
+            ),
+    ]
 }
 
 /// The names of the lines of [`lists`].
@@ -228,8 +250,18 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
     let levels = TreeNode::new(row, NodeKind::ListRow)
         .with_child(
             TreeNode::new(copy.clone(), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    size: SizeRule::Fill,
+                    gap: Some(Spacing::RowDescription),
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
                 .with_child(
-                    TreeNode::new(copy.child("title"), NodeKind::Info)
+                    TreeNode::new(copy.child("title"), NodeKind::Button)
+                        .with_layout(LayoutSpec {
+                            flush: true,
+                            ..LayoutSpec::of(NodeKind::Button)
+                        })
+                        .with_look(Look::Borderless)
                         .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
                 )
                 .with_child(
@@ -240,7 +272,11 @@ fn lists(page: &NodeId) -> [TreeNode; 3] {
         .with_child(
             TreeNode::new(levels.clone(), NodeKind::Group)
                 .with_look(Look::Levels)
-                .with_children([level("see", !may_change), level("change", may_change)]),
+                .with_children([
+                    level("none", false),
+                    level("see", !may_change),
+                    level("change", may_change),
+                ]),
         );
     let list = page.child("list");
     let lines = LINES.map(|key| {
@@ -633,6 +669,46 @@ QQC2.ApplicationWindow {{
         assert_caption(&unselected, "native-unchecked");
     }
 
+    /// The button of a form row is the reference: the same component, caption and window.
+    fn a_line_of_actions_and_an_integration_paint_the_button_of_a_row() {
+        if !in_the_child("a_line_of_actions_and_an_integration_paint_the_button_of_a_row") {
+            return;
+        }
+        let open = open("1120", "2000");
+        let row = "settings-row-stacked-disable";
+        let recover = object(&["actions", "recover"]);
+        let install = "integration-install";
+        let rect = |name: &str| open.root.item_rect(name).unwrap_or_else(|| panic!("{name} is not drawn"));
+        // The corner along its diagonal, then the edge and the face before the caption.
+        let paint = |name: &str| {
+            let middle = rect(name)[3] / 2.0;
+            [(0.0, 0.0), (1.0, 1.0), (2.0, 2.0), (3.0, 3.0), (0.0, middle), (1.0, middle), (2.0, middle), (5.0, middle)]
+                .map(|(x, y)| open.root.item_pixel(name, x, y).expect("button pixel"))
+        };
+        let rest = paint(row);
+        assert_eq!(rest[7][0], 255, "the button of a row has a face");
+        assert_ne!(rest[0], rest[7], "the button of a row has a round corner");
+        for name in [recover.as_str(), install] {
+            assert_eq!(paint(name), rest, "{name} does not paint like the button of a row");
+        }
+        assert!(rect(install)[0] > rect("integration-panel")[0], "the button stands inside its card");
+
+        HEARD.with_borrow_mut(Vec::clear);
+        open.click(&recover, "press the action of a line");
+        open.click(install, "press the change of the integration");
+        assert_eq!(
+            HEARD.with_borrow(Vec::clone),
+            [recover.clone(), page().child("integration").keyed("action", "install").to_string()]
+                .map(|id| (id, Edit::Press))
+        );
+
+        // What a search answer and the return from a sheet call.
+        assert!(open.root.emit(&recover, "focusControl"), "no {recover}");
+        assert!(support::until(|| open.text(&recover, "visualFocus") == "true"), "the button shows no focus");
+        support::settle();
+        assert_ne!(paint(&recover), rest, "the button paints no focus ring");
+    }
+
     fn agent_permissions_have_a_card_face() {
         if !in_the_child("agent_permissions_have_a_card_face") {
             return;
@@ -643,6 +719,59 @@ QQC2.ApplicationWindow {{
             let [_, _, width, height] = open.root.item_rect(&name).expect("the card is laid out");
             let pixel = open.root.item_pixel(&name, width - 8.0, height / 2.0).expect("the card is drawn");
             assert_eq!(pixel[0], 255, "{group} paints an opaque card face");
+        }
+    }
+
+    /// A row in a card is no form row: its switch ends at the padding of the card.
+    fn a_switch_in_a_card_stands_at_the_end_of_its_row() {
+        if !in_the_child("a_switch_in_a_card_stands_at_the_end_of_its_row") {
+            return;
+        }
+        let open = open("1120", "1080");
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let [x, _, w, _] = rect(&open, &["listener", "card"]);
+            let label = open.root.item_rect("settings-row-listener-label").expect("the label is drawn");
+            let switch = open.root.item_rect("settings-row-listener-switch").expect("the switch is drawn");
+            assert!((label[0] - x - 12.0).abs() <= 1.0, "{width} px: the label starts at {}, the card at {x}", label[0]);
+            let end = switch[0] + switch[2];
+            assert!((x + w - end - 12.0).abs() <= 1.0, "{width} px: the switch ends at {end}, the card at {}", x + w);
+        }
+    }
+
+    fn agent_permission_choices_follow_the_row_width() {
+        if !in_the_child("agent_permission_choices_follow_the_row_width") {
+            return;
+        }
+        let open = open("1120", "1080");
+        let card = object(&["access", "card"]);
+        let row = page().child("access").child("card").keyed("row", "levels");
+        let title = row.child("copy").child("title").to_string();
+        let description = row.child("copy").child("description").to_string();
+        // The German words of the levels.
+        let choices = [("none", "Nichts"), ("see", "Sehen"), ("change", "Ändern")]
+            .map(|(key, text)| (row.child("level").keyed("level", key).to_string(), text));
+        for (width, wide) in [("1120", true), ("430", false)] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            for (choice, text) in &choices {
+                assert!(open.root.set_text(choice, "text", text));
+            }
+            support::settle();
+            let [x, _, w, _] = open.root.item_rect(&card).expect("card is drawn");
+            let [title_x, _, title_w, _] = open.root.item_rect(&title).expect("title is drawn");
+            let [_, description_y, _, description_h] = open.root.item_rect(&description).expect("description is drawn");
+            assert!(title_x >= x + 12.0, "{width}: title is outside the card padding");
+            for (choice, text) in &choices {
+                let [choice_x, choice_y, choice_w, _] = open.root.item_rect(choice).expect("choice is drawn");
+                assert!(choice_x >= x + 12.0 && choice_x + choice_w <= x + w - 12.0, "{width}: {text} is outside the card padding");
+                if wide {
+                    assert!(choice_x >= title_x + title_w && choice_y < description_y + description_h, "{width}: {text} is not beside the copy");
+                } else {
+                    assert!(choice_y >= description_y + description_h, "{width}: {text} is not below the copy");
+                }
+            }
         }
     }
 
@@ -719,6 +848,7 @@ QQC2.ApplicationWindow {{
         );
     }
 
+    /// The glyph stands before the copy of its row, above it in the compact window.
     fn every_feature_row_leads_with_its_glyph_wide_and_compact() {
         if !in_the_child("every_feature_row_leads_with_its_glyph_wide_and_compact") {
             return;
@@ -735,11 +865,17 @@ QQC2.ApplicationWindow {{
                 });
                 assert!(drawn, "{width} px: the row {key} paints its glyph: {:?}", open.root.item_rect(&name));
                 let label = format!("settings-row-{key}-label");
-                let ([gx, _, gw, _], [lx, ..]) = (
+                let ([gx, gy, gw, gh], [lx, ly, ..]) = (
                     open.root.item_rect(&name).expect("the glyph is drawn"),
                     open.root.item_rect(&label).unwrap_or_else(|| panic!("{label} is not drawn")),
                 );
-                assert!(gx + gw <= lx, "{width} px: the glyph of {key} leads its copy: glyph at {gx}+{gw}, copy at {lx}");
+                if width == "1120" {
+                    assert!(gx + gw <= lx, "{width} px: the glyph of {key} leads its copy: glyph at {gx}+{gw}, copy at {lx}");
+                } else {
+                    assert!((gx - lx).abs() <= 1.0, "{width} px: the glyph of {key} starts at {gx}, its copy at {lx}");
+                    let gap = ly - gy - gh;
+                    assert!((gap - 4.0).abs() <= 1.0, "{width} px: the copy of {key} is {gap} under its glyph");
+                }
             }
         }
     }

@@ -99,6 +99,7 @@ pub(crate) fn badge_json(b: &Badge) -> serde_json::Value {
     serde_json::json!({
         "label": b.label,
         "textSize": b.text_size,
+        "weight": b.weight.css(),
         "padding": b.padding,
         "height": b.height,
         "radius": b.radius,

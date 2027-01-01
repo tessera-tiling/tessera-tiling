@@ -340,16 +340,20 @@ impl Painter<'_, '_> {
         );
         let flush =
             node.look == Look::Borderless && container_hints(node, self.compact, &drawn).flush;
-        let button = if primary.is_some() || radius.is_some() || flush {
+        // The style reads its padding once: an override on the button does not reach it.
+        let button = if flush {
+            button.margin(Thickness::xy(
+                -f64::from(DrawnValues::WINDOWS_BUTTON_INSET),
+                0.0,
+            ))
+        } else {
+            button
+        };
+        let button = if primary.is_some() || radius.is_some() {
             let (button, resources) = if let Some((fill, _)) = primary {
                 (button.background(fill), primary_resources())
             } else {
                 (button, ResourceOverrides::new())
-            };
-            let resources = if flush {
-                resources.set("ButtonPadding", Thickness::uniform(0.0))
-            } else {
-                resources
             };
             let resources = match radius {
                 Some(value) => resources.set("ControlCornerRadius", CornerRadius::from(value)),
@@ -483,7 +487,7 @@ impl Painter<'_, '_> {
                     ))
                     .corner_radius(f64::from(keycap.shape.radius))
                     .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
-                    .border_brush(ThemeBrush::CardStroke)
+                    .border_brush(card_stroke())
                     .background(cap_face(keycap))
                     .content(super::labels::key_label(key)),
             )])

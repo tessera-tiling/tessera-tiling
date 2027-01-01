@@ -939,6 +939,57 @@ fn flow_lines_take_a_child_that_keeps_with_the_previous_one_to_the_next_line() {
     assert_eq!(pair.len(), 1);
     assert_eq!(pair[0], 0..2);
 }
+
+#[test]
+fn the_widest_kept_run_counts_the_leads_inside_it_and_no_run_of_one() {
+    let widths = [90, 30, 10, 10, 20, 20];
+    let kept =
+        |joined: &'static [usize]| widest_kept_run(&widths, |_| 5, |index| joined.contains(&index));
+    assert_eq!(kept(&[2, 3, 5]), 30 + 10 + 10 + 2 * 5);
+    assert_eq!(kept(&[1]), 90 + 5 + 30);
+    assert_eq!(kept(&[]), 0);
+}
+
+/// Red when a part that fills its wrapping row parts a run it keeps together, instead of the row
+/// moving what follows to the next line.
+#[test]
+fn a_kept_run_moves_the_next_part_of_the_row_to_another_line() {
+    let row_id = NodeId::root(Surface::Preferences);
+    let keys_id = row_id.child("keys");
+    let key = |name: &'static str, joined: bool| {
+        let mut key = TreeNode::new(keys_id.child(name), NodeKind::Info);
+        key.layout.keeps_with_previous = joined;
+        key.layout.can_break_before = joined;
+        key
+    };
+    let wrapping = LayoutSpec {
+        axis: Axis::Horizontal,
+        wrap: true,
+        gap: None,
+        size: SizeRule::Fill,
+        ..LayoutSpec::of(NodeKind::Group)
+    };
+    let keys = TreeNode::new(keys_id.clone(), NodeKind::Group)
+        .with_layout(wrapping)
+        .with_child(key("first", false))
+        .with_child(key("second", true));
+    let link = TreeNode::new(row_id.child("link"), NodeKind::Info);
+    let row = TreeNode::new(row_id.clone(), NodeKind::Group)
+        .with_layout(wrapping)
+        .with_child(keys)
+        .with_child(link);
+    // Two parts fit in the 200 of the window, three do not.
+    let frames = solve_measured(row, |_, _| Size {
+        width: 80,
+        height: 20,
+    });
+    let first = rect(&frames, &keys_id.child("first"));
+    let second = rect(&frames, &keys_id.child("second"));
+    let link = rect(&frames, &row_id.child("link"));
+    assert_eq!(first.y, second.y, "the run stands on one line");
+    assert!(link.y >= first.y + first.height, "{link:?} under {first:?}");
+}
+
 #[test]
 fn flow_break_points_need_an_oversized_run_and_a_declared_start() {
     let widths = [30, 10, 30, 10, 30];

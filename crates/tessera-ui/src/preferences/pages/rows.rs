@@ -28,10 +28,12 @@ use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use crate::toolkit::profile::Profile;
 
 mod editor;
+mod stacking;
 use crate::view_model::{
     ControlKind, PreferencesPage, SectionControlDescriptor, drawn_by_page, is_header_control,
 };
 use editor::{control_node, radios_column};
+pub use stacking::stack_form_rows;
 
 /// Why a page has no rows. `Display` is the catalog id; the window shows [`RowsError::text`].
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -136,6 +138,28 @@ pub fn group_card(id: NodeId, title: Option<TextRef>, rows: Vec<TreeNode>) -> Tr
         None => group,
     }
     .with_child(card)
+}
+
+/// Whether `card` is a form (`.list.form`): a card of settings rows ([`card_at`]) that each open
+/// with their words. A design with form columns lines the words and the controls up in them. A
+/// list on a card ([`Look::RowList`], [`Look::Boxed`]) is none, nor are rows that open with a
+/// picture.
+#[must_use]
+pub fn is_form_list(card: &TreeNode) -> bool {
+    is_settings_card(card)
+        && !card.children.is_empty()
+        && card.children.iter().all(|row| {
+            row.children
+                .first()
+                .is_none_or(|first| first.kind != NodeKind::Diagram)
+        })
+}
+
+/// Whether `card` is a plain card of settings rows ([`card_at`]).
+fn is_settings_card(card: &TreeNode) -> bool {
+    card.kind == NodeKind::Card
+        && card.look == Look::Plain
+        && card.children.iter().all(|row| row.look == Look::FormRow)
 }
 
 /// The layout of a row of settings (`.row`): in the narrow window its controls stay at its end
@@ -498,6 +522,23 @@ mod tests {
         assert_eq!(copy.give_way, crate::toolkit::layout::GiveWay::Late);
         assert_eq!(copy.size, SizeRule::Fill);
         assert_eq!(copy.gap, Some(Spacing::RowDescription));
+    }
+
+    /// A list on a card and rows that open with a picture have no form columns.
+    #[test]
+    fn only_a_plain_card_of_settings_rows_is_a_form() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("card");
+        let row = || form_row(id.child("row"), [], []);
+        let card = |row| card_at(id.clone(), vec![row]);
+        assert!(is_form_list(&card(row())));
+        for look in [Look::RowList, Look::Boxed] {
+            assert!(!is_form_list(&card(row()).with_look(look)), "{look:?}");
+        }
+        let mut pictured = row();
+        let picture = TreeNode::new(id.child("glyph"), NodeKind::Diagram);
+        pictured.children.insert(0, picture);
+        assert!(!is_form_list(&card(pictured)));
+        assert!(!is_form_list(&card_at(id.clone(), Vec::new())));
     }
 
     /// `.ctl { gap: 8px }` on every system, where the related gap is wider on some.

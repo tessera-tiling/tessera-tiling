@@ -2,6 +2,7 @@
 //! The window the bridge serves: the controller's QtApp on this thread, the Bus the QML engine made, announcements, and the locale before any window exists.
 
 use super::*;
+use tessera_ui::preferences::window_controller::restore_button;
 
 thread_local! {
     /// How many times the window was opened or rebuilt over a fresh snapshot.
@@ -182,13 +183,7 @@ impl qobject::Bus {
         };
         if action.to_string() == "restore" {
             let button = app.controller().finished_page().and_then(|tree| {
-                let button = tree.get(
-                    &tree
-                        .root()
-                        .id
-                        .child("undo-setting-foot")
-                        .child("restore-page"),
-                )?;
+                let button = tree.get(&restore_button(&tree.root().id))?;
                 (button.enabled && id.to_string() == button.id.to_string())
                     .then(|| button.id.clone())
             });

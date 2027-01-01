@@ -26,8 +26,8 @@ Item {
     required property var controller
 
     readonly property var spec: cell.specs[key] ?? ({ type: "", node: null, group: null, position: 0, count: 1 })
-    // A card row in place of a Plasma form row: on a page of cards, or in a list drawn as a card.
-    readonly property bool cards: pageCards || spec.listed === true
+    // A card row in place of a Plasma form row: on a page of cards, or in a list or a box drawn as a card.
+    readonly property bool cards: pageCards || spec.listed === true || spec.cardMember === true
     // Whether the row paints its part of the card; the block of a page of cards paints its own.
     readonly property bool ownCard: spec.listed === true || (pageCards && owner === "")
     readonly property var node: spec.node
@@ -37,7 +37,9 @@ Item {
     readonly property string owner: spec.owner ?? ""
     // An item that draws its node with everything in it. The core takes its height, so what follows stands below it.
     readonly property bool trailingSwitch: ShellActions.formTrailingSwitch(formed, formControls.length, formControls[0]?.kind === "Switch")
-    readonly property bool whole: ShellActions.formMeasuresWhole(chosen === modifierPart, chosen === formPart, spec.listed === true, trailingSwitch, kind, node?.kind === "Info")
+    // A row of a form list stands in the columns of the form while the window is wide.
+    readonly property bool formColumns: formed && spec.formList === true && ShellActions.formRowAcross(node.axis === "horizontal", Ui.compact, true, false)
+    readonly property bool whole: ShellActions.formMeasuresWhole(chosen === modifierPart, chosen === formPart || chosen === formColumnsPart, spec.listed === true || formColumns, trailingSwitch, kind, node?.kind === "Info")
     readonly property string nodeId: (kind === "row" || whole) && node ? node.id : ""
     // The title of a group whose other parts are items of their own.
     readonly property string titleOf: kind === "text" && !whole && node ? node.id : ""
@@ -86,44 +88,65 @@ Item {
 
     Component {
         id: levelsPart
-        ColumnLayout {
+        Item {
+            id: levelsRow
             readonly property bool flow: false
-            QQC2.Button {
-                id: subject
-                flat: true
-                text: Ui.text(cell.heading)
-                readonly property bool flush: cell.heading?.flushButton === true
-                Binding on leftPadding { when: subject.flush; value: 0 }
-                Binding on rightPadding { when: subject.flush; value: 0 }
-                Binding on topPadding { when: subject.flush; value: 0 }
-                Binding on bottomPadding { when: subject.flush; value: 0 }
-                // The KDE style draws the text in the background, so there is no contentItem to measure.
-                TextMetrics { id: subjectText; font: subject.font; text: subject.text }
-                Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
-                onClicked: cell.controller.press(cell.heading.id)
-            }
-            QQC2.Label {
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: Ui.text(cell.description)
-            }
-            Flow {
-                Layout.fillWidth: true
-                Repeater {
-                    model: Ui.part(cell.node, "level").children
-                    ActionButton {
-                        required property var modelData
-                        // `Ui.redraw` gives the focus back by this name.
-                        objectName: modelData.id
-                        text: Ui.text(modelData)
-                        checked: modelData.checked === true
-                        checkable: true
-                        Accessible.name: Ui.text(cell.heading) + " " + text
-                        // Qt clears the mark on a press; the page decides which level is chosen.
-                        onClicked: {
-                            checked = Qt.binding(() => modelData.checked === true);
-                            cell.controller.press(modelData.id);
+            readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
+            readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
+            implicitHeight: Math.max(levelsLine.implicitHeight + 2 * padBlock, Ui.measure(cell.node.minHeight))
+            GridLayout {
+                id: levelsLine
+                readonly property bool across: ShellActions.formRowAcross(cell.node.axis === "horizontal", Ui.compact, cell.node.stack === true, false)
+                columns: across ? 2 : 1
+                x: levelsRow.padInline
+                y: (levelsRow.implicitHeight - implicitHeight) / 2
+                width: levelsRow.width - 2 * levelsRow.padInline
+                columnSpacing: Ui.space(cell.node.gap)
+                rowSpacing: Ui.space(cell.node.gap)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Ui.space(cell.formCopy.gap)
+                    QQC2.Button {
+                        id: subject
+                        objectName: cell.heading?.id ?? ""
+                        flat: true
+                        text: Ui.text(cell.heading)
+                        readonly property bool flush: cell.heading?.flushButton === true
+                        Binding on leftPadding { when: subject.flush; value: 0 }
+                        Binding on rightPadding { when: subject.flush; value: 0 }
+                        Binding on topPadding { when: subject.flush; value: 0 }
+                        Binding on bottomPadding { when: subject.flush; value: 0 }
+                        // The KDE style draws the text in the background, so there is no contentItem to measure.
+                        TextMetrics { id: subjectText; font: subject.font; text: subject.text }
+                        Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
+                        onClicked: cell.controller.press(cell.heading.id)
+                    }
+                    QQC2.Label {
+                        objectName: cell.description?.id ?? ""
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: Ui.text(cell.description)
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: !levelsLine.across
+                    Layout.alignment: Ui.alignment(cell.node, levelsLine.across)
+                    Repeater {
+                        model: Ui.part(cell.node, "level").children
+                        ActionButton {
+                            required property var modelData
+                            // `Ui.redraw` gives the focus back by this name.
+                            objectName: modelData.id
+                            text: Ui.text(modelData)
+                            checked: modelData.checked === true
+                            checkable: true
+                            Accessible.name: Ui.text(cell.heading) + " " + text
+                            // Qt clears the mark on a press; the page decides which level is chosen.
+                            onClicked: {
+                                checked = Qt.binding(() => modelData.checked === true);
+                                cell.controller.press(modelData.id);
+                            }
                         }
                     }
                 }
@@ -151,7 +174,7 @@ Item {
             if (command)
                 return commandPart;
             if (formed)
-                return formPart;
+                return formColumns ? formColumnsPart : formPart;
             if (!control)
                 return keys ? modifierPart : null;
             if (choice)
@@ -242,9 +265,14 @@ Item {
             Repeater {
                 model: cell.actions.length
 
-                FormCard.FormButtonDelegate {
+                ActionButton {
                     required property int index
                     readonly property var entry: cell.actions[index] ?? null
+                    Layout.leftMargin: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
+                    Layout.rightMargin: Layout.leftMargin
+                    Layout.maximumWidth: cell.width - 2 * Layout.leftMargin
+                    Layout.bottomMargin: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
+                    primary: entry?.prominent === true
                     objectName: "integration-" + (entry ? entry.key : "")
                     enabled: entry ? entry.enabled : false
                     text: Ui.text(entry)
@@ -284,6 +312,7 @@ Item {
             objectName: "settings-note-" + cell.anchor
             readonly property bool gate: cell.gateLines.length > 0
             text: gate ? Ui.text(cell.gateLines[0]) : (cell.model.mcp ? cell.model.mcp.title : Ui.text(cell.node))
+            textWeight: gate ? Ui.weight(cell.gateLines[0]) : (cell.model.mcp ? cell.model.mcp.weight : Ui.weight(cell.node))
             detail: gate ? Ui.text(cell.gateLines[1] ?? null) : (cell.model.mcp ? cell.model.mcp.detail : "")
             statusOn: !gate && cell.model.mcp ? cell.model.mcp.on : false
             symbol: gate ? (cell.node.symbol ?? "") : (cell.model.mcp ? cell.model.mcp.symbol : "")
@@ -383,7 +412,7 @@ Item {
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "") + "-title"
                 Layout.fillWidth: true
                 text: Ui.text(cell.node)
-                font.weight: Font.DemiBold
+                font.weight: Translation.values.weightGroupHeading
                 wrapMode: Text.Wrap
             }
 
@@ -457,14 +486,16 @@ Item {
             Repeater {
                 model: cell.node ? cell.node.children.filter(child => child.kind === "Button").length : 0
 
-                FormCard.FormButtonDelegate {
+                ActionButton {
                     required property int index
                     readonly property var actionNode: cell.node.children.filter(child => child.kind === "Button")[index] ?? null
+                    primary: actionNode?.prominent === true
+                    width: Math.min(implicitWidth, cell.width)
                     readonly property string nodeId: actionNode?.id ?? ""
                     // A search answer and the return of the focus from a sheet find the button by these.
                     objectName: actionNode ? actionNode.id : ""
                     readonly property string searchAnchor: actionNode?.searchAnchor ?? ""
-                    function focusControl() { forceActiveFocus(); }
+                    function focusControl() { forceActiveFocus(Qt.TabFocusReason); }
                     enabled: actionNode ? actionNode.enabled : false
                     text: Ui.text(actionNode)
                     Accessible.name: text
@@ -496,7 +527,6 @@ Item {
             height: Math.max(implicitHeight, cell.height)
             readonly property real padInline: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingInline : 0
             readonly property real padBlock: cell.drawn && cell.drawn.card ? cell.drawn.card.paddingBlock : 0
-            readonly property color stateGround: cardFace.visible ? cardFace.fill : Kirigami.Theme.backgroundColor
 
             CardSegment {
                 id: cardFace
@@ -514,7 +544,7 @@ Item {
                 y: (row.implicitHeight - implicitHeight) / 2
                 width: row.width - 2 * row.padInline
                 columnSpacing: Ui.space(cell.node.gap)
-                rowSpacing: Ui.space(cell.node.gap)
+                rowSpacing: Ui.space(cell.node.lineGap ?? cell.node.gap)
 
                 Repeater {
                     model: cell.formLead.length
@@ -556,6 +586,121 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // A row of a form list: its name in the label column of the Plasma form (`FormRow`), its
+    // controls in the next one, and its other lines under them or, for a switch, beside it.
+    Component {
+        id: formColumnsPart
+
+        Item {
+            id: columnsRow
+            objectName: "settings-row-" + cell.anchor
+            implicitHeight: formGrid.implicitHeight + 2 * Ui.formRowPadding
+            height: Math.max(implicitHeight, cell.height)
+            readonly property var title: cell.formLines[0]?.kind === "Info" ? cell.formLines[0] : null
+            readonly property var lines: title ? cell.formLines.slice(1) : cell.formLines
+            // The parts of a line of controls each take their place in the column, so they wrap.
+            readonly property var controls: cell.formControls.reduce((all, entry) => all.concat(entry.kind === "Group" ? entry.children : [entry]), [])
+
+            GridLayout {
+                id: formGrid
+                x: Ui.formRowPaddingInline
+                y: (columnsRow.height - implicitHeight) / 2
+                width: columnsRow.width - 2 * x
+                columns: 3
+                columnSpacing: Translation.values.spacingRelated
+                rowSpacing: Translation.values.spacingRowDescription
+
+                QQC2.Label {
+                    readonly property string nodeId: columnsRow.title?.id ?? ""
+                    textFormat: Text.PlainText
+                    objectName: "settings-row-" + cell.anchor + "-" + (columnsRow.title?.name ?? "label")
+                    Layout.row: 0
+                    Layout.column: 0
+                    Layout.preferredWidth: Math.floor(formGrid.width * Translation.values.measureFormLabelPercent / 100)
+                    Layout.maximumWidth: Layout.preferredWidth
+                    Layout.alignment: Qt.AlignVCenter
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.Wrap
+                    font.weight: Translation.values.weightFormRowTitle
+                    // `Bus.revision` is read so a language switch re-evaluates the catalog text.
+                    text: columnsRow.title ? (Bus.revision, TextCatalog.formLabel(Ui.text(columnsRow.title), false)) : ""
+                    Accessible.name: Ui.text(columnsRow.title)
+                }
+
+                FormFlow {
+                    objectName: "settings-row-" + cell.anchor + "-controls"
+                    visible: columnsRow.controls.length > 0
+                    parts: columnsRow.controls
+                    bounded: !cell.trailingSwitch
+                    spacing: Translation.values.spacingTight
+                    Layout.row: 0
+                    Layout.column: 1
+                    Layout.columnSpan: cell.trailingSwitch ? 1 : 2
+                    Layout.fillWidth: bounded
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                ColumnLayout {
+                    visible: columnsRow.lines.length > 0
+                    spacing: Translation.values.spacingRowDescription
+                    Layout.row: cell.trailingSwitch || (!columnsRow.title && columnsRow.controls.length === 0) ? 0 : 1
+                    Layout.column: cell.trailingSwitch ? 2 : 1
+                    Layout.columnSpan: cell.trailingSwitch ? 1 : 2
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+
+                    Repeater {
+                        model: columnsRow.lines.length
+
+                        FormControl {
+                            required property int index
+                            entry: columnsRow.lines[index] ?? null
+                            Layout.fillWidth: true
+                            // The parts of a group (the shortcut of a session) wrap in the column too.
+                            sourceComponent: entry?.kind === "Group" ? formWrap : controlComponent
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Controls side by side, each on the next line where the column ends.
+    component FormFlow: Flow {
+        id: formFlow
+        required property var parts
+        // Whether the column gives the width; beside a trailing switch the controls keep theirs.
+        property bool bounded: true
+        readonly property real lineHeight: {
+            let height = 0;
+            for (const part of children)
+                height = Math.max(height, part.implicitHeight);
+            return height;
+        }
+
+        Repeater {
+            model: formFlow.parts.length
+
+            FormControl {
+                required property int index
+                entry: formFlow.parts[index] ?? null
+                // The least width the node names, never past the column.
+                width: Math.min(Math.max(implicitWidth, Ui.measure(entry?.size)), formFlow.bounded ? formFlow.width : Number.POSITIVE_INFINITY)
+                // Key caps are lower than the buttons after them: their group centres them in the line.
+                height: entry?.kind === "Group" ? Math.max(implicitHeight, formFlow.lineHeight) : implicitHeight
+            }
+        }
+    }
+
+    Component {
+        id: formWrap
+
+        FormFlow {
+            parts: parent?.entry?.children ?? []
+            spacing: Ui.space(parent?.entry?.gap)
         }
     }
 
@@ -640,13 +785,17 @@ Item {
             // PanelLayout measures the text and places it by this.
             readonly property string nodeId: entry?.id ?? ""
             readonly property bool help: entry?.kind === "Note"
+            readonly property font face: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
             textFormat: Text.PlainText
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             wrapMode: Text.Wrap
-            font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-            color: entry && entry.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, slotLoader.item?.stateGround ?? Kirigami.Theme.backgroundColor) : (help ? Ui.mutedText : Ui.textColor)
+            font.family: face.family
+            font.pointSize: face.pointSize
+            font.weight: Ui.weight(entry)
+            color: entry?.level === "failure" || entry?.level === "success" ? Translation.stateText(entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Translation.colorSuccess) : (help && !entry.ink ? Ui.mutedText : Ui.ink(entry))
             Accessible.name: text
+            Accessible.ignored: entry?.decorative ?? false
         }
     }
 

@@ -5,7 +5,8 @@
 //! controls and the texts are the panel's own and are tested in `components/gallery.rs`.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, assert_paints, keep_both_schemes};
+use crate::support::picture::settled;
 use std::rc::Rc;
 use tessera_core::layout::{LayoutId, OutputClass};
 use tessera_i18n::Localizer;
@@ -15,10 +16,14 @@ use tessera_ui::preferences::{
     CustomLayoutRow, CustomLayoutStatus, LayoutSuggestionRow, LayoutsGallery, PreferencesChange,
     PreferencesModel, SwapAnswer, SwapOfferRow, SwapUndoRow,
 };
+use tessera_ui::provider::Design;
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring;
+use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
+use tessera_ui_tables::qt::QtTable;
 
 const GALLERY_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/LayoutGalleryPanel.qml";
 
@@ -230,9 +235,10 @@ crate::support::qt_tests! {
         keep_both_schemes(window.root, "layouts-suggestion");
     }
 
-    /// A row of "Monitors" shows the shape of its monitor as a tag at the end of the row, and
-    /// keeps the width beside it.
-    fn a_monitor_row_ends_with_the_tag_of_its_shape() {
+    /// A row of "Monitors" shows the shape of its monitor as a tag beside its name, where the
+    /// controls of a form start, and its width under the tag. In the narrow window the tag goes
+    /// under the width, at the space the core declares.
+    fn a_monitor_row_shows_its_shape_as_the_control_of_a_form() {
         let window = open_with_a_suggestion();
         assert!(window.root.set_text("preferences", "openHeight", "2000"));
         support::settle();
@@ -242,17 +248,28 @@ crate::support::qt_tests! {
         let row = format!("row-{}", row.expect("the list holds the monitor").position);
         let shown = |name: &str| window.text(&format!("{row}-{name}"), "text");
         assert_eq!(shown("tag"), window.state.text("ui-layouts-suggestion-class-portrait"));
-        assert!(shown("text").contains("340"), "{}", shown("text"));
+        let help = shown("description");
+        assert!(help.contains("340"), "no width under the tag: {help:?}");
         let rect = |name: &str| {
             window
                 .root
                 .item_rect(&format!("{row}-{name}"))
                 .unwrap_or_else(|| panic!("the row draws no {name}"))
         };
-        let (width, tag) = (rect("text"), rect("tag"));
+        let (name, width, tag) = (rect("label"), rect("description"), rect("tag"));
         assert!(tag[2] > 0.0 && tag[3] > 0.0, "the tag has an area: {tag:?}");
-        assert!(width[0] + width[2] <= tag[0], "{width:?} stands before {tag:?}");
+        assert!(name[0] + name[2] <= tag[0], "{name:?} stands before {tag:?}");
+        assert_eq!(tag[0], width[0], "the tag and the width start the second column");
+        assert!(width[1] >= tag[1] + tag[3], "{width:?} stands under {tag:?}");
         keep_both_schemes(window.root, "layouts-monitors");
+
+        assert!(window.root.set_text("preferences", "fixedWidth", "430"));
+        support::settle();
+        let (width, tag) = (rect("description"), rect("tag"));
+        let gap = DrawnValues::for_design(Design::Kde).form_rows_stack.expect("KDE stacks its rows");
+        let below = tag[1] - width[1] - width[3];
+        assert!((below - f64::from(QtTable::REFERENCE.spacing(gap))).abs() < 1.0, "the tag stands {below} px under the text");
+        assert_eq!(tag[0], width[0], "the tag starts where the text does");
     }
 
     /// The resize step stands in the card of the layout shown, under the sizes of the main pane,
@@ -335,7 +352,23 @@ crate::support::qt_tests! {
         };
         let band = rect("layouts-failure");
         assert_eq!(window.text("layouts-failure", "visible"), "true");
-        assert_eq!(window.text("layouts-failure", "text"), "broken.js: SyntaxError");
+        let title = window.state.text("ui-layouts-custom-error-title");
+        assert_eq!(window.text("layouts-failure", "text"), format!("{title}\nbroken.js: SyntaxError"));
+        for (line, text, weight) in [(0, title.as_str(), "600"), (1, "broken.js: SyntaxError", "400")] {
+            let line = format!("layouts-failure-line-{line}");
+            assert_eq!(window.text(&line, "text"), text);
+            assert_eq!(window.text(&line, "font.weight"), weight, "{line}");
+        }
+        assert_eq!(
+            window.text("layouts-failure-line-1", "color"),
+            window.text("layouts-failure-line-0", "color"),
+            "the reason reads on the tint of a failure"
+        );
+        assert!(
+            window.number("layouts-failure-line-1", "font.pointSize")
+                < window.number("layouts-failure-line-0", "font.pointSize"),
+            "the reason is smaller than the title"
+        );
         assert_eq!(window.text("layouts-suggestion", "visible"), "false");
         assert!(
             band[1] + band[3] <= rect("layouts-cycle")[1],
@@ -962,21 +995,39 @@ crate::support::qt_tests! {
     /// Qt drops the picture that is shown before it has loaded the next one, unless the page
     /// tells it to keep it: without that, the picture is gone for a moment at every change.
     fn the_big_picture_stays_while_the_next_one_loads() {
+        use tessera_ui::preferences::SAMPLE_WINDOWS_DEFAULT;
+        use tessera_ui::preferences::pages::previews::{layout_spacing_of, sample_preview, spacing_of};
+        use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+
         let window = OpenWindow::open();
         assert!(window.root.set_text("preferences", "minHeight", "780"));
         assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
         window.show(SectionId::Layouts);
         let image = "layout-detail-preview";
         assert!(window.root.set_text(image, "reducedMotion", "true"));
-        assert!(support::until(|| window.text(image, "ready") == "true"));
+        assert!(support::until(|| settled(window.root, image)), "the first picture settles");
+        let held = window.held.borrow().clone();
+        let layout = held.selected_layout;
+        let sample = sample_preview(
+            &NodeId::root(Surface::Preferences),
+            layout.key(),
+            layout,
+            &window.app().drawn(),
+            Some(layout_spacing_of(&held)),
+            SAMPLE_WINDOWS_DEFAULT,
+            Some(spacing_of(&held).layout_options()),
+        );
+        let sample = sample.preview.expect("the core has a picture of the layout");
+        assert_paints(&window, image, &sample, window.text(image, "dark") == "true");
+
+        // The other pictures of the page give the budget back first, and nothing repaints this one
+        // once the test holds it: the reference is taken then.
+        let budget = support::wait_for("the picture budget", || PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT));
         let width = window.number(image, "width").round() as u32;
         let height = window.number(image, "height").round() as u32;
         let painted = || window.root.item_rgba(image, width, height);
         let before = painted().expect("the big picture paints");
-
-        let budget = tessera_ui::preview::artwork::PictureBudget::shared()
-            .reserve(tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT)
-            .expect("reserve the preparation budget");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
         support::settle();

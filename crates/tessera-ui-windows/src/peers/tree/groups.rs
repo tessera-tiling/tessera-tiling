@@ -118,7 +118,7 @@ impl Painter<'_, '_> {
             }
             (Some((minimum, columns)), _) if columns > 1 && node.children.len() > 1 => {
                 let gap = self.gap(node);
-                let gap_units = self.table.spacing(hints.gap.unwrap_or(Spacing::Related));
+                let gap_units = hints.resolved_gap(&self.table);
                 let columns = tessera_ui::toolkit::layout::grid_columns(
                     self.room.get(),
                     gap_units,
@@ -168,8 +168,8 @@ impl Painter<'_, '_> {
                     self.child_hint(node).compact,
                     self.room.get(),
                     drawn.page_padding_compact,
-                    hints.gap,
-                    self.container_hint(node).pad_name,
+                    hints.resolved_gap(&self.table),
+                    hints.pad_name,
                     &self.table,
                 );
                 let gap = packing.gap();
@@ -177,7 +177,12 @@ impl Painter<'_, '_> {
                     .iter()
                     .map(|child| {
                         let hint = self.child_hint(child);
-                        packing.part_width(hint.size, hint.own_line, || self.part_width(child))
+                        let least = hint
+                            .line_least(child.kind)
+                            .map(|least| self.table.metric(least))
+                            .or_else(|| self.kept_run(child));
+                        packing
+                            .part_width(hint.size, hint.own_line, least, || self.part_width(child))
                     })
                     .collect();
                 let lines = flow_lines_with_breaks(
@@ -187,6 +192,7 @@ impl Painter<'_, '_> {
                     |index| self.child_hint(kids[index]).keeps_with_previous,
                     |index| self.child_hint(kids[index]).can_break_before,
                 );
+                let mut whole = std::mem::take(&mut views);
                 for (line, run) in lines.into_iter().enumerate() {
                     if let [only] = &kids[run.clone()]
                         && only.kind == NodeKind::Choice
@@ -211,18 +217,20 @@ impl Painter<'_, '_> {
                         ));
                         continue;
                     }
+                    let widths = &widths[run.clone()];
                     let run = &kids[run];
                     let tracks = WrapTrack::for_line(
                         run.iter()
                             .map(|child| (child.kind, self.child_hint(child).size)),
                     );
+                    let share = |child: &TreeNode| {
+                        let hint = self.child_hint(child);
+                        tracks.track(child.kind, hint.size, hint.keeps_widest)
+                    };
                     let columns = || {
-                        run.iter().map(|child| {
-                            let hint = self.child_hint(child);
-                            match tracks.track(child.kind, hint.size, hint.keeps_widest) {
-                                TrackShare::Equal => GridLength::Star(1.0),
-                                TrackShare::Intrinsic => GridLength::Auto,
-                            }
+                        run.iter().map(|child| match share(child) {
+                            TrackShare::Equal => GridLength::Star(1.0),
+                            TrackShare::Intrinsic => GridLength::Auto,
                         })
                     };
                     if tracks == WrapTrack::Fields {
@@ -254,15 +262,32 @@ impl Painter<'_, '_> {
                         continue;
                     }
                     if tracks == WrapTrack::Fill {
-                        let cells = run.iter().enumerate().map(|(column, child)| {
-                            KeyedView::new(
-                                child.id.to_string(),
-                                Border::new()
-                                    .grid_column(column as i32)
-                                    .vertical_alignment(VerticalAlignment::Center)
-                                    .content(self.member(child, &node.children)),
-                            )
-                        });
+                        // A part that fills breaks its own lines in the room of its column.
+                        let row = self.room.get();
+                        let asked: Vec<Option<u32>> = run
+                            .iter()
+                            .zip(widths)
+                            .map(|(child, width)| {
+                                (share(child) == TrackShare::Intrinsic).then_some(*width)
+                            })
+                            .collect();
+                        let star = paint::star_room(row, gap, &asked);
+                        let cells: Vec<KeyedView> = run
+                            .iter()
+                            .zip(&asked)
+                            .enumerate()
+                            .map(|(column, (child, asked))| {
+                                self.room.set(asked.map_or(star, |_| row));
+                                KeyedView::new(
+                                    child.id.to_string(),
+                                    Border::new()
+                                        .grid_column(column as i32)
+                                        .vertical_alignment(VerticalAlignment::Center)
+                                        .content(self.member(child, &node.children)),
+                                )
+                            })
+                            .collect();
+                        self.room.set(row);
                         views.push(KeyedView::new(
                             format!("line-{line}"),
                             Grid::new()
@@ -293,10 +318,16 @@ impl Painter<'_, '_> {
                             .keyed_children(cells),
                     ));
                 }
+                let between = hints.resolved_line_gap(&self.table);
+                whole.push(KeyedView::new(
+                    "lines",
+                    StackPanel::new()
+                        .spacing(f64::from(between))
+                        .keyed_children(views),
+                ));
                 return StackPanel::new()
-                    .orientation(Orientation::Vertical)
                     .spacing(f64::from(gap))
-                    .keyed_children(views)
+                    .keyed_children(whole)
                     .into();
             }
             _ if hints.shares

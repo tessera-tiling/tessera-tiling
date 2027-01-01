@@ -49,7 +49,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(role(Role::Separator))
             .content(self.group(node))
             .into()
     }
@@ -59,18 +59,26 @@ impl Painter<'_, '_> {
     pub(in crate::peers::tree) fn under_line(
         &self,
         index: usize,
+        child: &TreeNode,
         hint: &ChildHint,
         view: View,
     ) -> View {
-        let Some(pad) = hint.divider_pad.filter(|_| hint.ruled && index > 0) else {
+        if !hint.ruled || index == 0 {
             return view;
+        }
+        let drawn = DrawnValues::for_design(Design::Windows);
+        let (line, pad) = match (drawn.look_top(child.look), hint.divider_pad) {
+            (0, None) => return view,
+            (0, Some(pad)) => (
+                self.table.metric(Measure::Hairline),
+                self.table.spacing(pad),
+            ),
+            (top, _) => (drawn.card.border_width, top - drawn.card.border_width),
         };
-        let line = f64::from(self.table.metric(Measure::Hairline));
-        let pad = f64::from(self.table.spacing(pad));
         Border::new()
-            .border_thickness(Thickness::new(0.0, line, 0.0, 0.0))
-            .border_brush(ThemeBrush::CardStroke)
-            .padding(Thickness::new(0.0, pad, 0.0, 0.0))
+            .border_thickness(Thickness::new(0.0, f64::from(line), 0.0, 0.0))
+            .border_brush(role(Role::Separator))
+            .padding(Thickness::new(0.0, f64::from(pad), 0.0, 0.0))
             .content(view)
             .into()
     }
@@ -115,11 +123,14 @@ impl Painter<'_, '_> {
                 shown(child, self.compact) && !paint::is_consumed_description(child, siblings)
             })
             .map(|child| {
-                let view = self.member(child, siblings);
+                // A titled row paints its own picked fill.
+                let (picked, view) = if child.look == Look::WindowRow {
+                    self.on_fill(child, || self.member(child, siblings))
+                } else {
+                    (None, self.member(child, siblings))
+                };
                 // A flush row brings no padding: only the gap of its group sets it apart.
                 let view: View = if is_row_card(child) && !self.container_hint(child).flush {
-                    // A titled row paints its own picked fill.
-                    let picked = picked_fill(child).filter(|_| child.look == Look::WindowRow);
                     let row = Border::new().content(view);
                     self.chrome(row, true, Some(child.look), picked)
                 } else {
@@ -131,8 +142,6 @@ impl Painter<'_, '_> {
         StackPanel::new().spacing(gap).keyed_children(rows).into()
     }
 
-    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
-    /// boxed rows and framed groups.
     /// A list the reader reorders: its rows are the items of a native `ListView` that drags
     /// them, and a drop goes back to the core as the dragged row and the row whose place it took.
     /// The children that are no row (the row that adds one) stay under the list, in place.
@@ -215,10 +224,12 @@ impl Painter<'_, '_> {
             .into()
     }
 
+    /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
+    /// boxed rows and framed groups.
     pub(in crate::peers::tree) fn card_frame(&self, row: Border) -> Border {
         let drawn = DrawnValues::for_design(Design::Windows);
         row.border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(card_stroke())
             .background(self.card_face())
             .corner_radius(f64::from(drawn.card.radius))
     }
@@ -264,15 +275,11 @@ impl Painter<'_, '_> {
         let min_height = look_box
             .and_then(|value| value.min_height)
             .unwrap_or_else(|| self.table.metric(Measure::SingleRowHeight));
-        let card = match picked {
-            Some(fill) => {
-                let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
-                let row = row.background(fill).corner_radius(f64::from(radius));
-                self.card_frame(Border::new()).content(row)
-            }
-            None => self.card_frame(row),
-        };
-        card.min_height(f64::from(min_height)).into()
+        let radius = drawn.card.radius.saturating_sub(drawn.card.border_width);
+        self.card_frame(Border::new())
+            .content(filled(row, picked).corner_radius(f64::from(radius)))
+            .min_height(f64::from(min_height))
+            .into()
     }
 }
 

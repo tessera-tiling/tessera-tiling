@@ -3,6 +3,7 @@
 
 mod about_panel;
 mod chrome_parity;
+mod colour_and_diagnostics;
 mod frame;
 mod header_pages;
 mod idle_layout;
@@ -12,6 +13,7 @@ mod new_pages;
 mod page_switch_scroll;
 mod peer_frames;
 mod reduced_motion;
+mod restore_footer;
 mod restore_question;
 mod rules_window;
 mod scheme_ink;
@@ -31,6 +33,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         about_panel::TESTS,
         spacing::TESTS,
         chrome_parity::TESTS,
+        colour_and_diagnostics::TESTS,
         frame::TESTS,
         header_pages::TESTS,
         idle_layout::TESTS,
@@ -39,6 +42,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         page_switch_scroll::TESTS,
         peer_frames::TESTS,
         reduced_motion::TESTS,
+        restore_footer::TESTS,
         restore_question::TESTS,
         rules_window::TESTS,
         scheme_ink::TESTS,

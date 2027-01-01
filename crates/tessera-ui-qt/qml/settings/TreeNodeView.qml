@@ -103,6 +103,7 @@ Item {
             textFormat: Text.PlainText
             objectName: view.node.id
             level: Ui.heading(view.node)
+            font.weight: Ui.weight(view.node)
             text: Ui.text(view.node)
             wrapMode: Text.Wrap
         }
@@ -118,7 +119,7 @@ Item {
             font.weight: Ui.weight(view.node)
             font.pointSize: view.node.brand ? Translation.fontPointSizeBrand : Kirigami.Theme.defaultFont.pointSize
             wrapMode: Text.Wrap
-            color: view.node.failure ? Translation.stateText(Kirigami.Theme.negativeTextColor, Kirigami.Theme.backgroundColor) : view.kind === "Note" ? Ui.mutedText : Kirigami.Theme.textColor
+            color: view.node.failure ? Translation.stateText(Kirigami.Theme.negativeTextColor) : view.kind === "Note" ? Ui.mutedText : Kirigami.Theme.textColor
             Accessible.name: text
             // A live text is a status (polite) or an alert (assertive), as the tree declares.
             Accessible.role: view.node.live === "polite" ? Accessible.StatusBar : view.node.live === "assertive" ? Accessible.AlertMessage : Accessible.StaticText

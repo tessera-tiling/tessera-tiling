@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tessera_ui::preferences::{WelcomePress, edit::Edit, welcome};
 use tessera_ui::toolkit::component::{Look, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::container_form;
+use tessera_ui::toolkit::layout::{child_form, container_form};
 use tessera_ui::toolkit::names::Spacing;
 use tessera_ui::toolkit::realize::{Placement, resolve_tree};
 
@@ -53,6 +53,10 @@ fn welcome_window_draws_the_shared_commands_and_both_previews() {
     assert_eq!(
         (&value["margin"], &value["gap"]),
         (&json!("page"), &json!("related"))
+    );
+    assert_eq!(
+        (&value["freeWidth"], &value["freeHeight"]),
+        (&json!(welcome::FREE_WIDTH), &json!(welcome::FREE_HEIGHT))
     );
     assert_eq!(value["notice"], Value::Null);
     assert_eq!(value["head"]["symbol"], "ownapplication");
@@ -226,8 +230,10 @@ fn payload(
         .iter()
         .find(|n| n.kind == NodeKind::Banner)
         .map(|card| {
-            let mut lines = card.children[0].children.iter().map(label);
+            let texts = &card.children[0].children;
+            let mut lines = texts.iter().map(label);
             json!({
+                "weight": texts.first().map(|title| child_form(&title.layout, false).weight.css()),
                 "symbol": card.symbol.map(symbol_word),
                 "symbolArt": art(card),
                 "boxed": card.look == Look::StatusBanner,
@@ -245,6 +251,8 @@ fn payload(
     let row = model.drawn.look_box(Look::ReadRow);
     Some(json!({
         "width": welcome::WIDTH,
+        "freeWidth": welcome::FREE_WIDTH,
+        "freeHeight": welcome::FREE_HEIGHT,
         "margin": space(margin),
         "gap": gap(&content),
         "buttonGap": gap(footer),

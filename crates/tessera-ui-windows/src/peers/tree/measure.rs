@@ -2,6 +2,7 @@
 //! The sizes, spacing and alignment a node is drawn at, and what a row or a recorder shows.
 
 use super::*;
+use tessera_ui::toolkit::layout::{row_room, row_turns, widest_kept_run};
 use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 /// The keys a resting recorder holds, one title per key cap; none while it listens or holds no
@@ -30,35 +31,45 @@ pub(super) fn recorder_caption(node: &TreeNode, localizer: &Localizer) -> String
 }
 
 impl Painter<'_, '_> {
-    /// Change form only for this row and its descendants. The sidebar stays in place.
+    /// Draw a row in the room its card leaves it. Change form only for this row and its
+    /// descendants. The sidebar stays in place.
     pub(super) fn responsive_row(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
-        let inset = drawn
-            .look_box(node.look)
-            .map_or(drawn.card.padding_inline, |b| b.padding_inline);
-        let room = self
-            .room
-            .get()
-            .saturating_sub(2 * (inset + drawn.card.border_width));
-        let mut row = self.clone();
-        row.room.set(room);
-        row.compact = tessera_ui::toolkit::layout::responsive_row_stacks(
-            self.compact,
-            node.look,
-            self.child_hint(node).compact,
-            tessera_ui::toolkit::layout::RowMeasure {
-                room,
-                gap: self.gap(node) as u32,
-                min_text: self.table.metric(Measure::MinTextWidth),
-            },
-            || self.fixed_width(node),
-            || {
-                node.children
-                    .first()
-                    .map_or(0, |first| self.fixed_width(first) + self.gap(first) as u32)
-            },
-        );
-        row.inner(node)
+        let outer = self.room.get();
+        let resolved = row_room(node, self.compact, outer, &drawn);
+        let room = resolved.width;
+        let compact = if !self.compact && row_turns(node, &self.table, outer) {
+            true
+        } else if resolved.formed {
+            tessera_ui::toolkit::layout::responsive_row_stacks(
+                self.compact,
+                node.look,
+                self.child_hint(node).compact,
+                tessera_ui::toolkit::layout::RowMeasure {
+                    room,
+                    gap: self.gap(node) as u32,
+                    min_text: self.table.metric(Measure::MinTextWidth),
+                },
+                || self.fixed_width(node),
+                || {
+                    node.children
+                        .first()
+                        .map_or(0, |first| self.fixed_width(first) + self.gap(first) as u32)
+                },
+            )
+        } else {
+            self.compact
+        };
+        self.room.set(room);
+        let view = if compact == self.compact {
+            self.inner(node)
+        } else {
+            let mut row = self.clone();
+            row.compact = compact;
+            row.inner(node)
+        };
+        self.room.set(outer);
+        view
     }
 
     pub(super) fn fixed_width(&self, node: &TreeNode) -> u32 {
@@ -71,6 +82,25 @@ impl Painter<'_, '_> {
             .map(|child| self.part_width(child))
             .reduce(|a, b| a + self.gap(node) as u32 + b)
             .unwrap_or_default()
+    }
+
+    /// The width a part that fills a wrapping line and wraps itself counts with when the line
+    /// breaks: its widest run that keeps together. `None` for any other part.
+    pub(super) fn kept_run(&self, node: &TreeNode) -> Option<u32> {
+        if self.child_hint(node).size != SizeRule::Fill || !self.container_hint(node).wrap {
+            return None;
+        }
+        let parts: Vec<&TreeNode> = node
+            .children
+            .iter()
+            .filter(|part| shown(part, self.compact))
+            .collect();
+        let widths: Vec<u32> = parts.iter().map(|part| self.part_width(part)).collect();
+        Some(widest_kept_run(
+            &widths,
+            |_| self.gap(node) as u32,
+            |index| self.child_hint(parts[index]).keeps_with_previous,
+        ))
     }
 
     /// Measure the visible contents of a cluster, including the keys of a resting recorder.
@@ -108,6 +138,11 @@ impl Painter<'_, '_> {
             }
             NodeKind::Choice => {
                 chip_width(&self.text(node)).max(self.table.metric(Measure::MinTextWidth))
+            }
+            NodeKind::Link if node.symbol.is_some() => {
+                chip_width(&self.text(node))
+                    + DesignValues::LINK_GLYPH_GAP
+                    + self.table.metric(Measure::IconSide)
             }
             NodeKind::Switch | NodeKind::Diagram => self.table.metric(Measure::ControlHeight),
             NodeKind::TextField => self.table.metric(Measure::EntryMinWidth),

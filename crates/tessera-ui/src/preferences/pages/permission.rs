@@ -359,7 +359,13 @@ impl PermissionPageState {
         let lines: Vec<TextRef> = std::iter::once(status_text.clone())
             .chain(detail.map(TextRef::new))
             .collect();
-        let mut status = super::notices::banner(&id, "status", self.state.level(), lines, None);
+        let mut status = super::notices::titled(super::notices::banner(
+            &id,
+            "status",
+            self.state.level(),
+            lines,
+            None,
+        ));
         status.accessible_name = Some(status_text.clone());
         status.live = None;
         if granted {

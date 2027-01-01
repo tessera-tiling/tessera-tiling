@@ -105,7 +105,9 @@ crate::support::qt_tests! {
         // The icon is a quarter of a disc around its upper left corner.
         assert!(alpha(0.8) < 0.01, "the lower right corner is empty: {}", alpha(0.8));
         // As strong as the secondary text, in every version of Kirigami.
-        assert!((alpha(0.3) - 0.66).abs() < 0.01, "the disc is muted: {}", alpha(0.3));
+        let muted = open.number(&icon, "opacity");
+        assert!((0.4..0.95).contains(&muted), "the icon is weaker than the text: {muted}");
+        assert!((alpha(0.3) - muted).abs() < 0.01, "the disc is muted: {}", alpha(0.3));
     }
 
     fn pro_pages_follow_without_moving_the_open_page() {

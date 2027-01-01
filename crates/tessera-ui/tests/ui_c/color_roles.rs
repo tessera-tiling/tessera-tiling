@@ -103,6 +103,102 @@ fn secondary_text_reaches_seven_to_one_only_in_a_palette_of_high_contrast(
     }
 }
 
+/// The secondary ink of a theme moves only as far as it must to read on the window and on the
+/// ground tinted with the accent, and a muted icon is as strong as that ink on the window.
+#[rstest::rstest]
+#[case::breeze_light([112, 125, 138], [35, 38, 41], [239, 240, 241], [186, 221, 238], false, 4.5)]
+#[case::breeze_dark([161, 169, 177], [252, 252, 252], [32, 35, 38], [41, 77, 96], false, 4.5)]
+#[case::breeze_light_with_more_contrast_asked([112, 125, 138], [35, 38, 41], [239, 240, 241], [186, 221, 238], true, 7.0)]
+#[case::black_on_white([112, 125, 138], [0, 0, 0], [255, 255, 255], [197, 231, 248], false, 7.0)]
+#[case::white_on_black([161, 169, 177], [255, 255, 255], [0, 0, 0], [18, 52, 70], false, 7.0)]
+fn the_secondary_ink_of_a_theme_reads_on_the_window_and_on_a_selected_row(
+    #[case] muted: [u8; 3],
+    #[case] text: [u8; 3],
+    #[case] window: [u8; 3],
+    #[case] tinted: [u8; 3],
+    #[case] asked: bool,
+    #[case] least: f64,
+) {
+    use tessera_ui::wcag::{composite, contrast_ratio, secondary_text_ink, secondary_text_share};
+    let ratio =
+        |ink: [u8; 3], ground: [u8; 3]| contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+    let ink = secondary_text_ink(muted, text, window, &[window, tinted], asked);
+    for ground in [window, tinted] {
+        let seen = ratio(ink, ground);
+        assert!(seen >= least, "{ink:?} on {ground:?} is {seen:.2}:1");
+    }
+    assert!(ratio(ink, tinted) < least + 0.2, "{ink:?} went too far");
+
+    let share = secondary_text_share(ink, text, window);
+    let icon = ratio(composite(text, window, share), window);
+    let strength = ratio(ink, window);
+    assert!(
+        (icon - strength).abs() < 0.4,
+        "{icon:.2} against {strength:.2}"
+    );
+}
+
+/// The view of a custom scheme is not always further from the ink than the window is: secondary
+/// text and state text read on the cards, the insets and the selected rows of such a scheme too.
+#[rstest::rstest]
+#[case::view_lighter_than_a_dark_window([161, 169, 177], [252, 252, 252], [30, 30, 30], [48, 48, 48], [38, 38, 38])]
+#[case::view_darker_than_a_light_window([112, 125, 138], [35, 38, 41], [255, 255, 255], [228, 228, 228], [240, 240, 240])]
+fn text_reads_on_every_ground_of_a_custom_scheme(
+    #[case] muted: [u8; 3],
+    #[case] text: [u8; 3],
+    #[case] window: [u8; 3],
+    #[case] card: [u8; 3],
+    #[case] inset: [u8; 3],
+    #[values((false, 4.5), (true, 7.0))] (asked, least): (bool, f64),
+) {
+    use tessera_ui::wcag::{
+        composite, contrast_ratio, secondary_text_floor, secondary_text_ink, state_text_share,
+        text_grounds,
+    };
+    let ratio =
+        |ink: [u8; 3], ground: [u8; 3]| contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+    let grounds = text_grounds(window, card, inset, [61, 174, 233], 0.3);
+    let ink = secondary_text_ink(muted, text, window, &grounds, asked);
+    let floor = secondary_text_floor(text, window, &grounds, asked);
+    for ground in grounds {
+        let seen = ratio(ink, ground);
+        assert!(seen >= least, "{ink:?} on {ground:?} is {seen:.2}:1");
+        let faded = ratio(composite(text, ground, floor), ground);
+        assert!(
+            !asked || faded >= least,
+            "{faded:.2}:1 at {floor} on {ground:?}"
+        );
+    }
+
+    let negative = [218, 68, 83];
+    let share = state_text_share(negative, text, &[window, card]);
+    for ground in [window, card] {
+        let seen = ratio(composite(text, negative, share), ground);
+        assert!(seen >= 4.45, "failure text on {ground:?} is {seen:.2}:1");
+    }
+}
+
+/// Where no ink reaches the ratio on every ground, the ink goes as far as it can on its own side
+/// and never to the colour of the window.
+#[test]
+fn a_secondary_ink_that_cannot_reach_the_ratio_stays_on_the_side_of_the_text() {
+    use tessera_ui::wcag::{secondary_text_ink, text_grounds};
+    let (text, window) = ([252, 252, 252], [48, 48, 48]);
+    let grounds = text_grounds(window, [90, 90, 90], [60, 60, 60], [61, 174, 233], 0.3);
+    let ink = secondary_text_ink([161, 169, 177], text, window, &grounds, true);
+    assert_eq!(ink, [255; 3]);
+}
+
+#[test]
+fn a_secondary_ink_that_reads_is_kept() {
+    let ink = [80, 40, 40];
+    let window = [239, 240, 241];
+    assert_eq!(
+        tessera_ui::wcag::secondary_text_ink(ink, [35, 38, 41], window, &[window], false),
+        ink
+    );
+}
+
 /// An outline reaches 3:1 when more contrast is asked for or the desktop's frames say so, and
 /// keeps its own share otherwise.
 #[rstest::rstest]
@@ -200,5 +296,45 @@ fn state_text_reaches_four_and_a_half_to_one(
         assert!(less < 4.5, "{less:.2}:1 reads already below {share}");
     } else {
         assert_eq!(share, 0.0, "a state colour that reads stays as it is");
+    }
+}
+
+/// The box Kirigami draws for a failure or a warning lays the colour of the state on the window
+/// with a fifth of its strength, more than any tint of the core. Every line of a band reads on its
+/// ground in the ink the core gives it, whatever the accent does to the muted ink.
+#[rstest::rstest]
+#[case::breeze_light([112, 125, 138], [35, 38, 41], [239, 240, 241], [255, 255, 255])]
+#[case::breeze_dark([161, 169, 177], [252, 252, 252], [32, 35, 38], [20, 22, 24])]
+fn every_line_of_a_band_reads_on_the_ground_of_its_band(
+    #[case] muted: [u8; 3],
+    #[case] text: [u8; 3],
+    #[case] window: [u8; 3],
+    #[case] card: [u8; 3],
+    #[values([61, 174, 233], [255, 246, 200], [24, 24, 72])] accent: [u8; 3],
+    #[values((false, 4.5), (true, 7.0))] (asked, least): (bool, f64),
+) {
+    use tessera_ui::preferences::page_composition::banner_line_muted;
+    use tessera_ui::provider::Design;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::wcag::{composite, contrast_ratio, secondary_text_ink, text_grounds};
+
+    let grounds = text_grounds(window, card, window, accent, 0.3);
+    let detail = secondary_text_ink(muted, text, window, &grounds, asked);
+    let offer = f64::from(DrawnValues::for_design(Design::Kde).notice_fill_percent) / 100.0;
+    for (band, alarm, tone, share) in [
+        ("failure", true, [218, 68, 83], 0.2),
+        ("warning", true, [246, 116, 0], 0.2),
+        ("offer", false, accent, offer),
+    ] {
+        let ground = composite(tone, window, share).map(f64::from);
+        for line in 0..2 {
+            let ink = if banner_line_muted(alarm, line) {
+                detail
+            } else {
+                text
+            };
+            let ratio = contrast_ratio(ink.map(f64::from), ground);
+            assert!(ratio >= least, "line {line} of the {band}: {ratio:.2}:1");
+        }
     }
 }

@@ -139,6 +139,13 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "headerTrail"]
         fn header_trail(self: &ShellActions) -> bool;
+        /// Whether the core lets the window maximize.
+        #[qinvokable]
+        #[cxx_name = "windowMaximizable"]
+        fn window_maximizable(self: &ShellActions) -> bool;
+        #[qinvokable]
+        #[cxx_name = "applicationIcon"]
+        fn application_icon(self: &ShellActions) -> QString;
         /// The level the shell tree declares for the title of the page.
         #[qinvokable]
         #[cxx_name = "pageHeadingLevel"]
@@ -306,11 +313,8 @@ mod qobject {
         #[cxx_name = "ruleTileSize"]
         fn rule_tile_size(self: &ShellActions, icon: f64, tight_spacing: f64) -> f64;
         #[qinvokable]
-        #[cxx_name = "bannerLineHeading"]
-        fn banner_line_heading(self: &ShellActions, failure: bool, index: i32) -> bool;
-        #[qinvokable]
         #[cxx_name = "bannerLineMuted"]
-        fn banner_line_muted(self: &ShellActions, failure: bool, index: i32) -> bool;
+        fn banner_line_muted(self: &ShellActions, alarm: bool, index: i32) -> bool;
     }
 }
 
@@ -340,11 +344,8 @@ impl qobject::ShellActions {
     pub fn rule_tile_size(&self, icon: f64, tight_spacing: f64) -> f64 {
         tessera_ui::toolkit::layout::rule_tile_size(icon, tight_spacing)
     }
-    pub fn banner_line_heading(&self, failure: bool, index: i32) -> bool {
-        page_composition::banner_line_style(failure, index).0
-    }
-    pub fn banner_line_muted(&self, failure: bool, index: i32) -> bool {
-        page_composition::banner_line_style(failure, index).1
+    pub fn banner_line_muted(&self, alarm: bool, index: i32) -> bool {
+        page_composition::banner_line_muted(alarm, index)
     }
 
     pub fn layout_pass_allowed(&self, entries: u32, distinct_seen: u32) -> bool {

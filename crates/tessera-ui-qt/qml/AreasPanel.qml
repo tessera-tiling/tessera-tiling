@@ -237,7 +237,7 @@ QQC2.ScrollView {
                                             Layout.fillWidth: true
                                             text: monitor.text
                                             font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorName
-                                            font.weight: Font.Bold
+                                            font.weight: Translation.values.weightMonitorName
                                             color: Ui.textColor
                                             horizontalAlignment: Text.AlignHCenter
                                             elide: Text.ElideRight
@@ -315,7 +315,7 @@ QQC2.ScrollView {
                                 visible: scopeText.at >= 0
                                 text: scopeText.monitorName
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
-                                font.weight: Font.Bold
+                                font.weight: Translation.values.weightMonitorScope
                             }
                             QQC2.Label {
                                 textFormat: Text.PlainText

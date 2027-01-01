@@ -63,16 +63,24 @@ QQC2.ApplicationWindow {
         return true;
     }
 
-    // Clicks the cycle row `key` past its grip, as a reader picks it, then presses Alt+Down
-    // (`unused` fills the second argument every caller passes).
+    // Clicks the cycle row `key` past its grip, as a reader picks it, and runs no turn of the event
+    // loop (`unused` fills the second argument every caller passes).
     // False when the page draws no such row.
-    function clickThenAltDown(key, unused) {
+    function clickRow(key, unused) {
         const row = tester.findChild(panel, "layout-card-" + key);
         if (!row) {
             return false;
         }
         const at = row.mapToItem(panel, row.width * 3 / 4, row.height / 2);
         tester.mouseClick(panel, at.x, at.y);
+        return true;
+    }
+
+    // Clicks the cycle row `key`, then presses Alt+Down.
+    function clickThenAltDown(key, unused) {
+        if (!clickRow(key, unused)) {
+            return false;
+        }
         // A reader's next key comes after the page has been drawn again.
         tester.wait(0);
         tester.keyClick(Qt.Key_Down, Qt.AltModifier);

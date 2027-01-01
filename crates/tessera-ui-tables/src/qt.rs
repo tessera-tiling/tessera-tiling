@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Kirigami lengths in logical pixels, with the font measurements of the current window.
+use tessera_ui::provider::Design;
 use tessera_ui::toolkit::{
-    component::Look,
+    component::{Look, NodeKind},
     design_values::DesignValues,
-    layout::{ShellFrame, TranslationTable},
+    drawn::DrawnValues,
+    layout::{LayoutSpec, ShellFrame, TranslationTable, container_form},
     names::{ControlSize, Measure, Spacing, Text},
 };
 
@@ -61,15 +63,25 @@ impl QtTable {
     const TITLE_BELOW: f64 = 8.0;
 
     /// KDE-specific chrome beyond the semantic names. Fractional lengths stay unrounded.
-    pub fn chrome(
-        &self,
-        drawn: &tessera_ui::toolkit::drawn::DrawnValues,
-    ) -> [(&'static str, f64); 96] {
-        use tessera_ui::toolkit::names::Tint;
+    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 114] {
+        use tessera_ui::toolkit::{layout::Weight, names::Tint};
+        let weight = |weight: Weight| f64::from(weight.css());
         [
             (
                 "spacingCompactPageTop",
                 f64::from(DesignValues::PAGE_TOP_COMPACT),
+            ),
+            (
+                "spacingFormRowStack",
+                f64::from(
+                    container_form(
+                        &LayoutSpec::of(NodeKind::ListRow),
+                        Look::FormRow,
+                        true,
+                        drawn,
+                    )
+                    .resolved_gap(self),
+                ),
             ),
             ("spacingHealthCardV", 10.0),
             ("spacingComfortable", self.small * 2.0),
@@ -107,6 +119,14 @@ impl QtTable {
                 "measurePreviewTitleThickness",
                 drawn.preview.title_bar.line_height,
             ),
+            (
+                "measureCaptionButtonWidth",
+                f64::from(drawn.window_bar.caption_width),
+            ),
+            (
+                "measureCaptionButtonHeight",
+                f64::from(drawn.window_bar.caption_height),
+            ),
             ("measureSwatchHeight", 27.0),
             ("measureSegmentHeight", 28.0),
             ("measureControlRadius", f64::from(drawn.control_radius)),
@@ -143,7 +163,6 @@ impl QtTable {
             ("opacityHover", 0.06),
             ("opacitySelection", 0.3),
             ("opacityNavHover", 0.15),
-            ("opacitySecondaryText", 0.66),
             ("opacityDescription", 0.75),
             ("opacityPreviewTitle", drawn.preview.title_bar.line_opacity),
             ("opacityPillOutline", 0.25),
@@ -196,6 +215,34 @@ impl QtTable {
             ("scaleMonitorConnector", 0.78),
             ("scaleMonitorHead", 0.88),
             ("measureAreaBoardGap", 10.0),
+            ("weightPageTitle", weight(drawn.page_heading_weight)),
+            ("weightGroupHeading", weight(drawn.group_heading_weight)),
+            ("weightSidebarCaption", weight(drawn.sidebar_caption_weight)),
+            (
+                "weightSidebarCurrent",
+                weight(drawn.sidebar_selection.weight),
+            ),
+            ("weightKeycap", weight(drawn.keycap.weight)),
+            ("weightAddRow", weight(drawn.layouts.add_text_weight)),
+            ("weightFoldTitle", weight(drawn.weights.fold_title)),
+            ("weightButton", weight(drawn.weights.button)),
+            (
+                "weightSelectedSegment",
+                weight(drawn.weights.selected_segment),
+            ),
+            ("weightRowTitle", weight(drawn.weights.row_title)),
+            ("weightFormRowTitle", weight(drawn.weights.form_row_title)),
+            (
+                "weightStackedRowTitle",
+                weight(drawn.weights.stacked_row_title),
+            ),
+            ("weightMonitorName", weight(drawn.areas.monitor_name_weight)),
+            (
+                "weightMonitorScope",
+                weight(drawn.areas.monitor_scope_weight),
+            ),
+            ("weightTag", weight(drawn.areas.tag.text_weight)),
+            ("weightHereTag", weight(drawn.areas.here.text_weight)),
         ]
     }
 
@@ -287,7 +334,7 @@ impl TranslationTable for QtTable {
             // The solver adds `Spacing::Heading` under the line.
             Measure::GroupTitleBand => Self::TITLE_LINE.ceil() as u32,
             Measure::NavRowHeight => 36,
-            Measure::TitlebarHeight => (self.grid * 2.5).round() as u32,
+            Measure::TitlebarHeight => DrawnValues::for_design(Design::Kde).window_bar.min_height,
             _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
@@ -317,6 +364,37 @@ mod tests {
     use super::QtTable;
 
     const FRAME: f64 = 0.2;
+
+    #[test]
+    fn the_weights_are_the_drawn_ones_of_the_design() {
+        use tessera_ui::{provider::Design, toolkit::drawn::DrawnValues};
+        let chrome = QtTable::REFERENCE.chrome(&DrawnValues::for_design(Design::Kde));
+        let weights: Vec<_> = chrome
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("weight"))
+            .collect();
+        assert_eq!(
+            weights,
+            [
+                ("weightPageTitle", 500.0),
+                ("weightGroupHeading", 600.0),
+                ("weightSidebarCaption", 600.0),
+                ("weightSidebarCurrent", 700.0),
+                ("weightKeycap", 500.0),
+                ("weightAddRow", 600.0),
+                ("weightFoldTitle", 500.0),
+                ("weightButton", 500.0),
+                ("weightSelectedSegment", 600.0),
+                ("weightRowTitle", 500.0),
+                ("weightFormRowTitle", 400.0),
+                ("weightStackedRowTitle", 600.0),
+                ("weightMonitorName", 600.0),
+                ("weightMonitorScope", 700.0),
+                ("weightTag", 500.0),
+                ("weightHereTag", 600.0),
+            ]
+        );
+    }
 
     #[test]
     fn a_high_contrast_scheme_gives_outlines_the_share_of_the_frames() {

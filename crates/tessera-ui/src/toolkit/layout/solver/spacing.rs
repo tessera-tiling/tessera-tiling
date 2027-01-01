@@ -29,19 +29,10 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         self.turned.is_some_and(|turned| std::ptr::eq(turned, node))
     }
 
-    /// Whether `node`, `width` wide, turns vertical: the wide form of a titled wrap row under
-    /// its [`stack_width`]. The compact form already stacks it.
+    /// Whether `node`, `width` wide, turns vertical ([`row_turns`]). The compact form already
+    /// stacks it.
     pub(in crate::toolkit::layout) fn turns(&self, node: &TreeNode, width: u32) -> bool {
-        let stack_under = stack_width(node, self.table);
-        !self.compact
-            && !self.is_turned(node)
-            && stack_under.is_some()
-            && row_form(
-                axis_of(&node.layout, false),
-                &node.layout,
-                stack_under,
-                width,
-            ) == RowForm::Stacked
+        !self.compact && !self.is_turned(node) && row_turns(node, self.table, width)
     }
 
     /// This solver, with `node` turned vertical: only `node` changes, its children see the
@@ -171,40 +162,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             let row = DrawnValues::list_row();
             return even(row.padding.inline, row.padding.block);
         }
-        let page = node.kind == NodeKind::Page;
-        let by = match pad_of(&node.layout, node.look, self.compact, self.drawn) {
-            Some(Inset::Space(Spacing::Page)) if page => {
-                return Pads {
-                    start: self.page_side(),
-                    end: self.page_side(),
-                    block: self.table.shell_frame(ShellFrame::PageBlock),
-                    top: 0,
-                    foot: None,
-                };
-            }
-            None => 0,
-            Some(Inset::Space(name)) => self.table.spacing(name),
-            Some(Inset::Metric(name)) => self.table.metric(name),
-            Some(Inset::Drawn { inline, block, top }) => {
-                return Pads {
-                    start: inline,
-                    end: inline,
-                    block,
-                    top,
-                    foot: None,
-                };
-            }
-            Some(Inset::Start(name)) => {
-                return Pads {
-                    start: self.table.spacing(name),
-                    end: 0,
-                    block: 0,
-                    top: 0,
-                    foot: None,
-                };
-            }
-        };
-        even(by, by)
+        let pad = pad_of(&node.layout, node.look, self.compact, self.drawn);
+        if node.kind == NodeKind::Page && matches!(pad, Some(Inset::Space(Spacing::Page))) {
+            return Pads {
+                start: self.page_side(),
+                end: self.page_side(),
+                block: self.table.shell_frame(ShellFrame::PageBlock),
+                top: 0,
+                foot: None,
+            };
+        }
+        Pads::of(pad, self.table)
     }
 
     /// The start inset of `child` in a flow along `axis`; only a stack has one.
@@ -217,10 +185,19 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
     }
 
     pub(in crate::toolkit::layout) fn gap(&self, node: &TreeNode) -> u32 {
-        if let Some(Some(gap)) = self.drawn.look_box(node.look).map(|look| look.gap) {
-            return gap;
+        gap_value(
+            gap_of(&node.layout, self.compact || self.is_turned(node)),
+            self.drawn.look_box(node.look).and_then(|look| look.gap),
+            self.table,
+        )
+    }
+
+    pub(in crate::toolkit::layout) fn part_gap(&self, node: &TreeNode) -> u32 {
+        if node.look == Look::Actions {
+            return container_hints(node, self.compact, self.drawn).resolved_gap(self.table);
         }
-        gap_of(&node.layout, self.compact).map_or(0, |name| self.table.spacing(name))
+        compact_form_gap(&node.layout, node.look, self.compact, self.drawn)
+            .map_or_else(|| self.gap(node), |name| self.table.spacing(name))
     }
 
     /// The space before `child`, when it is not first: its own `lead`, else the flow's `gap`.

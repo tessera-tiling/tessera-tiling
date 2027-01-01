@@ -2,6 +2,7 @@
 //! Geometry decisions for the preferences shell.
 use cxx_qt_lib::QString;
 use tessera_ui::preferences::PreferencesWindowPolicy;
+use tessera_ui::toolkit::layout::WindowSpec;
 
 use super::{app, qobject::ShellActions, shell};
 
@@ -12,6 +13,16 @@ impl ShellActions {
             u32::try_from(width).unwrap_or(0),
             u32::try_from(compact_width).unwrap_or(0),
         )
+    }
+
+    /// Whether the core lets the window maximize.
+    pub fn window_maximizable(&self) -> bool {
+        WindowSpec::PREFERENCES.maximizable()
+    }
+
+    /// The name of the application's icon in the icon theme.
+    pub fn application_icon(&self) -> QString {
+        QString::from(tessera_ui::APPLICATION_ID)
     }
 
     pub fn show_organization_status(&self, compact: bool) -> bool {

@@ -75,6 +75,13 @@ fn the_table_has_one_row_per_area_and_one_cell_per_monitor() {
 
     let monitors = rows_of(&page(&content(), &state(&monitors), &monitors));
     let head = &monitors.children[0];
+    use tessera_ui::toolkit::layout::Weight;
+    for column in &head.children {
+        assert_eq!(column.layout.weight, Weight::Semibold, "{}", column.id);
+    }
+    for row in &monitors.children[1..] {
+        assert_eq!(row.layout.weight, Weight::Bold, "{}", row.id);
+    }
     assert_eq!(
         head.children
             .iter()

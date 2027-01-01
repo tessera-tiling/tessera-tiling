@@ -17,6 +17,7 @@ use tessera_i18n::ids::{UI_RULES_MODE_FLOAT_UNLISTED, UI_RULES_MODE_TILE_UNLISTE
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::rows::row_help;
+use tessera_ui::preferences::window_controller::{restore_button, restore_foot, restore_help};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::component::{
     AppGlyph, Look, NodeKind, NodeState, Symbol, TextRef, Tree, TreeNode,
@@ -115,6 +116,19 @@ fn settled<T: Copy + PartialEq>(
             .map(|seen| (seen.id, seen.name, seen.kind.0, seen.rect))
             .collect();
         panic!("{what} do not settle: {all:?}")
+    })
+}
+
+/// The row of the screen with the line above `part`, at the start of `part`: the nearest one that
+/// stands out from the paint under it enough to be seen.
+fn line_above(window: HWND, above: RECT, part: RECT) -> Option<i32> {
+    wait_until(APPEAR, || {
+        let printed = Printed::of(window);
+        let ground = printed.at(part.left, part.top - 1);
+        (above.bottom..part.top).rev().find(|y| {
+            let ink = printed.at(part.left, *y);
+            ink.iter().zip(ground).any(|(a, b)| (a - b).abs() >= 8)
+        })
     })
 }
 
@@ -341,6 +355,8 @@ fn the_windows_of_an_area_stand_on_cards() {
         .expect("the core sizes a window row");
     let table = WinUiTranslation::default();
     let gap = f64::from(table.spacing(Spacing::ListRowGap));
+    // The id of a row is on its content: the padding and the border of the card are around it.
+    let pad = f64::from(look.padding_block + drawn.card.border_width);
     let side = f64::from(table.metric(Measure::AppTileSize));
     for (choice, scheme) in [
         (SchemeChoice::Light, &drawn.light),
@@ -358,29 +374,25 @@ fn the_windows_of_an_area_stand_on_cards() {
             let ids = [
                 rows[0].clone(),
                 rows[1].clone(),
-                says.child("select"),
                 says.child("icon"),
                 rows[0].child("controls").child("rule"),
             ];
             let (_owner, window) = open(vec![area_list(list, &rows, false)]);
-            let [row, next, select, icon, rule] =
+            let [row, next, icon, rule] =
                 settled(window, "the window rows", |seen| placed(seen, &ids));
             let case = format!("{choice:?}, compact {compact}: row {row:?}, icon {icon:?}");
+            let least = f64::from(look.min_height.unwrap_or(0));
             assert!(
-                dip(window, select.left - row.left) >= f64::from(look.padding_inline) - 1.0,
-                "the row brings no padding, {case}"
+                dip(window, row.bottom - row.top) + 2.0 * pad >= least - 1.0,
+                "the card is lower than {least} px, {case}"
             );
             assert!(
-                dip(window, row.bottom - row.top) >= f64::from(look.min_height.unwrap_or(0)) - 1.0,
-                "the row is too low, {case}"
-            );
-            assert!(
-                (dip(window, next.top - row.bottom) - gap).abs() <= 1.0,
-                "the next row {next:?} is not {gap} px below, {case}"
+                (dip(window, next.top - row.bottom) - gap - 2.0 * pad).abs() <= 1.0,
+                "the card of the next row {next:?} is not {gap} px below, {case}"
             );
             assert!(
                 rule.right <= row.right && rule.bottom <= row.bottom,
-                "the action {rule:?} leaves its card, {case}"
+                "the action {rule:?} leaves its row, {case}"
             );
             assert!(
                 (dip(window, icon.right - icon.left) - side).abs() <= 1.0,
@@ -392,8 +404,8 @@ fn the_windows_of_an_area_stand_on_cards() {
             wait_until(APPEAR, || {
                 let printed = Printed::of(window);
                 let [face, ground, tile] = [
-                    (row.right - inside, (row.top + row.bottom) / 2),
                     (row.left - inside, (row.top + row.bottom) / 2),
+                    (row.left, (row.bottom + next.top) / 2),
                     (icon.left + inside, (icon.top + icon.bottom) / 2),
                 ]
                 .map(|(x, y)| printed.at(x, y));
@@ -420,7 +432,7 @@ fn the_windows_of_an_area_stand_on_cards() {
 fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
     let _live = live_window();
     let full = contributed_page_tree();
-    let foot = full
+    let foot_node = full
         .root()
         .children
         .last()
@@ -430,26 +442,28 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
         .with_text(TextRef::verbatim("Block"));
     let ids = [
         block.id.clone(),
-        foot.id.clone(),
-        foot.id.child("restore-help"),
-        foot.id.child("restore-page"),
+        restore_foot(&full.root().id),
+        restore_help(&full.root().id),
+        restore_button(&full.root().id),
     ];
     let table = WinUiTranslation::default();
+    let drawn = DrawnValues::for_design(Design::Windows);
     let above = table.spacing(Spacing::Section)
         + table.metric(Measure::Hairline)
         + table.spacing(Spacing::FilterRow);
-    for compact in [false, true] {
+    for (compact, choice) in [(false, SchemeChoice::Light), (true, SchemeChoice::Dark)] {
         let _area = compact.then(common::work_area::narrow_work_area);
+        let _scheme = platform::notice_test_scheme(choice);
         for locale in ["en", "de", "ru"] {
             let page = TreeNode::new(full.root().id.clone(), NodeKind::Page);
             let (_owner, window) = open_page(
                 locale,
-                Tree::of(page.with_children([block.clone(), foot.clone()])),
+                Tree::of(page.with_children([block.clone(), foot_node.clone()])),
             );
             let [block, foot, help, button] =
                 settled(window, "the foot of the page", |seen| placed(seen, &ids));
             let case = format!(
-                "{locale}, compact {compact}: block {block:?}, foot {foot:?}, help {help:?}, \
+                "{locale}, {choice:?}, compact {compact}: block {block:?}, foot {foot:?}, help {help:?}, \
                  button {button:?}"
             );
             let near = |a: i32, b: i32| dip(window, (a - b).abs()) <= 1.0;
@@ -465,17 +479,22 @@ fn the_foot_of_a_page_keeps_its_help_and_its_button_together() {
                 (dip(window, foot.top - block.bottom) - f64::from(above)).abs() <= 1.0,
                 "the foot is not {above} px under the block, {case}"
             );
-            wait_until(APPEAR, || {
-                let printed = Printed::of(window);
-                let ground = printed.at(foot.left, foot.top - 1);
-                (block.bottom..foot.top)
-                    .any(|y| printed.at(foot.left, y) != ground)
-                    .then_some(())
-            })
-            .unwrap_or_else(|| panic!("no line stands above the foot, {case}"));
-            if compact {
+            assert!(
+                line_above(window, block, foot).is_some(),
+                "no line shows above the foot, {case}"
+            );
+            if compact && button.top >= help.bottom {
+                let hints = container_hints(&foot_node, compact, &drawn);
+                let between = hints.line_gap.expect("the foot has a line gap");
                 assert!(
-                    button.top >= help.bottom || button.left >= help.right,
+                    (dip(window, button.top - help.bottom) - f64::from(table.spacing(between)))
+                        .abs()
+                        <= 1.0,
+                    "the lines do not stand {between:?} apart, {case}"
+                );
+            } else if compact {
+                assert!(
+                    button.left >= help.right,
                     "the button covers the help, {case}"
                 );
             } else {
@@ -512,14 +531,15 @@ fn the_card_of_a_selected_window_takes_the_fill_of_the_core() {
         let list = page().child("windows");
         let rows = [list.keyed("row", "1"), list.keyed("row", "2")];
         let (_owner, window) = open(vec![area_list(list, &rows, true)]);
-        let cards = settled(window, "the window rows", |seen| placed(seen, &rows));
+        let contents = settled(window, "the window rows", |seen| placed(seen, &rows));
+        // In the padding of the card, beside its content.
         let inside = px(window, 4);
         // The first frames of a window hold no paint yet.
         let mut last = None;
         wait_until(APPEAR, || {
             let printed = Printed::of(window);
             let [face, picked] =
-                cards.map(|card| printed.at(card.right - inside, (card.top + card.bottom) / 2));
+                contents.map(|row| printed.at(row.left - inside, (row.top + row.bottom) / 2));
             let percent = i32::from(tint.percent);
             let wanted: [i32; 3] = std::array::from_fn(|channel| {
                 (face[channel] * (100 - percent) + ink[channel] * percent + 50) / 100

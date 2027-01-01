@@ -61,6 +61,9 @@ pub struct DrawnValues {
     pub card: CardValues,
     /// Size rule for a default list row measured as a whole native control.
     pub whole_list_row_size: super::layout::SizeRule,
+    /// Space between the parts of a settings row where the design puts them one under the other
+    /// in the narrow window; `None` keeps them on one line.
+    pub form_rows_stack: Option<super::names::Spacing>,
     /// A row of a sidebar.
     pub sidebar_item: SidebarItemValues,
     /// The line before the untitled last group of a sidebar (`.nav-sep`).
@@ -175,6 +178,8 @@ pub struct DrawnValues {
     pub page_heading_weight: Weight,
     /// Weight of the caption over a group of rows of a sidebar (`.nav-caption`).
     pub sidebar_caption_weight: Weight,
+    /// Weights of the words no node of a tree carries.
+    pub weights: ControlWeights,
     /// Size of the caption of the navigation (`.nav-caption` and the label of the compact
     /// selector), as a percentage of the body text.
     pub sidebar_caption_percent: u32,
@@ -444,9 +449,8 @@ impl DrawnValues {
             Look::Actions => Some(LookBox {
                 padding_inline: 0,
                 padding_block: 0,
-                // `.actions` wraps at `gap: 4px 6px`; its row gap is the one the two
-                // divider offsets of the card measure.
-                gap: Some(layouts.actions_gap_block),
+                // `.actions` keeps the inline gap beside a button and the block gap after a break.
+                gap: Some(layouts.actions_gap_inline),
                 min_height: None,
             }),
             Look::WindowRow => Some(LookBox {

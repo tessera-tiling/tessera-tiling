@@ -2,7 +2,7 @@
 //! The looks the core dresses the HUD and the toast with: the measures of
 //! the HUD card and the scheme of a notice.
 
-use cxx_qt_lib::{QString, QStringList};
+use cxx_qt_lib::{QList, QString, QStringList};
 
 use std::rc::Rc;
 
@@ -10,7 +10,7 @@ use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::{TagTone, Tree};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::{ControlSize, Text};
+use tessera_ui::toolkit::names::{Color, ControlSize, Text};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::focus_ring::{self, InBox, Ringed};
@@ -54,6 +54,10 @@ pub(crate) fn tag_text_ink(
 
 fn rgb(color: &QString) -> Option<[u8; 3]> {
     parse_hex_rgb(&color.to_string())
+}
+
+fn all_rgb(colors: &QStringList) -> Option<Vec<[u8; 3]>> {
+    colors.iter().map(rgb).collect()
 }
 
 impl qobject::StyleCatalog {
@@ -104,11 +108,14 @@ impl qobject::StyleCatalog {
         values["spacingSidebarSepInset"] = DesignValues::SIDEBAR_SEPARATOR_INSET.into();
         values["measureStepperWidth"] =
             DesignValues::qt_stepper_width(table.control_size(ControlSize::Compact)).into();
-        values["measureTitleCaptionMinWidth"] = DesignValues::QT_TITLE_CAPTION_MIN_WIDTH.into();
         values["measureRecordDash"] = serde_json::json!(DesignValues::QT_RECORDER_DASH);
         values["keyJoin"] = tessera_ui::preferences::KEY_JOIN.into();
         values["opacityVerdictAccent"] = DesignValues::QT_VERDICT_ACCENT_ALPHA.into();
         values["ruleTileTint"] = format!("color{:?}", DesignValues::RULE_TILE_TINT).into();
+        // The fills of a notice are the same in both schemes.
+        for fill in [Color::ToastFill, Color::ToastErrorFill, Color::ToastOsdFill] {
+            values[format!("color{fill:?}")] = tessera_ui::accent::to_hex(fill.srgb(false)).into();
+        }
         let body = QtTable::BODY_POINTS;
         let points = |permille| body * (f64::from(permille) / 1000.0);
         let (toast_points, toast_line_height) = DesignValues::qt_toast_type(body);
@@ -116,6 +123,7 @@ impl qobject::StyleCatalog {
             "brand": points(Text::BRAND_EM),
             "navCaption": DesignValues::QT_NAV_CAPTION_POINTS,
             "title": body * DesignValues::QT_TITLE_EM,
+            "titleLineHeight": DesignValues::qt_title_line_px(body),
             "cardTitle": points(Text::CARD_TITLE_EM),
             "caption": points(Text::CAPTION_EM),
             "key": points(Text::STATUS_EM),
@@ -154,7 +162,6 @@ impl qobject::StyleCatalog {
         card: &QString,
         sidebar: &QString,
     ) -> QString {
-        use tessera_ui::toolkit::names::Color;
         let rgb = |color: &QString, role: Color| {
             parse_hex_rgb(&color.to_string()).unwrap_or_else(|| role.srgb(dark))
         };
@@ -179,9 +186,7 @@ impl qobject::StyleCatalog {
         frame: f64,
         asked: bool,
     ) -> f64 {
-        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
-        let parsed: Option<Vec<[u8; 3]>> = grounds.iter().map(rgb).collect();
-        let Some(grounds) = parsed else {
+        let Some(grounds) = all_rgb(grounds) else {
             return 0.0;
         };
         rgb(ink).zip(rgb(ground)).map_or(0.0, |(ink, ground)| {
@@ -190,13 +195,12 @@ impl qobject::StyleCatalog {
         })
     }
 
-    pub fn state_text_share(&self, state: &QString, ink: &QString, ground: &QString) -> f64 {
-        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+    pub fn state_text_share(&self, state: &QString, ink: &QString, grounds: &QStringList) -> f64 {
         rgb(state)
             .zip(rgb(ink))
-            .zip(rgb(ground))
-            .map_or(0.0, |((state, ink), ground)| {
-                tessera_ui::wcag::state_text_share(state, ink, &[ground])
+            .zip(all_rgb(grounds))
+            .map_or(0.0, |((state, ink), grounds)| {
+                tessera_ui::wcag::state_text_share(state, ink, &grounds)
             })
     }
 
@@ -224,19 +228,72 @@ impl qobject::StyleCatalog {
         )
     }
 
+    pub fn text_grounds(
+        &self,
+        window: &QString,
+        card: &QString,
+        inset: &QString,
+        accent: &QString,
+        selection: f64,
+    ) -> QStringList {
+        let grounds = rgb(window)
+            .zip(rgb(card))
+            .zip(rgb(inset).zip(rgb(accent)))
+            .map(|((window, card), (inset, accent))| {
+                tessera_ui::wcag::text_grounds(window, card, inset, accent, selection)
+            });
+        QStringList::from(
+            &grounds
+                .into_iter()
+                .flatten()
+                .map(|ground| QString::from(&tessera_ui::accent::to_hex(ground)))
+                .collect::<QList<QString>>(),
+        )
+    }
+
     pub fn secondary_text_floor(
         &self,
         ink: &QString,
         window: &QString,
-        tinted: &QString,
+        grounds: &QStringList,
         asked: bool,
     ) -> f64 {
-        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
         rgb(ink)
             .zip(rgb(window))
-            .zip(rgb(tinted))
-            .map_or(0.0, |((ink, window), tinted)| {
-                tessera_ui::wcag::secondary_text_floor(ink, window, &[tinted], asked)
+            .zip(all_rgb(grounds))
+            .map_or(0.0, |((ink, window), grounds)| {
+                tessera_ui::wcag::secondary_text_floor(ink, window, &grounds, asked)
+            })
+    }
+
+    pub fn secondary_text_ink(
+        &self,
+        muted: &QString,
+        text: &QString,
+        window: &QString,
+        grounds: &QStringList,
+        asked: bool,
+    ) -> QString {
+        rgb(muted)
+            .zip(rgb(text))
+            .zip(rgb(window).zip(all_rgb(grounds)))
+            .map_or_else(
+                || muted.clone(),
+                |((muted, text), (window, grounds))| {
+                    let ink =
+                        tessera_ui::wcag::secondary_text_ink(muted, text, window, &grounds, asked);
+                    QString::from(&tessera_ui::accent::to_hex(ink))
+                },
+            )
+    }
+
+    pub fn secondary_text_share(&self, ink: &QString, text: &QString, window: &QString) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(ink)
+            .zip(rgb(text))
+            .zip(rgb(window))
+            .map_or(1.0, |((ink, text), window)| {
+                tessera_ui::wcag::secondary_text_share(ink, text, window)
             })
     }
 

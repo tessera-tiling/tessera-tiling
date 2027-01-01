@@ -162,26 +162,13 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         // row that does not wrap.
         let lines = self.lines(children, &sizes, flow, rect.width);
         if flow.wrap && axis == Axis::Horizontal {
-            // A grid's short last line keeps the column width its cards were measured at.
-            let full = lines.first().map_or(0, ExactSizeIterator::len);
-            let breakable_kept = children.iter().any(|child| child.layout.can_break_before);
-            for line in lines
-                .iter()
-                .filter(|line| flow.grid.is_none() || line.len() == full)
-            {
-                self.share_line(
-                    &children[line.clone()],
-                    &mut sizes[line.clone()],
-                    rect.width,
-                    gap,
-                    breakable_kept,
-                );
-            }
+            self.share_lines(children, &mut sizes, &lines, flow, rect.width);
         }
-        let one_line = !flow.wrap || (trail && lines.len() == 1);
+        let line_count = lines.len();
+        let one_line = !flow.wrap || (trail && line_count == 1);
         let mut across = 0;
         let mut last = rect;
-        for line in lines {
+        for (number, line) in lines.into_iter().enumerate() {
             let cross_space = if one_line {
                 axis.cross(Size {
                     width: rect.width,
@@ -339,7 +326,9 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 };
                 last = framed;
             }
-            across += cross_space + flow.line_gap;
+            if number + 1 < line_count {
+                across += cross_space + flow.line_gap;
+            }
         }
     }
 

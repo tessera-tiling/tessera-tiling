@@ -3,18 +3,23 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod actions_gaps;
 mod application_icon;
+mod band_titles;
 mod capture_second_monitor;
 mod command_message_ids;
 mod conformance_peers;
 mod debug_report_backend;
 mod fill_wraps_in_its_room;
+mod flow_frames_without_wrap;
 mod hud_layout_names;
 mod hud_text_room;
+mod key_row;
 mod layout_invariants;
 mod layout_meta_consistency;
 mod layout_thumbnail;
 mod layouts_knob_gap;
+mod look_gaps;
 mod mouse_controls_unreachable;
 mod nav_icons;
 mod navigation_rows;
@@ -47,6 +52,8 @@ mod toolkit_model;
 mod toolkit_profile;
 mod traits_contract;
 mod tray_menu_localization;
+mod turned_rows;
 mod ui_provider_registry;
 mod ux_prefs_polish;
 mod working_set;
+mod wrap_padding;

@@ -43,10 +43,7 @@ impl Painter<'_, '_> {
                         .automation_name(self.spoken(child))
                         .automation_help_text(self.help(child))
                         .min_height(f64::from(values.action_min_height))
-                        .resource_overrides(ResourceOverrides::new().set(
-                            "ButtonPadding",
-                            Thickness::xy(f64::from(values.action_padding_inline), 0.0),
-                        ))
+                        .padding(Thickness::xy(f64::from(values.action_padding_inline), 0.0))
                         .content(
                             TextBlock::new()
                                 .text(self.text(child))

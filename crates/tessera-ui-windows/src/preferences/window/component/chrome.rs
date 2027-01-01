@@ -59,6 +59,9 @@ impl PreferencesWindow {
             Message::WindowWidth(size.width as u32)
         }));
         if let Some(trees) = &self.custom_trees {
+            let room = self
+                .width
+                .min(Win32Translation.metric(Measure::PageColumnMaxWidth));
             let views: Vec<KeyedView> = trees
                 .iter()
                 .enumerate()
@@ -85,7 +88,7 @@ impl PreferencesWindow {
                             tree.root(),
                             &localizer,
                             context,
-                            compact,
+                            (compact, room),
                         ),
                     )
                 })
@@ -177,8 +180,9 @@ impl PreferencesWindow {
                 .is_selected(is_selected);
             let row = if let Some((data, _)) = resolved_nav
                 .get(&nav_item_id(entry.section))
-                .and_then(|node| crate::peers::tree::symbol_data(node, &localizer))
-            {
+                .and_then(|node| {
+                    crate::peers::tree::symbol_data(node, &localizer, theme::contrast())
+                }) {
                 row.icon(Icon::image_data(data))
             } else if let Some(glyph) = pages::contributed_glyph(entry.section) {
                 row.icon(Icon::font(glyph))

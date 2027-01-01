@@ -10,6 +10,8 @@ The local `TextBlock::automation_raw` binding sets WinUI `AutomationProperties.A
 
 An image can take prepared pixels: `Image::source_pixels` with a `PixelImage` (`src/declaration.rs`), blue first and multiplied by alpha. `src/native/winui/images.rs` `pixel_bitmap` copies them into a `WriteableBitmap`, so there is nothing to load or decode, and the image counts as open from the start; `src/native/bindings.rs` has the bitmap and its buffer for it.
 
+A button takes a padding: `Button::padding` (`src/declaration.rs`), with its arms in `src/generated.rs` and `src/native/generated.rs` and `Control::PaddingProperty` in `src/native/bindings.rs`. The styles of WinUI set it with `{StaticResource ButtonPadding}`, which is read once, so a resource override on the button does not reach it.
+
 A title bar the content extends into keeps `TitleBarTheme::Legacy` (`src/native/winui/window/mod.rs` `apply_title_bar_theme`). With any other theme the App SDK repaints it on a worker thread at each change of the system colours, and that repaint crashes (microsoft/WindowsAppSDK#7084). `WindowVisuals::caption_buttons` colours its buttons on the UI thread instead; `src/native/bindings.rs` has the setters of `IAppWindowTitleBar` for it. A contrast theme still replaces those colours with its own.
 
 ## Key Files

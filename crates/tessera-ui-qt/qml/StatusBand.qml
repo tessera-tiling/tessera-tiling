@@ -11,6 +11,8 @@ FormCard.AbstractFormDelegate {
     id: root
 
     property string detail: ""
+    // The weight of `text`, as the core declares it for the line.
+    property int textWeight: Font.Normal
     property bool statusOn: false
     // The core's symbol for the state (`Ui.symbol`).
     property string symbol: ""
@@ -50,7 +52,7 @@ FormCard.AbstractFormDelegate {
                 objectName: root.objectName + "-text"
                 Layout.fillWidth: true
                 text: root.text
-                font.weight: Font.DemiBold
+                font.weight: root.textWeight
                 wrapMode: Text.Wrap
                 Accessible.ignored: true
             }

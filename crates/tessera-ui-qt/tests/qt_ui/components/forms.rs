@@ -60,6 +60,100 @@ fn assert_switch_beside_text(open: &OpenWindow, row: &str) {
 }
 
 crate::support::qt_tests! {
+    fn qml_preserves_named_and_drawn_gap_values() {
+        let probe = QmlProbe::write_file("DrawnGapProbe.qml", r#"
+            import QtQuick
+            import QtQuick.Controls as QQC2
+            import app.tesseratiling.tessera
+            QQC2.ApplicationWindow {
+                objectName: "gap-probe"
+                width: 240; height: 120; visible: true
+                property real named: Ui.space("Tight")
+                property real expectedNamed: Translation.values.spacingTight
+                property real drawn: Ui.space(41)
+                property real zero: Ui.space(0)
+            }
+        "#);
+        let page = Session::with(&[]).open_at(&probe.url);
+        assert_eq!(at(&page, "gap-probe", "named"), at(&page, "gap-probe", "expectedNamed"));
+        assert_eq!(at(&page, "gap-probe", "drawn"), 41.0, "QML lost a drawn gap");
+        assert_eq!(at(&page, "gap-probe", "zero"), 0.0, "QML lost a zero gap");
+    }
+
+    fn compact_form_rows_take_their_stack_gap_from_the_core() {
+        use tessera_ui::{Design, toolkit::{drawn::DrawnValues, names::Spacing}};
+        let qml = "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+            QQC2.ApplicationWindow { width: 430; height: 600; visible: true; property bool compact: true\n\
+            Column { width: parent.width\n\
+            NumberRow { objectName: \"gap-help\"; width: parent.width; label: \"Margin\"; description: \"Between windows\"; from: 0; to: 40 }\n\
+            NumberRow { objectName: \"gap-bare\"; width: parent.width; label: \"Margin\"; from: 0; to: 40 }\n\
+            } }";
+        for (token, expected) in [(Spacing::Help, 4.0), (Spacing::Page, 22.0)] {
+            let probe = QmlProbe::write_file("FormGapProbe.qml", qml);
+            let mut model = UiModel::for_locale("en").preferences;
+            model.drawn = DrawnValues::for_design(Design::Kde);
+            model.drawn.form_rows_stack = Some(token);
+            let open = OpenWindow::builder().model(model).open_at(&probe.url);
+            support::settle();
+            for (row, text) in [("gap-help", "description"), ("gap-bare", "label")] {
+                let words = format!("{row}-{text}");
+                let controls = format!("{row}-controls");
+                assert!(support::until(|| open.root.item_rect(&controls).is_some()));
+                let [_, top, _, height] = open.root.item_rect(&words).expect("the form words have bounds");
+                let [_, next, _, _] = open.root.item_rect(&controls).expect("the form controls have bounds");
+                let gap = next - top - height;
+                assert!((gap - expected).abs() <= 1.0,
+                    "the form ignores the core stack gap: {row} {token:?}, expected {expected}, got {gap}");
+            }
+        }
+    }
+
+    fn the_where_table_draws_the_gap_its_core_look_declares() {
+        use tessera_ui::{Design, preferences::{ArrangementChoice, edit::ControlId}, toolkit::drawn::DrawnValues};
+        let qml = "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+            QQC2.ApplicationWindow { width: @WIDTH@; height: 900; visible: true; property bool compact: @COMPACT@\n\
+            LayoutGalleryPanel { id: shown; objectName: \"layouts-panel\"; anchors.fill: parent }\n\
+            PanelLayout { panel: shown; compact: @COMPACT@ } }";
+        for compact in [false, true] {
+            for (gap, expected) in [(None, 10), (Some(37), 37)] {
+                let width = if compact { 430 } else { 1120 };
+                let source = qml.replace("@WIDTH@", &width.to_string()).replace("@COMPACT@", &compact.to_string());
+                let probe = QmlProbe::write_file("MatrixGapProbe.qml", &source);
+                let mut model = UiModel::for_locale("en").preferences;
+                model.drawn = DrawnValues::for_design(Design::Kde);
+                if let Some(gap) = gap {
+                    model.drawn.layouts.matrix_column_gap = gap;
+                }
+                model.per_workspace_layouts = false;
+                model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
+                model.arrangement = ArrangementChoice::IndependentPerOutput;
+                let open = OpenWindow::builder().model(model).open_at(&probe.url);
+                support::settle();
+                let key = ControlId::TilingLayout.id();
+                let first = format!("layouts-where-cell-{key}-DP-1");
+                let second = format!("layouts-where-cell-{key}-DP-2");
+                let mut pairs = vec![
+                    (format!("layouts-where-area-{key}"), first.clone()),
+                    (first, second),
+                ];
+                if !compact {
+                    pairs.push(("layouts-where-column-DP-1".to_owned(), "layouts-where-column-DP-2".to_owned()));
+                    let [_, top, _, height] = open.root.item_rect("layouts-where-head").expect("the matrix head has bounds");
+                    let [_, next, _, _] = open.root.item_rect(&format!("layouts-where-row-{key}")).expect("the matrix row has bounds");
+                    assert!((next - top - height).abs() <= 1.0, "the matrix ignores its core gap: extra gap between table rows");
+                }
+                for (before, after) in pairs {
+                    assert!(support::until(|| open.root.item_rect(&after).is_some()));
+                    let [left, top, width, height] = open.root.item_rect(&before).expect("the preceding matrix part has bounds");
+                    let [next_left, next_top, _, _] = open.root.item_rect(&after).expect("the next matrix part has bounds");
+                    let gap = if compact { next_top - top - height } else { next_left - left - width };
+                    assert!((gap - f64::from(expected)).abs() <= 1.0,
+                        "the matrix ignores its core gap: {before} to {after}, expected {expected}, got {gap}");
+                }
+            }
+        }
+    }
+
     /// The groups follow the order of the plan: identity and environment, state, what the
     /// system does not offer, the notices, then the help (report, recovery, log, license),
     /// whose groups start folded.

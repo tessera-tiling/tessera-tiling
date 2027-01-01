@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
@@ -67,7 +66,7 @@ Item {
                         objectName: "mouse-drag-keycap-" + index
                         text: modelData
                         font.pointSize: Translation.fontPointSizeBody * cap.textPercent / 100
-                        font.weight: Font.Medium
+                        font.weight: Translation.values.weightKeycap
                         color: Ui.textColor
                         leftPadding: cap.paddingInline
                         rightPadding: cap.paddingInline
@@ -95,25 +94,43 @@ Item {
 
         }
 
-        RowLayout {
+        // The arrow is part of the button: the button ends at the padding of the card.
+        QQC2.Button {
             id: link
+            readonly property string nodeId: cell.keyLink?.id ?? ""
+            objectName: row.objectName + "-link"
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-            spacing: line.columnSpacing
-            QQC2.ToolButton {
-                readonly property string nodeId: cell.keyLink?.id ?? ""
-                objectName: row.objectName + "-link"
-                text: Ui.text(cell.keyLink)
-                flat: true
-                Accessible.name: text
-                onClicked: cell.controller.press(cell.keyLink.id)
+            text: Ui.text(cell.keyLink)
+            flat: true
+            leftPadding: Translation.values.spacingControlPadH
+            rightPadding: Translation.values.spacingControlPadH
+            implicitHeight: Math.max(Translation.values.measureControlHeight, implicitContentHeight)
+            contentItem: Row {
+                spacing: line.columnSpacing
+                QQC2.Label {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: link.text
+                    font: link.font
+                    color: Ui.textColor
+                    Accessible.ignored: true
+                }
+                SymbolIcon {
+                    objectName: "mouse-link-arrow"
+                    anchors.verticalCenter: parent.verticalCenter
+                    art: cell.keyLink?.symbolArt ?? null
+                    symbol: cell.keyLink?.symbol ?? ""
+                    Accessible.ignored: true
+                }
             }
-
-            Kirigami.Icon {
-                objectName: "mouse-link-arrow"
-                source: "go-next"
-                implicitWidth: Kirigami.Units.iconSizes.small
-                implicitHeight: implicitWidth
+            background: Rectangle {
+                radius: Translation.measureControlRadius
+                color: link.down ? Ui.controlPressedBackground : link.hovered ? Ui.controlHoverBackground : "transparent"
+                border.width: link.visualFocus ? Translation.values.measureHairline : 0
+                border.color: Translation.colorAccent
             }
+            Accessible.name: text
+            onClicked: cell.controller.press(cell.keyLink.id)
         }
     }
 }

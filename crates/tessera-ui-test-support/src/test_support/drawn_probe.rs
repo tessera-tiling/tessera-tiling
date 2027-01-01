@@ -6,10 +6,11 @@ use crate::hud::HudCard;
 use crate::preferences::diagram::LineEnds;
 use crate::preview::PreviewColor;
 use crate::toolkit::drawn::{
-    AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
-    LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding, PictureValues, PreviewValues,
-    RulesValues, ScreenValues, SidebarItemValues, SidebarSelectionValues, SidebarSeparatorValues,
-    ThumbnailValues, TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    AreasValues, BadgeValues, ControlWeights, DiagramValues, DrawnValues, FieldValues,
+    KeycapValues, LayoutsValues, LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding,
+    PictureValues, PreviewValues, RulesValues, ScreenValues, SidebarItemValues,
+    SidebarSelectionValues, SidebarSeparatorValues, ThumbnailValues, TitleBarValues, ToastValues,
+    WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;
@@ -24,6 +25,7 @@ use seeds::*;
 /// but its `DrawnValues` shows the difference between the two.
 pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     whole_list_row_size: crate::toolkit::layout::SizeRule::Intrinsic,
+    form_rows_stack: Some(crate::toolkit::names::Spacing::Help),
     sheet_anchor: crate::toolkit::layout::Anchor::BottomCenter(
         crate::toolkit::layout::EdgeGap::Toast,
     ),
@@ -272,6 +274,8 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         bar_shadow_color: pc(94),
         tag: probe_tag(320),
         here: probe_tag(330),
+        monitor_name_weight: Weight::Bold,
+        monitor_scope_weight: Weight::Medium,
     },
     layouts: LayoutsValues {
         row_padding_block: 800,
@@ -421,6 +425,14 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     group_heading_weight: Weight::Bold,
     page_heading_weight: Weight::Bold,
     sidebar_caption_weight: Weight::Bold,
+    weights: ControlWeights {
+        button: Weight::Bold,
+        selected_segment: Weight::Bold,
+        row_title: Weight::Bold,
+        form_row_title: Weight::Bold,
+        stacked_row_title: Weight::Bold,
+        fold_title: Weight::Bold,
+    },
     sidebar_caption_percent: 215,
     control_radius: 340,
     checkbox_radius: 9341,

@@ -11,9 +11,13 @@ pub(super) const fn axis_of(layout: &LayoutSpec, compact: bool) -> Axis {
     }
 }
 
-/// The space between the children in the form (`compact` or wide): the compact form brings the
-/// text of a row and its control closer.
+/// The space between the children in the form (`compact` or wide): the compact form
+/// brings the text of a row and its control closer, and so does a row that turns vertical.
+/// A flow that stacks there puts each part on a line of its own, `line_gap` apart when it names one.
 pub(super) const fn gap_of(layout: &LayoutSpec, compact: bool) -> Option<Spacing> {
+    if compact && matches!(layout.compact, Compact::Stack) && layout.line_gap.is_some() {
+        return layout.line_gap;
+    }
     match layout.gap {
         Some(Spacing::Row) if compact => Some(Spacing::RowCompact),
         gap => gap,
@@ -231,17 +235,15 @@ pub const fn container_form(
 ) -> ContainerHint {
     let boxed = drawn.look_box(look);
     let axis = axis_of(layout, compact);
+    let (drawn_gap, line_gap) = flow_gaps(layout, look, axis, drawn);
     ContainerHint {
         axis,
         align: align_of(layout, compact),
-        gap: gap_of(layout, compact),
-        drawn_gap: match boxed {
-            // The gap of a status banner's look stands between its glyph, text and button along
-            // the row; the lines of a stacked status banner stand the gap it declares.
-            Some(_) if matches!(look, Look::StatusBanner) && matches!(axis, Axis::Vertical) => None,
-            Some(boxed) => boxed.gap,
-            None => None,
+        gap: match compact_form_gap(layout, look, compact, drawn) {
+            Some(gap) => Some(gap),
+            None => gap_of(layout, compact),
         },
+        drawn_gap,
         pad: pad_of(layout, look, compact, drawn),
         min_height: match boxed {
             Some(boxed) => boxed.min_height,
@@ -249,7 +251,7 @@ pub const fn container_form(
         },
         wrap: wraps(layout, compact),
         max_children_per_line: layout.max_children_per_line,
-        line_gap: layout.line_gap,
+        line_gap,
         shares: shares_extent(layout, compact),
         columns: layout.columns,
         trail: layout.trail,

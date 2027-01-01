@@ -192,6 +192,34 @@ crate::support::qt_tests! {
         );
     }
 
+    /// The small-window line stands inside the padding of its row, as the other rows of the card do,
+    /// and its help has the size and the lines of a caption.
+    fn the_small_window_line_keeps_the_padding_of_its_row() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Rules);
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let rect = |part: &str| {
+                let name = format!("rules-small-windows{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+            };
+            let [x, y, w, h] = rect("");
+            for part in ["-label", "-help", "-threshold", "-switch"] {
+                let [left, top, wide, high] = rect(part);
+                assert!(left >= x + 12.0 && left + wide <= x + w - 12.0, "{width} px: {part} leaves the padding at a side");
+                assert!(top >= y + 10.0 && top + high <= y + h - 10.0, "{width} px: {part} leaves the padding above or below");
+            }
+            let help = "rules-small-windows-help";
+            assert!(open.number(help, "font.pointSize") < open.number("rules-small-windows-label", "font.pointSize"));
+            let lines = open.number(help, "lineCount") * open.number(help, "lineHeight");
+            assert!(lines > 0.0 && (rect("-help")[3] - lines).abs() < 1.0, "{width} px: the help is not as high as its lines");
+            if width == "1120" {
+                assert!((h - lines - 20.0).abs() < 1.0, "the row is {h} px, its help {lines} px");
+            }
+        }
+    }
+
     /// The compact window keeps the small-window line a line: the label with its help under it,
     /// both from the left, and the controls beside them. A row with a pop-up does stack there.
     fn the_small_window_line_keeps_its_controls_beside_the_text_when_compact() {

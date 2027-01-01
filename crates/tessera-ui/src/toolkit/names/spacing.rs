@@ -78,11 +78,13 @@ pub enum Spacing {
     /// Between the key caps of a combination and the sign that joins them (`.keys`): the gap
     /// of the drawn key cap.
     Keycap,
-    /// [`Self::Row`] in the compact form (`.row { gap: 10px }`): the form gives it, a node
-    /// names [`Self::Row`].
+    /// [`Self::Row`] in the compact form (`.row { gap: 10px }`), which the form gives, and the
+    /// space between the lines of the foot of a page (its row gap).
     RowCompact,
     /// Between the leading icon tile and the text, also in a narrow row.
     IconTileGap,
+    /// Between the help and the button at the foot of a page, in both forms (its column gap).
+    PageFoot,
 }
 
 impl Spacing {
@@ -127,6 +129,7 @@ impl Spacing {
         Self::Keycap,
         Self::RowCompact,
         Self::IconTileGap,
+        Self::PageFoot,
     ];
 }
 

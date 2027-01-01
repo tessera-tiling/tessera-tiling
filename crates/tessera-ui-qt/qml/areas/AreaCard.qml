@@ -59,7 +59,7 @@ QQC2.ItemDelegate {
     background: Rectangle {
         readonly property bool activeOutline: card.checked || drop.containsDrag || card.activeFocus || card.visualFocus
         radius: Translation.values.measureCardRadius
-        color: Kirigami.Theme.backgroundColor
+        color: Ui.surfaceBackground
         // The card takes the live theme surface and ink; the pane chooses the roles.
         border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.values.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.values.measureCardBorder)
         border.color: activeOutline ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineMid)
@@ -205,6 +205,7 @@ QQC2.ItemDelegate {
                 visible: card.here !== null
                 tone: card.scheme ? card.scheme.window.stroke : Ui.accentColor
                 maximumRadius: card.drawn.hereRadius
+                weight: Translation.values.weightHereTag
                 text: Ui.text(card.here)
             }
         }

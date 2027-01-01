@@ -43,6 +43,7 @@ mod lifecycle;
 pub(crate) mod restore;
 mod timers;
 pub(super) mod values;
+pub use restore::{restore_button, restore_foot, restore_help};
 
 /// The number that names one timer the controller armed; a timer that fires after a newer one
 /// was armed for the same purpose is ignored.

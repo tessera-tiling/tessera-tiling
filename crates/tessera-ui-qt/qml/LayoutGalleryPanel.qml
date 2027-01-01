@@ -547,85 +547,12 @@ QQC2.ScrollView {
         }
     }
 
-    // A band the core puts over the cycle: its picture, its lines and the buttons it has. The
-    // native message draws the frame and the glyph of a failure; an offer has the tint of a
-    // notice. The parts over it stand where the core places them.
-    component Band: Item {
-        id: bandItem
-        property var band: null
-        readonly property string nodeId: band ? band.id : ""
-        readonly property bool failed: band !== null && band.level === "failure"
-        readonly property string text: band ? (band.accessibleName ?? "") : ""
-        visible: band !== null
-        Accessible.role: failed ? Accessible.AlertMessage : Accessible.StatusBar
-        Accessible.name: text
-
-        Kirigami.InlineMessage {
-            anchors.fill: parent
-            visible: bandItem.failed
-            type: Kirigami.MessageType.Error
-            Accessible.ignored: true
-        }
-
-        Rectangle {
-            readonly property var metrics: root.drawn?.notice
-            readonly property color tone: root.pictureStroke
-            anchors.fill: parent
-            visible: !bandItem.failed
-            radius: metrics?.radius ?? 0
-            color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(tone, metrics?.fill ?? 0))
-            border.width: metrics?.width ?? 0
-            border.color: Qt.alpha(tone, metrics?.outline ?? 0)
-        }
-
-        // An image cannot be given its implicit size, so the slot around it has it.
-        Item {
-            id: bandPicture
-            readonly property var picture: Ui.part(bandItem.band, "preview")
-            readonly property string nodeId: picture?.id ?? ""
-            visible: !!picture
-            implicitWidth: picture?.preview?.capWidth ?? 0
-            implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
-            ArtworkImage {
-                anchors.fill: parent
-                objectName: bandItem.objectName + "-preview"
-                picture: bandPicture.picture
-                Accessible.ignored: true
-            }
-        }
-
-        ColumnLayout {
-            readonly property var group: Ui.part(bandItem.band, "text")
-            readonly property string nodeId: group ? group.id : ""
-            Repeater {
-                model: Ui.parts(parent.group, "line")
-                QQC2.Label {
-                    textFormat: Text.PlainText
-                    required property var modelData
-                    required property int index
-                    readonly property string nodeId: modelData.id
-                    Layout.fillWidth: true
-                    text: Ui.text(modelData)
-                    font.weight: ShellActions.bannerLineHeading(bandItem.failed, index) ? Font.DemiBold : Font.Normal
-                    color: ShellActions.bannerLineMuted(bandItem.failed, index) ? Ui.mutedText : Kirigami.Theme.textColor
-                    wrapMode: Text.Wrap
-                    Accessible.ignored: true
-                }
-            }
-        }
-
-        Repeater {
-            model: bandItem.band ? bandItem.band.children.filter(item => item.kind === "Button") : []
-            QQC2.Button {
-                required property var modelData
-                readonly property string nodeId: modelData.id
-                objectName: bandItem.objectName + "-" + modelData.name
-                text: Ui.text(modelData)
-                Accessible.name: modelData.accessibleName || text
-                enabled: modelData.enabled
-                onClicked: root.press(nodeId)
-            }
-        }
+    component Band: NoticeBand {
+        drawn: root.drawn
+        tone: root.pictureStroke
+        dark: root.dark
+        moreContrast: root.moreContrast
+        onPressed: node => root.press(node)
     }
 
     Item {
@@ -697,7 +624,7 @@ QQC2.ScrollView {
                         objectName: "layouts-cycle-title"
                         Layout.maximumWidth: cycleHeader.width
                         font.pointSize: Translation.fontPointSizeBody
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(root.cycleHeading)
                         wrapMode: Text.Wrap
                         text: Ui.text(root.cycleHeading)
                     }
@@ -714,6 +641,33 @@ QQC2.ScrollView {
                     // The rows live in a Flickable, which has no height of its own: without
                     // this the stacked list collapses to nothing.
                     implicitHeight: galleryColumn.implicitHeight
+
+                    // The row that had the focus last. When the rows are drawn again, Qt leaves the
+                    // focus on this frame until the new row takes it: a key pressed before that is
+                    // for the same row.
+                    property string focusedRow: ""
+                    Keys.onPressed: event => {
+                        if (galleryFrame.Window.activeFocusItem === galleryFrame)
+                            moveByKey(event, focusedRow);
+                    }
+
+                    // Moves the layout of the row `id` when `event` is a sequence the core declares.
+                    function moveByKey(event, id) {
+                        const arrow = event.key === Qt.Key_Up ? "Up" : event.key === Qt.Key_Down ? "Down" : "";
+                        if (arrow === "")
+                            return;
+                        const held = (event.modifiers & Qt.ControlModifier ? "Ctrl+" : "")
+                            + (event.modifiers & Qt.ShiftModifier ? "Shift+" : "")
+                            + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
+                            + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
+                        if (held === layouts.moveOrderUpShortcut()) {
+                            layouts.moveOrderUp(id);
+                            event.accepted = true;
+                        } else if (held === layouts.moveOrderDownShortcut()) {
+                            layouts.moveOrderDown(id);
+                            event.accepted = true;
+                        }
+                    }
 
                     // the list is a bordered card like the detail beside it.
                     background: Rectangle {
@@ -785,20 +739,11 @@ QQC2.ScrollView {
                                         event.accepted = true;
                                         return;
                                     }
-                                    const arrow = event.key === Qt.Key_Up ? "Up" : event.key === Qt.Key_Down ? "Down" : "";
-                                    if (arrow === "")
-                                        return;
-                                    const held = (event.modifiers & Qt.ControlModifier ? "Ctrl+" : "")
-                                        + (event.modifiers & Qt.ShiftModifier ? "Shift+" : "")
-                                        + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
-                                        + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
-                                    if (held === layouts.moveOrderUpShortcut()) {
-                                        layouts.moveOrderUp(row.nodeId);
-                                        event.accepted = true;
-                                    } else if (held === layouts.moveOrderDownShortcut()) {
-                                        layouts.moveOrderDown(row.nodeId);
-                                        event.accepted = true;
-                                    }
+                                    galleryFrame.moveByKey(event, row.nodeId);
+                                }
+                                onActiveFocusChanged: {
+                                    if (activeFocus)
+                                        galleryFrame.focusedRow = row.nodeId;
                                 }
 
                                 // The row takes the row the reader drops on it: the dropped row
@@ -955,9 +900,8 @@ QQC2.ScrollView {
                                             Layout.minimumWidth: 0
                                             visible: Ui.part(row.copy, "in-use") !== null
                                             wrapMode: Text.Wrap
-                                            elide: Text.ElideRight
                                             font: Kirigami.Theme.smallFont
-                                            color: root.pictureStroke
+                                            color: Ui.ink(Ui.part(row.copy, "in-use"))
                                             text: Ui.text(Ui.part(row.copy, "in-use"))
                                             Accessible.ignored: true
                                         }
@@ -1009,7 +953,7 @@ QQC2.ScrollView {
                                     Layout.minimumWidth: 0
                                     // The link is a third of the page in a narrow window: a long text wraps.
                                     wrapMode: Text.Wrap
-                                    font.weight: Font.DemiBold
+                                    font.weight: Translation.values.weightAddRow
                                     color: Kirigami.Theme.linkColor
                                     text: addButton.text
                                     Accessible.ignored: true
@@ -1220,7 +1164,9 @@ QQC2.ScrollView {
                                     readonly property var badge: Ui.part(Ui.part(detail.head, "heading"), "badge")
                                     visible: badge !== null
                                     text: Ui.text(badge)
-                                    tone: root.pictureStroke
+                                    values: badge?.tag ?? null
+                                    basePoints: Translation.fontPointSizeCardTitle
+                                    tone: Ui.tagInk
                                 }
 
                             }
@@ -1271,8 +1217,9 @@ QQC2.ScrollView {
                             Layout.maximumWidth: detail.width - detail.leftPadding - detail.rightPadding
                             visible: detail.knobs !== null
 
-                            readonly property var countNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-count") ?? null
-                            readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-ratio") ?? null
+                            // The core says which number is a stepper; the other one is a slider.
+                            readonly property var countNode: Ui.parts(detail.knobs, "row").find(n => Ui.part(n, "control")?.stepper) ?? null
+                            readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.kind === "Number" && !n.stepper) ?? null
 
                             QQC2.Label {
                                 textFormat: Text.PlainText
@@ -1305,7 +1252,7 @@ QQC2.ScrollView {
 
                                         QQC2.Label {
                                             textFormat: Text.PlainText
-                                            objectName: "layout-knob-session.main-pane-count-label"
+                                            objectName: "layout-knob-" + modelData.key + "-label"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             wrapMode: Text.Wrap
@@ -1318,7 +1265,7 @@ QQC2.ScrollView {
                                         RowLayout {
                                             readonly property var refusal: Ui.part(modelData, "reason")
                                             readonly property string nodeId: refusal?.id ?? ""
-                                            objectName: "layout-knob-session.main-pane-count-error"
+                                            objectName: "layout-knob-" + modelData.key + "-error"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             visible: refusal !== null
@@ -1338,7 +1285,7 @@ QQC2.ScrollView {
                                                 Layout.minimumWidth: 0
                                                 wrapMode: Text.Wrap
                                                 font: Kirigami.Theme.smallFont
-                                                color: Translation.stateText(Kirigami.Theme.negativeTextColor, Ui.surfaceBackground)
+                                                color: Translation.stateText(Kirigami.Theme.negativeTextColor)
                                                 text: Ui.text(parent.refusal)
                                                 Accessible.ignored: true
                                             }
@@ -1348,7 +1295,7 @@ QQC2.ScrollView {
                                     Stepper {
                                         // The node this box draws, read by the peer-frame test.
                                         readonly property string nodeId: target
-                                        objectName: "layout-knob-session.main-pane-count"
+                                        objectName: "layout-knob-" + modelData.key
                                         target: box.id
                                         Layout.alignment: Qt.AlignVCenter
                                         Layout.minimumWidth: 0
@@ -1373,7 +1320,7 @@ QQC2.ScrollView {
 
                             LimitLine {
                                 readonly property string nodeId: Ui.part(detail.knobs, "main-pane-count-limit")?.id ?? ""
-                                objectName: "layout-knob-session.main-pane-count-limit"
+                                objectName: "layout-knob-" + (knobsColumn.countNode?.key ?? "") + "-limit"
                                 text: Ui.text(Ui.part(detail.knobs, "main-pane-count-limit"))
                             }
 
@@ -1398,7 +1345,7 @@ QQC2.ScrollView {
 
                                         QQC2.Label {
                                             textFormat: Text.PlainText
-                                            objectName: "layout-knob-session.main-pane-ratio-label"
+                                            objectName: "layout-knob-" + modelData.key + "-label"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             wrapMode: Text.Wrap
@@ -1410,7 +1357,7 @@ QQC2.ScrollView {
                                         // the label, never inside the knob.
                                         QQC2.Label {
                                             textFormat: Text.PlainText
-                                            objectName: "layout-knob-session.main-pane-ratio-unit"
+                                            objectName: "layout-knob-" + modelData.key + "-unit"
                                             visible: modelData.number !== null
                                             text: modelData.number ? StyleCatalog.ratioReadout(modelData.number.value, Ui.tr("ui-unit-percent")) : ""
                                             Accessible.ignored: true
@@ -1418,7 +1365,7 @@ QQC2.ScrollView {
                                     }
 
                                     RatioSlider {
-                                        objectName: "layout-knob-session.main-pane-ratio-slider"
+                                        objectName: "layout-knob-" + modelData.key + "-slider"
                                         readonly property color markGround: Ui.surfaceBackground
                                         fill: Ui.freeAccent ? Ui.accentMark(markGround) : root.pictureStroke
                                         Layout.fillWidth: true
@@ -1507,9 +1454,10 @@ QQC2.ScrollView {
                                         objectName: "layout-knob-" + modelData.key
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        leftPadding: 0
-                                        rightPadding: 0
-                                        card: true
+                                        formRow: Ui.part(detail.knobs, "step")?.formList === true
+                                        card: !formRow
+                                        leftPadding: formRow ? Ui.formRowPaddingInline : 0
+                                        rightPadding: leftPadding
                                         plain: true
                                         enabled: control !== null && control.enabled
                                         label: Ui.text(modelData)

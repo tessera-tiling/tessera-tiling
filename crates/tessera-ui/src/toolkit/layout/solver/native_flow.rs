@@ -82,7 +82,7 @@ impl CompactWrap {
         rule: Compact,
         actual_room: u32,
         compact_page_pad: u32,
-        gap: Option<Spacing>,
+        gap: u32,
         pad: Option<Spacing>,
         table: &impl TranslationTable,
     ) -> Self {
@@ -97,8 +97,8 @@ impl CompactWrap {
         };
         Self {
             compact,
-            room: available.saturating_sub(2 * table.spacing(pad.unwrap_or(Spacing::Tight))),
-            gap: table.spacing(gap.unwrap_or(Spacing::Tight)),
+            room: available.saturating_sub(Pads::of(pad.map(Inset::Space), table).inline()),
+            gap,
         }
     }
 
@@ -109,16 +109,19 @@ impl CompactWrap {
         self.gap
     }
 
+    /// The width a part counts with when the line breaks; `least` is its
+    /// [`ChildHint::line_least`] in the table of the library.
     pub fn part_width(
         &self,
         size: SizeRule,
         own_line: bool,
+        least: Option<u32>,
         measured: impl FnOnce() -> u32,
     ) -> u32 {
         if self.compact && own_line && size != SizeRule::Fill {
             self.room
         } else {
-            measured()
+            least.unwrap_or_else(measured)
         }
     }
 }

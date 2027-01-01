@@ -410,6 +410,37 @@ fn welcome_hint_is_painted_in_view_in_light_and_dark() {
     notify_scheme(SchemeChoice::System);
 }
 
+/// The cap of the shortcut in the search box takes its face and its ink from the scheme chosen in
+/// Tessera. One of the two schemes is not that of the desktop.
+#[test]
+fn the_shortcut_of_the_search_reads_on_its_cap_in_both_schemes() {
+    use tessera_ui::color_scheme::SchemeChoice;
+    use tessera_ui::plugin::notify_scheme;
+    use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
+    let _session = tessera_ui_windows::WinUiProviderFactory::SYSTEM
+        .open(&UiSessionFacts::new(Platform::Windows))
+        .expect("the WinUI provider opens");
+    let (_adapter, localizer, window) = open_window(None);
+    let shortcut = localizer.text("ui-nav-search-shortcut");
+    let text = wait_until(APPEAR, || {
+        rect_of(window, &shortcut).filter(|text| text.right > text.left)
+    })
+    .expect("the search box carries its shortcut");
+    for (choice, dark) in [(SchemeChoice::Light, false), (SchemeChoice::Dark, true)] {
+        notify_scheme(choice);
+        // The ink of the other scheme is at most 55 from the face.
+        let seen = wait_until(APPEAR, || {
+            greens(window, text).filter(|(face, spread)| (*face < 128) == dark && *spread > 70)
+        });
+        assert!(
+            seen.is_some(),
+            "{choice:?}: the face and the spread of the cap at {text:?} are {:?}",
+            greens(window, text)
+        );
+    }
+    notify_scheme(SchemeChoice::System);
+}
+
 /// The median and the spread of the green channel inside `area`, from one capture of the window.
 fn greens(window: HWND, area: RECT) -> Option<(u32, u32)> {
     use windows::Win32::Graphics::Gdi::{

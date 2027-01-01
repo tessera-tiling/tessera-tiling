@@ -106,6 +106,19 @@ fn has_text(tree: &Tree, text: &TextRef) -> bool {
 }
 
 #[test]
+fn the_lists_of_the_page_are_forms() {
+    let tree = tree_of(&pro());
+    for name in ["save", "sessions"] {
+        let card = page().child(name).child("card");
+        let card = tree.get(&card).expect("the list has a card");
+        assert!(
+            tessera_ui::preferences::pages::rows::is_form_list(card),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn a_saved_shortcut_shows_one_cap_per_key() {
     registered();
     let mut sessions = pane();

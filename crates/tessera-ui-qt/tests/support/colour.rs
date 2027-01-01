@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Contrast of the colours QML prints, as the eye reads them.
 //!
-//! The core draws secondary text as the text colour at `Color::emphasis_percent` (66%, the least
-//! that reads at WCAG AA over every surface), so a label in that role prints `#aarrggbb`; its
-//! floor is the same 4.5:1 as body text.
+//! A description is a share of the text colour, so its label prints `#aarrggbb`; the floor of a
+//! muted role is the same 4.5:1 as body text.
 
 use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 

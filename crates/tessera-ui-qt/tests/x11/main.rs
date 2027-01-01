@@ -35,6 +35,8 @@ mod shortcut;
 #[allow(dead_code, unused_imports, unused_macros)]
 mod support;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod title_row_move;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod window;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 #[path = "../support/x11.rs"]
@@ -67,7 +69,7 @@ fn main() -> std::process::ExitCode {
         Option<support::unrun::Unrun>,
         &'static [(&'static str, fn())],
     );
-    let groups: [Group; 10] = [
+    let groups: [Group; 11] = [
         (
             "accent_click",
             x11::unrun_reason(KIRIGAMI, &["xdotool"]),
@@ -107,6 +109,11 @@ fn main() -> std::process::ExitCode {
             "shortcut",
             x11::unrun_reason(KIRIGAMI_AND_QUICK, &["xdotool"]),
             shortcut::TESTS,
+        ),
+        (
+            "title_row_move",
+            x11::unrun_reason(KIRIGAMI, &["xdotool"]),
+            title_row_move::TESTS,
         ),
         // These two register the same sections for the whole process.
         (

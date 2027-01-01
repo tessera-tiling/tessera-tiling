@@ -63,6 +63,8 @@ GridLayout {
     readonly property real rowGap: compactWindow ? Translation.values.spacingRowCompact : Translation.values.spacingRow
     readonly property real labelWidth: Math.floor(width * Translation.values.measureFormLabelPercent / 100)
 
+    readonly property int titleWeight: Translation.values[stacked ? "weightStackedRowTitle" : card ? "weightRowTitle" : "weightFormRowTitle"]
+
     columns: ShellActions.formGridColumns(flowing, card, helpBeside, wide, compactInline)
     // The flow spaces its children by their own margins, so the filler at its end adds no gap.
     columnSpacing: flowing ? 0 : card ? rowGap : Translation.values.spacingRelated
@@ -111,7 +113,7 @@ GridLayout {
         Layout.alignment: root.description !== "" ? Qt.AlignBottom : Qt.AlignVCenter
         Layout.rightMargin: root.rowGap
         text: root.label
-        font.weight: root.stacked ? Font.DemiBold : root.card ? Font.Medium : Font.Normal
+        font.weight: root.titleWeight
         wrapMode: Text.Wrap
         verticalAlignment: Text.AlignVCenter
         color: root.enabled ? Kirigami.Theme.textColor : Translation.colorDisabledText
@@ -159,7 +161,7 @@ GridLayout {
         verticalAlignment: Text.AlignVCenter
         font.pointSize: Translation.fontPointSizeBody
         text: (Bus.revision, TextCatalog.formLabel(root.label, root.stacked || root.card))
-        font.weight: root.stacked ? Font.DemiBold : root.card ? Font.Medium : Font.Normal
+        font.weight: root.titleWeight
         wrapMode: Text.Wrap
         color: root.enabled ? Kirigami.Theme.textColor : Translation.colorDisabledText
         Accessible.ignored: true
@@ -172,8 +174,8 @@ GridLayout {
         spacing: root.flowing ? Translation.values.spacingRelated : Translation.values.spacingTight
         Layout.row: root.flowing || root.card || root.wide || root.compactInline || !root.hasLabel ? 0 : root.description !== "" ? 2 : 1
         Layout.column: root.flowing ? 3 : root.card ? 2 : (root.wide || root.compactInline) ? 1 : 0
-        // Under the text, the controls stand one help gap below it.
-        Layout.topMargin: Layout.row > 0 ? Translation.values.spacingHelp - root.rowSpacing : 0
+        // The grid adds rowSpacing; the margin completes the core's gap below the text.
+        Layout.topMargin: Layout.row > 0 ? Translation.values.spacingFormRowStack - root.rowSpacing : 0
         Layout.rowSpan: root.card || ((root.flowing || root.compactInline) && root.description !== "") ? 2 : 1
         Layout.fillWidth: !root.card && !root.flowing && !root.compactInline && !root.helpBeside
         // Whole cell: a layout takes the sum of its children's maximums, and a cell wider than that
@@ -182,8 +184,7 @@ GridLayout {
         Layout.alignment: (root.card || root.compactInline) && !root.flowing ? Qt.AlignRight | Qt.AlignVCenter : Qt.AlignLeft | Qt.AlignVCenter
     }
 
-    QQC2.Label {
-        textFormat: Text.PlainText
+    HelpText {
         objectName: root.flowing ? "" : root.name + "-description"
         // Read back by the geometry probe: the live height of the text the font gives it.
         readonly property string nodeId: root.descriptionNodeId
@@ -194,13 +195,8 @@ GridLayout {
         Layout.fillWidth: true
         Layout.alignment: root.card ? Qt.AlignTop : Qt.AlignVCenter
         text: root.description
-        Layout.preferredHeight: lineCount * lineHeight
-        lineHeight: Translation.textLineHeight(font.pointSize)
-        lineHeightMode: Text.FixedHeight
-        verticalAlignment: Text.AlignVCenter
+        Layout.preferredHeight: linesHeight
         font.pointSize: root.card ? Kirigami.Theme.defaultFont.pointSize : Translation.fontPointSizeCaption
-        wrapMode: Text.Wrap
-        color: Ui.mutedText
         Accessible.ignored: true
     }
 

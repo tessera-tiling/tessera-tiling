@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::toolkit::drawn::DrawnValues;
 
 use tessera_ui::preferences::navigation::SectionPanel;
@@ -1080,6 +1081,44 @@ impl Drop for PinnedScheme {
         shim::set_window_background(self.window);
         shim::set_window_text(self.ink);
     }
+}
+
+/// The appearance a person chose, in force for as long as the guard lives: unlike in
+/// [`PinnedScheme`], the window and the cards on it have surfaces of their own.
+pub struct AppliedScheme(PinnedScheme);
+
+impl AppliedScheme {
+    pub fn new(dark: bool) -> Self {
+        // From the other appearance, so the scheme is read again.
+        let pinned = PinnedScheme::new(!dark);
+        shim::apply_scheme(if dark {
+            SchemeChoice::Dark
+        } else {
+            SchemeChoice::Light
+        });
+        super::settle();
+        Self(pinned)
+    }
+}
+
+impl Drop for AppliedScheme {
+    fn drop(&mut self) {
+        shim::apply_scheme(SchemeChoice::System);
+    }
+}
+
+/// The colour (`#rrggbb`) `name` paints inside its upper edge, clear of its outline and its text.
+pub fn painted(open: &OpenWindow, name: &str) -> String {
+    let [_, _, width, _] = open
+        .root
+        .item_rect(name)
+        .unwrap_or_else(|| panic!("{name} is not drawn"));
+    let [alpha, red, green, blue] = open
+        .root
+        .item_pixel(name, width / 2.0, 4.0)
+        .unwrap_or_else(|| panic!("{name} paints nothing"));
+    assert_eq!(alpha, 255, "{name} is opaque");
+    format!("#{red:02x}{green:02x}{blue:02x}")
 }
 
 /// `TESSERA_QML_SCREENSHOT_DIR` when set: where the window's pictures are kept as evidence.

@@ -93,6 +93,24 @@ fn sync_requires_both_a_grant_and_state() {
 }
 
 #[test]
+fn the_lists_of_the_page_are_no_forms() {
+    let page = state(pro_with_conflict());
+    let lists: Vec<_> = page
+        .tree()
+        .nodes()
+        .filter(|node| node.kind == NodeKind::Card)
+        .collect();
+    assert!(!lists.is_empty(), "the page has lists");
+    for card in lists {
+        assert!(
+            !tessera_ui::preferences::pages::rows::is_form_list(card),
+            "{}",
+            card.id
+        );
+    }
+}
+
+#[test]
 fn the_configured_folder_is_read_only() {
     let page = state(pro_with_conflict());
     let folder = page

@@ -649,7 +649,7 @@ crate::support::qt_tests! {
         };
         assert!(!gaps.is_empty(), "the page declares the gaps of its groups");
         assert!(
-            gaps.iter().all(|gap| ["page", "section", "related", "tight", "head", "row", "listrowgap"].contains(&gap.as_str())),
+            gaps.iter().all(|gap| ["page", "section", "related", "tight", "head", "row", "listrowgap", "optioncolumn"].contains(&gap.as_str())),
             "every gap is one the translation table names: {gaps:?}"
         );
     }

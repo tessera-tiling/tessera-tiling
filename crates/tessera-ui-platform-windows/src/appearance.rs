@@ -151,10 +151,9 @@ pub fn preview_accent() -> tessera_ui::preview::PreviewColor {
     tessera_ui::preview::PreviewColor(red, green, blue)
 }
 
-/// The accent resolved for unlabelled marks in the system scheme.
+/// The accent resolved for unlabelled marks on a `dark` or a light ground.
 #[must_use]
-pub fn system_accent() -> tessera_ui::preview::PreviewColor {
-    let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+pub fn system_accent(dark: bool) -> tessera_ui::preview::PreviewColor {
     let [r, g, b] = tessera_ui::accent::painted_accent(system_raw_accent(dark), dark);
     tessera_ui::preview::PreviewColor(r, g, b)
 }
@@ -234,6 +233,31 @@ fn live_shades() -> Option<[[u8; 3]; 2]> {
         .map(|(light, dark)| [light, dark]);
     #[cfg(not(windows))]
     None
+}
+
+/// The shade of the system accent `steps` lighter than it, or darker when negative. `None` off
+/// Windows, when it cannot be read and past the three steps Windows has.
+#[must_use]
+pub fn accent_shade(steps: i8) -> Option<[u8; 3]> {
+    #[cfg(windows)]
+    {
+        use windows::UI::ViewManagement::UIColorType;
+        ui_color(match steps {
+            -3 => UIColorType::AccentDark3,
+            -2 => UIColorType::AccentDark2,
+            -1 => UIColorType::AccentDark1,
+            0 => UIColorType::Accent,
+            1 => UIColorType::AccentLight1,
+            2 => UIColorType::AccentLight2,
+            3 => UIColorType::AccentLight3,
+            _ => return None,
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = steps;
+        None
+    }
 }
 
 #[cfg(windows)]

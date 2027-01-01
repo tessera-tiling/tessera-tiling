@@ -27,6 +27,7 @@ Shared support for GTK widget tests. `../gtk.rs` declares these modules.
 | `notice_parts.rs` | What a retained banner draws: its one leading image and its label. |
 | `other_application.rs` | A window of another process in front of the window under test, on X11 with a window manager. |
 | `pages.rs` | Preferences window fixtures and finders; control actions are in `pages/controls.rs`. |
+| `restore_foot.rs` | Checks the room under the line at the foot of a settings page. |
 | `row_padding.rs` | Checks the space a list row keeps above and below its words. |
 | `search_field.rs` | Checks the Shortcuts search field against its content column. |
 | `tree.rs` | Widget-tree walkers and finders. Do not copy them into a test file. |

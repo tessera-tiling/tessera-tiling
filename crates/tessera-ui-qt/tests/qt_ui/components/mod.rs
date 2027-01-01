@@ -5,6 +5,7 @@
 mod about;
 mod app_glyph;
 mod common;
+mod cycle_keys;
 mod dialogs;
 pub(crate) mod fixed_font;
 mod forms;
@@ -29,6 +30,7 @@ mod shortcut_recorder;
 mod shortcuts;
 mod sidebar_search;
 mod surface_tokens;
+mod text_weights;
 mod unfocused_badge;
 
 /// The tests of this group; the ones whose QML holds KDE's `KeySequenceItem` need `org/kde/kquickcontrols`.
@@ -48,6 +50,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         &[
             about::TESTS,
             app_glyph::TESTS,
+            cycle_keys::TESTS,
             dialogs::TESTS,
             forms::TESTS,
             gallery::TESTS,
@@ -66,6 +69,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
             sidebar_search::TESTS,
             surface_tokens::TESTS,
             unfocused_badge::TESTS,
+            text_weights::TESTS,
         ]
         .concat(),
     ));

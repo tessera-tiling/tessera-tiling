@@ -367,6 +367,7 @@ QQC2.ScrollView {
                     objectName: "about-banner-" + (node?.key ?? "")
                     Layout.fillWidth: true
                     text: Ui.text(lines[0] ?? null)
+                    textWeight: Ui.weight(lines[0] ?? null)
                     detail: lines.slice(1).map(line => Ui.text(line)).join("\n")
                     symbol: node?.symbol ?? ""
                     art: node?.symbolArt ?? null
@@ -415,7 +416,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingTight
                     text: Ui.text(node)
                     wrapMode: Text.Wrap
-                    color: node && node.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor, Kirigami.Theme.backgroundColor) : Kirigami.Theme.textColor
+                    color: node && node.level === "failure" ? Translation.stateText(Kirigami.Theme.negativeTextColor) : Kirigami.Theme.textColor
                     Accessible.name: text
                     Accessible.role: Accessible.StatusBar
                 }

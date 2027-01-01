@@ -194,8 +194,8 @@ impl PageRead {
 pub struct Band {
     /// The lines of the band, one per line.
     pub text: String,
-    /// Node id, text, heading and command style, in reading order.
-    pub lines: Vec<(String, String, bool, bool)>,
+    /// Node id, text, heading, command style and weight, in reading order.
+    pub lines: Vec<(String, String, bool, bool, u16)>,
     pub before_description: bool,
     pub buttons: Vec<BandButton>,
     pub symbol_art: Option<crate::symbols::SymbolArt>,

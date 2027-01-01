@@ -125,13 +125,16 @@ fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDesc
         &group,
         "autostart-approval",
         Level::Warning,
-        [TextRef::new(
+        [
+            tessera_i18n::ids::UI_AUTOSTART_APPROVAL_TITLE,
             tessera_i18n::ids::ERROR_APP_AUTOSTART_REQUIRES_APPROVAL,
-        )],
+        ]
+        .map(TextRef::new),
         Some(TextRef::new(
             tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS,
         )),
     );
+    super::notices::band_shape(&mut banner, true);
     if let Some(button) = banner
         .children
         .iter_mut()
@@ -150,13 +153,13 @@ fn relaunch_in_look(look: &mut TreeNode, relaunch: &SectionControlDescriptor) {
     // The group takes the id of the row it replaces, so the events of the button still name
     // the control they edit.
     let group = look.id.keyed("row", &relaunch.id);
-    let mut banner = super::notices::banner(
+    let mut banner = super::notices::titled(super::notices::banner(
         &group,
         "relaunch",
         Level::Info,
         [TextRef::new(ControlId::UiStyleRelaunch.label_id())],
         Some(TextRef::new(tessera_i18n::ids::UI_BUTTON_RELAUNCH_NOW)),
-    );
+    ));
     if let Some(button) = banner
         .children
         .iter_mut()

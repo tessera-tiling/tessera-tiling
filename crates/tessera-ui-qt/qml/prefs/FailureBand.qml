@@ -81,7 +81,7 @@ Rectangle {
                     text: modelData[1]
                     color: command || modelData[2] ? Kirigami.Theme.textColor : Ui.mutedText
                     font.family: command ? Translation.fontFixedWidth.family : Kirigami.Theme.defaultFont.family
-                    font.weight: modelData[2] ? Font.DemiBold : Font.Normal
+                    font.weight: modelData[4]
                     wrapMode: command ? Text.WrapAnywhere : Text.Wrap
                     padding: command ? Translation.values.spacingTight : 0
                     background: Rectangle {

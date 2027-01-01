@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_ui::preferences::pages::notices::{
-    Failure, TOAST_ACTION_LIFETIME, TOAST_LIFETIME, banner, failure_band, lifetime, toast,
+    Failure, TOAST_ACTION_LIFETIME, TOAST_LIFETIME, banner, failure_band, lifetime, titled, toast,
 };
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -19,6 +19,8 @@ use tessera_ui::toolkit::layout::{
 use tessera_ui::toolkit::names::{Color, Measure, Spacing, Text};
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui_test_support::test_support::{Call, RecordingFactory, TestTable as Table};
+
+mod fill_column;
 
 const WINDOW_WIDTH: u32 = 700;
 const WINDOW_HEIGHT: u32 = 500;
@@ -231,15 +233,7 @@ fn the_failure_band_is_a_failure_banner_with_its_lines_in_a_text_and_the_retry_l
 
 #[test]
 fn failure_details_fill_the_available_text_column() {
-    let band = failure_band(
-        &content(),
-        &Failure {
-            title: Some(text(tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED)),
-            lines: vec![text(tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_DETAIL_HINT)],
-            retry: text(tessera_i18n::ids::UI_FEEDBACK_RETRY),
-        },
-    );
-    assert_eq!(band.children[0].children[1].layout.size, SizeRule::Fill);
+    fill_column::failure_details_fill_the_available_text_column();
 }
 
 #[test]
@@ -315,6 +309,22 @@ fn only_the_lines_under_the_title_of_a_band_are_muted() {
             .iter()
             .all(|line| line.look.ink().is_none())
     );
+}
+
+/// `.banner strong` is semibold with a detail under it or alone.
+#[test]
+fn the_title_of_a_band_is_semibold_with_or_without_details() {
+    let [title, detail] = two_lines();
+    for lines in [vec![title.clone()], vec![title, detail]] {
+        let band = titled(banner(&content(), "titled", Level::Info, lines, None));
+        let (title, details) = band.children[0].children.split_first().expect("a title");
+        assert_eq!(title.layout.weight, Weight::Semibold);
+        assert!(
+            details
+                .iter()
+                .all(|line| line.layout.weight == Weight::Regular)
+        );
+    }
 }
 
 #[test]

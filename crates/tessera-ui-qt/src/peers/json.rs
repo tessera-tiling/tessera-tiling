@@ -13,7 +13,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Anchor, Compact, SizeRule, child_form, container_form};
+use tessera_ui::toolkit::layout::{Anchor, Compact, Gap, SizeRule, child_form, container_form};
 use tessera_ui::toolkit::names::{Color, ControlSize};
 
 mod picture;
@@ -140,6 +140,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         "boxed": node.look == Look::Boxed,
         // A list the core draws as one card (`Look::RowList`).
         "rowList": node.look == Look::RowList,
+        // A card whose rows stand in the columns of a form (`rows::is_form_list`).
+        "formList": tessera_ui::preferences::pages::rows::is_form_list(node),
         "iconTile": (node.look == Look::IconTile).then(|| {
             let tile = record.drawn.icon_tile();
             json!({
@@ -162,6 +164,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         },
         "prominent": node.prominent,
         "kind": format!("{:?}", node.kind),
+        // A number the core draws as minus, the box and plus.
+        "stepper": node.stepper,
         "decorative": node.decorative,
         "text": record.text,
         // The command a note sets in monospace: the core states it, QML does not repeat it.
@@ -213,8 +217,14 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         "axis": word(&container.axis),
         "align": word(&container.align),
         "gap": container.gap.map(|gap| word(&gap)),
-        // The weight of the node's text, as the CSS number the core declares (`Weight::css`).
-        "weight": child.weight.css(),
+        // The weight of the node's text, as the CSS number the core declares (`Weight::css`); a
+        // heading takes the one the core resolves for its level.
+        "weight": node
+            .heading
+            .map_or(child.weight, |level| {
+                record.drawn.heading_weight(node.look, level as u8 + 1, child.weight)
+            })
+            .css(),
         // The colour role the core declares for the node's text; null leaves the ink of its kind.
         "ink": child.ink.map(|ink| format!("{ink:?}")),
         // The box the core draws this node's look in, in logical pixels (`DrawnValues::look_box`).
@@ -257,6 +267,8 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
         "heading": child.text == Some(tessera_ui::toolkit::names::Text::Heading),
         // A text the core sets at the brand size (`Text::Brand`).
         "brand": child.text == Some(tessera_ui::toolkit::names::Text::Brand),
+        // A text the core sets at the caption size (`Text::Caption`).
+        "caption": child.text == Some(tessera_ui::toolkit::names::Text::Caption),
         // How a reader is told the text changed: a polite status or an assertive alert.
         "live": node.live.map(|live| match live {
             tessera_ui::toolkit::component::Live::Polite => "polite",
@@ -313,8 +325,15 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
     }
     json["monitorTopology"] = monitor_topology;
     json["maxWidth"] = json!(child.max_width_name.map(|measure| word(&measure)));
-    json["lineGap"] = json!(container.line_gap.map(|gap| word(&gap)));
+    json["lineGap"] = match container.line_gap {
+        Some(Gap::Space(name)) => json!(word(&name)),
+        Some(Gap::Drawn(value)) => json!(value),
+        None => serde_json::Value::Null,
+    };
     json["wrap"] = json!(container.wrap);
+    // The line the core draws above the node, and the space between the two.
+    json["divider"] = json!(child.ruled);
+    json["dividerPad"] = json!(child.divider_pad.map(|pad| word(&pad)));
     json["grid"] = json!(
         container
             .grid

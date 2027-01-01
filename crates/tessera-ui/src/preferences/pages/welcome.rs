@@ -16,6 +16,7 @@ use crate::toolkit::component::{
     HeadingLevel, Level, Live, Look, Miniature, MiniaturePiece, NodeKind as Kind, NodeState,
     PreviewFrame, Symbol, TextArg, TextRef, Tree, TreeNode,
 };
+use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Align, Axis, LayoutSpec, SizeRule};
 use crate::toolkit::names::{Color, Measure, Spacing, Text};
@@ -371,6 +372,12 @@ pub const WIDTH: u32 = 640;
 
 /// The height that shows the whole page at [`WIDTH`]. On a lower screen the content scrolls.
 pub const HEIGHT: u32 = 720;
+
+/// The width of the screen the window leaves free: one page margin at each side.
+pub const FREE_WIDTH: u32 = 2 * DesignValues::PAGE_TOP;
+
+/// The height of the screen the window leaves free: two page margins above it and two below it.
+pub const FREE_HEIGHT: u32 = 4 * DesignValues::PAGE_TOP;
 
 /// The width from which the page takes its narrow form.
 pub const COMPACT_WIDTH: u32 = 460;

@@ -85,10 +85,8 @@ impl Host {
                 && hint.axis == Axis::Horizontal
                 && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. })
             {
-                let gap = hint
-                    .drawn_gap
-                    .unwrap_or_else(|| hint.gap.map_or(0, |g| table.spacing(g)));
-                let line = hint.line_gap.map_or(gap, |g| table.spacing(g));
+                let gap = hint.resolved_gap(&table);
+                let line = hint.resolved_line_gap(&table);
                 inline_flow::InlineFlow::ensure_row(flow, px(line));
                 inline_flow::InlineFlow::set_column_gap(flow, px(gap));
             } else {
@@ -172,10 +170,8 @@ impl Host {
             }
         }
         if let Slots::Wrap(wrap) = &self.slots {
-            let column = hint
-                .drawn_gap
-                .unwrap_or_else(|| hint.gap.map(|gap| table.spacing(gap)).unwrap_or_default());
-            let line = hint.line_gap.map_or(column, |gap| table.spacing(gap));
+            let column = hint.resolved_gap(&table);
+            let line = hint.resolved_line_gap(&table);
             let margin = 2 * self.board_margin.get();
             wrap.set_row_spacing(line + margin);
             wrap.set_column_spacing(column + margin);
@@ -382,6 +378,16 @@ impl Host {
             entry.hint.size,
             &self.table(),
         );
+        // `InlineFlow` breaks a line at the least width of a child that fills it.
+        if hint.wrap
+            && axis == Axis::Horizontal
+            && let Some(least) = entry.hint.line_least(entry.kind)
+        {
+            let (_, height) = entry.widget.size_request();
+            entry
+                .widget
+                .set_size_request(px(self.table().metric(least)), height);
+        }
         // A line whose buttons stand at its end gives the room before them to its first button,
         // as `solve` places the run of buttons; a stacked line keeps the place its form gives.
         if self.buttons_end.get()
