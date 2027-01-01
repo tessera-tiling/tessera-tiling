@@ -109,7 +109,6 @@ pub(super) fn session() -> (Fixture, Seen, std::sync::mpsc::Sender<()>) {
         None,
     );
     fx.session = licensed(&fx);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
     )))

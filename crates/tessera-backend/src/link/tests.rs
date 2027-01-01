@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::operation::TestClock;
+use crate::timing::LINK_STEADY;
 use crate::{ObservationStage, WindowId};
 use std::cell::Cell;
 use tessera_core::WorkspaceId;
@@ -68,6 +70,92 @@ fn only_a_refusal_cools_down_at_once() {
     ] {
         assert!(after(transient).is_none_or(|at| at < now + MAX_COOLDOWN));
     }
+}
+
+fn down<T>(detail: &str, millis: u64) -> Redial<T> {
+    Redial::Down {
+        detail: detail.to_owned(),
+        retry_in: Duration::from_millis(millis),
+    }
+}
+
+#[test]
+fn a_lost_link_is_dialed_at_the_pace_of_the_backoff_until_it_is_up() {
+    let pace = RedialPace::default();
+    let clock = TestClock::new();
+    let dials = Cell::new(0);
+    let dial = |answer: Result<u32, &'static str>| {
+        let counted = || {
+            dials.set(dials.get() + 1);
+            answer
+        };
+        pace.dial(&clock, counted, |_| DialFailure::Contended)
+    };
+    assert_eq!(pace.not_before(), None);
+    for wait in [0, 0, 100, 200] {
+        assert_eq!(pace.due(clock.now()), clock.now());
+        assert_eq!(dial(Err("taken")), down("taken", wait));
+        clock.advance(Duration::from_millis(wait));
+    }
+    assert_eq!(pace.not_before(), Some(clock.now()));
+
+    assert_eq!(dial(Err("taken")), down("taken", 400));
+    clock.advance(Duration::from_millis(350));
+    assert_eq!(dial(Ok(7)), down("taken", 50));
+    assert_eq!(dials.get(), 5, "no dial runs before the backoff allows");
+
+    clock.advance(Duration::from_millis(50));
+    assert_eq!(dial(Ok(7)), Redial::Connected(7));
+    assert_eq!(pace.not_before(), None);
+    clock.advance(LINK_STEADY);
+    assert_eq!(
+        dial(Err("taken")),
+        down("taken", 0),
+        "the loss of a link that lasted starts afresh"
+    );
+}
+
+#[test]
+fn the_pause_is_counted_from_the_end_of_a_dial_that_took_long() {
+    let pace = RedialPace::default();
+    let clock = TestClock::new();
+    let dials = Cell::new(0);
+    let dial = || {
+        let silent = || {
+            dials.set(dials.get() + 1);
+            clock.advance(MAX_COOLDOWN);
+            Err::<(), _>("silent")
+        };
+        pace.dial(&clock, silent, |_| DialFailure::Timeout)
+    };
+    assert_eq!(dial(), down("silent", 0));
+    assert_eq!(dial(), down("silent", 0));
+    assert_eq!(dial(), down("silent", 100));
+    assert_eq!(dial(), down("silent", 100));
+    assert_eq!(dials.get(), 3, "the loop runs between two dials");
+}
+
+#[test]
+fn a_link_that_ends_right_after_each_dial_is_paced_like_a_failed_dial() {
+    let pace = RedialPace::default();
+    let clock = TestClock::new();
+    let dial = || pace.dial(&clock, || Ok::<_, &str>(7), |_| DialFailure::Io);
+    for _ in 0..3 {
+        assert_eq!(dial(), Redial::Connected(7));
+        assert_eq!(
+            pace.not_before(),
+            None,
+            "a link that is up has no next dial"
+        );
+    }
+    for wait in [100, 200, 400, 800, 1600, 3200, 5000, 5000] {
+        let gone = crate::IpcFault::Disconnected.to_string();
+        assert_eq!(dial(), down(&gone, wait));
+        clock.advance(Duration::from_millis(wait));
+        assert_eq!(dial(), Redial::Connected(7));
+    }
+    clock.advance(LINK_STEADY);
+    assert_eq!(dial(), Redial::Connected(7), "a link that lasted is free");
 }
 
 #[test]

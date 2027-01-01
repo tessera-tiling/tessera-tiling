@@ -912,7 +912,17 @@ fn working_set_waits_for_placement_before_resolving(#[case] frame_failure: Optio
     assert!(launcher.resolved().is_empty());
     // The first tick sees the change to floating and can now request the frame.
     clock.advance(Duration::from_millis(500));
+    if frame_failure == Some(false) {
+        // The floating window never shows the frame it is asked to take.
+        fx.shared
+            .pending_confirmation
+            .lock()
+            .unwrap()
+            .insert(WindowId::new(1), Duration::from_secs(60));
+    }
     if frame_failure == Some(true) {
+        // Window 2 has left its tile, so this tick also has to correct it.
+        fx.windows_went_back();
         *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
     }
     let ticked = fx.handle(Input::Tick).map(drop);

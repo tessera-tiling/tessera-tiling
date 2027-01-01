@@ -28,6 +28,8 @@ pub(super) struct FakeEvaluator {
 fn custom_layout_diagnostics_follow_the_frames_sent_to_the_backend() {
     use tessera_core::conciliation::DivergenceKind;
     let mut fx = fixture("float-small-windows: false\n");
+    // Each window leaves the frame of the layout again, so its divergence stays reported.
+    fx.every_window_goes_back();
     install_sidecar(
         &mut fx.session,
         Arc::new(FakeEvaluator {
@@ -183,7 +185,6 @@ fn custom_layout_commands_without_an_active_custom_layout_are_ignored() {
 #[test]
 fn custom_layout_commands_reach_the_active_custom_layout() {
     let mut fx = fixture(CONFIG);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let seen = Arc::new(Mutex::new(Vec::new()));
     install_sidecar(
         &mut fx.session,
@@ -838,7 +839,6 @@ fn a_second_retile_reuses_the_extension_the_first_describe_reported() {
         "layouts:\n  - tall\n  - wide\nfloat-small-windows: false\n",
         Some(inventory),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let seen = Arc::new(Mutex::new(Vec::new()));
     install_sidecar(
         &mut fx.session,

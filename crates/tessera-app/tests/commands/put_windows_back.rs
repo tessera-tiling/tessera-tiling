@@ -74,7 +74,6 @@ use tessera_core::observed::InitialFrame;
 
 fn recorded() -> Fixture {
     let mut fx = fixture_off_plan("tiling-enabled: false\nfloat-small-windows: false\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     for w in &snapshot().windows {
         fx.shared
             .metadata
@@ -119,13 +118,16 @@ fn the_tray_offers_the_put_back_only_while_a_window_is_away_from_its_place() {
     let off = |fx: &Fixture| tessera_app::wiring::tray_model(&fx.session).nothing_to_put_back;
     let mut fx = recorded();
     assert!(!off(&fx));
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    // The windows do not keep the place they are put back to.
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     let refused = fx
         .session
         .handle(Input::Action("restore-window-positions".into()));
     assert!(refused.feedback.iter().all(|notice| notice.always));
+    fx.tick();
+    fx.tick();
     assert!(!off(&fx), "a window did not answer");
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.session
         .handle(Input::Action("restore-window-positions".into()))
         .result
@@ -139,7 +141,8 @@ fn the_tray_offers_the_put_back_only_while_a_window_is_away_from_its_place() {
 #[test]
 fn a_shortcut_that_cannot_put_a_window_back_says_so_and_the_session_goes_on() {
     let mut fx = recorded();
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    // The windows do not keep the place they are put back to.
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.push_event(BackendEvent::ShortcutTriggered(
         tessera_backend::ShortcutAction::RestoreWindowPositions,
     ));
@@ -212,7 +215,6 @@ fn a_late_window_claims_its_entry_only_by_class_and_frame() {
         )
         .unwrap();
         fx.session = reopen(&fx.config, &fx.shared);
-        *fx.shared.apply_frames.lock().unwrap() = true;
         if command_first {
             assert!(back(&mut fx).contains("no window"));
         }
@@ -263,7 +265,6 @@ fn a_late_window_claims_its_entry_only_by_class_and_frame() {
 fn a_user_move_is_the_start_only_if_tessera_then_arranges() {
     for arrange in [false, true] {
         let mut fx = fixture_off_plan("tiling-enabled: false\n");
-        *fx.shared.apply_frames.lock().unwrap() = true;
         let frame = rect(31, 40, 600, 600);
         fx.shared
             .inventory
@@ -303,7 +304,8 @@ fn ignored_orders_can_be_retried_and_reenabling_preserves_the_original() {
     for enable in [false, true] {
         let mut fx = recorded();
         let clock = fx.manual_clock();
-        *fx.shared.apply_frames.lock().unwrap() = false;
+        // The windows do not keep the place they are put back to.
+        *fx.shared.windows_go_back.lock().unwrap() = true;
         incomplete(&mut fx);
         if enable {
             fx.handle(Input::Command(Command::EnableTiling)).unwrap();
@@ -312,7 +314,7 @@ fn ignored_orders_can_be_retried_and_reenabling_preserves_the_original() {
             clock.advance(Duration::from_secs(2));
             fx.tick();
         }
-        *fx.shared.apply_frames.lock().unwrap() = true;
+        *fx.shared.windows_go_back.lock().unwrap() = false;
         back(&mut fx);
         for _ in 0..4 {
             clock.advance(Duration::from_secs(1));
@@ -409,7 +411,6 @@ fn put_windows_back_records_floating_placement_before_submission() {
 #[test]
 fn quit_uses_the_outputs_still_connected_when_it_reads_the_desktop() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     {
         let mut guard = fx.shared.inventory.lock().unwrap();
@@ -451,7 +452,6 @@ fn already_at_target_is_forgotten_before_the_next_user_move() {
     fx.tick();
     fx.write_scheduled_save();
     assert!(!path.exists());
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.shared
         .inventory
         .lock()
@@ -553,7 +553,8 @@ fn a_refusal_does_not_block_other_windows() {
 fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
     let mut fx = recorded();
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    // The windows do not keep the place they are put back to.
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     incomplete(&mut fx);
     for _ in 0..20 {
         clock.advance(Duration::from_secs(2));
@@ -573,7 +574,7 @@ fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
         frame: by_hand,
     });
     fx.tick();
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.handle(Input::Shutdown).unwrap();
     assert_eq!(
         fx.shared
@@ -628,7 +629,6 @@ fn crash_fixture(small: bool) -> Fixture {
             .unwrap()
             .insert(WindowId::new(id), app_metadata("app", "Editor", "x"));
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     fx.handle(Input::Action("expand-main".into())).unwrap();
     fx.tick();

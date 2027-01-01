@@ -22,6 +22,8 @@ use tessera_core::geometry::Rect;
 
 mod hotkeys;
 mod outputs;
+#[cfg(test)]
+mod tests;
 
 use super::{READ_ONLY_OPERATIONS, Shared, answered_frame, snapshot};
 
@@ -314,10 +316,7 @@ impl GeometryRequest for Driver {
             .get(&window)
             .copied()
             .unwrap_or(GeometryStatus::Applied);
-        let current = self
-            .snapshot()
-            .ok()
-            .and_then(|inventory| inventory.window(window).map(|info| info.frame));
+        let current = self.0.frame(window);
         let ceiling = self.0.max_widths.lock().unwrap().get(&window).copied();
         let height_ceiling = self.0.max_heights.lock().unwrap().get(&window).copied();
         let min_width = self.0.min_widths.lock().unwrap().get(&window).copied();
@@ -342,22 +341,33 @@ impl GeometryRequest for Driver {
         } else {
             (status, answered_frame(status, target, current))
         };
-        if *self.0.apply_frames.lock().unwrap() {
-            let delay = self.0.apply_delay.lock().unwrap().get(&window).copied();
-            let now = self.0.clock.lock().unwrap().as_ref().map(Clock::now);
-            if let (Some(delay), Some(now)) = (delay, now) {
-                // A slow client: answered now, applied later, every request
-                // in its own turn (the late frames land in the order given).
-                self.0
-                    .late_frames
-                    .lock()
-                    .unwrap()
-                    .push((now + delay, window, effective));
-            } else {
-                Shared::apply_frame(&mut self.0.inventory.lock().unwrap(), window, effective);
-            }
+        let goes_back = *self.0.windows_go_back.lock().unwrap();
+        let before = goes_back.then(|| self.0.inventory.lock().unwrap().clone());
+        let delay = self.0.apply_delay.lock().unwrap().get(&window).copied();
+        let now = self.0.clock.lock().unwrap().as_ref().map(Clock::now);
+        if let (Some(delay), Some(now), false) = (delay, now, goes_back) {
+            // A slow client: answered now, applied later, every request
+            // in its own turn (the late frames land in the order given).
+            self.0
+                .late_frames
+                .lock()
+                .unwrap()
+                .push((now + delay, window, effective));
+        } else {
+            Shared::apply_frame(&mut self.0.inventory.lock().unwrap(), window, effective);
         }
-        let observed = GeometryOutcome::new(window, target, effective, status);
+        let shown = self.0.frame(window).unwrap_or(effective);
+        if let Some(before) = before {
+            *self.0.inventory.lock().unwrap() = before;
+        }
+        let status = if shown == effective {
+            status
+        } else if Some(shown) == current {
+            GeometryStatus::Rejected
+        } else {
+            GeometryStatus::Clamped
+        };
+        let observed = GeometryOutcome::new(window, target, shown, status);
         Ok(match status {
             GeometryStatus::Applied => OperationResult::Applied {
                 observed,

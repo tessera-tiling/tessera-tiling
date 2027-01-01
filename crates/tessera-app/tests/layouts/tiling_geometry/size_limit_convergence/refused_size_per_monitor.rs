@@ -37,7 +37,6 @@ fn custom_desk(on: u64, policy: &str) -> (Fixture, LayoutAnswers) {
     let config =
         format!("layouts: [column, row]\nfloat-small-windows: false\noverflow-policy: {policy}\n");
     let mut fx = fixture_with(&config, Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
     )))

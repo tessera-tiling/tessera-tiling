@@ -6,6 +6,8 @@
 
 #[path = "smoke_kwin/kwin_live.rs"]
 mod kwin_live;
+#[path = "smoke_kwin/lost_bus_live.rs"]
+mod lost_bus_live;
 #[path = "support/origin.rs"]
 mod origin;
 #[path = "support/test_env.rs"]

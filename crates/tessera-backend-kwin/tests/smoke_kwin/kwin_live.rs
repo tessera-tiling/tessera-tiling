@@ -233,8 +233,8 @@ pub fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A daemon client with the real executable gate (`OwnerProcessOrigin`, the one the app
-/// installs), serving the script endpoint. Keep the connection alive: dropping it releases
-/// `app.tesseratiling.Tessera.KWin`.
+/// installs), serving the script endpoint. `app.tesseratiling.Tessera.KWin` is released once the
+/// client and the connection are both dropped.
 pub fn serving(timeouts: Timeouts) -> (Arc<KWinIpcClient>, zbus::Connection) {
     let origin = OwnerProcessOrigin::for_session_bus().expect("own uid readable from /proc/self");
     serving_with_origin(timeouts, Arc::new(origin))
@@ -251,7 +251,7 @@ pub fn serving_with_origin(
 
 pub(super) fn serve_client(client: KWinIpcClient) -> (Arc<KWinIpcClient>, zbus::Connection) {
     let client = Arc::new(client);
-    let service = match client.serve(zbus::connection::Builder::session()) {
+    let service = match client.serve(zbus::connection::Builder::session) {
         Ok(service) => service,
         Err(tessera_backend_kwin::KWinIpcError::NameTaken) => {
             tessera_backend_test_support::live_session::exit_unrun(

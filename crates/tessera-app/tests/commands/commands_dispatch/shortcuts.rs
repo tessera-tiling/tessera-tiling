@@ -44,20 +44,21 @@ fn a_window_that_denies_its_frame_does_not_fail_the_tick() {
         window.output = Some(SCREEN_A);
     }
     let mut fx = fixture_with(CONFIG, Some(inventory));
+    fx.windows_went_back();
     *fx.shared.faults.deny_geometry_window.lock().unwrap() = Some(WindowId::new(2));
     fx.shared.take();
-    fx.session.drain_feedback();
+    fx.take_feedback();
 
     fx.handle(tessera_app::wiring::Input::Command(Command::SelectLayout(
         tessera_core::layout::LayoutId::Wide,
     )))
     .map(drop)
     .unwrap();
-    let mut feedback = fx.session.drain_feedback();
+    let mut feedback = fx.take_feedback();
     for _ in 0..3 {
         let handled = fx.session.handle(Input::Tick);
         handled.result.unwrap();
-        feedback.extend(handled.feedback);
+        feedback.extend(handled.feedback.into_iter().map(|notice| notice.text));
     }
 
     let log = fx.shared.take();
@@ -116,8 +117,6 @@ fn swapped_tiling_order_survives_reobservation_restack_and_intermediate_removal(
         .windows
         .push(window(4, SCREEN_A, rect(750, 0, 250, 800)));
     let mut fx = fixture_with(CONFIG, Some(inventory));
-    // The windows take their frames: one that kept its height would not fit the stack.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let edit = |shared: &Shared, change: fn(&mut Vec<tessera_backend::WindowInfo>)| {
         change(&mut shared.inventory.lock().unwrap().as_mut().unwrap().windows);
     };

@@ -190,7 +190,6 @@ fn a_returning_throw_is_confirmed_by_the_window_alone() {
 #[test]
 fn a_window_limit_minimize_waits_for_the_backend_to_show_the_window_iconic() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     for _ in 0..3 {
         fx.tick();
     }

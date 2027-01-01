@@ -2,13 +2,16 @@
 //! Observe changes to the identity of a window system.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::events::SessionInvalidation;
+use crate::operation::Clock;
+use crate::timing::LINK_STEADY;
 use crate::{
-    BackendError, BackendEvent, BackendTick, HeldDrags, ObservationFailure, Snapshot, SnapshotCache,
+    BackendError, BackendEvent, BackendTick, HeldDrags, IpcFault, ObservationFailure, Snapshot,
+    SnapshotCache,
 };
 
 /// Edge detector over an identity the platform keeps while the same window system runs.
@@ -77,6 +80,86 @@ impl DialFailure {
             *backoff = Backoff::with_policy(BackoffPolicy::fixed(MAX_COOLDOWN));
         }
         backoff.record_failure(now);
+    }
+}
+
+/// What one [`RedialPace::dial`] ended in.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Redial<T> {
+    /// The link is up again.
+    Connected(T),
+    /// Still down: why the last dial failed, and how long until the next one may run.
+    Down { detail: String, retry_in: Duration },
+}
+
+/// Dials a lost peer again from a loop that must never sleep: at most one dial per call, and none
+/// before the backoff allows. The pace is the core's default circuit: the delay doubles from its
+/// base up to its cap, and it never gives up, because a peer that comes back has to be found
+/// whenever it does. A refusal will not change by waiting a little, so it goes straight to the cap.
+/// A link that ends before [`LINK_STEADY`] counts as one more failed dial.
+#[derive(Debug, Default)]
+pub struct RedialPace(Mutex<Pace>);
+
+#[derive(Debug, Default)]
+struct Pace {
+    backoff: Backoff,
+    last_error: String,
+    /// When the link of the last dial came up.
+    up_since: Option<Instant>,
+}
+
+impl RedialPace {
+    /// The instant the next dial may run, once dials have failed; `None` while no wait is due.
+    pub fn not_before(&self) -> Option<Instant> {
+        let pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        pace.backoff.next_at().filter(|_| pace.up_since.is_none())
+    }
+
+    /// The instant the next dial is due: `now` while no wait is.
+    pub fn due(&self, now: Instant) -> Instant {
+        self.not_before().unwrap_or(now)
+    }
+
+    /// One `dial` of a link that is down, unless the backoff says it is too soon. `failure` names
+    /// what a failed dial means for the pace of the next one. The pause runs from the end of the
+    /// dial, so a dial that takes long still leaves the loop its time.
+    pub fn dial<T, E: std::fmt::Display>(
+        &self,
+        clock: &dyn Clock,
+        dial: impl FnOnce() -> Result<T, E>,
+        failure: impl FnOnce(&E) -> DialFailure,
+    ) -> Redial<T> {
+        let mut pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = clock.now();
+        if let Some(up_since) = pace.up_since.take() {
+            if now.saturating_duration_since(up_since) >= LINK_STEADY {
+                *pace = Pace::default();
+            } else {
+                DialFailure::Disconnected.record(&mut pace.backoff, now);
+                pace.last_error = IpcFault::Disconnected.to_string();
+            }
+        }
+        if pace.backoff.admit(now) {
+            let dialed = dial();
+            now = clock.now();
+            match dialed {
+                Ok(link) => {
+                    pace.up_since = Some(now);
+                    return Redial::Connected(link);
+                }
+                Err(error) => {
+                    failure(&error).record(&mut pace.backoff, now);
+                    pace.last_error = error.to_string();
+                }
+            }
+        }
+        Redial::Down {
+            detail: pace.last_error.clone(),
+            retry_in: pace
+                .backoff
+                .next_at()
+                .map_or(Duration::ZERO, |at| at.saturating_duration_since(now)),
+        }
     }
 }
 

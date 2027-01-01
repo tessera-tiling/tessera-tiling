@@ -86,7 +86,6 @@ fn session(dir: &Path, rig: &Rig, config: &str) -> (App, Arc<Shared>) {
     let key = dir.join("license.key");
     std::fs::write(&key, VALID).unwrap();
     let shared = Arc::new(Shared::default());
-    *shared.apply_frames.lock().unwrap() = true;
     let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
     let license = tessera_pro::ProLicense::new(LicenseSource {
         path: Some(key),

@@ -725,7 +725,6 @@ fn minimum_dimensions_cannot_replace_the_selected_layout() {
             &[common::rect(10, 10, 600, 600); 3],
         )),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut session = common::reopen(&fx.config, &fx.shared);
     let config_path = fx.config.clone();
     let requests = || common::count(&fx.shared.log.lock().unwrap(), "geometry:");
@@ -1767,6 +1766,12 @@ fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
     }
     fx.handle(Input::Tick).unwrap();
     let _ = fx.shared.take();
+    // Window 4 is slow: its move to the other monitor is seen only when the test shows it.
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(4), std::time::Duration::from_secs(1));
 
     let rule = (
         "Firefox".to_owned(),

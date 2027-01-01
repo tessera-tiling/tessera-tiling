@@ -21,7 +21,7 @@ fn too_wide_for_a() -> Fixture {
         .windows
         .push(window(4, SCREEN_A, rect(500, 0, 500, 800)));
     let fx = fixture_with("layouts: [column, row]\n", Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     for (id, _) in TOO_NARROW {
         let window = WindowId::new(id);
         fx.shared.min_widths.lock().unwrap().insert(window, 500);

@@ -25,6 +25,9 @@
 //!   the tick reports `SessionInvalidated` once, then an `Integration` observation failure and no
 //!   snapshot (never an inventory failure, which ends the daemon after a streak), until the
 //!   script's own `Hello` timer reconnects and the snapshot is read again.
+//! * **Lost bus connection**: the session tick serves the endpoint again, paced by
+//!   [`RedialPace`](tessera_backend::link::RedialPace). A name another process took meanwhile is
+//!   left with it and tried again later.
 //! * **Epoch binding**: every accepted `Hello` opens a new session epoch; a command is stamped
 //!   with it, a stale-epoch frame is refused, and a command that timed out is never replayed.
 //!
@@ -59,8 +62,8 @@ pub mod service;
 pub mod session;
 
 pub use adapter::KWinWaylandAdapter;
-pub use client::KWinIpcClient;
 pub use client::KWinOutputGeometry;
+pub use client::{BusBuilder, KWinIpcClient};
 pub use error::KWinIpcError;
 pub use origin::{
     ExeStat, ExeStatter, OwnerProcessOrigin, PeerOrigin, PeerProcess, PidResolver,

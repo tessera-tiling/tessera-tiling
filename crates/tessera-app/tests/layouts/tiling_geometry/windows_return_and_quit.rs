@@ -89,7 +89,7 @@ fn live(config: &str, first: Snapshot) -> (Fixture, ManualClock) {
             app_metadata("app", &format!("App{}", w.window.raw()), "x"),
         );
     }
-    *f.shared.apply_frames.lock().unwrap() = true;
+    f.windows_went_back();
     f.session = reopen(&f.config, &f.shared);
     let clock = f.manual_clock();
     settle_live(&mut f, &clock);
@@ -782,9 +782,10 @@ fn ignored_quit() -> (Fixture, ManualClock, Rect) {
     run(&mut f, &clock, 6);
     let stayed = frame(&f, 3);
     f.shared.take();
-    *f.shared.apply_frames.lock().unwrap() = false;
+    // Window 3 does not keep the frame the quit asks for.
+    *f.shared.windows_go_back.lock().unwrap() = true;
     f.handle(Input::Shutdown).unwrap();
-    *f.shared.apply_frames.lock().unwrap() = true;
+    *f.shared.windows_go_back.lock().unwrap() = false;
     let (_, x, y, width, height) = requested_frames(&f.shared.take())
         .into_iter()
         .find(|&(id, ..)| id == 3)

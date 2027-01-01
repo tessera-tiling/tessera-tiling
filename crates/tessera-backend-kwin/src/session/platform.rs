@@ -4,6 +4,7 @@
 use super::*;
 use crate::client::bridge::KwinBridgeClient;
 use crate::error::{hotkey_error, protocol_error};
+use std::time::Instant;
 use tessera_backend::facets::HotkeyReleaseEvidence;
 use tessera_backend::link::tick_across_loss;
 
@@ -50,11 +51,18 @@ impl CompositorPlatform for KwinPlatform {
         self.client.wake_fd()
     }
 
+    /// While the bus connection of the endpoint is lost, the instant of the next attempt to serve
+    /// it, so the tick runs then and not at the caller's heartbeat.
+    fn next_deadline(&self) -> Option<Instant> {
+        self.client.serve_again_at()
+    }
+
     /// A script that went silent suspends the session instead of failing it: the first tick that
     /// sees it gone tells the app (it stops dispatching), and every tick until the script's own
     /// `Hello` timer reconnects reports an `Integration` observation failure (never a `Snapshot`
     /// one, which ends the daemon after a streak) with no window. The snapshot is read again on
-    /// reconnect and the app is released by `SnapshotReady`.
+    /// reconnect and the app is released by `SnapshotReady`. A lost bus connection is the same
+    /// loss, and each tick also tries once to serve the endpoint again.
     fn tick(
         &self,
         core: &BridgeSessionCore<KwinBridgeClient>,
@@ -62,6 +70,7 @@ impl CompositorPlatform for KwinPlatform {
         if self.client.is_inspecting() {
             return core.tick();
         }
+        let mut unserved = self.client.keep_served();
         let mut down = false;
         let tick = tick_across_loss(
             core.snapshot_cache(),
@@ -69,7 +78,7 @@ impl CompositorPlatform for KwinPlatform {
             |events| {
                 down = !self.client.is_connected();
                 if down {
-                    Err(self.suspend(core, events))
+                    Err(self.suspend(core, events, unserved.take()))
                 } else {
                     Ok(())
                 }

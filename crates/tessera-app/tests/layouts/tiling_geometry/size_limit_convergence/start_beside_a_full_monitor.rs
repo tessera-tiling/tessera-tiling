@@ -26,7 +26,6 @@ fn load(settings: &str) -> Fixture {
 
 fn start(settings: &str) -> Fixture {
     let mut fx = load(settings);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     fx

@@ -182,7 +182,6 @@ fn every_layout_of_an_area_arranges_the_windows_of_both_monitors() {
             &format!("independent-layouts-per-output: {independent}\nlayouts: [tall]\n"),
             Some(desk),
         );
-        *fx.shared.apply_frames.lock().unwrap() = true;
         fx.handle(Input::Tick).unwrap();
         apply_change(
             &mut fx.session,
@@ -213,7 +212,7 @@ fn shared_column_frames(delay: Duration) -> BTreeMap<u64, tessera_core::geometry
         Some(desk),
     );
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     fx.shared
         .pending_confirmation
         .lock()
@@ -367,6 +366,7 @@ fn pending_step_fixture() -> (Fixture, ManualClock, Rect, Rect) {
         1,
     );
     let mut fx = fixture_with("layouts: [tall]\nscreen-padding-top: 32\n", Some(inventory));
+    fx.windows_went_back();
     let clock = fx.manual_clock();
     fx.shared
         .pending_confirmation
@@ -492,19 +492,7 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
     use tessera_core::SessionEpoch;
     use tessera_core::layout::WindowId;
 
-    let stepped = rect(0, 32, 1918, 1042);
-    let requested = rect(0, 32, 1920, 1048);
-    let inventory = single_output_snapshot(
-        rect(0, 0, 1920, 1080),
-        vec![window(1, SCREEN_A, stepped)],
-        1,
-    );
-    let make_fixture = || {
-        fixture_with(
-            "layouts: [tall]\nscreen-padding-top: 32\n",
-            Some(inventory.clone()),
-        )
-    };
+    let (mut first, _, requested, stepped) = pending_step_fixture();
     let assert_settled = |fx: &mut Fixture| {
         fx.push_event(BackendEvent::GeometryReconciled(GeometryOutcome::new(
             WindowId::new(1),
@@ -530,7 +518,6 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
         );
     };
 
-    let mut first = make_fixture();
     let first_log = first.tick();
     assert!(
         first_log
@@ -540,7 +527,7 @@ fn a_window_size_step_settles_the_cell_order_at_start_and_after_reopen() {
     );
     assert_settled(&mut first);
 
-    let mut reopened = make_fixture();
+    let (mut reopened, ..) = pending_step_fixture();
     let initial = reopened.tick();
     assert!(
         initial

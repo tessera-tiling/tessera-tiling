@@ -181,7 +181,6 @@ fn intermediate_geometry_events_inside_settle_window_do_not_emit_false_divergenc
 fn user_drag_and_resize_suppress_inflight_conciliation_immediately() {
     let mut fx = fixture(CONFIG);
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
 
     // Window 1 is initially tiled at (0, 0, 500, 800)
     let window_id = WindowId::new(1);
@@ -330,7 +329,8 @@ fn user_drag_and_resize_suppress_inflight_conciliation_immediately() {
 fn exhausted_retry_budget_announces_divergence_once_with_localized_text_en_and_pt_br() {
     let mut fx = fixture(CONFIG);
     let clock = fx.manual_clock();
-    // WM refuses all geometry requests: answers Applied but leaves window stuck
+    // Window 4 takes each frame and goes back to its own.
+    fx.every_window_goes_back();
     let stuck_frame = rect(20, 20, 600, 600);
     named_window_four_appears(&mut fx, stuck_frame);
 

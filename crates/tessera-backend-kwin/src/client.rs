@@ -6,6 +6,7 @@
 //! session and blocks the calling thread until the script pushes its response.
 
 pub(crate) mod bridge;
+mod endpoint;
 mod layout;
 mod pick;
 mod settle;
@@ -14,11 +15,11 @@ mod submit;
 pub(crate) mod wake;
 
 pub use bridge::KwinBridgeClient;
+pub use endpoint::BusBuilder;
 
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tessera_backend::IpcFault;
-use tessera_backend::timing::SCRIPT_FAREWELL;
 
 use futures_lite::future;
 use tessera_backend::Slot;
@@ -29,13 +30,12 @@ use tessera_backend::operation::{Clock, DiagnosticCode, OperationId, SystemClock
 use tessera_core::geometry::{RationalScale, Rect};
 use tessera_core::layout::WindowId;
 
+use self::endpoint::Endpoint;
 use self::pick::PickState;
 use crate::error::KWinIpcError;
 use crate::origin::{PeerOrigin, UnverifiableOrigin};
-use crate::protocol::{
-    BUS_NAME, KWinCommand, KWinEvent, KWinResponse, OBJECT_PATH, OperationReply,
-};
-use crate::service::{KWinService, Session, Shared, State, Timeouts, close_session};
+use crate::protocol::{KWinCommand, KWinEvent, KWinResponse, OperationReply};
+use crate::service::{Session, Shared, State, Timeouts, close_session};
 
 /// The daemon's end of the script IPC. Every method takes `&self`, so one client is shared with
 /// `Arc` between the adapter and its session driver.
@@ -44,6 +44,7 @@ pub struct KWinIpcClient {
     /// One round trip at a time: a session has a single command slot and a single response slot.
     round_trip: Mutex<()>,
     pick: PickState,
+    endpoint: Endpoint,
     /// Set on a client that only inspects: the connection its `Inspect` calls go out on. Such a
     /// client never serves the endpoint and never has a script session of its own.
     inspect_bus: Option<zbus::Connection>,
@@ -87,6 +88,7 @@ impl KWinIpcClient {
             shared: Arc::new(Shared::with_origin_and_clock(timeouts, origin, clock)),
             round_trip: Mutex::new(()),
             pick: PickState::default(),
+            endpoint: Endpoint::default(),
             inspect_bus: None,
             kernel_ports: tessera_backend_bridge::KERNEL_PORTS.into(),
         }
@@ -102,8 +104,9 @@ impl KWinIpcClient {
         }
     }
 
-    /// Creates a client that lists the windows of the daemon already serving [`BUS_NAME`] on
-    /// `bus`, without claiming the name: its snapshot is the daemon's last one.
+    /// Creates a client that lists the windows of the daemon already serving
+    /// [`BUS_NAME`](crate::protocol::BUS_NAME) on `bus`, without claiming the name: its snapshot
+    /// is the daemon's last one.
     pub fn inspecting(bus: zbus::Connection) -> Self {
         Self {
             inspect_bus: Some(bus),
@@ -127,63 +130,8 @@ impl KWinIpcClient {
         self.live().output_geometries.get(&output).cloned()
     }
 
-    /// Claims [`BUS_NAME`] on the bus `builder` connects to and serves the script endpoint there.
-    ///
-    /// Dropping the returned connection stops the service. A name another peer already owns fails
-    /// with [`KWinIpcError::NameTaken`]: the KWin script cannot tell who owns the name (its
-    /// `callDBus` returns no sender and the script holds no secret a same-user process could
-    /// not read from the installed script), so it would talk to that peer instead of this
-    /// daemon, and the only defence is that the daemon claims the name first and reports a
-    /// squatter loudly. Residual risk: a same-user process that owns the name while the daemon
-    /// is down is served the window inventory (titles, application ids, frames, workspaces)
-    /// and can drive the script's closed operation set. The name is requested without
-    /// `AllowReplacement` and without `ReplaceExisting` (zbus defaults to both), so neither can
-    /// a peer take the name from the running daemon nor does the daemon take it from one.
-    pub fn serve(
-        &self,
-        builder: zbus::connection::Builder<'static>,
-    ) -> Result<zbus::Connection, KWinIpcError> {
-        self.shared.ensure_wake_pipe()?;
-        let service = KWinService::new(Arc::clone(&self.shared));
-        future::block_on(async move {
-            builder
-                .allow_name_replacements(false)
-                .replace_existing_names(false)
-                .name(BUS_NAME)
-                .serve_at(OBJECT_PATH, service)
-                .build()
-                .await
-        })
-        .map_err(|error| match error {
-            zbus::Error::NameTaken => KWinIpcError::NameTaken,
-            other => KWinIpcError::Bus(other.to_string()),
-        })
-    }
-
-    /// Ends the script session for good and closes the `connection` of [`Self::serve`].
-    ///
-    /// The script hears nothing of a call that fails, and then keeps its session until the
-    /// liveness window ends. So the call it has open, or the next one it makes, is refused before
-    /// the connection closes. A script that makes none within [`SCRIPT_FAREWELL`] is not waited for.
-    pub fn leave(&self, connection: zbus::Connection) {
-        {
-            let mut state = self.shared.state();
-            state.leaving = true;
-            if state.session.is_some() {
-                close_session(&mut state);
-                let _ = self
-                    .shared
-                    .heard
-                    .wait_timeout_while(state, SCRIPT_FAREWELL, |state| !state.dismissed);
-            }
-        }
-        future::block_on(future::or(connection.graceful_shutdown(), async {
-            async_io::Timer::after(SCRIPT_FAREWELL).await;
-        }));
-    }
-
-    /// Whether a script session is open. A script silent for longer than the liveness timeout
-    /// is dropped here.
+    /// Whether a script session is open. A script silent for longer than the liveness timeout, or
+    /// whose bus connection has ended, is dropped here.
     pub fn is_connected(&self) -> bool {
         self.live().session.is_some()
     }
@@ -291,11 +239,6 @@ impl KWinIpcClient {
         self.shared.state().wire_sequence.take()
     }
 
-    /// Whether this process serves the script endpoint; asking never creates the wake pipe.
-    pub fn serves_endpoint(&self) -> bool {
-        self.shared.serves_endpoint()
-    }
-
     /// Borrows the read end of the wakeup pipe for polling.
     pub fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
         self.shared.wake_fd()
@@ -386,13 +329,15 @@ impl KWinIpcClient {
         Ok(Ok(outcome))
     }
 
-    /// The state, with a script that went silent past the liveness timeout already dropped.
+    /// The state, with a script that went silent past the liveness timeout, or whose bus
+    /// connection has ended, already dropped.
     fn live(&self) -> MutexGuard<'_, State> {
+        let lost = self.endpoint.is_lost();
         let mut state = self.shared.state();
         let silent = state.last_seen.is_some_and(|seen| {
             self.shared.clock.now().saturating_duration_since(seen) > self.shared.timeouts.liveness
         });
-        if silent {
+        if lost || silent {
             close_session(&mut state);
         }
         state

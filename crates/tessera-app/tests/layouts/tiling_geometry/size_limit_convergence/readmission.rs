@@ -65,7 +65,6 @@ pub(super) fn crowded(config: &str, inventory: Snapshot) -> Fixture {
 fn crowded_with(config: &str, inventory: Snapshot, minimums: &[(u64, u32)]) -> Fixture {
     let mut fx = fixture_with(config, Some(inventory));
     declare(&fx, minimums);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     let state = fx.session.state();
@@ -293,7 +292,7 @@ fn case_f_a_command_does_not_shrink_the_neighbours_under_the_policy_float() {
         .lock()
         .unwrap()
         .insert(WindowId::new(WAITING), 700);
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.windows_went_back();
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     assert!(floats(&fx, WAITING), "half of A is narrower than 700");

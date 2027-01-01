@@ -22,7 +22,7 @@ This crate must obey `tessera-backend`: it must decide nothing and hold no rule 
 |`src/adapter.rs`|`KWinWaylandAdapter` (`KWIN_WAYLAND_SLUG`): the `BackendFactory`, its probe and the sessions it opens.|
 |`src/origin.rs`|Peer attestation: only the process that owns `org.kde.KWin` may speak.|
 |`src/service.rs`, `src/service/`|D-Bus service `Hello`, `Poll`, `Push` (`interface.rs`); epoch rotation and session state (`state.rs`); peer checks (`peer.rs`); command dispatch.|
-|`src/client/`|Daemon-side facade: `src/client.rs`, `snapshot.rs` (page decoding), `submit.rs` (operations), `pick.rs` (click pick), `bridge.rs` (`KwinBridgeClient`, the bridge client and window operations).|
+|`src/client/`|Daemon-side facade: `src/client.rs`, `snapshot.rs` (page decoding), `submit.rs` (operations), `pick.rs` (click pick), `endpoint.rs` (the served bus connection, served again after a loss), `bridge.rs` (`KwinBridgeClient`, the bridge client and window operations).|
 |`src/session.rs`, `src/session/`|`KwinPlatform` and `KWinSessionDriver`: the `CompositorPlatform` (`platform.rs`), resync, atomic confirmations.|
 |`src/inspection.rs`|Read-only inspection from the latest snapshot.|
 |`src/package.rs`|Renders the shipped script package from `protocol.rs` and `script/body.js`.|
@@ -91,7 +91,7 @@ This crate must obey `tessera-backend`: it must decide nothing and hold no rule 
 
 ## Known deviations
 
-- `src/client/bridge.rs`, `src/client/wake.rs` and `src/session/platform.rs` still judge a slow snapshot walk, a late key press and a lost link. These rules belong in `tessera-backend`. Their durations come from `tessera_backend::timing`; `src/client.rs` still holds its own `FAREWELL` duration.
+- `src/client/bridge.rs`, `src/client/wake.rs` and `src/session/platform.rs` still judge a slow snapshot walk, a late key press and a lost link. These rules belong in `tessera-backend`. Their durations come from `tessera_backend::timing`. The pace of serving a lost endpoint again is `tessera_backend::link::RedialPace`.
 
 ## Manual Notes
 

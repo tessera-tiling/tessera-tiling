@@ -23,6 +23,8 @@ mod geometry;
 mod handshake;
 #[path = "kwin_contracts/hotkeys.rs"]
 mod hotkeys;
+#[path = "kwin_contracts/lost_bus.rs"]
+mod lost_bus;
 #[path = "kwin_contracts/operations.rs"]
 mod operations;
 #[path = "kwin_contracts/probe.rs"]

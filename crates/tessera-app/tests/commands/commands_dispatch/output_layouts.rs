@@ -266,9 +266,9 @@ fn the_builtin_display_keeps_no_screen_padding_while_the_other_output_keeps_its_
     )))
     .map(drop)
     .unwrap();
-    // The same layout again sends nothing new while the frames are awaited;
-    // the next inventory still contradicts them, so the conciliator sends
-    // them again.
+    // The same layout again sends nothing new, but the next inventory
+    // contradicts the frames, so the conciliator sends them again.
+    fx.windows_went_back();
     fx.session.handle(Input::Tick).result.unwrap();
 
     let log = fx.shared.take();

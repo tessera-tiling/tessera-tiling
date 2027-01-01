@@ -179,7 +179,6 @@ fn a_window_limit_minimize_with_the_minimize_facet_is_applied() {
 /// A floating window on output A, the backend settled on it.
 fn floating_w1() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(Command::ToggleFloat))
         .map(drop)
         .unwrap();

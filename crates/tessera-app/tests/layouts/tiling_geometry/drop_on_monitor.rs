@@ -39,7 +39,6 @@ fn desk_with(extra: &str) -> Fixture {
         })
         .collect();
     let mut fx = fixture_with(&format!("{DESK}{extra}"), Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     fx.tick();
     fx.tick();

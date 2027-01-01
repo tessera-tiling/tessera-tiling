@@ -148,6 +148,8 @@ pub struct GnomeIpcClient {
     indicator_sink: Option<crate::indicator::ActivationSink>,
     /// The id of the latest indicator command; each one takes a fresh id.
     indicator_operation: u64,
+    /// While a lost extension is dialed again, the instant that ends every exchange of the dial.
+    pub(crate) dial_until: Option<Instant>,
     /// Where the kernel lists the ports: Mutter gives no EDID number.
     pub(crate) kernel_ports: std::path::PathBuf,
 }
@@ -289,6 +291,7 @@ impl GnomeIpcClient {
             outputs: HashMap::new(),
             indicator_sink: None,
             indicator_operation: 0,
+            dial_until: None,
             kernel_ports: tessera_backend_bridge::KERNEL_PORTS.into(),
         }
     }

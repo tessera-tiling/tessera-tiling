@@ -195,6 +195,8 @@ fn exhaust_window_four(fx: &mut Fixture) {
 #[test]
 fn a_hostile_class_reaches_the_give_up_hud_cleaned_and_cut() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     firefox_appears(&mut fx, rect(20, 20, 600, 600));
     let hostile = format!("Bank\u{202e}\u{2028}\u{1b}[2J{}", "A".repeat(64 * 1024));
     fx.shared
@@ -213,6 +215,8 @@ fn a_hostile_class_reaches_the_give_up_hud_cleaned_and_cut() {
 #[test]
 fn an_exhausted_order_is_announced_once_on_the_hud() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
     firefox_appears(&mut fx, stuck);
@@ -496,6 +500,8 @@ fn a_rejected_frame_names_the_layout_of_its_independent_output() {
 #[test]
 fn unconverged_geometries_are_reported_in_preferences_diagnostics_and_debug_report() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
     firefox_appears(&mut fx, stuck);

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use tessera_backend_kwin::error::KWinIpcError;
 pub use tessera_backend_kwin::fake_script::*;
-use tessera_backend_kwin::{KWinIpcClient, Timeouts};
+use tessera_backend_kwin::{BusBuilder, KWinIpcClient, Timeouts};
 
 /// `true` under a profile whose private session bus these tests may claim a name on; elsewhere
 /// the test prints `UNRUN` and returns.
@@ -29,7 +29,7 @@ fn unrun(Occupied(name): Occupied) -> ! {
 
 /// The daemon side of the fake, on this test's private bus.
 pub fn claim_bus(
-    serve: impl FnOnce(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
+    serve: impl FnOnce(BusBuilder) -> Result<zbus::Connection, KWinIpcError>,
 ) -> OnBus {
     tessera_backend_kwin::fake_script::claim_bus(serve).unwrap_or_else(|taken| unrun(taken))
 }
@@ -40,7 +40,7 @@ pub fn connect_script() -> Script {
 }
 
 pub fn serve_on_bus(
-    serve: impl Fn(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
+    serve: impl Fn(BusBuilder) -> Result<zbus::Connection, KWinIpcError>,
 ) -> Option<OnBus> {
     on_bus().then(|| claim_bus(serve))
 }
@@ -48,7 +48,7 @@ pub fn serve_on_bus(
 /// The daemon side: a client whose script endpoint is served on the bus.
 pub struct Daemon {
     pub client: Arc<KWinIpcClient>,
-    _bus: OnBus,
+    pub bus: OnBus,
 }
 
 impl Daemon {
@@ -60,7 +60,7 @@ impl Daemon {
             Arc::new(crate::origin::AdmitOwnerOrigin),
         ));
         let bus = serve_on_bus(|builder| client.serve(builder))?;
-        Some(Self { client, _bus: bus })
+        Some(Self { client, bus })
     }
 
     pub fn start_with_clock(
@@ -73,7 +73,7 @@ impl Daemon {
             clock,
         ));
         let bus = serve_on_bus(|builder| client.serve(builder))?;
-        Some(Self { client, _bus: bus })
+        Some(Self { client, bus })
     }
 
     /// A daemon whose peer gate is the production one: nothing proves the compositor's
@@ -81,6 +81,6 @@ impl Daemon {
     pub fn start_unverifiable(timeouts: Timeouts) -> Option<Self> {
         let client = Arc::new(KWinIpcClient::with_timeouts(timeouts));
         let bus = serve_on_bus(|builder| client.serve(builder))?;
-        Some(Self { client, _bus: bus })
+        Some(Self { client, bus })
     }
 }

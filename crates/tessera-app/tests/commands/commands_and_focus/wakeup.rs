@@ -100,7 +100,6 @@ fn drive_session_then(
 /// two ticks leave the conciliator with nothing outstanding.
 fn converged_fixture() -> Fixture {
     let mut fx = fixture(CONFIG);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     fx.tick();
     fx
@@ -546,7 +545,6 @@ fn the_session_deadline_merges_backend_conciliator_and_workspace_return() {
 
     // A frame request is out: its answer is due one settle timeout later,
     // before the backend's deadline.
-    *fx.shared.apply_frames.lock().unwrap() = false;
     let stuck = rect(20, 20, 600, 600);
     let mut inventory = snapshot();
     inventory.windows.push(window(4, SCREEN_A, stuck));
@@ -570,7 +568,6 @@ fn the_session_deadline_merges_backend_conciliator_and_workspace_return() {
 
     // A throw schedules the return to the source space one second later.
     let mut fx = fixture("layouts: [tall]\nfollow-space-thrown-windows: false\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     fx.tick();
     let clock = fx.manual_clock();

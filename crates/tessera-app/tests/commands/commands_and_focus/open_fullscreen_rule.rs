@@ -519,7 +519,6 @@ fn a_foreign_fullscreen_window_is_never_taken_out_of_the_mode_by_a_retile() {
 fn put_windows_back_waits_at_quit_for_the_last_fullscreen_snapshot() {
     let (mut fx, fullscreen) = rule_placed_fullscreen();
     let id = WindowId::new(100);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     *fullscreen.delayed_exit.lock().unwrap() = Some(id);
     fx.shared
         .inventory

@@ -85,7 +85,9 @@ impl KwinPlatform {
         &self,
         core: &BridgeSessionCore<KwinBridgeClient>,
         events: &mut Vec<BackendEvent>,
+        unserved: Option<String>,
     ) -> ObservationFailure {
+        let detail = unserved.unwrap_or_else(|| script_absent().to_string());
         let first_loss = suspend_for_loss(
             &self.suspended,
             &mut self.held.lock().unwrap_or_else(PoisonError::into_inner),
@@ -95,14 +97,14 @@ impl KwinPlatform {
             self.hotkeys.clear_hotkeys();
             tessera_backend::trace::log_lost_integration(
                 crate::adapter::KWIN_WAYLAND_SLUG,
-                &format_args!("the KWin script is gone; waiting for its Hello"),
+                &format_args!("the KWin script is gone; waiting for its Hello cause={detail}"),
             );
         }
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(session_epoch(self.client.epoch())));
         ObservationFailure {
             stage: ObservationStage::Integration,
-            detail: script_absent().to_string(),
+            detail,
         }
     }
 

@@ -36,8 +36,6 @@ impl Evening {
         let mut f = fixture_with(&format!("{config}{profile}"), Some(snapshot()));
         // The licence of a session that was opened again gives Pro when it is read, as a reload does.
         f.session = reopen(&f.config, &f.shared);
-        // The desktop places every window as Tessera asks, so no window seems to refuse its size.
-        *f.shared.apply_frames.lock().unwrap() = true;
         let timer = f.manual_clock();
         let clock = Arc::new(FakeWallClock::default());
         f.session

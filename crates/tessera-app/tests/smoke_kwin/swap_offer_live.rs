@@ -766,7 +766,7 @@ fn decorated_minimum_frames_remain_disjoint_after_five_seconds() {
     ];
     let sizes = swap_offer::scaled_offer_minima(work, &cycle);
     desktop.start(config);
-    desktop.open_windows(&sizes);
+    let extents = desktop.open_windows(&sizes);
     std::thread::sleep(std::time::Duration::from_secs(10));
     let first = desktop.frames();
     std::thread::sleep(std::time::Duration::from_secs(5));
@@ -777,7 +777,13 @@ fn decorated_minimum_frames_remain_disjoint_after_five_seconds() {
         &["-b", "-n", "-o", "/tmp/tessera-swap-kde-overlap.png"],
     );
     assert_eq!(first, last, "the fixture did not settle");
+    let minima = swap_offer::frame_minima(&sizes, &extents);
     for (index, a) in last.iter().enumerate() {
+        assert!(
+            a.width() >= minima[index].0 && a.height() >= minima[index].1,
+            "{a:?} has no room for the client minimum and its decoration {:?}",
+            minima[index]
+        );
         for b in last.iter().skip(index + 1) {
             assert!(
                 a.intersection(*b).is_none(),

@@ -537,13 +537,13 @@ fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
         Timeouts::default(),
         Arc::new(AdmitOwnerOrigin),
     )));
-    let service = adapter
-        .serve(zbus::connection::Builder::session())
+    adapter
+        .serve(zbus::connection::Builder::session)
         .expect("the name is free on a private bus");
     let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let open = std::thread::spawn(move || poll(&script, epoch));
-    adapter.leave(service);
+    adapter.leave();
     let answer = open.join().expect("the script thread ends");
     assert!(
         matches!(answer, Some(KWinReply::Refused { .. })),

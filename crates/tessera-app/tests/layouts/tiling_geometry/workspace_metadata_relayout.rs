@@ -19,8 +19,6 @@ const CONFIG: &str = "layouts:\n  - tall\n";
 
 fn tiled_pair() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    // The fake window manager keeps the frames it applies, as a real one does.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     for id in [1, 2] {
         assert!(

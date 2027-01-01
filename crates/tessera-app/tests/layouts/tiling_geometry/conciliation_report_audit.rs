@@ -75,7 +75,6 @@ fn a_synchronous_clamp_teaches_the_floor_like_an_asynchronous_one() {
         .lock()
         .unwrap()
         .insert(WindowId::new(4), 540);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     window_four_appears(&mut fx, rect(20, 20, 600, 600));
     fx.tick();
     for _ in 0..4 {
@@ -112,7 +111,6 @@ fn a_synchronous_clamp_teaches_the_floor_like_an_asynchronous_one() {
 fn a_window_that_keeps_a_wider_frame_than_applied_gets_room() {
     let mut fx = fixture(CONFIG);
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
     window_four_appears(&mut fx, rect(20, 20, 600, 600));
     fx.tick();
     let first = requested_frame(&fx, 4);
@@ -224,7 +222,6 @@ fn a_window_pushed_off_its_output_is_not_reported_converged() {
 fn an_output_whose_layout_fails_is_not_reported_converged() {
     let mut fx = fixture(CONFIG);
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let tile = rect(0, 0, 500, 800);
     let fits = rect(0, 0, 600, 800);
     let too_wide = rect(0, 0, 1100, 800);

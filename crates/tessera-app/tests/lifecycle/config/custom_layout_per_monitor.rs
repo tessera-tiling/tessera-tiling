@@ -31,7 +31,6 @@ fn custom_on_the_monitor_of(window_in_focus: u64) -> Fixture {
         "layouts: [column, row]\nfloat-small-windows: false\n",
         Some(inventory),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SelectArrangement(
         ArrangementMode::IndependentPerOutput,
     )))

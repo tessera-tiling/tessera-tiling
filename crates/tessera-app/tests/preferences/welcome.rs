@@ -35,7 +35,6 @@ fn setup() -> (Fixture, Arc<AtomicBool>) {
 
 fn setup_with(autostart: AutostartState, refuse: bool) -> (Fixture, Arc<AtomicBool>) {
     let mut fx = fixture_off_plan("tiling-enabled: true\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
     let on = Arc::new(AtomicBool::new(false));
     let state = on.clone();

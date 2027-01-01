@@ -28,9 +28,7 @@ tessera-workspace-layouts:
 const KEY: &str = "independent-layouts-per-output";
 
 fn two_monitors(config: &str) -> Fixture {
-    let fx = fixture_with(config, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
-    fx
+    fixture_with(config, Some(snapshot()))
 }
 
 /// The desk without monitor B, whose window is on A.
@@ -269,7 +267,6 @@ fn started_without_b(per_workspace: bool, b: &str) -> Fixture {
         ),
         Some(without_b()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     start(&mut fx.session);
     fx
 }
@@ -372,7 +369,6 @@ fn a_monitor_connected_with_too_few_windows_keeps_its_saved_splits(
         ),
         Some(without_b()),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     start(&mut fx.session);
     connect_b(&mut fx, true);
     fx.handle(Input::Command(Command::SetMainPaneRatio(0.55)))

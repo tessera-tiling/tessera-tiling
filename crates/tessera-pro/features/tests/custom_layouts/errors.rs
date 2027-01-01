@@ -178,7 +178,6 @@ fn answer_to_select(problem: Option<LayoutProblem>) -> Outcome {
         .windows
         .retain(|window| window.output == Some(SCREEN_A));
     let mut fx = fixture_in(dir, CONFIG, Some(inventory));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     install_sidecar(
         &mut fx.session,
         Arc::new(FakeEvaluator {
@@ -304,7 +303,6 @@ impl LayoutEvaluator for Flaky {
 /// evaluations in a row fail. Gives what the user was told.
 fn window_four_opens(failures: usize) -> (Fixture, Arc<Flaky>, Vec<String>) {
     let mut fx = fixture(CONFIG);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let flaky = Arc::new(Flaky::default());
     install_sidecar(&mut fx.session, Arc::clone(&flaky) as _, None);
     fx.session

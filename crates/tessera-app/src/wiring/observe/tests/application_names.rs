@@ -138,10 +138,12 @@ fn decoration_extents_are_applied_to_client_size_limits() {
         ..Default::default()
     };
     for (extents, min_height, max_height) in [
-        (FrameExtents::new(0, 0, 28, 0), 506, 528),
-        (FrameExtents::default(), 478, 500),
+        (Some(FrameExtents::new(0, 0, 28, 0)), 506, 528),
+        (Some(FrameExtents::default()), 478, 500),
+        // Not read yet: the limits of the client stand alone and no border is claimed.
+        (None, 478, 500),
     ] {
-        info.extents = Some(extents);
+        info.extents = extents;
         let observed = ObservationTranslator::default().translate_window(
             &session.backend,
             &info,
@@ -149,6 +151,7 @@ fn decoration_extents_are_applied_to_client_size_limits() {
             None,
             Some(&metadata),
         );
+        assert_eq!(observed.extents.is_some(), extents.is_some());
         assert_eq!(observed.minimum_size.unwrap().height, min_height);
         let maximum = observed.maximum_size.unwrap();
         assert_eq!(maximum.height, max_height);

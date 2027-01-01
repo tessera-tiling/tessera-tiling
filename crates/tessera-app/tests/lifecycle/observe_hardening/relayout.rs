@@ -53,9 +53,6 @@ fn a_tick_without_snapshot_still_applies_its_events() {
 #[test]
 fn a_relayout_owed_by_a_tick_without_inventory_runs_once_the_inventory_returns() {
     let mut fx = fixture(CONFIG);
-    // The fake window manager applies the frames it answers, so only a new
-    // plan, never a retry of an unconfirmed frame, sends anything later.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     *fx.shared.faults.fail_snapshot.lock().unwrap() = true;
     fx.shared
         .events
@@ -162,6 +159,8 @@ fn a_tick_without_inventory_is_reported_as_an_inventory_failure_until_one_return
 #[test]
 fn a_tick_without_inventory_sends_no_correction() {
     let mut fx = fixture(CONFIG);
+    // Window 1 leaves its tile again after each correction, so one more is always due.
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     // Window 1 leaves its tile, so the session asks for its frame again.
     let mut inventory = snapshot();

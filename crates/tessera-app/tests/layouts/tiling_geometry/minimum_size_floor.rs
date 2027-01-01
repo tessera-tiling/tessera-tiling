@@ -125,7 +125,6 @@ fn a_declared_minimum_floors_the_middle_window_from_the_first_tile() {
         ])),
     );
     declare_minimums(&fx);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.5),
     ))
@@ -167,7 +166,6 @@ fn a_late_client_never_shows_overlapping_frames_after_a_plane_jump() {
     );
     let clock = fx.manual_clock();
     declare_minimums(&fx);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.1),
     ))
@@ -248,7 +246,6 @@ fn a_declared_maximum_caps_first_placement_and_removal_expands_again() {
         );
         known.insert(WindowId::new(2), WindowMetadata::default());
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Command(
         Command::SetMainPaneRatio(0.5),
     ))

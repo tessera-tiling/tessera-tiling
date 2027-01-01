@@ -176,6 +176,8 @@ fn focus_request_is_confirmed_from_the_observed_active_window() {
 #[test]
 fn policy_confirmation_requires_no_standing_divergence() {
     let mut fx = fixture_off_plan(CONFIG);
+    // The windows leave their tiles again, so the divergence stands.
+    fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     fx.tick();
@@ -209,7 +211,6 @@ fn policy_confirmation_requires_no_standing_divergence() {
 #[test]
 fn policy_change_without_divergence_is_confirmed_by_policy() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     for _ in 0..3 {
@@ -238,7 +239,6 @@ fn policy_change_without_divergence_is_confirmed_by_policy() {
 #[test]
 fn a_flush_that_fails_after_the_command_applied_is_not_rejected() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     for _ in 0..3 {
@@ -284,7 +284,6 @@ fn a_flush_that_fails_after_the_command_applied_is_not_rejected() {
 #[test]
 fn floating_request_survives_the_snapshot_that_confirms_it() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     for _ in 0..3 {
@@ -370,7 +369,6 @@ fn backend_shows_w1_on_the_second_output(fx: &Fixture) {
 #[test]
 fn output_move_of_a_floating_window_is_confirmed_only_when_the_backend_shows_it() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     // Floating, the window has no tile: only the transfer effect moves it.
@@ -386,7 +384,7 @@ fn output_move_of_a_floating_window_is_confirmed_only_when_the_backend_shows_it(
         fx.session.divergences()
     );
     // The desktop holds the transfer back until the test shows it.
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
 
     let mut reply = mutate(
         &mut fx,
@@ -416,6 +414,8 @@ fn output_move_of_a_floating_window_is_confirmed_only_when_the_backend_shows_it(
 #[test]
 fn output_move_with_tiling_off_is_not_reported_as_no_change() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    // The desktop holds the move back until the test shows it.
+    fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     fx.handle(tessera_app::wiring::Input::Command(Command::DisableTiling))
@@ -455,6 +455,8 @@ fn output_move_with_tiling_off_is_not_reported_as_no_change() {
 #[test]
 fn output_move_that_the_backend_never_shows_times_out_as_unconfirmed() {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    // The window returns to its first monitor after the request.
+    fx.every_window_goes_back();
     let mut ops = PendingOps::default();
     let t0 = Instant::now();
     fx.handle(tessera_app::wiring::Input::Command(Command::DisableTiling))

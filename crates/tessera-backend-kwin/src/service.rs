@@ -574,16 +574,6 @@ mod lifecycle_and_poison_tests {
     }
 
     #[test]
-    fn only_serving_makes_the_endpoint_count_as_served() {
-        let shared = Shared::with_pipe_factory(Timeouts::default(), default_pipe_factory());
-        // Asking must not create the pipe: a process that only dials the daemon never serves.
-        assert!(!shared.serves_endpoint());
-        assert!(!shared.serves_endpoint());
-        shared.ensure_wake_pipe().expect("a pipe");
-        assert!(shared.serves_endpoint());
-    }
-
-    #[test]
     fn wake_pipe_creation_failure_does_not_panic() {
         let shared = Shared::with_pipe_factory(
             Timeouts::default(),

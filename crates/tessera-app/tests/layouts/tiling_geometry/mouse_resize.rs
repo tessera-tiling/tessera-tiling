@@ -216,12 +216,20 @@ fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
         .expect("events reconcile");
     fx.shared.take();
 
-    // The backend echoes a different (clamped) frame afterwards: the mouse
-    // resize stays the only source of the ratio, so the layout keeps 700/1300.
-    fx.push_event(BackendEvent::WindowFrameChanged {
-        window: WindowId::new(2),
-        frame: rect(900, 0, 1100, 800),
-    });
+    // Both windows then settle at another split: the mouse resize stays the
+    // only source of the ratio, so the layout asks for 700/1300 again.
+    for (id, frame) in [(1, rect(0, 0, 900, 800)), (2, rect(900, 0, 1100, 800))] {
+        let window = WindowId::new(id);
+        let mut desktop = fx.shared.inventory.lock().unwrap();
+        let shown = &mut desktop.get_or_insert_with(common::snapshot).windows;
+        let shown = shown
+            .iter_mut()
+            .find(|shown| shown.window == window)
+            .unwrap();
+        (shown.frame, shown.client) = (frame, frame);
+        drop(desktop);
+        fx.push_event(BackendEvent::WindowFrameChanged { window, frame });
+    }
     fx.session
         .handle(Input::Tick)
         .result
@@ -521,7 +529,6 @@ fn tall_mouse_resize_preserves_observed_minimums() {
         "layouts: [tall]\nwindow-margins: true\nwindow-margin-size: 5\nmouse-resizes-windows: true\nfloat-small-windows: true\nsmall-window-size: 500\n",
         Some(desk),
     );
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.shared
         .min_heights
         .lock()
@@ -733,7 +740,6 @@ fn tall_window_that_grows_after_an_applied_frame_keeps_neighbours_disjoint() {
         Some(desk),
     );
     let clock = fx.manual_clock();
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Command(Command::SetMainPaneRatio(0.461)))
         .unwrap();
     fx.shared

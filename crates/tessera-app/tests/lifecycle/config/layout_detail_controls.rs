@@ -131,7 +131,6 @@ impl Window {
             .windows
             .push(window(9, SCREEN_B, rect(1010, 10, 600, 600)));
         let mut fx = fixture_with(OWN_LAYOUTS, Some(inventory));
-        *fx.shared.apply_frames.lock().unwrap() = true;
         apply_change(
             &mut fx.session,
             PreferencesChange::SetArrangement(arrangement),

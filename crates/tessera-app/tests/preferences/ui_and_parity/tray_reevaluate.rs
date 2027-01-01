@@ -43,7 +43,6 @@ fn user_moves(fx: &Fixture, window: u64, to: Rect) {
 
 fn tiled_fixture() -> Fixture {
     let mut fx = fixture(CONFIG);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(tessera_app::wiring::Input::Start).unwrap();
     fx.tick();
     fx
@@ -74,9 +73,9 @@ fn tray_rearrange_restores_a_window_the_user_moved_before_any_tick_saw_it() {
 fn tray_rearrange_restores_a_window_the_user_moved_after_ticks_saw_it() {
     let mut fx = tiled_fixture();
     let tile = frame_of(&fx, 2);
-    // The window manager refuses the frames the ticks request, so the ticks
+    // The window goes back after each frame the ticks request, so the ticks
     // see the moved window and leave it displaced.
-    *fx.shared.apply_frames.lock().unwrap() = false;
+    *fx.shared.windows_go_back.lock().unwrap() = true;
     let dragged = rect(13, 17, 333, 222);
     user_moves(&fx, 2, dragged);
     fx.tick();
@@ -87,7 +86,7 @@ fn tray_rearrange_restores_a_window_the_user_moved_after_ticks_saw_it() {
         "precondition: the ticks alone leave the moved window displaced"
     );
 
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.session
         .handle(Input::Tray(TrayAction::Reevaluate))
         .result
@@ -109,7 +108,8 @@ fn tray_rearrange_sends_again_the_frames_a_given_up_order_left_unapplied() {
     let mut fx = fixture_off_plan(CONFIG);
     let clock = fx.manual_clock();
     fx.handle(Input::Start).unwrap();
-    // The window manager ignores every frame request: the budget runs out.
+    // No window keeps the frame it is given: the budget runs out.
+    fx.every_window_goes_back();
     for _ in 0..12 {
         clock.advance(std::time::Duration::from_secs(2));
         fx.tick();
@@ -126,7 +126,7 @@ fn tray_rearrange_sends_again_the_frames_a_given_up_order_left_unapplied() {
     );
 
     // The window manager works again; the user asks for the rearrangement.
-    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.session
         .handle(Input::Tray(TrayAction::Reevaluate))
         .result
@@ -161,7 +161,6 @@ fn desk(minimums: [u32; 3]) -> Fixture {
             },
         );
     }
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     fx.handle(Input::Command(Command::SetActiveWindow(Some(
         WindowId::new(1),

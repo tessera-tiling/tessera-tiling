@@ -26,7 +26,6 @@ fn desk(a: Option<EdidIdentity>, b: Option<EdidIdentity>) -> Snapshot {
 /// to refuse its size.
 fn open(config: &str, desk: Snapshot) -> Fixture {
     let mut f = fixture_with(config, Some(desk));
-    *f.shared.apply_frames.lock().unwrap() = true;
     f.session.handle(Input::Start).result.unwrap();
     f
 }

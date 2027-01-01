@@ -27,7 +27,6 @@ fn desk_that_fits(config: &str) -> Fixture {
     inventory.windows.retain(|w| w.window.raw() <= 4);
     let mut fx = fixture_with(config, Some(inventory));
     declare(&fx, &MINIMUMS);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.handle(Input::Start).unwrap();
     settle(&mut fx);
     fx.handle(Input::Command(Command::FocusWindow(WindowId::new(1))))

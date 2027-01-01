@@ -61,7 +61,7 @@ pub fn off_plan_frame() -> tessera_core::geometry::Rect {
     OFF_PLAN_FRAME
 }
 
-/// A fixture whose windows sit off every layout frame, so each placement is a
+/// A started fixture whose windows sit off every layout frame, so each placement is a
 /// real change the session has to request.
 pub fn fixture_off_plan(config_text: &str) -> Fixture {
     let mut inventory = snapshot();
@@ -69,7 +69,9 @@ pub fn fixture_off_plan(config_text: &str) -> Fixture {
         window.frame = off_plan_frame();
         window.client = window.frame;
     }
-    fixture_with(config_text, Some(inventory))
+    let fixture = fixture_with(config_text, Some(inventory));
+    fixture.windows_went_back();
+    fixture
 }
 
 /// Opens a second session over a configuration file that already exists, the
@@ -202,6 +204,7 @@ fn build_fixture(
     let config = dir.path().join("tessera.yml");
     std::fs::write(&config, config_text).unwrap();
 
+    *shared.opening.lock().unwrap() = inventory.clone();
     *shared.inventory.lock().unwrap() = inventory;
     let registry = BackendRegistry::new().register(factory);
     let mut session = load_on(config.clone(), locale, &registry, platform, free());
@@ -304,6 +307,19 @@ impl Fixture {
         self.shared.events.lock().unwrap().push(event);
     }
 
+    /// Something else puts the windows back where they were when the session started.
+    pub fn windows_went_back(&self) {
+        let opening = self.shared.opening.lock().unwrap().clone();
+        *self.shared.inventory.lock().unwrap() = opening;
+    }
+
+    /// The windows are back where they were when the session started, and from now on each goes
+    /// back after every request (see [`Shared::windows_go_back`]).
+    pub fn every_window_goes_back(&self) {
+        self.windows_went_back();
+        *self.shared.windows_go_back.lock().unwrap() = true;
+    }
+
     /// Hands the session a [`ManualClock`] and returns it.
     pub fn manual_clock(&mut self) -> ManualClock {
         let clock = ManualClock::new();
@@ -319,7 +335,6 @@ impl Fixture {
             .lock()
             .unwrap()
             .get_or_insert_with(snapshot);
-        *self.shared.apply_frames.lock().unwrap() = true;
         self.shared.min_widths.lock().unwrap().insert(id, width);
         let state = self.session.state();
         let output = state.window(id).unwrap().output();
