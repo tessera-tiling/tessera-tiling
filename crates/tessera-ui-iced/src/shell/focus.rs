@@ -187,7 +187,14 @@ impl Scene {
                 .map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)));
         }
         let activate = matches!(key, Named::Enter | Named::Space);
-        let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
+        // Up goes back in a list and raises a number.
+        let slider = |item: &Item| item.id == *id && matches!(item.widget, Widget::Slider { .. });
+        let back = if self.items.iter().any(slider) {
+            Named::ArrowDown
+        } else {
+            Named::ArrowUp
+        };
+        let reverse = key == Named::ArrowLeft || key == back;
         let msg = if let Some(options) = super::menu::actions(&self.items, id) {
             let previous = self.menu;
             let msg = super::menu::press(&mut self.menu, id, options.len(), activate, reverse);

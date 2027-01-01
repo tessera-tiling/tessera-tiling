@@ -44,6 +44,7 @@ fn spacing_index(name: Spacing) -> usize {
         Spacing::Keycap => 33,
         Spacing::IconTileGap => 35,
         Spacing::RowCompact => 34,
+        Spacing::PageFoot => 36,
     }
 }
 
@@ -179,6 +180,7 @@ fn measure_index(name: Measure) -> usize {
         Measure::DescribedRowHeight => 71,
         Measure::LicenseFeatureMinHeight => 72,
         Measure::GalleryDialogWidth => 73,
+        Measure::FootHelpMinWidth => 74,
     }
 }
 

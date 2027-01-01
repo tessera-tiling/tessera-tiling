@@ -365,6 +365,109 @@ fn area_card_opens_its_area_with_invoke_pointer_and_keyboard() {
         .expect("the close is posted");
 }
 
+/// The card of a window keeps its controls when it takes the fill of a selection and when it loses
+/// it: the check box that Space presses stays the same element, with the focus.
+#[test]
+fn a_window_selected_with_space_keeps_the_focus_on_its_check_box() {
+    use common::uia;
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::preferences::WorkspaceLayoutRow;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomationTogglePattern, ToggleState_Off, ToggleState_On, UIA_CheckBoxControlTypeId,
+        UIA_TogglePatternId,
+    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_SPACE;
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    use windows::core::Interface;
+
+    let _desktop = uia::live_window();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
+    model.monitor_sizes = [(1, (1920, 1080)), (2, (1920, 1080))].into();
+    model.focused_output = Some(1);
+    model.workspace_layout_rows = (1..=2)
+        .map(|workspace| WorkspaceLayoutRow {
+            workspace,
+            name: format!("Area {workspace}"),
+            layout: LayoutId::Floating,
+        })
+        .collect();
+    let snapshot = model.clone();
+    let rows = vec![common::window(10, "Firefox", 1)];
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(move || OpenWindows::Listed(rows.clone())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Session));
+    let wait = Duration::from_secs(15);
+    let window = uia::wait_until(wait, uia::process_window).expect("Areas window appears");
+    let check = uia::wait_until(wait, || {
+        uia::with_uia(window, |automation, root| {
+            // SAFETY: plain reads over the live UI Automation tree: `GetElement` indexes below the
+            // `Length` just read.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    if element.CurrentControlType()? == UIA_CheckBoxControlTypeId {
+                        return Ok(element);
+                    }
+                }
+                Err(windows::core::Error::empty())
+            }
+        })
+    })
+    .unwrap_or_else(|| panic!("no check box: {}", uia::tree_dump(window)));
+    assert!(
+        uia::bring_to_foreground(window),
+        "Preferences receives desktop input"
+    );
+    // SAFETY: focuses the live check box of this test.
+    uia::with_uia(window, |_, _| unsafe { check.SetFocus() }).expect("focus the check box");
+    // The state of the focused element, while that is the check box of before.
+    let focused = || {
+        uia::with_uia(window, |automation, _| {
+            // SAFETY: plain reads of two elements of the desktop.
+            unsafe {
+                let now = automation.GetFocusedElement()?;
+                if !automation.CompareElements(&now, &check)?.as_bool() {
+                    return Err(windows::core::Error::empty());
+                }
+                now.GetCurrentPattern(UIA_TogglePatternId)?
+                    .cast::<IUIAutomationTogglePattern>()?
+                    .CurrentToggleState()
+            }
+        })
+    };
+    let settles = |wanted| {
+        uia::wait_until(wait, || focused().filter(|state| *state == wanted)).is_some() && {
+            // The page draws the row again after the state of the box has changed.
+            uia::pump_for(Duration::from_millis(500));
+            focused() == Some(wanted)
+        }
+    };
+    assert!(settles(ToggleState_Off), "the check box has the focus");
+    for (wanted, what) in [(ToggleState_On, "selected"), (ToggleState_Off, "free")] {
+        assert!(tap_key(VK_SPACE), "send Space to the check box");
+        assert!(
+            settles(wanted),
+            "the check box lost the focus when its window became {what}: {}",
+            uia::tree_dump(window)
+        );
+    }
+    // SAFETY: closes only the Preferences window opened by this test.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+}
+
 fn tap_key(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,

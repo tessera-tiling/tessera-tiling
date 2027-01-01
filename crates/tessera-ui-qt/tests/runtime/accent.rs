@@ -57,7 +57,7 @@ fn an_open_window_repaints_its_diagrams_in_the_accent_the_theme_publishes() {
         let window = open_on(SectionId::Spacing);
         let image = "appearance-spacing-artwork";
         assert!(window.set_text(image, "reducedMotion", "true"));
-        let settled = || window.text_of(image, "ready").as_deref() == Some("true") && window.text_of(image, "wakePending").as_deref() == Some("false");
+        let settled = || support::picture::settled(window, image);
         assert!(support::until(settled));
         let width: f64 = window.text_of(image, "width").unwrap().parse().unwrap();
         let height: f64 = window.text_of(image, "height").unwrap().parse().unwrap();
@@ -167,7 +167,7 @@ QQC2.ApplicationWindow {
     }
 
     fn a_long_free_colour_caption_stays_inside_the_button() {
-        let _window = open_on_mouse();
+        let window = open_on_mouse();
         let directory = tempfile::tempdir().expect("the button probe directory");
         let file = directory.path().join("NarrowButton.qml");
         std::fs::write(&file, r#"
@@ -175,7 +175,6 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import app.tesseratiling.tessera
 QQC2.ApplicationWindow {
-    id: narrowWindow
     width: 470; height: 120; visible: true; color: "white"
     Component.onCompleted: Bus.attach()
     function descendant(item, matches) {
@@ -186,13 +185,23 @@ QQC2.ApplicationWindow {
         }
         return null;
     }
+    // Read when it is called: a binding on `mapToItem` keeps its value when only the place changes.
+    function measure() {
+        const caption = descendant(narrow, item => item.text === narrow.text && item.contentWidth > 0 && item !== narrow.contentItem);
+        narrow.captionBounds = narrow.captionColor = "missing";
+        if (!caption)
+            return;
+        const at = caption.mapToItem(narrow, 0, 0);
+        narrow.captionBounds = [at.x, at.y, caption.width, caption.height, caption.contentWidth].join(",");
+        narrow.captionColor = String(caption.color);
+    }
     Rectangle { objectName: "overflow-left"; x: 0; y: 36; width: 168; height: 50; color: "white"; z: -1 }
     Rectangle { objectName: "overflow-right"; x: 302; y: 36; width: 168; height: 50; color: "white"; z: -1 }
     ActionButton {
         objectName: "narrow-action"
         id: narrow
-        readonly property var caption: narrowWindow.descendant(narrow, item => item.text === text && item.contentWidth > 0 && item !== contentItem)
-        readonly property string captionBounds: caption ? [caption.mapToItem(narrow, 0, 0).x, caption.mapToItem(narrow, 0, 0).y, caption.width, caption.height, caption.contentWidth].join(",") : "missing"
+        property string captionBounds: "missing"
+        property string captionColor: "missing"
         x: 168; y: 36; width: 134; height: 50
         primary: true
         text: "Apply the saved configuration to the selected windows and workspaces"
@@ -202,13 +211,19 @@ QQC2.ApplicationWindow {
         for accent in [[0xaf, 0xff, 0x00], [0xff, 0xee, 0x55]] {
             tessera_ui::plugin::notify_accent(Some(accent));
             support::settle();
-            eprintln!("narrow accent={accent:?} highlight={:?} ink={:?} font={:?} bounds={:?} caption={:?}",
+            probe.invoke("measure");
+            eprintln!("narrow accent={accent:?} dark={} highlight={:?} ink={:?} font={:?} bounds={:?} caption={:?}",
+                dark(window),
                 probe.text_of("narrow-action", "palette.highlight"),
                 probe.text_of("narrow-action", "palette.highlightedText"),
                 probe.text_of("narrow-action", "font.family"),
                 probe.item_rect("narrow-action"), probe.text_of("narrow-action", "captionBounds"));
             assert_eq!(probe.items_painting("narrow-action-fill", accent), Some(1), "the free-colour face is present");
-            assert!(support::until(|| probe.items_painting("narrow-action-fill", [0, 0, 0]) == Some(1)), "the caption paints within the button");
+            let painted = support::until(|| probe.items_painting("narrow-action-fill", [0, 0, 0]) == Some(1));
+            probe.invoke("measure");
+            assert!(painted, "the caption paints within the button: bounds={:?} color={:?} dark={}",
+                probe.text_of("narrow-action", "captionBounds"),
+                probe.text_of("narrow-action", "captionColor"), dark(window));
             assert_eq!(probe.items_painting("overflow-", [0, 0, 0]), Some(0), "the long caption paints beyond the button");
             tessera_ui::plugin::notify_accent(None);
             support::settle();
@@ -219,7 +234,7 @@ QQC2.ApplicationWindow {
     fn a_wide_free_colour_button_keeps_its_icon_next_to_its_caption() {
         use tessera_ui::plugin::notify_accent;
 
-        let _window = open_on_mouse();
+        let window = open_on_mouse();
         let directory = tempfile::tempdir().expect("the button probe directory");
         let file = directory.path().join("WideButton.qml");
         std::fs::write(&file, r##"
@@ -243,6 +258,21 @@ QQC2.ApplicationWindow {
         return null;
     }
 
+    // Read when it is called: a binding on `mapToItem` keeps its value when only the place changes.
+    function measure() {
+        const glyph = descendant(action, item => item.isMask && String(item.source) === action.icon.name);
+        const caption = descendant(action, item => item.text === action.text && item.contentWidth > 0 && item !== action.contentItem);
+        action.iconRight = -1;
+        if (!glyph || !caption)
+            return;
+        const icon = glyph.mapToItem(action, 0, 0), label = caption.mapToItem(action, 0, 0);
+        action.iconRight = icon.x + glyph.width;
+        action.iconWidth = glyph.width;
+        action.captionLeft = label.x + (caption.width - caption.contentWidth) / 2;
+        action.glyphBounds = [icon.x, icon.y, glyph.width, glyph.height].join(",");
+        action.captionBounds = [label.x, label.y, caption.width, caption.height, caption.contentWidth].join(",");
+    }
+
     QQC2.Button {
         id: nativeButton
         x: 20; y: 20; width: 360; height: 50
@@ -261,13 +291,11 @@ QQC2.ApplicationWindow {
         primary: true
         text: nativeButton.text
         icon.name: nativeButton.icon.name
-        readonly property var glyph: descendant(action, item => item.isMask && String(item.source) === icon.name)
-        readonly property var caption: descendant(action, item => item.text === text && item.contentWidth > 0 && item !== contentItem)
-        readonly property real iconRight: glyph ? glyph.mapToItem(action, glyph.width, 0).x : -1
-        readonly property real iconWidth: glyph ? glyph.width : 0
-        readonly property real captionLeft: caption ? caption.mapToItem(action, (caption.width - caption.contentWidth) / 2, 0).x : -1
-        readonly property string glyphBounds: glyph ? [glyph.mapToItem(action, 0, 0).x, glyph.mapToItem(action, 0, 0).y, glyph.width, glyph.height].join(",") : "missing"
-        readonly property string captionBounds: caption ? [caption.mapToItem(action, 0, 0).x, caption.mapToItem(action, 0, 0).y, caption.width, caption.height, caption.contentWidth].join(",") : "missing"
+        property real iconRight: -1
+        property real iconWidth: 0
+        property real captionLeft: -1
+        property string glyphBounds: "missing"
+        property string captionBounds: "missing"
     }
 }"##).expect("the button probe is written");
         let probe = shim::load(&format!("file://{}", file.display())).expect("the button probe loaded");
@@ -279,9 +307,13 @@ QQC2.ApplicationWindow {
             let native_icon = [255, 0, 255];
             let middle = probe.items_painting("native-icon-middle", native_icon);
             let edge = probe.items_painting("native-icon-edge", native_icon);
-            support::until(|| (120.0..240.0).contains(&number("iconRight")));
+            support::until(|| {
+                probe.invoke("measure");
+                (120.0..240.0).contains(&number("iconRight"))
+            });
             let (right, width, left) = (number("iconRight"), number("iconWidth"), number("captionLeft"));
-            eprintln!("wide accent={accent:?} highlight={:?} ink={:?} font={:?} bounds={:?} icon={:?} caption={:?} icon_right={right} icon_width={width} caption_left={left}",
+            eprintln!("wide accent={accent:?} dark={} highlight={:?} ink={:?} font={:?} bounds={:?} icon={:?} caption={:?} icon_right={right} icon_width={width} caption_left={left}",
+                dark(window),
                 probe.text_of("wide-action", "palette.highlight"),
                 probe.text_of("wide-action", "palette.highlightedText"),
                 probe.text_of("wide-action", "font.family"),

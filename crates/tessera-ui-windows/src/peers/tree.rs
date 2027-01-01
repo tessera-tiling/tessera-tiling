@@ -41,8 +41,8 @@ use windows_reactor::{
     Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
     ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
     ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
-    TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness, ToggleSwitch,
-    VerticalAlignment, View, ViewContext,
+    TextBlock, TextBox, TextTrimming, TextWrapping, Thickness, ToggleSwitch, VerticalAlignment,
+    View, ViewContext,
 };
 
 mod bar;
@@ -57,6 +57,7 @@ mod surfaces;
 mod symbol;
 mod toasts;
 mod window_row;
+pub(crate) use labels::cap_face;
 pub(crate) use symbol::{symbol_data, symbol_image};
 pub(crate) use toasts::take_toasts;
 
@@ -138,6 +139,7 @@ pub(crate) fn render_inspectable(
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
+        row_theme: Cell::new(None),
         segmented: Cell::new(false),
         levels: Cell::new(false),
         focus: None,
@@ -172,6 +174,7 @@ pub(crate) fn render_with_focus(
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
+        row_theme: Cell::new(None),
         segmented: Cell::new(false),
         levels: Cell::new(false),
         focus,
@@ -215,6 +218,8 @@ struct Painter<'a, 'ctx> {
     in_area_card: Cell<bool>,
     /// Whether a card is being drawn around the content: a card on it paints no second face.
     on_card: Cell<bool>,
+    /// The colours of a contrast theme for what stands on the picked row being drawn.
+    row_theme: Cell<Option<tessera_ui_tables::windows::ContrastTheme>>,
     /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
     segmented: Cell<bool>,
     levels: Cell<bool>,
@@ -258,7 +263,8 @@ pub(crate) fn resolved_nodes(
 
 impl Painter<'_, '_> {
     fn symbol(&self, node: &TreeNode) -> Option<Image> {
-        symbol_image(self.resolved.get(&node.id)?, self.localizer)
+        let contrast = crate::platform::theme::contrast();
+        symbol_image(self.resolved.get(&node.id)?, self.localizer, contrast)
     }
 
     /// The container the core resolves for `node` in the form the window is in.
@@ -423,9 +429,9 @@ impl Painter<'_, '_> {
                             item
                         } else {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
-                                .border_brush(ThemeBrush::CardStroke)
+                                .border_brush(role(Role::Separator))
                         };
-                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None))
+                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None, None))
                     })
                     .collect();
                 self.card_frame(Border::new())
@@ -449,11 +455,8 @@ impl Painter<'_, '_> {
             }
             // A titled list row: the core's compact form chooses its native layout.
             NodeKind::ListRow if node.text.is_some() => {
-                let row = self.list_row(node);
-                match picked_fill(node) {
-                    Some(fill) => Border::new().background(fill).content(row).into(),
-                    None => row,
-                }
+                let (fill, row) = self.on_fill(node, || self.list_row(node));
+                filled(Border::new(), fill).content(row).into()
             }
             NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
                 let outer = self.segmented.replace(true);
@@ -469,7 +472,7 @@ impl Painter<'_, '_> {
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }
-            NodeKind::Diagram if node.symbol.is_some() => match self.symbol(node) {
+            NodeKind::Diagram if node.symbol.is_some() => match self.row_symbol(node) {
                 Some(image) if node.children.is_empty() => image.into(),
                 Some(image) => StackPanel::new()
                     .orientation(Orientation::Horizontal)
@@ -524,7 +527,7 @@ impl Painter<'_, '_> {
                         hint.lead,
                         gap,
                     )
-                    .content(view)
+                    .content(self.under_line(index, child, &hint, view))
                     .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)

@@ -382,6 +382,16 @@ impl Host {
             entry.hint.size,
             &self.table(),
         );
+        // `InlineFlow` breaks a line at the least width of a child that fills it.
+        if hint.wrap
+            && axis == Axis::Horizontal
+            && let Some(least) = entry.hint.line_least(entry.kind)
+        {
+            let (_, height) = entry.widget.size_request();
+            entry
+                .widget
+                .set_size_request(px(self.table().metric(least)), height);
+        }
         // A line whose buttons stand at its end gives the room before them to its first button,
         // as `solve` places the run of buttons; a stacked line keeps the place its form gives.
         if self.buttons_end.get()

@@ -27,7 +27,7 @@ use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
-use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
+use tessera_ui::toolkit::names::{ColorSpec, Measure};
 use tessera_ui::toolkit::recorder::CaptureReport as Report;
 use tessera_ui::{OpenError, OpenRequest};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
@@ -41,8 +41,8 @@ use windows_reactor::{
     ElementRef, FontWeight, Grid, GridLength, HorizontalAlignment, Icon, InputModifiers,
     KeyEventInfo, KeyedView, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
     NavigationViewPaneDisplayMode, ResourceOverrides, RoutedCallback, ScrollViewer, StackPanel,
-    TextBlock, TextBox, ThemeBrush, Thickness, TitleBar, VerticalAlignment, View, ViewContext,
-    WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
+    TextBlock, TextBox, Thickness, TitleBar, VerticalAlignment, View, ViewContext, WindowBackdrop,
+    WindowTitleBarHeight, WindowVisuals,
 };
 
 mod alerts;

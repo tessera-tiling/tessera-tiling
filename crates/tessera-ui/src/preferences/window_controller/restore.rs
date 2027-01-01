@@ -9,6 +9,8 @@ use crate::preferences::{
     self as p, ModifierNames, PreferencesChange as C, PreferencesModel as Model, edit,
 };
 use crate::toolkit::component::{NodeKind, TextArg};
+use crate::toolkit::layout::{Align, Axis, LayoutSpec, SizeRule};
+use crate::toolkit::names::{Measure, Spacing};
 use crate::view_model::PreferencesDraft;
 use tessera_i18n::ids::*;
 use tessera_settings::shortcuts::{Bindings, CommandBinding};
@@ -96,6 +98,23 @@ pub(super) fn changes(section: SectionId, contributed: &[ControlId], m: &Model) 
     difference(controls(section, contributed, m), m)
 }
 
+pub(super) const RESTORE_BUTTON: &str = "restore-page";
+
+/// The id of the group that ends `page`: the help, then the button that restores the page.
+pub fn restore_foot(page: &NodeId) -> NodeId {
+    page.child("undo-setting-foot")
+}
+
+/// The id of the help in [`restore_foot`].
+pub fn restore_help(page: &NodeId) -> NodeId {
+    restore_foot(page).child("restore-help")
+}
+
+/// The id of the button in [`restore_foot`].
+pub fn restore_button(page: &NodeId) -> NodeId {
+    restore_foot(page).child(RESTORE_BUTTON)
+}
+
 pub(crate) fn foot(page: &mut TreeNode, section: SectionId, contributed: &[ControlId], m: &Model) {
     let keys = controls(section, contributed, m);
     if keys.is_empty() {
@@ -128,23 +147,32 @@ pub(crate) fn foot(page: &mut TreeNode, section: SectionId, contributed: &[Contr
     } else {
         help
     };
-    let id = page.id.child("restore-help");
-    // Areas arranges the board and its rows without a page-wide gap.
-    let footer = |mut node: TreeNode| {
-        if section == SectionId::Session {
-            node.layout.lead = Some(crate::toolkit::names::Spacing::Section);
-        }
-        node
-    };
-    page.children.push(footer(
-        TreeNode::new(id.clone(), NodeKind::Note).with_text(help),
-    ));
-    page.children.push(footer(
-        TreeNode::new(page.id.child("restore-page"), NodeKind::Button)
-            .with_text(TextRef::new(UI_RESTORE_PAGE))
-            .with_described_by([id])
-            .with_enabled(count > 0),
-    ));
+    let help_id = restore_help(&page.id);
+    let mut note = TreeNode::new(help_id.clone(), NodeKind::Note).with_text(help);
+    // The help takes what the button leaves, so the button stands at the end of the line. When
+    // that is less than its least width, the button goes on the next line.
+    note.layout.size = SizeRule::Fill;
+    note.layout.min_width = Some(Measure::FootHelpMinWidth);
+    let button = TreeNode::new(restore_button(&page.id), NodeKind::Button)
+        .with_text(TextRef::new(UI_RESTORE_PAGE))
+        .with_described_by([help_id])
+        .with_enabled(count > 0);
+    page.children.push(
+        TreeNode::new(restore_foot(&page.id), NodeKind::Group)
+            .with_layout(LayoutSpec {
+                axis: Axis::Horizontal,
+                align: Align::Center,
+                gap: Some(Spacing::PageFoot),
+                line_gap: Some(Spacing::RowCompact),
+                wrap: true,
+                divider: true,
+                divider_pad: Some(Spacing::FilterRow),
+                // Areas arranges the board and its rows without a page-wide gap.
+                lead: (section == SectionId::Session).then_some(Spacing::Section),
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_children([note, button]),
+    );
 }
 
 /// The number of the base combination that the settings file calls `mod1` to `mod4`.

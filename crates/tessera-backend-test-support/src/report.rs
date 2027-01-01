@@ -29,6 +29,20 @@ pub(crate) fn clear_case() {
     ACTIVE.with_borrow_mut(|active| *active = None);
 }
 
+/// The case a program with one case at a time reports: the scenario that follows `--ignored` on the
+/// command line, else `own`, the name of the program.
+#[must_use]
+pub fn scenario(own: &str) -> String {
+    scenario_in(std::env::args().skip(1), own)
+}
+
+fn scenario_in(args: impl IntoIterator<Item = String>, own: &str) -> String {
+    args.into_iter()
+        .skip_while(|arg| arg != "--ignored")
+        .find(|arg| !arg.starts_with('-'))
+        .unwrap_or_else(|| own.to_owned())
+}
+
 /// An append-only report for one suite.
 pub struct Report {
     file: File,
@@ -172,6 +186,15 @@ mod tests {
         drop(report);
         std::fs::remove_file(path).unwrap();
     }
+
+    #[test]
+    fn a_scenario_reports_under_its_own_name() {
+        let name = |args: &[&str]| super::scenario_in(args.iter().map(|&arg| arg.into()), "tool");
+        assert_eq!(name(&["--ignored", "app_start"]), "app_start");
+        assert_eq!(name(&["--ignored", "--nocapture"]), "tool");
+        assert_eq!(name(&["--desktop=KDE"]), "tool");
+    }
+
     #[test]
     fn runner_fails_when_report_cannot_be_opened() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())

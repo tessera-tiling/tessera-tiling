@@ -161,6 +161,9 @@ pub enum Measure {
     /// The least width of the search field of the Shortcuts page, before the tabs go on the next
     /// line (`.sc-filter input { min-width: 180px }`).
     FilterFieldMinWidth,
+    /// The least width of the help at the foot of a page, before the button that restores the page
+    /// goes on the next line.
+    FootHelpMinWidth,
     /// The width of a menu button drawn as a selector field, not a pill (the prototype
     /// «Mais…», ≈ 158 px).
     SelectorWidth,
@@ -214,6 +217,7 @@ impl Measure {
             | Self::ToastMaxWidth
             | Self::EntryMinWidth
             | Self::FilterFieldMinWidth
+            | Self::FootHelpMinWidth
             | Self::SelectorWidth
             | Self::GalleryCardMinWidth
             | Self::AgentCommandMinWidth => Some(Axis::Horizontal),
@@ -352,5 +356,6 @@ impl Measure {
         Self::DescribedRowHeight,
         Self::LicenseFeatureMinHeight,
         Self::GalleryDialogWidth,
+        Self::FootHelpMinWidth,
     ];
 }

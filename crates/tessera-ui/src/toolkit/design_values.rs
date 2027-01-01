@@ -230,7 +230,7 @@ impl DesignValues {
             | Spacing::Symbol
             | Spacing::InlineOptionLine => 6,
             Spacing::Head => 18,
-            Spacing::Row => 16,
+            Spacing::Row | Spacing::PageFoot => 16,
             Spacing::ControlPadV | Spacing::PanelInset | Spacing::RowCompact => 10,
             Spacing::ControlPadH | Spacing::IconTileGap => 12,
             Spacing::TextInset => 9,
@@ -287,6 +287,7 @@ impl DesignValues {
             Measure::SidebarWidth => Measure::SIDEBAR_WIDTH,
             Measure::FooterHeight => 47,
             Measure::EntryMinWidth => 76,
+            Measure::FootHelpMinWidth => 260,
             Measure::SelectorWidth => 158,
             Measure::AgentCommandMinWidth => 160,
             Measure::IntroChars => 62,

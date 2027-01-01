@@ -12,6 +12,14 @@ impl Painter<'_, '_> {
         if let Some(selector) = paint::monitor_paint(node) {
             return self.monitor_selector(node, &selector);
         }
+        // Each window of an area is a card of its own, as each row of a flush card is.
+        if node.kind == NodeKind::List
+            && !node.children.is_empty()
+            && node.children.iter().all(|row| row.look == Look::WindowRow)
+        {
+            let gap = LayoutSpec::of(NodeKind::Group).gap;
+            return self.row_cards(&node.children, spacing(&self.table, gap));
+        }
         let drawn = DrawnValues::for_design(Design::Windows);
         let hints = container_hints(node, self.compact, &drawn);
         if frames_rows(node, self.in_card.get(), hints.axis) {
@@ -169,7 +177,13 @@ impl Painter<'_, '_> {
                     .iter()
                     .map(|child| {
                         let hint = self.child_hint(child);
-                        packing.part_width(hint.size, hint.own_line, || self.part_width(child))
+                        let least = hint.line_least(child.kind);
+                        packing.part_width(
+                            hint.size,
+                            hint.own_line,
+                            least.map(|least| self.table.metric(least)),
+                            || self.part_width(child),
+                        )
                     })
                     .collect();
                 let lines = flow_lines_with_breaks(
@@ -179,6 +193,7 @@ impl Painter<'_, '_> {
                     |index| self.child_hint(kids[index]).keeps_with_previous,
                     |index| self.child_hint(kids[index]).can_break_before,
                 );
+                let mut whole = std::mem::take(&mut views);
                 for (line, run) in lines.into_iter().enumerate() {
                     if let [only] = &kids[run.clone()]
                         && only.kind == NodeKind::Choice
@@ -285,10 +300,18 @@ impl Painter<'_, '_> {
                             .keyed_children(cells),
                     ));
                 }
+                let between = hints
+                    .line_gap
+                    .map_or(gap, |line_gap| self.table.spacing(line_gap));
+                whole.push(KeyedView::new(
+                    "lines",
+                    StackPanel::new()
+                        .spacing(f64::from(between))
+                        .keyed_children(views),
+                ));
                 return StackPanel::new()
-                    .orientation(Orientation::Vertical)
                     .spacing(f64::from(gap))
-                    .keyed_children(views)
+                    .keyed_children(whole)
                     .into();
             }
             _ if hints.shares

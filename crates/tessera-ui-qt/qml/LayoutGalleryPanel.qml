@@ -715,6 +715,33 @@ QQC2.ScrollView {
                     // this the stacked list collapses to nothing.
                     implicitHeight: galleryColumn.implicitHeight
 
+                    // The row that had the focus last. When the rows are drawn again, Qt leaves the
+                    // focus on this frame until the new row takes it: a key pressed before that is
+                    // for the same row.
+                    property string focusedRow: ""
+                    Keys.onPressed: event => {
+                        if (galleryFrame.Window.activeFocusItem === galleryFrame)
+                            moveByKey(event, focusedRow);
+                    }
+
+                    // Moves the layout of the row `id` when `event` is a sequence the core declares.
+                    function moveByKey(event, id) {
+                        const arrow = event.key === Qt.Key_Up ? "Up" : event.key === Qt.Key_Down ? "Down" : "";
+                        if (arrow === "")
+                            return;
+                        const held = (event.modifiers & Qt.ControlModifier ? "Ctrl+" : "")
+                            + (event.modifiers & Qt.ShiftModifier ? "Shift+" : "")
+                            + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
+                            + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
+                        if (held === layouts.moveOrderUpShortcut()) {
+                            layouts.moveOrderUp(id);
+                            event.accepted = true;
+                        } else if (held === layouts.moveOrderDownShortcut()) {
+                            layouts.moveOrderDown(id);
+                            event.accepted = true;
+                        }
+                    }
+
                     // the list is a bordered card like the detail beside it.
                     background: Rectangle {
                         radius: root.drawn ? root.drawn.card.radius : Translation.values.measureCardRadius
@@ -785,20 +812,11 @@ QQC2.ScrollView {
                                         event.accepted = true;
                                         return;
                                     }
-                                    const arrow = event.key === Qt.Key_Up ? "Up" : event.key === Qt.Key_Down ? "Down" : "";
-                                    if (arrow === "")
-                                        return;
-                                    const held = (event.modifiers & Qt.ControlModifier ? "Ctrl+" : "")
-                                        + (event.modifiers & Qt.ShiftModifier ? "Shift+" : "")
-                                        + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
-                                        + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
-                                    if (held === layouts.moveOrderUpShortcut()) {
-                                        layouts.moveOrderUp(row.nodeId);
-                                        event.accepted = true;
-                                    } else if (held === layouts.moveOrderDownShortcut()) {
-                                        layouts.moveOrderDown(row.nodeId);
-                                        event.accepted = true;
-                                    }
+                                    galleryFrame.moveByKey(event, row.nodeId);
+                                }
+                                onActiveFocusChanged: {
+                                    if (activeFocus)
+                                        galleryFrame.focusedRow = row.nodeId;
                                 }
 
                                 // The row takes the row the reader drops on it: the dropped row
@@ -1378,13 +1396,15 @@ QQC2.ScrollView {
                             }
 
                             Repeater {
-                                model: knobsColumn.ratioNode ? [knobsColumn.ratioNode] : []
+                                // A count: a list of the node would build the line again at each value,
+                                // and the pointer would lose the handle it drags.
+                                model: knobsColumn.ratioNode ? 1 : 0
 
                                 // Slider line: the label with its value at the
                                 // right, then the slider across the whole width of the card.
                                 ColumnLayout {
                                     readonly property string nodeId: modelData?.id ?? ""
-                                    required property var modelData
+                                    readonly property var modelData: knobsColumn.ratioNode ?? ({ text: "", enabled: false, number: null })
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     spacing: Translation.values.spacingTight

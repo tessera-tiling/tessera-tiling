@@ -182,10 +182,22 @@ QQC2.ApplicationWindow {
         id: restoreFooter
         parent: (panelHost.item?.scroller ?? panelHost.item?.contentItem)?.contentItem ?? null
         readonly property var page: panelHost.item?.page ?? null
-        readonly property var help: Ui.part(page, "restore-help")
-        readonly property var action: Ui.part(page, "restore-page")
+        readonly property var group: Ui.part(page, "undo-setting-foot")
+        readonly property var help: Ui.part(group, "restore-help")
+        readonly property var action: Ui.part(group, "restore-page")
+        readonly property string nodeId: group?.id ?? ""
+        objectName: "undo-setting-foot"
         visible: !!action
+        // The core keeps the room of this line above the group.
+        Kirigami.Separator {
+            objectName: "restore-divider"
+            visible: restoreFooter.group?.divider === true
+            width: parent.width
+            height: Translation.values.measureHairline
+            y: -height - Ui.space(restoreFooter.group?.dividerPad)
+        }
         QQC2.Label {
+            objectName: "restore-help"
             textFormat: Text.PlainText
             readonly property string nodeId: restoreFooter.help?.id ?? ""
             wrapMode: Text.Wrap

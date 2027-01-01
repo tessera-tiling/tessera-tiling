@@ -17,7 +17,7 @@ Submodules of `SystemAxClient`: the `AXObserver` event producer and the interact
 | `ax.rs` | `AxClient` for `SystemAxClient` |
 | `pick.rs` | Click-pick overlay |
 | `tracking.rs` | `LastKnown` and `Settled` (last read state of each window while reads fail), `RetryBudget` (observer attach retries, spaced by the core backoff); known deviation: these rules belong in `tessera-backend` |
-| `apps.rs` | Which running apps the client reads |
+| `apps.rs` | Which running apps the client reads; behind `test-doubles`, `OwnedApps`: the app instances a test launched, the only ones such a client reads and resizes |
 
 ## For AI Agents
 

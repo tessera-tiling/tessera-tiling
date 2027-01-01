@@ -100,10 +100,12 @@ fn allocation_caps_the_compact_wrap_room_before_applying_its_insets() {
     assert_eq!(compact.room(), narrow - 24 - 8);
     assert_eq!(compact.gap(), 4);
     assert_eq!(
-        compact.part_width(SizeRule::Intrinsic, true, || unreachable!()),
+        compact.part_width(SizeRule::Intrinsic, true, None, || unreachable!()),
         compact.room()
     );
-    assert_eq!(compact.part_width(SizeRule::Fill, true, || 37), 37);
+    assert_eq!(compact.part_width(SizeRule::Fill, true, None, || 37), 37);
+    let least = compact.part_width(SizeRule::Fill, false, Some(260), || unreachable!());
+    assert_eq!(least, 260);
     assert_eq!(
         WrapTrack::Fields.track(NodeKind::Choice, SizeRule::Intrinsic, true),
         TrackShare::Equal

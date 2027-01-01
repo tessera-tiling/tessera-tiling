@@ -9,6 +9,10 @@
 mod common;
 #[path = "winui_nav_badge/failure_tag.rs"]
 mod failure_tag;
+#[path = "winui_nav_badge/unfocused.rs"]
+mod unfocused;
+#[path = "common/witness.rs"]
+mod witness;
 
 use std::cell::RefCell;
 use std::rc::Rc;

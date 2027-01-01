@@ -13,7 +13,7 @@ use windows_reactor::CaptionButtonColors;
 
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
-pub(super) fn is_dark() -> bool {
+pub(crate) fn is_dark() -> bool {
     match theme::current() {
         SchemeChoice::Dark => true,
         SchemeChoice::Light => false,
@@ -31,32 +31,26 @@ pub(super) fn automation_heading(level: HeadingLevel) -> AutomationHeadingLevel 
     }
 }
 
-/// The fill of a row that is picked or records: the tint its layout names, translucent over
-/// whatever surface the page draws (WinUI's own layer, which no role of the table names).
-pub(super) fn picked_fill(node: &TreeNode) -> Option<Color> {
-    let tint = child_hints(
-        node,
-        false,
-        &WinUiTranslation::default(),
-        &DrawnValues::for_design(Design::Windows),
-    )
-    .selected_fill?;
+/// The fill of a row that is picked or records, and the colours of a contrast theme for what
+/// stands on it. The fill is the tint its layout names, translucent over whatever surface the page
+/// draws (WinUI's own layer, which no role of the table names); a contrast theme takes no tint.
+pub(super) fn picked_fill(node: &TreeNode) -> Option<(Color, Option<ContrastTheme>)> {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let tint = child_hints(node, false, &WinUiTranslation::default(), &drawn).selected_fill?;
     if node.state != NodeState::Checked(true) {
         return None;
     }
-    // In a contrast theme the highlight stays a tint here: it marks the row, and the text on it
-    // is still the text of the window.
+    if let Some((theme, pair)) = theme::contrast().zip(drawn.windows_contrast_row(tint)) {
+        let row = theme.on_row(pair);
+        return Some((rgb(row.window), Some(row)));
+    }
     let bgr = theme::contrast().map_or_else(
         || Win32Translation::role(tint.color, is_dark()),
         |contrast| contrast.fill(ColorSpec::role(tint.color)),
     );
     let alpha = (u32::from(tint.percent.min(100)) * 255 + 50) / 100;
-    Some(Color::argb(
-        alpha as u8,
-        bgr as u8,
-        (bgr >> 8) as u8,
-        (bgr >> 16) as u8,
-    ))
+    let fill = Color::argb(alpha as u8, bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8);
+    Some((fill, None))
 }
 
 /// The underline a focused text box draws: the system accent, kept at 3:1 on the surface of the
@@ -80,6 +74,46 @@ pub(super) fn primary_resources() -> ResourceOverrides {
 
 pub(super) fn rgb(bgr: u32) -> Color {
     Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
+}
+
+impl Painter<'_, '_> {
+    /// What `draw` gives for the row `node`, in the colours its fill asks for, and that fill.
+    pub(super) fn on_fill(
+        &self,
+        node: &TreeNode,
+        draw: impl FnOnce() -> View,
+    ) -> (Option<Color>, View) {
+        let (fill, theme) = picked_fill(node).unzip();
+        let outer = self.row_theme.replace(theme.flatten());
+        let view = draw();
+        self.row_theme.set(outer);
+        (fill, view)
+    }
+
+    /// [`role`] for a text that stands on the row being drawn.
+    pub(super) fn ink(&self, role: Role) -> Color {
+        let contrast = self.row_theme.get().or_else(theme::contrast);
+        if role == Role::Accent && contrast.is_none() {
+            return accent_text();
+        }
+        ink_with(ColorSpec::role(role), is_dark(), contrast.as_ref())
+    }
+
+    /// The symbol of a node that stands on the row being drawn; a button and a tile have a ground
+    /// of their own.
+    pub(super) fn row_symbol(&self, node: &TreeNode) -> Option<Image> {
+        let contrast = self.row_theme.get().or_else(theme::contrast);
+        symbol_image(self.resolved.get(&node.id)?, self.localizer, contrast)
+    }
+}
+
+/// `row` on its `fill`. The element is the same with and without one: another kind would make the
+/// controls in the row again, and the one with the focus would lose it.
+pub(super) fn filled(row: Border, fill: Option<Color>) -> Border {
+    match fill {
+        Some(fill) => row.background(fill),
+        None => row,
+    }
 }
 
 /// The colour of a text, a glyph or a line of `role` in the theme in force.
@@ -129,6 +163,28 @@ fn fill_bgr(spec: ColorSpec, dark: bool) -> u32 {
     )
 }
 
+/// The line of a card, as translucent as the core gives it.
+pub(crate) fn card_stroke() -> Color {
+    let (alpha, bgr) = Win32Translation::card_stroke(is_dark(), theme::contrast());
+    Color {
+        a: alpha,
+        ..rgb(bgr)
+    }
+}
+
+/// The ink of a text in the accent colour on a card.
+pub(super) fn accent_text() -> Color {
+    if theme::contrast().is_some() {
+        return role(Role::Accent);
+    }
+    let dark = is_dark();
+    native_color(DrawnValues::windows_accent_text(
+        dark,
+        accent_paint(dark, Role::Card),
+        tessera_ui_platform_windows::accent_shade,
+    ))
+}
+
 /// The caption buttons in the scheme of the window ([`PreferencesWindowPolicy::CAPTION_BUTTONS`]).
 pub(crate) fn caption_buttons() -> CaptionButtonColors {
     let roles = PreferencesWindowPolicy::CAPTION_BUTTONS;
@@ -142,9 +198,10 @@ pub(crate) fn caption_buttons() -> CaptionButtonColors {
 /// The accent the window paints with: the highlight of a contrast theme, which also stands in for
 /// an accent the user chose here, else the accent in force.
 pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
-    theme::contrast().map_or_else(tessera_ui_platform_windows::system_accent, |contrast| {
-        preview(contrast.highlight)
-    })
+    theme::contrast().map_or_else(
+        || tessera_ui_platform_windows::system_accent(is_dark()),
+        |contrast| preview(contrast.highlight),
+    )
 }
 
 fn native_color([r, g, b]: [u8; 3]) -> Color {
@@ -343,10 +400,10 @@ pub(super) struct TagPaint {
 
 /// The scheme a picture is drawn in: that of the ground under it.
 pub(super) fn picture_scheme() -> ColorScheme {
-    match theme::contrast() {
-        Some(contrast) if contrast.is_dark() => ColorScheme::Dark,
-        Some(_) => ColorScheme::Light,
-        None => WindowsEnvironmentAppearance::default().color_scheme(),
+    if theme::contrast().map_or_else(is_dark, |contrast| contrast.is_dark()) {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
     }
 }
 

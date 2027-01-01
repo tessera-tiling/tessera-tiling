@@ -112,3 +112,15 @@ pub struct ChildHint {
     /// What the child shares with the nodes at its place ([`LayoutSpec::shared_extent`]).
     pub shared_extent: Option<SharedExtent>,
 }
+
+impl ChildHint {
+    /// The width a field or a note that fills a wrapping line counts with when the line breaks
+    /// (`flex: 1 1 <least>`): it stays beside its siblings while they leave it this much, and then
+    /// takes what they leave. `None` for a child that counts with its own width.
+    pub const fn line_least(&self, kind: NodeKind) -> Option<Measure> {
+        match (self.size, kind) {
+            (SizeRule::Fill, NodeKind::TextField | NodeKind::Note) => self.min_width_name,
+            _ => None,
+        }
+    }
+}

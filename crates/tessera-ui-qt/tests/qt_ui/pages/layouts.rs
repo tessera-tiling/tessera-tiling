@@ -5,7 +5,8 @@
 //! controls and the texts are the panel's own and are tested in `components/gallery.rs`.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, keep_both_schemes};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, assert_paints, keep_both_schemes};
+use crate::support::picture::settled;
 use std::rc::Rc;
 use tessera_core::layout::{LayoutId, OutputClass};
 use tessera_i18n::Localizer;
@@ -471,17 +472,19 @@ crate::support::qt_tests! {
             .expect("the reorder hint has an accessible name");
         assert!(!hint.is_empty() && !hint.starts_with("ui-"), "{hint:?}");
     }
-    fn a_saved_main_pane_size_above_the_slider_range_is_kept_and_spoken() {
-        let mut model = gallery_model();
-        model.main_pane_ratio_percent = 80;
-        let window = open_gallery(model, 1400, 900, false);
-        let slider = "layout-knob-session.main-pane-ratio-slider";
-        let value = window.text("layout-knob-session.main-pane-ratio-unit", "text");
-        assert!(value.starts_with("80"), "{value}");
-        assert_eq!(window.held.borrow().main_pane_ratio_percent, 80);
-        assert!(window.sent().is_empty());
-        let spoken = window.root.accessible_description(slider).expect("the slider has a description");
-        assert!(spoken.contains("80"), "{spoken}");
+    fn a_saved_main_pane_size_that_is_no_step_is_kept_and_spoken() {
+        for kept in tessera_ui_test_support::conformance::MAIN_PANE_KEPT_SIZES {
+            let mut model = gallery_model();
+            model.main_pane_ratio_percent = kept;
+            let window = open_gallery(model, 1400, 900, false);
+            let slider = "layout-knob-session.main-pane-ratio-slider";
+            let value = window.text("layout-knob-session.main-pane-ratio-unit", "text");
+            assert!(value.starts_with(&kept.to_string()), "{value}");
+            assert_eq!(window.held.borrow().main_pane_ratio_percent, kept);
+            assert!(window.sent().is_empty());
+            let spoken = window.root.accessible_description(slider).expect("the slider has a description");
+            assert!(spoken.contains(&kept.to_string()), "{spoken}");
+        }
     }
     fn main_pane_arrow_keys_follow_the_shared_cases() {
         for case in tessera_ui_test_support::conformance::main_pane_arrow_cases() {
@@ -960,21 +963,39 @@ crate::support::qt_tests! {
     /// Qt drops the picture that is shown before it has loaded the next one, unless the page
     /// tells it to keep it: without that, the picture is gone for a moment at every change.
     fn the_big_picture_stays_while_the_next_one_loads() {
+        use tessera_ui::preferences::SAMPLE_WINDOWS_DEFAULT;
+        use tessera_ui::preferences::pages::previews::{layout_spacing_of, sample_preview, spacing_of};
+        use tessera_ui::preview::artwork::{PREPARED_BYTES_LIMIT, PictureBudget};
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+
         let window = OpenWindow::open();
         assert!(window.root.set_text("preferences", "minHeight", "780"));
         assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
         window.show(SectionId::Layouts);
         let image = "layout-detail-preview";
         assert!(window.root.set_text(image, "reducedMotion", "true"));
-        assert!(support::until(|| window.text(image, "ready") == "true"));
+        assert!(support::until(|| settled(window.root, image)), "the first picture settles");
+        let held = window.held.borrow().clone();
+        let layout = held.selected_layout;
+        let sample = sample_preview(
+            &NodeId::root(Surface::Preferences),
+            layout.key(),
+            layout,
+            &window.app().drawn(),
+            Some(layout_spacing_of(&held)),
+            SAMPLE_WINDOWS_DEFAULT,
+            Some(spacing_of(&held).layout_options()),
+        );
+        let sample = sample.preview.expect("the core has a picture of the layout");
+        assert_paints(&window, image, &sample, window.text(image, "dark") == "true");
+
+        // The other pictures of the page give the budget back first, and nothing repaints this one
+        // once the test holds it: the reference is taken then.
+        let budget = support::wait_for("the picture budget", || PictureBudget::shared().reserve(PREPARED_BYTES_LIMIT));
         let width = window.number(image, "width").round() as u32;
         let height = window.number(image, "height").round() as u32;
         let painted = || window.root.item_rgba(image, width, height);
         let before = painted().expect("the big picture paints");
-
-        let budget = tessera_ui::preview::artwork::PictureBudget::shared()
-            .reserve(tessera_ui::preview::artwork::PREPARED_BYTES_LIMIT)
-            .expect("reserve the preparation budget");
         assert!(window.root.set_text("layout-sample-value", "value", "2"));
         assert!(window.root.emit("layout-sample-value", "valueModified"));
         support::settle();

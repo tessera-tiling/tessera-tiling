@@ -2932,6 +2932,10 @@ impl GeneratedHandle {
             (ObjectType::Button, PropertyId::Background) => {
                 (native::Control::BackgroundProperty, Conversion::Value)
             }
+            // Tessera patch: see `Button::padding`.
+            (ObjectType::Button, PropertyId::Padding) => {
+                (native::Control::PaddingProperty, Conversion::Value)
+            }
             (ObjectType::Button, PropertyId::HorizontalContentAlignment) => (
                 native::Control::HorizontalContentAlignmentProperty,
                 Conversion::Value,

@@ -153,13 +153,13 @@ impl Painter<'_, '_> {
         let card = if selected.is_some() {
             card.border_brush(brand_color(accent()))
         } else {
-            card.border_brush(ThemeBrush::CardStroke)
+            card.border_brush(card_stroke())
         };
         // The face is translucent: a second one over it would read lighter.
         let card = if self.on_card.get() {
             card
         } else {
-            card.background(ThemeBrush::CardBackground)
+            card.background(self.card_face())
         };
         let area_card = node.look == Look::AreaCard;
         let card = card.corner_radius(f64::from(drawn.card.radius)).content({
@@ -226,7 +226,11 @@ impl Painter<'_, '_> {
                 // A checked toggle fills with the accent, so that is the arrow's surface.
                 resolved.surface_color = ColorSpec::role(Role::Accent);
             }
-            symbol_image(&resolved, self.localizer)
+            symbol_image(
+                &resolved,
+                self.localizer,
+                crate::platform::theme::contrast(),
+            )
         });
         let title = KeyedView::new("title", TextBlock::new().text(self.text(node)));
         let header = self

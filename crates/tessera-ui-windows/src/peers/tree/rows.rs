@@ -49,6 +49,12 @@ impl Painter<'_, '_> {
                 self.context
                     .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),
             );
+        // The native least width is for a column of options; a level is as wide as its face.
+        let button = if node.kind == NodeKind::Chip {
+            button.min_width(0.0)
+        } else {
+            button
+        };
         let button = match &self.focus_button {
             Some((target, reference)) if *target == node.id => button.element_ref(*reference),
             _ => button,
@@ -375,6 +381,20 @@ impl Painter<'_, '_> {
         let values = DrawnValues::for_design(Design::Windows).layouts;
         let inline = f64::from(values.row_padding_inline);
         let block = f64::from(values.row_padding_block);
+        let (fill, parts) = self.on_fill(node, || {
+            StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(f64::from(values.row_gap))
+                .keyed_children(node.children.iter().map(|child| {
+                    KeyedView::new(
+                        child.id.to_string(),
+                        Border::new()
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .content(self.node(child)),
+                    )
+                }))
+                .into()
+        });
         let row = Border::new()
             .padding(Thickness::new(inline, block, inline, block))
             .border_thickness(Thickness::new(
@@ -383,24 +403,9 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
-            .content(
-                StackPanel::new()
-                    .orientation(Orientation::Horizontal)
-                    .spacing(f64::from(values.row_gap))
-                    .keyed_children(node.children.iter().map(|child| {
-                        KeyedView::new(
-                            child.id.to_string(),
-                            Border::new()
-                                .vertical_alignment(VerticalAlignment::Center)
-                                .content(self.node(child)),
-                        )
-                    })),
-            );
-        match picked_fill(node) {
-            Some(fill) => row.background(fill).into(),
-            None => row.into(),
-        }
+            .border_brush(role(Role::Separator))
+            .content(parts);
+        filled(row, fill).into()
     }
 
     /// The row that adds a layout: a plus and the text in the accent colour, under a divider.
@@ -415,7 +420,7 @@ impl Painter<'_, '_> {
             TextBlock::new()
                 .text(self.text(node))
                 .font_weight(weight(values.add_text_weight))
-                .foreground(ThemeBrush::AccentText),
+                .foreground(accent_text()),
         ));
         let button = Button::new()
             .style(ButtonStyle::Subtle)
@@ -423,14 +428,9 @@ impl Painter<'_, '_> {
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node))
-            .resource_overrides(ResourceOverrides::new().set(
-                "ButtonPadding",
-                Thickness::new(
-                    f64::from(values.add_padding_inline),
-                    f64::from(values.add_padding_block),
-                    f64::from(values.add_padding_inline),
-                    f64::from(values.add_padding_block),
-                ),
+            .padding(Thickness::xy(
+                f64::from(values.add_padding_inline),
+                f64::from(values.add_padding_block),
             ))
             .content(
                 StackPanel::new()
@@ -451,7 +451,7 @@ impl Painter<'_, '_> {
                 0.0,
                 0.0,
             ))
-            .border_brush(ThemeBrush::CardStroke)
+            .border_brush(role(Role::Separator))
             .content(button)
             .into()
     }

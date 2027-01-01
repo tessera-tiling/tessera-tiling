@@ -51,7 +51,7 @@ fn around(state: &State, slot: &Slot, renderer: &iced::Renderer) -> (Parts, iced
     (parts(state, window, renderer, size), size)
 }
 
-fn software() -> iced::Renderer {
+pub(super) fn software() -> iced::Renderer {
     iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         iced::Pixels(16.0),

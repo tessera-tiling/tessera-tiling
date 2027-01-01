@@ -155,3 +155,36 @@ fn the_search_and_the_tabs_share_one_wrapping_filter_row() {
         ]
     );
 }
+
+/// `.sc-filter input { min-width: 180px }`: the tabs share the line of the search field while the
+/// field keeps its least width beside them, and go under it when one pixel is missing.
+#[test]
+fn the_tabs_leave_the_line_when_the_search_field_would_be_under_its_least_width() {
+    use tessera_ui::toolkit::names::{Measure, Spacing};
+
+    let tree = tree_of(page_on(ModifierNames::Super, ShortcutFilter::Primary, ""));
+    let row = page_id().child("filter-row");
+    let places = |width| {
+        let viewport = Viewport {
+            size: Size {
+                width,
+                height: WINDOW_HEIGHT,
+            },
+            compact: false,
+        };
+        let frames = frames_in(&tree, viewport, &Table);
+        [row.clone(), row.child("search"), row.child("filters")].map(|id| rect_of(&frames, &id))
+    };
+    let [line, _, tabs] = places(2000);
+    let least = Table.metric(Measure::FilterFieldMinWidth);
+    let fits = 2000 - line.width + least + Table.spacing(Spacing::Related) + tabs.width;
+
+    let [line, search, tabs] = places(fits);
+    assert_eq!((least, search.width), (180, 180));
+    assert_eq!(tabs.x + tabs.width, line.x + line.width);
+    assert!(tabs.y < search.y + search.height, "{search:?} {tabs:?}");
+
+    let [line, search, tabs] = places(fits - 1);
+    assert_eq!(search.width, line.width);
+    assert!(tabs.y >= search.y + search.height, "{search:?} {tabs:?}");
+}
