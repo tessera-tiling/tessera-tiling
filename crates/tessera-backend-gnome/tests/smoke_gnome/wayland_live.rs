@@ -38,6 +38,9 @@ use gnome_live::{
 const MIN_WIDTH: u32 = 400;
 const MIN_HEIGHT: u32 = 300;
 
+#[path = "wayland_live/observer.rs"]
+mod observer;
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn shipped_extension_settles_geometry_and_keeps_epoch_and_seq_per_connection() {
@@ -208,27 +211,6 @@ fn connect_capturing_sequence(path: &std::path::Path) -> (GnomeIpcClient, u64) {
         }
         other => panic!("could not connect to the shipped extension: {other:?}"),
     }
-}
-
-/// An observer reads the Shell next to the attached controller: it takes no slot and no token, and
-/// both see the same window.
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn an_observer_reads_the_shell_while_the_controller_is_attached() {
-    if !test_env::require_profile("wayland_live", &["gnome-wayland"]) {
-        return;
-    }
-    let _exclusive = crate::exclusive();
-    let (mut controller, _epoch) = connect(&socket());
-    let dir = tempfile::tempdir().unwrap();
-    let _window = Client::spawn(&[], dir.path(), "tessera-observer-probe");
-    let (mut observer, _epoch) = connect_observer(&socket());
-    let seen = window_titled(&mut observer, "tessera-observer-probe");
-    assert_eq!(
-        window_titled(&mut controller, "tessera-observer-probe").window,
-        seen.window,
-        "controller and observer see the same window"
-    );
 }
 
 /// F3: a GTK4 window that is `modal` and `transient_for` its parent reads as modal through the

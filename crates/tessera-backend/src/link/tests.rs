@@ -158,6 +158,20 @@ fn a_link_that_ends_right_after_each_dial_is_paced_like_a_failed_dial() {
     assert_eq!(dial(), Redial::Connected(7), "a link that lasted is free");
 }
 
+/// The first command on each new link runs into its deadline: the loop would do nothing but wait.
+#[test]
+fn a_peer_that_greets_and_then_answers_nothing_is_paced_like_a_failed_dial() {
+    let pace = RedialPace::default();
+    let clock = TestClock::new();
+    let dial = || pace.dial(&clock, || Ok::<_, &str>(7), |_| DialFailure::Io);
+    for _ in 0..3 {
+        assert_eq!(dial(), Redial::Connected(7));
+        clock.advance(crate::timing::IPC_COMMAND_DEADLINE);
+    }
+    let gone = crate::IpcFault::Disconnected.to_string();
+    assert_eq!(dial(), down(&gone, 100));
+}
+
 #[test]
 fn a_named_accepted_version_is_dialed_once_more() {
     let mut dials = Vec::new();

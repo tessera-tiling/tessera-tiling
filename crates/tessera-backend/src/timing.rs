@@ -50,9 +50,10 @@ pub const SHORTCUT_QUERY_DEADLINE: Duration = Duration::from_secs(5);
 pub const IPC_COMMAND_DEADLINE: Duration = Duration::from_secs(5);
 /// How long one dial of a lost peer may hold the session tick that makes it.
 pub const LINK_DIAL_LIMIT: Duration = Duration::from_secs(1);
-/// How long a link must last before its loss starts the pace of the dials afresh. It is the longest
-/// pause between two dials, so a peer that drops every link is dialed no more often than an absent one.
-pub const LINK_STEADY: Duration = tessera_core::backoff::MAX_COOLDOWN;
+/// How long a link must last before its loss starts the pace of the dials afresh. It is longer than
+/// one command may take, so a peer that greets and then answers nothing is paced like an absent one.
+pub const LINK_STEADY: Duration =
+    IPC_COMMAND_DEADLINE.saturating_add(tessera_core::backoff::MAX_COOLDOWN);
 /// How long a silent backend session remains live before the app drops it.
 pub const SESSION_LIVENESS: Duration = Duration::from_secs(30);
 /// How long a `Poll` from a compositor script waits for work before answering `Idle`.

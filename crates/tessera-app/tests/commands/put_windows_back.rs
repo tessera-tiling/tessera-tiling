@@ -560,6 +560,7 @@ fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
         clock.advance(Duration::from_secs(2));
         fx.tick();
     }
+    *fx.shared.windows_go_back.lock().unwrap() = false;
     let by_hand = rect(50, 60, 400, 400);
     fx.shared
         .inventory
@@ -574,7 +575,6 @@ fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
         frame: by_hand,
     });
     fx.tick();
-    *fx.shared.windows_go_back.lock().unwrap() = false;
     fx.handle(Input::Shutdown).unwrap();
     assert_eq!(
         fx.shared

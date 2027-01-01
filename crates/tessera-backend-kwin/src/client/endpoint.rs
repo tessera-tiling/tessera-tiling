@@ -202,7 +202,71 @@ fn dial_failure(error: &KWinIpcError) -> DialFailure {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::net::UnixStream;
+
+    use tessera_backend::registry::{ObservationStage, SessionDriver};
+    use zbus::connection::Builder;
+
     use super::*;
+    use crate::KWinSessionDriver;
+
+    std::thread_local! {
+        static SILENT_BUS: std::cell::RefCell<Option<UnixStream>> = const {
+            std::cell::RefCell::new(None)
+        };
+    }
+
+    /// A bus whose silent peer stays owned by the test thread.
+    fn silent_bus() -> Builder<'static> {
+        SILENT_BUS.with_borrow_mut(|stream| Builder::unix_stream(stream.take().unwrap()))
+    }
+
+    /// A connection that worked and has ended.
+    fn ended_connection() -> zbus::Connection {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        future::block_on(async {
+            let peer = Builder::unix_stream(theirs)
+                .server(zbus::Guid::generate())
+                .p2p()
+                .build();
+            let (_peer, bus) = future::try_zip(peer, Builder::unix_stream(ours).p2p().build())
+                .await
+                .unwrap();
+            bus.clone().close().await.unwrap();
+            bus
+        })
+    }
+
+    #[test]
+    fn a_silent_bus_holds_the_tick_no_longer_than_the_dial_limit() {
+        let client = Arc::new(KWinIpcClient::new());
+        *client.endpoint.served() = Some(client.watched(silent_bus, ended_connection()));
+        assert!(client.endpoint.is_lost());
+
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (ended, tick) = std::sync::mpsc::channel();
+        let tick = std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                SILENT_BUS.with_borrow_mut(|stream| *stream = Some(ours));
+                let _ = ended.send(KWinSessionDriver::new(client).tick());
+            });
+            let received = tick.recv_timeout(LINK_DIAL_LIMIT * 3);
+            // Release a blocked authentication read before joining, even if the dial limit failed.
+            let shutdown = theirs.shutdown(std::net::Shutdown::Both);
+            worker.join().expect("the tick worker finishes");
+            shutdown.expect("the silent peer closes");
+            received
+        })
+        .expect("a silent bus held the tick")
+        .expect("a lost bus never fails the tick");
+
+        let told = tick
+            .failures
+            .iter()
+            .find(|failure| failure.stage == ObservationStage::Integration)
+            .map(|failure| failure.detail.clone());
+        assert_eq!(told, Some(KWinIpcError::Timeout.to_string()));
+    }
 
     #[test]
     fn a_wake_pipe_alone_does_not_count_as_serving() {
