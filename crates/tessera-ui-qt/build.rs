@@ -323,6 +323,7 @@ fn main() {
             "qml/about/ResetPrompt.qml",
             "qml/about/IntegrationGroup.qml",
             "qml/settings/SettingsCell.qml",
+            "qml/settings/NodeActionButton.qml",
             "qml/settings/ModifierRow.qml",
             "qml/settings/RecorderControl.qml",
             "qml/settings/TreeNodeView.qml",
@@ -346,6 +347,7 @@ fn main() {
         .files([
             "src/platform/bridge.rs",
             "src/platform/artwork.rs",
+            "src/platform/button_geometry.rs",
             "src/platform/areas.rs",
             "src/platform/layouts.rs",
             "src/platform/rules.rs",
@@ -356,6 +358,7 @@ fn main() {
         ])
         .cpp_file("cpp/shim.cpp")
         .cpp_file("cpp/artwork_item.cpp")
+        .cpp_file("cpp/button_geometry.cpp")
         .cpp_file(CppFile::from("cpp/artwork_item.h").moc(true))
         .cpp_file("cpp/input_area.cpp");
     // The QML test driver is part of the build only for the tests (feature `probe`).
@@ -372,6 +375,7 @@ fn main() {
                 cc.include(dir);
             }
             cc.include(&qml_integration);
+            cc.include("cpp");
         })
     };
     // qt-build-utils runs rcc with env_clear(), so SOURCE_DATE_EPOCH never reaches it and the

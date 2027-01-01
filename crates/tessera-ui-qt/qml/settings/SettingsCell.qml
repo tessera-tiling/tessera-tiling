@@ -134,6 +134,7 @@ Item {
                         checked: modelData.checked === true
                         checkable: true
                         level: true
+                        metrics: cell.drawn.button
                         Accessible.name: Ui.text(cell.heading) + " " + text
                         // Qt clears the mark on a press; the page decides which level is chosen.
                         onClicked: {
@@ -372,6 +373,7 @@ Item {
 
                     ActionButton {
                         required property var modelData
+                        metrics: cell.drawn.button
                         primary: modelData.prominent === true
                         readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? cell.anchor + "-" + modelData.name)
@@ -692,13 +694,11 @@ Item {
         Item {
             implicitHeight: plain.implicitHeight
 
-            ActionButton {
+            NodeActionButton {
                 id: plain
-                primary: cell.node?.prominent === true
-                readonly property string nodeId: cell.node?.id ?? ""
+                entry: cell.node
+                drawn: cell.drawn
                 objectName: "settings-button-" + cell.anchor
-                text: Ui.text(cell.node)
-                enabled: cell.node ? cell.node.enabled : false
                 Accessible.name: text
                 onClicked: cell.controller.press(cell.node.id)
             }
@@ -708,13 +708,10 @@ Item {
     Component {
         id: formButton
 
-        ActionButton {
-            readonly property var entry: parent ? parent.entry : null
-            primary: entry?.prominent === true
-            readonly property string nodeId: entry?.id ?? ""
+        NodeActionButton {
+            entry: parent ? parent.entry : null
+            drawn: cell.drawn
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
-            text: Ui.text(entry)
-            enabled: entry ? entry.enabled : false
             icon.source: Ui.symbolSource(entry?.symbolArt, Ui.dark, Screen.devicePixelRatio)
             icon.color: "transparent"
             icon.width: Translation.iconSmall

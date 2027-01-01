@@ -9,6 +9,59 @@ QQC2.Button {
     id: button
 
     property bool primary: false
+    property var metrics: ({
+        paddingInline: Translation.values.buttonPaddingInline,
+        iconSize: Translation.values.buttonIconSize
+    })
+    readonly property bool desktopItem: background && typeof background.sizeFromContents === "function"
+        && typeof background.textWidth === "function"
+    readonly property bool sizingSupported: desktopItem || contentItem !== null
+    // The font argument makes a native font notification invalidate the measurement.
+    function measureDesktop(font) {
+        background.sizeFromContents(0, 0);
+        return ButtonGeometry.contentWidth(background.textWidth(background.text), background.properties.icon, icon.width);
+    }
+    readonly property real measuredContent: labelled ? faceWords.implicitWidth
+        : desktopItem ? measureDesktop(background.font) : implicitContentWidth
+    readonly property bool captioned: text !== "" && display !== QQC2.AbstractButton.IconOnly
+    readonly property real nativeWidth: (captioned ? implicitBackgroundWidth : implicitHeight) + leftInset + rightInset
+    readonly property var fitted: metrics !== null && sizingSupported
+        ? JSON.parse(ButtonGeometry.resolve(nativeWidth, measuredContent, metrics.paddingInline, Translation.measureControlBorder, captioned)) : null
+    Binding {
+        target: button
+        property: "leftPadding"
+        when: button.fitted !== null
+        value: button.fitted?.inlineInset ?? 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: button
+        property: "rightPadding"
+        when: button.fitted !== null
+        value: button.fitted?.inlineInset ?? 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: button
+        property: "implicitWidth"
+        when: button.fitted !== null
+        value: button.fitted?.width ?? 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: button
+        property: "icon.width"
+        when: button.metrics !== null && button.captioned
+        value: button.metrics?.iconSize ?? 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: button
+        property: "icon.height"
+        when: button.metrics !== null && button.captioned
+        value: button.metrics?.iconSize ?? 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
     // How much of the accent in force the core lays over the window under this button; zero
     // leaves its face to the style, or to a free colour of the reader.
     property real primaryFill: 0
@@ -23,7 +76,7 @@ QQC2.Button {
     // forces HasFocus and gives an unfocused button the focus paint.
     Accessible.defaultButton: primary
 
-    // Keep the native button and its size, input and keyboard handling. Only its paint
+    // Keep the native button and its background, input and keyboard handling. Only its paint
     // changes when the reader supplies a free colour or the core declares a share of the accent.
     Rectangle {
         objectName: button.objectName + "-fill"
@@ -36,6 +89,7 @@ QQC2.Button {
         border.color: button.tinted && !button.visualFocus ? Ui.rawAccent : button.faceInk
 
         RowLayout {
+            id: faceWords
             anchors.verticalCenter: parent.verticalCenter
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.horizontalCenterOffset: (button.leftPadding - button.rightPadding) / 2

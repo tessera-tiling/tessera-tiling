@@ -4,6 +4,7 @@
 
 mod about;
 mod app_glyph;
+mod button_padding;
 mod common;
 mod dialogs;
 pub(crate) mod fixed_font;
@@ -32,6 +33,7 @@ mod surface_tokens;
 /// The tests of this group; the ones whose QML holds KDE's `KeySequenceItem` need `org/kde/kquickcontrols`.
 pub fn tests() -> Vec<(&'static str, fn())> {
     let mut all = [
+        button_padding::TESTS,
         fixed_font::TESTS,
         gallery_bounds::TESTS,
         rich_controls::TESTS,

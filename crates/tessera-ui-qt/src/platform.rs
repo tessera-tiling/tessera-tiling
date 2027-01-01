@@ -5,6 +5,7 @@ mod about;
 mod appearance;
 mod areas;
 mod artwork;
+mod button_geometry;
 #[cfg(feature = "probe")]
 pub use artwork::test_clock as picture_test_clock;
 pub mod bridge;

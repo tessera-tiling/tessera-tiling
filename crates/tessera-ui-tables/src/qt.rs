@@ -30,6 +30,8 @@ impl QtTable {
         mono: 18.,
     };
     pub const BODY_POINTS: f64 = DesignValues::QT_BODY_POINTS;
+    /// The icon margin in the desktop StyleItem's native push-button content measurement.
+    pub const NATIVE_BUTTON_ICON_GAP: f64 = 4.0;
 
     /// Reconstruct from the native inputs alone, independently of the exported values.
     pub fn from_units(units: &std::collections::BTreeMap<String, f64>) -> Self {
@@ -64,9 +66,14 @@ impl QtTable {
     pub fn chrome(
         &self,
         drawn: &tessera_ui::toolkit::drawn::DrawnValues,
-    ) -> [(&'static str, f64); 96] {
+    ) -> [(&'static str, f64); 98] {
         use tessera_ui::toolkit::names::Tint;
         [
+            (
+                "buttonPaddingInline",
+                f64::from(drawn.button_padding_inline),
+            ),
+            ("buttonIconSize", f64::from(drawn.button_icon_size)),
             (
                 "spacingCompactPageTop",
                 f64::from(DesignValues::PAGE_TOP_COMPACT),
@@ -321,6 +328,17 @@ mod tests {
     use super::QtTable;
 
     const FRAME: f64 = 0.2;
+
+    #[test]
+    fn button_metrics_follow_the_drawn_values_of_the_window() {
+        let mut drawn = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT;
+        drawn.button_padding_inline = 23;
+        drawn.button_icon_size = 17;
+        let values: std::collections::BTreeMap<_, _> =
+            QtTable::REFERENCE.chrome(&drawn).into_iter().collect();
+        assert_eq!(values["buttonPaddingInline"], 23.0);
+        assert_eq!(values["buttonIconSize"], 17.0);
+    }
 
     #[test]
     fn a_high_contrast_scheme_gives_outlines_the_share_of_the_frames() {
