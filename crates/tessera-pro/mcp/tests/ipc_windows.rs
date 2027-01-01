@@ -205,13 +205,15 @@ async fn a_normal_program_never_waits_for_an_administrator() {
     };
     let path = name();
     let mut listener = Listener::bind(&path).unwrap();
-    let agent = tokio::task::spawn_blocking(move || {
+    let (reply, agent) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
         // SAFETY: the token is open until this closure ends.
         let normal = unsafe { ImpersonateLoggedOnUser(HANDLE(token.as_raw_handle())) };
-        while_impersonating(normal, || {
+        let heard = while_impersonating(normal, || {
             tessera_mcp::bridge::run(&path, std::io::Cursor::new(b"question\n"), Vec::new())
         })
-        .expect("Windows lends the token")
+        .expect("Windows lends the token");
+        let _ = reply.send(heard);
     });
     let serve = async {
         // A client that Windows refuses never comes: only the agent ends the wait then.

@@ -134,9 +134,14 @@ impl Spoken {
     pub fn texts(&self) -> Vec<String> {
         let mut said = Vec::new();
         let mut last = Instant::now();
+        let deadline = last + Duration::from_secs(20);
         while last.elapsed() < QUIET {
             pump_for(Duration::from_millis(20));
             while let Ok(text) = self.texts.try_recv() {
+                assert!(
+                    Instant::now() < deadline,
+                    "the announcements never became quiet"
+                );
                 said.push(text);
                 last = Instant::now();
             }
