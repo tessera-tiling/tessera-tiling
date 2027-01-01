@@ -23,7 +23,6 @@ pub(super) fn diagnostics(
         TextRef::new(tessera_i18n::ids::UI_DEBUG_SESSION_WINDOWS)
             .arg("count", count(summary.managed_window_count))
     });
-    let windows_count = summary.map(|summary| summary.managed_window_count.to_string());
     // The three rows stand in every session: the card is drawn before the session
     // reports a snapshot, and a fact it did not report says so instead of vanishing.
     let unknown = || TextRef::new(tessera_i18n::ids::UI_ABOUT_UNKNOWN);
@@ -41,13 +40,17 @@ pub(super) fn diagnostics(
             tessera_i18n::ids::UI_SECTION_GENERAL_MONITORS,
             monitors.as_deref().unwrap_or_default(),
         ),
-        stated(
-            &card,
-            "windows",
-            tessera_i18n::ids::UI_DEBUG_SESSION_ROW_WINDOWS,
-            windows.unwrap_or_else(unknown),
-            windows_count,
-        ),
+        {
+            let mut row = stated(
+                &card,
+                "windows",
+                tessera_i18n::ids::UI_DEBUG_SESSION_ROW_WINDOWS,
+                windows.unwrap_or_else(unknown),
+                None,
+            );
+            row.children[0].selectable = summary.is_some();
+            row
+        },
     ];
     // The button ends where the card under it does: `.list` has no outer margin.
     let refresh = TreeNode::new(id.child("actions"), NodeKind::Group)

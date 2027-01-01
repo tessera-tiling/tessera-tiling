@@ -32,6 +32,7 @@ use tessera_ui::toolkit::layout::{
 use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing, Text};
 use tessera_ui_test_support::test_support::session::Rig;
 
+mod copy_slots;
 mod editor_fields;
 mod row_buttons_and_texts;
 mod row_summary;

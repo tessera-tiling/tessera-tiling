@@ -119,7 +119,7 @@ preferences/window/content/page:about Group Group Info
       preferences/window/content/page:about/group:session/card/row:monitors ListRow ListItem Info ui-section-general-monitors
         preferences/window/content/page:about/group:session/card/row:monitors/value Info Label Info ui-section-general-monitors = Text("DP-1, HDMI-1")
       preferences/window/content/page:about/group:session/card/row:windows ListRow ListItem Info ui-debug-session-row-windows
-        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-debug-session-windows(count=4) = Text("4")
+        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-debug-session-windows(count=4)
     preferences/window/content/page:about/group:session/snapshot Note Label Info ui-debug-snapshot-collected
   preferences/window/content/page:about/group:hidden Group Group Info
     preferences/window/content/page:about/group:hidden/heading Info Label Info ui-about-hidden-title
@@ -203,7 +203,7 @@ preferences/window/content/page:about Group Group Info
       preferences/window/content/page:about/group:session/card/row:monitors ListRow ListItem Info ui-section-general-monitors
         preferences/window/content/page:about/group:session/card/row:monitors/value Info Label Info ui-section-general-monitors = Text("DP-1, HDMI-1")
       preferences/window/content/page:about/group:session/card/row:windows ListRow ListItem Info ui-debug-session-row-windows
-        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-debug-session-windows(count=4) = Text("4")
+        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-debug-session-windows(count=4)
     preferences/window/content/page:about/group:session/snapshot Note Label Info ui-debug-snapshot-collected
   preferences/window/content/page:about/group:hidden Group Group Info
     preferences/window/content/page:about/group:hidden/heading Info Label Info ui-about-hidden-title
