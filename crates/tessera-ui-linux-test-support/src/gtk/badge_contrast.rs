@@ -126,3 +126,37 @@ pub fn drawn_badge(
         emphasized: false,
     }
 }
+
+/// Checks the badge of the selected `row` as `window` paints it behind another window: the values
+/// of the core for the scheme `dark`, and the contrast of its text and of its outline.
+pub fn assert_unfocused_badge(
+    window: &gtk4::Window,
+    row: &gtk4::ListBoxRow,
+    badge: &gtk4::Label,
+    values: &tessera_ui::toolkit::drawn::DrawnValues,
+    spoken: &str,
+    dark: bool,
+) {
+    super::settle_layout();
+    assert!(!window.is_active(), "the window has the focus");
+    assert!(row.is_selected(), "the row of the badge is not selected");
+    assert_eq!(
+        window.has_css_class(tessera_ui_tables::gtk::DARK_CLASS),
+        dark,
+        "the scheme of the window"
+    );
+    let window = window.upcast_ref::<gtk4::Widget>();
+    tessera_ui_test_support::conformance::assert_badge_is_core(
+        values,
+        dark,
+        spoken,
+        &drawn_badge(window, row, badge, values),
+    );
+    let text = painted_badge_contrast(window, badge);
+    assert!(
+        text >= tessera_ui::wcag::AA_NORMAL_TEXT_RATIO,
+        "dark={dark}, the count: {text:.2}:1"
+    );
+    let outline = painted_outline_contrast(window, badge);
+    assert!(outline >= 3.0, "dark={dark}, the outline: {outline:.2}:1");
+}

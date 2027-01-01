@@ -15,7 +15,7 @@ use tessera_app::platform::wake_channel;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
 use tessera_app_test_support::{
     live_client,
-    undo_live::{RULES, TITLES},
+    undo_live::{TITLES, rules},
 };
 use tessera_backend_test_support::assert_eq;
 use tessera_i18n::Localizer;
@@ -156,7 +156,7 @@ pub fn run() {
     let config = dir.path().join("tessera.yml");
     #[cfg(any(target_os = "macos", windows))]
     layouts::write_rows(dir.path());
-    let rule = format!("layouts:\n  - tall\n{RULES}");
+    let rule = format!("layouts:\n  - tall\n{}", rules());
     let _windows = live_client::open(dir.path(), &TITLES).expect("the windows of the test");
     std::fs::write(
         &config,

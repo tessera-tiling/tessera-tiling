@@ -150,10 +150,12 @@ impl Painter<'_, '_> {
             .into()
     }
 
-    /// The icon of an application: the glyph of its kind in a tile of the size the other peers draw.
+    /// The icon of an application: the glyph of its kind in the tinted tile the core sizes.
     pub(super) fn application_tile(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
         let side = f64::from(self.table.metric(Measure::AppTileSize));
+        let dark = is_dark();
+        let scheme = if dark { &drawn.dark } else { &drawn.light };
         let tile = Border::new()
             .width(side)
             .height(side)
@@ -162,7 +164,7 @@ impl Painter<'_, '_> {
                 DesignValues::WINDOWS_APPLICATION_TILE_OUTLINE,
             ))
             .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground);
+            .background(fill(scheme.accent_soft, dark));
         match self.symbol(node) {
             Some(image) => tile
                 .content(

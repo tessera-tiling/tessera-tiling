@@ -24,6 +24,8 @@ pub struct Faults {
     pub fail_minimize: Mutex<bool>,
     /// Makes `set_window_sticky` fail with a protocol error.
     pub fail_sticky: Mutex<bool>,
+    /// Makes the workspace move of this window fail with a protocol error, after logging it.
+    pub fail_workspace_move: Mutex<Option<WindowId>>,
     /// Makes `focus` fail with a protocol error, not a vanished window.
     pub fail_focus_protocol: Mutex<bool>,
     pub unsupported_minimize: Mutex<bool>,

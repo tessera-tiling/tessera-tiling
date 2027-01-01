@@ -20,6 +20,14 @@ fn undo_leaves_the_chord_with_an_editor_recorder_or_question() {
 }
 
 #[test]
+fn up_goes_back_in_a_list_and_raises_a_number() {
+    assert!(vertical_goes_back(true, false));
+    assert!(!vertical_goes_back(false, false));
+    assert!(!vertical_goes_back(true, true));
+    assert!(vertical_goes_back(false, true));
+}
+
+#[test]
 fn action_menus_open_wrap_confirm_and_consume_only_escape() {
     let mut marked = None;
     assert_eq!(menu_key(&mut marked, 3, true, false), None);

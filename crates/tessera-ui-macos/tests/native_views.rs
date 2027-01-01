@@ -185,6 +185,10 @@ mod layouts_detail_click;
 mod layouts_detail_press;
 
 #[cfg(target_os = "macos")]
+#[path = "layouts/main_pane_slider.rs"]
+mod main_pane_slider;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/layouts_frames_solve.rs"]
 mod layouts_frames_solve;
 
@@ -549,6 +553,10 @@ mod toast;
 mod units_column;
 
 #[cfg(target_os = "macos")]
+#[path = "window/pro_withdrawal_in_background.rs"]
+mod pro_withdrawal_in_background;
+
+#[cfg(target_os = "macos")]
 #[path = "window/window_contract.rs"]
 mod window_contract;
 
@@ -750,6 +758,7 @@ fn main() -> std::process::ExitCode {
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
             ("layouts_detail_press", layouts_detail_press::run),
             ("layouts_detail_click", layouts_detail_click::run),
+            ("main_pane_slider", main_pane_slider::run),
             ("macos_count_moves_the_windows", count_live::run),
             ("layouts_frames_solve", layouts_frames_solve::run),
             ("layouts_matrix_popups", layouts_matrix_popups::run),
@@ -966,6 +975,10 @@ fn main() -> std::process::ExitCode {
             ("sync_folder_panel", sync_folder_panel::run),
             ("toast", toast::run),
             ("units_column", units_column::run),
+            (
+                "pro_withdrawal_in_background",
+                pro_withdrawal_in_background::run,
+            ),
             ("window_contract", window_contract::run),
             (
                 "a_window_in_the_dock_comes_back_with_its_page",
@@ -986,12 +999,18 @@ fn main() -> std::process::ExitCode {
         ],
     )
 }
-
 #[cfg(not(target_os = "macos"))]
-fn main() {
-    tessera_backend_test_support::live_session::unrun(
+fn main() -> std::process::ExitCode {
+    fn case() {
+        tessera_backend_test_support::live_session::unrun(
+            "native_views",
+            "macOS",
+            "the AppKit runners need macOS",
+        );
+    }
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-ui-macos",
         "native_views",
-        "macOS",
-        "the AppKit runners need macOS",
-    );
+        &[("native_views", case)],
+    )
 }

@@ -29,7 +29,12 @@ struct Realized {
 }
 
 /// The parts that `window` lays out in `size`.
-fn parts(state: &State, window: window::Id, renderer: &iced::Renderer, size: iced::Size) -> Parts {
+pub(super) fn parts(
+    state: &State,
+    window: window::Id,
+    renderer: &iced::Renderer,
+    size: iced::Size,
+) -> Parts {
     let mut parts = Parts::default();
     let mut view = view(state, window);
     let mut tree = iced::advanced::widget::Tree::new(&view);
@@ -51,7 +56,7 @@ fn around(state: &State, slot: &Slot, renderer: &iced::Renderer) -> (Parts, iced
     (parts(state, window, renderer, size), size)
 }
 
-fn software() -> iced::Renderer {
+pub(super) fn software() -> iced::Renderer {
     iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         iced::Pixels(16.0),

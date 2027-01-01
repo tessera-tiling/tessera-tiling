@@ -404,6 +404,43 @@ pub fn hover_widget(window: &impl IsA<gtk4::Window>, widget: &impl IsA<gtk4::Wid
     ]);
 }
 
+/// Presses the real pointer at `from` and lets it go at `to`, both from the corner of `widget`: a click
+/// when they are the same point, else a drag. Needs what [`click_widget`] needs.
+pub fn press_and_release(
+    window: &impl IsA<gtk4::Window>,
+    widget: &impl IsA<gtk4::Widget>,
+    from: (f64, f64),
+    to: (f64, f64),
+) {
+    hover_widget(window, widget);
+    let window = window.upcast_ref::<gtk4::Window>();
+    let id = x11_window_id(window);
+    let (shadow_x, shadow_y) = window.surface_transform();
+    let corner = widget
+        .compute_bounds(window)
+        .expect("the widget is inside the window");
+    let move_to = |x: f64, y: f64| {
+        run_xdotool(&[
+            "mousemove",
+            "--window",
+            &id,
+            &((f64::from(corner.x()) + x + shadow_x) as i32).to_string(),
+            &((f64::from(corner.y()) + y + shadow_y) as i32).to_string(),
+        ]);
+        settle_for(5, Duration::from_millis(10));
+    };
+    move_to(from.0, from.1);
+    run_xdotool(&["mousedown", "1"]);
+    settle_for(5, Duration::from_millis(10));
+    if from != to {
+        // A drag moves through the way between, as a hand does.
+        move_to(f64::midpoint(from.0, to.0), f64::midpoint(from.1, to.1));
+        move_to(to.0, to.1);
+    }
+    run_xdotool(&["mouseup", "1"]);
+    settle_for(5, Duration::from_millis(10));
+}
+
 /// Clicks the point `x`, `y` of the root window with the XTest pointer, whatever window is there.
 pub fn click_root(x: u32, y: u32) {
     assert!(

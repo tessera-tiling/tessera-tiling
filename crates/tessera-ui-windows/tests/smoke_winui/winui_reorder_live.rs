@@ -121,7 +121,7 @@ pub(super) fn seek_items(
 }
 
 /// One mouse event at the screen point `(x, y)`.
-fn mouse_at(x: i32, y: i32, flags: MOUSE_EVENT_FLAGS) {
+pub fn mouse_at(x: i32, y: i32, flags: MOUSE_EVENT_FLAGS) {
     // SAFETY: plain metric reads and one fully initialized mouse event.
     unsafe {
         let left = GetSystemMetrics(SM_XVIRTUALSCREEN);

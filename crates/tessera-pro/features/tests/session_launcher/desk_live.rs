@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
-use tessera_app_test_support::undo_live::{RULES, TITLES};
+use tessera_app_test_support::undo_live::{TITLES, rules};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
 use tessera_backend_macos::client::{AxClient, SystemAxClient};
 use tessera_backend_test_support::own_windows::OwnWindows;
@@ -114,7 +114,7 @@ impl Desk {
         let file = dir.path().join("tessera.yml");
         std::fs::write(
             &file,
-            format!("float-small-windows: false\n{config}{RULES}"),
+            format!("float-small-windows: false\n{config}{}", rules()),
         )
         .expect("the settings");
         tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())

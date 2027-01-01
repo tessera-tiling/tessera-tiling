@@ -2,6 +2,11 @@
 
 pub(super) fn precondition(original: bool) -> Option<&'static str> {
     use tessera_backend_macos::client::AxClient;
+    // The notice scenarios arrange no window and check for themselves what they need.
+    let notice = super::selected().contains("notice");
+    if !notice && std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        return Some("needs TESSERA_DISPOSABLE_DESKTOP=1");
+    }
     if !original {
         return None;
     }
@@ -15,32 +20,37 @@ pub(super) fn precondition(original: bool) -> Option<&'static str> {
 }
 
 pub(super) fn run() -> Option<String> {
+    // The session of these scenarios arranges every window it finds, not only those of the test.
+    use tessera_backend_test_support::live_session::needs_disposable_desktop;
+    let asked = |name| super::selected() == name;
     #[path = "../smoke_macos/limit_gap.rs"]
     mod limit_gap;
-    if std::env::args().any(|argument| argument == "limit_gap_live") {
+    if asked("limit_gap_live") {
+        needs_disposable_desktop("limit_gap_live");
         limit_gap::run();
         return None;
     }
     #[path = "../smoke_macos/macos_restore_live.rs"]
     mod macos_restore_live;
-    if std::env::args().any(|argument| argument == "put_windows_back_live") {
+    if asked("put_windows_back_live") {
         macos_restore_live::run();
         return None;
     }
     #[path = "macos_windows_return.rs"]
     mod windows_return;
-    if std::env::args().any(|argument| argument == "windows_return") {
+    if asked("windows_return") {
+        needs_disposable_desktop("windows_return");
         windows_return::run();
         return None;
     }
     #[path = "../smoke_macos/system_notice_live.rs"]
     mod system_notice_live;
-    if std::env::args().any(|argument| argument == "system_notice_answers_live") {
+    if asked("system_notice_answers_live") {
         return system_notice_live::run();
     }
     #[path = "../smoke_macos/swap_offer_live.rs"]
     mod swap_offer_live;
-    if std::env::args().any(|argument| argument == "swap_offer_live") {
+    if asked("swap_offer_live") {
         return swap_offer_live::run();
     }
 
@@ -53,9 +63,12 @@ pub(super) fn run() -> Option<String> {
     use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_ui::PreferencesChange;
 
+    // A name without a branch above must not start the scenario that moves windows.
+    assert!(asked(super::MOVE), "no scenario for {}", super::selected());
+    needs_disposable_desktop(super::MOVE);
     let Some(helper) = std::env::var_os("TESSERA_VDISPLAY_BIN") else {
         tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_move",
+            super::MOVE,
             "TESSERA_VDISPLAY_BIN",
             "set it to the virtual display helper",
         );
@@ -64,7 +77,7 @@ pub(super) fn run() -> Option<String> {
     let client = Arc::new(SystemAxClient::new());
     if !client.is_process_trusted() {
         tessera_ui_test_support::test_support::test_env::unrun(
-            "smoke_macos_live_move",
+            super::MOVE,
             "Accessibility",
             "this process has no Accessibility trust",
         );
@@ -266,7 +279,9 @@ pub(super) fn run() -> Option<String> {
     }
     match result.borrow_mut().take() {
         Some(Ok(())) => {
-            println!("test live_move_window_to_monitor_through_the_areas_action ... ok")
+            println!("test live_move_window_to_monitor_through_the_areas_action ... ok");
+            // The runner of the signed bundle reads the verdict from this line.
+            println!("test result: ok. 1 passed; 0 failed");
         }
         Some(Err(message)) => panic!("{message}"),
         None => panic!("the AppKit loop ended before the check ran"),

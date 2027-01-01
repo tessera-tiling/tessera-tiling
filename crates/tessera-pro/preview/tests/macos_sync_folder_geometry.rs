@@ -2,54 +2,57 @@
 //! The Pro pages on AppKit, one case after another on the main thread (`harness = false`). No case
 //! orders a window in.
 
+fn main() -> std::process::ExitCode {
+    tessera_backend_test_support::runner::run_cases(
+        "tessera-pro-preview",
+        "macos_sync_folder_geometry",
+        &[
+            (
+                "sync_folder_buttons_share_a_line_at_430px",
+                sync_folder_buttons_share_a_line_at_430px,
+            ),
+            (
+                "pro_pages_fit_in_every_language",
+                pro_pages_fit_in_every_language,
+            ),
+            (
+                "one_selected_row_with_its_icon_at_both_scales",
+                one_selected_row_with_its_icon_at_both_scales,
+            ),
+            (
+                "the_agents_page_keeps_the_focus_when_it_refreshes",
+                the_agents_page_keeps_the_focus_when_it_refreshes,
+            ),
+        ],
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn sync_folder_buttons_share_a_line_at_430px() {
+    pages::in_background(sync_folder_buttons_share_a_line);
+}
+
+#[cfg(target_os = "macos")]
+fn pro_pages_fit_in_every_language() {
+    pages::in_background(pages::every_language_fits);
+}
+
+#[cfg(target_os = "macos")]
+fn one_selected_row_with_its_icon_at_both_scales() {
+    pages::in_background(pages::one_selected_row_with_its_icon);
+}
+
+#[cfg(target_os = "macos")]
+fn the_agents_page_keeps_the_focus_when_it_refreshes() {
+    pages::in_background(pages::a_refresh_keeps_the_focus);
+}
+
 #[cfg(target_os = "macos")]
 #[path = "../../../tessera-ui-macos/tests/common/cut_text.rs"]
 mod cut_text;
 #[cfg(target_os = "macos")]
 #[path = "macos_pro_pages/pages.rs"]
 mod pages;
-
-/// Speaks the list protocol of nextest, then runs the selected cases, or all of them.
-#[cfg(target_os = "macos")]
-fn main() {
-    let cases: [(&str, fn()); 4] = [
-        (
-            "sync_folder_buttons_share_a_line_at_430px",
-            sync_folder_buttons_share_a_line,
-        ),
-        (
-            "pro_pages_fit_in_every_language",
-            pages::every_language_fits,
-        ),
-        (
-            "one_selected_row_with_its_icon_at_both_scales",
-            pages::one_selected_row_with_its_icon,
-        ),
-        (
-            "the_agents_page_keeps_the_focus_when_it_refreshes",
-            pages::a_refresh_keeps_the_focus,
-        ),
-    ];
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--list") {
-        if !args.iter().any(|arg| arg == "--ignored") {
-            for (name, _) in cases {
-                println!("{name}: test");
-            }
-        }
-        return;
-    }
-    let wanted: Vec<&String> = args.iter().filter(|arg| !arg.starts_with('-')).collect();
-    let mut ran = 0;
-    for (name, case) in cases {
-        if wanted.is_empty() || wanted.iter().any(|wanted| *wanted == name) {
-            pages::in_background(case);
-            println!("test {name} ... ok");
-            ran += 1;
-        }
-    }
-    assert!(ran > 0, "no case is named {wanted:?}");
-}
 
 /// The two buttons of the sync folder share a line in the narrow window.
 #[cfg(target_os = "macos")]
@@ -124,4 +127,37 @@ fn sync_folder_buttons_share_a_line() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {}
+fn sync_folder_buttons_share_a_line_at_430px() {
+    tessera_backend_test_support::live_session::unrun(
+        "sync_folder_buttons_share_a_line_at_430px",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pro_pages_fit_in_every_language() {
+    tessera_backend_test_support::live_session::unrun(
+        "pro_pages_fit_in_every_language",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn one_selected_row_with_its_icon_at_both_scales() {
+    tessera_backend_test_support::live_session::unrun(
+        "one_selected_row_with_its_icon_at_both_scales",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn the_agents_page_keeps_the_focus_when_it_refreshes() {
+    tessera_backend_test_support::live_session::unrun(
+        "the_agents_page_keeps_the_focus_when_it_refreshes",
+        "macOS",
+        "AppKit draws these pages",
+    );
+}

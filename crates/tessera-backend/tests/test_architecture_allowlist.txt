@@ -24,7 +24,7 @@ os-gate:crates/tessera-app/tests/lifecycle/fullscreen_listed_live.rs 4
 os-gate:crates/tessera-app/tests/lifecycle/main.rs 3
 os-gate:crates/tessera-app/tests/lifecycle/platform_dirs/migration.rs 22
 os-gate:crates/tessera-app/tests/lifecycle/platform_macos.rs 1
-os-gate:crates/tessera-app/tests/macos.rs 5
+os-gate:crates/tessera-app/tests/macos.rs 1
 os-gate:crates/tessera-app/tests/mcp/mcp.rs 2
 os-gate:crates/tessera-app/tests/preferences/platform_ui.rs 4
 os-gate:crates/tessera-app/tests/preferences/platform_ui_selection.rs 1

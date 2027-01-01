@@ -25,6 +25,8 @@ mod open_fullscreen_rule;
 mod open_windows_model;
 #[path = "commands_and_focus/operation_trace.rs"]
 mod operation_trace;
+#[path = "commands_and_focus/partial_area_move.rs"]
+mod partial_area_move;
 #[path = "commands_and_focus/reconcile_structured_trace.rs"]
 mod reconcile_structured_trace;
 #[path = "commands_and_focus/session_invalidation.rs"]

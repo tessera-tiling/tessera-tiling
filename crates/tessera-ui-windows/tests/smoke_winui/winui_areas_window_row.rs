@@ -9,11 +9,13 @@ use std::time::Duration;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
+use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::plugin::notify_scheme;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel, WorkspaceLayoutRow};
 use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::TreeScope_Descendants;
 
 use crate::common;
@@ -102,13 +104,11 @@ fn a_compact_window_row_puts_its_pop_up_on_a_second_line_indented_44_dip() {
     );
 }
 
-/// The controls of the compact board stay inside the window and the cards wrap.
+/// The controls of the compact board stay inside the window and the cards wrap, in both schemes
+/// of the application: the setting of Windows plays no part.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn compact_area_cards_wrap_inside_the_window() {
-    use windows::Win32::Foundation::POINT;
-    use windows::Win32::Graphics::Gdi::ClientToScreen;
-    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
     let _restore = common::work_area::narrow_work_area();
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
@@ -136,7 +136,22 @@ fn compact_area_cards_wrap_inside_the_window() {
     adapter.activate_action(&preferences_page_action(SectionId::Session));
     let window = common::uia::wait_until(Duration::from_secs(30), common::uia::process_window)
         .expect("areas window appears");
-    std::thread::sleep(Duration::from_secs(3));
+    let faces = [SchemeChoice::Light, SchemeChoice::Dark].map(|scheme| {
+        notify_scheme(scheme);
+        std::thread::sleep(Duration::from_secs(3));
+        let face = assert_compact_cards(window);
+        eprintln!("compact area cards: {scheme:?}, the first selector is {face:?}");
+        face
+    });
+    notify_scheme(SchemeChoice::System);
+    assert_ne!(faces[0], faces[1], "the window kept one scheme");
+}
+
+/// Checks the cards of the board in `window` and answers the face of the first selector.
+fn assert_compact_cards(window: HWND) -> [i32; 3] {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
     let (controls, labels, combo, label) = common::uia::with_uia(window, |automation, root| {
         // SAFETY: plain reads over the live UI Automation tree.
         unsafe {
@@ -237,6 +252,10 @@ fn compact_area_cards_wrap_inside_the_window() {
             "card selector {name:?} is {dip} dip wide: clipped"
         );
     }
+    common::uia::Printed::of(window).at(
+        first.left + common::uia::px(window, 4),
+        (first.top + first.bottom) / 2,
+    )
 }
 
 /// The card of a portrait monitor stands beside the one of a landscape monitor with the mark "You

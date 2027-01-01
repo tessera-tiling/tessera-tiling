@@ -27,7 +27,7 @@ fn turns_until(state: &mut State, shared: &Arc<Shared>, done: impl Fn(&State) ->
 }
 
 /// Runs the turns that were asked for already.
-fn run_posts(state: &mut State, shared: &Arc<Shared>) {
+pub(super) fn run_posts(state: &mut State, shared: &Arc<Shared>) {
     for _ in 0..10 {
         if !shared.waker.take() {
             return;

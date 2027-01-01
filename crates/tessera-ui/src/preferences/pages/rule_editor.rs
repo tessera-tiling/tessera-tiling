@@ -346,4 +346,44 @@ mod monitor_selector_tests {
             Some("any")
         );
     }
+
+    #[test]
+    fn a_monitor_rule_says_why_no_workspace_can_be_named() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        let why = "No way to a workspace";
+        model.general.workspace_assignments_unsupported = Some(why.to_owned());
+        model.rule_monitor_choices = ["one", "two"]
+            .map(|key| tessera_core::rules::StableMonitor::new(key, key).unwrap())
+            .to_vec();
+        let state = RulesState::new(
+            model,
+            Rc::clone(&localizer),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+        );
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let form = state.new_rule_form(None);
+        let editor = dialog(&window, &form, &state, &EditorView::default());
+        let then_id = dialog_id(&window).child("then");
+        let then = editor.children.iter().find(|part| part.id == then_id);
+        let parts = &then.expect("the Then group exists").children;
+        assert!(parts.iter().any(|part| part.id == then_id.child("monitor")));
+        let area = parts
+            .iter()
+            .find(|part| part.id == then_id.child("area"))
+            .expect("the workspace line exists");
+        assert!(
+            area.children
+                .iter()
+                .all(|part| part.kind != NodeKind::Choice)
+        );
+        let said = |part: &TreeNode| part.text.as_ref().map(|text| text.resolve(&localizer));
+        assert!(
+            area.children
+                .iter()
+                .any(|part| said(part).as_deref() == Some(why)),
+            "the editor gives the reason"
+        );
+    }
 }

@@ -7,6 +7,7 @@ use super::{
 use crate::{input::IcedInput, surface_draw::Widget};
 use iced::keyboard::key::Named;
 use tessera_ui::toolkit::component::NumberState;
+use tessera_ui::toolkit::event::routing::vertical_goes_back;
 use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
 
 fn ordered(items: &[Item]) -> Vec<&Item> {
@@ -187,7 +188,13 @@ impl Scene {
                 .map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)));
         }
         let activate = matches!(key, Named::Enter | Named::Space);
-        let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
+        let slider = |item: &Item| item.id == *id && matches!(item.widget, Widget::Slider { .. });
+        let reverse = match key {
+            Named::ArrowUp | Named::ArrowDown => {
+                vertical_goes_back(key == Named::ArrowUp, self.items.iter().any(slider))
+            }
+            _ => key == Named::ArrowLeft,
+        };
         let msg = if let Some(options) = super::menu::actions(&self.items, id) {
             let previous = self.menu;
             let msg = super::menu::press(&mut self.menu, id, options.len(), activate, reverse);

@@ -9,6 +9,28 @@ use tessera_ui::preferences::pages::shell::{
 };
 use tessera_ui::toolkit::component::Symbol;
 
+/// The window node of the shell, the parent of [`content_id`]: a page that names its own window
+/// reaches the content column from it.
+pub(super) fn shell_window_id() -> NodeId {
+    window_id().child("window")
+}
+
+/// The content column of the shell: the page hangs here and the notices sit on it.
+pub(crate) fn content_id() -> NodeId {
+    shell_window_id().child("content")
+}
+
+/// Hangs `page` as the only child of the node `content` names; `false` when there is none.
+pub(super) fn graft(node: &mut TreeNode, content: &NodeId, page: &TreeNode) -> bool {
+    if node.id == *content {
+        node.children = vec![page.clone()];
+        return true;
+    }
+    node.children
+        .iter_mut()
+        .any(|child| graft(child, content, page))
+}
+
 impl Host {
     /// The shell the core declares around the page: the header with the organization switch,
     /// the sidebar with its search, captions, rows and badges, and the compact selector.

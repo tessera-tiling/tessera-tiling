@@ -279,6 +279,10 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]
 fn main() -> std::process::ExitCode {
-    eprintln!("UNRUN Qt unavailable");
-    std::process::ExitCode::from(3)
+    use tessera_backend_test_support::{live_session, runner};
+    const CASE: &str = "qt_declared_nodes";
+    fn unavailable() {
+        live_session::unrun(CASE, "Qt 6 on Linux", "this build has no Qt");
+    }
+    runner::run_cases("tessera-pro-preview", CASE, &[(CASE, unavailable)])
 }

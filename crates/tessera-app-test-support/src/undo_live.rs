@@ -40,9 +40,10 @@ pub(crate) const STILL: u32 = 10;
 pub(crate) const STEP: Duration = Duration::from_secs(40);
 /// The titles of the two windows the caller opens; the rules tile no other window.
 pub const TITLES: [&str; 2] = ["tessera-undo-a", "tessera-undo-b"];
-/// The rules that leave every window alone but the two of the test.
-pub const RULES: &str = "floating-is-blacklist: false\nfloating:\n  - id: \"*\"\n    \
-                                  window-titles: [\"^tessera-undo-[ab]$\"]\n";
+/// The settings that leave every window alone but the two of the test.
+pub fn rules() -> String {
+    tessera_backend_test_support::own_windows::beside_a_person(&TITLES)
+}
 
 /// What the scenario does to the controls of one toolkit's window. Every call answers `false` or
 /// `None` while the control is not on screen, and the scenario then looks again.
@@ -270,7 +271,7 @@ pub(crate) fn origin(app: &App) -> Option<(i32, i32)> {
 /// The windows the scenario moves: the backend that sees them, and the rules of the session.
 pub struct Desk {
     pub(crate) registry: BackendRegistry,
-    pub(crate) rules: &'static str,
+    pub(crate) rules: String,
 }
 
 impl Desk {
@@ -284,7 +285,7 @@ impl Desk {
             .map_err(|error| format!("a backend for this session: {error}"))?;
         Ok(Self {
             registry,
-            rules: RULES,
+            rules: rules(),
         })
     }
 
@@ -298,7 +299,7 @@ impl Desk {
         let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
         let desk = Self {
             registry: BackendRegistry::new().register(factory),
-            rules: "",
+            rules: String::new(),
         };
         let frames = move || {
             let inventory = shared.inventory.lock().unwrap();
@@ -546,7 +547,25 @@ pub fn mac_windows() -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::{Rect, apart, saved_gap};
+    use super::{App, Desk, Input, Rect, apart, rules, saved_gap};
+    use crate::harness::fixture;
+
+    #[test]
+    fn a_session_beside_a_person_takes_no_shortcut_and_returns_no_window() {
+        let taken = |settings: &str| {
+            let mut fx = fixture(settings);
+            fx.session.handle(Input::Start).result.unwrap();
+            let keys = fx.shared.shortcut_registrations.lock().unwrap().concat();
+            let returns = fx.session.state().policy.return_windows_with_monitor;
+            let (_, problems) =
+                App::load_with_registry(fx.config.clone(), "en", &Desk::fake().0.registry).unwrap();
+            assert!(problems.is_empty(), "{problems:?}");
+            (keys.len(), returns)
+        };
+        assert_eq!(taken(&rules()), (0, false));
+        let (keys, returns) = taken("layouts: [tall]\n");
+        assert!(keys > 0 && returns, "the defaults: {keys} shortcuts");
+    }
 
     #[test]
     fn tiled_windows_do_not_lie_on_each_other() {

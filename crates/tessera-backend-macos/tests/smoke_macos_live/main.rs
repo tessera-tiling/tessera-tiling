@@ -6,10 +6,14 @@
 #![allow(unsafe_code)]
 
 #[cfg(target_os = "macos")]
+mod client_limits;
+#[cfg(target_os = "macos")]
 #[path = "../common/mod.rs"]
 mod common;
 #[cfg(target_os = "macos")]
 mod macos_active_window_live;
+#[cfg(target_os = "macos")]
+mod macos_client_limits;
 #[cfg(target_os = "macos")]
 mod macos_displays_live;
 #[cfg(target_os = "macos")]
@@ -30,6 +34,7 @@ fn main() -> std::process::ExitCode {
         "macos_live",
         &[
             ("macos_active_window_live", macos_active_window_live::run),
+            ("macos_client_limits", macos_client_limits::run),
             ("macos_displays_live", macos_displays_live::run),
             ("macos_fullscreen_live", macos_fullscreen_live::run),
             ("macos_input_source_live", macos_input_source_live::run),
@@ -40,4 +45,10 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {}
+fn main() {
+    tessera_backend_test_support::live_session::unrun(
+        "macos_live",
+        "macOS",
+        "the live cases need macOS",
+    );
+}

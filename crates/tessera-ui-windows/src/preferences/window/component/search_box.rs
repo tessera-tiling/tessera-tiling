@@ -39,7 +39,7 @@ impl PreferencesWindow {
                 keycap.gap,
                 keycap.text_percent,
             );
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let dark = crate::peers::tree::is_dark();
         let ink = crate::peers::tree::ink(
             ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
             dark,
@@ -55,7 +55,7 @@ impl PreferencesWindow {
             .corner_radius(f64::from(keycap.shape.radius))
             .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
             .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
+            .background(crate::peers::tree::cap_face(keycap))
             .content(
                 TextBlock::new()
                     .text(shortcut)

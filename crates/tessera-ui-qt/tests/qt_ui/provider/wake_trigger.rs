@@ -177,17 +177,28 @@ crate::support::qt_tests! {
             assert!((found - wanted).abs() < 1.0, "{found} in place of {wanted}: {mark:?} {rows:?} {note:?} {login:?} {later:?} {main:?}");
         }
         assert_eq!(page.text_of("welcome-main-fill", "visible").as_deref(), Some("true"), "the main button is filled with the accent");
-        // The face is that share of the accent over the window, not the solid accent.
+        // The face is that share of the accent over the window, not the solid accent. The edge is
+        // the accent.
         let channels = |name: &str, property: &str| {
             let text = page.text_of(name, property).unwrap_or_else(|| panic!("no {property} of {name}"));
             let hex = &text[text.len() - 6..];
             [0, 2, 4].map(|at| f64::from(u8::from_str_radix(&hex[at..at + 2], 16).expect("a colour")))
         };
-        let (ground, accent) = (channels("welcome", "color"), channels("welcome-main", "palette.highlight"));
-        let face = channels("welcome-main-fill", "color");
-        for part in 0..3 {
-            let wanted = ground[part] + share * (accent[part] - ground[part]);
-            assert!((face[part] - wanted).abs() <= 2.0, "face {face:?} of {accent:?} over {ground:?}");
+        for dark in [false, true] {
+            let _scheme = support::fixtures::PinnedScheme::new(dark);
+            let (ground, accent) = (channels("welcome", "color"), channels("welcome-main", "palette.highlight"));
+            assert_eq!(ground[0] < 128.0, dark, "the window follows the scheme: {ground:?}");
+            let middle = rect("welcome-main-fill")[3] / 2.0;
+            // The edge is the first pixel; the fifth is the face, before the words.
+            let [edge, face] = [0.0, 4.0].map(|x| {
+                let [alpha, painted @ ..] = page.item_pixel("welcome-main-fill", x, middle).expect("the main button is painted");
+                assert_eq!(alpha, 255, "dark={dark}: the main button is opaque at {x}");
+                painted.map(f64::from)
+            });
+            let wanted: [f64; 3] = std::array::from_fn(|part| ground[part] + share * (accent[part] - ground[part]));
+            let apart = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(apart(face, wanted) <= 2.0, "dark={dark}: face {face:?}, not {wanted:?}: {accent:?} over {ground:?}");
+            assert!(apart(edge, accent) < apart(edge, face), "dark={dark}: edge {edge:?} of {accent:?} around {face:?}");
         }
         assert!(login[1] < later[1], "the login choice stands over the buttons: {login:?} {later:?}");
         assert_eq!(page.text_of("welcome-title", "text").as_deref(), Some("Welcome to Tessera"));

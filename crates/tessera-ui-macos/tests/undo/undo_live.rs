@@ -199,6 +199,13 @@ pub fn two_undo_keys() {
 }
 
 pub fn run() {
+    if !tessera_ui_platform_macos::permission::accessibility_trusted() {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "undo_live",
+            "Accessibility",
+            "the native test process is not trusted",
+        );
+    }
     let (runtime, page) = start();
     let (own, frames) = mac_windows().expect("two windows of the test");
     let desk = Desk::live().expect("the macOS session");

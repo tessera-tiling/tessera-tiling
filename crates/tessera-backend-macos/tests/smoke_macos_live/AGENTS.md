@@ -12,9 +12,11 @@ Live smokes that need `NSScreen`, `NSWindow` or the Accessibility client on the 
 | `main.rs` | Runner executing the cases on the main thread |
 | `macos_displays_live.rs` | Real `NSScreen`/CoreGraphics check of `AxClient::displays` |
 | `macos_screen_windows_live.rs` | Real `CGWindowListCopyWindowInfo` check of `AxClient::screen_windows` |
-| `macos_fullscreen_live.rs` | Real native fullscreen on a window of a child process |
+| `macos_fullscreen_live.rs` | Real native fullscreen on a window of a child process; with `TESSERA_LIVE_SCENARIO=fixed_width`, a window of fixed width in a wider and taller tile |
 | `macos_reconcile_probe.rs` | Measurement, not a test: the time of each step from a window event to a confirmed frame |
 | `probe_limits.rs` | The limits of a quiet probe run and its verdict; `../probe_limits.rs` tests it |
+| `macos_client_limits.rs` | Measurement, not a test: the smallest and largest window size of a real client, on an instance the run starts itself |
+| `client_limits.rs` | What that run asks for and what the answers prove, without any reads (tested in `../src_units/client_limits.rs`) |
 | `macos_input_source_live.rs` | Real input source switch: the key code of a text chord follows the layout; needs `TESSERA_INPUT_SOURCE_LIVE=1` |
 
 ## Reconcile probe
@@ -33,6 +35,15 @@ A quiet run fails when it breaks a limit of `probe_limits.rs`, and is `UNRUN` wh
 | `I ticks over 5 ms` | 0 without an inventory |
 
 `H` asks the window server for one window, and the product asks for all windows on the screen. So a green `H` does not prove the 5 ms budget of the product.
+
+## Client size limits
+
+`TESSERA_CLIENT_LIMITS=spotify` (or `whatsapp`) with `TESSERA_SMOKE_BACKGROUND=1`, by `.github/workflows/packages/macos/smoke-test-runner.sh <macos_live binary> macos_client_limits --exact`, opens a visible window of the client, so it needs the agreement of the person at the machine.
+
+- It changes the size of that window only. `TESSERA_CLIENT_LIMITS_MOVE=1` also lets it move the window to the corner of the work area, for larger sizes.
+- It does not run, and says why, without the Accessibility permission, outside the signed Smoke bundle, while a Tessera or another tiler runs, while the client already runs, or when the client does not use the private directories. A client in the App Sandbox never does, so it is not started.
+- `STEP` is one request and the size the window came to rest at. `BOUND` is `At` only when different requests beyond that size all came to rest at it, twice each.
+- The runner script ends with 0 only when the case passed, and with 3 when it did not run.
 
 ## For AI Agents
 

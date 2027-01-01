@@ -182,8 +182,9 @@ QQC2.ApplicationWindow {
         id: restoreFooter
         parent: (panelHost.item?.scroller ?? panelHost.item?.contentItem)?.contentItem ?? null
         readonly property var page: panelHost.item?.page ?? null
-        readonly property var help: Ui.part(page, "restore-help")
-        readonly property var action: Ui.part(page, "restore-page")
+        readonly property var group: Ui.part(page, "undo-setting-foot")
+        readonly property var help: Ui.part(group, "restore-help")
+        readonly property var action: Ui.part(group, "restore-page")
         visible: !!action
         QQC2.Label {
             textFormat: Text.PlainText
