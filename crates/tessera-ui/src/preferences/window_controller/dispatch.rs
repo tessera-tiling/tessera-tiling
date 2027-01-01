@@ -70,12 +70,7 @@ impl WindowController {
                     && model.welcome.is_none()
                     && let Some(handle) = model.debug.integration
                 {
-                    if !self.open
-                        || self.shell.permission_open()
-                        || self.shown() != SectionId::Session
-                    {
-                        self.open(Some(SectionId::Session.id()), host);
-                    }
+                    self.open(Some(SectionId::Session.id()), host);
                     match handle.fresh_status() {
                         Some(status) if status.state == crate::IntegrationState::Absent => {
                             self.ask(

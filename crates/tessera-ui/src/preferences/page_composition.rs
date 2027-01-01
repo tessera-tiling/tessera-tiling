@@ -22,10 +22,9 @@ pub fn form_label(localizer: &Localizer, label: &str, title: bool) -> String {
 pub fn opening_page(
     visible: bool,
     requested: Option<&str>,
-    remembered: impl FnOnce() -> Option<SectionId>,
     active: impl FnOnce() -> SectionId,
 ) -> Option<&str> {
-    requested.or_else(|| (!visible).then(|| remembered().unwrap_or_else(active).id()))
+    requested.or_else(|| (!visible).then(|| active().id()))
 }
 
 pub const fn page_miniatures(section: SectionId) -> bool {

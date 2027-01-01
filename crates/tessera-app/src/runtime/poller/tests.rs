@@ -220,6 +220,35 @@ fn confirm_reset_layouts_with_the_prompt_action_does_not_open_about() {
     );
 }
 
+/// "Preferences…" of the tray leaves the reader on the page that is open, as a second start does.
+#[cfg(unix)]
+#[test]
+fn preferences_in_the_tray_asks_for_no_page() {
+    use crate::wiring::Input;
+    use tessera_ui::tray::TrayAction;
+
+    let (dir, mut session) = session_with_config("");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let pages = SectionId::all().iter().map(|section| {
+        let action = preferences_page_action(*section).into_boxed_str();
+        &*Box::leak(action)
+    });
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        pages.collect(),
+    ));
+
+    let answer = session.handle(Input::Tray(TrayAction::OpenPreferences));
+    let Ok(Reply::OpenPage(page)) = answer.result else {
+        panic!("the tray opens Preferences, not {:?}", answer.result);
+    };
+    show_page(&port, &application, page);
+
+    assert_eq!(ran.take(), [PREFERENCES_ACTION]);
+}
+
 /// The window runs in a process of its own: while it is connected it hears the page of the tray
 /// entry, and the daemon starts nothing; once none is connected, the provider opens the page.
 #[cfg(unix)]
@@ -242,7 +271,7 @@ fn a_tray_page_reaches_the_window_that_is_open() {
         vec![Box::leak(page_action.clone().into_boxed_str())],
     ));
 
-    show_page(&port, &application, SectionId::Shortcuts);
+    show_page(&port, &application, Some(SectionId::Shortcuts));
     assert_eq!(ran.take(), [page_action]);
 
     let runtime = dir.path().to_path_buf();
@@ -267,7 +296,7 @@ fn a_tray_page_reaches_the_window_that_is_open() {
         }
     };
     assert!(next_from_the_window().is_empty(), "it subscribed");
-    show_page(&port, &application, SectionId::Layouts);
+    show_page(&port, &application, Some(SectionId::Layouts));
     shown.send(()).expect("the window listens");
     assert_eq!(
         next_from_the_window(),

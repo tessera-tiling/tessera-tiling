@@ -985,6 +985,14 @@ fn main() -> std::process::ExitCode {
                 window_contract::a_window_in_the_dock_comes_back_with_its_page,
             ),
             (
+                "a_hidden_app_comes_back_with_its_page",
+                window_contract::a_hidden_app_comes_back_with_its_page,
+            ),
+            (
+                "a_window_closed_before_the_app_hides_opens_on_the_first_page",
+                window_contract::a_window_closed_before_the_app_hides_opens_on_the_first_page,
+            ),
+            (
                 "a_question_stays_open_when_the_form_changes",
                 window_contract::a_question_stays_open_when_the_form_changes,
             ),

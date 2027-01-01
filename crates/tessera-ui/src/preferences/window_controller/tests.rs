@@ -84,6 +84,26 @@ fn a_closed_window_reopens_fresh_on_the_opening_page() {
     assert!(host.contains(&WindowCommand::Show(OPENING_PAGE)));
 }
 
+/// On Windows "Restore layouts…" asks its question first and opens the window after it.
+#[test]
+fn a_question_to_a_closed_window_stands_over_the_opening_page() {
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::SectionPicked(other_section()), &mut host);
+    window.handle(WindowInput::Closed, &mut host);
+    window.handle(
+        WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        },
+        &mut host,
+    );
+    host.clear();
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    assert_eq!(window.shown(), OPENING_PAGE);
+    assert!(host.contains(&WindowCommand::Show(OPENING_PAGE)));
+    assert!(!host.contains(&WindowCommand::CloseQuestion));
+}
+
 #[test]
 fn a_new_window_opens_on_the_permissions_page_while_the_permission_is_missing() {
     let mut window = controller();
@@ -901,8 +921,36 @@ pub(super) mod with_pages {
             .root()
             .id
             .keyed("group", "warnings");
-        assert_eq!(host.last(), Some(&WindowCommand::Focus(heading)));
+        let focused = WindowCommand::Focus(heading);
+        assert_eq!(host.last(), Some(&focused));
+
+        for (page, expected) in [
+            (
+                Some(SectionId::About.id()),
+                vec![WindowCommand::Present, focused],
+            ),
+            (None, vec![WindowCommand::Present]),
+        ] {
+            host.clear();
+            let page = page.map(str::to_owned);
+            window.handle(WindowInput::Open { page }, &mut host);
+            assert_eq!(host, expected, "About is on the screen");
+        }
+
+        let request = DialogRequest::ResetLayouts;
+        window.handle(
+            WindowInput::Ask {
+                request,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        host.clear();
+        let page = Some(SectionId::About.id().to_owned());
+        window.handle(WindowInput::Open { page }, &mut host);
+        assert_eq!(host, [WindowCommand::Present], "the question has the focus");
     }
+
     /// "Try again" of a failed save that fails again: the page answers beside its row, and the
     /// window adds no band and no toast.
     #[test]
@@ -1983,6 +2031,38 @@ pub(super) mod with_pages {
         window.handle(WindowInput::SectionPicked(SectionId::Layouts), &mut host);
         window.handle(WindowInput::SectionPicked(SectionId::Spacing), &mut host);
 
+        assert_eq!(padding_draft(&window).as_deref(), Some("invalid draft"));
+    }
+
+    /// A request for the open page shows nothing anew, so an outside change comes with the reload.
+    #[test]
+    fn a_value_changed_outside_reaches_the_open_page_and_leaves_its_draft() {
+        use crate::toolkit::component::NodeState;
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(std::cell::RefCell::new(PreferencesModel::new(&localizer)));
+        let read = Rc::clone(&model);
+        let mut window =
+            controller_with_snapshot(localizer, Rc::new(move || read.borrow().clone()));
+        let mut host = Vec::new();
+        let page = Some(SectionId::Spacing.id().to_owned());
+        window.handle(WindowInput::Open { page: page.clone() }, &mut host);
+        let entry = padding(&window).id.clone();
+        window.handle(
+            WindowInput::Edit(entry, Edit::Text("invalid draft".into())),
+            &mut host,
+        );
+        let value = |window: &WindowController| match &padding(window).state {
+            NodeState::Number(number) => number.value,
+            _ => panic!("the padding box has a number state"),
+        };
+        let before = value(&window);
+
+        model.borrow_mut().general.screen_padding =
+            crate::preferences::uniform_margins(true, before + 3);
+        window.handle(WindowInput::ModelChanged, &mut host);
+        window.handle(WindowInput::Open { page }, &mut host);
+
+        assert_eq!(value(&window), before + 3);
         assert_eq!(padding_draft(&window).as_deref(), Some("invalid draft"));
     }
 

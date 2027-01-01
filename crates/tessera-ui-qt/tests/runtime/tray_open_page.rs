@@ -90,6 +90,31 @@ crate::support::qt_tests! {
         }
     }
 
+    /// A request for the page on the screen leaves it where the reader scrolled it to.
+    fn a_page_action_for_the_open_page_keeps_its_place() {
+        let window = open_page(SectionId::Application);
+        let number = |property: &str| -> f64 {
+            window
+                .text_of("settings-scroller", property)
+                .and_then(|text| text.parse().ok())
+                .unwrap_or_else(|| panic!("the page has no {property}"))
+        };
+        assert!(window.set_text("preferences", "height", "420"));
+        support::settle();
+        let bottom = number("contentHeight") - number("height");
+        assert!(bottom > 0.0, "the page is taller than the window");
+        assert!(window.set_text("settings-scroller", "contentY", &bottom.to_string()));
+        support::settle();
+        let place = number("contentY");
+        assert!(place > number("originY"));
+
+        open_page(SectionId::Application);
+        assert_eq!(number("contentY"), place, "the request scrolled the page");
+
+        open_page(SectionId::Mouse);
+        assert_eq!(number("contentY"), number("originY"), "another page starts at its top");
+    }
+
     /// The tray's "Restore layouts…": the window opens on About with the confirmation, from any
     /// page, and cancelling it closes the question.
     fn the_reset_layouts_action_opens_about_with_the_confirmation() {

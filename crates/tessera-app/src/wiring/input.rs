@@ -119,8 +119,8 @@ pub enum Reply {
     /// Announce the change in the heads-up display.
     Announce(Announcement),
     /// Present the preferences window on this page; a window already open
-    /// comes forward on it.
-    OpenPage(SectionId),
+    /// comes forward on it, or on the page it shows when none is named.
+    OpenPage(Option<SectionId>),
     /// Ask for consent to install the missing integration.
     AskIntegrationInstall,
     /// Open Permissions without requesting access from the system.
@@ -354,11 +354,9 @@ impl App {
             TrayAction::SelectCustomLayout(key) => {
                 self.select_custom_layout(&key).map(|()| Reply::Applied)
             }
-            // "Preferences…" opens on the page the model names, resolved here, when the
-            // item is used, not when the menu was built.
             TrayAction::OpenConfigFile => self.preferences(PreferencesChange::OpenConfigFile),
-            TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
-            TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
+            TrayAction::OpenPreferences => Ok(Reply::OpenPage(None)),
+            TrayAction::OpenPage(section) => Ok(Reply::OpenPage(Some(section))),
             TrayAction::AskIntegrationInstall => Ok(Reply::AskIntegrationInstall),
             TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
             TrayAction::RestoreWindowPositions => {

@@ -78,7 +78,7 @@ fn notice_at_start(bench: &Bench) -> HudNotice {
 /// `action` leads to the page with the title of "Issues" in focus.
 fn assert_opens_the_issues(bench: &mut Bench, action: TrayAction) {
     let reply = bench.app.borrow_mut().handle(Input::Tray(action)).result;
-    let Ok(Reply::OpenPage(section)) = reply else {
+    let Ok(Reply::OpenPage(Some(section))) = reply else {
         panic!("the notice opens a page, not {reply:?}");
     };
     let mut commands: Vec<WindowCommand> = Vec::new();

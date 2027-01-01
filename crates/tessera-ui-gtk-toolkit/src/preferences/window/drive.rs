@@ -264,7 +264,6 @@ impl App {
     /// and the stack, the header and the navigation follow.
     pub(super) fn show(&self, section: SectionId) {
         let Some(ui) = self.ui() else { return };
-        self.memory.remember(section);
         let before = ui.shown.replace(Some(section));
         if let Some(before) = before
             && before != section
