@@ -59,7 +59,7 @@ mod native {
         let name = "attention_entry_is_marked_and_navigates";
         let organize = TreeNode::new(menu_id().child("organize"), NodeKind::MenuItem)
             .with_text(TextRef::verbatim("Organize"))
-            .with_action(TrayAction::AskPermission)
+            .with_action(TrayAction::OpenPermissions)
             .with_attention(TextRef::verbatim("Permission required"));
         let tree = menu(
             "",
@@ -96,7 +96,7 @@ mod native {
         fired.lock().unwrap().clear();
         menu.performActionForItemAtIndex(0);
         let got = fired.lock().unwrap().clone();
-        if got != vec![TrayAction::AskPermission] {
+        if got != vec![TrayAction::OpenPermissions] {
             fail(name, &format!("fired {got:?}"));
         }
         backend
