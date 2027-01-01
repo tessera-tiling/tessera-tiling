@@ -146,9 +146,15 @@ impl Reader {
     }
 
     fn start(test: &str) -> Self {
-        let reader = Self::spawn(READER, test);
+        let mut reader = Self::spawn(READER, test);
         let ready = reader.line(ANSWER_WAIT);
         if let Some(reason) = ready.strip_prefix("UNRUN: ") {
+            drop(reader.ask.take());
+            let status = reader
+                .wait_until(Instant::now() + EXIT_WAIT)
+                .expect("the unavailable reader exits")
+                .expect("the unavailable reader exit deadline");
+            assert_eq!(status.code(), Some(3), "the prerequisite exit status");
             test_env::exit_unrun(test, "AT-SPI reader", reason);
         }
         assert_eq!(ready, "ready", "the reader of the panel starts");
