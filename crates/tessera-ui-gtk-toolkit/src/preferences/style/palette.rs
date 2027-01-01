@@ -166,11 +166,8 @@ pub fn gtk_color_name(role: Color) -> Option<&'static str> {
     }
 }
 
-/// The palette that reads the live theme without a surface of its own: one probe
-/// widget whose foreground a per-role CSS class paints with the theme's named
-/// colour, read back through the non-deprecated `Widget::color()`. GTK kept no
-/// named-colour value lookup when it deprecated the style-context reads, so the
-/// read stays on the widget's computed style instead.
+/// Reads the live theme through a probe widget's computed foreground.
+/// A named lookup distinguishes a matching foreground from a missing colour.
 pub struct ProbePalette;
 
 impl ThemePalette for ProbePalette {
