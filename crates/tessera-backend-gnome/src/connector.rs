@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Connector for the GNOME Shell extension socket: dials, authenticates, and snapshots.
-//! Success is reported only once a snapshot was observed. One call performs one dial: the
+//! `connect` reports success only once a snapshot was observed. One call performs one dial: the
 //! session driver dials again on its own ticks, and the backend's deadline paces those ticks.
 
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -72,6 +72,17 @@ impl GnomeConnector {
         client: &mut GnomeIpcClient,
         verifier: &dyn PeerVerifier,
     ) -> Result<(u64, Snapshot), GnomeIpcError> {
+        let epoch = self.greet(client, verifier)?;
+        let snapshot = client.fetch_snapshot()?;
+        Ok((epoch, snapshot))
+    }
+
+    /// Opens the socket and shakes hands. Gives the epoch of the extension.
+    fn greet(
+        &self,
+        client: &mut GnomeIpcClient,
+        verifier: &dyn PeerVerifier,
+    ) -> Result<u64, GnomeIpcError> {
         let unavailable = |e: std::io::Error| GnomeIpcError::SocketUnavailable(e.to_string());
         let meta = std::fs::symlink_metadata(&self.path).map_err(unavailable)?;
         if !meta.file_type().is_socket() {
@@ -107,8 +118,7 @@ impl GnomeConnector {
                 )
             },
         )?;
-        let snapshot = client.fetch_snapshot()?;
-        Ok((client.epoch(), snapshot))
+        Ok(client.epoch())
     }
 
     /// Opens the socket without waiting. A Shell that hangs accepts nobody, and once its queue is
@@ -148,20 +158,15 @@ impl Redialer {
     }
 
     /// One dial of the disconnected `client`, unless the backoff says it is too soon. Gives the
-    /// epoch of the extension. The whole dial ends after [`LINK_DIAL_LIMIT`], because it holds the
-    /// tick of the session.
+    /// epoch of the extension. The dial ends after [`LINK_DIAL_LIMIT`], because it holds the tick
+    /// of the session. It only greets: the tick reads the snapshot next, with the limits of any
+    /// read, so an extension that needs longer for it is found all the same.
     pub fn redial(&self, client: &mut GnomeIpcClient, clock: &dyn Clock) -> Redial<u64> {
         let dial = || {
             client.dial_until = Some(SystemClock.now() + LINK_DIAL_LIMIT);
-            let dialed = self.connector.dial(client, &*self.verifier);
+            let greeted = self.connector.greet(client, &*self.verifier);
             client.dial_until = None;
-            match dialed {
-                Ok((epoch, _)) => Ok(epoch),
-                Err(error) => {
-                    client.disconnect();
-                    Err(error)
-                }
-            }
+            greeted.inspect_err(|_| client.disconnect())
         };
         self.pace.dial(clock, dial, dial_failure)
     }

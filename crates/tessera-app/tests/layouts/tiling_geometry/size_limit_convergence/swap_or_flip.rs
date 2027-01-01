@@ -1524,40 +1524,9 @@ fn swap_offer_accept_ignores_a_stale_action() {
     assert_eq!(frames(&fx), before);
     assert_eq!(tiled(&fx), [1, 2, 3]);
 }
-#[test]
-fn swap_offer_accept_unconfirmed_frames_restore_previous_arrangement() {
-    let mut fx = start("tall", &TALL);
-    let clock = fx.manual_clock();
-    let before = frames(&fx);
-    assert!(
-        fx.handle(Input::Command(Command::SwapWindows {
-            left: WindowId::new(1),
-            right: WindowId::new(2)
-        }))
-        .is_err()
-    );
-    settle(&mut fx);
-    let id = tessera_app::wiring::preferences_model(&fx.session)
-        .swap_offer
-        .unwrap()
-        .id;
-    // The windows return to their old frames, so the swap never shows on the desktop.
-    *fx.shared.windows_go_back.lock().unwrap() = true;
-    fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
-        .unwrap();
-    settle(&mut fx);
-    clock.advance(tessera_control::CONFIRM_DEADLINE + std::time::Duration::from_secs(1));
-    settle(&mut fx);
-    assert_eq!(tiled(&fx), [1, 2, 3]);
-    assert_eq!(
-        fx.session
-            .state()
-            .effective(Some(output_id(&fx.session, "A")))
-            .layout(),
-        tessera_core::layout::LayoutId::Tall
-    );
-    assert_eq!(frames(&fx), before);
-}
+#[path = "swap_or_flip/unconfirmed.rs"]
+mod unconfirmed;
+
 #[rstest]
 #[case::current(false, false, false, false)]
 #[case::changed_script(true, false, false, false)]
