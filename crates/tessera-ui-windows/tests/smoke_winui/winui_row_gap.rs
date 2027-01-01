@@ -68,7 +68,7 @@ fn every_container_draws_the_gap_its_core_look_declares() {
 fn actions_keep_six_inline_and_four_between_wrapped_lines() {
     let _live = live_window();
     let id = page().child("actions");
-    let ids: [_; 24] = std::array::from_fn(|index| id.child(&format!("action-{index}")));
+    let ids: [_; 24] = std::array::from_fn(|index| id.keyed("action", index.to_string()));
     let row = TreeNode::new(id, NodeKind::Group)
         .with_look(Look::Actions)
         .with_layout(LayoutSpec {
