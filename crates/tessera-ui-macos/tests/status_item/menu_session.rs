@@ -29,8 +29,7 @@ use tessera_ui::preferences::pages::permission::PermissionProbe;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::tray::{TrayAction, TrayShortcut};
 use tessera_ui::{
-    ASK_PERMISSION_ACTION, ActionBus, HudHost, HudSurface, NativeTrayBackend, PERMISSIONS_ACTION,
-    PreferencesHost,
+    ActionBus, HudHost, HudSurface, NativeTrayBackend, PERMISSIONS_ACTION, PreferencesHost,
 };
 use tessera_ui_macos::{AppKitHudSurface, AppKitRuntimeAdapter, shell_for_test};
 use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
@@ -344,11 +343,22 @@ pub fn follows_the_permission() {
     assert!(!session.arranges(), "windows moved without the permission");
 
     let window = common::present_invisibly(&adapter, mtm, SectionId::Spacing);
-    adapter.activate_action(PERMISSIONS_ACTION);
-    common::spin_for(TWO_READS);
-    let shell = shell_for_test().expect("the window is open");
-    assert!(shell.permission_open(), "the Permissions page is open");
     assert_eq!(person.asked.get(), 0, "a window asked by itself");
+    for press in ["first", "second"] {
+        assert_eq!(
+            tray.press("ui-tray-give-permission"),
+            Reply::OpenPermissions
+        );
+        adapter.activate_action(PERMISSIONS_ACTION);
+        common::spin_for(TWO_READS);
+        let shell = shell_for_test().expect("the window is open");
+        assert!(shell.permission_open(), "the Permissions page is open");
+        assert_eq!(
+            person.asked.get(),
+            0,
+            "the {press} press of the tray opens the page without asking"
+        );
+    }
 
     let content = window.contentView().expect("the window has content");
     let request = common::titled(&content, &words("ui-permission-request")).expect("the button");
@@ -356,16 +366,6 @@ pub fn follows_the_permission() {
     unsafe { request.performClick(None) };
     common::spin_for(TWO_READS);
     assert_eq!(person.asked.get(), 1, "one press of the page asks once");
-
-    for press in ["first", "second"] {
-        assert_eq!(tray.press("ui-tray-give-permission"), Reply::AskPermission);
-        adapter.activate_action(ASK_PERMISSION_ACTION);
-        assert_eq!(
-            person.asked.get(),
-            2,
-            "the {press} press of the tray: only the first one asks"
-        );
-    }
 
     let granted = words("ui-permission-granted");
     person.decides(&session, true);
@@ -393,6 +393,6 @@ pub fn follows_the_permission() {
     common::wait_until("the page does not follow the withdrawal", || {
         common::find_text(&content, &granted).is_none()
     });
-    assert_eq!(person.asked.get(), 2, "the withdrawal asked by itself");
+    assert_eq!(person.asked.get(), 1, "the withdrawal asked by itself");
     window.close();
 }
