@@ -21,6 +21,8 @@ mod gnome_extension_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_first_start_live.rs"]
 mod gnome_first_start_live;
+#[path = "smoke_gnome/gnome_indicator_artwork_live.rs"]
+mod gnome_indicator_artwork_live;
 #[path = "smoke_gnome/gnome_integration_restart_live.rs"]
 mod gnome_integration_restart_live;
 #[path = "smoke_gnome/gnome_multi_output_live.rs"]

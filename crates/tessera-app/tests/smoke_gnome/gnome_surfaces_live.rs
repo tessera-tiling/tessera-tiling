@@ -57,7 +57,7 @@ fn captures_dir(fallback: &Path) -> PathBuf {
 /// The headless Shell starts with the Activities overview open, which scales every window down:
 /// leave it (Escape through Mutter's RemoteDesktop) so a capture shows windows where the
 /// extension reports their frames.
-fn leave_overview() {
+pub(super) fn leave_overview() {
     let status = Command::new("python3")
         .args([
             "-c",
@@ -73,7 +73,7 @@ fn leave_overview() {
 
 /// The compositor's own frame of the first monitor (`.github/workflows/containers/gnome-session/screencast.py`,
 /// Mutter ScreenCast through PipeWire), started now; wait on it with [`finish_capture`].
-fn start_capture(out: &Path) -> Controller {
+pub(super) fn start_capture(out: &Path) -> Controller {
     Controller(
         Command::new("python3")
             .args([
@@ -90,7 +90,7 @@ fn start_capture(out: &Path) -> Controller {
 }
 
 /// Waits for a capture started by [`start_capture`], calling `meanwhile` between polls.
-fn finish_capture(mut capture: Controller, out: &Path, mut meanwhile: impl FnMut()) {
+pub(super) fn finish_capture(mut capture: Controller, out: &Path, mut meanwhile: impl FnMut()) {
     let deadline = Instant::now() + Duration::from_secs(90);
     loop {
         if let Some(status) = capture.0.try_wait().unwrap() {
@@ -112,14 +112,14 @@ fn finish_capture(mut capture: Controller, out: &Path, mut meanwhile: impl FnMut
 }
 
 /// A decoded capture: premultiplied native-endian ARGB32.
-struct Frame {
-    width: usize,
-    height: usize,
+pub(super) struct Frame {
+    pub(super) width: usize,
+    pub(super) height: usize,
     pixels: Vec<u8>,
 }
 
 impl Frame {
-    fn load(path: &Path) -> Self {
+    pub(super) fn load(path: &Path) -> Self {
         let texture = gtk4::gdk::Texture::from_filename(path)
             .unwrap_or_else(|error| panic!("{} is not a decodable image: {error}", path.display()));
         let (width, height) = (texture.width() as usize, texture.height() as usize);
@@ -132,7 +132,7 @@ impl Frame {
         }
     }
 
-    fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
+    pub(super) fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
         let at = (y * self.width + x) * 4;
         [
             self.pixels[at],

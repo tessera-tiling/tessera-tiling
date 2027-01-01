@@ -161,7 +161,7 @@ mod native {
     /// 2x representations, not as a template, and VoiceOver reads the status.
     fn the_button_mark_is_sharp_coloured_and_named(backend: &Backend) {
         let name = "the_button_mark_is_sharp_coloured_and_named";
-        for icon in [TrayIcon::Enabled, TrayIcon::Disabled] {
+        for icon in [TrayIcon::Enabled, TrayIcon::Disabled, TrayIcon::Enabled] {
             backend
                 .publish(icon, &menu("Tessera: status", Vec::new()), &english())
                 .unwrap_or_else(|error| fail(name, &format!("publish: {error:?}")));
@@ -182,6 +182,48 @@ mod native {
                 || mark.template
             {
                 fail(name, &format!("{icon:?}: {mark:?}"));
+            }
+            let image = backend
+                .status_item()
+                .and_then(|item| item.button(MainThreadMarker::new().expect("main thread")))
+                .and_then(|button| button.image())
+                .unwrap_or_else(|| fail(name, "the live button has no image"));
+            for scale in [1, 2] {
+                use objc2_app_kit::NSBitmapImageRep;
+                use tessera_ui::preview::artwork::Playback;
+                let pixels = side * scale;
+                let rep = image
+                    .representations()
+                    .iter()
+                    .filter_map(|rep| rep.downcast::<NSBitmapImageRep>().ok())
+                    .find(|rep| rep.pixelsWide() == pixels && rep.pixelsHigh() == pixels)
+                    .unwrap_or_else(|| fail(name, "the live image lacks a scale representation"));
+                let mut rgba = Vec::with_capacity((pixels * pixels * 4) as usize);
+                for y in 0..pixels {
+                    for x in 0..pixels {
+                        let color = rep.colorAtX_y(x, y).expect("a bitmap pixel");
+                        rgba.extend(
+                            [
+                                color.redComponent(),
+                                color.greenComponent(),
+                                color.blueComponent(),
+                                color.alphaComponent(),
+                            ]
+                            .map(|channel| (channel * 255.0).round() as u8),
+                        );
+                    }
+                }
+                let actual = tessera_ui::thumbnail::Thumbnail {
+                    width: pixels as usize,
+                    height: pixels as usize,
+                    rgba,
+                };
+                let expected = icon
+                    .artwork(side as u32)
+                    .frame(false, None, None, Playback::Still)
+                    .and_then(|frame| frame.raster(pixels as u32, pixels as u32))
+                    .expect("the approved mark");
+                tessera_ui_test_support::conformance::assert_artwork_pixels(&actual, &expected);
             }
             if mark.description.as_deref() != Some("Tessera: status")
                 || mark.label.as_deref() != Some("Tessera: status")
