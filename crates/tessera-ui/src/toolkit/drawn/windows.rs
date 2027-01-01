@@ -36,6 +36,32 @@ impl DrawnValues {
         enabled && !contrast && crate::accent::user_accent().is_some()
     }
 
+    /// The fixed native mark on an accent fill, light then dark.
+    const WINDOWS_ON_ACCENT: [[u8; 3]; 2] = [[255; 3], [0; 3]];
+
+    /// Seven complete native shades, or no override when a required system shade is absent.
+    /// A custom choice uses legible fills and text for both appearances.
+    #[must_use]
+    pub fn windows_accent_shades(
+        contrast: bool,
+        paint: impl Fn(bool) -> crate::accent::AccentPaint,
+        shade: impl Fn(i8) -> Option<[u8; 3]>,
+    ) -> Option<[[u8; 3]; 7]> {
+        if contrast || crate::accent::user_accent().is_none() {
+            let mut shades = [[0; 3]; 7];
+            for (slot, step) in shades.iter_mut().zip(-3..) {
+                *slot = shade(step)?;
+            }
+            return Some(shades);
+        }
+        let [(ink, fill), (dark_ink, dark_fill)] = [false, true].map(|dark| {
+            let paint = paint(dark);
+            let on_fill = Self::WINDOWS_ON_ACCENT[usize::from(dark)];
+            (paint.text(), paint.fill_under(on_fill))
+        });
+        Some([ink, ink, fill, fill, dark_fill, dark_fill, dark_ink])
+    }
+
     /// What a native button keeps at each side of its text: 11 of `ButtonPadding` and its border
     /// of 1. A flush button stands out by it, so its text lines up with its siblings.
     pub const WINDOWS_BUTTON_INSET: u32 = 12;

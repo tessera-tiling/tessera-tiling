@@ -333,6 +333,17 @@ impl AccentPaint {
         self.on(&[self.ground], ACCENT_MIN_CONTRAST)
     }
 
+    /// A native fill under fixed `ink`, legible against its Preferences grounds.
+    #[must_use]
+    pub fn fill_under(self, ink: [u8; 3]) -> [u8; 3] {
+        legible(
+            legible_text(self.accent, &[ink], self.scheme),
+            &self.preference_grounds.unwrap_or([self.ground; 3]),
+            self.scheme,
+            ACCENT_MIN_CONTRAST,
+        )
+    }
+
     /// The Accent role used by native marks and tracks, independent of action faces.
     #[must_use]
     pub fn control_mark(self) -> [u8; 3] {
