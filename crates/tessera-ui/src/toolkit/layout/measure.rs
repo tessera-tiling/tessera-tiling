@@ -235,6 +235,7 @@ pub const fn container_form(
 ) -> ContainerHint {
     let boxed = drawn.look_box(look);
     let axis = axis_of(layout, compact);
+    let (drawn_gap, line_gap) = flow_gaps(layout, look, axis, drawn);
     ContainerHint {
         axis,
         align: align_of(layout, compact),
@@ -242,13 +243,7 @@ pub const fn container_form(
             Some(gap) => Some(gap),
             None => gap_of(layout, compact),
         },
-        drawn_gap: match boxed {
-            // The gap of a status banner's look stands between its glyph, text and button along
-            // the row; the lines of a stacked status banner stand the gap it declares.
-            Some(_) if matches!(look, Look::StatusBanner) && matches!(axis, Axis::Vertical) => None,
-            Some(boxed) => boxed.gap,
-            None => None,
-        },
+        drawn_gap,
         pad: pad_of(layout, look, compact, drawn),
         min_height: match boxed {
             Some(boxed) => boxed.min_height,
@@ -256,7 +251,7 @@ pub const fn container_form(
         },
         wrap: wraps(layout, compact),
         max_children_per_line: layout.max_children_per_line,
-        line_gap: layout.line_gap,
+        line_gap,
         shares: shares_extent(layout, compact),
         columns: layout.columns,
         trail: layout.trail,

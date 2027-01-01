@@ -24,6 +24,7 @@ fn every_container_draws_the_gap_its_core_look_declares() {
         Look::MatrixRow,
         Look::Detail,
         Look::Knobs,
+        Look::Actions,
         Look::StatusBanner,
     ] {
         for axis in [Axis::Horizontal, Axis::Vertical] {
@@ -60,4 +61,48 @@ fn every_container_draws_the_gap_its_core_look_declares() {
             close(window);
         }
     }
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn actions_keep_six_inline_and_four_between_wrapped_lines() {
+    let _live = live_window();
+    let id = page().child("actions");
+    let ids: [_; 24] = std::array::from_fn(|index| id.child(&format!("action-{index}")));
+    let row = TreeNode::new(id, NodeKind::Group)
+        .with_look(Look::Actions)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            gap: Some(Spacing::Tight),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(ids.iter().map(|id| {
+            TreeNode::new(id.clone(), NodeKind::Button).with_text(TextRef::verbatim("Action"))
+        }));
+    let tree = Tree::of(TreeNode::new(page(), NodeKind::Page).with_child(row));
+    let (_owner, window) = open_page("en", tree);
+    let boxes = settled(window, "the wrapped action buttons", |seen| {
+        placed(seen, &ids)
+    });
+    let (mut inline, mut broken) = (false, false);
+    for pair in boxes.windows(2) {
+        let (distance, expected) = if pair[0].top == pair[1].top {
+            inline = true;
+            (pair[1].left - pair[0].right, 6.0)
+        } else {
+            broken = true;
+            (pair[1].top - pair[0].bottom, 4.0)
+        };
+        let gap = dip(window, distance);
+        assert!(
+            (gap - expected).abs() <= 1.0,
+            "actions share one gap across both axes: expected {expected}, got {gap}"
+        );
+    }
+    assert!(
+        inline && broken,
+        "the action fixture must exercise both axes"
+    );
+    close(window);
 }

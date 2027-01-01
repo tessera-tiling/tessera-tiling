@@ -494,6 +494,22 @@ pub enum Inset {
     Start(Spacing),
 }
 
+/// A native spacing name or a drawn-content gap already in logical pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Gap {
+    Space(Spacing),
+    Drawn(u32),
+}
+
+impl Gap {
+    pub fn resolve(self, table: &impl TranslationTable) -> u32 {
+        match self {
+            Self::Space(name) => table.spacing(name),
+            Self::Drawn(value) => value,
+        }
+    }
+}
+
 /// What a toolkit with a native container needs to build one for a node.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ContainerHint {
@@ -513,8 +529,8 @@ pub struct ContainerHint {
     pub wrap: bool,
     /// Maximum children per line, as declared by the core.
     pub max_children_per_line: Option<u32>,
-    /// Between the lines of a wrapped flow ([`LayoutSpec::line_gap`]).
-    pub line_gap: Option<Spacing>,
+    /// Between wrapped lines: an explicit name or the drawn look's value.
+    pub line_gap: Option<Gap>,
     /// The children that take a part ([`SizeRule::Fill`], [`SizeRule::Fraction`]) share the
     /// main extent of the container ([`shares_extent`]).
     pub shares: bool,
@@ -540,6 +556,12 @@ impl ContainerHint {
     /// The gap between children, with the look's value before the layout's name.
     pub fn resolved_gap(&self, table: &impl TranslationTable) -> u32 {
         gap_value(self.gap, self.drawn_gap, table)
+    }
+
+    /// The declared line gap, or the main gap when the flow declares none.
+    pub fn resolved_line_gap(&self, table: &impl TranslationTable) -> u32 {
+        self.line_gap
+            .map_or_else(|| self.resolved_gap(table), |gap| gap.resolve(table))
     }
 }
 

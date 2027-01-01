@@ -3,6 +3,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod actions_gaps;
 mod application_icon;
 mod band_titles;
 mod capture_second_monitor;

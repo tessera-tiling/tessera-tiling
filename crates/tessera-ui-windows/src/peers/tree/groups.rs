@@ -318,9 +318,7 @@ impl Painter<'_, '_> {
                             .keyed_children(cells),
                     ));
                 }
-                let between = hints
-                    .line_gap
-                    .map_or(gap, |line_gap| self.table.spacing(line_gap));
+                let between = hints.resolved_line_gap(&self.table);
                 whole.push(KeyedView::new(
                     "lines",
                     StackPanel::new()

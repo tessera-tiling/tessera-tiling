@@ -193,6 +193,9 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
     }
 
     pub(in crate::toolkit::layout) fn part_gap(&self, node: &TreeNode) -> u32 {
+        if node.look == Look::Actions {
+            return container_hints(node, self.compact, self.drawn).resolved_gap(self.table);
+        }
         compact_form_gap(&node.layout, node.look, self.compact, self.drawn)
             .map_or_else(|| self.gap(node), |name| self.table.spacing(name))
     }

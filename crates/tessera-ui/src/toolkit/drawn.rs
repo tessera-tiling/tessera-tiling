@@ -449,9 +449,8 @@ impl DrawnValues {
             Look::Actions => Some(LookBox {
                 padding_inline: 0,
                 padding_block: 0,
-                // `.actions` wraps at `gap: 4px 6px`; its row gap is the one the two
-                // divider offsets of the card measure.
-                gap: Some(layouts.actions_gap_block),
+                // `.actions` keeps the inline gap beside a button and the block gap after a break.
+                gap: Some(layouts.actions_gap_inline),
                 min_height: None,
             }),
             Look::WindowRow => Some(LookBox {

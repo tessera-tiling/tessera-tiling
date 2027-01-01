@@ -143,6 +143,33 @@ pub(super) const fn compact_form_gap(
     }
 }
 
+pub(super) const fn flow_gaps(
+    layout: &LayoutSpec,
+    look: Look,
+    axis: Axis,
+    drawn: &DrawnValues,
+) -> (Option<u32>, Option<Gap>) {
+    let main = match (look, axis) {
+        // The gap of a status banner's look stands between its glyph, text and button along
+        // the row; the lines of a stacked status banner stand the gap it declares.
+        (Look::StatusBanner, Axis::Vertical) => None,
+        (Look::Actions, Axis::Vertical) => Some(drawn.layouts.actions_gap_block),
+        _ => match drawn.look_box(look) {
+            Some(boxed) => boxed.gap,
+            None => None,
+        },
+    };
+    let line = match layout.line_gap {
+        Some(name) => Some(Gap::Space(name)),
+        None if matches!(look, Look::Actions) => Some(Gap::Drawn(match axis {
+            Axis::Horizontal => drawn.layouts.actions_gap_block,
+            Axis::Vertical => drawn.layouts.actions_gap_inline,
+        })),
+        None => None,
+    };
+    (main, line)
+}
+
 pub struct RowRoom {
     pub width: u32,
     pub formed: bool,

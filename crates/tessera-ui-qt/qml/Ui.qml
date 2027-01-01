@@ -148,8 +148,10 @@ QtObject {
         return TextCatalog.tr(id);
     }
 
-    // The native value of a spacing name `tessera-ui` gave a node (`Spacing`).
+    // A spacing name's native value, or the drawn gap the core already resolved.
     function space(name) {
+        if (typeof name === "number")
+            return name;
         if (!name)
             return Translation.spacingNone;
         const value = Translation.byName["spacing" + name];

@@ -60,6 +60,26 @@ fn assert_switch_beside_text(open: &OpenWindow, row: &str) {
 }
 
 crate::support::qt_tests! {
+    fn qml_preserves_named_and_drawn_gap_values() {
+        let probe = QmlProbe::write_file("DrawnGapProbe.qml", r#"
+            import QtQuick
+            import QtQuick.Controls as QQC2
+            import app.tesseratiling.tessera
+            QQC2.ApplicationWindow {
+                objectName: "gap-probe"
+                width: 240; height: 120; visible: true
+                property real named: Ui.space("Tight")
+                property real expectedNamed: Translation.values.spacingTight
+                property real drawn: Ui.space(41)
+                property real zero: Ui.space(0)
+            }
+        "#);
+        let page = Session::with(&[]).open_at(&probe.url);
+        assert_eq!(at(&page, "gap-probe", "named"), at(&page, "gap-probe", "expectedNamed"));
+        assert_eq!(at(&page, "gap-probe", "drawn"), 41.0, "QML lost a drawn gap");
+        assert_eq!(at(&page, "gap-probe", "zero"), 0.0, "QML lost a zero gap");
+    }
+
     fn compact_form_rows_take_their_stack_gap_from_the_core() {
         use tessera_ui::{Design, toolkit::{drawn::DrawnValues, names::Spacing}};
         let qml = "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\

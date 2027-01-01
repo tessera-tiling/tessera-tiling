@@ -345,9 +345,7 @@ pub fn flow_frames_with_last_lines(
         gap: hint.resolved_gap(table),
         align: hint.align,
         wrap: hint.wrap,
-        line_gap: hint
-            .line_gap
-            .map_or_else(|| hint.resolved_gap(table), |name| table.spacing(name)),
+        line_gap: hint.resolved_line_gap(table),
         shares: hint.shares,
         grid,
         trail: false,

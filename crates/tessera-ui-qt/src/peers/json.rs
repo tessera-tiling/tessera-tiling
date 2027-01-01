@@ -13,7 +13,7 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Anchor, Compact, SizeRule, child_form, container_form};
+use tessera_ui::toolkit::layout::{Anchor, Compact, Gap, SizeRule, child_form, container_form};
 use tessera_ui::toolkit::names::{Color, ControlSize};
 
 mod picture;
@@ -325,7 +325,11 @@ fn node_json_inner(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::V
     }
     json["monitorTopology"] = monitor_topology;
     json["maxWidth"] = json!(child.max_width_name.map(|measure| word(&measure)));
-    json["lineGap"] = json!(container.line_gap.map(|gap| word(&gap)));
+    json["lineGap"] = match container.line_gap {
+        Some(Gap::Space(name)) => json!(word(&name)),
+        Some(Gap::Drawn(value)) => json!(value),
+        None => serde_json::Value::Null,
+    };
     json["wrap"] = json!(container.wrap);
     // The line the core draws above the node, and the space between the two.
     json["divider"] = json!(child.ruled);
