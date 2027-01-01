@@ -34,7 +34,7 @@ Tests of the macOS adapter. Most run on any host against `MockAxClient`; `smoke_
 - `contract/`: Add a new module to `contract.rs`; run against `MockAxClient` only.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-backend-macos`. Live: `--test macos_live` in a logged-in session, packaged as the charter describes.
+`cargo nextest run --locked -p tessera-backend-macos`. Live: `--test macos_live -- <case>` in a logged-in session, packaged as the charter describes.
 - Run Tier 4 in the signed smoke bundle with `mise run test:tier4`.
 
 ## Dependencies

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Selection, choose};
+use super::{Selection, choose, one_of};
 
 fn parse(args: &[&str]) -> Selection {
     Selection::parse(args.iter().map(|arg| (*arg).to_owned()))
@@ -84,6 +84,17 @@ fn a_program_that_needs_a_name_starts_nothing_without_it() {
     ] {
         let listed = Err((0, "the cases: move_live move_live_back".to_owned()));
         assert_eq!(choose(&parse(args), &cases), listed, "{args:?}");
+    }
+}
+
+#[test]
+fn only_its_exact_name_chooses_a_scenario() {
+    let known = ["1", "read", "fixed_width"];
+    for name in known {
+        assert_eq!(one_of(name, &known), Some(name));
+    }
+    for asked in ["", "fixed-width", "Read", " read", "0", "fixed_width,read"] {
+        assert_eq!(one_of(asked, &known), None, "{asked:?}");
     }
 }
 

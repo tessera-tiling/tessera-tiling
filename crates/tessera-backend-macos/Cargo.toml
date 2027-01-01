@@ -103,7 +103,7 @@ objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop"] }
 name = "macos_live"
 path = "tests/smoke_macos_live/main.rs"
 harness = false
-# Tier 4: `cargo test` skips it; run it with `--test macos_live` in a logged-in session (see `AGENTS.md`).
+# Tier 4: `cargo test` skips it; run it with `--test macos_live -- <case>` in a logged-in session (see `AGENTS.md`).
 test = false
 
 [[test]]
