@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Measurement probe (not a test): times each step between a window event and a confirmed frame.
-//! Runs only in the signed Smoke bundle with `TESSERA_RECONCILE_PROBE=1`. Hosts are fixed-size
+//! Runs only in the signed Smoke bundle. `TESSERA_RECONCILE_PROBE=1` is the full run and needs
+//! `TESSERA_DISPOSABLE_DESKTOP=1`; a value that is not named here starts nothing. Hosts are fixed-size
 //! windows of a child instance of this bundle, so a running Tessera leaves them floating.
 //! `TESSERA_RECONCILE_PROBE=read` opens no window and starts no host: the reads and the idle ticks.
 //! `TESSERA_RECONCILE_PROBE=quiet` runs beside a person: its hosts are no regular apps, their
@@ -658,6 +659,11 @@ mod native {
     }
 
     fn drive() {
+        if probe_mode() == "1" {
+            tessera_backend_test_support::live_session::needs_disposable_desktop(
+                "macos_reconcile_probe",
+            );
+        }
         let mtm = MainThreadMarker::new().expect("the main thread (harness = false)");
         let client = SystemAxClient::new();
         if quiet_mode() && !client.is_process_trusted() {
@@ -723,7 +729,10 @@ mod native {
     }
 
     pub fn main() {
-        if std::env::var_os("TESSERA_RECONCILE_PROBE").is_none() {
+        let known = ["1", "read", "quiet"];
+        if tessera_backend_test_support::runner::scenario("TESSERA_RECONCILE_PROBE", &known)
+            .is_none()
+        {
             println!("macos_reconcile_probe: ignored; set TESSERA_RECONCILE_PROBE=1");
             tessera_backend_test_support::live_session::mark_unrun(
                 "TESSERA_RECONCILE_PROBE is not set",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Measurement run (not a test): the smallest and largest window size that a real client takes.
-//! Runs only in the signed Smoke bundle with `TESSERA_CLIENT_LIMITS=spotify` or `whatsapp`. It
+//! Runs only in the signed Smoke bundle with `TESSERA_DISPOSABLE_DESKTOP=1` and
+//! `TESSERA_CLIENT_LIMITS=spotify` or `whatsapp`. It
 //! starts an instance of the client of its own, with private directories, and resizes the window
 //! of that instance alone. With `TESSERA_CLIENT_LIMITS_MOVE=1` it also moves the window to the
 //! corner of the work area, which leaves room for larger sizes. Whatever is missing ends the run
@@ -573,6 +574,7 @@ fn measure(client: Client, moves: bool) -> Result<(), Unrun> {
 }
 
 pub fn run() {
+    live_session::needs_disposable_desktop(NAME);
     let Some(name) = std::env::var_os("TESSERA_CLIENT_LIMITS") else {
         live_session::exit_unrun(
             NAME,

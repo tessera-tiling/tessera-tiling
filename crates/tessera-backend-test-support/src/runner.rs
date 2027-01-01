@@ -175,6 +175,21 @@ fn named<'a>(selection: &Selection, binary: &str, cases: &[&'a str]) -> &'a str 
     })
 }
 
+/// The scenario that the environment variable `variable` asks for, or `None` when it is not set. A text
+/// that is not exactly one of `known`, also an empty one, fails the case: call this before it starts
+/// anything.
+#[must_use]
+pub fn scenario(variable: &str, known: &[&'static str]) -> Option<&'static str> {
+    let asked = std::env::var_os(variable)?;
+    Some(one_of(&asked.to_string_lossy(), known).unwrap_or_else(|| {
+        panic!("{variable}={asked:?} is none of {known:?}; nothing was started")
+    }))
+}
+
+fn one_of(asked: &str, known: &[&'static str]) -> Option<&'static str> {
+    known.iter().copied().find(|name| *name == asked)
+}
+
 /// Runs the selected `cases` and returns the process exit code: 2 for an option the runner does not
 /// know or for a name that matches no case, 1 when a case failed, else 3 when a case could not run (a
 /// missing precondition) or no case was left to run, else 0. A report only records these results.

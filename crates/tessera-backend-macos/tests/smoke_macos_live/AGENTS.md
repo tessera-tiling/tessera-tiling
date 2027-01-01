@@ -51,7 +51,7 @@ A quiet run fails when it breaks a limit of `probe_limits.rs`, and is `UNRUN` wh
 Run only in the signed `app.tesseratiling.Smoke` bundle under `lockf -k /tmp/tessera-mac-ax.lock`, never from a bare terminal or with an ad-hoc signed bundle. These modules opt into `unsafe`.
 
 ### Testing Requirements
-`cargo test -p tessera-backend-macos --test macos_live` inside the bundle, in a logged-in session.
+`cargo test -p tessera-backend-macos --test macos_live -- <case>` inside the bundle, in a logged-in session. Without the full name of one case nothing starts. `macos_active_window_live`, `macos_client_limits`, `macos_fullscreen_live`, `macos_input_source_live` and the full run of the reconcile probe also need `TESSERA_DISPOSABLE_DESKTOP=1`: nobody works on this desktop.
 
 ## Manual Notes
 

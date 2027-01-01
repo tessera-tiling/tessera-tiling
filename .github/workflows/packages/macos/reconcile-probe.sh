@@ -13,7 +13,7 @@ The reconcile probe takes about two minutes. It:
 - keeps one test application that does not answer for about one minute. During that time an
   installed Tessera can stop for up to 1 second at a time;
 - closes its windows and ends its applications at the end, also when it fails.
-Please do not open, close or start anything during the run: that changes the numbers.
+Please do not use this desktop during the run, and open, close or start nothing: that changes the numbers.
 TEXT
 if [ "${2:-}" != --agreed ]; then
     echo "Nothing was started. Add --agreed to run it."
@@ -44,7 +44,7 @@ trap cleanup EXIT
 trap 'exit 143' INT TERM
 
 # The runner's exit status is no verdict: the case prints no libtest summary.
-TESSERA_RECONCILE_PROBE=1 "$here/smoke-test-runner.sh" "$exe" macos_reconcile_probe --exact >"$log" 2>&1 || true
+TESSERA_DISPOSABLE_DESKTOP=1 TESSERA_RECONCILE_PROBE=1 "$here/smoke-test-runner.sh" "$exe" macos_reconcile_probe --exact >"$log" 2>&1 || true
 grep -E '^STAT [CD]|ticks over 5 ms' "$log" || true
 if ! grep -q '^macos_reconcile_probe: ok' "$log"; then
     echo "The probe did not finish:" >&2

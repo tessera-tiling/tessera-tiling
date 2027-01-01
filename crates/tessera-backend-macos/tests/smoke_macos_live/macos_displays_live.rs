@@ -4,7 +4,7 @@
 //!
 //! Needs no TCC grant (no Accessibility, no Screen Recording), but talks to the real window
 //! server, so it only runs with `--ignored`:
-//! `cargo test -p tessera-backend-macos --test macos_displays_live -- --ignored --nocapture`.
+//! `cargo test -p tessera-backend-macos --test macos_live -- macos_displays_live --ignored`.
 //! `harness = false`: `NSScreen` is main-thread only, and libtest runs tests off the main
 //! thread, where `displays()` correctly answers `OffMainThread`. It does not change the
 //! resolution or the monitor set; hotplug and several monitors stay a host smoke.
