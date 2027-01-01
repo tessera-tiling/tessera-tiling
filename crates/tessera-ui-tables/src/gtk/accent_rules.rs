@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GTK translation of the shared preference accent paint.
-use super::XfceGreybird;
-use super::chrome::{RING_OUTLINE, TINT, TINT_INSET, TINT_SIDEBAR};
+use super::chrome::{RING_OUTLINE, TINT_INSET, TINT_LINE, TINT_SIDEBAR};
+use super::{GnomeHig, XfceGreybird};
+use tessera_ui::Design;
 use tessera_ui::accent::{AccentPaint, on_accent, to_hex};
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::design_values::DesignValues;
@@ -52,26 +53,38 @@ pub fn sidebar_ground(window: [u8; 3], text: [u8; 3], dark: bool) -> [u8; 3] {
     }
 }
 
-/// Every ground of a secondary label: the window, the card, the sidebar of each GTK look, the card
-/// that plain GTK tints in the dark, and an inset.
+/// Every ground of a secondary label: the window, the card, the sidebar of each GTK look, the
+/// current area, whose tint is also that of a card in a group of plain GTK, and an inset.
 pub fn secondary_grounds(
     window: [u8; 3],
     card: [u8; 3],
     text: [u8; 3],
     dark: bool,
-) -> [[u8; 3]; 6] {
+) -> [[u8; 3]; 7] {
+    // An inset lies on the card that is painted: the core's own where the theme names none.
+    let inset = if theme_follows(window, dark) {
+        Color::Inset.srgb(dark)
+    } else {
+        composite(text, card, TINT_INSET)
+    };
     [
         window,
         card,
         sidebar_ground(window, text, dark),
         shade(window, DesignValues::XFCE_SIDEBAR_SHADE),
-        composite(text, window, TINT),
-        composite(text, card, TINT_INSET),
+        composite(text, window, TINT_LINE),
+        inset,
+        // libadwaita tints its card from the window.
+        composite(
+            text,
+            composite(text, window, DesignValues::adwaita_field_tint(dark)),
+            TINT_INSET,
+        ),
     ]
 }
 
 /// A level with a mark, and the classes of its banner and of its health card.
-pub const LEVEL_MARKS: [(Level, &str, &str); 3] = [
+const LEVEL_MARKS: [(Level, &str, &str); 3] = [
     (
         Level::Warning,
         "tessera-banner-warning",
@@ -89,8 +102,79 @@ pub const LEVEL_MARKS: [(Level, &str, &str); 3] = [
     ),
 ];
 
-/// The marks that stand on a surface of the theme, for a theme against the scheme; empty for any
-/// other. The band of [`DrawnValues::gtk_plain_mark`] is a surface of the scheme and keeps its mark.
+/// The marks of the levels in a window without libadwaita, in the colours of the core. GTK's own
+/// theme names colours for a warning and a success that read 2.8:1 and 2:1 on a light card, and
+/// the same red for a failure in both schemes, which reads 2.2:1 on a dark one.
+pub fn level_mark_rules(w: &str, dark: bool, band_percent: u8) -> String {
+    let card_ground = DrawnValues::plain_gtk_card_role(dark).srgb(dark);
+    let tint = f64::from(band_percent) / 100.0;
+    let mark = |card: &str, role: Color| {
+        let color = to_hex(role.srgb(dark));
+        format!(
+            "\
+{w} .tessera-health-card.{card} image, \
+{w} .tessera-health-card.{card} drawingarea {{ color: {color}; }}
+"
+        )
+    };
+    let icon = |banner: &str, role: Color, show_band: bool| {
+        let color = role.srgb(dark);
+        // A mark needs 3:1, as the focus ring does.
+        let ink = if show_band {
+            let band = composite(color, card_ground, tint);
+            readable(Color::Focus, color, &[band], false)
+        } else {
+            color
+        };
+        let ink = to_hex(ink);
+        format!("{w} .{banner} .tessera-notice-icon {{ color: {ink}; }}\n")
+    };
+    let band = |banner: &str, role: Color| {
+        let [card_ground, color] = [card_ground, role.srgb(dark)].map(to_hex);
+        format!(
+            "{w} .tessera-banner.{banner}:not(.tessera-status-line) \
+             {{ background-color: mix({card_ground}, {color}, {tint}); }}\n"
+        )
+    };
+    let mut css = String::new();
+    for (level, banner, card) in LEVEL_MARKS {
+        if let Some((role, show_band)) = DrawnValues::gtk_plain_mark(level, dark) {
+            if show_band {
+                css += &band(banner, role);
+            }
+            css += &icon(banner, role, show_band);
+            css += &mark(card, role);
+        }
+    }
+    css += &format!(
+        "{w} .tessera-banner .tessera-notice-icon, {w} .tessera-health-card.tessera-level-warning image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n{w} .tessera-health-card.tessera-level-warning {{ background-color: {card}; }}\n",
+        card = GnomeHig.color(DrawnValues::plain_gtk_card_role(dark)),
+    );
+    let danger = to_hex(Color::Danger.srgb(dark));
+    let ink = to_hex(Color::Text.srgb(dark));
+    css += &format!(
+        "{w} .tessera-banner.tessera-banner-warning label, {w} .tessera-banner.tessera-drawn-failure label {{ color: {ink}; }}\n"
+    );
+    css += &format!(
+        "{w} .tessera-banner.tessera-banner-warning button label, {w} .tessera-banner.tessera-drawn-failure button label {{ color: inherit; }}\n"
+    );
+    // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
+    // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
+    // 4.5:1 in both schemes.
+    css += &format!(
+        "{w} label.error {{ color: @theme_fg_color; }}\n{w} image.error {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        DrawnValues::GTK_ERROR_LABEL_INK_SHARE,
+    );
+    // The theme lays a red veil under the text of a refused field, which takes more of that colour.
+    css + &format!(
+        "{w} entry.error, {w} spinbutton.error \
+         {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
+        DrawnValues::GTK_REJECTED_FIELD_INK_SHARE,
+    )
+}
+
+/// The marks that stand on a surface of the theme. For a theme that follows the scheme this is the
+/// line of a success, which has no box and stands on the window. The band of [`DrawnValues::gtk_plain_mark`] is a surface of the scheme and keeps its mark.
 pub fn theme_mark_rules(
     w: &str,
     window: [u8; 3],
@@ -98,15 +182,30 @@ pub fn theme_mark_rules(
     text: [u8; 3],
     dark: bool,
 ) -> String {
-    if theme_follows(window, dark) {
-        return String::new();
-    }
     let grounds = secondary_grounds(window, card, text, dark);
+    let refused = composite(
+        text,
+        Color::Danger.srgb(dark),
+        DrawnValues::GTK_ERROR_LABEL_INK_SHARE,
+    );
+    let refused = to_hex(readable(Color::Focus, refused, &grounds, false));
+    let error = format!(
+        "{w} image.error, {w} .tessera-health-card image.error {{ color: {refused}; -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n"
+    );
+    if theme_follows(window, dark) {
+        let role = Color::Success;
+        let ink = to_hex(readable(role, role.srgb(dark), &[window], false));
+        return error
+            + &format!(
+                "{w} .tessera-banner-success.tessera-status-line .tessera-notice-icon {{ color: {ink}; }}\n"
+            );
+    }
     let ink = |role: Color| to_hex(readable(role, role.srgb(dark), &grounds, false));
     let accent = ink(Color::Accent);
-    let mut css = format!(
-        "{w} .tessera-banner-info .tessera-notice-icon, {w} flowboxchild.layout-card:selected label.tessera-seal {{ color: {accent}; }}\n"
-    );
+    let mut css = error
+        + &format!(
+            "{w} .tessera-banner-info .tessera-notice-icon, {w} flowboxchild.layout-card:selected label.tessera-seal {{ color: {accent}; }}\n"
+        );
     for (level, banner, health) in LEVEL_MARKS {
         let Some((role, scheme_band)) = DrawnValues::gtk_plain_mark(level, dark) else {
             continue;
@@ -120,6 +219,61 @@ pub fn theme_mark_rules(
                 "{w} .tessera-banner.{banner} label {{ color: @theme_fg_color; }}\n{w} .tessera-banner.{banner} .tessera-notice-icon {{ color: {ink}; }}\n"
             );
         }
+    }
+    css
+}
+
+/// Text and lines with more contrast, independent of the accent providers. Fills keep the theme's
+/// colours. A banner with a band keeps its own pair instead of inheriting the window's ink.
+pub fn contrast_rules(
+    w: &str,
+    window: [u8; 3],
+    card: [u8; 3],
+    text: [u8; 3],
+    dark: bool,
+) -> String {
+    let grounds = secondary_grounds(window, card, text, dark);
+    let ink = to_hex(readable(Color::SecondaryText, text, &grounds, true));
+    let line = to_hex(readable(Color::Outline, text, &grounds, true));
+    let mut css = format!(
+        "{w}, {w} label, {w} label.error {{ color: {ink}; }}\n\
+{w} label.tessera-secondary, {w} label.dim-label, {w} .tessera-group-title {{ color: {ink}; opacity: 1; }}\n\
+{w} button label {{ color: inherit; }}\n\
+{w} .tessera-drawn-card, {w} frame.tessera-group-frame, {w} .tessera-row {{ border-color: {line}; }}\n"
+    );
+    let base = if theme_follows(window, dark) {
+        Color::Card.srgb(dark)
+    } else {
+        card
+    };
+    for (scope, drawn) in [
+        (String::new(), DrawnValues::DEFAULT),
+        (
+            ".tessera-xfce".to_owned(),
+            DrawnValues::for_design(Design::Xfce),
+        ),
+    ] {
+        let w = format!("{w}:not(.tessera-adw){scope}");
+        let tint = f64::from(drawn.notice_fill_percent) / 100.0;
+        for (level, banner, _) in LEVEL_MARKS {
+            let (role, scheme_band) = DrawnValues::gtk_plain_mark(level, dark).unwrap();
+            let ground = if scheme_band {
+                DrawnValues::plain_gtk_card_role(dark).srgb(dark)
+            } else {
+                base
+            };
+            let tint = if level == Level::Success { 0.0 } else { tint };
+            let band = composite(role.srgb(dark), ground, tint);
+            let ink = to_hex(readable(Color::SecondaryText, text, &[band], true));
+            css += &format!(
+                "{w} .tessera-banner.{banner}:not(.tessera-status-line) label {{ color: {ink}; opacity: 1; }}\n"
+            );
+        }
+        let band = composite(Color::Accent.srgb(dark), base, tint);
+        let ink = to_hex(readable(Color::SecondaryText, text, &[band], true));
+        css += &format!(
+            "{w} .tessera-banner.tessera-banner-info:not(.tessera-status-line) label {{ color: {ink}; opacity: 1; }}\n"
+        );
     }
     css
 }
@@ -188,5 +342,7 @@ pub fn control_rules(w: &str, system: &str, paint: AccentPaint, user: bool, dark
     }
 }
 
+#[cfg(test)]
+mod sweep;
 #[cfg(test)]
 mod tests;

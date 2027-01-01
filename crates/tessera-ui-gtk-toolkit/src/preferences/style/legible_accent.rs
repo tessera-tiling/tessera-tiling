@@ -46,7 +46,7 @@ pub(super) fn theme(role: Color, dark: bool) -> [u8; 3] {
     [c.red, c.green, c.blue]
 }
 
-fn secondary_grounds(dark: bool) -> [[u8; 3]; 6] {
+fn secondary_grounds(dark: bool) -> [[u8; 3]; 7] {
     let [window, text] = [Color::WindowBackground, Color::Text].map(|role| theme(role, dark));
     tessera_ui_tables::gtk::accent_rules::secondary_grounds(window, card(dark), text, dark)
 }
@@ -128,7 +128,7 @@ fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
     })
 }
 
-/// The marks on the surfaces of a theme that is against the scheme of the window. They hold with
+/// The marks on the surfaces of the theme, which can be against the scheme. They hold with
 /// more contrast too, which has no rules of the accent.
 fn theme_mark_rules() -> String {
     [

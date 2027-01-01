@@ -293,66 +293,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
         toast = p.toast,
         toast_ink = p.toast_ink,
         toast_error = p.toast_error,
-    ) + &plain_level_marks(window, is_dark, drawn.notice_fill_percent)
-}
-
-/// The marks of the levels in a window without libadwaita, in the colours of the core. GTK's own
-/// theme names colours for a warning and a success that read 2.8:1 and 2:1 on a light card, and
-/// the same red for a failure in both schemes, which reads 2.2:1 on a dark one.
-fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
-    let w = format!("{window}:not(.{SYSTEM_ACCENT_CLASS})");
-    let card_ground = to_hex(DrawnValues::plain_gtk_card_role(dark).srgb(dark));
-    let tint = f64::from(band_percent) / 100.0;
-    let mark = |banner: &str, card: &str, role: Color| {
-        let color = to_hex(role.srgb(dark));
-        format!(
-            "\
-{w} .{banner} .tessera-notice-icon, {w} .tessera-health-card.{card} image, \
-{w} .tessera-health-card.{card} drawingarea {{ color: {color}; }}
-"
-        )
-    };
-    let band = |banner: &str, role: Color| {
-        let color = to_hex(role.srgb(dark));
-        format!(
-            "{w} .tessera-banner.{banner}:not(.tessera-status-line) \
-             {{ background-color: mix({card_ground}, {color}, {tint}); }}\n"
-        )
-    };
-    let mut css = String::new();
-    for (level, banner, card) in tessera_ui_tables::gtk::accent_rules::LEVEL_MARKS {
-        if let Some((role, show_band)) = DrawnValues::gtk_plain_mark(level, dark) {
-            if show_band {
-                css += &band(banner, role);
-            }
-            css += &mark(banner, card, role);
-        }
-    }
-    css += &format!(
-        "{w} .tessera-banner .tessera-notice-icon, {w} .tessera-health-card.tessera-level-warning image {{ -gtk-icon-palette: error currentColor, warning currentColor, success currentColor; }}\n{w} .tessera-health-card.tessera-level-warning {{ background-color: {card}; }}\n",
-        card = GnomeHig.color(DrawnValues::plain_gtk_card_role(dark)),
-    );
-    let danger = to_hex(Color::Danger.srgb(dark));
-    let ink = to_hex(Color::Text.srgb(dark));
-    css += &format!(
-        "{w} .tessera-banner.tessera-banner-warning label, {w} .tessera-banner.tessera-drawn-failure label {{ color: {ink}; }}\n"
-    );
-    css += &format!(
-        "{w} .tessera-banner.tessera-banner-warning button label, {w} .tessera-banner.tessera-drawn-failure button label {{ color: inherit; }}\n"
-    );
-    // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
-    // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
-    // 4.5:1 in both schemes.
-    css += &format!(
-        "{w} label.error {{ color: @theme_fg_color; }}\n{w} image.error {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
-        DrawnValues::GTK_ERROR_LABEL_INK_SHARE,
-    );
-    // The theme lays a red veil under the text of a refused field, which takes more of that colour.
-    css + &format!(
-        "{w} entry.error, {w} spinbutton.error \
-         {{ color: mix({danger}, @theme_fg_color, {}); }}\n",
-        DrawnValues::GTK_REJECTED_FIELD_INK_SHARE,
-    )
+    ) + &tessera_ui_tables::gtk::accent_rules::level_mark_rules(&format!("{window}:not(.{SYSTEM_ACCENT_CLASS})"), is_dark, drawn.notice_fill_percent)
 }
 
 /// Drop shadow from a drawn offset, blur, colour and opacity.

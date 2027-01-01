@@ -22,7 +22,7 @@ thread_local! {
 }
 
 /// Loads the rules for the contrast in force into the display's provider.
-fn sync() {
+pub(super) fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
@@ -41,11 +41,32 @@ fn sync() {
             provider
         });
         provider.load_from_string(&if asked {
-            high_contrast_rules()
+            high_contrast_rules() + &palette_rules()
         } else {
             String::new()
         });
     });
+}
+
+fn palette_rules() -> String {
+    use super::legible_accent::{card, theme};
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_tables::gtk::DARK_CLASS;
+
+    [
+        (format!(":not(.{DARK_CLASS})"), false),
+        (format!(".{DARK_CLASS}"), true),
+    ]
+    .map(|(scope, dark)| {
+        tessera_ui_tables::gtk::accent_rules::contrast_rules(
+            &format!("window.{}{scope}", super::WINDOW_CLASS),
+            theme(Color::WindowBackground, dark),
+            card(dark),
+            theme(Color::Text, dark),
+            dark,
+        )
+    })
+    .concat()
 }
 
 /// Tells the windows that their provider asks for more contrast, or no longer does, for a

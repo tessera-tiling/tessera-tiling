@@ -275,8 +275,7 @@ fn refresh_accent_after_theme_change() {
     gtk4::glib::idle_add_local_once(|| {
         crate::peers::factory::reload_styles();
         reload_fallback();
-        super::legible_accent::sync();
-        super::user_accent::sync();
+        super::contrast::sync();
     });
 }
 
