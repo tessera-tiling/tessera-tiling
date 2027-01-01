@@ -78,7 +78,7 @@ fn declared<'a>(css: &'a str, selector: &str, property: &str) -> Option<&'a str>
 /// The name of an ink and its ground, both colours, and the contrast that they need.
 type Cell = (String, [u8; 3], [u8; 3], f64);
 
-fn cells(theme: &Theme, dark: bool, high: bool) -> Vec<Cell> {
+fn cells(theme: &Theme, dark: bool, high: bool) -> (Vec<Cell>, Vec<String>) {
     let high = high || theme.name.starts_with("HighContrast");
     let theme = if theme.adwaita.is_some() {
         // Libadwaita's style manager changes the theme when Tessera requests another scheme.
@@ -132,6 +132,7 @@ fn cells(theme: &Theme, dark: bool, high: bool) -> Vec<Cell> {
     let secondary =
         paint_of_accent.secondary(muted, high, &secondary_grounds(window, view, text, dark));
     let mut cells = Vec::new();
+    let mut not_proven = Vec::new();
     let text_ratio = if high { 7.0 } else { 4.5 };
     let contrast = contrast_rules("window", window, view, text, dark);
     let high_ink = paint(declared(&contrast, "label", "color:").unwrap(), &names);
@@ -147,7 +148,11 @@ fn cells(theme: &Theme, dark: bool, high: bool) -> Vec<Cell> {
         // Contrast rules remain loaded when the accent rules are absent.
         let ink = if high { high_ink } else { secondary };
         cells.push((format!("secondary on {name}"), ink, ground, text_ratio));
-        cells.push((format!("refused icon on {name}"), refused, ground, 3.0));
+        if theme.adwaita.is_some() {
+            not_proven.push(format!("refused icon on {name}"));
+        } else {
+            cells.push((format!("refused icon on {name}"), refused, ground, 3.0));
+        }
         if high {
             let line = paint(
                 declared(&contrast, ".tessera-drawn-card", "border-color:").unwrap(),
@@ -157,7 +162,23 @@ fn cells(theme: &Theme, dark: bool, high: bool) -> Vec<Cell> {
         }
     }
     if theme.adwaita.is_some() {
-        return cells;
+        for percent in [0, 18] {
+            for (level, _, _) in LEVEL_MARKS {
+                not_proven.push(format!("text on {level:?} banner {percent}%"));
+                not_proven.push(format!("icon on {level:?} banner {percent}%"));
+                not_proven.push(format!("icon on {level:?} card"));
+                if level != Level::Warning {
+                    not_proven.push(format!("icon on {level:?} view"));
+                }
+            }
+            not_proven.extend([
+                "icon on Success line".to_owned(),
+                "icon on Info line".to_owned(),
+                format!("text on Info banner {percent}%"),
+                format!("icon on Info banner {percent}%"),
+            ]);
+        }
+        return (cells, not_proven);
     }
     let names = [
         &names[..],
@@ -277,19 +298,29 @@ fn cells(theme: &Theme, dark: bool, high: bool) -> Vec<Cell> {
         ));
         cells.push((format!("icon on Info banner {percent}%"), info, band, 3.0));
     }
-    cells
+    (cells, not_proven)
 }
 
 #[test]
 fn every_text_and_icon_reads_on_every_ground_of_every_theme() {
     let mut weak = Vec::new();
+    let (mut checked, mut excluded) = (0, 0);
     for theme in &THEMES {
         let own = theme
             .named
             .is_some_and(|[window, ..]| on_accent(window) == [255; 3]);
         for (chosen, dark) in [("System", own), ("Light", false), ("Dark", true)] {
             for high in [false, true] {
-                for (cell, ink, ground, wanted) in cells(theme, dark, high) {
+                let (cells, not_proven) = cells(theme, dark, high);
+                for cell in not_proven {
+                    excluded += 1;
+                    println!(
+                        "excluded | {cell} | {} | {chosen} | high={high} | NOT PROVEN | native libadwaita colour is not realized by the plain GTK rules",
+                        theme.name
+                    );
+                }
+                for (cell, ink, ground, wanted) in cells {
+                    checked += 1;
                     let ratio = contrast_ratio(ink.map(f64::from), ground.map(f64::from));
                     let line = format!(
                         "{cell} | {} | {chosen} | high={high} | {ink:?} on {ground:?} | {ratio:.2} | {wanted}",
@@ -303,5 +334,6 @@ fn every_text_and_icon_reads_on_every_ground_of_every_theme() {
             }
         }
     }
+    println!("coverage | checked={checked} | excluded={excluded} | excluded cells are NOT PROVEN");
     assert!(weak.is_empty(), "{} weak cells: {weak:#?}", weak.len());
 }
