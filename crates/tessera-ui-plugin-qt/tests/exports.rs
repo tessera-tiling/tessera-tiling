@@ -18,7 +18,14 @@ fn plugin_without_probe() -> PathBuf {
     if let Some(dir) = std::env::var_os("TESSERA_UI_PLUGIN_PREBUILT") {
         let plugin = PathBuf::from(dir).join("libtessera_ui_plugin_qt.so");
         if plugin.is_file() {
-            return plugin;
+            if has_these_sources(&plugin) {
+                return plugin;
+            }
+            eprintln!(
+                "{} is refused: its build id is not {}",
+                plugin.display(),
+                env!("TESSERA_PLUGIN_SOURCES")
+            );
         }
     }
     let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -51,6 +58,16 @@ fn plugin_without_probe() -> PathBuf {
         .filter_map(|file| file.as_str().map(PathBuf::from))
         .find(|file| file.extension().is_some_and(|extension| extension == "so"))
         .expect("cargo reported no shared library for tessera-ui-plugin-qt")
+}
+
+/// Whether the build id of `plugin` is the hash that the build script gave this test.
+fn has_these_sources(plugin: &Path) -> bool {
+    let output = Command::new("readelf")
+        .arg("-n")
+        .arg(plugin)
+        .output()
+        .expect("run readelf -n on the plugin");
+    String::from_utf8_lossy(&output.stdout).contains(env!("TESSERA_PLUGIN_SOURCES"))
 }
 
 #[test]

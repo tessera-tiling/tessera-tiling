@@ -16,8 +16,8 @@ This crate must obey `tessera-ui`: it must decide nothing and hold no rule of it
 |File|Responsibility|
 |---|---|
 |`src/lib.rs`|The whole crate: invokes `tessera_ui::export_ui_plugin!(tessera_ui_qt::QtProvider)`, and the tests that the header validates and lists `UiProviderId::QT` and that the language function is exported.|
-|`tests/exports.rs`|The shipped library, built without `tessera-ui-qt`'s `probe` feature, exports none of the QML probe symbols (`nm -D`).|
-|`build.rs`|Sets `cfg(tessera_qt_available)` when `tessera-ui-qt` built the provider (`DEP_TESSERA_UI_QT_QT_AVAILABLE`, from its `links` key); without Qt 6 both crates build empty.|
+|`tests/exports.rs`|The shipped library, built without `tessera-ui-qt`'s `probe` feature, exports none of the QML probe symbols (`nm -D`). The test takes the library in `TESSERA_UI_PLUGIN_PREBUILT` only when its build id is the hash of the sources of the test; otherwise it builds its own.|
+|`build.rs`|Sets `cfg(tessera_qt_available)` when `tessera-ui-qt` built the provider (`DEP_TESSERA_UI_QT_QT_AVAILABLE`, from its `links` key); without Qt 6 both crates build empty. Hashes the workspace sources for `tests/exports.rs` and sets that hash as the build id of a debug library.|
 |`Cargo.toml`|Library name `tessera_ui_plugin_qt`, crate type `cdylib`, and the Linux-only dependencies.|
 
 ## Subdirectories
