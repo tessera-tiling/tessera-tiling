@@ -17,6 +17,7 @@ Parts of the Preferences window host (`../preferences.rs`).
 | `shell.rs` | The tree of the window shell and the search options |
 | `welcome.rs` | The Welcome window |
 | `snapshot/agents.rs` | Off-screen check of the AI agents page |
+| `snapshot/whole_texts.rs` | Off-screen check of the texts of every page in each language |
 
 ## For AI Agents
 - `cargo nextest run --locked -p tessera-ui-iced preferences`.

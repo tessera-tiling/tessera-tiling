@@ -13,20 +13,33 @@ use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
 mod accent_overlays;
+mod cycle_list;
 mod drop_edge;
+pub use cycle_list::{assert_cycle_row_ring, assert_one_cycle_border};
 pub use drop_edge::assert_cycle_drop_edge;
 
 mod keyboard;
 pub use keyboard::KeyboardWindow;
+mod keyed_window;
+pub use keyed_window::KeyedWindow;
 mod live_hud;
 mod notice_press;
+mod pixels;
 mod rapid_moves;
 pub use rapid_moves::check as assert_rapid_moves;
+mod selected_page;
+pub use selected_page::{assert_selected_page_at_both_scales, check_selected_pages};
+mod reduced_motion;
+pub use reduced_motion::{assert_card_without_motion, assert_pictures_without_motion};
+mod read_controls;
+pub use read_controls::read_controls;
 mod session_recorder;
 mod shown_reason;
 pub use live_hud::{LiveHud, assert_hud_window_plays_timeline};
-pub use notice_press::assert_notice_press;
+pub use notice_press::{assert_notice_click, assert_notice_press};
 pub use shown_reason::shown_reason;
+mod whole_texts;
+pub use whole_texts::assert_whole_texts;
 
 use super::{OpenPreferences, descendants, pump_frames, settle_layout, wait_until_within};
 

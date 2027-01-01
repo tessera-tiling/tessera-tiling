@@ -27,7 +27,7 @@ const NAMES: [&str; 4] = [
 ];
 const CONFIG: &str = "layouts: [tall, wide]\nnew-windows-to-main: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloat-small-windows: false\n";
 
-fn shell(code: &str) -> String {
+pub(crate) fn shell(code: &str) -> String {
     let out = Command::new("gdbus")
         .args([
             "call",
@@ -61,7 +61,7 @@ fn decode_shell_value(output: &str) -> String {
         .unwrap_or_else(|error| panic!("Shell reply is not a JSON string: {output:?}: {error}"))
 }
 
-fn shell_value(code: &str) -> String {
+pub(crate) fn shell_value(code: &str) -> String {
     decode_shell_value(&shell(code))
 }
 
@@ -73,7 +73,7 @@ fn shell_reply_decodes_json_quoted_work_area() {
     );
 }
 
-fn ensure_clean_shell() {
+pub(crate) fn ensure_clean_shell() {
     shell(
         "(() => { for (const item of Object.values(Main.panel.statusArea)) if (item?.menu?.isOpen) item.menu.close(); return true; })()",
     );

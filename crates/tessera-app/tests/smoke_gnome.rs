@@ -21,6 +21,8 @@ mod gnome_extension_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_first_start_live.rs"]
 mod gnome_first_start_live;
+#[path = "smoke_gnome/gnome_integration_restart_live.rs"]
+mod gnome_integration_restart_live;
 #[path = "smoke_gnome/gnome_multi_output_live.rs"]
 mod gnome_multi_output_live;
 #[cfg(target_os = "linux")]
@@ -44,6 +46,8 @@ mod gnome_tessera_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_tessera_reconnect_live.rs"]
 mod gnome_tessera_reconnect_live;
+#[path = "smoke_gnome/gnome_tray_menu_live.rs"]
+mod gnome_tray_menu_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/prefs_main_pane_live.rs"]
 mod prefs_main_pane_live;
@@ -60,6 +64,8 @@ use tessera_app_test_support::harness::adwaita as support;
 #[allow(unused_imports)]
 use tessera_app_test_support::harness::shell_control;
 
+#[path = "smoke_shared/integration_restart.rs"]
+mod integration_restart;
 #[path = "support/integration_window.rs"]
 mod integration_window;
 #[path = "smoke_shared/tray_integration.rs"]

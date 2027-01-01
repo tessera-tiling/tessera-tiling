@@ -3,7 +3,7 @@
 //! foot of a settings page of the real window.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, logged_on_stderr};
+use crate::support::fixtures::{KEY_ESCAPE, OpenWindow, Probe, logged_on_stderr, wait_until_still};
 use tessera_ui::SectionId;
 
 crate::support::qt_tests! {
@@ -31,6 +31,33 @@ crate::support::qt_tests! {
             rect("prompt-body"),
             rect("prompt-background")
         );
+    }
+
+    /// A question about every shortcut keeps its list inside the window, where the reader scrolls it
+    /// to the last line, and Escape closes it with nothing restored.
+    fn a_long_restore_question_stays_in_the_window_and_closes_with_escape() {
+        let open = OpenWindow::builder()
+            .edit(|model| model.bindings.as_mut().expect("the keys are read").commands.clear())
+            .open();
+        open.show(SectionId::Shortcuts);
+        open.click("restore-page", "the page differs from its defaults");
+        let asked = || open.root.text_of("prompt-body", "visible").as_deref() == Some("true");
+        assert!(support::until(asked), "the question never came up with its list of changes");
+        wait_until_still(open.root);
+        let [left, top, width, height] = open.root.item_rect("prompt-background").expect("the question is drawn");
+        let (window_width, window_height) =
+            (open.number("preferences", "width"), open.number("preferences", "height"));
+        assert!(
+            left >= 0.0 && top >= 0.0 && left + width <= window_width && top + height <= window_height,
+            "the question at {left}, {top} is {width} x {height} in {window_width} x {window_height}"
+        );
+        let shown = open.number("prompt-body", "height");
+        let whole = open.number("prompt-body", "contentHeight");
+        assert!(whole > shown && shown > 0.0, "{whole} px of changes in {shown} px");
+
+        open.root.press_key("", KEY_ESCAPE, 0, "");
+        assert!(support::until(|| !asked() && !open.app().asks()), "Escape leaves the question open");
+        assert!(open.sent().is_empty(), "Escape changed {:?}", open.sent());
     }
 
     /// The search key stays with an open question.

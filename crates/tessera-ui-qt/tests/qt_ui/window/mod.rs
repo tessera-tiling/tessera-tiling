@@ -6,18 +6,23 @@ mod chrome_parity;
 mod frame;
 mod header_pages;
 mod idle_layout;
+mod keyed_edits;
 mod navigation_common;
 mod new_pages;
 mod page_switch_scroll;
 mod peer_frames;
+mod reduced_motion;
 mod restore_question;
 mod rules_window;
+mod scheme_ink;
+mod selected_page;
 mod shortcuts;
 mod sidebar;
 mod spacing;
 mod subtitle_gap;
 mod text_catalog;
 mod text_room;
+mod whole_texts;
 mod window_icon;
 
 /// The tests of this group.
@@ -29,16 +34,21 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         frame::TESTS,
         header_pages::TESTS,
         idle_layout::TESTS,
+        keyed_edits::TESTS,
         new_pages::TESTS,
         page_switch_scroll::TESTS,
         peer_frames::TESTS,
+        reduced_motion::TESTS,
         restore_question::TESTS,
         rules_window::TESTS,
+        scheme_ink::TESTS,
+        selected_page::TESTS,
         shortcuts::TESTS,
         sidebar::TESTS,
         subtitle_gap::TESTS,
         text_catalog::TESTS,
         text_room::TESTS,
+        whole_texts::TESTS,
         window_icon::TESTS,
     ]
     .concat()

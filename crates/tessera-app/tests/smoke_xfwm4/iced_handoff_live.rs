@@ -278,6 +278,37 @@ fn iced_preferences_cold_start_opens_the_window() {
     );
 }
 
+/// Red when the program crashes on its way out, with its window open or without one.
+#[test]
+#[ignore = "live Xfce session"]
+fn iced_program_quits_with_exit_code_zero() {
+    if !test_env::require_profile("iced_program_quits_with_exit_code_zero", &["x11", "all"]) {
+        return;
+    }
+    for (start, windows) in [("--preferences", 1), ("--autostart", 0)] {
+        let session = Session::new();
+        let mut program = session.spawn(start, "program.log");
+        session.ready();
+        let pid = program.0.id();
+        assert!(
+            until(|| (session.windows(pid).len() == windows).then_some(())).is_some(),
+            "{start} does not show {windows} windows: {}",
+            session.log("program.log")
+        );
+        let asked = Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .status();
+        assert!(asked.expect("ask the program to quit").success());
+        let status = until(|| exited(&mut program)).expect("the program ends");
+        assert_eq!(
+            status.code(),
+            Some(0),
+            "{start} ends with {status}: {}",
+            session.log("program.log")
+        );
+    }
+}
+
 #[test]
 #[ignore = "live Xfce session"]
 fn iced_preferences_refused_handoff_does_not_start_a_controller() {
