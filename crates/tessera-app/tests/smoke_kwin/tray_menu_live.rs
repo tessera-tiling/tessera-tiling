@@ -46,63 +46,66 @@ try:
     enabled = busctl('get-property', *BUS).split()[1]
 except subprocess.CalledProcessError as error:
     unrun(error)
-busctl('set-property', *BUS, 'b', 'true')
-S = Atspi.StateType
-menus, focused = [], [None]
-def has(node, *states):
-    held = node.get_state_set()
-    return all(held.contains(state) for state in states)
-def on_event(event):
-    try:
-        role, name = event.source.get_role_name(), event.source.get_name()
-    except GLib.GError:
-        return
-    if role == 'popup menu' and event.type.endswith(':showing') and event.detail1:
-        if event.source not in menus: menus.append(event.source)
-    elif role.endswith('menu item') and event.type.endswith(':focused') and event.detail1:
-        focused[0] = name
-def walk(node):
-    if node is None: return
-    yield node
-    for i in range(node.get_child_count()): yield from walk(node.get_child_at_index(i))
-def items():
-    desktop = Atspi.get_desktop(0)
-    apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
-    found = [n for app in apps if app and app.get_name() == 'plasmashell' for n in walk(app)
-             if n.get_role_name() == 'button' and n.get_name() == 'Tessera' and has(n, S.SHOWING)]
-    boxes = [n.get_extents(Atspi.CoordType.SCREEN) for n in found]
-    return [[b.x + b.width // 2, b.y + b.height // 2] for b in boxes]
-def entries(menu):
-    kids = [menu.get_child_at_index(i) for i in range(menu.get_child_count())]
-    return [[k.get_name(), has(k, S.CHECKED), has(k, S.ENABLED)] for k in kids
-            if k.get_role_name().endswith('menu item') and k.get_name()]
-def shown():
-    found = []
-    for menu in menus:
-        try:
-            if has(menu, S.SHOWING): found.append(entries(menu))
-        except GLib.GError:
-            pass
-    return found
-def forget():
-    focused[0] = None
-ASK = {'items': items, 'menus': shown, 'focus': lambda: focused[0], 'forget': forget}
-def answer(line):
-    try:
-        said = ASK[line]()
-    except GLib.GError as error:
-        said = None
-        print(error, file=sys.stderr)
-    print(json.dumps(said), flush=True)
-loop = GLib.MainLoop()
-def listen():
-    for line in sys.stdin: GLib.idle_add(answer, line.strip())
-    GLib.idle_add(loop.quit)
-listener = Atspi.EventListener.new(on_event)
-listener.register('object:state-changed')
-threading.Thread(target=listen, daemon=True).start()
-print('ready', flush=True)
+print(f'original {enabled}', flush=True)
+if sys.stdin.readline().strip() != 'enable':
+    raise RuntimeError('the parent did not arm restoration')
 try:
+    busctl('set-property', *BUS, 'b', 'true')
+    S = Atspi.StateType
+    menus, focused = [], [None]
+    def has(node, *states):
+        held = node.get_state_set()
+        return all(held.contains(state) for state in states)
+    def on_event(event):
+        try:
+            role, name = event.source.get_role_name(), event.source.get_name()
+        except GLib.GError:
+            return
+        if role == 'popup menu' and event.type.endswith(':showing') and event.detail1:
+            if event.source not in menus: menus.append(event.source)
+        elif role.endswith('menu item') and event.type.endswith(':focused') and event.detail1:
+            focused[0] = name
+    def walk(node):
+        if node is None: return
+        yield node
+        for i in range(node.get_child_count()): yield from walk(node.get_child_at_index(i))
+    def items():
+        desktop = Atspi.get_desktop(0)
+        apps = [desktop.get_child_at_index(i) for i in range(desktop.get_child_count())]
+        found = [n for app in apps if app and app.get_name() == 'plasmashell' for n in walk(app)
+                 if n.get_role_name() == 'button' and n.get_name() == 'Tessera' and has(n, S.SHOWING)]
+        boxes = [n.get_extents(Atspi.CoordType.SCREEN) for n in found]
+        return [[b.x + b.width // 2, b.y + b.height // 2] for b in boxes]
+    def entries(menu):
+        kids = [menu.get_child_at_index(i) for i in range(menu.get_child_count())]
+        return [[k.get_name(), has(k, S.CHECKED), has(k, S.ENABLED)] for k in kids
+                if k.get_role_name().endswith('menu item') and k.get_name()]
+    def shown():
+        found = []
+        for menu in menus:
+            try:
+                if has(menu, S.SHOWING): found.append(entries(menu))
+            except GLib.GError:
+                pass
+        return found
+    def forget():
+        focused[0] = None
+    ASK = {'items': items, 'menus': shown, 'focus': lambda: focused[0], 'forget': forget}
+    def answer(line):
+        try:
+            said = ASK[line]()
+        except GLib.GError as error:
+            said = None
+            print(error, file=sys.stderr)
+        print(json.dumps(said), flush=True)
+    loop = GLib.MainLoop()
+    def listen():
+        for line in sys.stdin: GLib.idle_add(answer, line.strip())
+        GLib.idle_add(loop.quit)
+    listener = Atspi.EventListener.new(on_event)
+    listener.register('object:state-changed')
+    threading.Thread(target=listen, daemon=True).start()
+    print('ready', flush=True)
     loop.run()
 finally:
     busctl('set-property', *BUS, 'b', enabled)
@@ -112,6 +115,7 @@ struct Reader {
     child: Child,
     ask: Option<ChildStdin>,
     said: Receiver<io::Result<String>>,
+    restore: Option<Command>,
 }
 
 impl Reader {
@@ -133,6 +137,7 @@ impl Reader {
             ask: child.stdin.take(),
             said,
             child,
+            restore: None,
         };
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -147,18 +152,45 @@ impl Reader {
 
     fn start(test: &str) -> Self {
         let mut reader = Self::spawn(READER, test);
-        let ready = reader.line(ANSWER_WAIT);
+        let mut restore = Command::new("busctl");
+        restore.args([
+            "--user",
+            "set-property",
+            "org.a11y.Bus",
+            "/org/a11y/bus",
+            "org.a11y.Status",
+            "IsEnabled",
+            "b",
+        ]);
+        let ready = reader.prepare(restore);
         if let Some(reason) = ready.strip_prefix("UNRUN: ") {
             drop(reader.ask.take());
-            let status = reader
-                .wait_until(Instant::now() + EXIT_WAIT)
+            let status = Self::wait_until(&mut reader.child, Instant::now() + EXIT_WAIT)
                 .expect("the unavailable reader exits")
                 .expect("the unavailable reader exit deadline");
             assert_eq!(status.code(), Some(3), "the prerequisite exit status");
+            reader
+                .restore()
+                .expect("restore before reporting unavailable");
             test_env::exit_unrun(test, "AT-SPI reader", reason);
         }
         assert_eq!(ready, "ready", "the reader of the panel starts");
         reader
+    }
+
+    fn prepare(&mut self, mut restore: Command) -> String {
+        let first = self.line(ANSWER_WAIT);
+        if first.starts_with("UNRUN: ") {
+            return first;
+        }
+        let original = first
+            .strip_prefix("original ")
+            .expect("the original setting");
+        assert!(matches!(original, "true" | "false"), "{first}");
+        restore.arg(original);
+        self.restore = Some(restore);
+        writeln!(self.ask.as_mut().expect("piped"), "enable").expect("the reader listens");
+        self.line(ANSWER_WAIT)
     }
 
     fn line(&self, timeout: Duration) -> String {
@@ -176,9 +208,27 @@ impl Reader {
         serde_json::from_str(&line).unwrap_or_else(|error| panic!("{question}: {line:?}: {error}"))
     }
 
-    fn wait_until(&mut self, deadline: Instant) -> io::Result<Option<ExitStatus>> {
+    fn restore(&mut self) -> io::Result<()> {
+        let Some(mut command) = self.restore.take() else {
+            return Ok(());
+        };
+        let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).spawn()?;
+        match Self::wait_until(&mut child, Instant::now() + EXIT_WAIT) {
+            Ok(Some(status)) if status.success() => Ok(()),
+            Ok(Some(status)) => Err(io::Error::other(format!("accessibility restore: {status}"))),
+            result => {
+                let killed = child.kill();
+                let reaped = Self::wait_until(&mut child, Instant::now() + EXIT_WAIT);
+                Err(io::Error::other(format!(
+                    "accessibility restore deadline: wait={result:?}, kill={killed:?}, reap={reaped:?}"
+                )))
+            }
+        }
+    }
+
+    fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<Option<ExitStatus>> {
         loop {
-            if let Some(status) = self.child.try_wait()? {
+            if let Some(status) = child.try_wait()? {
                 return Ok(Some(status));
             }
             if Instant::now() >= deadline {
@@ -193,18 +243,27 @@ impl Drop for Reader {
     /// The reader puts the accessibility setting of the session back once its input ends.
     fn drop(&mut self) {
         drop(self.ask.take());
-        match self.wait_until(Instant::now() + EXIT_WAIT) {
-            Ok(Some(status)) if status.success() => return,
-            Ok(Some(status)) => eprintln!("the AT-SPI reader exited with {status}"),
-            Ok(None) => {
-                let killed = self.child.kill();
-                let reaped = self.wait_until(Instant::now() + EXIT_WAIT);
-                eprintln!("AT-SPI reader shutdown deadline: kill={killed:?}, reap={reaped:?}");
+        let clean = match Self::wait_until(&mut self.child, Instant::now() + EXIT_WAIT) {
+            Ok(Some(status)) if status.success() => true,
+            Ok(Some(status)) => {
+                eprintln!("the AT-SPI reader exited with {status}");
+                false
             }
-            Err(error) => eprintln!("cannot wait for the AT-SPI reader: {error}"),
+            result => {
+                let killed = self.child.kill();
+                let reaped = Self::wait_until(&mut self.child, Instant::now() + EXIT_WAIT);
+                eprintln!(
+                    "AT-SPI reader shutdown deadline: wait={result:?}, kill={killed:?}, reap={reaped:?}"
+                );
+                false
+            }
+        };
+        let restored = self.restore();
+        if let Err(error) = &restored {
+            eprintln!("cannot restore the accessibility setting: {error}");
         }
-        if !std::thread::panicking() {
-            panic!("the AT-SPI reader did not stop cleanly");
+        if (!clean || restored.is_err()) && !std::thread::panicking() {
+            panic!("the AT-SPI reader did not stop and restore cleanly");
         }
     }
 }
@@ -287,5 +346,47 @@ fn a_partial_reader_line_hits_the_deadline_and_reaps_its_child() {
     assert!(
         !std::path::Path::new(&format!("/proc/{pid}")).exists(),
         "the reader left its child alive or unreaped"
+    );
+}
+
+#[rstest::rstest]
+#[case::disabled("false")]
+#[case::enabled("true")]
+fn a_forced_reader_shutdown_restores_the_original_accessibility_value(#[case] original: &str) {
+    const TEST: &str = "a_forced_reader_shutdown_restores_the_original_accessibility_value";
+    let directory = tempfile::tempdir().expect("private setting");
+    let setting = directory.path().join("enabled");
+    std::fs::write(&setting, original).expect("the original setting");
+    let path = serde_json::to_string(setting.to_str().expect("the private path")).unwrap();
+    let script = format!(
+        r#"import pathlib, sys, time
+setting = pathlib.Path({path})
+print('original {original}', flush=True)
+assert sys.stdin.readline().strip() == 'enable'
+assert setting.read_text() == '{original}'
+setting.write_text('true')
+print('ready', flush=True)
+time.sleep(30)
+"#
+    );
+    let started = Instant::now();
+    let mut reader = Reader::spawn(&script, TEST);
+    let pid = reader.child.id();
+    let mut restore = Command::new("/usr/bin/python3");
+    restore
+        .args([
+            "-c",
+            "import pathlib, sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])",
+        ])
+        .arg(&setting);
+    assert_eq!(reader.prepare(restore), "ready");
+    assert_eq!(std::fs::read_to_string(&setting).unwrap(), "true");
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(reader)))
+        .expect_err("forced shutdown must remain a failure");
+    assert_eq!(std::fs::read_to_string(&setting).unwrap(), original);
+    assert!(started.elapsed() < Duration::from_secs(8));
+    assert!(
+        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
+        "forced shutdown left the reader alive or unreaped"
     );
 }
