@@ -37,7 +37,7 @@ fn registered_routes_are_unique_and_match_their_required_profile() {
         ),
         (
             "tessera-ui-adwaita::preferences",
-            "areas::selected_area_and_focus_follow_the_accent",
+            "areas::accent_focus::selected_area_and_focus_follow_the_accent",
         ),
         (
             "tessera-ui-adwaita::chrome",
@@ -93,11 +93,11 @@ fn registered_routes_are_unique_and_match_their_required_profile() {
         ),
         (
             "tessera-ui-gtk-toolkit::preferences_window",
-            "style_look_parity::each_look_takes_the_accent_it_declares",
+            "style_look_parity::accent_ring::each_look_takes_the_accent_it_declares",
         ),
         (
             "tessera-ui-gtk-toolkit::preferences_window",
-            "style_look_parity::the_item_ring_width_follows_each_look_and_only_the_item_rings",
+            "style_look_parity::accent_ring::the_item_ring_width_follows_each_look_and_only_the_item_rings",
         ),
         (
             "tessera-ui-gtk-toolkit::preferences_window",
@@ -113,7 +113,7 @@ fn registered_routes_are_unique_and_match_their_required_profile() {
         ),
         (
             "tessera-ui-gtk-toolkit::src_units",
-            "palette::cycle_and_add_focus_rings_use_the_custom_accent",
+            "palette::cycle_focus::cycle_and_add_focus_rings_use_the_custom_accent",
         ),
         (
             "tessera-ui-gtk-toolkit::src_units",
@@ -121,7 +121,7 @@ fn registered_routes_are_unique_and_match_their_required_profile() {
         ),
         (
             "tessera-ui-gtk-toolkit::src_units",
-            "rules::focused_control_ring_tracks_user_accent_in_both_schemes",
+            "rules::contrast_focus::focused_control_ring_tracks_user_accent_in_both_schemes",
         ),
     ];
     for (binary, case) in expected {
