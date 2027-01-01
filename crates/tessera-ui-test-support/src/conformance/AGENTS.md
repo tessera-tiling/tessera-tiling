@@ -36,6 +36,7 @@ The contracts every UI provider must meet, as functions a provider's own test ca
 | `reader.rs` | What a screen reader observes, independent of geometry |
 | `session_recorder.rs` | Checks of the contributed shortcut rows |
 | `undo.rs` | The part of Undo that is visible at the provider boundary |
+| `wrapped_parts.rs` | `fill_wrapped_parts`, `places_line`, `drag_row_faults`: the line with the places of a layout and the link beside the drag modifier, read from a real window in every language |
 
 ## Subdirectories
 | Directory | Purpose |

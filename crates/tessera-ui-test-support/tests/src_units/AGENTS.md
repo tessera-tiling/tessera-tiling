@@ -16,6 +16,7 @@ Tests of the shared checks: a conforming double passes and a double that breaks 
 | `extension.rs` | A fake extension's section, page, tray entry and icon reach the core surfaces |
 | `invariants.rs` | The layout invariants against fake inventories |
 | `peers.rs` | The peer conformance harness against fake providers |
+| `wrapped_parts.rs` | The rule for the link beside the drag modifier against good and broken rows |
 
 ## For AI Agents
 
