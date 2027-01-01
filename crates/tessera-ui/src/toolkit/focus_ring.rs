@@ -96,6 +96,27 @@ pub const fn width(increased_contrast: bool) -> f64 {
     }
 }
 
+/// The ink of a thin line in the accent of the system: a ring, or the edge where a dragged row
+/// lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineInk {
+    /// The accent as the system gives it.
+    Accent,
+    /// The accent of the ring, which the scheme moves away from the ground.
+    Ring,
+}
+
+/// The ink of a thin line that stands on a row, which can be the selected one. Some accents read
+/// under 3:1 on the fill of a selected row.
+#[must_use]
+pub const fn line_ink(on_selected_row: bool) -> LineInk {
+    if on_selected_row {
+        LineInk::Ring
+    } else {
+        LineInk::Accent
+    }
+}
+
 /// The colour of the ring in `dark` or light: the focus role in the accent in force.
 #[must_use]
 pub fn color(dark: bool) -> [u8; 3] {
@@ -157,6 +178,12 @@ mod tests {
     ) {
         let found = ringed.corner(own_radius, height, in_box);
         assert!((found - expected).abs() < f64::EPSILON, "{found}");
+    }
+
+    #[test]
+    fn a_line_on_a_selected_row_leaves_the_plain_accent() {
+        assert_eq!(line_ink(true), LineInk::Ring);
+        assert_eq!(line_ink(false), LineInk::Accent);
     }
 
     #[test]

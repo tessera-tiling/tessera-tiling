@@ -12,7 +12,7 @@ use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
 use super::WINDOW_CLASS;
-use super::legible_accent::{label_rules, preference_paint, user_preference_rules};
+use super::legible_accent::{label_rules, preference_paint, preference_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
@@ -30,7 +30,7 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
     let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
     let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
-    let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
+    let labels = label_rules(&w, accent, paint) + &preference_rules(&w, paint, dark);
     let beta = format!(
         "{labels}\n{w} .tessera-sidebar .navigation-sidebar row:focus-visible, {w} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}\n{w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}\n{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}\n{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}\n{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}\n"
     );
@@ -150,7 +150,7 @@ mod tests {
                 let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
                 let on = to_hex(paint.symbol());
                 let w = format!("window.{WINDOW_CLASS}{scope}");
-                let labels = label_rules(&w, accent, paint) + &user_preference_rules(&w, paint, dark);
+                let labels = label_rules(&w, accent, paint) + &preference_rules(&w, paint, dark);
                 let beta = format!(
                     "{labels}\n{w} .tessera-sidebar .navigation-sidebar row:focus-visible, {w} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}\n{w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}\n{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}\n{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}\n{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}\n"
                 );

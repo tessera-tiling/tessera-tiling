@@ -10,7 +10,14 @@ use crate::Platform;
 pub struct DesignValues;
 
 impl DesignValues {
-    pub const ADWAITA_FIELD_TINT: f64 = 0.06;
+    /// How much of the text colour the ground of a libadwaita field takes.
+    #[must_use]
+    pub const fn adwaita_field_tint(dark: bool) -> f64 {
+        if dark { 0.08 } else { 0.06 }
+    }
+
+    /// The outline inside the edge of a chosen permission level.
+    pub const LEVEL_OUTLINE_PX: f64 = 1.5;
     pub const ADWAITA_TRACK_TINT: f64 = 0.12;
     pub const ADWAITA_ACTIVE_TINT: f64 = 0.08;
     pub const ADWAITA_ACTION_WEIGHT: Weight = Weight::Semibold;

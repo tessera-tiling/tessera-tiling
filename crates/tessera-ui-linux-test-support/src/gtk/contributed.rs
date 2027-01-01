@@ -118,18 +118,102 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
         .find_map(|window| window.downcast::<gtk4::FileChooserDialog>().ok())
 }
 
+/// Shows the windows in the dark or the light scheme. Greybird has no dark variant: only the name
+/// gives the plain window its light text.
+fn set_scheme(settings: &gtk4::Settings, dark: bool) {
+    settings.set_gtk_application_prefer_dark_theme(dark);
+    settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
+}
+
+/// The three permission levels of the fake page.
+fn levels(open: &OpenPreferences) -> [gtk4::ToggleButton; 3] {
+    super::descendants(&root(open))
+        .into_iter()
+        .filter(|widget| widget.is_mapped() && widget.has_css_class("permission-level"))
+        .map(|widget| {
+            widget
+                .downcast::<gtk4::ToggleButton>()
+                .expect("a permission level")
+        })
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("three permission levels")
+}
+
+/// The contrast between `tray` and the edge of `level`. The theme may draw a line of its own on
+/// the first pixel, so the better of the first two counts.
+fn edge_contrast(window: &gtk4::Widget, level: &gtk4::Widget, tray: [u8; 3]) -> f64 {
+    [0.0, 1.0]
+        .map(|inset| {
+            let edge = super::badge_contrast::painted_at_left(window, level, inset);
+            tessera_ui::wcag::contrast_ratio(edge.map(f64::from), tray.map(f64::from))
+        })
+        .into_iter()
+        .fold(0.0, f64::max)
+}
+
+/// A chosen level that Tab reaches shows the focus ring around it and keeps its own outline, in
+/// both schemes and with more contrast.
+pub fn chosen_level_shows_its_focus_ring(look: Rc<dyn GtkLook>, id: &str) {
+    use super::badge_contrast::{painted_at_left, painted_pill_colors};
+    use tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast;
+
+    let settings = gtk4::Settings::default().unwrap();
+    // A ring read while it fades in has neither colour.
+    settings.set_gtk_enable_animations(false);
+    let open = open(look, id, None);
+    let window = open.window.upcast_ref::<gtk4::Widget>();
+    let input = super::input::KeyboardInput::new(&open.window);
+    for (dark, contrast) in [(false, false), (true, false), (false, true), (true, true)] {
+        let state = format!("dark={dark}, more contrast={contrast}");
+        set_scheme(&settings, dark);
+        set_provider_high_contrast(contrast);
+        let [first, chosen, _] = levels(&open);
+        chosen.emit_clicked();
+        gtk4::prelude::GtkWindowExt::set_focus(&open.window, None::<&gtk4::Widget>);
+        pump_for(Duration::from_millis(500));
+        let level = chosen.upcast_ref::<gtk4::Widget>();
+        let label = find_widget(first.upcast_ref(), &|w| w.is::<gtk4::Label>())
+            .expect("the level has its name");
+        let outline = || edge_contrast(window, level, painted_pill_colors(window, &label).fill);
+        // The ring starts 2 px outside the level.
+        let beside = || painted_at_left(window, level, -3.0);
+        let unfocused = beside();
+        assert!(outline() >= 3.0, "no outline without the focus, {state}");
+
+        assert!(first.grab_focus(), "a level takes the focus, {state}");
+        for _ in 0..3 {
+            if !chosen.has_focus() {
+                input.press("Tab");
+            }
+        }
+        assert!(
+            wait_until(|| chosen.has_visible_focus()),
+            "Tab does not reach the chosen level, {state}"
+        );
+        assert!(
+            wait_until(|| beside() != unfocused),
+            "the chosen level shows no focus ring, {state}"
+        );
+        assert!(outline() >= 3.0, "the ring hides the outline, {state}");
+    }
+    set_provider_high_contrast(false);
+    open.window.destroy();
+}
+
 /// The contributed page's anchors are mounted under their names, each its own button.
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let original_accent = tessera_ui::accent::user_accent();
     tessera_ui::plugin::notify_accent(Some([230, 97, 0]));
-    let open = open(look, id, None);
     let settings = gtk4::Settings::default().unwrap();
+    // A level read while its colour fades shows neither state.
+    let animations = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
+    let open = open(look, id, None);
     let original = settings.is_gtk_application_prefer_dark_theme();
     let theme = settings.gtk_theme_name();
     for dark in [false, true] {
-        settings.set_gtk_application_prefer_dark_theme(dark);
-        // Greybird has no dark variant: only the name gives the plain window its light text.
-        settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
+        set_scheme(&settings, dark);
         for width in [430, 1120] {
             open.window.set_default_size(width, 900);
             tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, width);
@@ -161,16 +245,7 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
             let accent =
                 tessera_ui::accent::raw_accent_in_force(dark).unwrap_or_else(|| rgb(Color::Accent));
             let paint = tessera_ui::accent::AccentPaint::new(accent, dark, rgb(Color::Card));
-            let levels: Vec<_> = super::descendants(&root(&open))
-                .into_iter()
-                .filter(|widget| widget.is_mapped() && widget.has_css_class("permission-level"))
-                .map(|widget| {
-                    widget
-                        .downcast::<gtk4::ToggleButton>()
-                        .expect("a permission level")
-                })
-                .collect();
-            assert_eq!(levels.len(), 3);
+            let levels = levels(&open);
             for picked in &levels {
                 picked.emit_clicked();
                 assert!(wait_until(|| levels
@@ -198,7 +273,8 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                     let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
                     assert_eq!(chosen, level == picked.upcast_ref::<gtk4::Widget>());
                     let (fill, ink) = paint.permission(chosen, rgb(Color::Text));
-                    let painted = wait_until(|| super::behavior::paints(level, fill));
+                    // A free level paints no fill: `fill` is then the card, which must not show.
+                    let painted = wait_until(|| super::behavior::paints(level, fill) == chosen);
                     if !painted {
                         use gtk4::gdk::prelude::PaintableExt;
                         let snapshot = gtk4::Snapshot::new();
@@ -235,6 +311,29 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
                         );
                     }
                     assert!(painted, "level fill {chosen} {dark}");
+                    if !chosen {
+                        let strip =
+                            tessera_ui::toolkit::names::AREA_SEGMENT_STYLE.trim_start_matches('.');
+                        let tray = std::iter::successors(level.parent(), |w| w.parent())
+                            .find(|widget| widget.has_css_class(strip))
+                            .expect("the levels stand in their tray");
+                        let window = open.window.upcast_ref::<gtk4::Widget>();
+                        assert!(
+                            wait_until(|| {
+                                super::badge_contrast::painted_pill_colors(window, &label).fill
+                                    != super::badge_contrast::painted_at_left(window, &tray, -3.0)
+                            }),
+                            "a free level looks like its card, dark={dark}"
+                        );
+                        assert!(
+                            wait_until(|| {
+                                let tray =
+                                    super::badge_contrast::painted_pill_colors(window, &label).fill;
+                                edge_contrast(window, picked.upcast_ref(), tray) >= 3.0
+                            }),
+                            "the edge of the chosen level reads less than 3:1 on its tray, dark={dark}"
+                        );
+                    }
                     let actual = label.color();
                     for (channel, byte) in [actual.red(), actual.green(), actual.blue()]
                         .into_iter()
@@ -261,6 +360,7 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     tessera_ui::plugin::notify_accent(original_accent);
     settings.set_gtk_application_prefer_dark_theme(original);
     settings.set_gtk_theme_name(theme.as_deref());
+    settings.set_gtk_enable_animations(animations);
     open.window.set_default_size(1280, 900);
     tessera_ui_gtk_toolkit::preferences::hold_width(&open.window, 1280);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {

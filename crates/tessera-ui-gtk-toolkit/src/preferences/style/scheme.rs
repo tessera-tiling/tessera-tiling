@@ -47,12 +47,16 @@ pub(crate) fn install_fallback(display: &gtk4::gdk::Display) {
 /// Keep the aliases below the theme so that native names always win.
 fn sync_fallback(dark: bool) {
     if FALLBACK_DARK.replace(dark) != dark {
-        FALLBACK.with(|slot| {
-            if let Some(provider) = slot.get() {
-                provider.load_from_string(&fallback_theme_colors());
-            }
-        });
+        reload_fallback();
     }
+}
+
+fn reload_fallback() {
+    FALLBACK.with(|slot| {
+        if let Some(provider) = slot.get() {
+            provider.load_from_string(&fallback_theme_colors());
+        }
+    });
 }
 
 fn fallback_action(dark: bool) -> ([u8; 3], [u8; 3]) {
@@ -70,11 +74,15 @@ pub(crate) fn fallback_accent(name: &str) -> Option<[u8; 3]> {
     }
 }
 
-/// The missing names of plain GTK themes, in the resolved scheme of the preferences window.
+/// The missing names of plain GTK themes, in the resolved scheme of the preferences window. A theme
+/// against that scheme keeps its own surfaces.
 pub fn fallback_theme_colors() -> String {
     let dark = FALLBACK_DARK.get();
     let (fill, ink) = fallback_action(dark);
     let hex = |role: Color| tessera_ui::accent::to_hex(role.srgb(dark));
+    let window = super::legible_accent::theme(Color::WindowBackground, dark);
+    let [window_bg, view_bg, card_bg] =
+        tessera_ui_tables::gtk::accent_rules::fallback_surfaces(window, dark);
     format!(
         "\
 @define-color window_fg_color @theme_fg_color;
@@ -91,10 +99,7 @@ pub fn fallback_theme_colors() -> String {
 @define-color destructive_fg_color {destructive_fg};
 @define-color theme_selected_fg_color {on_selection};
 ",
-        window_bg = hex(Color::WindowBackground),
-        view_bg = hex(Color::Field),
         sidebar_bg = hex(Color::Sidebar),
-        card_bg = hex(Color::Card),
         accent_bg = tessera_ui::accent::to_hex(fill),
         accent_fg = tessera_ui::accent::to_hex(ink),
         accent = hex(Color::Focus),
@@ -269,8 +274,8 @@ pub fn system_scheme(
 fn refresh_accent_after_theme_change() {
     gtk4::glib::idle_add_local_once(|| {
         crate::peers::factory::reload_styles();
-        super::legible_accent::sync();
-        super::user_accent::sync();
+        reload_fallback();
+        super::contrast::sync();
     });
 }
 

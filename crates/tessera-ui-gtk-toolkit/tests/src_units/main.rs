@@ -3,6 +3,7 @@
 //! module paths, split out of `src/`. The paint tests need a display and are `#[ignore]`d.
 #![cfg(target_os = "linux")]
 
+mod named_colors;
 mod palette;
 mod palette_b;
 mod palette_c;

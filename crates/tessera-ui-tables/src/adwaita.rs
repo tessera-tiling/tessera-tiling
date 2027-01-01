@@ -13,6 +13,7 @@ use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{Level, Look};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
+use tessera_ui::toolkit::focus_ring::{self, Ringed};
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable, Weight};
 use tessera_ui::toolkit::names::{Color, ControlSize, Measure, Spacing, Text};
 
@@ -201,7 +202,6 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("CARD_SELECT_PAD", "6px"),
     ("CARD_SELECT_ARROW_GAP", "2px"),
     ("SPIN_TEXT_PAD", "12px"),
-    ("STACKED_SUFFIX_GAP", "10px"),
     ("TINT_DISABLED_INK", "0.9"),
     ("KNOB_SIZE", "14px"),
     // Half the knob: the margin of libadwaita is for a larger one and gives this one a negative size.
@@ -220,6 +220,8 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("ROW_SUBTITLE_FONT", "13.5px"),
     ("ADD_ROW_PAD_V", "11px"),
     ("ADD_ROW_PAD_H", "14px"),
+    // Around a text line of 20 px it leaves the 24 px of `Measure::MinTarget`; libadwaita has 4.
+    ("OPTION_PAD", "2px"),
     ("CHIP_FONT", "12px"),
     ("BUTTON_SIDE", "30px"),
     ("STEPPER_FONT", "16px"),
@@ -273,11 +275,28 @@ impl Libadwaita {
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
             .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
-            .replace("%BANNER_BAR%", &px(Measure::HealthBar));
+            .replace("%BANNER_BAR%", &px(Measure::HealthBar))
+            .replace(
+                "%RING_GAP%",
+                &format!("{}px", Ringed::Filled.outset() - focus_ring::WIDTH),
+            );
         for (name, value) in NATIVE_LENGTHS {
             css = css.replace(&format!("%{name}%"), value);
         }
         css
+    }
+
+    /// The ground of the fields and trays of the libadwaita look, in both schemes.
+    pub fn field_css(&self, tray: &str) -> String {
+        [(false, String::new()), (true, format!(".{DARK_CLASS}"))]
+            .map(|(dark, scope)| {
+                let w = format!("window.tessera-adw{scope}");
+                let tint = DesignValues::adwaita_field_tint(dark);
+                format!(
+                    "{w} spinbutton, {w} .tessera-stepper, {w} {tray} {{ background-color: alpha(currentColor, {tint}); }}\n"
+                )
+            })
+            .concat()
     }
 
     /// The rules of the `AdwToast`: size, fill, ink and shadow of the core's drawn toast, so the
@@ -406,9 +425,9 @@ mod tests {
 
     #[test]
     fn fill_lengths_leaves_no_token_behind() {
-        let css =
-            Libadwaita.fill_lengths("a { min-height: %NAV_ROW%; padding: %NONE% %CARD_RADIUS%; }");
-        assert_eq!(css, "a { min-height: 34px; padding: 0 12px; }");
+        let css = Libadwaita
+            .fill_lengths("a { outline-offset: %RING_GAP%; padding: %NONE% %CARD_RADIUS%; }");
+        assert_eq!(css, "a { outline-offset: 2px; padding: 0 12px; }");
     }
 
     #[test]
@@ -460,5 +479,17 @@ mod tests {
             css.contains("window.tessera-adw.tessera-dark toast"),
             "{css}"
         );
+    }
+
+    /// The prototype lays black at 6% behind a field in light, and white at 8% in dark.
+    #[test]
+    fn a_field_takes_the_ground_of_its_scheme() {
+        let css = Libadwaita.field_css(".tray");
+        for (scope, tint) in [("", "0.06"), (".tessera-dark", "0.08")] {
+            let rule = format!(
+                "window.tessera-adw{scope} spinbutton, window.tessera-adw{scope} .tessera-stepper, window.tessera-adw{scope} .tray {{ background-color: alpha(currentColor, {tint}); }}"
+            );
+            assert!(css.contains(&rule), "{rule} is missing: {css}");
+        }
     }
 }

@@ -8,6 +8,7 @@
 #[path = "../support/theme.rs"]
 mod support;
 
+mod accent_live;
 mod color_scheme;
 mod conflict_badge_contrast;
 mod dark_theme_foreground;

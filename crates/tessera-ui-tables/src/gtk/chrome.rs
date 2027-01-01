@@ -131,9 +131,10 @@ pub const SHADOW_RAISED: &str = "0 1px 2px alpha(black, 0.2)";
 pub const SHADOW_POPOVER: &str = "0 12px 30px rgba(0, 0, 0, 0.27)";
 
 // How much of the text colour (or black) a tint keeps.
-pub const TINT: &str = "0.06";
-pub const TINT_SIDEBAR: &str = "0.03";
-pub const TINT_LINE: &str = "0.12";
+pub const TINT: f64 = 0.06;
+pub const TINT_SIDEBAR: f64 = 0.03;
+pub const TINT_INSET: f64 = 0.05;
+pub const TINT_LINE: f64 = 0.12;
 pub const TINT_KEY: &str = "0.3";
 pub const TINT_STRIP: &str = "0.45";
 pub const TINT_RECORDING: &str = "0.09";

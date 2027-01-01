@@ -79,13 +79,12 @@ type SwapCache = Rc<
     RefCell<
         Option<(
             (u32, u32),
-            bool,
             DrawnValues,
             tessera_ui::preview::artwork::PreparedSwap<gtk4::cairo::ImageSurface>,
         )>,
     >,
 >;
-type SwapAttempt = Rc<RefCell<Option<((u32, u32), bool, DrawnValues)>>>;
+type SwapAttempt = Rc<RefCell<Option<((u32, u32), DrawnValues)>>>;
 
 // The window of the HUD: the live seam the card and its thumbnail read the theme from. Its
 // style context is asked when a role is resolved, so a theme change needs neither a listener of
@@ -303,7 +302,6 @@ impl GtkHud {
                 if width <= 0 || height <= 0 {
                     return;
                 }
-                let dark = tessera_ui::hud::HUD_SCHEME.is_dark();
                 let (size, values) = match pin.get() {
                     Some(pin) => ((pin.size.0 * pin.scale, pin.size.1 * pin.scale), pin.drawn),
                     None => {
@@ -317,14 +315,11 @@ impl GtkHud {
                         )
                     }
                 };
-                let key = (size, dark, values);
-                let valid =
-                    cache
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|(old_size, old_dark, old_values, _)| {
-                            (*old_size, *old_dark, *old_values) == key
-                        });
+                let key = (size, values);
+                let valid = cache
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(old_size, old_values, _)| (*old_size, *old_values) == key);
                 if !valid && attempt.borrow().as_ref() != Some(&key) {
                     attempt.replace(Some(key));
                     let (before, after, cache, attempt, generation) = (
@@ -343,6 +338,7 @@ impl GtkHud {
                         {
                             return;
                         }
+                        let dark = tessera_ui::hud::HUD_SCHEME.is_dark();
                         let frames =
                             PreparedSwap::for_hud(&before, &after, &values, size, dark, reduced)
                                 .and_then(|frames| {
@@ -358,7 +354,7 @@ impl GtkHud {
                             if started.get().is_none() {
                                 started.set(Some(std::time::Instant::now()));
                             }
-                            cache.replace(Some((size, dark, values, frames)));
+                            cache.replace(Some((size, values, frames)));
                             attempt.borrow_mut().take();
                             if let Some(left) = left.upgrade() {
                                 left.queue_draw();
@@ -375,7 +371,7 @@ impl GtkHud {
                 if !valid {
                     return;
                 }
-                if let Some((_, _, _, frames)) = cached.as_ref() {
+                if let Some((_, _, frames)) = cached.as_ref() {
                     crate::preferences::pictures::draw_artwork_surface(
                         cr,
                         &frames.at(elapsed.get())[index],

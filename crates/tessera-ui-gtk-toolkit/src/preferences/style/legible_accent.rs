@@ -31,16 +31,12 @@ pub(super) fn card(dark: bool) -> [u8; 3] {
 }
 
 pub(super) fn preference_paint(accent: [u8; 3], dark: bool) -> AccentPaint {
-    AccentPaint::in_preferences(
-        accent,
-        dark,
-        theme(Color::WindowBackground, dark),
-        card(dark),
-        theme(Color::Sidebar, dark),
-    )
+    let [window, text] = [Color::WindowBackground, Color::Text].map(|role| theme(role, dark));
+    let sidebar = tessera_ui_tables::gtk::accent_rules::sidebar_ground(window, text, dark);
+    AccentPaint::in_preferences(accent, dark, window, card(dark), sidebar)
 }
 
-fn theme(role: Color, dark: bool) -> [u8; 3] {
+pub(super) fn theme(role: Color, dark: bool) -> [u8; 3] {
     let scheme = if dark {
         ColorScheme::Dark
     } else {
@@ -50,50 +46,31 @@ fn theme(role: Color, dark: bool) -> [u8; 3] {
     [c.red, c.green, c.blue]
 }
 
-/// Every ground a secondary label is painted on in the preferences window: the window, a card,
-/// the sidebar, a field, a surface and an inset.
-fn secondary_grounds(dark: bool) -> [[u8; 3]; 6] {
-    [
-        theme(Color::WindowBackground, dark),
-        theme(Color::Card, dark),
-        theme(Color::Sidebar, dark),
-        theme(Color::Field, dark),
-        theme(Color::Surface, dark),
-        theme(Color::Inset, dark),
-    ]
+fn secondary_grounds(dark: bool) -> [[u8; 3]; 7] {
+    let [window, text] = [Color::WindowBackground, Color::Text].map(|role| theme(role, dark));
+    tessera_ui_tables::gtk::accent_rules::secondary_grounds(window, card(dark), text, dark)
 }
 
 pub(super) fn label_rules(w: &str, accent: [u8; 3], paint: AccentPaint) -> String {
     tessera_ui_tables::gtk::accent_rules::label_rules(w, accent, paint)
 }
 
-pub(super) fn preference_rules(
-    w: &str,
-    paint: AccentPaint,
-    text: [u8; 3],
-    muted: [u8; 3],
-    high: bool,
-    grounds: &[[u8; 3]],
-) -> String {
+/// The permission levels and the secondary labels, the same for the system and the user accent.
+pub(super) fn preference_rules(w: &str, paint: AccentPaint, dark: bool) -> String {
+    let text = theme(Color::Text, dark);
+    let secondary = paint.secondary(
+        theme(Color::SecondaryText, dark),
+        super::GtkEnvironmentAppearance.prefers_high_contrast(),
+        &secondary_grounds(dark),
+    );
+    let window = theme(Color::WindowBackground, dark);
     tessera_ui_tables::gtk::accent_rules::preference_rules(
         w,
         &super::level_selector(),
         paint,
         text,
-        muted,
-        high,
-        grounds,
-    )
-}
-/// User-accent permission colors share the same computed pair as system-accent colors.
-pub(super) fn user_preference_rules(w: &str, paint: AccentPaint, dark: bool) -> String {
-    preference_rules(
-        w,
-        paint,
-        theme(Color::Text, dark),
-        theme(Color::SecondaryText, dark),
-        super::GtkEnvironmentAppearance.prefers_high_contrast(),
-        &secondary_grounds(dark),
+        secondary,
+        &tessera_ui_tables::gtk::accent_rules::level_grounds(window, card(dark), text, dark),
     )
 }
 
@@ -108,15 +85,8 @@ fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
         accent,
     );
     let scope_window = format!("window.{WINDOW_CLASS}{scope}");
-    let labels = label_rules(&scope_window, accent, paint)
-        + &preference_rules(
-            &scope_window,
-            paint,
-            theme(Color::Text, dark),
-            theme(Color::SecondaryText, dark),
-            super::GtkEnvironmentAppearance.prefers_high_contrast(),
-            &secondary_grounds(dark),
-        );
+    let labels =
+        label_rules(&scope_window, accent, paint) + &preference_rules(&scope_window, paint, dark);
     let w = format!("window.{WINDOW_CLASS}.{SYSTEM_ACCENT_CLASS}{scope}");
     labels
         + &plain
@@ -158,13 +128,33 @@ fn rules_in_force(widget: Option<&gtk4::Widget>) -> Option<String> {
     })
 }
 
+/// The marks on the surfaces of the theme, which can be against the scheme. They hold with
+/// more contrast too, which has no rules of the accent.
+fn theme_mark_rules() -> String {
+    [
+        (format!(":not(.{DARK_CLASS})"), false),
+        (format!(".{DARK_CLASS}"), true),
+    ]
+    .map(|(scope, dark)| {
+        tessera_ui_tables::gtk::accent_rules::theme_mark_rules(
+            &format!("window.{WINDOW_CLASS}:not(.{SYSTEM_ACCENT_CLASS}){scope}"),
+            theme(Color::WindowBackground, dark),
+            card(dark),
+            theme(Color::Text, dark),
+            dark,
+        )
+    })
+    .concat()
+}
+
 /// Loads the rules of the accent in force into the display's provider, made on first use.
 pub(super) fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
     STATE.with_borrow_mut(|(provider, widget)| {
-        let css = rules_in_force(widget.upgrade().as_ref()).unwrap_or_default();
+        let css =
+            rules_in_force(widget.upgrade().as_ref()).unwrap_or_default() + &theme_mark_rules();
         let provider = provider.get_or_insert_with(|| {
             let provider = gtk4::CssProvider::new();
             // Above the stylesheet of the window (`scheme::install`, APPLICATION + 1), whose
@@ -271,15 +261,12 @@ mod tests {
                 super::super::contrast::set_provider_high_contrast(high);
                 let grounds = secondary_grounds(dark);
                 let css = scheme_rules("", accent, dark);
+                let rule = |selector: &str| {
+                    let (_, rule) = css.split_once(selector).unwrap();
+                    rule.split_once('}').unwrap().0
+                };
                 let read = |selector: &str, property: &str| {
-                    let rule = css
-                        .split_once(selector)
-                        .unwrap()
-                        .1
-                        .split_once('}')
-                        .unwrap()
-                        .0;
-                    let value = rule
+                    let value = rule(selector)
                         .split_once(property)
                         .unwrap()
                         .1
@@ -295,15 +282,18 @@ mod tests {
                     read("label.tessera-secondary", "color:"),
                     &grounds,
                     |chosen| {
-                        let selector = if chosen {
-                            "button.permission-level:checked {"
+                        if chosen {
+                            let selector = "button.permission-level:checked {";
+                            (
+                                read(selector, "background-color:"),
+                                read(selector, "; color:"),
+                            )
                         } else {
-                            "button.permission-level:not(:checked) {"
-                        };
-                        (
-                            read(selector, "background-color:"),
-                            read(selector, "; color:"),
-                        )
+                            // The tray shows through a free level: only its ink is a value.
+                            let selector = "button.permission-level:not(:checked) {";
+                            assert!(rule(selector).contains("background-color: transparent;"));
+                            (ground, read(selector, "; color:"))
+                        }
                     },
                 );
             }

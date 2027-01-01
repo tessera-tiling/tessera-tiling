@@ -166,11 +166,8 @@ pub fn gtk_color_name(role: Color) -> Option<&'static str> {
     }
 }
 
-/// The palette that reads the live theme without a surface of its own: one probe
-/// widget whose foreground a per-role CSS class paints with the theme's named
-/// colour, read back through the non-deprecated `Widget::color()`. GTK kept no
-/// named-colour value lookup when it deprecated the style-context reads, so the
-/// read stays on the widget's computed style instead.
+/// Reads the live theme through a probe widget's computed foreground.
+/// A named lookup distinguishes a matching foreground from a missing colour.
 pub struct ProbePalette;
 
 impl ThemePalette for ProbePalette {
@@ -214,10 +211,11 @@ fn new_probe() -> gtk4::Box {
     probe
 }
 
+#[allow(deprecated)] // GTK has no other way to ask whether a name exists.
 pub fn probe_theme_color(role: Color) -> Option<tessera_ui::hud::HudColor> {
     use gtk4::prelude::*;
 
-    let _name = gtk_color_name(role)?;
+    let name = gtk_color_name(role)?;
     // A thread GTK was not initialized on cannot build a probe: the display exists, but its
     // widgets belong to the thread that called `gtk_init`. That thread falls back to the core.
     if !gtk4::is_initialized_main_thread() {
@@ -228,15 +226,14 @@ pub fn probe_theme_color(role: Color) -> Option<tessera_ui::hud::HudColor> {
     let class = format!("tessera-probe-{role:?}");
     let base = probe.color();
     probe.add_css_class(&class);
-    let rgba = probe.color();
+    let painted = probe.color();
     probe.remove_css_class(&class);
-    if rgba.red() == base.red()
-        && rgba.green() == base.green()
-        && rgba.blue() == base.blue()
-        && rgba.alpha() == base.alpha()
-    {
-        return None;
-    }
+    // The probe without a rule is white, and a theme can name white too.
+    let rgba = if painted == base {
+        probe.style_context().lookup_color(name)?
+    } else {
+        painted
+    };
     Some(tessera_ui::hud::HudColor::from_unit(
         f64::from(rgba.red()),
         f64::from(rgba.green()),

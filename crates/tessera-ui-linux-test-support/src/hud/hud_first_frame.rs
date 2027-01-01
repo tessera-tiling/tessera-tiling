@@ -213,12 +213,10 @@ fn run_child(harness: Harness) {
         rows.clone()
             .any(|py| window.clone().any(|px| !close(at(frame, px, py), DESKTOP)))
     };
-    let has_black = |frame: &[u8]| {
-        rows.clone().any(|py| {
-            window
-                .clone()
-                .any(|px| at(frame, px, py).iter().all(|c| *c < 12))
-        })
+    let black_pixel = |frame: &[u8]| {
+        rows.clone()
+            .flat_map(|py| window.clone().map(move |px| (px, py)))
+            .find(|&(px, py)| at(frame, px, py).iter().all(|c| *c < 12))
     };
     let last = frames.last().expect("frames");
     let first = frames.iter().position(|f| shows_hud(f));
@@ -230,13 +228,16 @@ fn run_child(harness: Harness) {
                 at(frames[first], pad, pad),
                 [card.red, card.green, card.blue]
             ),
-            "the first captured HUD pixel must have the opaque card colour"
+            "the first captured HUD pixel at ({pad},{pad}) is {:?}, not the opaque card colour {:?}; frame {first}, capture origin ({gx},{gy}), size {gw}x{gh}, HUD size {width}x{height}",
+            at(frames[first], pad, pad),
+            [card.red, card.green, card.blue]
         );
     }
     for (n, frame) in frames.iter().enumerate().skip(first) {
+        let black = black_pixel(frame);
         assert!(
-            !has_black(frame),
-            "composited={composited}: frame {n} (HUD from {first}) has a black pixel"
+            black.is_none(),
+            "composited={composited}: frame {n} (HUD from {first}) has a black pixel at {black:?}"
         );
         let flat = |frame: &[u8]| {
             let card =
@@ -269,7 +270,13 @@ fn run_child(harness: Harness) {
             let same = differing(frame) == 0;
             assert!(
                 same,
-                "frame {n} (HUD from {first}) is not the finished card; frames from the first: {timeline:?}"
+                "frame {n} (HUD from {first}) is not the finished card; frames from the first: {timeline:?}; first differing pixel {:?}",
+                rows.clone()
+                    .flat_map(|py| window.clone().map(move |px| (px, py)))
+                    .find_map(|(px, py)| {
+                        let (actual, finished) = (at(frame, px, py), at(last, px, py));
+                        (!close(actual, finished)).then_some(((px, py), actual, finished))
+                    })
             );
         }
     }

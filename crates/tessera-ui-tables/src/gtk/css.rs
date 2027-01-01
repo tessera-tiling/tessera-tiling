@@ -200,7 +200,7 @@ pub fn emphasis_colors() -> String {
         SECONDARY_OPACITY,
         SMALL_MUTED_OPACITY,
         SEPARATOR_OPACITY,
-        TINT_LINE,
+        &TINT_LINE.to_string(),
     )
 }
 
