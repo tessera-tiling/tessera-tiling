@@ -77,7 +77,7 @@ Item {
         // The table stops at the width of the cycle above it: its rows pair each area with its
         // choice instead of stretching the choice to the far edge of the window.
         Layout.maximumWidth: ShellActions.assignmentTableWidth(JSON.parse(ShellActions.splitCells(false)).maxWidth, Translation.values.spacingControlPadH)
-        spacing: Translation.values.spacingTight
+        spacing: Ui.space(group.table?.gap)
         // One width for the area column and for each monitor column: the header and every row
         // take it, so a monitor's name stands over its choices.
         readonly property real cellWidth: {
@@ -92,7 +92,7 @@ Item {
             objectName: "layouts-where-head"
             Layout.fillWidth: true
             visible: group.head !== null && (group.compact ? group.head.visibleCompact : group.head.visibleWide)
-            spacing: Translation.values.spacingTight
+            spacing: group.head ? group.head.lookBox.gap : Translation.spacingNone
             readonly property var columns: Ui.parts(group.head, "column")
 
             Item {
@@ -130,8 +130,8 @@ Item {
                 objectName: "layouts-where-row-" + modelData.key
                 Layout.fillWidth: true
                 columns: ShellActions.whereLineColumns(group.compact, cells.length)
-                columnSpacing: Translation.values.spacingTight
-                rowSpacing: Translation.values.spacingTight
+                columnSpacing: line.modelData.lookBox.gap
+                rowSpacing: line.modelData.lookBox.gap
 
                 QQC2.Label {
                     textFormat: Text.PlainText

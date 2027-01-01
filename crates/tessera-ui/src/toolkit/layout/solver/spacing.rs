@@ -192,6 +192,11 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         )
     }
 
+    pub(in crate::toolkit::layout) fn part_gap(&self, node: &TreeNode) -> u32 {
+        compact_form_gap(&node.layout, node.look, self.compact, self.drawn)
+            .map_or_else(|| self.gap(node), |name| self.table.spacing(name))
+    }
+
     /// The space before `child`, when it is not first: its own `lead`, else the flow's `gap`.
     /// A sidebar rule keeps the prototype's gap above the line, not the list gap: the peer
     /// writes the same margin, so the solved frame lands on the native row.

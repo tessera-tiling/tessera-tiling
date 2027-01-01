@@ -174,8 +174,8 @@ GridLayout {
         spacing: root.flowing ? Translation.values.spacingRelated : Translation.values.spacingTight
         Layout.row: root.flowing || root.card || root.wide || root.compactInline || !root.hasLabel ? 0 : root.description !== "" ? 2 : 1
         Layout.column: root.flowing ? 3 : root.card ? 2 : (root.wide || root.compactInline) ? 1 : 0
-        // Under the text, the controls stand one help gap below it.
-        Layout.topMargin: Layout.row > 0 ? Translation.values.spacingHelp - root.rowSpacing : 0
+        // The grid adds rowSpacing; the margin completes the core's gap below the text.
+        Layout.topMargin: Layout.row > 0 ? Translation.values.spacingFormRowStack - root.rowSpacing : 0
         Layout.rowSpan: root.card || ((root.flowing || root.compactInline) && root.description !== "") ? 2 : 1
         Layout.fillWidth: !root.card && !root.flowing && !root.compactInline && !root.helpBeside
         // Whole cell: a layout takes the sum of its children's maximums, and a cell wider than that

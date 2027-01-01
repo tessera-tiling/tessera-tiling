@@ -6,6 +6,7 @@ use super::*;
 impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
     /// The flow the children of `node` go in, in this form.
     pub(in crate::toolkit::layout) fn flow(&self, node: &TreeNode) -> Flow {
+        let gap = self.part_gap(node);
         Flow {
             axis: self.axis(node),
             // The gap of a status banner's look stands between its glyph, text and button along
@@ -13,14 +14,14 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             gap: if node.look == Look::StatusBanner && self.axis(node) == Axis::Vertical {
                 node.layout.gap.map_or(0, |name| self.table.spacing(name))
             } else {
-                self.gap(node)
+                gap
             },
             align: self.align(node),
             wrap: wraps(&node.layout, self.compact) && !self.is_turned(node),
             line_gap: node
                 .layout
                 .line_gap
-                .map_or_else(|| self.gap(node), |name| self.table.spacing(name)),
+                .map_or(gap, |name| self.table.spacing(name)),
             // A row of a number that stands vertical, turned at its width or declared so, stacks
             // its children like the compact form.
             shares: shares_extent(&node.layout, self.compact)

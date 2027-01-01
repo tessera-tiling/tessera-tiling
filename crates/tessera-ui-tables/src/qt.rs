@@ -2,10 +2,10 @@
 //! Kirigami lengths in logical pixels, with the font measurements of the current window.
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::{
-    component::Look,
+    component::{Look, NodeKind},
     design_values::DesignValues,
     drawn::DrawnValues,
-    layout::{ShellFrame, TranslationTable},
+    layout::{LayoutSpec, ShellFrame, TranslationTable, container_form},
     names::{ControlSize, Measure, Spacing, Text},
 };
 
@@ -63,13 +63,25 @@ impl QtTable {
     const TITLE_BELOW: f64 = 8.0;
 
     /// KDE-specific chrome beyond the semantic names. Fractional lengths stay unrounded.
-    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 113] {
+    pub fn chrome(&self, drawn: &DrawnValues) -> [(&'static str, f64); 114] {
         use tessera_ui::toolkit::{layout::Weight, names::Tint};
         let weight = |weight: Weight| f64::from(weight.css());
         [
             (
                 "spacingCompactPageTop",
                 f64::from(DesignValues::PAGE_TOP_COMPACT),
+            ),
+            (
+                "spacingFormRowStack",
+                f64::from(
+                    container_form(
+                        &LayoutSpec::of(NodeKind::ListRow),
+                        Look::FormRow,
+                        true,
+                        drawn,
+                    )
+                    .resolved_gap(self),
+                ),
             ),
             ("spacingHealthCardV", 10.0),
             ("spacingComfortable", self.small * 2.0),

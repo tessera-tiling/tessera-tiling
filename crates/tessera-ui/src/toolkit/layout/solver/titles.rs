@@ -121,7 +121,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             let gap = match node.layout.title_gap {
                 Some(gap) => self.table.spacing(gap),
                 None if described => self.table.spacing(Spacing::RowDescription),
-                None if self.compact || self.is_turned(node) => self.gap(node),
+                None if self.compact || self.is_turned(node) => self.part_gap(node),
                 None => self.table.spacing(Spacing::Stacked),
             };
             self.title_height(node, room) + gap

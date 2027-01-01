@@ -11,8 +11,8 @@ use tessera_ui::toolkit::component::{
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
-    Align, Axis, Direction, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport,
-    row_turns, solve, stack_width,
+    Align, Axis, Compact, Direction, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport,
+    container_form, row_turns, solve, stack_width,
 };
 use tessera_ui::toolkit::names::{Measure, Spacing};
 use tessera_ui_tables::adwaita::Libadwaita;
@@ -161,10 +161,10 @@ fn a_turned_row_keeps_the_gap_of_the_prototype_and_its_unit_beside_the_knob(#[ca
 
 /// A row stands its control the same gap under its text with and without a help text: the gap of
 /// the look that has one of its own (the prototype's `.sc-row { gap: 12px }`), else of the row.
-fn compact_row(table: &impl TranslationTable, drawn: &DrawnValues) {
+fn compact_row(table: &impl TranslationTable, drawn: &DrawnValues, form_gap: u32) {
     let names = ["description", "control"];
     let window = (400, true);
-    for (look, gap) in [(Look::FormRow, TURNED_GAP), (Look::ShortcutRow, 12)] {
+    for (look, gap) in [(Look::FormRow, form_gap), (Look::ShortcutRow, 12)] {
         let row_of = |described| knob_row(described).with_look(look);
         let (row, [description, control]) = solved(&row_of(true), table, drawn, window, names);
         let under_help = control.y - (description.y + description.height);
@@ -177,13 +177,63 @@ fn compact_row(table: &impl TranslationTable, drawn: &DrawnValues) {
 }
 
 #[rstest]
-#[case::gnome_hig(|| compact_row(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
-#[case::libadwaita(|| compact_row(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
-#[case::xfce_greybird(|| compact_row(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
-#[case::qt(|| compact_row(&QtTable::REFERENCE, &DrawnValues::for_design(Design::Kde)))]
-#[case::appkit(|| compact_row(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
-#[case::win32(|| compact_row(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
-#[case::iced(|| compact_row(&IcedTable, &DrawnValues::DEFAULT))]
+#[case::gnome_hig(|| compact_row(&GnomeHig, &DrawnValues::for_design(Design::Gnome), 10))]
+#[case::libadwaita(|| compact_row(&Libadwaita, &DrawnValues::for_design(Design::Gnome), 10))]
+#[case::xfce_greybird(|| compact_row(&XfceGreybird, &DrawnValues::for_design(Design::Xfce), 10))]
+#[case::qt(|| compact_row(&QtTable::REFERENCE, &DrawnValues::for_design(Design::Kde), 4))]
+#[case::appkit(|| compact_row(&AppKitTable, &DrawnValues::for_design(Design::MacOs), 10))]
+#[case::win32(|| compact_row(&Win32Translation, &DrawnValues::for_design(Design::Windows), 10))]
+#[case::iced(|| compact_row(&IcedTable, &DrawnValues::DEFAULT, 10))]
 fn a_compact_row_has_one_gap_under_its_text_with_and_without_help(#[case] check: fn()) {
     check();
+}
+
+#[rstest]
+#[case::wide(false, Compact::Stack, None, 16)]
+#[case::kept(true, Compact::Keep, None, 10)]
+#[case::stacked(true, Compact::Stack, None, 4)]
+#[case::explicit(true, Compact::Stack, Some(Spacing::Tight), 6)]
+fn the_kde_form_gap_changes_only_the_default_compact_stack(
+    #[case] compact: bool,
+    #[case] form: Compact,
+    #[case] line_gap: Option<Spacing>,
+    #[case] expected: u32,
+) {
+    let drawn = DrawnValues::for_design(Design::Kde);
+    let layout = LayoutSpec {
+        compact: form,
+        line_gap,
+        ..LayoutSpec::of(NodeKind::ListRow)
+    };
+    let hint = container_form(&layout, Look::FormRow, compact, &drawn);
+    assert_eq!(hint.resolved_gap(&QtTable::REFERENCE), expected);
+}
+
+#[rstest]
+#[case::default_token(Some(Spacing::Help), 4)]
+#[case::changed_token(Some(Spacing::Page), 22)]
+#[case::absent_token(None, 10)]
+fn the_qml_form_gap_is_the_gap_of_the_core_form(
+    #[case] token: Option<Spacing>,
+    #[case] expected: u32,
+) {
+    let mut drawn = DrawnValues::for_design(Design::Kde);
+    drawn.form_rows_stack = token;
+    let values: std::collections::BTreeMap<_, _> =
+        QtTable::REFERENCE.chrome(&drawn).into_iter().collect();
+    assert_eq!(
+        values.get("spacingFormRowStack"),
+        Some(&f64::from(expected))
+    );
+}
+
+#[test]
+fn the_kde_matrix_keeps_its_declared_ten_pixel_gap() {
+    let drawn = DrawnValues::for_design(Design::Kde);
+    for look in [Look::MatrixHead, Look::MatrixRow] {
+        for compact in [false, true] {
+            let hint = container_form(&LayoutSpec::of(NodeKind::ListRow), look, compact, &drawn);
+            assert_eq!(hint.resolved_gap(&QtTable::REFERENCE), 10);
+        }
+    }
 }

@@ -126,6 +126,23 @@ pub struct RowMeasure {
     pub min_text: u32,
 }
 
+pub(super) const fn compact_form_gap(
+    layout: &LayoutSpec,
+    look: Look,
+    compact: bool,
+    drawn: &DrawnValues,
+) -> Option<Spacing> {
+    if compact
+        && matches!(layout.compact, Compact::Stack)
+        && matches!(look, Look::FormRow)
+        && layout.line_gap.is_none()
+    {
+        drawn.form_rows_stack
+    } else {
+        None
+    }
+}
+
 pub struct RowRoom {
     pub width: u32,
     pub formed: bool,

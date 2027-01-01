@@ -238,7 +238,10 @@ pub const fn container_form(
     ContainerHint {
         axis,
         align: align_of(layout, compact),
-        gap: gap_of(layout, compact),
+        gap: match compact_form_gap(layout, look, compact, drawn) {
+            Some(gap) => Some(gap),
+            None => gap_of(layout, compact),
+        },
         drawn_gap: match boxed {
             // The gap of a status banner's look stands between its glyph, text and button along
             // the row; the lines of a stacked status banner stand the gap it declares.
