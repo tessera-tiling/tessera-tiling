@@ -132,6 +132,19 @@ fn a_session_without_a_connection_has_no_network() {
 }
 
 #[test]
+fn a_wired_connection_is_not_a_missing_network() {
+    let mut facts = desk();
+    facts.network = Fact::Known(NetworkFacts {
+        interface: Some("enp0s1".to_owned()),
+        ssid: Fact::Known(None),
+    });
+    assert_eq!(
+        findings(&[ssid("Office*"), interface("enp*")], &facts),
+        [Finding::OtherNetwork("Office*".to_owned())]
+    );
+}
+
+#[test]
 fn a_fact_that_is_not_known_gives_its_reason_and_no_guess() {
     for reason in [
         UnknownReason::Unsupported,

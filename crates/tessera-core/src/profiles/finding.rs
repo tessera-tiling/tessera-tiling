@@ -88,18 +88,15 @@ impl Condition {
                 Fact::Known(_) => Finding::NotInFocus(app.pattern.clone()),
                 Fact::Unknown(reason) => unknown(reason),
             },
-            Self::Network(NetworkCondition::Ssid(wanted)) => {
-                let ssid = match &facts.network {
-                    Fact::Known(network) => &network.ssid,
-                    Fact::Unknown(reason) => &Fact::Unknown(*reason),
-                };
-                match ssid {
+            Self::Network(NetworkCondition::Ssid(wanted)) => match &facts.network {
+                Fact::Known(network) => match &network.ssid {
                     Fact::Known(Some(name)) if holds => Finding::Network(name.clone()),
-                    Fact::Known(Some(_)) => Finding::OtherNetwork(wanted.clone()),
-                    Fact::Known(None) => Finding::NoNetwork,
+                    Fact::Known(None) if network.interface.is_none() => Finding::NoNetwork,
+                    Fact::Known(_) => Finding::OtherNetwork(wanted.clone()),
                     Fact::Unknown(reason) => Finding::NameUnknown(wanted.clone(), *reason),
-                }
-            }
+                },
+                Fact::Unknown(reason) => Finding::NameUnknown(wanted.clone(), *reason),
+            },
             Self::Network(NetworkCondition::Interface(wanted)) => match &facts.network {
                 Fact::Known(network) => match &network.interface {
                     Some(name) if holds => Finding::Interface(name.clone()),
