@@ -19,6 +19,7 @@ use tessera_ui::tray::{
 use tessera_ui_platform_freedesktop::gnome::{
     GnomeIndicatorProvider, IndicatorItem, IndicatorPublish,
 };
+use tessera_ui_test_support::assert_eq;
 
 #[derive(Default)]
 struct PanelLog {
@@ -209,16 +210,14 @@ fn the_indicator_renders_the_neutral_model_localized() {
     let model = model();
     assert_eq!(published.tooltip, tooltip_text(&tray_menu(&model), &l));
     assert!(published.organizing);
-    let thumbnail_len = tessera_ui::thumbnail::layout_thumbnail(
+    let thumbnail = tessera_ui::thumbnail::layout_thumbnail(
         LayoutId::Tall,
         &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     )
-    .unwrap()
-    .rgba
-    .len();
+    .unwrap();
+    let thumbnail_len = thumbnail.rgba.len();
     assert_eq!(
-        published.icon_rgba.len(),
-        thumbnail_len,
+        published.icon_rgba, thumbnail.rgba,
         "the panel icon is the layout thumbnail"
     );
 
@@ -421,11 +420,32 @@ fn updates_republish_and_a_lost_extension_is_a_typed_error() {
         assert_eq!(log.published.len(), 2);
         assert_eq!(log.published[1].seq, log.published[0].seq + 1);
         assert!(!log.published[1].organizing);
+        assert_eq!(
+            log.published[1].icon_rgba, log.published[0].icon_rgba,
+            "pausing retains the whole layout thumbnail"
+        );
+    }
+    handle
+        .update(
+            model().icon(),
+            &tray_menu(&model()),
+            &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        )
+        .unwrap();
+    {
+        let log = f.panel.log.lock().unwrap();
+        assert_eq!(log.published.len(), 3);
+        assert_eq!(log.published[2].seq, log.published[1].seq + 1);
+        assert!(log.published[2].organizing);
+        assert_eq!(
+            log.published[2].icon_rgba, log.published[0].icon_rgba,
+            "resuming restores the same thumbnail"
+        );
     }
     handle
         .set_localizer(Arc::new(Localizer::with_locale("pt-BR")))
         .unwrap();
-    assert_eq!(f.panel.log.lock().unwrap().published.len(), 3);
+    assert_eq!(f.panel.log.lock().unwrap().published.len(), 4);
     *f.panel.refuse.lock().unwrap() = true;
     assert!(matches!(
         handle.update(

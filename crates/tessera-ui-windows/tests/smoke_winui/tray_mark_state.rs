@@ -2,7 +2,8 @@
 //! The notification area shows the mark of the state in force, and changes it when the state
 //! changes. The reader is the screen: the pixels around the notification-area button that carries
 //! the tooltip of the state are compared with the approved mark of each state. Needs a Windows
-//! desktop session at 100 % with Explorer running; off Windows this file is empty (UNRUN).
+//! desktop session with Explorer running. `TESSERA_ARTWORK_SCALE=1` (default) or `2` names the
+//! real display scale; off Windows this file is empty (UNRUN).
 use crate::common;
 
 use std::sync::Arc;
@@ -19,19 +20,19 @@ use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::RECT;
 
 const APPEAR: Duration = Duration::from_secs(30);
-/// The side of the mark at 100 %, and how far from the centre of its button it is looked for.
-const SIDE: usize = ICON_SIZES[0] as usize;
+/// Search distance in logical pixels around the notification-area button's centre.
 const REACH: usize = 6;
 
 /// The mean difference of a colour channel between the screen and the mark of `icon`, at the
 /// place around `center` where the two are nearest. Only the opaque pixels of the mark count.
-fn distance(screen: &[Vec<(u8, u8, u8)>], icon: TrayIcon) -> u32 {
-    let mark = icon_rgba(icon)[0].as_chunks::<4>().0;
+fn distance(screen: &[Vec<(u8, u8, u8)>], icon: TrayIcon, size: usize, reach: usize) -> u32 {
+    let side = ICON_SIZES[size] as usize;
+    let mark = icon_rgba(icon)[size].as_chunks::<4>().0;
     let at = |left: usize, top: usize| {
         let (mut sum, mut count) = (0, 0);
         for (index, &[r, g, b, alpha]) in mark.iter().enumerate() {
             if alpha == 255 {
-                let seen = screen[top + index / SIDE][left + index % SIDE];
+                let seen = screen[top + index / side][left + index % side];
                 sum += u32::from(seen.0.abs_diff(r))
                     + u32::from(seen.1.abs_diff(g))
                     + u32::from(seen.2.abs_diff(b));
@@ -40,8 +41,8 @@ fn distance(screen: &[Vec<(u8, u8, u8)>], icon: TrayIcon) -> u32 {
         }
         sum / count
     };
-    (0..=2 * REACH)
-        .flat_map(|top| (0..=2 * REACH).map(move |left| (left, top)))
+    (0..=2 * reach)
+        .flat_map(|top| (0..=2 * reach).map(move |left| (left, top)))
         .map(|(left, top)| at(left, top))
         .min()
         .expect("a place")
@@ -51,6 +52,18 @@ fn distance(screen: &[Vec<(u8, u8, u8)>], icon: TrayIcon) -> u32 {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_tray_mark_follows_the_state() {
     let _live = live_window();
+    let scale: usize = std::env::var("TESSERA_ARTWORK_SCALE").map_or(1, |value| {
+        value
+            .parse()
+            .expect("TESSERA_ARTWORK_SCALE must be an integer")
+    });
+    assert!(scale == 1 || scale == 2, "expected 1x or 2x display");
+    let side = ICON_SIZES[0] as usize * scale;
+    let size = ICON_SIZES
+        .iter()
+        .position(|&value| value as usize == side)
+        .expect("a tray size");
+    let reach = REACH * scale;
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let model = |on| TrayMenuModel::new(on, LayoutId::Grid, vec![LayoutId::Grid]);
@@ -78,19 +91,24 @@ fn the_tray_mark_follows_the_state() {
         let mut last = None;
         let shown = wait_until(APPEAR, || {
             let (x, y) = tray_icon_center(&tooltip)?;
-            let half = (SIDE / 2 + REACH) as i32;
+            let half = (side / 2 + reach) as i32;
             let screen = super::winui_page_states::grab(RECT {
                 left: x - half,
                 top: y - half,
                 right: x + half,
                 bottom: y + half,
             });
-            let seen = (distance(&screen, icon), distance(&screen, other));
+            let seen = (
+                distance(&screen, icon, size, reach),
+                distance(&screen, other, size, reach),
+            );
             last = Some(seen);
             // The other mark is far from the one on screen: no ground passes for a mark.
             (seen.0 <= 16 && seen.1 >= 2 * seen.0.max(12)).then_some(())
         });
-        println!("tray mark {icon:?}: distance to it and to the other {last:?}");
+        println!(
+            "tray mark {icon:?} at {scale}x ({side}px): distance to it and to the other {last:?}"
+        );
         assert!(
             shown.is_some(),
             "the notification area shows {icon:?} ({tooltip:?}): {last:?}; desktop buttons: {:?}",
