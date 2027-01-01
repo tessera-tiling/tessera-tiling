@@ -113,7 +113,8 @@ pub enum Measure {
     CharPx,
     /// The narrowest a card of the areas board may be.
     AreaCardMinWidth,
-    /// The narrowest the monitor name beside a cell of a compact table may be (64 px).
+    /// The narrowest the name that leads a line of a small table may be (64 px): a monitor beside
+    /// a cell of a compact table, a system beside its keys.
     MonitorNameMinWidth,
     /// The least a target the pointer or a finger presses may measure on a side (WCAG 2.5.8).
     MinTarget,

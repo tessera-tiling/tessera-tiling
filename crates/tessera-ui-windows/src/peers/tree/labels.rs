@@ -133,8 +133,14 @@ impl Painter<'_, '_> {
         if node.heading.is_some() {
             text = text.font_size(text_size(node));
         }
-        if let SizeRule::Metric(measure) = self.child_hint(node).size {
-            text = text.width(f64::from(self.table.metric(measure)));
+        match self.child_hint(node).size.along(Axis::Horizontal) {
+            SizeRule::Metric(measure) => {
+                text = text.width(f64::from(self.table.metric(measure)));
+            }
+            SizeRule::AtLeast(measure) => {
+                text = text.min_width(f64::from(self.table.metric(measure)));
+            }
+            _ => {}
         }
         let centered = matches!(
             child_hints(

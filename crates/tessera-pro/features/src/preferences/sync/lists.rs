@@ -6,10 +6,32 @@ use crate::preferences::list_card;
 use tessera_core::actions::keys::BaseModifier;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::pages::rows::form_row;
-use tessera_ui::toolkit::component::{NodeKind, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
-use tessera_ui::toolkit::names::Spacing;
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Span};
+use tessera_ui::toolkit::names::{Color, Measure, Spacing};
+
+/// The base keys of one system (`.folder-sync-keys`): its name in a column that the lines share by
+/// its least width, then the keys.
+fn system_keys(id: NodeId, system: TextRef, keys: String) -> TreeNode {
+    let name = note(id.child("system"), system).with_layout(LayoutSpec {
+        size: SizeRule::AtLeast(Measure::MonitorNameMinWidth),
+        ..LayoutSpec::of(NodeKind::Note)
+    });
+    let keys = note(id.child("keys"), TextRef::verbatim(keys)).with_layout(LayoutSpec {
+        size: SizeRule::Fill,
+        ink: Some(Color::Text),
+        ..LayoutSpec::of(NodeKind::Note)
+    });
+    TreeNode::new(id, NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            span: Span::Full,
+            gap: Some(Spacing::RowCompact),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children([name, keys])
+}
 
 pub(super) fn lists(page: &NodeId, model: &PreferencesModel) -> TreeNode {
     let split = page.child("lists");
@@ -66,9 +88,10 @@ pub(super) fn lists(page: &NodeId, model: &PreferencesModel) -> TreeNode {
                             })
                             .collect::<Vec<_>>()
                             .join(" + ");
-                        lines.push(note(
+                        lines.push(system_keys(
                             row.child("copy").child(system.as_str()),
-                            TextRef::new(system).arg("keys", TextArg::Data(labels)),
+                            TextRef::new(system),
+                            labels,
                         ));
                     }
                 }
