@@ -123,6 +123,11 @@ impl PictureScope {
         });
     }
 
+    /// Which set of pictures is published now.
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
     pub(crate) fn key(&self, node: &str) -> PictureKey {
         PictureKey {
             scope: self.id.to_string(),

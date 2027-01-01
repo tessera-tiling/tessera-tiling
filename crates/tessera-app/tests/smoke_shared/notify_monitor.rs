@@ -6,8 +6,19 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+/// The fields of an `image-data` hint: width, height, row stride, bits and channels, then whether
+/// it has an alpha channel and how many bytes it carries.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PictureShape {
+    pub numbers: [i32; 5],
+    pub alpha: bool,
+    pub bytes: usize,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PictureEvidence {
+    Data(PictureShape),
+    /// A picture hint without readable image data.
     Present,
     Absent,
     Unobservable,
@@ -17,7 +28,7 @@ pub enum PictureEvidence {
 pub struct NotifyEvidence {
     pub picture: PictureEvidence,
     pub actions: Vec<String>,
-    body: String,
+    pub body: String,
 }
 
 #[derive(Default)]
@@ -28,6 +39,10 @@ struct Pending {
     body_open: bool,
     body: String,
     image: bool,
+    reading: bool,
+    numbers: Vec<i32>,
+    alpha: bool,
+    bytes: usize,
     actions: Vec<String>,
     malformed: bool,
 }
@@ -62,14 +77,38 @@ impl Pending {
                     "image-data" | "image_data" | "image-path" | "image_path"
                 ) {
                     self.image = true;
+                    self.reading = matches!(value, "image-data" | "image_data");
                 }
             }
+        } else if self.reading {
+            self.image_line(line.trim());
+        }
+    }
+
+    fn image_line(&mut self, line: &str) {
+        if line == ")" {
+            self.reading = false;
+        } else if let Some(number) = line.strip_prefix("int32 ") {
+            self.numbers.extend(number.parse::<i32>());
+        } else if let Some(alpha) = line.strip_prefix("boolean ") {
+            self.alpha = alpha == "true";
+        } else if line
+            .split(' ')
+            .all(|byte| byte.len() == 2 && u8::from_str_radix(byte, 16).is_ok())
+        {
+            self.bytes += line.split(' ').count();
         }
     }
 
     fn finish(self) -> NotifyEvidence {
         let picture = if self.malformed || self.top_strings != 4 || self.arrays != 2 {
             PictureEvidence::Unobservable
+        } else if let Ok(numbers) = <[i32; 5]>::try_from(self.numbers) {
+            PictureEvidence::Data(PictureShape {
+                numbers,
+                alpha: self.alpha,
+                bytes: self.bytes,
+            })
         } else if self.image {
             PictureEvidence::Present
         } else {
@@ -115,7 +154,12 @@ impl NotificationMonitor {
                     ready = true;
                     let _ = ready_tx.send(());
                 }
-                if line.starts_with("method call ") && line.contains("member=Notify") {
+                // GNOME relays each call to the Shell's own connection: only the call to the
+                // service itself is a notice the application posted.
+                if line.starts_with("method call ")
+                    && line.contains("member=Notify")
+                    && line.contains(" destination=org.freedesktop.Notifications ")
+                {
                     pending = Some(Pending::default());
                 } else if let Some(current) = &mut pending {
                     if current.arrays == 2 && current.section == 0 && line.starts_with("   int32 ")
@@ -151,6 +195,14 @@ impl NotificationMonitor {
             body: String::new(),
         }
     }
+
+    /// How many calls not yet read have `text` in their body.
+    pub fn count(&self, text: &str) -> usize {
+        self.calls
+            .try_iter()
+            .filter(|call| call.body.contains(text))
+            .count()
+    }
 }
 
 impl Drop for NotificationMonitor {
@@ -176,13 +228,36 @@ fn parses_notify_actions_and_picture_hint_without_the_app_icon() {
         "   array [",
         "      dict entry(",
         "         string \"image-data\"",
+        "         variant             struct {",
+        "               int32 2",
+        "               int32 1",
+        "               int32 8",
+        "               boolean true",
+        "               int32 8",
+        "               int32 4",
+        "               array of bytes [",
+        "                  00 ff 10 ff 00 ff",
+        "                  10 ff",
+        "               ]",
+        "            }",
+        "      )",
+        "      dict entry(",
+        "         string \"urgency\"",
+        "         variant             byte 1",
         "      )",
         "   ]",
     ] {
         pending.line(line);
     }
     let observed = pending.finish();
-    assert_eq!(observed.picture, PictureEvidence::Present);
+    assert_eq!(
+        observed.picture,
+        PictureEvidence::Data(PictureShape {
+            numbers: [2, 1, 8, 8, 4],
+            alpha: true,
+            bytes: 8,
+        })
+    );
     assert_eq!(observed.actions, ["0", "Apply"]);
     let mut no_image = Pending::default();
     for line in [

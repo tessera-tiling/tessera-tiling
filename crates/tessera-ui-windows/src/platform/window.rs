@@ -98,8 +98,9 @@ fn attach_preferences_window(secondary: bool) {
     move_into_work_area(window);
 }
 
-/// Moves the window so that its visible frame stands inside the work area of its monitor. Windows
-/// cascades a new window, and on a short screen its foot would open under the taskbar.
+/// Moves the window, and lowers one that is taller, so that its visible frame stands inside the
+/// work area of its monitor. Windows cascades a new window, and on a short screen its foot would
+/// open under the taskbar.
 fn move_into_work_area(hwnd: HWND) {
     let mut info = MONITORINFO {
         cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -126,19 +127,21 @@ fn move_into_work_area(hwnd: HWND) {
         PreferencesWindowPolicy::inward((frame.left, frame.right), (work.left, work.right)),
         PreferencesWindowPolicy::inward((frame.top, frame.bottom), (work.top, work.bottom)),
     );
-    if by == (0, 0) {
+    let tall = frame.bottom - frame.top;
+    let over = tall - PreferencesWindowPolicy::within(tall, work.bottom - work.top);
+    if by == (0, 0) && over == 0 {
         return;
     }
-    // SAFETY: the flags keep the size and the stacking of the live window.
+    // SAFETY: the flags keep the stacking and the activation of the live window.
     let _ = unsafe {
         SetWindowPos(
             hwnd,
             None,
             outer.left + by.0,
             outer.top + by.1,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            outer.right - outer.left,
+            outer.bottom - outer.top - over,
+            SWP_NOZORDER | SWP_NOACTIVATE,
         )
     };
 }
@@ -448,6 +451,59 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
+
+    #[test]
+    fn a_window_taller_than_the_work_area_is_lowered_into_it() {
+        use super::{
+            GetMonitorInfoW, GetWindowRect, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+            MonitorFromWindow, RECT,
+        };
+        use windows::Win32::UI::HiDpi::{
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CYSCREEN, WS_POPUP};
+
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut outer = RECT::default();
+        // SAFETY: a plain top-level window that is never shown, made, read and destroyed on this
+        // thread; the out-structures are valid and of the sizes given.
+        unsafe {
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let window = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!("tall"),
+                WS_POPUP,
+                0,
+                0,
+                300,
+                GetSystemMetrics(SM_CYSCREEN) + 200,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("a window of this thread");
+            super::move_into_work_area(window);
+            let read = GetMonitorInfoW(
+                MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                &mut info,
+            )
+            .as_bool()
+                && GetWindowRect(window, &mut outer).is_ok();
+            let _ = DestroyWindow(window);
+            assert!(read, "the window and its monitor are read");
+        }
+        let work = info.rcWork;
+        assert!(
+            outer.top >= work.top && outer.bottom <= work.bottom,
+            "{outer:?} stands outside {work:?}"
+        );
+        assert_eq!(outer.right - outer.left, 300, "the width stays");
+    }
 
     #[test]
     fn finding_the_window_waits_on_no_thread_of_this_process() {

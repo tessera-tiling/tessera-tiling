@@ -359,6 +359,60 @@ fn artwork_gtk_mouse_diagram_matches_the_approved_drawing() {
 }
 
 #[test]
+fn framed_preview_has_its_final_height_before_its_first_allocation() {
+    use gtk4::prelude::*;
+    use tessera_ui::toolkit::{
+        factory::{Position, ResolvedNode},
+        id::{NodeId, Surface},
+        layout::Rect,
+    };
+    gtk4::init().unwrap();
+    let locale = tessera_i18n::Localizer::with_locale("en");
+    let node = tessera_ui::preferences::pages::previews::layout_preview(
+        &NodeId::root(Surface::Preferences),
+        "test",
+        tessera_core::layout::LayoutId::Tall,
+        &DRAWN,
+    );
+    let aspect = node.preview.as_ref().expect("a framed preview").aspect;
+    let resolved = ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: 315,
+            height: 200,
+        }),
+        &locale,
+        std::rc::Rc::new(DRAWN),
+    );
+    let picture = super::super::picture::Picture::new(gtk4::DrawingArea::new());
+    // The peer asks for the drawn preview height before it hands the node to the picture.
+    picture.area.set_content_height(100);
+    picture.update(&resolved);
+    for width in [315, 500] {
+        assert_eq!(
+            picture.area.measure(gtk4::Orientation::Vertical, width).1,
+            (f64::from(width) * aspect).round() as i32,
+            "height at width {width}"
+        );
+    }
+    // A row that measures without a width must not squeeze a capped picture to its siblings.
+    let cap = node
+        .preview
+        .as_ref()
+        .and_then(|frame| frame.cap_width)
+        .expect("a capped preview");
+    assert_eq!(
+        picture.area.measure(gtk4::Orientation::Vertical, -1).1,
+        (cap * aspect).round() as i32,
+        "height without a width"
+    );
+}
+
+#[test]
 fn artwork_gtk_peer_repaints_when_layout_changes() {
     use tessera_ui::toolkit::{
         factory::{Position, ResolvedNode},

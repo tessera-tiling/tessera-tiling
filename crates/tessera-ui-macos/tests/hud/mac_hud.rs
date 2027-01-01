@@ -6,8 +6,8 @@ use std::sync::Arc;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSApplication, NSButton, NSImageView, NSTextField, NSUserInterfaceItemIdentification, NSView,
-    NSWindow,
+    NSAccessibility, NSApplication, NSButton, NSImageView, NSTextField,
+    NSUserInterfaceItemIdentification, NSView, NSWindow,
 };
 use objc2_foundation::NSRect;
 use tessera_core::geometry::Rect;
@@ -15,8 +15,8 @@ use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Level, Symbol};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_test_support::assert_eq;
-use tessera_ui_test_support::conformance::RealizedHud;
 use tessera_ui_test_support::conformance::hud::DrawnBadge;
+use tessera_ui_test_support::conformance::{RealizedHud, RealizedOffer};
 
 use crate::common;
 
@@ -113,6 +113,66 @@ impl RealizedHud for MacHud {
             badge: on_screen(&image, image.bounds()),
             content_top: tops.into_iter().min().expect("the card draws something"),
         }
+    }
+}
+
+impl RealizedOffer for MacHud {
+    fn show_in(&mut self, area: Rect, tree: &tessera_ui::toolkit::component::Tree) {
+        use tessera_ui::HudSurface;
+        let input = self.surface.input().expect("a card input");
+        input.bind(Arc::new(|_| {}));
+        let screen = main_area(self.mtm);
+        let area = Rect::new(screen.x(), screen.y(), area.width(), area.height());
+        let _ = common::take_posted();
+        self.surface.place_within(area.expect("a work area"));
+        self.surface.show(tree);
+        common::spin_for(0.05);
+        self.announced = common::take_posted().pop().unwrap_or_default();
+    }
+    fn whole_texts(&self) -> Vec<String> {
+        let mut texts = Vec::new();
+        self.walk(&mut |view| {
+            if view.isHiddenOrHasHiddenAncestor() {
+                return;
+            }
+            if let Some(field) = view.downcast_ref::<NSTextField>()
+                && !common::text_is_cut(field)
+            {
+                texts.push(field.stringValue().to_string());
+            } else if let Some(button) = view.downcast_ref::<NSButton>()
+                && !common::text_is_cut(button)
+            {
+                texts.push(button.title().to_string());
+            }
+        });
+        texts
+    }
+    fn spoken(&self) -> String {
+        self.announced.clone()
+    }
+    fn picture_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        self.walk(&mut |view| {
+            if let Some(picture) = view.downcast_ref::<NSImageView>()
+                && !picture.isHiddenOrHasHiddenAncestor()
+                && let Some(name) = picture.accessibilityLabel()
+            {
+                names.push(name.to_string());
+            }
+        });
+        names
+    }
+    fn card_and_button(&self, label: &str) -> (Rect, Rect) {
+        let card = self.card();
+        let content = card.contentView().expect("the card");
+        let button = common::titled(&content, label).expect("the button with the label");
+        (
+            downwards(card.frame()),
+            on_screen(&button, button.alignmentRectForFrame(button.bounds())),
+        )
+    }
+    fn close(&mut self) {
+        tessera_ui::HudSurface::destroy(&self.surface);
     }
 }
 

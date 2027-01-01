@@ -371,6 +371,38 @@ mod native {
             .collect();
         assert_ne!(before[1], after[1], "suggested picture animates");
         assert_ne!(after[0], after[1], "current and suggested layouts differ");
+        let drawn = |app: &NSApplication| {
+            let card = panels(app).into_iter().next().expect("own HUD panel");
+            let mut images = Vec::new();
+            pictures(&card.contentView().unwrap(), &mut images);
+            images
+                .iter()
+                .map(|view| {
+                    tessera_ui_test_support::macos::thumbnail::pixels(&view.image().unwrap())
+                })
+                .collect::<Vec<_>>()
+        };
+        spin_for(3.5);
+        let settled = drawn(&app);
+        spin_for(0.3);
+        assert_eq!(settled, drawn(&app), "two passes end on the stills");
+        tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+        show(&hud, &offer);
+        spin_for(0.1);
+        assert_eq!(settled, drawn(&app), "Reduce Motion shows the stills");
+        tessera_ui_macos::set_reduce_motion_for_test(Some(false));
+        spin_for(0.6);
+        assert_eq!(
+            settled,
+            drawn(&app),
+            "Reduce Motion is read when the offer opens"
+        );
+        show(&hud, &offer);
+        spin_for(0.45);
+        assert_ne!(settled, drawn(&app), "a new offer plays from the start");
+        show(&hud, &notice("Receipt"));
+        spin_for(0.3);
+        assert!(drawn(&app).is_empty(), "the receipt keeps no old picture");
         let mut narrow = notice("Swap offer").with_actions(
             tessera_ui::hud::NoticeAction {
                 label: tessera_ui::toolkit::component::TextRef::verbatim("Apply"),

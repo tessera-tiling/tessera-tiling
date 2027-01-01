@@ -74,7 +74,8 @@ impl PictureSource {
         &self.id
     }
 
-    /// Resolves the picture for the supplied appearance and size.
+    /// Resolves the picture for the supplied appearance and size. For a picture worker: it waits
+    /// for no font scan, and [`Frame::letters_pending`] says whether letters are missing.
     pub fn artwork(&self, context: PictureContext) -> Option<Frame> {
         PictureParts {
             id: &self.id,
@@ -86,6 +87,7 @@ impl PictureSource {
             compact: self.compact,
         }
         .artwork(context)
+        .map(Frame::without_unreadable_letters)
     }
 }
 

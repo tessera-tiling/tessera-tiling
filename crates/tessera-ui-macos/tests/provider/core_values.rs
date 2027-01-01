@@ -386,6 +386,11 @@ pub fn run() {
     ));
     assert!(common::run_case(
         mtm,
+        "swap_offer_provider_shows_the_whole_offer_in_every_language",
+        || swap_offer_provider_shows_the_whole_offer_in_every_language(mtm)
+    ));
+    assert!(common::run_case(
+        mtm,
         "the_hud_panel_plays_the_core_timeline",
         || the_hud_panel_plays_the_core_timeline(mtm)
     ));
@@ -1396,6 +1401,14 @@ pub fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         });
     }
     common::assert_notice_press(mtm, &hud.surface);
+    common::close_all(mtm);
+}
+
+/// The swap offer stays whole in every shipped language at 430 and 1120.
+pub fn swap_offer_provider_shows_the_whole_offer_in_every_language(mtm: MainThreadMarker) {
+    tessera_ui_test_support::conformance::assert_swap_offer_conforms(|locale| {
+        mac_hud::MacHud::new(mtm, locale)
+    });
     common::close_all(mtm);
 }
 

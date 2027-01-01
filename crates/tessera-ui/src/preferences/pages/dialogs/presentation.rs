@@ -85,7 +85,9 @@ pub fn insert_dialog_heading(root: &mut TreeNode, drawn: &DrawnValues) -> bool {
 
 /// Finds the footer whose controls stay below a scrolling form.
 pub fn dialog_footer<'a>(mut nodes: impl Iterator<Item = &'a NodeId>) -> Option<&'a NodeId> {
-    nodes.find(|node| node.name() == Some(FOOTER_KEY))
+    // The first window keeps its login choice with its buttons, so all its answers are pinned.
+    let answers = crate::preferences::pages::welcome::answers();
+    nodes.find(|node| **node == answers || node.name() == Some(FOOTER_KEY))
 }
 
 /// The footer itself and its descendants stay in the same pinned region.

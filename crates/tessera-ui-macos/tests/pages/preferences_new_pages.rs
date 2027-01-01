@@ -12,7 +12,7 @@
 #[cfg(target_os = "macos")]
 mod native {
 
-    use crate::common::{find_view as find, settle, walk};
+    use crate::common::{find_view as find, settle, text_is_cut, walk};
 
     use crate::new_pages::*;
     use objc2::rc::Retained;

@@ -536,8 +536,85 @@ fn the_about_hint_sets_its_command_in_monospace() {
     })
 }
 
-/// The first window as the application opens it: Tab meets the three answers, not the scroll
-/// area around the text.
+/// The first window as the application opens it: the line of all shortcuts and the login choice
+/// are whole in it, and neither of them scrolls.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome};
+
+    crate::support::synced(|| {
+        let app = crate::application("FirstWindowHint");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let session = model.clone();
+        tessera_ui_gtk_toolkit::configure_application_with_look(
+            &app,
+            crate::support::adwaita_look(),
+            model,
+            tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
+                Rc::new(move || session.clone()),
+                Rc::new(|_| Ok(())),
+            ),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        let window = app.windows().pop().expect("the first window");
+        window.present();
+        let all = localizer.text(tessera_i18n::ids::UI_WELCOME_ALL);
+        let root = window.clone().upcast::<gtk4::Widget>();
+        let hint = find_widget(&root, &|widget| {
+            widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.text().starts_with(all.as_str()))
+        })
+        .expect("the line of all shortcuts");
+        let login = find_widget(&root, &|widget| widget.is::<gtk4::CheckButton>())
+            .expect("the login choice");
+        assert!(wait_until(|| hint.height() > 0), "the window is laid out");
+        settle();
+        let screen = WidgetExt::display(&window)
+            .monitors()
+            .item(0)
+            .and_downcast::<gtk4::gdk::Monitor>()
+            .expect("a screen")
+            .geometry()
+            .height();
+        // Nothing hides any part of the two: not the window, not a scrolled part.
+        for (what, part) in [("the hint", &hint), ("the login choice", &login)] {
+            let line = part.compute_bounds(&root).expect("a part of the window");
+            let (end, edge) = (line.y() + line.height(), root.height() as f32);
+            assert!(
+                line.height() > 0.0 && line.y() >= 0.0 && end <= edge,
+                "screen {screen}: {what} ends at {end}, the window at {edge}"
+            );
+            assert!(
+                part.ancestor(gtk4::ScrolledWindow::static_type()).is_none(),
+                "screen {screen}: {what} never scrolls"
+            );
+        }
+        // A screen that holds the window holds all of its content: nothing scrolls.
+        if window.height() >= tessera_ui::preferences::welcome::HEIGHT as i32 {
+            let scrolled = find_widget(&root, &|widget| widget.is::<gtk4::ScrolledWindow>())
+                .and_downcast::<gtk4::ScrolledWindow>()
+                .expect("the content scrolls");
+            let position = scrolled.vadjustment();
+            assert!(
+                position.upper() <= position.page_size(),
+                "screen {screen}: the content is {} high in {}",
+                position.upper(),
+                position.page_size()
+            );
+        }
+        window.destroy();
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn tab_stops_only_on_the_controls_of_the_open_first_window() {

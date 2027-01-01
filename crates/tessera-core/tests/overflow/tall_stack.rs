@@ -134,7 +134,7 @@ fn xfce_default_tall_ratio_swap_suggests_wide() {
 }
 
 #[test]
-fn kde_default_tall_asymmetric_frame_minima_suggest_bsp() {
+fn kde_asymmetric_frame_minima_suggest_a_layout_that_holds_the_exchange() {
     let mut state = tall(&SEPARATE);
     state.set_work_area(OUTPUT, rect(0, 0, 1600, 900));
     apply_command(&mut state, Command::SetMainPaneRatio(0.5)).unwrap();
@@ -146,19 +146,22 @@ fn kde_default_tall_asymmetric_frame_minima_suggest_bsp() {
     else {
         panic!("expected an exchange refusal")
     };
-    assert_eq!(
-        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout),
-        Some(LayoutId::Bsp)
-    );
+    let suggested =
+        tessera_core::layout::suggest_builtin_swap_layout(&state, &facts).map(|(layout, _)| layout);
+    assert_eq!(suggested, Some(LayoutId::ThreeColumnLeft));
     assert_eq!(state.placements_for_output(OUTPUT).unwrap(), before);
-    let mut staged =
-        tessera_core::commands::stage_swap(&state, WindowId::new(1), WindowId::new(4)).unwrap();
-    staged.set_output_layout(OUTPUT, LayoutId::Bsp);
-    let after = staged
-        .placements_for_output(OUTPUT)
-        .expect("the suggested layout fits");
-    assert_ne!(after, before);
-    eprintln!("suggested Bsp placements: {after:?}");
+    // Binary split would put both 711 wide windows side by side once they have changed places,
+    // although its stored tree, with the windows not exchanged, still has room.
+    let plan = tessera_core::layout::SwapSearchPlan::new(&state, &facts, Vec::new()).unwrap();
+    let bsp = plan
+        .candidate(&tessera_core::layout::SwapChoice::Builtin(LayoutId::Bsp))
+        .unwrap();
+    assert!(matches!(
+        bsp.placements_for_output(OUTPUT),
+        Err(CoreError::Layout(
+            tessera_core::layout::LayoutError::GroupFloorsExceedArea(_)
+        ))
+    ));
 }
 
 #[test]
@@ -392,6 +395,62 @@ fn swap_offer_rank_waits_for_all_trials_and_breaks_ties_by_cycle_order() {
     assert_eq!(failed.result(), SwapSearchResult::Incomplete);
 }
 
+/// The refusal of swap 1 and 4 and the isolated search plan for it.
+fn refused_plan(state: &mut Session) -> tessera_core::layout::SwapSearchPlan {
+    for id in [1, 3] {
+        state.set_declared_minimum(WindowId::new(id), FLOOR);
+    }
+    let CoreError::ExchangeRefused(facts) = apply_command(state, swap(1, 4)).unwrap_err() else {
+        panic!("expected an exchange refusal");
+    };
+    tessera_core::layout::SwapSearchPlan::new(state, &facts, Vec::new()).unwrap()
+}
+
+#[test]
+fn swap_offer_stays_current_when_a_window_without_a_tile_appears() {
+    let mut state = tall(&SEPARATE);
+    let plan = refused_plan(&mut state);
+    let mut own = window(5);
+    own.observed.own_process = tessera_core::observed::Observed::Known(true);
+    apply_command(&mut state, Command::AddWindow(Box::new(own))).unwrap();
+    assert!(plan.witness.is_current(&state));
+}
+
+#[test]
+fn swap_offer_bsp_candidate_carries_the_exchange_into_the_stored_tree() {
+    use tessera_core::layout::SwapChoice;
+    let mut state = tall(&SEPARATE);
+    let plan = refused_plan(&mut state);
+    let tree = |session: &Session| {
+        let area = &session.areas[&session.area_key(session.workspace, OUTPUT)];
+        area.bsp.as_ref().unwrap().windows().to_vec()
+    };
+    let candidate = plan.candidate(&SwapChoice::Builtin(LayoutId::Bsp)).unwrap();
+    assert_eq!(tree(&candidate), STACKED.map(WindowId::new));
+    assert_eq!(tree(&state), SEPARATE.map(WindowId::new));
+}
+
+#[test]
+fn swap_offer_undo_keeps_a_window_that_appeared_without_a_tile() {
+    use tessera_core::layout::SwapChoice;
+    let mut state = tall(&SEPARATE);
+    let plan = refused_plan(&mut state);
+    let mut confirmed = plan
+        .candidate(&SwapChoice::Builtin(LayoutId::Wide))
+        .unwrap();
+    let inverse = plan
+        .witness
+        .inverse(&confirmed, [WindowId::new(1), WindowId::new(4)]);
+    let mut own = window(5);
+    own.observed.own_process = tessera_core::observed::Observed::Known(true);
+    apply_command(&mut confirmed, Command::AddWindow(Box::new(own))).unwrap();
+    let restored = inverse.restore(&confirmed).unwrap();
+    let key = restored.area_key(restored.workspace, OUTPUT);
+    assert_eq!(
+        restored.areas[&key].rank,
+        [1, 2, 3, 4, 5].map(WindowId::new)
+    );
+}
 #[test]
 fn a_refused_exchange_reports_its_proposed_stack() {
     let mut state = tall(&SEPARATE);

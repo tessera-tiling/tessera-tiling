@@ -16,6 +16,22 @@ fn controller() -> WindowController {
     )
 }
 
+/// The first picture with a letter must not pay for the font scan on the picture worker, where
+/// it holds every picture behind it. Needs a process of its own, as Nextest gives each test.
+#[test]
+fn a_new_window_scans_the_fonts_on_a_thread_of_its_own() {
+    use crate::preview::artwork::{FONT_PRELOAD, FONT_SCAN};
+    let _window = controller();
+    let scan = FONT_PRELOAD
+        .lock()
+        .expect("the preload lock")
+        .take()
+        .expect("the window starts the font scan");
+    let preload = scan.thread().id();
+    scan.join().expect("the font scan");
+    assert_eq!(FONT_SCAN.get(), Some(&preload));
+}
+
 fn other_section() -> SectionId {
     *SectionId::all()
         .iter()

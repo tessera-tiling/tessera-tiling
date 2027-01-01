@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A connection to the test's X display, with the property reads two live tests share.
+//! A connection to the test's X display, with the reads that several live tests share.
 
 use std::time::Duration;
+use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
+use x11rb::protocol::randr::ConnectionExt as _;
 
 use x11rb::COPY_DEPTH_FROM_PARENT;
 use x11rb::protocol::xproto::{
@@ -44,6 +46,35 @@ impl Display {
             .value32()
             .map(Iterator::collect)
             .unwrap_or_default()
+    }
+}
+
+/// Ends `test` as `UNRUN` when the session has no monitor at `place`, and names the monitors it has.
+/// `UNRUN` ends the process and drops nothing: call this before the test changes the session.
+pub fn require_monitor(conn: &RustConnection, root: u32, test: &str, place: Rect) {
+    let monitors: Vec<Rect> = conn
+        .randr_get_monitors(root, true)
+        .unwrap()
+        .reply()
+        .expect("the monitors of the X display")
+        .monitors
+        .iter()
+        .map(|monitor| {
+            Rect::new(
+                i32::from(monitor.x),
+                i32::from(monitor.y),
+                u32::from(monitor.width),
+                u32::from(monitor.height),
+            )
+            .expect("an active monitor has a size")
+        })
+        .collect();
+    if !monitors.contains(&place) {
+        tessera_backend_test_support::live_session::exit_unrun(
+            test,
+            &format!("a monitor at {place:?}"),
+            &format!("the session has {monitors:?}"),
+        );
     }
 }
 

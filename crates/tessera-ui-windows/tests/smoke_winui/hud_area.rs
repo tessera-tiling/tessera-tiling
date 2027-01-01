@@ -26,22 +26,15 @@ fn is_badge(window: HWND) -> bool {
     length == 1 && title[0] == 0x2060
 }
 
-/// The HUD card windows of this process: visible overlays that never take the focus.
-pub fn hud_windows() -> Vec<HWND> {
+/// The visible top-level windows of this process.
+fn own_windows() -> Vec<HWND> {
     unsafe extern "system" fn collect(window: HWND, list: LPARAM) -> BOOL {
-        // SAFETY: `list` is the `&mut Vec<HWND>` of `hud_windows`, alive for the enumeration;
+        // SAFETY: `list` is the `&mut Vec<HWND>` of `own_windows`, alive for the enumeration;
         // `window` is a handle `EnumWindows` just reported.
         unsafe {
             let mut process = 0u32;
             GetWindowThreadProcessId(window, Some(&raw mut process));
-            let style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
-            let overlay =
-                WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0 | WS_EX_TRANSPARENT.0;
-            if process == GetCurrentProcessId()
-                && style & overlay == overlay
-                && IsWindowVisible(window).as_bool()
-                && !is_badge(window)
-            {
+            if process == GetCurrentProcessId() && IsWindowVisible(window).as_bool() {
                 (*(list.0 as *mut Vec<HWND>)).push(window);
             }
         }
@@ -51,6 +44,33 @@ pub fn hud_windows() -> Vec<HWND> {
     // SAFETY: `collect` only pushes into `found`, which outlives the enumeration.
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut found as isize)) };
     found
+}
+
+/// The HUD card windows of this process: visible overlays that never take the focus.
+pub fn hud_windows() -> Vec<HWND> {
+    let overlay = WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0 | WS_EX_TRANSPARENT.0;
+    let mut found = own_windows();
+    found.retain(|&window| {
+        // SAFETY: a query about a window of this process.
+        let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+        style & overlay == overlay && !is_badge(window)
+    });
+    found
+}
+
+/// The visible window of this process with the title `name`, the whole spoken text of its card.
+/// A card with a button takes the pointer, so [`hud_windows`] never lists it.
+pub fn card_named(name: &str) -> Option<HWND> {
+    let name: Vec<u16> = name.encode_utf16().collect();
+    own_windows().into_iter().find(|&window| {
+        // One unit more than the name and its end: a longer title is never cut to an equal one.
+        let mut title = vec![0u16; name.len() + 2];
+        // SAFETY: the window is of this process and the buffer is writable.
+        let length = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::InternalGetWindowText(window, &mut title)
+        };
+        usize::try_from(length).is_ok_and(|length| title[..length] == name[..])
+    })
 }
 
 /// The card window of the running test: the card comes up on the shell's own thread, so this

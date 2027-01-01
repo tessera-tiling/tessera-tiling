@@ -73,8 +73,8 @@ fn assert_welcome(root: &TreeNode, model: &PreferencesModel) {
     use tessera_ui::preferences::{PreferencesChange as C, WelcomePress as P, welcome};
     let state = model.welcome.unwrap();
     let answers = root.children.last().unwrap();
-    let [login, footer] = answers.children.as_slice() else {
-        panic!("the login choice stands over the two buttons");
+    let [_, login, footer] = answers.children.as_slice() else {
+        panic!("the shortcut line and the login choice stand over the two buttons");
     };
     let later = welcome::later_button();
     let main = welcome::main_button();

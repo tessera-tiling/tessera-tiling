@@ -65,6 +65,16 @@ pub type StackingSlot = Rc<RefCell<Option<Rc<dyn WindowStacking>>>>;
 /// swapped on every announcement, so a new name restarts the animation
 /// without a frame between removing and adding a class.
 const ENTRANCE: [&str; 2] = ["tessera-hud-in-0", "tessera-hud-in-1"];
+/// The values a playback test fixes in place of the display's.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct ComparisonPin {
+    pub size: (u32, u32),
+    pub scale: u32,
+    pub drawn: DrawnValues,
+}
+
+type ComparisonPainter = Box<dyn Fn(&gtk4::cairo::Context, i32, i32)>;
 type SwapCache = Rc<
     RefCell<
         Option<(
@@ -107,6 +117,8 @@ pub struct GtkHud {
     swap_generation: Rc<Cell<u64>>,
     swap_started: Rc<Cell<Option<std::time::Instant>>>,
     swap_failed: Rc<Cell<bool>>,
+    swap_pin: Rc<Cell<Option<ComparisonPin>>>,
+    swap_painters: RefCell<Vec<ComparisonPainter>>,
 }
 
 impl GtkHud {
@@ -159,6 +171,8 @@ impl GtkHud {
             swap_generation: Rc::default(),
             swap_started: Rc::default(),
             swap_failed: Rc::default(),
+            swap_pin: Rc::default(),
+            swap_painters: RefCell::default(),
         }
     }
 
@@ -203,7 +217,40 @@ impl GtkHud {
         HudSurface::destroy(self);
     }
 
+    /// Makes the comparison prepare for `pin` in place of what the display says.
+    #[doc(hidden)]
+    pub fn pin_comparison(&self, pin: ComparisonPin) {
+        self.swap_pin.set(Some(pin));
+    }
+
+    /// Replaces the wall clock: the comparison stays at `elapsed` of its own timeline.
+    #[doc(hidden)]
+    pub fn advance_comparison(&self, elapsed: Duration) {
+        if let Some(source) = self.swap_tick.borrow_mut().take() {
+            source.remove();
+        }
+        let mut clock = tessera_ui::hud::SwapContentTimeline::new(false);
+        clock.advance(elapsed);
+        self.swap_elapsed.set(clock.elapsed_ms());
+    }
+
+    /// Runs the painters of the two pictures on `targets`, each `size` pixels.
+    #[doc(hidden)]
+    pub fn paint_comparison(&self, targets: [&gtk4::cairo::Context; 2], size: (i32, i32)) {
+        for (paint, cr) in self.swap_painters.borrow().iter().zip(targets) {
+            paint(cr, size.0, size.1);
+        }
+    }
+
+    /// Prepared frame sets this card holds.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn retained_comparisons(&self) -> usize {
+        usize::from(self.swap_cache.borrow().is_some())
+    }
+
     fn stop_comparison(&self) {
+        self.swap_painters.borrow_mut().clear();
         if let Some(source) = self.swap_tick.borrow_mut().take() {
             source.remove();
         }
@@ -248,17 +295,28 @@ impl GtkHud {
             let started = Rc::clone(&self.swap_started);
             let failed = Rc::clone(&self.swap_failed);
             let drawn = self.drawn;
-            area.set_draw_func(move |area, cr, width, height| {
+            let pin = Rc::clone(&self.swap_pin);
+            let paint = move |area: &gtk4::DrawingArea,
+                              cr: &gtk4::cairo::Context,
+                              width: i32,
+                              height: i32| {
                 if width <= 0 || height <= 0 {
                     return;
                 }
-                let dark = crate::preferences::style::is_dark(area);
-                let values = drawn.for_notice(&GtkEnvironmentAppearance);
-                let scale = area.scale_factor().max(1) as u32;
-                let size = (
-                    (width as u32).saturating_mul(scale),
-                    (height as u32).saturating_mul(scale),
-                );
+                let dark = tessera_ui::hud::HUD_SCHEME.is_dark();
+                let (size, values) = match pin.get() {
+                    Some(pin) => ((pin.size.0 * pin.scale, pin.size.1 * pin.scale), pin.drawn),
+                    None => {
+                        let scale = area.scale_factor().max(1) as u32;
+                        (
+                            (
+                                (width as u32).saturating_mul(scale),
+                                (height as u32).saturating_mul(scale),
+                            ),
+                            drawn.for_notice(&GtkEnvironmentAppearance),
+                        )
+                    }
+                };
                 let key = (size, dark, values);
                 let valid =
                     cache
@@ -325,7 +383,18 @@ impl GtkHud {
                         f64::from(height),
                     );
                 }
-            });
+            };
+            let paint = Rc::new(paint);
+            let draw = Rc::clone(&paint);
+            area.set_draw_func(move |area, cr, width, height| draw(area, cr, width, height));
+            let area = area.downgrade();
+            self.swap_painters
+                .borrow_mut()
+                .push(Box::new(move |cr, width, height| {
+                    if let Some(area) = area.upgrade() {
+                        paint(&area, cr, width, height);
+                    }
+                }));
         }
         left.queue_draw();
         right.queue_draw();

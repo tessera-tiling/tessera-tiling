@@ -1018,7 +1018,10 @@ mod platform {
         BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
         DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
     };
-    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    use windows::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONULL, MONITORINFO,
+        MonitorFromWindow,
+    };
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
     };
@@ -1261,6 +1264,51 @@ mod platform {
         open[33 * WIDTH + 3..33 * WIDTH + 31].fill(0);
         assert_eq!(changed(&before, &open, WIDTH), Some(painted));
         assert!(focus_paint(true, &before, [&open, &open], WIDTH).is_err());
+        let narrow = rect([640, -1818, 1694, 0]);
+        let window = rect([14, -1786, 1694, -763]);
+        let control = rect([1444, -829, 1674, -775]);
+        assert_eq!(on_output(window, control, narrow), Ok(62));
+        // Aligned to the left edge the control is off the screen.
+        let left = rect([672, -1786, 2352, -763]);
+        assert!(on_output(left, rect([2102, -829, 2332, -775]), narrow).is_err());
+        // The control is there, but most of the window is not.
+        let most = rect([-400, -1786, 1280, -763]);
+        assert!(on_output(most, rect([1030, -829, 1260, -775]), narrow).is_err());
+    }
+
+    fn rect([left, top, right, bottom]: [i32; 4]) -> RECT {
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    /// The percentage of the window on `output`: more than half of it, and the whole control.
+    fn on_output(window: RECT, control: RECT, output: RECT) -> Result<i64, String> {
+        let size = |area: RECT| {
+            i64::from((area.right - area.left).max(0)) * i64::from((area.bottom - area.top).max(0))
+        };
+        let shared = |area: RECT| {
+            size(rect([
+                area.left.max(output.left),
+                area.top.max(output.top),
+                area.right.min(output.right),
+                area.bottom.min(output.bottom),
+            ]))
+        };
+        if size(control) == 0 || shared(control) != size(control) {
+            return Err(format!(
+                "the control {control:?} is not whole on {output:?}"
+            ));
+        }
+        if shared(window) * 2 <= size(window) {
+            return Err(format!(
+                "most of the window {window:?} is not on {output:?}"
+            ));
+        }
+        Ok(shared(window) * 100 / size(window))
     }
 
     /// The pixels the screen shows inside `area`.
@@ -1474,29 +1522,79 @@ mod platform {
         found
     }
 
-    /// Moves the open window to `area`; Windows itself tells it the new DPI.
+    /// Moves the open window to `area`; Windows itself tells it the new DPI. The right edges
+    /// meet: the control is at the right of the panel, and the output may be narrower than it.
     fn move_to(hwnd: HWND, area: RECT, dpi: u32, dispatch: &super::Dispatch) -> Result<(), String> {
-        // SAFETY: a live window of this process; no pointer is passed.
-        unsafe {
-            SetWindowPos(
-                hwnd,
-                None,
-                area.left + 32,
-                area.top + 32,
-                0,
-                0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-            )
-        }
-        .map_err(|error| error.to_string())?;
         let deadline = super::Instant::now() + super::STEP;
-        // SAFETY: a DPI read of a live window of this process.
-        while unsafe { GetDpiForWindow(hwnd) } != dpi {
+        loop {
+            let mut window = RECT::default();
+            // SAFETY: reads of a live window of this process.
+            let now = unsafe {
+                GetWindowRect(hwnd, &mut window).map_err(|error| error.to_string())?;
+                GetDpiForWindow(hwnd)
+            };
+            // The window gets its new size after its new DPI, so the edge is checked again.
+            if now == dpi && window.right == area.right && window.top == area.top + 32 {
+                return Ok(());
+            }
+            // SAFETY: a live window of this process; no pointer is passed.
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    area.right - (window.right - window.left),
+                    area.top + 32,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            }
+            .map_err(|error| error.to_string())?;
             if !dispatch.wait(deadline) {
-                return Err(format!("the window did not reach DPI {dpi}"));
+                return Err(format!("the window did not reach DPI {dpi} at {area:?}"));
             }
         }
-        Ok(())
+    }
+
+    /// Where Windows says the window is: on the output `area`, at its DPI, with the whole
+    /// control on it.
+    fn placed(
+        hwnd: HWND,
+        element: &IUIAutomationElement,
+        area: RECT,
+        dpi: u32,
+    ) -> Result<String, String> {
+        let mut window = RECT::default();
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let (mut x, mut y) = (0, 0);
+        // SAFETY: reads of a live window, of the monitor Windows names for it and of an
+        // element owned by this thread; the out pointers live for each call.
+        let (now, control) = unsafe {
+            GetWindowRect(hwnd, &mut window).map_err(|error| error.to_string())?;
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+            GetMonitorInfoW(monitor, &mut info)
+                .ok()
+                .map_err(|error| error.to_string())?;
+            GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y)
+                .map_err(|error| error.to_string())?;
+            let control = element
+                .CurrentBoundingRectangle()
+                .map_err(|error| error.to_string())?;
+            (GetDpiForWindow(hwnd), control)
+        };
+        if info.rcMonitor != area || now != dpi || x != dpi {
+            return Err(format!(
+                "the window is at DPI {now} on {:?} of DPI {x}, not at {dpi} on {area:?}",
+                info.rcMonitor
+            ));
+        }
+        let share = on_output(window, control, area)?;
+        Ok(format!(
+            "window DPI {now}, monitor DPI {x}, {share} % of the window and the whole control on it"
+        ))
     }
 
     /// Measures the control; a change run then moves the same window to an output of another
@@ -1533,7 +1631,11 @@ mod platform {
                 return Ok(format!("PASS {mode:?}: Windows place at 200 %"));
             };
             move_to(hwnd, area, next, dispatch)?;
+            placed(hwnd, element, area, next)?;
             let (second, moved) = painted_matches(client, hwnd, element, dispatch)?;
+            // Read again: the measurement counts only if the window stayed there.
+            let place = placed(hwnd, element, area, next)?;
+            println!("scale_change: {place}");
             if !follows_scale(size, dpi, moved, next) {
                 return Err(format!(
                     "size {moved:?} at DPI {next} does not follow {size:?} at DPI {dpi}"
