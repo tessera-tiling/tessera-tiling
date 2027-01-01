@@ -36,6 +36,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         rules_window::TESTS,
         shortcuts::TESTS,
         sidebar::TESTS,
+        sidebar::geometry::TESTS,
         subtitle_gap::TESTS,
         text_catalog::TESTS,
         text_room::TESTS,

@@ -149,7 +149,8 @@ fn reference_free(model: &mut PreferencesModel) {
 
 /// The profiles of the prototype, in the words that the session gives the page.
 fn reference_profiles(model: &mut PreferencesModel) {
-    let minute = |hour, minute| LocalMinute::from_hm(hour, minute).unwrap_or_default();
+    let minute =
+        |hour, minute| LocalMinute::from_hm(hour, minute).expect("sample profile time is valid");
     let owned = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
     // What the network source of each system says of a Wi-Fi name.
     let wifi = match std::env::consts::OS {

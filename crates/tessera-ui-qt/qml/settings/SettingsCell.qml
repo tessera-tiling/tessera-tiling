@@ -86,48 +86,12 @@ Item {
 
     Component {
         id: levelsPart
-        ColumnLayout {
-            readonly property bool flow: false
-            QQC2.Button {
-                id: subject
-                flat: true
-                text: Ui.text(cell.heading)
-                readonly property bool flush: cell.heading?.flushButton === true
-                Binding on leftPadding { when: subject.flush; value: 0 }
-                Binding on rightPadding { when: subject.flush; value: 0 }
-                Binding on topPadding { when: subject.flush; value: 0 }
-                Binding on bottomPadding { when: subject.flush; value: 0 }
-                // The KDE style draws the text in the background, so there is no contentItem to measure.
-                TextMetrics { id: subjectText; font: subject.font; text: subject.text }
-                Binding on implicitWidth { when: subject.flush; value: Math.ceil(subjectText.advanceWidth) }
-                onClicked: cell.controller.press(cell.heading.id)
-            }
-            QQC2.Label {
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: Ui.text(cell.description)
-            }
-            Flow {
-                Layout.fillWidth: true
-                Repeater {
-                    model: Ui.part(cell.node, "level").children
-                    ActionButton {
-                        required property var modelData
-                        // `Ui.redraw` gives the focus back by this name.
-                        objectName: modelData.id
-                        text: Ui.text(modelData)
-                        checked: modelData.checked === true
-                        checkable: true
-                        Accessible.name: Ui.text(cell.heading) + " " + text
-                        // Qt clears the mark on a press; the page decides which level is chosen.
-                        onClicked: {
-                            checked = Qt.binding(() => modelData.checked === true);
-                            cell.controller.press(modelData.id);
-                        }
-                    }
-                }
-            }
+
+        PermissionLevelsRow {
+            heading: cell.heading
+            description: cell.description
+            levels: Ui.part(cell.node, "level").children
+            controller: cell.controller
         }
     }
 
