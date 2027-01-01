@@ -131,17 +131,16 @@ fn a_new_version_is_told_once_and_its_notes_open_in_the_browser() {
 
     let (server, asked) = release_server();
     let mut app = start(dir.path(), server);
+    let browser = Rc::new(Browser::default());
+    app.host.services.opener = browser.clone();
     let told = notices_of_the_check(&mut app);
     assert_eq!(told.len(), 1, "{told:?}");
     assert_eq!(updates(&app).available.as_deref(), Some("9.0.0"));
 
     let notes = OpenTarget::Url(updates(&app).url().expect("the address of the notes"));
     let (button, _) = told[0].actions.clone().expect("the notice has a button");
-    let TrayAction::NewVersionNotes(version) = button.action else {
-        unreachable!("only these notices are kept");
-    };
-    let browser = Browser::default();
-    open_notes(&version, &browser).unwrap();
+    assert!(matches!(&button.action, TrayAction::NewVersionNotes(_)));
+    app.handle(Input::Tray(button.action)).result.unwrap();
     assert_eq!(*browser.0.lock().unwrap(), std::slice::from_ref(&notes));
 
     let model = preferences_model(&app);

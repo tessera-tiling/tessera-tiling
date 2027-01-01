@@ -366,7 +366,7 @@ impl App {
             }
             TrayAction::ArrangeAgain => self.action(tessera_core::actions::ids::ENABLE_TILING),
             TrayAction::NewVersionNotes(version) => {
-                super::new_version::open_notes(&version, crate::platform::opener().as_ref())?;
+                super::new_version::open_notes(&version, self.host.services.opener.as_ref())?;
                 Ok(Reply::Applied)
             }
             TrayAction::Reevaluate => self.action(tessera_core::actions::ids::REEVALUATE_WINDOWS),
