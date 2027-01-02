@@ -385,6 +385,16 @@ impl App {
                 self.effects.push(Effect::MoveWindowToOutput {
                     window: trial.window,
                     output,
+                    operation: self
+                        .state
+                        .window(trial.window)
+                        .unwrap()
+                        .intent
+                        .output
+                        .as_ref()
+                        .unwrap()
+                        .operation
+                        .clone(),
                 });
                 self.push_retile(from, RelayoutCause::Overflow);
             }

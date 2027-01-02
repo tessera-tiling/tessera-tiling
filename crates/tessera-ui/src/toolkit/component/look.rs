@@ -82,6 +82,18 @@ pub enum Symbol {
     OwnApplication,
 }
 
+impl Symbol {
+    /// The symbol a library without icons of its own draws in place of this one: the design
+    /// marks a regular expression with the icon of an editor.
+    #[must_use]
+    pub const fn without_native_icons(self) -> Self {
+        match self {
+            Self::Regex => Self::Application(AppGlyph::Editor),
+            _ => self,
+        }
+    }
+}
+
 /// The colour of a [`Look::Tag`]: brand, muted, or failure.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum TagTone {

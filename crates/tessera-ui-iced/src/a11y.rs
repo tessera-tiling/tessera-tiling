@@ -28,10 +28,11 @@ pub(crate) fn node_id(id: &tessera_ui::toolkit::id::NodeId) -> NodeId {
 }
 
 /// The AccessKit role of a core role as `widget` draws it: a switch with the check-box look is
-/// a check box, a number drawn as a slider is a slider.
+/// a check box, a number drawn as a slider is a slider, a colour drawn as a field is a field.
 pub(crate) const fn role(role: CoreRole, widget: &Widget) -> Role {
     match (role, widget) {
         (CoreRole::Switch, Widget::Check { .. }) => Role::CheckBox,
+        (CoreRole::Button, Widget::Entry { .. }) => Role::TextInput,
         (_, Widget::Stepper { .. }) => Role::SpinButton,
         (_, Widget::Slider { .. }) | (CoreRole::SpinButton, _) => Role::Slider,
         (CoreRole::Window, _) => Role::Window,
@@ -60,16 +61,21 @@ pub(crate) const fn role(role: CoreRole, widget: &Widget) -> Role {
     }
 }
 
-/// The input a pointer press on `widget` sends; `None` for a widget a press does not act on.
-const fn press(widget: &Widget) -> Option<IcedInput> {
+/// The input that activates this item, including the neutral keyboard action of a row.
+const fn press(item: &Item) -> Option<IcedInput> {
     use tessera_ui::toolkit::event::routing::{Activation, PressEdit};
-    let activation = match widget {
-        Widget::Button(_) | Widget::Tab { .. } => Activation::Button,
-        Widget::Switch(on) | Widget::Check { checked: on, .. } => Activation::Switch(*on),
-        Widget::Radio { .. } => Activation::Radio,
-        _ => return None,
+    let input = if let Some(input) = item.style.row_activation {
+        input
+    } else {
+        let activation = match &item.widget {
+            Widget::Button(_) | Widget::Tab { .. } => Activation::Button,
+            Widget::Switch(on) | Widget::Check { checked: on, .. } => Activation::Switch(*on),
+            Widget::Radio { .. } => Activation::Radio,
+            _ => return None,
+        };
+        activation.input()
     };
-    Some(match activation.input() {
+    Some(match input {
         PressEdit::Press => IcedInput::Press,
         PressEdit::Toggle(on) => IcedInput::Toggle(on),
     })
@@ -87,7 +93,7 @@ pub(crate) fn focusable(item: &Item) -> bool {
     item.enabled
         && item.semantics.role.is_some()
         && !is_window(item)
-        && (press(&item.widget).is_some()
+        && (press(item).is_some()
             || matches!(
                 item.widget,
                 Widget::Entry { .. }
@@ -108,7 +114,7 @@ pub(crate) fn activate(items: &[Item], id: &CoreId) -> Option<Msg> {
     let item = items
         .iter()
         .find(|item| &item.id == id && focusable(item))?;
-    press(&item.widget).map(|input| Msg(id.clone(), input))
+    press(item).map(|input| Msg(id.clone(), input))
 }
 
 /// The whole tree of one pane: the root (`Dialog` for a pane with a parent, else `Window`)
@@ -146,9 +152,7 @@ pub(crate) fn tree(
         if let Some(value) = &item.semantics.value {
             node.set_value(value.as_str());
         }
-        if let Some(description) = &item.semantics.description
-            && Some(description) != item.semantics.value.as_ref()
-        {
+        if let Some(description) = &item.semantics.description {
             node.set_description(description.as_str());
         }
         if let Some(open) = item.semantics.expanded {
@@ -173,9 +177,20 @@ pub(crate) fn tree(
             }
             Widget::Tab { open, .. } => node.set_selected(*open),
             Widget::Slider {
-                spoken: Some(value),
-                ..
-            } => node.set_value(value.as_str()),
+                value,
+                low,
+                high,
+                step,
+                spoken,
+            } => {
+                if let Some(spoken) = spoken {
+                    node.set_value(spoken.as_str());
+                }
+                node.set_min_numeric_value(f64::from(*low));
+                node.set_max_numeric_value(f64::from(*high));
+                node.set_numeric_value_step(f64::from(*step));
+                node.set_numeric_value(f64::from(*value));
+            }
             Widget::Stepper { number, text } => {
                 node.set_value(text.as_str());
                 node.set_min_numeric_value(f64::from(number.low));
@@ -191,7 +206,7 @@ pub(crate) fn tree(
             }
         }
         if item.enabled {
-            if press(&item.widget).is_some() {
+            if press(item).is_some() {
                 node.add_action(Action::Click);
             }
         } else {

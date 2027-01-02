@@ -44,8 +44,12 @@ fn restore_rank_weights_splits_and_workspace_without_focus() {
     let saved = area.clone();
     let before = s.capture_arrangement(&monitors());
     s.areas.clear();
-    s.move_window_to_workspace(ids[0], WorkspaceId::new(1))
-        .unwrap();
+    s.move_window_to_workspace(
+        ids[0],
+        WorkspaceId::new(1),
+        tessera_core::observed::MoveOrigin::User,
+    )
+    .unwrap();
     let plan = before.plan(&s, &monitors(), true);
     assert!(plan.moves.iter().any(|m| m.workspace == Some(ws)));
     apply_command(&mut s, Command::RestoreArrangement(Box::new(plan.clone()))).unwrap();

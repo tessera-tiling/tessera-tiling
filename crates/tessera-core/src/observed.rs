@@ -19,7 +19,10 @@ mod intent;
 mod knowledge;
 mod observe;
 pub use float::{FloatCause, OverflowFloat};
-pub use intent::{Intent, SessionIntent, WindowIntent, WindowIntentKind};
+pub use intent::{
+    FocusIntent, FocusOrigin, Intent, MoveIntent, MoveOperation, MoveOrigin, SessionIntent,
+    WindowIntent, WindowIntentKind, WindowMove,
+};
 pub use knowledge::{Observed, ParentRelation, Unobserved};
 pub use observe::{ObservedChange, ObservedDelta, ObservedSnapshot};
 
@@ -444,6 +447,11 @@ impl Window {
             Some(intent) => intent.value,
             None => self.observed.output,
         }
+    }
+
+    /// Whether a move to another output or workspace was asked for and is not seen yet.
+    pub const fn is_moving(&self) -> bool {
+        self.intent.output.is_some() || self.intent.workspace.is_some()
     }
 
     pub const fn is_sticky(&self) -> bool {

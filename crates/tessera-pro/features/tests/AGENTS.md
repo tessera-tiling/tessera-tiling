@@ -12,6 +12,7 @@ The integration tests of `tessera-pro`. Each folder with a `main.rs` is one test
 | `dependency_rules.rs` | Checks the dependency rules of the Pro packages against `cargo metadata` |
 | `locale_parity.rs` | Each Pro catalog has the messages and variables of the English one and no core id |
 | `profiles_context_sources.rs` | Local time, wake delay and the network sources |
+| `refused_unlock_live.rs` | Linux: the licence of a session over the real Secret Service, driven line by line by a script in a disposable session (`harness = false`, `test = false`) |
 | `smoke_macos_live_restore.rs` | macOS live restore, run from its own `main` (`harness = false`); it starts nothing without the name of a case |
 
 ## Subdirectories

@@ -193,10 +193,10 @@ error-seat-limit-reached = 此许可证的 3 个席位均已占用。请在另�
 error-seat-cloned = 此席位已被复制到另一台电脑，因此已被暂停。请在这台电脑上重新激活密钥。
 error-seat-inactive = 这台电脑的席位已被释放。请重新激活密钥以在此使用 Tessera Pro。
 ui-pro-activation-note = 激活需要联网，并占用许可证 3 个席位中的一个。Tessera 每 7 天续期一次席位，也可离线使用。
-ui-pro-license-waiting = 正在等待激活服务响应。Tessera 会继续排列窗口。
+ui-pro-license-waiting = 正在等待系统凭据存储或激活服务响应。系统可能会要求您解锁该存储。Tessera 会继续排列窗口。
 ui-pro-lease-until = 席位租约有效期至 { $time }
 ui-pro-deactivate-confirm = 释放这台电脑的席位
-ui-pro-data-retained = 数据将保留，重新激活 Pro 后即可再次使用。
+ui-pro-data-retained = 以前在这台电脑上用过 Pro 吗？您的会话、配置文件、自定义布局和预设仍然保留，激活后即可再次使用。
 ui-pro-remove-note = 移除密钥可离线进行，但不会释放席位；请先停用，以便将席位留给另一台电脑。
 cli-license-lease = 席位租约有效期至 { $time }
 

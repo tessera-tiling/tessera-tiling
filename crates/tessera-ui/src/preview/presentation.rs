@@ -177,6 +177,10 @@ pub fn paint_menu_tile_layer(painter: &mut impl VectorPainter, plan: &tiles::Men
     }
 }
 
+/// From the centre of a label down to its baseline, in ems: half the height of a capital, which
+/// sans-serif faces share. The line box that a toolkit centres is different in each.
+pub const HALF_CAPITAL: f64 = 0.36;
+
 /// Distinct passes keep tiled lettering behind floating windows in a live area card.
 pub const AREA_PICTURE_PASSES: [&str; 3] = ["tiledBodies", "tiledLetters", "floating"];
 pub const AREA_PICTURE_CANVAS_OPACITY: f64 = 0.06;

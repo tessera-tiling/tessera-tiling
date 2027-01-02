@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Opt-in offscreen Preferences host and software renderer readback for tests/previews.
+offscreen-capture = []
+
 [lints]
 workspace = true
 

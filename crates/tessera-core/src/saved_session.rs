@@ -207,6 +207,9 @@ pub enum RestoreOutcome {
     Unmanaged,
     TimedOut,
     Canceled,
+    /// The person moved the window to another monitor or workspace while the restore ran;
+    /// it stays there.
+    MovedByUser,
     /// The saved output is gone; the window went to `fallback`, if any output exists.
     OutputMissing {
         fallback: Option<OutputKey>,

@@ -85,7 +85,7 @@ impl Session {
         });
         for window in self.windows.values_mut() {
             let intent = &mut window.intent;
-            intent.workspace = intent.workspace.and_then(|mut target| {
+            intent.workspace = intent.workspace.take().and_then(|mut target| {
                 target.value = place(target.value)?;
                 Some(target)
             });

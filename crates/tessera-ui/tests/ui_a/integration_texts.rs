@@ -149,6 +149,21 @@ fn the_title_of_the_question_names_the_desktop_and_the_change() {
     }
 }
 
+/// The group names the desktop it integrates with, and never the window manager in general.
+#[test]
+fn the_group_of_the_integration_names_its_desktop() {
+    let mut faults = vec![];
+    for (locale, ..) in LOCALES {
+        for (kind, desktop) in [(GNOME, "GNOME"), (IntegrationKind::script(), "KDE Plasma")] {
+            let title = kind.group_title_id().text(&Localizer::with_locale(locale));
+            if !title.contains(desktop) {
+                faults.push(format!("{locale} has no {desktop:?}: {title}"));
+            }
+        }
+    }
+    none(&faults);
+}
+
 /// The question to remove is about the integration of Tessera, not about KWin.
 #[test]
 fn the_removal_question_names_tessera_before_the_path() {
@@ -200,6 +215,21 @@ fn each_result_is_a_sentence_about_the_desktop_of_the_person() {
         }
     }
     none(&faults);
+}
+
+/// The person changes one switch of GNOME, so the sentence is a failure in words, without a detail.
+#[test]
+fn an_install_while_all_extensions_are_off_names_gnome() {
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::view_model::integration_outcome;
+    for (locale, ..) in LOCALES {
+        let result = Ok(IntegrationOutcome::AllOff);
+        let (level, said) = integration_outcome(GNOME, &result, &Localizer::with_locale(locale));
+        assert_eq!(level, Level::Failure, "{locale}");
+        assert!(said.contains("GNOME"), "{locale}: {said}");
+        let english = text("en", "ui-integration-result-all-off");
+        assert_eq!(said == english, locale == "en", "{locale}: {said}");
+    }
 }
 
 #[test]

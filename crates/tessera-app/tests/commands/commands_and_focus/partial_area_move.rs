@@ -9,6 +9,7 @@ use std::sync::Arc;
 use tessera_app::wiring::{Input, open_windows_model, preferences_model, preferences_on_change};
 use tessera_backend::WindowId;
 use tessera_core::WorkspaceId;
+use tessera_core::conciliation::RetryPolicy;
 use tessera_i18n::{LocaleEnv, Localizer};
 use tessera_settings::NotificationStyle;
 use tessera_ui::notification::Notifier;
@@ -44,8 +45,7 @@ fn a_refused_window_stays_selected_and_the_undo_returns_only_the_moved_one() {
         inspecting_two_windows(Arc::clone(&shared)),
         "en",
     );
-    // Time stands still, so the session does not send the refused request again.
-    let _clock = fx.manual_clock();
+    let clock = fx.manual_clock();
     let app = Rc::new(RefCell::new(fx.session));
     let notices = Rc::new(common::Recorder::default());
     let on_change = preferences_on_change(
@@ -132,12 +132,24 @@ fn a_refused_window_stays_selected_and_the_undo_returns_only_the_moved_one() {
     desktop.workspace = WorkspaceId::new(1);
     desktop.windows[0].membership = WorkspaceId::new(1).into();
     *shared.inventory.lock().unwrap() = Some(desktop);
+    // It would accept a second request, and the time for one passes.
+    *shared.faults.fail_workspace_move.lock().unwrap() = None;
+    clock.advance(RetryPolicy::default().settle_timeout);
     app.borrow_mut()
         .handle(Input::Tick)
         .result
         .map(drop)
         .unwrap();
-    shared.take();
+    rig.session_changed();
+    assert!(
+        workspace_moves(&shared).is_empty(),
+        "the refused move is not sent again"
+    );
+    assert_eq!(
+        node(rig.tree(), &select(2)).state,
+        NodeState::Checked(true),
+        "the refused window stays in the list and selected"
+    );
 
     rig.on_event(&toast.child("action"), Edit::Press);
 

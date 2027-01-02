@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
+mod activate;
+
 /// Exercise the fixture by default. A parity run supplies the shipped SVG through
 /// TESSERA_ROBOT_SVG without linking a product extension.
 #[test]

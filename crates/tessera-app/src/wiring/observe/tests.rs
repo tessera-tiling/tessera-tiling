@@ -503,7 +503,8 @@ fn window_whose_last_output_is_gone_falls_back_to_primary() {
 
 /// A clamped window wider than its tile overhangs the monitor edge, so the backend
 /// attributes it to the neighbouring output; while its frame order is unsatisfied by that
-/// own frame it keeps the output it was planned on. Satisfied, moved elsewhere, given up,
+/// own frame it keeps the output it was planned on. Satisfied, moved elsewhere (also while
+/// the request is out, unless the frame is a late echo of a replaced order), given up,
 /// without an order, with its planned output gone or reported on an output plugged in by
 /// this observation, it follows the observation.
 #[test]
@@ -531,6 +532,8 @@ fn clamped_window_overhanging_monitor_edge_keeps_its_output() {
             due_in: Duration::from_millis(100),
         },
         outcome: None,
+        asked_at: Some(Rect::new(0, 0, 400, 600).expect("old tile")),
+        replaced: None,
         given_up: false,
         slow: false,
     };
@@ -544,12 +547,15 @@ fn clamped_window_overhanging_monitor_edge_keeps_its_output() {
         }),
         ..in_flight
     };
-    let output_after = |frame, orders: &[OrderView], outputs: &[_]| {
-        let mut window = Window::new(id, OutputId::new(1), CoreWorkspaceId::new(0));
+    let hold = |seen_on, frame, state: &Session, orders: &[OrderView], outputs: &[_]| {
+        let mut window = Window::new(id, seen_on, CoreWorkspaceId::new(0));
         window.observed.frame = Some(frame);
         let mut windows = [window];
-        hold_planned_outputs(&mut windows, &state, outputs, orders);
-        windows[0].observed.output
+        let moved = hold_planned_outputs(&mut windows, state, outputs, orders, |_| false);
+        (windows[0].observed.output, moved)
+    };
+    let output_after = |frame, orders: &[OrderView], outputs: &[_]| {
+        hold(OutputId::new(1), frame, &state, orders, outputs).0
     };
 
     assert_eq!(
@@ -568,6 +574,20 @@ fn clamped_window_overhanging_monitor_edge_keeps_its_output() {
         output_after(elsewhere, &[answered], &outputs),
         OutputId::new(1)
     );
+    assert_eq!(
+        output_after(elsewhere, &[in_flight], &outputs),
+        OutputId::new(1),
+        "the user moves the window while the request is out"
+    );
+    let echoed = OrderView {
+        replaced: Some(elsewhere),
+        ..in_flight
+    };
+    assert_eq!(
+        output_after(elsewhere, &[echoed], &outputs),
+        OutputId::new(0),
+        "the request of the replaced order lands late"
+    );
     let given_up = OrderView {
         given_up: true,
         ..answered
@@ -585,11 +605,37 @@ fn clamped_window_overhanging_monitor_edge_keeps_its_output() {
     before_plug.outputs.truncate(1);
     let mut plugged = [Window::new(id, OutputId::new(1), CoreWorkspaceId::new(0))];
     plugged[0].observed.frame = Some(clamped);
-    hold_planned_outputs(&mut plugged, &before_plug, &outputs, &[in_flight]);
+    hold_planned_outputs(&mut plugged, &before_plug, &outputs, &[in_flight], |_| {
+        false
+    });
     assert_eq!(
         plugged[0].observed.output,
         OutputId::new(1),
         "the window manager put the window on the output just plugged in"
+    );
+    let three = vec![
+        listed_output(0, true),
+        listed_output(1, false),
+        listed_output(2, false),
+    ];
+    let mut moving = state.clone();
+    moving.outputs.clone_from(&three);
+    moving.windows.get_mut(&id).unwrap().intent.output =
+        Some(tessera_core::observed::MoveIntent::new(
+            OutputId::new(1),
+            tessera_core::observed::ObsSeq::ZERO,
+            tessera_core::observed::MoveOrigin::Automatic,
+        ));
+    let old_frame = in_flight.asked_at.expect("asked_at");
+    assert_eq!(
+        hold(OutputId::new(0), old_frame, &moving, &[in_flight], &three),
+        (OutputId::new(0), vec![]),
+        "the window has not moved yet and stays on its order"
+    );
+    assert_eq!(
+        hold(OutputId::new(2), elsewhere, &moving, &[in_flight], &three),
+        (OutputId::new(2), vec![(id, in_flight.order)]),
+        "a move to a third monitor while an order is in flight takes back the order"
     );
 }
 

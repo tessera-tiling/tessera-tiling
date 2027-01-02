@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::access::ProFeature;
+use crate::access::{FeatureAccess, ProFeature};
 use tessera_config::{ConfigOverrides, load_native_config};
 use tessera_control::Request;
 use tessera_i18n::Localizer;
@@ -38,10 +38,10 @@ pub fn run(
         license,
         || license.access(platform),
         || {
-            // A daemon that is not running answers nothing; the connect says so.
-            let _ = tessera_app::platform::send_control_request(Request::Local(
+            tessera_app::platform::send_control_request(Request::Local(
                 tessera_control::LocalRequest::ReloadAccess,
-            ));
+            ))
+            .is_ok()
         },
         &tessera_app::resolve_locale_from_env().localizer(),
         std::io::stdin(),
@@ -50,7 +50,11 @@ pub fn run(
 }
 
 /// The same with explicit inputs: the order is "Pro?", "enabled?", then `reload`
-/// asks the daemon to read the licence again and the bridge waits for its socket.
+/// asks the daemon to read the licence again, says whether one answered, and the bridge waits for
+/// its socket.
+/// An agent starts this program, so it never asks to unlock the credential store. Where it may
+/// not look at the seat, the daemon decides alone: it listens only while Pro is active, so one that
+/// answers without a socket means "no Pro".
 /// Whether the session is supported is not asked: an agent application may start
 /// the bridge without the variables that tell, and a daemon that listens answered it.
 /// A connection the daemon closed is opened again in the same order, and a refusal
@@ -61,26 +65,34 @@ pub fn run_with(
     socket: &Path,
     license: &dyn LicensePort,
     access: impl Fn() -> Result<tessera_app::LicenseState, AppError>,
-    mut reload: impl FnMut(),
+    mut reload: impl FnMut() -> bool,
     localizer: &Localizer,
     input: impl Read + Send + 'static,
     output: impl Write,
 ) -> Result<(), AppError> {
     let mut open = || {
-        license.require(&access()?, ProFeature::Mcp.feature())?;
+        let state = access()?;
+        let allowed = license.require(&state, ProFeature::Mcp.feature());
+        if !FeatureAccess::read(&state).seat_unread() {
+            allowed.clone()?;
+        }
         let selection = load_native_config(&native_config(), &ConfigOverrides::default())
             .map_err(|error| AppError::config_error(&error))?;
         if !selection.config.mcp_enabled() {
             return Err(AppError::new(message_ids::MCP_DISABLED));
         }
-        reload();
+        let running = reload();
         let deadline = Instant::now() + CONNECT_PATIENCE;
         loop {
             match bridge::connect(socket, Trust::own()) {
                 Err(BridgeError::DaemonNotRunning(_)) if Instant::now() < deadline => {
                     std::thread::sleep(CONNECT_RETRY);
                 }
-                connected => break connected.map_err(failure),
+                Err(BridgeError::DaemonNotRunning(_)) if running && allowed.is_err() => {
+                    break Err(allowed.unwrap_err());
+                }
+                Err(error) => break Err(failure(error)),
+                Ok(daemon) => break Ok(daemon),
             }
         }
     };

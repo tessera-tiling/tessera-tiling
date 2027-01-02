@@ -199,6 +199,9 @@ use tessera_i18n::{FluentArgs, Localizer};
     "Each option explains what happens. Gestures have keyboard equivalents."
 )]
 #[case::uniform_padding("ui-tooltip-padding", "Same value on all four sides.")]
+#[case::integration_gnome("ui-section-integration", "GNOME integration")]
+#[case::integration_kde("ui-section-integration-script", "KDE Plasma integration")]
+#[case::integration_on("ui-integration-state-connected", "Installed and on.")]
 #[case::verdict_edit("ui-rules-verdict-edit", "Edit")]
 #[case::about_fold_log_note("ui-about-fold-log-note", "for troubleshooting")]
 #[case::about_fold_recovery_note(

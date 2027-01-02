@@ -112,6 +112,16 @@ fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
 }
 
 impl Scene {
+    pub(super) fn outline_focus(&self) -> Option<&NodeId> {
+        let focused = self.focus.as_ref()?;
+        let item = self.items.iter().find(|item| item.id == *focused)?;
+        let ringed = item
+            .style
+            .row_outline
+            .unwrap_or(tessera_ui::toolkit::focus_ring::Ringed::Control);
+        ringed.shows(self.by_key).then_some(focused)
+    }
+
     // A pointer press and Escape can change an entry's native editing state
     // without sending a text change. Read it back without moving the caret.
     pub(super) fn check_entry(&self, window: window::Id) -> Task<Message> {
@@ -177,6 +187,7 @@ impl Scene {
     }
 
     pub(super) fn key(&mut self, window: window::Id, key: Named, shift: bool) -> Task<Message> {
+        self.by_key = true;
         if key == Named::Tab {
             return next_focus(&self.items, self.focus.as_ref(), shift)
                 .map_or_else(Task::none, |id| self.move_focus(window, id));

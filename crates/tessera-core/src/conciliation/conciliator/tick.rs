@@ -208,6 +208,7 @@ impl Tick<'_> {
             window: divergence.window,
             order,
             generation: ledger.generation(),
+            movement: ledger.core().movement.clone(),
             action,
             divergence,
         });

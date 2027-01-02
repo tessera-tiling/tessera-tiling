@@ -22,6 +22,7 @@ use crate::preferences::{
 
 mod reference;
 pub use reference::reference;
+mod state_setups;
 mod states;
 pub use states::*;
 

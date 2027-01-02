@@ -80,6 +80,7 @@ fn each_state_offers_only_the_changes_that_make_sense() {
     use IntegrationAction::{Install, Remove};
     assert_eq!(IntegrationState::Absent.actions(), &[Install]);
     assert_eq!(IntegrationState::Installed.actions(), &[Install, Remove]);
+    assert_eq!(IntegrationState::NextLogin.actions(), &[Remove]);
     assert_eq!(IntegrationState::Waiting.actions(), &[Remove]);
     assert_eq!(IntegrationState::Connected.actions(), &[Remove]);
     assert_eq!(IntegrationState::Outdated.actions(), &[Install, Remove]);

@@ -92,7 +92,11 @@ impl Default for FrameConciliation {
 pub(super) struct Decision {
     /// The windows whose iconify or workspace order was given up in this
     /// step: their pending intent is dropped and they are placed again.
-    pub(super) released: Vec<(WindowId, tessera_core::WindowIntentKind)>,
+    pub(super) released: Vec<(
+        WindowId,
+        tessera_core::WindowIntentKind,
+        Option<tessera_core::observed::WindowMove>,
+    )>,
     /// The requests to send.
     pub(super) corrections: Vec<Correction>,
 }

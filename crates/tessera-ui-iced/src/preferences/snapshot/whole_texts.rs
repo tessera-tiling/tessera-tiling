@@ -3,13 +3,13 @@
 
 use super::*;
 use tessera_ui::preferences::navigation::SECTIONS;
+use tessera_ui::toolkit::layout::TranslationTable as _;
+use tessera_ui::toolkit::names::Measure;
 use tessera_ui_test_support::conformance::SWEPT_WIDTHS;
 
-/// Red when a text is larger than its frame, when a text on one line loses its tail for a reader
-/// too, and when a chord breaks between its keys.
-#[test]
-fn every_text_of_a_wide_page_is_whole_in_every_language() {
-    let width = SWEPT_WIDTHS[1];
+/// Red when a text ends in an ellipsis the language did not write, when it is larger than its
+/// frame, when a page name does not fit its row, and when a chord breaks between its keys.
+fn check(width: u32) {
     let license = content_id()
         .keyed("page", SectionId::About.id())
         .child("help")
@@ -37,15 +37,25 @@ fn every_text_of_a_wide_page_is_whole_in_every_language() {
             let items = sink.borrow();
             let name = section.title(&words);
             assert!(
-                items.iter().any(|item| item.semantics.name == name),
+                width == SWEPT_WIDTHS[0] || items.iter().any(|item| item.semantics.name == name),
                 "{locale}: the sidebar has a row '{name}'"
             );
             let found = items.iter().filter_map(cut).chain(split_chords(&items));
             let page = section.id();
-            faults.extend(found.map(|fault| format!("{locale}, {page}: {fault}")));
+            faults.extend(found.map(|fault| format!("{locale}, {page}, {width}: {fault}")));
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn every_text_is_whole_in_a_wide_window_in_every_language() {
+    check(SWEPT_WIDTHS[1]);
+}
+
+#[test]
+fn every_text_is_whole_in_a_narrow_window_in_every_language() {
+    check(SWEPT_WIDTHS[0]);
 }
 
 /// How `item` cuts its text, if it does.
@@ -73,14 +83,17 @@ fn cut(item: &Item) -> Option<String> {
             let needs = drawn(text, f32::INFINITY);
             (text, (needs.width, needs.height), (width, height))
         }
+        Widget::Tab { label, row, .. } => {
+            let around = 2 * row.padding.inline + IcedTable.metric(Measure::NavIconSize) + row.gap;
+            let needs = drawn(label, f32::INFINITY);
+            let across = needs.width + around as f32;
+            (label, (across, needs.height), (width, height))
+        }
         _ => return None,
     };
-    // A text the core keeps on one line ends in an ellipsis; its semantics keep it whole.
+    // A label or a title the core keeps on one line arrives here with its tail already cut.
     let one_line = matches!(item.widget, Widget::Label(_) | Widget::Group { .. });
-    let shortened = one_line
-        && text
-            .strip_suffix('…')
-            .is_some_and(|start| !item.semantics.name.starts_with(start.trim_end()));
+    let shortened = one_line && text.ends_with('…') && !item.semantics.name.contains(text.as_str());
     let outside = needs.0 > room.0 as f32 + 1.0 || needs.1 > room.1 as f32 + 1.0;
     (shortened || outside)
         .then(|| format!("'{text}' needs {needs:?} and has {room:?} at {left}, {top}"))

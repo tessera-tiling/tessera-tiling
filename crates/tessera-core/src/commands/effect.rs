@@ -6,6 +6,7 @@ use std::time::Duration;
 use super::ForwardedCommand;
 use crate::layout::{Placement, WindowId};
 use crate::model::{OutputId, WorkspaceId};
+use crate::observed::{MoveOperation, WindowMove};
 
 /// An observable outcome the adapter must perform.
 ///
@@ -51,6 +52,11 @@ pub enum Effect {
     FocusWindow {
         window: WindowId,
     },
+    /// A follow-up owned by this move, withdrawn if that move is refused.
+    AfterMove {
+        movement: WindowMove,
+        effect: Box<Self>,
+    },
     /// Focus an empty output (the adapter decides how to focus its root surface).
     FocusOutput {
         output: OutputId,
@@ -59,10 +65,12 @@ pub enum Effect {
     MoveWindowToOutput {
         window: WindowId,
         output: OutputId,
+        operation: MoveOperation,
     },
     SetWindowWorkspace {
         window: WindowId,
         workspace: WorkspaceId,
+        operation: MoveOperation,
     },
     SetWindowSticky {
         window: WindowId,
@@ -115,6 +123,43 @@ pub enum Effect {
 }
 
 impl Effect {
+    /// Drops the actually refused operations and their follow-ups, and recomputes stale frames.
+    pub fn after_refused_moves(
+        rest: impl IntoIterator<Item = Self>,
+        refused: &[WindowMove],
+    ) -> Vec<Self> {
+        rest.into_iter()
+            .filter_map(|effect| match effect {
+                Self::AfterMove { ref movement, .. }
+                    if refused
+                        .iter()
+                        .any(|refused| refused.operation() == movement.operation()) =>
+                {
+                    None
+                }
+                Self::MoveWindowToOutput { ref operation, .. }
+                | Self::SetWindowWorkspace { ref operation, .. }
+                    if refused
+                        .iter()
+                        .any(|refused| refused.operation() == operation) =>
+                {
+                    None
+                }
+                Self::ApplyFrames { output, .. } => Some(Self::Retile { output }),
+                other => Some(other),
+            })
+            .collect()
+    }
+
+    /// A delayed return remains a visit, including when owned by a move.
+    pub fn returns_to_workspace(&self) -> bool {
+        match self {
+            Self::ActivateWorkspaceAfter { .. } => true,
+            Self::AfterMove { effect, .. } => effect.returns_to_workspace(),
+            _ => false,
+        }
+    }
+
     /// Whether carrying it out reads or moves a window, so it waits for a session that can.
     /// Every other effect runs without the desktop.
     pub fn needs_windows(&self) -> bool {
@@ -123,6 +168,7 @@ impl Effect {
             | Self::Retile { .. }
             | Self::MinimizeWindow { .. }
             | Self::FocusWindow { .. }
+            | Self::AfterMove { .. }
             | Self::FocusOutput { .. }
             | Self::MoveWindowToOutput { .. }
             | Self::SetWindowWorkspace { .. }

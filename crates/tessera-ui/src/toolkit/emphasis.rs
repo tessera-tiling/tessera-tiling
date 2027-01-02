@@ -153,21 +153,29 @@ pub fn described_row_title(
     )
 }
 
+/// Where a row without a description draws its title in `frame`: its start, its top and its
+/// room. `parts` is the start and the top of the parts it holds, `inset` its inline and block
+/// padding, and `line` the height of the title in a room. Parts under the title leave it the
+/// whole line; parts beside it leave what is before them.
 pub fn trailing_row_title(
     frame: Rect,
-    first_control_offset: Option<u32>,
-    inset: u32,
+    parts: Option<(u32, u32)>,
+    (inset, block): (u32, u32),
     gap: u32,
-    line: impl FnOnce(u32) -> u32,
+    line: impl Fn(u32) -> u32,
 ) -> (u32, u32, u32) {
-    let room = first_control_offset
-        .unwrap_or(frame.width)
+    let whole = frame.width.saturating_sub(2 * inset);
+    if parts.is_some_and(|(start, top)| start <= inset && top >= block + line(whole)) {
+        return (inset, block, whole);
+    }
+    let room = parts
+        .map_or(frame.width, |(start, _)| start)
         .saturating_sub((2 * inset).max(gap));
     (inset, frame.height.saturating_sub(line(room)) / 2, room)
 }
 
 #[cfg(test)]
-mod tests {
+mod banner_tests {
     use super::*;
 
     #[test]
@@ -238,6 +246,11 @@ mod tests {
             Color::Accent
         );
     }
+}
+
+#[cfg(test)]
+mod row_tests {
+    use super::*;
 
     #[test]
     fn a_checked_fold_does_not_get_the_selected_area_outline() {
@@ -280,19 +293,33 @@ mod tests {
             (14, 14, 80)
         );
         assert_eq!(
-            trailing_row_title(frame, Some(90), 14, 12, |room| {
+            trailing_row_title(frame, Some((90, 5)), (14, 9), 12, |room| {
                 assert_eq!(room, 62);
                 12
             }),
             (14, 14, 62)
         );
         assert_eq!(
-            trailing_row_title(frame, Some(90), 4, 22, |room| {
+            trailing_row_title(frame, Some((90, 5)), (4, 9), 22, |room| {
                 assert_eq!(room, 68);
                 12
             }),
             (4, 14, 68)
         );
+    }
+
+    /// Red when parts under the title, which start where it starts, leave it no room.
+    #[test]
+    fn a_row_title_over_its_parts_has_the_whole_line() {
+        let frame = Rect {
+            x: 10,
+            y: 20,
+            width: 200,
+            height: 80,
+        };
+        let title = |parts| trailing_row_title(frame, Some(parts), (14, 9), 12, |_| 20);
+        assert_eq!(title((14, 37)), (14, 9, 172));
+        assert_eq!(title((90, 37)), (14, 30, 62), "the parts stand beside it");
     }
 
     #[test]

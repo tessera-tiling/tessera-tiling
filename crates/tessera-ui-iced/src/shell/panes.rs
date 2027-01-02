@@ -77,6 +77,7 @@ impl Panes {
             Scene {
                 menu: None,
                 focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
+                by_key: open.is_some_and(|scene| scene.by_key),
                 dark,
                 items,
                 window,

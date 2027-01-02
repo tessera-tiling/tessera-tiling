@@ -177,7 +177,8 @@ impl<F: ToolkitFactory> Realizer<F> {
     /// the sizes `measure` gives natively, and keeps the answer for the next
     /// [`Realizer::realize`] ([`Realizer::set_compact_under`]). Says whether the answer changed,
     /// so the library realizes the tree again only then. A library asks again when the width
-    /// of its page, the language or the tree changes.
+    /// of its page, the language or the tree changes. `measure` is asked only for the nodes the
+    /// answer needs.
     pub fn fold_tables(
         &mut self,
         tree: &Tree,
@@ -186,20 +187,25 @@ impl<F: ToolkitFactory> Realizer<F> {
         drawn: &DrawnValues,
         measure: impl Fn(&TreeNode, u32) -> Size,
     ) -> bool {
-        let viewport = Viewport {
-            size: Size {
-                width,
-                height: u32::MAX / 2,
-            },
-            compact: self.compact,
+        // Measuring is slow in a library: a tree whose tables have one form is not measured.
+        let folded: Vec<NodeId> = if folded_tables(tree, |_| true).is_empty() {
+            Vec::new()
+        } else {
+            let viewport = Viewport {
+                size: Size {
+                    width,
+                    height: u32::MAX / 2,
+                },
+                compact: self.compact,
+            };
+            let frames = solve(tree, table, viewport, Direction::Ltr, drawn, measure);
+            let framed: std::collections::HashSet<&NodeId> =
+                frames.iter().map(|frame| &frame.id).collect();
+            folded_tables(tree, |id| framed.contains(id))
+                .into_iter()
+                .cloned()
+                .collect()
         };
-        let frames = solve(tree, table, viewport, Direction::Ltr, drawn, measure);
-        let framed: std::collections::HashSet<&NodeId> =
-            frames.iter().map(|frame| &frame.id).collect();
-        let folded: Vec<NodeId> = folded_tables(tree, |id| framed.contains(id))
-            .into_iter()
-            .cloned()
-            .collect();
         let changed = folded != self.compact_under;
         self.compact_under = folded;
         changed

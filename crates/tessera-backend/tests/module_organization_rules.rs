@@ -186,7 +186,16 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
         if crate_name == "tessera-ui" {
             let view_model = src.join("view_model");
             if view_model.is_dir() {
+                // Test code belongs to `test_architecture_rules`.
+                let test_only = test_only_modules(&rust_files(&src));
                 for path in rust_files(&view_model) {
+                    let test_code = path
+                        .file_name()
+                        .is_some_and(|name| name.to_string_lossy().ends_with("_tests.rs"))
+                        || test_only.iter().any(|module| path.starts_with(module));
+                    if test_code {
+                        continue;
+                    }
                     let text = fs::read_to_string(&path).expect("UTF-8 Rust file");
                     let count = text.matches("preferences::pages").count();
                     if count > 0 {
@@ -198,6 +207,8 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
         }
         if crate_name == "tessera-ui" {
             let preferences = src.join("preferences");
+            // Test code belongs to `test_architecture_rules`.
+            let test_only = test_only_modules(&rust_files(&src));
             for path in rust_files(&preferences) {
                 let in_prefs = path
                     .strip_prefix(&preferences)
@@ -209,6 +220,13 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                     .unwrap_or_default();
                 let stem = first.trim_end_matches(".rs");
                 if stem == "pages" || PAGE_ORCHESTRATION.contains(&stem) {
+                    continue;
+                }
+                let test_code = path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().ends_with("_tests.rs"))
+                    || test_only.iter().any(|module| path.starts_with(module));
+                if test_code {
                     continue;
                 }
                 let text = fs::read_to_string(&path).expect("UTF-8 Rust file");

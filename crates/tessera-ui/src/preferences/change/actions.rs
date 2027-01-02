@@ -50,9 +50,9 @@ pub fn preference_control_id(
             tessera_i18n::ids::UI_TAB_SHORTCUTS
         }
         PreferencesChange::SetModifierGroup { .. } => tessera_i18n::ids::UI_SHORTCUTS_BASES_TITLE,
-        PreferencesChange::ActivateLicense(_) | PreferencesChange::ConfirmInstallation(_) => {
-            tessera_i18n::ids::UI_PREFERENCES_LICENSE_KEY_LABEL
-        }
+        PreferencesChange::ActivateLicense(_)
+        | PreferencesChange::ConfirmInstallation(_)
+        | PreferencesChange::StopLicenseWait => tessera_i18n::ids::UI_PREFERENCES_LICENSE_KEY_LABEL,
         PreferencesChange::RemoveLicense => tessera_i18n::ids::UI_PREFERENCES_LICENSE_REMOVE,
         PreferencesChange::DeactivateSeat => tessera_i18n::ids::UI_PREFERENCES_LICENSE_DEACTIVATE,
         PreferencesChange::Contributed { section, .. } => section.message_id(),

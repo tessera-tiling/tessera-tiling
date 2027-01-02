@@ -14,6 +14,7 @@ fn working_set_fallback_is_partial_and_success_only_offers_close() {
         },
         O::WorkspaceUnsupported,
         O::Canceled,
+        O::MovedByUser,
         O::OutputMissing { fallback: None },
         O::Placed,
     ] {
@@ -186,6 +187,7 @@ fn working_set_tree_names_each_reason_and_announces_completion() {
             ids::UI_WORKING_FAILED,
         ),
         (O::Canceled, ids::UI_WORKING_CANCELED),
+        (O::MovedByUser, ids::UI_WORKING_MOVED_BY_USER),
     ] {
         let card = Card::finished(
             &l,

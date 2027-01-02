@@ -134,17 +134,14 @@ fn list_outputs_sanitizes_and_caps_the_output_name() {
 #[test]
 fn unconfirmed_workspace_move_does_not_hold() {
     use tessera_control::Expectation;
-    use tessera_core::observed::{Intent, ObsSeq, Window, WindowMembership};
+    use tessera_core::observed::{MoveIntent, MoveOrigin, ObsSeq, Window, WindowMembership};
     use tessera_core::{OutputId, WorkspaceId};
 
     let win = WindowId::new(1);
     let target = WorkspaceId::new(2);
     let mut state = Session::default();
     let mut window = Window::new(win, OutputId::new(0), target);
-    window.intent.workspace = Some(Intent {
-        value: target,
-        issued_after: ObsSeq::ZERO,
-    });
+    window.intent.workspace = Some(MoveIntent::new(target, ObsSeq::ZERO, MoveOrigin::User));
     state.windows.insert(win, window);
 
     let expectation = Expectation::Workspace {

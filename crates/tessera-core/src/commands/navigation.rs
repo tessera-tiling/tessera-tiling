@@ -272,7 +272,8 @@ pub(super) fn trade_outputs(
     });
     let mut effects = Vec::new();
     for ((output, leaves, arrives), rank) in trades.into_iter().zip(ranks) {
-        state.move_window_to_output(arrives, output)?;
+        let operation =
+            state.move_window_to_output(arrives, output, crate::observed::MoveOrigin::User)?;
         let area = state
             .areas
             .entry(state.area_key(workspace, output))
@@ -284,6 +285,7 @@ pub(super) fn trade_outputs(
         effects.push(Effect::MoveWindowToOutput {
             window: arrives,
             output,
+            operation,
         });
     }
     Ok(effects)

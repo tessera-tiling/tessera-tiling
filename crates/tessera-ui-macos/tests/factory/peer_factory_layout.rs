@@ -639,11 +639,70 @@ mod native {
         );
     }
 
+    /// A child that asks for a third of a horizontal group gets it, and a child that fills gets the
+    /// other two.
+    fn horizontal_fraction_one_third_and_fill_split_one_to_two(mtm: MainThreadMarker) {
+        use objc2_foundation::NSSize;
+        use std::num::NonZeroU16;
+        use tessera_ui::toolkit::layout::SizeRule;
+        let parent_id = NodeId::root(Surface::Preferences).child("split");
+        let sized = |name: &'static str, kind: NodeKind, size: SizeRule| {
+            TreeNode::new(parent_id.child(name), kind).with_layout(LayoutSpec {
+                size,
+                ..LayoutSpec::of(kind)
+            })
+        };
+        let third = SizeRule::Fraction(1, NonZeroU16::new(3).expect("three is not zero"));
+        let tree = Tree::new(
+            TreeNode::new(parent_id.clone(), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    axis: Axis::Horizontal,
+                    gap: None,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_child(sized("gallery", NodeKind::List, third))
+                .with_child(sized("detail", NodeKind::Group, SizeRule::Fill)),
+        )
+        .expect("the ids are unique and nested");
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree, "en");
+
+        let host = NSView::new(mtm);
+        let stack = realizer
+            .factory()
+            .view_of(&parent_id)
+            .expect("the group has a view")
+            .downcast::<NSStackView>()
+            .expect("the group is a stack");
+        host.addSubview(&stack);
+        stack.setFrameSize(NSSize::new(900.0, 300.0));
+        stack
+            .widthAnchor()
+            .constraintEqualToConstant(900.0)
+            .setActive(true);
+        stack
+            .heightAnchor()
+            .constraintEqualToConstant(300.0)
+            .setActive(true);
+        host.layoutSubtreeIfNeeded();
+
+        let widths: Vec<f64> = stack
+            .arrangedSubviews()
+            .iter()
+            .map(|view| view.frame().size.width)
+            .collect();
+        assert!(
+            matches!(widths[..], [left, right]
+                if (left - 300.0).abs() < 1.0 && (right - 600.0).abs() < 1.0),
+            "one third and the rest of 900: {widths:?}"
+        );
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 8] = [
+        let cases: [Case; 9] = [
             (
                 "a_switch_outside_a_row_draws_its_caption",
                 a_switch_outside_a_row_draws_its_caption,
@@ -675,6 +734,10 @@ mod native {
             (
                 "an_update_keeps_the_described_row_trailing",
                 an_update_keeps_the_described_row_trailing,
+            ),
+            (
+                "horizontal_fraction_one_third_and_fill_split_one_to_two",
+                horizontal_fraction_one_third_and_fill_split_one_to_two,
             ),
         ];
         let failed = cases

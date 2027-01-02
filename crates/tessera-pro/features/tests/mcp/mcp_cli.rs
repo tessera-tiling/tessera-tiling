@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tessera_app::{AppError, CliContribution};
 use tessera_app_test_support::assert_eq;
 use tessera_i18n::{Localizer, ids};
-use tessera_pro::access::{FeatureAccess, ProStatus};
+use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::mcp_cli::McpSubcommand;
 use tessera_pro::{LicenseSource, PRO_REQUIRED_EXIT, ProLicense};
 
@@ -47,7 +47,7 @@ fn bridge(
     config: &Path,
     runtime: &Path,
     access: &FeatureAccess,
-    reload: impl FnMut(),
+    reload: impl FnMut() -> bool,
     output: Captured,
 ) -> Result<(), AppError> {
     tessera_pro::mcp_cli::bridge::run_with(
@@ -73,7 +73,7 @@ fn disabled_mcp_fails_before_runtime_socket_access() {
         &crate::mcp_wire::endpoint(directory.path()),
         &license(),
         || Ok(licensed().state()),
-        || {},
+        || true,
         &Localizer::with_locale("en"),
         Cursor::new(Vec::<u8>::new()),
         Vec::<u8>::new(),
@@ -124,7 +124,7 @@ fn a_running_bridge_reads_the_configuration_after_it_moves() {
             &crate::mcp_wire::endpoint(&runtime),
             &license(),
             || Ok(licensed().state()),
-            || {},
+            || true,
             &Localizer::with_locale("en"),
             stdin,
             stdout,
@@ -160,7 +160,10 @@ fn without_a_licence_the_bridge_is_unavailable_and_asks_nothing() {
         &config,
         directory.path(),
         &FeatureAccess::offered(ProStatus::Free(tessera_pro::access::FreeReason::Absent)),
-        || reloaded.set(true),
+        || {
+            reloaded.set(true);
+            true
+        },
         Captured::default(),
     )
     .unwrap_err();
@@ -177,7 +180,7 @@ fn where_mcp_is_unsupported_the_bridge_is_unavailable() {
         &config,
         directory.path(),
         &FeatureAccess::unknown_platform(),
-        || {},
+        || true,
         Captured::default(),
     )
     .unwrap_err();
@@ -209,6 +212,7 @@ fn the_bridge_reloads_the_licence_and_waits_for_the_socket_that_follows() {
                 BufReader::new(&stream).read_line(&mut line).unwrap();
                 writeln!(&stream, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{}}}}").unwrap();
             }));
+            true
         },
         output.clone(),
     );
@@ -264,7 +268,7 @@ fn an_agent_connected_before_the_socket_moved_needs_no_new_setting() {
         &enabled_config(&home),
         &run,
         &licensed(),
-        || {},
+        || true,
         output.clone(),
     );
 
@@ -309,7 +313,7 @@ fn a_bridge_the_daemon_closed_says_why_it_cannot_come_back_and_returns_later() {
             &crate::mcp_wire::endpoint(&runtime),
             &license(),
             || Ok(licensed().state()),
-            || {},
+            || true,
             &Localizer::with_locale("en"),
             stdin,
             stdout,
@@ -370,7 +374,14 @@ fn the_bridge_retries_a_busy_pipe_for_two_seconds() {
 fn assert_connect_timeout(directory: &Path) {
     let config = enabled_config(directory);
     let started = Instant::now();
-    let error = bridge(&config, directory, &licensed(), || {}, Captured::default()).unwrap_err();
+    let error = bridge(
+        &config,
+        directory,
+        &licensed(),
+        || true,
+        Captured::default(),
+    )
+    .unwrap_err();
     let waited = started.elapsed();
     assert_eq!(error.message_id(), ids::CLI_MCP_DAEMON_NOT_RUNNING);
     let socket = crate::mcp_wire::endpoint(directory);
@@ -410,9 +421,53 @@ fn a_bridge_without_the_session_environment_finds_the_socket() {
             .unwrap();
         writeln!(&stream, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{}}}}").unwrap();
     });
-    let result = bridge(&config, &bridges, &licensed(), || {}, Captured::default());
+    let result = bridge(&config, &bridges, &licensed(), || true, Captured::default());
     assert_eq!(result, Ok(()));
     daemon.join().unwrap();
+}
+
+/// An agent starts the bridge, so it may not ask to unlock the credential store. The daemon, which
+/// listens only while Pro is active, then decides. A daemon that answers and does not listen has no
+/// Pro; that no daemon runs, or that the socket is not safe, is said as it is.
+#[test]
+#[cfg(unix)]
+fn a_bridge_that_may_not_look_at_the_seat_leaves_the_answer_to_the_daemon() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = enabled_config(directory.path());
+    let unread = FeatureAccess::offered(ProStatus::Free(FreeReason::Refused(
+        "error-seat-store-locked".to_owned(),
+    )));
+    let listener = tessera_mcp::ipc::bind(&crate::mcp_wire::endpoint(directory.path())).unwrap();
+    let daemon = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        BufReader::new(&stream)
+            .read_line(&mut String::new())
+            .unwrap();
+        writeln!(&stream, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{}}}}").unwrap();
+    });
+    let run = |running| {
+        bridge(
+            &config,
+            directory.path(),
+            &unread,
+            || running,
+            Captured::default(),
+        )
+    };
+    assert_eq!(run(true), Ok(()));
+    daemon.join().unwrap();
+
+    assert_eq!(run(true).unwrap_err().exit_code(), PRO_REQUIRED_EXIT);
+    let error = run(false).unwrap_err();
+    assert_eq!(error.message_id(), ids::CLI_MCP_DAEMON_NOT_RUNNING);
+
+    use std::os::unix::fs::PermissionsExt;
+    let socket = crate::mcp_wire::endpoint(directory.path());
+    let _listener = tessera_mcp::ipc::bind(&socket).unwrap();
+    let open = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(socket.parent().unwrap(), open).unwrap();
+    let error = run(true).unwrap_err();
+    assert_eq!(error.message_id(), ids::CLI_MCP_DAEMON_UNTRUSTED);
 }
 
 /// The fallback opens no way around the check of the directory.
@@ -428,7 +483,7 @@ fn a_bridge_without_the_session_environment_refuses_an_open_directory() {
     let open = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(socket.parent().unwrap(), open).unwrap();
 
-    let error = bridge(&config, &bridges, &licensed(), || {}, Captured::default()).unwrap_err();
+    let error = bridge(&config, &bridges, &licensed(), || true, Captured::default()).unwrap_err();
     assert_eq!(error.message_id(), ids::CLI_MCP_DAEMON_UNTRUSTED);
 
     // The owner is asked of the same path, whoever named it.
@@ -483,7 +538,7 @@ fn three_requests_followed_by_eof_deliver_three_answers_and_success() {
         &crate::mcp_wire::endpoint(dir.path()),
         &license(),
         || Ok(licensed().state()),
-        || {},
+        || true,
         &Localizer::with_locale("en"),
         Cursor::new(input),
         &mut output,

@@ -190,7 +190,8 @@ fn move_window_to_workspace_emits_set_window_workspace_effect() {
         effects[0],
         Effect::SetWindowWorkspace {
             window: W2,
-            workspace: WorkspaceId::new(2)
+            workspace: WorkspaceId::new(2),
+            operation: crate::model::commands_support::move_operation(&effects, W2),
         }
     );
     crate::model::commands_support::confirm_intents(&mut state);

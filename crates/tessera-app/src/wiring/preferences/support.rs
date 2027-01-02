@@ -22,6 +22,10 @@ pub(super) fn apply(
             session.remove_license()?;
             Ok(None)
         }
+        PreferencesChange::StopLicenseWait => {
+            session.change_license(crate::extensions::LicenseChange::StopWaiting)?;
+            Ok(None)
+        }
         PreferencesChange::DeactivateSeat => {
             session.deactivate_seat()?;
             Ok(None)

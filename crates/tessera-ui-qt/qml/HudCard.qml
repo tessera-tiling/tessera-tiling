@@ -29,8 +29,8 @@ Kirigami.ShadowedRectangle {
     onComparisonChanged: comparisonIndex = 0
     // Where the card model places the image (`CardBadge.qml`).
     property string badge: ""
-    // The sign before the title of a warning or a failure, as the calls of the core that paint it
-    // (`Ui.replay`); empty draws none.
+    // The artwork of the sign before the title of a warning or a failure, as `SymbolIcon` reads it;
+    // empty draws none.
     property string sign: ""
     // The neutral raster of the mark node.
     property var mark: null

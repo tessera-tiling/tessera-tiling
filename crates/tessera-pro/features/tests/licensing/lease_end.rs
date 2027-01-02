@@ -28,8 +28,7 @@ use tessera_protocol::response::{JsFrame, LayoutResponse};
 use tessera_ui::preferences::CustomLayoutStatus;
 use tessera_worker::CustomLayoutError;
 
-use crate::seat_fakes::{IAT, LICENSE, LIFETIME, Rig, Script, rig};
-use crate::wiring_license::{TEST_TRUST, VALID};
+use crate::seat_fakes::{IAT, LICENSE, LIFETIME, Rig, Script, TEST_TRUST, VALID, rig};
 
 const LAYOUTS: &str = "layouts:\n  - tall\n";
 

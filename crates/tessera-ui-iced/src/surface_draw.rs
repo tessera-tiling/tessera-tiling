@@ -30,6 +30,13 @@ mod icon;
 pub(crate) use icon::HIGH_CONTRAST;
 pub(crate) use icon::{NeutralSymbol, TabIcon};
 mod look;
+// The snapshot tests drive this module and the offscreen-capture feature ships it.
+// The test-architecture ratchet bans `cfg(any(test, ...))`, so each user gates it
+// plainly; the `not(test)` keeps the two declarations exclusive in every build.
+#[cfg(test)]
+pub(crate) mod offscreen;
+#[cfg(all(not(test), feature = "offscreen-capture"))]
+pub(crate) mod offscreen;
 pub(crate) use look::{
     BODY, CHECK_GAP, CHECK_SIDE, FONT, HEADING_ONE, HEADING_TWO, RADIO_GAP, RADIO_SIDE, pill,
     pill_text, role, theme,
@@ -167,7 +174,7 @@ pub(crate) struct Semantics {
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
-    /// The keys that a shortcut recorder holds.
+    /// The option chosen, the text of a field or the keys that a shortcut recorder holds.
     pub(crate) value: Option<String>,
     /// What a reader hears after the name: the unit, the notes and why the control is off.
     pub(crate) description: Option<String>,
@@ -185,6 +192,9 @@ pub(crate) struct Style {
     pub(crate) ink: Option<Color>,
     /// The outline of a badge on a selected row: its width and the role of the row's text.
     pub(crate) outline: Option<(u32, Color)>,
+    /// The neutral keyboard action and outline class of a row control.
+    pub(crate) row_activation: Option<tessera_ui::toolkit::event::routing::PressEdit>,
+    pub(crate) row_outline: Option<tessera_ui::toolkit::focus_ring::Ringed>,
     pub(crate) badge: Option<(
         tessera_ui::toolkit::drawn::NavBadgeValues,
         tessera_ui::toolkit::component::Level,

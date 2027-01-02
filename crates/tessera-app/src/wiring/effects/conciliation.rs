@@ -2,6 +2,8 @@
 //! The frame plan and the corrections the conciliator asks of the backend.
 
 use super::*;
+use tessera_core::WindowIntentKind;
+use tessera_core::observed::WindowMove;
 
 impl App {
     /// Logs and records the frame plan one output receives, so the host log
@@ -218,6 +220,20 @@ impl App {
             self.state.freeze_natural_size(placement.window);
         }
         self.frames.conciliator.plan_frames(&plan);
+        for placement in &plan {
+            if let Some(intent) = self
+                .state
+                .window(placement.window)
+                .and_then(|window| window.intent.output.as_ref())
+            {
+                self.frames.conciliator.own_output_frame(
+                    placement.window,
+                    intent.value,
+                    placement.frame,
+                    intent.operation.clone(),
+                );
+            }
+        }
         self.reconcile_at(now)
     }
 
@@ -303,8 +319,11 @@ impl App {
             &self.localizer,
             self.frames.reconciliation(),
         );
-        for (window, kind) in decision.released {
-            if self.state.drop_intent(window, kind) {
+        for (window, kind, movement) in decision.released {
+            if self
+                .state
+                .release_order_intent(window, kind, movement.as_ref())
+            {
                 self.retile_window_output(window, RelayoutCause::ConciliationReleased);
             }
         }
@@ -320,24 +339,29 @@ impl App {
             return Ok(());
         }
         let skipped = self.localizer.text(LOG_EFFECTS_CORRECTION_SKIPPED);
-        let mut failure = None;
+        let mut failure: Option<AppError> = None;
         for correction in corrections {
             frame_conciliation::trace::log_correction(&self.localizer, correction);
-            if let Err(error) = self.execute_correction(*correction)
+            if let Err(error) = self.execute_correction(correction)
                 && let Some(error) = error.fatal(&skipped)
             {
-                failure.get_or_insert(EffectFailure::Fatal(error));
+                if let Some(first) = &mut failure {
+                    first.keep_refusals_from(&error);
+                } else {
+                    failure = Some(error);
+                }
             }
         }
-        failure.map_or(Ok(()), Err)
+        failure.map_or(Ok(()), |error| Err(EffectFailure::Fatal(error)))
     }
 
     /// Executes one correction: the only place the session asks the backend
     /// for a frame, an iconify on the conciliator's behalf, or a move to a
     /// workspace the conciliator ordered.
-    fn execute_correction(&mut self, correction: Correction) -> Result<(), EffectFailure> {
-        match correction {
-            Correction::RequestFrame { window, frame } => {
+    fn execute_correction(&mut self, correction: &Correction) -> Result<(), EffectFailure> {
+        let movement = correction.movement().cloned();
+        match *correction {
+            Correction::RequestFrame { window, frame, .. } => {
                 // The zoom slot on a Real backend is the OS mode, not a tile:
                 // the fullscreen facet places the window, and the layout frame
                 // retires against the plan instead of moving a window the
@@ -363,8 +387,21 @@ impl App {
                         .withdraw(window, tessera_core::conciliation::Order::Frame(frame));
                     return Ok(());
                 }
-                self.unmaximize_for_tile(window, frame)?;
-                self.send_frame(window, frame)
+                let delivered = self
+                    .unmaximize_for_tile(window, frame)
+                    .and_then(|()| self.send_frame(window, frame));
+                if let Err(error) = delivered {
+                    if let Some(movement) =
+                        movement.filter(|movement| movement.operation().origin().refusal_is_final())
+                    {
+                        self.take_back_move(&movement);
+                        return Err(EffectFailure::Fatal(
+                            error.into_app_error().with_refused_move(movement),
+                        ));
+                    }
+                    return Err(error);
+                }
+                Ok(())
             }
             Correction::Iconify { window } => {
                 let sent = self
@@ -381,20 +418,57 @@ impl App {
                     // The window manager never received the iconify: the
                     // order is taken back, the window is not minimized, and
                     // it is tiled again.
-                    self.frames.conciliator.withdraw(window, Order::Iconify);
-                    self.state
-                        .drop_intent(window, tessera_core::WindowIntentKind::Minimized);
-                    self.retile_window_output(window, RelayoutCause::IconifyWithdrawn);
+                    self.take_back(
+                        window,
+                        Order::Iconify,
+                        WindowIntentKind::Minimized,
+                        RelayoutCause::IconifyWithdrawn,
+                    );
                 }
                 delivered
             }
-            Correction::MoveToWorkspace { window, workspace } => {
+            Correction::MoveToWorkspace {
+                window, workspace, ..
+            } => {
                 let moved = self.backend.window_workspace_move().and_then(|facet| {
                     facet.move_window_to(window, BackendWorkspaceId::new(workspace.raw()))
                 });
-                applied_or_unsupported(moved, BackendOperation::WindowWorkspaceMove)
+                let delivered =
+                    applied_or_unsupported(moved, BackendOperation::WindowWorkspaceMove);
+                if let Err(error) = delivered {
+                    if let Some(movement) =
+                        movement.filter(|movement| movement.operation().origin().refusal_is_final())
+                    {
+                        self.take_back_move(&movement);
+                        return Err(EffectFailure::Fatal(
+                            error.into_app_error().with_refused_move(movement),
+                        ));
+                    }
+                    return Err(error);
+                }
+                Ok(())
             }
         }
+    }
+
+    fn take_back_move(&mut self, movement: &WindowMove) {
+        self.frames.conciliator.withdraw_move(movement);
+        self.state.withdraw_refused_intent(movement);
+        self.retile_window_output(movement.window(), RelayoutCause::MoveWithdrawn);
+    }
+
+    /// Takes back an order whose request failed: the window stays as it is observed, and its
+    /// output is laid out again.
+    fn take_back(
+        &mut self,
+        window: WindowId,
+        order: Order,
+        intent: WindowIntentKind,
+        cause: RelayoutCause,
+    ) {
+        self.frames.conciliator.withdraw(window, order);
+        self.state.drop_intent(window, intent);
+        self.retile_window_output(window, cause);
     }
 
     /// Takes a window out of the maximized state before its tile frame: a
@@ -428,6 +502,7 @@ impl App {
     /// Sends one frame. An asynchronous backend answers through a later
     /// `GeometryReconciled` event; a synchronous one answers here.
     fn send_frame(&mut self, window: WindowId, frame: Rect) -> Result<(), EffectFailure> {
+        self.window_sessions.denied.remove(&window);
         let id = self.diagnostics.record_geometry_dispatched(window, frame);
         match self
             .backend
@@ -465,6 +540,7 @@ impl App {
             }
             tessera_backend::OperationResult::Denied { reason } => {
                 self.diagnostics.record_geometry_failed(id);
+                self.window_sessions.denied.insert(window, reason);
                 Err(self.window_refused(BackendOperation::WindowMove, reason))
             }
             // Delivered, not yet observed: the backend's confirmation deadline owns this order's wait.

@@ -57,7 +57,7 @@ impl CompositorPackage for KwinCompositorPackage {
         PackageDescriptor {
             title_id: "ui-integration-script-title",
             description_id: "ui-integration-script-description",
-            group_title_id: "ui-section-integration",
+            group_title_id: "ui-section-integration-script",
         }
     }
 

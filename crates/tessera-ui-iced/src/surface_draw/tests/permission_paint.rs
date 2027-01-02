@@ -9,10 +9,16 @@ fn permission_and_secondary_paint() {
     };
     for dark in [false, true] {
         let theme = theme(dark);
+        let track = role(DrawnValues::DEFAULT.levels().0, dark);
+        assert_ne!(
+            track,
+            role(Color::Card, dark),
+            "a free level shows on its card"
+        );
         let paint = tessera_ui::accent::AccentPaint::new(
             bytes(theme.extended_palette().primary.base.color),
             dark,
-            bytes(role(Color::Card, dark)),
+            bytes(track),
         );
         tessera_ui_test_support::conformance::assert_permission_paint(
             paint,

@@ -403,6 +403,13 @@ impl TickState {
             }
         }
         let current = tray_model(&self.session.borrow());
+        // The user changes the integration in the settings of the desktop too, and no event of
+        // the backend tells an open page about it.
+        if current.integration != self.last_tray_model.integration {
+            self.session
+                .borrow_mut()
+                .record_preferences_change(tessera_ui::SessionChange::Values);
+        }
         if touched || current != self.last_tray_model {
             let (icon, tree) = tray_tree(&current);
             (self.tray_mirror)(icon, tree);

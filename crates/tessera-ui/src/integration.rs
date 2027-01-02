@@ -102,7 +102,7 @@ impl IntegrationKind {
             script: true,
             title_id: m::UI_INTEGRATION_SCRIPT_TITLE,
             description_id: m::UI_INTEGRATION_SCRIPT_DESCRIPTION,
-            group_title_id: m::UI_SECTION_INTEGRATION,
+            group_title_id: m::UI_SECTION_INTEGRATION_SCRIPT,
         }
     }
 
@@ -127,9 +127,10 @@ impl IntegrationKind {
 pub enum IntegrationState {
     /// Nothing is installed.
     Absent,
-    /// The files match this build, but the integration is not connected yet: the shell
-    /// only loads a new extension at the next login.
+    /// The files match this build, but the integration does not answer: it is off.
     Installed,
+    /// The files match this build, and the desktop loads them at the next login.
+    NextLogin,
     Waiting,
     /// The installed files differ from this build's copy.
     Outdated,
@@ -144,11 +145,16 @@ impl IntegrationState {
     pub const fn actions(&self) -> &'static [IntegrationAction] {
         match self {
             Self::Absent => &[IntegrationAction::Install],
-            Self::Waiting | Self::Connected => &[IntegrationAction::Remove],
+            Self::NextLogin | Self::Waiting | Self::Connected => &[IntegrationAction::Remove],
             Self::Installed | Self::Outdated | Self::Unreadable(_) => {
                 &[IntegrationAction::Install, IntegrationAction::Remove]
             }
         }
+    }
+
+    /// Whether an install that failed before has nothing left to try again.
+    pub const fn settles_an_install(&self) -> bool {
+        matches!(self, Self::NextLogin | Self::Connected)
     }
 
     /// The catalog id of the sentence that names the state.
@@ -156,6 +162,7 @@ impl IntegrationState {
         match self {
             Self::Absent => tessera_i18n::ids::UI_INTEGRATION_STATE_ABSENT,
             Self::Waiting | Self::Installed => tessera_i18n::ids::UI_INTEGRATION_STATE_INSTALLED,
+            Self::NextLogin => tessera_i18n::ids::UI_INTEGRATION_RESULT_INSTALLED,
             Self::Outdated => tessera_i18n::ids::UI_INTEGRATION_STATE_OUTDATED,
             Self::Unreadable(_) => tessera_i18n::ids::UI_INTEGRATION_STATE_UNREADABLE,
             Self::Connected => tessera_i18n::ids::UI_INTEGRATION_STATE_CONNECTED,
@@ -178,6 +185,7 @@ impl IntegrationStatus {
             IntegrationState::Absent | IntegrationState::Unreadable(_) => self.kind.texts().missing,
             IntegrationState::Outdated => self.kind.texts().old,
             IntegrationState::Installed => self.kind.texts().off,
+            IntegrationState::NextLogin => self.state.message_id(),
             IntegrationState::Waiting | IntegrationState::Connected => self.kind.texts().waiting,
         }
     }
@@ -316,6 +324,8 @@ pub enum IntegrationOutcome {
     NextLogin,
     /// Files were installed but the desktop refused activation.
     NotEnabled(String),
+    /// Files were installed, but the user has turned off all extensions of the desktop.
+    AllOff,
     /// The files are gone; `cleanup_failures` are the shell steps that did not complete.
     Removed { cleanup_failures: Vec<String> },
 }
@@ -539,6 +549,7 @@ pub fn outcome_text(
             kind.texts().not_enabled.as_str(),
             &[("detail", detail.clone())],
         ),
+        IntegrationOutcome::AllOff => localizer.text("ui-integration-result-all-off"),
         IntegrationOutcome::Removed { cleanup_failures } if cleanup_failures.is_empty() => {
             kind.texts().removed.text(localizer)
         }

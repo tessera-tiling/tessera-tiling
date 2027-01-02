@@ -35,6 +35,270 @@ static STATES: &[State] = &[
             ),
         ),
     ),
+    capture::with(
+        agents_on,
+        capture::sheet(
+            "ui-mcp-connect-title",
+            capture::on(
+                "agentes-de-ia-conectar-codex",
+                agents::SECTION,
+                Mode::Reject,
+                &[
+                    capture::press("ui-mcp-connect-button"),
+                    Step::Wait(500),
+                    Step::Press(capture::Text::Lit("Codex"), 0),
+                ],
+            ),
+        ),
+    ),
+    capture::with(
+        agents_on,
+        capture::sheet(
+            "ui-mcp-connect-title",
+            capture::on(
+                "agentes-de-ia-conectar-claude-desktop",
+                agents::SECTION,
+                Mode::Reject,
+                &[
+                    capture::press("ui-mcp-connect-button"),
+                    Step::Wait(500),
+                    Step::Press(capture::Text::Lit("Claude Desktop"), 0),
+                ],
+            ),
+        ),
+    ),
+    capture::with(
+        agents_on,
+        capture::sheet(
+            "ui-mcp-connect-title",
+            capture::on(
+                "agentes-de-ia-conectar-other",
+                agents::SECTION,
+                Mode::Reject,
+                &[
+                    capture::press("ui-mcp-connect-button"),
+                    Step::Wait(500),
+                    capture::press("ui-mcp-other"),
+                ],
+            ),
+        ),
+    ),
+    capture::with(
+        agents_on,
+        capture::sheet(
+            "ui-mcp-connect-title",
+            capture::on(
+                "agentes-de-ia-conectar-other-json",
+                agents::SECTION,
+                Mode::Reject,
+                &[
+                    capture::press("ui-mcp-connect-button"),
+                    Step::Wait(500),
+                    capture::press("ui-mcp-other"),
+                    Step::Wait(300),
+                    capture::press("ui-mcp-connect-format-json"),
+                ],
+            ),
+        ),
+    ),
+    capture::with(
+        agents_two,
+        capture::on(
+            "agentes-de-ia-dois-agentes",
+            agents::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        agents_two,
+        capture::sheet(
+            "ui-mcp-activity-title",
+            capture::on(
+                "agentes-de-ia-atividade",
+                agents::SECTION,
+                Mode::Reject,
+                &[capture::press("ui-mcp-see-all"), Step::Wait(1000)],
+            ),
+        ),
+    ),
+    capture::with(
+        agents_failed,
+        capture::on(
+            "agentes-de-ia-conexao-nao-abriu",
+            agents::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        sessions_empty,
+        capture::on(
+            "sessoes-de-janelas-nenhuma-salva",
+            window_sessions::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::on(
+        "sessoes-de-janelas-salvar",
+        window_sessions::SECTION,
+        Mode::Reject,
+        &[capture::press("ui-working-choose"), Step::Wait(500)],
+    ),
+    capture::on(
+        "sessoes-de-janelas-renomear",
+        window_sessions::SECTION,
+        Mode::Reject,
+        &[capture::press("ui-window-sessions-rename"), Step::Wait(500)],
+    ),
+    capture::on(
+        "sessoes-de-janelas-excluir",
+        window_sessions::SECTION,
+        Mode::Reject,
+        &[capture::press("ui-window-sessions-delete"), Step::Wait(500)],
+    ),
+    capture::on(
+        "sessoes-de-janelas-gravando-atalho",
+        window_sessions::SECTION,
+        Mode::Reject,
+        &[
+            Step::Press(capture::Text::Named("ui-working-set-for", &["name"]), 0),
+            Step::Wait(500),
+        ],
+    ),
+    capture::with(
+        sync_empty,
+        capture::on("sincronizacao-sem-pasta", sync::SECTION, Mode::Reject, &[]),
+    ),
+    capture::with(
+        sync_lost,
+        capture::on(
+            "sincronizacao-pasta-sumiu",
+            sync::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        sync_update,
+        capture::on(
+            "sincronizacao-outro-desatualizado",
+            sync::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        sync_outdated,
+        capture::on(
+            "sincronizacao-este-desatualizado",
+            sync::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        sync_clean,
+        capture::on(
+            "sincronizacao-sem-conflito",
+            sync::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        profiles_empty,
+        capture::on(
+            "perfis-de-contexto-nenhum",
+            profiles::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        profiles_manual,
+        capture::on(
+            "perfis-de-contexto-escolhido-a-mao",
+            profiles::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        profiles_evening,
+        capture::on(
+            "perfis-de-contexto-noite",
+            profiles::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        profiles_meeting,
+        capture::on(
+            "perfis-de-contexto-reuniao",
+            profiles::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::sheet(
+        "ui-pe-new",
+        capture::on(
+            "perfis-de-contexto-novo",
+            profiles::SECTION,
+            Mode::Reject,
+            &[capture::press("ui-pe-new"), Step::Wait(1000)],
+        ),
+    ),
+    capture::sheet(
+        "ui-pe-edit",
+        capture::on(
+            "perfis-de-contexto-editar",
+            profiles::SECTION,
+            Mode::Reject,
+            &[capture::press("ui-pe-edit"), Step::Wait(1000)],
+        ),
+    ),
+    capture::sheet(
+        "ui-pe-confirm",
+        capture::on(
+            "perfis-de-contexto-apagar",
+            profiles::SECTION,
+            Mode::Reject,
+            &[
+                capture::press("ui-pe-edit"),
+                Step::Wait(500),
+                capture::press("ui-pe-delete"),
+                Step::Wait(1000),
+            ],
+        ),
+    ),
+    capture::with(
+        pro_active,
+        capture::on(
+            "pro-ativo",
+            tessera_pro::preferences::pro::SECTION,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    capture::with(
+        pro_active,
+        capture::sheet(
+            "ui-pro-remove-confirm",
+            capture::on(
+                "pro-remover-chave",
+                tessera_pro::preferences::pro::SECTION,
+                Mode::Reject,
+                &[
+                    capture::press("ui-preferences-license-remove"),
+                    Step::Wait(1000),
+                ],
+            ),
+        ),
+    ),
 ];
 
 /// The agents can connect, and none did yet.
@@ -42,6 +306,111 @@ fn agents_on(model: &mut PreferencesModel) {
     capture::keep(model, &PreferencesChange::SetMcpEnabled(true));
 }
 
+fn agents_two(model: &mut PreferencesModel) {
+    use tessera_core::mcp::activity::{Action, ActionResult, Agent};
+    agents_on(model);
+    let now = std::time::Instant::now();
+    model.general.agent_activity.agents = vec![
+        Agent {
+            name: "Claude Code".to_owned(),
+            connected: true,
+            seen: now,
+        },
+        Agent {
+            name: "Codex".to_owned(),
+            connected: false,
+            seen: now,
+        },
+    ];
+    model.general.agent_activity.actions = vec![Action {
+        number: 1,
+        agent: "Claude Code".to_owned(),
+        permission: "read",
+        result: ActionResult::Done,
+        at: now,
+    }];
+}
+
+fn agents_failed(model: &mut PreferencesModel) {
+    model.general.mcp_enabled = true;
+    model.general.mcp_listener = tessera_ui::preferences::McpListenerState::Failed;
+    model.general.mcp_listener_failure = Some("address already in use".to_owned());
+}
+
+fn sessions_empty(model: &mut PreferencesModel) {
+    set_page_state(
+        model,
+        window_sessions::SECTION,
+        &WindowSessionsPaneModel::default(),
+    );
+}
+
+fn sync_empty(model: &mut PreferencesModel) {
+    set_page_state(model, sync::SECTION, &SyncPaneModel::default());
+}
+
+fn sync_lost(model: &mut PreferencesModel) {
+    let mut pane: SyncPaneModel = tessera_ui::extension::page_state(model, sync::SECTION);
+    pane.unreachable = true;
+    pane.conflicts.clear();
+    set_page_state(model, sync::SECTION, &pane);
+}
+
+fn sync_update(model: &mut PreferencesModel) {
+    let mut pane: SyncPaneModel = tessera_ui::extension::page_state(model, sync::SECTION);
+    pane.conflicts.clear();
+    if let Some(computer) = pane.machines.first_mut() {
+        computer.format = 1;
+    }
+    set_page_state(model, sync::SECTION, &pane);
+}
+
+fn sync_outdated(model: &mut PreferencesModel) {
+    let mut pane: SyncPaneModel = tessera_ui::extension::page_state(model, sync::SECTION);
+    pane.conflicts.clear();
+    if let Some(computer) = pane.machines.first_mut() {
+        computer.format = 99;
+    }
+    set_page_state(model, sync::SECTION, &pane);
+}
+
+fn sync_clean(model: &mut PreferencesModel) {
+    let mut pane: SyncPaneModel = tessera_ui::extension::page_state(model, sync::SECTION);
+    pane.conflicts.clear();
+    set_page_state(model, sync::SECTION, &pane);
+}
+
+fn profiles_empty(model: &mut PreferencesModel) {
+    set_page_state(model, profiles::SECTION, &ProfilesPaneModel::default());
+}
+
+fn profiles_manual(model: &mut PreferencesModel) {
+    let mut pane: ProfilesPaneModel = tessera_ui::extension::page_state(model, profiles::SECTION);
+    pane.manual = true;
+    pane.active = Some("evening".to_owned());
+    set_page_state(model, profiles::SECTION, &pane);
+}
+
+fn profiles_evening(model: &mut PreferencesModel) {
+    let mut pane: ProfilesPaneModel = tessera_ui::extension::page_state(model, profiles::SECTION);
+    pane.active = Some("evening".to_owned());
+    set_page_state(model, profiles::SECTION, &pane);
+}
+
+fn profiles_meeting(model: &mut PreferencesModel) {
+    let mut pane: ProfilesPaneModel = tessera_ui::extension::page_state(model, profiles::SECTION);
+    pane.active = Some("meeting".to_owned());
+    set_page_state(model, profiles::SECTION, &pane);
+}
+
+fn pro_active(model: &mut PreferencesModel) {
+    preferences::set_access(
+        model,
+        &FeatureAccess::offered(ProStatus::Licensed {
+            holder: Some("Alex Exemplo".to_owned()),
+        }),
+    );
+}
 /// Selects the state for a provider capture from `TESSERA_PREVIEW_PAGE`.
 #[must_use]
 pub fn for_capture() -> PreviewExtension {
@@ -276,6 +645,9 @@ mod profile_capture {
         assert!(!pane.manual);
     }
 }
+
+#[cfg(test)]
+mod iced_capture;
 
 #[cfg(test)]
 mod tests {

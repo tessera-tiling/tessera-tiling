@@ -43,6 +43,19 @@ impl Activation {
     }
 }
 
+/// The keyboard activation of a row whose own ID is its control.
+pub const fn row_keyboard_activation(
+    kind: NodeKind,
+    look: crate::toolkit::component::Look,
+) -> Option<PressEdit> {
+    match (kind, look) {
+        (NodeKind::ListRow, crate::toolkit::component::Look::CycleRow) => {
+            Some(Activation::Button.input())
+        }
+        _ => None,
+    }
+}
+
 pub const fn button_edit(kind: NodeKind) -> Edit {
     match kind {
         NodeKind::ShortcutRecorder => Edit::Toggle(true),
@@ -166,3 +179,6 @@ pub fn recorder_text(text: &TextRef, localizer: &Localizer, names: ModifierNames
         line
     }
 }
+
+#[cfg(test)]
+mod row_keyboard;

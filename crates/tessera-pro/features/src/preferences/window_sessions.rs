@@ -488,6 +488,7 @@ fn outcome_text(outcome: &RestoreOutcome) -> Message {
         RestoreOutcome::NotRunning => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_NOT_RUNNING,
         RestoreOutcome::NotLaunchable => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_NOT_LAUNCHABLE,
         RestoreOutcome::Canceled => ids::UI_WORKING_CANCELED,
+        RestoreOutcome::MovedByUser => ids::UI_WORKING_MOVED_BY_USER,
         RestoreOutcome::Unmanaged => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_UNMANAGED,
         RestoreOutcome::TimedOut => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_TIMED_OUT,
         RestoreOutcome::OutputMissing { .. } => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_OUTPUT_MISSING,

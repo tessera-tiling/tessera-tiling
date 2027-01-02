@@ -193,10 +193,10 @@ error-seat-limit-reached = このライセンスの 3 つのシートはすべ�
 error-seat-cloned = このシートは別のコンピューターにコピーされたため、停止されました。このコンピューターでキーをもう一度認証してください。
 error-seat-inactive = このコンピューターのシートは解放されました。ここで Tessera Pro を使うには、キーをもう一度認証してください。
 ui-pro-activation-note = 認証はオンラインで行われ、ライセンスの 3 つのシートのうち 1 つを使います。Tessera は 7 日ごとにシートを更新し、オフラインでも動作します。
-ui-pro-license-waiting = 認証サービスの応答を待っています。その間も Tessera はウィンドウを整列します。
+ui-pro-license-waiting = システムの資格情報ストアまたは認証サービスの応答を待っています。システムからストアのロック解除を求められる場合があります。その間も Tessera はウィンドウを整列します。
 ui-pro-lease-until = シートのリースの有効期限: { $time }
 ui-pro-deactivate-confirm = このコンピューターのシートを解放
-ui-pro-data-retained = データは保存され、Pro を再度有効にすると利用できます。
+ui-pro-data-retained = このコンピューターで以前 Pro を使用していましたか？ セッション、プロファイル、カスタムレイアウト、プリセットは保存されたままで、アクティベートすると再び利用できます。
 ui-pro-remove-note = キーの削除はオフラインでもできますが、シートは解放されません。別のコンピューターで使えるようにするには、先に認証を解除してください。
 cli-license-lease = シートのリースの有効期限: { $time }
 

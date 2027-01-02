@@ -139,7 +139,12 @@ fn the_monitor_move_takes_the_focus_along_only_when_following() {
     assert!(session.state().policy.follow_monitor_thrown_windows);
     apply_change(&mut session, move_to(1)).unwrap();
     assert_eq!(
-        session.state().intent.active_window.map(|i| i.value),
+        session
+            .state()
+            .intent
+            .active_window
+            .as_ref()
+            .map(|i| i.value),
         Some(Some(WindowId::new(7)))
     );
 }
@@ -167,7 +172,12 @@ fn the_follow_monitor_lock_tracks_the_alternative_monitor() {
     );
     apply_change(&mut session, move_to(1)).unwrap();
     assert_eq!(
-        session.state().intent.active_window.map(|i| i.value),
+        session
+            .state()
+            .intent
+            .active_window
+            .as_ref()
+            .map(|i| i.value),
         Some(Some(WindowId::new(7)))
     );
 

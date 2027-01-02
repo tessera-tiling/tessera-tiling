@@ -350,6 +350,15 @@ fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
         assert_eq!(verdict_fill(Level::Success, is_dark()), ON_BLACK.window);
         let highlighted = rgb(ON_BLACK.highlight);
         assert_eq!(notice_fill(highlighted, is_dark()), rgb(ON_BLACK.window));
+        assert_eq!(
+            crate::preferences::WinUiThemePalette::level_label("See".to_owned(), false),
+            Border::new().background(rgb(ON_BLACK.window)).content(
+                TextBlock::new()
+                    .text("See")
+                    .foreground(rgb(ON_BLACK.window_text))
+            ),
+            "a free permission level keeps its text readable"
+        );
         for look in [
             Look::Tag(TagTone::Muted),
             Look::Tag(TagTone::Brand),

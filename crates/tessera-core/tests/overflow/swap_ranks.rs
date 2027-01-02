@@ -61,7 +61,11 @@ fn swap_offer_undo_keeps_an_arriving_floating_window_last_and_a_new_window_first
         .witness
         .inverse(&confirmed, [WindowId::new(1), WindowId::new(4)]);
     confirmed
-        .move_window_to_output(WindowId::new(5), OUTPUT)
+        .move_window_to_output(
+            WindowId::new(5),
+            OUTPUT,
+            tessera_core::observed::MoveOrigin::User,
+        )
         .unwrap();
     let key = confirmed.area_key(confirmed.workspace, OUTPUT);
     assert_eq!(

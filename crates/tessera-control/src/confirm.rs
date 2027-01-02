@@ -29,6 +29,7 @@ pub enum EffectNeed {
 pub fn required_operation(effect: &Effect) -> Option<EffectNeed> {
     match effect {
         Effect::FocusWindow { .. } | Effect::FocusOutput { .. } => Some(EffectNeed::FocusRequest),
+        Effect::AfterMove { effect, .. } => required_operation(effect),
         Effect::SetWindowSticky { .. } => Some(EffectNeed::Sticky),
         Effect::SetWindowWorkspace { .. } => Some(EffectNeed::WorkspaceMove),
         Effect::ActivateWorkspace { .. } | Effect::ActivateWorkspaceAfter { .. } => {
@@ -90,11 +91,14 @@ impl Expectation {
     pub fn from_effect(effect: &Effect) -> Option<Self> {
         match *effect {
             Effect::SetWindowSticky { window, sticky } => Some(Self::Sticky { window, sticky }),
-            Effect::SetWindowWorkspace { window, workspace } => {
-                Some(Self::Workspace { window, workspace })
-            }
+            Effect::SetWindowWorkspace {
+                window, workspace, ..
+            } => Some(Self::Workspace { window, workspace }),
             Effect::FocusWindow { window } => Some(Self::Focus { window }),
-            Effect::MoveWindowToOutput { window, output } => Some(Self::Output { window, output }),
+            Effect::AfterMove { ref effect, .. } => Self::from_effect(effect),
+            Effect::MoveWindowToOutput { window, output, .. } => {
+                Some(Self::Output { window, output })
+            }
             Effect::ActivateWorkspace { workspace } => Some(Self::ActiveWorkspace { workspace }),
             Effect::MinimizeWindow { window } => Some(Self::Minimized { window }),
             // A snapshot names no focused output: an empty one has no window to be active.
@@ -156,6 +160,35 @@ mod tests {
 
     const W1: WindowId = WindowId::new(1);
 
+    #[test]
+    fn move_owned_focus_waits_for_the_same_observed_window() {
+        for movement in [
+            tessera_core::observed::WindowMove::Workspace {
+                window: W1,
+                workspace: WorkspaceId::new(1),
+                operation: tessera_core::observed::MoveOperation::new(
+                    tessera_core::observed::MoveOrigin::User,
+                ),
+            },
+            tessera_core::observed::WindowMove::Output {
+                window: W1,
+                output: OutputId::new(1),
+                operation: tessera_core::observed::MoveOperation::new(
+                    tessera_core::observed::MoveOrigin::User,
+                ),
+            },
+        ] {
+            let effect = Effect::AfterMove {
+                movement,
+                effect: Box::new(Effect::FocusWindow { window: W1 }),
+            };
+            assert_eq!(
+                Expectation::from_effect(&effect),
+                Some(Expectation::Focus { window: W1 })
+            );
+        }
+    }
+
     /// Every `Effect` variant and the need the pre-check holds it to. A new
     /// variant fails to compile in `required_operation`; this table is where
     /// the answer is pinned.
@@ -178,15 +211,50 @@ mod tests {
             (Effect::MinimizeWindow { window: W1 }, Some(Need::Minimize)),
             (Effect::ShowLayoutHud, None),
             (Effect::FocusWindow { window: W1 }, Some(Need::FocusRequest)),
+            (
+                Effect::AfterMove {
+                    movement: tessera_core::observed::WindowMove::Output {
+                        window: W1,
+                        output,
+                        operation: tessera_core::observed::MoveOperation::new(
+                            tessera_core::observed::MoveOrigin::User,
+                        ),
+                    },
+                    effect: Box::new(Effect::FocusWindow { window: W1 }),
+                },
+                Some(Need::FocusRequest),
+            ),
+            (
+                Effect::AfterMove {
+                    movement: tessera_core::observed::WindowMove::Workspace {
+                        window: W1,
+                        workspace,
+                        operation: tessera_core::observed::MoveOperation::new(
+                            tessera_core::observed::MoveOrigin::User,
+                        ),
+                    },
+                    effect: Box::new(Effect::ActivateWorkspace { workspace }),
+                },
+                Some(Need::WorkspaceActivate),
+            ),
             (Effect::FocusOutput { output }, Some(Need::FocusRequest)),
             (
-                Effect::MoveWindowToOutput { window: W1, output },
+                Effect::MoveWindowToOutput {
+                    window: W1,
+                    output,
+                    operation: tessera_core::observed::MoveOperation::new(
+                        tessera_core::observed::MoveOrigin::User,
+                    ),
+                },
                 Some(Need::WindowMove),
             ),
             (
                 Effect::SetWindowWorkspace {
                     window: W1,
                     workspace,
+                    operation: tessera_core::observed::MoveOperation::new(
+                        tessera_core::observed::MoveOrigin::User,
+                    ),
                 },
                 Some(Need::WorkspaceMove),
             ),

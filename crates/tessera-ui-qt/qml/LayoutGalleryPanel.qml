@@ -62,6 +62,8 @@ QQC2.ScrollView {
     // The rows of the model that belong to this page (the minimum size, the start, the limits),
     // which the panel draws after its parts; null when the panel is loaded without a window.
     property var rowsModel: null
+    // Whether the rows are moving to their groups: `PanelLayout` reads the page after the last one.
+    property bool arranging: false
 
     // The compact window has no room for the wide form of the page: the columns stack.
     readonly property bool compact: Ui.compact
@@ -1618,16 +1620,26 @@ QQC2.ScrollView {
                     for (let i = 0; i < repeater.count; ++i)
                         groups.push(repeater.itemAt(i));
                 }
+                const moves = [];
                 for (let i = 0; i < count; ++i) {
                     const item = objectAt(i);
                     if (!item)
                         continue;
                     const group = groups.find(g => g?.nodeId && (item.rowNodeId === g.nodeId || item.rowNodeId?.startsWith(g.nodeId + "/")));
                     const host = group ? group.hostFor(item.rowNodeId) : extraRows;
-                    if (item.parent !== host) {
+                    if (item.parent !== host)
+                        moves.push({ item, host });
+                }
+                if (moves.length === 0)
+                    return;
+                root.arranging = true;
+                try {
+                    for (const { item, host } of moves) {
                         item.parent = host;
                         item.width = Qt.binding(() => host.width);
                     }
+                } finally {
+                    root.arranging = false;
                 }
             }
             onObjectAdded: Qt.callLater(attach)

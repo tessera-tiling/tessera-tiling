@@ -14,7 +14,7 @@ fn every_preferences_pair_meets_its_contrast() {
                 let color = spec.resolve(dark);
                 [color.red, color.green, color.blue]
             };
-            let card = drawn.levels().0.srgb(dark);
+            let card = Card.srgb(dark);
             for high in [false, true] {
                 let check = |part: &str, ink: [u8; 3], ground: [u8; 3], wanted| {
                     let measured = contrast_ratio(ink.map(f64::from), ground.map(f64::from));
@@ -123,13 +123,14 @@ fn every_preferences_pair_meets_its_contrast() {
                     [0, 0, 255],
                     [255, 255, 0],
                 ] {
-                    let paint = AccentPaint::new(accent, dark, card);
+                    let track = drawn.levels().0.srgb(dark);
+                    let level = AccentPaint::new(accent, dark, track);
                     for chosen in [false, true] {
-                        let (fill, ink) = paint.permission(chosen, Text.srgb(dark));
+                        let (fill, ink) = level.permission(chosen, Text.srgb(dark));
                         check("AI Agents level label", ink, fill, 4.5);
                         if chosen {
-                            assert_eq!((fill, ink), paint.action(true));
-                            check("chosen level", paint.level_outline(&[card]), card, 3.);
+                            assert_eq!((fill, ink), level.action(true));
+                            check("chosen level", level.level_outline(&[card]), card, 3.);
                         }
                     }
                     let [window, sidebar] = [WindowBackground, Sidebar].map(|c| c.srgb(dark));
@@ -147,6 +148,7 @@ fn every_preferences_pair_meets_its_contrast() {
                     for ground in [window, card] {
                         check("chosen level edge, more contrast", asked, ground, 3.);
                     }
+                    let paint = AccentPaint::new(accent, dark, card);
                     let (fill, ink) = paint.tag();
                     check("tag label", ink, fill, 4.5);
                     check("switch symbol", paint.symbol(), paint.control_mark(), 3.);

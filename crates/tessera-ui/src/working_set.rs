@@ -69,6 +69,7 @@ impl Card {
                 RestoreOutcome::WorkspaceUnsupported => ids::UI_WORKING_WORKSPACE,
                 RestoreOutcome::Unmanaged | RestoreOutcome::Failed { .. } => ids::UI_WORKING_FAILED,
                 RestoreOutcome::Canceled => ids::UI_WORKING_CANCELED,
+                RestoreOutcome::MovedByUser => ids::UI_WORKING_MOVED_BY_USER,
             };
             lines.push(format!("{app} — {}", l.text(reason)));
         }

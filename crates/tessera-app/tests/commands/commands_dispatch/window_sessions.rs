@@ -16,7 +16,7 @@ use tessera_i18n::ids as message_ids;
 const CLASSES: [(u64, &str); 3] = [(1, "XTerm"), (2, "Firefox"), (3, "Code")];
 
 /// A session over the three windows of `snapshot()`, each with an application class.
-fn named() -> Fixture {
+pub(super) fn named() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
     fx.session.with_feature_access(pro());
     for (id, class) in CLASSES {
@@ -33,7 +33,7 @@ fn named() -> Fixture {
     fx
 }
 
-fn saved(fx: &Fixture) -> SavedSession {
+pub(super) fn saved(fx: &Fixture) -> SavedSession {
     SavedSession::capture(
         fx.session.state(),
         SessionName::new("desk").unwrap(),
@@ -63,7 +63,7 @@ fn gimp() -> LaunchHandle {
     LaunchHandle::Command(vec!["gimp".into()])
 }
 
-fn outcomes(fx: &Fixture) -> Vec<RestoreOutcome> {
+pub(super) fn outcomes(fx: &Fixture) -> Vec<RestoreOutcome> {
     fx.session
         .last_restore_report()
         .expect("the restore ended")
@@ -888,18 +888,31 @@ fn working_set_rename_that_fails_twice_keeps_the_shortcut_on_the_old_name() {
     assert_eq!(fx.session.config().session_shortcuts(), original);
 }
 
+/// What happens to the frame of the floating window while an application waits to be opened.
+#[derive(Clone, Copy, PartialEq)]
+enum FloatingFrame {
+    /// The entry has no frame, so the window is in place once it floats.
+    NotSaved,
+    ConnectionLost,
+    /// The window is never seen at its frame.
+    GoesBack,
+}
+
 #[rstest::rstest]
-#[case::confirmed(None)]
-#[case::failed(Some(true))]
-#[case::quiet(Some(false))]
-fn working_set_waits_for_placement_before_resolving(#[case] frame_failure: Option<bool>) {
+#[case::confirmed(FloatingFrame::NotSaved)]
+#[case::failed(FloatingFrame::ConnectionLost)]
+#[case::quiet(FloatingFrame::GoesBack)]
+fn working_set_waits_for_placement_before_resolving(#[case] frame: FloatingFrame) {
     use tessera_core::saved_session::RelativeRect;
     let mut fx = named();
+    if frame == FloatingFrame::GoesBack {
+        fx.every_window_goes_back();
+    }
     let clock = fx.manual_clock();
     let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
     let mut desk = with_missing(saved(&fx), "Gimp");
     desk.entries[0].slot = SlotPlacement::Floating {
-        frame: frame_failure.map(|_| RelativeRect {
+        frame: (frame != FloatingFrame::NotSaved).then_some(RelativeRect {
             x: 100,
             y: 200,
             width: 3200,
@@ -912,44 +925,41 @@ fn working_set_waits_for_placement_before_resolving(#[case] frame_failure: Optio
     assert!(launcher.resolved().is_empty());
     // The first tick sees the change to floating and can now request the frame.
     clock.advance(Duration::from_millis(500));
-    if frame_failure == Some(false) {
-        // The floating window never shows the frame it is asked to take.
-        fx.shared
-            .pending_confirmation
-            .lock()
-            .unwrap()
-            .insert(WindowId::new(1), Duration::from_secs(60));
-    }
-    if frame_failure == Some(true) {
-        // Window 2 has left its tile, so this tick also has to correct it.
-        fx.windows_went_back();
-        *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
-    }
-    let ticked = fx.handle(Input::Tick).map(drop);
-    if frame_failure == Some(true) {
-        assert_eq!(
-            ticked.unwrap_err().detail(),
-            Some("request-failed: operation=window_move detail=mock connection lost")
-        );
-    } else {
-        ticked.unwrap();
-    }
-    if frame_failure == Some(false) {
-        clock.advance(Duration::from_millis(1999));
-        fx.handle(Input::Tick).unwrap();
+    *fx.shared.faults.fail_geometry_connection.lock().unwrap() =
+        frame == FloatingFrame::ConnectionLost;
+    let mut tick = |after: Duration, sends: bool| {
+        clock.advance(after);
+        let ticked = fx.handle(Input::Tick).map(drop);
+        if sends && frame == FloatingFrame::ConnectionLost {
+            assert_eq!(
+                ticked.unwrap_err().detail(),
+                Some("request-failed: operation=window_move detail=mock connection lost")
+            );
+        } else {
+            ticked.unwrap();
+        }
+    };
+    tick(Duration::ZERO, true);
+    if frame != FloatingFrame::NotSaved {
+        tick(Duration::from_millis(1999), true);
         assert!(launcher.resolved().is_empty());
         assert!(launcher.launched().is_empty());
-        clock.advance(Duration::from_millis(1));
-        fx.handle(Input::Tick).unwrap();
+        tick(Duration::from_millis(1), false);
     }
     assert_eq!(launcher.resolved(), [key("Gimp")]);
     assert_eq!(launcher.launched(), [gimp()]);
+    if frame == FloatingFrame::ConnectionLost {
+        tick(Duration::from_millis(500), false);
+        tick(Duration::from_secs(2), false);
+    }
     fx.session.cancel_opening();
     let result = outcomes(&fx);
-    match frame_failure {
-        None => assert_eq!(result[0], RestoreOutcome::Placed),
-        Some(true) => assert!(matches!(result[0], RestoreOutcome::Failed { .. })),
-        Some(false) => assert_eq!(result[0], RestoreOutcome::Canceled),
+    match frame {
+        FloatingFrame::NotSaved => assert_eq!(result[0], RestoreOutcome::Placed),
+        FloatingFrame::ConnectionLost => {
+            assert!(matches!(result[0], RestoreOutcome::Failed { .. }));
+        }
+        FloatingFrame::GoesBack => assert_eq!(result[0], RestoreOutcome::Canceled),
     }
 }
 
@@ -984,4 +994,303 @@ fn rename_keeps_a_valid_session_edited_during_shortcut_registration() {
     assert_eq!(std::fs::read(desk).unwrap(), expected);
     assert!(!tessera_config::session_path(dir.path(), &name("work")).exists());
     assert_eq!(fx.session.config().session_shortcuts(), original);
+}
+
+#[test]
+fn a_window_moved_to_another_monitor_during_restore_stays_there() {
+    use tessera_core::saved_session::RelativeRect;
+    let mut fx = named();
+    let clock = fx.manual_clock();
+    let mut desk = SavedSession {
+        entries: vec![saved(&fx).entries[0].clone()],
+        ..saved(&fx)
+    };
+    desk.entries[0].slot = SlotPlacement::Floating {
+        frame: Some(RelativeRect {
+            x: 100,
+            y: 200,
+            width: 3200,
+            height: 4300,
+        }),
+    };
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(1), Duration::from_secs(60));
+    fx.session
+        .start_restore(desk, std::rc::Rc::new(FakeLauncher::default()), false)
+        .unwrap();
+    clock.advance(Duration::from_millis(500));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.restore_in_progress());
+    // The person drags window 1 to monitor B before the floating frame finishes.
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows[0]
+        .output = Some(SCREEN_B);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows[0]
+        .frame = rect(1100, 100, 400, 300);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows[0]
+        .client = rect(1100, 100, 400, 300);
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(1),
+        frame: rect(1100, 100, 400, 300),
+    });
+    fx.shared.take();
+    fx.handle(Input::Tick).unwrap();
+    assert!(!fx.session.restore_in_progress());
+    assert_eq!(outcomes(&fx), [RestoreOutcome::MovedByUser]);
+    let log = fx.shared.take();
+    assert!(
+        !log.iter()
+            .any(|line| line.starts_with("geometry:1:0,") || line.starts_with("geometry:1:10,")),
+        "the restore must not pull window 1 back to monitor A: {log:?}"
+    );
+    assert_eq!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .observed
+            .output,
+        output_id(&fx.session, "B")
+    );
+}
+
+#[test]
+fn a_window_moved_to_another_workspace_during_restore_stays_there() {
+    use tessera_core::saved_session::RelativeRect;
+    let mut fx = named();
+    let clock = fx.manual_clock();
+    let mut desk = SavedSession {
+        entries: vec![saved(&fx).entries[0].clone()],
+        ..saved(&fx)
+    };
+    desk.entries[0].workspace = Some(tessera_core::saved_session::WorkspacePlacement {
+        index: 0,
+        name: "1".into(),
+    });
+    desk.entries[0].slot = SlotPlacement::Floating {
+        frame: Some(RelativeRect {
+            x: 100,
+            y: 200,
+            width: 3200,
+            height: 4300,
+        }),
+    };
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(1), Duration::from_secs(60));
+    fx.session
+        .start_restore(desk, std::rc::Rc::new(FakeLauncher::default()), false)
+        .unwrap();
+    clock.advance(Duration::from_millis(500));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.restore_in_progress());
+    // The person moves window 1 to workspace 2 before the floating frame finishes.
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows[0]
+        .membership = tessera_core::WorkspaceId::new(1).into();
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(1),
+        frame: rect(10, 10, 400, 300),
+    });
+    fx.shared.take();
+    fx.handle(Input::Tick).unwrap();
+    assert!(!fx.session.restore_in_progress());
+    assert_eq!(outcomes(&fx), [RestoreOutcome::MovedByUser]);
+    let log = fx.shared.take();
+    assert!(
+        !log.iter().any(|line| line.starts_with("workspace:1:")),
+        "the restore must not pull window 1 back to workspace 0: {log:?}"
+    );
+}
+
+#[test]
+fn a_window_moved_to_a_third_monitor_while_moving_during_restore_stays_there() {
+    let mut desktop = snapshot();
+    desktop.screen = rect(0, 0, 3000, 800);
+    let screen_c = tessera_backend::OutputId::new(3);
+    desktop.outputs.push(tessera_backend::OutputInfo {
+        identity: None,
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::Unsupported,
+        ),
+        output: screen_c,
+        name: "C".into(),
+        connector: None,
+        frame: Some(rect(2000, 0, 1000, 800)),
+        primary: false,
+        connected: true,
+    });
+    let mut fx = fixture_with(CONFIG, Some(desktop));
+    fx.session.with_feature_access(pro());
+    for (id, class) in CLASSES {
+        fx.shared.metadata.lock().unwrap().insert(
+            WindowId::new(id),
+            tessera_backend::facets::WindowMetadata {
+                class: class.into(),
+                ..app_metadata(&class.to_lowercase(), class, "")
+            },
+        );
+        fx.push_event(BackendEvent::WindowMetadataChanged(WindowId::new(id)));
+    }
+    fx.handle(Input::Tick).unwrap();
+    let _clock = fx.manual_clock();
+    let mut desk = saved(&fx);
+    let output_b = desk.entries[2].output.clone();
+    desk.entries.truncate(1);
+    assert_ne!(desk.entries[0].output, output_b);
+    desk.entries[0].output = output_b;
+    desk.entries[0].slot = SlotPlacement::Tiled { order: 0 };
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(1), Duration::from_secs(60));
+    fx.session
+        .start_restore(desk, std::rc::Rc::new(FakeLauncher::default()), false)
+        .unwrap();
+    assert!(fx.session.restore_in_progress());
+    assert!(
+        fx.session
+            .state()
+            .window(WindowId::new(1))
+            .unwrap()
+            .intent
+            .output
+            .is_some()
+    );
+    // The person moves window 1 to monitor C while the move order toward monitor B is still out.
+    {
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        let first = &mut inventory.as_mut().unwrap().windows[0];
+        first.output = Some(screen_c);
+        first.frame = rect(2100, 100, 400, 300);
+        first.client = rect(2100, 100, 400, 300);
+    }
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window: WindowId::new(1),
+        frame: rect(2100, 100, 400, 300),
+    });
+    fx.shared.take();
+    fx.handle(Input::Tick).unwrap();
+    assert!(!fx.session.restore_in_progress());
+    assert_eq!(outcomes(&fx), [RestoreOutcome::MovedByUser]);
+    let log = fx.shared.take();
+    assert!(
+        !log.iter()
+            .any(|line| line.starts_with("geometry:1:0,") || line.starts_with("geometry:1:1000,")),
+        "the restore must not pull window 1 back to monitor A or B: {log:?}"
+    );
+    let moved = fx.session.state().window(WindowId::new(1)).unwrap();
+    assert_eq!(moved.observed.output, output_id(&fx.session, "C"));
+    assert!(moved.intent.output.is_none());
+}
+
+#[test]
+fn a_denied_move_to_the_saved_monitor_is_not_reported_as_moved_by_user() {
+    let mut fx = named();
+    let clock = fx.manual_clock();
+    let mut desk = saved(&fx);
+    let other = desk.entries.last().unwrap().output.clone();
+    desk.entries.truncate(1);
+    assert_ne!(desk.entries[0].output, other);
+    desk.entries[0].output = other;
+    desk.entries[0].slot = SlotPlacement::Floating { frame: None };
+    *fx.shared.faults.deny_geometry_window.lock().unwrap() = Some(WindowId::new(1));
+    fx.session
+        .start_restore(desk, std::rc::Rc::new(FakeLauncher::default()), false)
+        .unwrap();
+    // The window never left monitor A because the backend refused the move; it keeps its retry
+    // budget and reports the refusal rather than MovedByUser.
+    for _ in 0..3 {
+        clock.advance(Duration::from_millis(500));
+        fx.handle(Input::Tick).unwrap();
+        assert!(fx.session.restore_in_progress());
+    }
+    clock.advance(Duration::from_secs(2));
+    fx.handle(Input::Tick).unwrap();
+    assert!(!fx.session.restore_in_progress());
+    assert_eq!(
+        outcomes(&fx),
+        [RestoreOutcome::Failed {
+            error: message_ids::ERROR_APP_OPERATION_REQUEST_FAILED
+                .as_str()
+                .to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn a_monitor_unplug_during_restore_is_not_reported_as_moved_by_user() {
+    use tessera_core::saved_session::RelativeRect;
+    let mut fx = named();
+    let clock = fx.manual_clock();
+    let mut desk = SavedSession {
+        entries: vec![saved(&fx).entries[2].clone()],
+        ..saved(&fx)
+    };
+    // Window 3 was saved floating on monitor B.
+    desk.entries[0].slot = SlotPlacement::Floating {
+        frame: Some(RelativeRect {
+            x: 100,
+            y: 200,
+            width: 3200,
+            height: 4300,
+        }),
+    };
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(3), Duration::from_secs(60));
+    fx.session
+        .start_restore(desk, std::rc::Rc::new(FakeLauncher::default()), false)
+        .unwrap();
+    clock.advance(Duration::from_millis(500));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.restore_in_progress());
+    // Monitor B unplugs; the desktop moves window 3 to monitor A.
+    let mut unplugged = snapshot();
+    unplugged.outputs.retain(|output| output.output != SCREEN_B);
+    unplugged.screen = rect(0, 0, 1000, 800);
+    unplugged.windows[2].output = Some(SCREEN_A);
+    unplugged.windows[2].frame = rect(50, 50, 400, 300);
+    unplugged.windows[2].client = rect(50, 50, 400, 300);
+    *fx.shared.inventory.lock().unwrap() = Some(unplugged);
+    fx.push_event(BackendEvent::OutputsChanged);
+    clock.advance(Duration::from_millis(500));
+    fx.handle(Input::Tick).unwrap();
+    if !fx.session.restore_in_progress() {
+        assert_ne!(outcomes(&fx), [RestoreOutcome::MovedByUser]);
+    } else {
+        // Still placing against surviving monitor A, never abandoned as MovedByUser.
+        fx.session.cancel_opening();
+        assert_eq!(outcomes(&fx), [RestoreOutcome::Canceled]);
+    }
 }

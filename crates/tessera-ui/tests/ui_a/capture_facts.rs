@@ -85,6 +85,9 @@ fn about_holds_the_log_folder_and_the_integration_of_the_session(
     assert_eq!(group.is_some(), title.is_some());
     if let Some(title) = title {
         assert!(shown(&localizer.text(title)), "{title}");
-        assert!(shown("Installed and connected."));
+        assert!(
+            shown(&localizer.text("ui-integration-state-connected")),
+            "connected"
+        );
     }
 }

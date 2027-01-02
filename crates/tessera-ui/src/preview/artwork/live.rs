@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::super::{PaletteRole, PicturePlan};
+use super::super::{HALF_CAPITAL, PaletteRole, PicturePlan};
 use super::{Artwork, Frame, PreviewColor, PreviewPalette, PreviewRect};
 use crate::accent::{legible_accent, legible_text};
 use crate::toolkit::appearance::classify_color_scheme;
 use std::fmt::Write;
-
-/// From the centre of a label down to its baseline, in ems: half the height of a capital, which
-/// sans-serif faces share. The line box that `dominant-baseline` centres is different in each.
-const HALF_CAPITAL: f64 = 0.36;
 
 fn rgb(PreviewColor(r, g, b): PreviewColor) -> [u8; 3] {
     [r, g, b]

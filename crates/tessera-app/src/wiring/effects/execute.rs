@@ -2,6 +2,7 @@
 //! Running the queued effects against the backend facets.
 
 use super::*;
+use tessera_core::observed::MoveOperation;
 use tessera_ui::hud::Reorganized;
 use tessera_ui::toolkit::component::Level;
 
@@ -100,7 +101,14 @@ impl App {
                             continue;
                         }
                         EffectFailure::Fatal(error) => {
-                            self.effects.extend(batch);
+                            if error.refused_moves().is_empty() {
+                                self.effects.extend(batch);
+                            } else {
+                                self.effects.extend(Effect::after_refused_moves(
+                                    batch,
+                                    error.refused_moves(),
+                                ));
+                            }
                             return Err(EffectFailure::Fatal(error));
                         }
                     }
@@ -165,6 +173,7 @@ impl App {
                 }
             }
             Effect::FocusWindow { window } => self.focus_window_effect(window)?,
+            Effect::AfterMove { effect, .. } => self.execute_effect(*effect, now)?,
             // Focus a real window on the selected output. A backend cannot
             // focus an empty output's root surface, so that case stays explicit.
             Effect::FocusOutput { output } => {
@@ -186,11 +195,19 @@ impl App {
                     })?;
                 self.focus_window_effect(target)?;
             }
-            Effect::MoveWindowToOutput { window, output } => {
-                self.move_window_to_output(window, output, now)?;
+            Effect::MoveWindowToOutput {
+                window,
+                output,
+                operation,
+            } => {
+                self.move_window_to_output(window, output, operation, now)?;
             }
-            Effect::SetWindowWorkspace { window, workspace } => {
-                self.throw_to_workspace(window, workspace, now)?;
+            Effect::SetWindowWorkspace {
+                window,
+                workspace,
+                operation,
+            } => {
+                self.throw_to_workspace(window, workspace, operation, now)?;
             }
             Effect::SetWindowSticky { window, sticky } => {
                 let outcome = self
@@ -406,11 +423,12 @@ impl App {
         &mut self,
         window: WindowId,
         workspace: CoreWorkspaceId,
+        operation: MoveOperation,
         now: Instant,
     ) -> Result<(), EffectFailure> {
         self.frames
             .conciliator
-            .reissue(window, StateOrder::Workspace(workspace));
+            .order_workspace_move(window, workspace, operation);
         self.conciliate(now)
     }
 
@@ -501,6 +519,7 @@ impl App {
         &mut self,
         window: WindowId,
         output: OutputId,
+        operation: MoveOperation,
         now: Instant,
     ) -> Result<(), EffectFailure> {
         let Some(target) = self.state.output_work_area(output) else {
@@ -524,9 +543,12 @@ impl App {
             .copied()
             .collect::<Vec<_>>();
 
-        self.frames
-            .conciliator
-            .order_frame(window, translate_frame(frame, &sources, target));
+        self.frames.conciliator.order_output_move(
+            window,
+            output,
+            translate_frame(frame, &sources, target),
+            operation,
+        );
         self.reconcile_at(now)
     }
 

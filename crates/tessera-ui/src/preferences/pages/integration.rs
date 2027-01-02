@@ -276,8 +276,7 @@ pub(super) fn feedback_band(
                 Some((id.child("close"), m::UI_BUTTON_CLOSE)),
             ),
             Ok(IntegrationOutcome::NextLogin) => (Level::Info, vec![message], None),
-            // It answers after all, so there is nothing to try again.
-            _ if handle.status().state == IntegrationState::Connected => return,
+            _ if handle.status().state.settles_an_install() => return,
             _ => (
                 if result.is_ok() {
                     Level::Warning

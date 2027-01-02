@@ -106,13 +106,14 @@ pub(crate) mod imp {
         };
         assert_eq!(page, state_page, "{name} is a HUD state for {state_page:?}");
         let localizer = Arc::new(tessera_i18n::Localizer::with_locale(lang));
-        let notice =
-            if std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings") {
-                tessera_ui_test_support::conformance::ignored_settings_notice(&localizer)
-            } else {
+        let notice = std::env::var("TESSERA_NOTICE_CAPTURE_KIND")
+            .ok()
+            .and_then(|kind| {
+                tessera_ui_test_support::conformance::preview_notice(&kind, &localizer)
+            })
+            .unwrap_or_else(|| {
                 HudNotice::layout_card(LayoutId::Tall, None, with_count.then_some(3), &localizer)
-            };
-        let hud = QtHud::detached(Duration::from_secs(30), localizer, *drawn);
+            });
         hud.place_within(
             Rect::new(0, 0, width as u32, height as u32).expect("preview work area is non-empty"),
         );
@@ -329,37 +330,111 @@ pub(crate) mod imp {
         }
     }
 
-    /// Presses the buttons that the steps of `state` name, by the text that each one shows.
+    /// Drives every step of `state` against the live QML tree, matching each control by the
+    /// text or accessible name it shows.
     #[cfg(feature = "probe")]
     fn press_steps(
         root: shim::Root,
         localizer: &Localizer,
         state: &tessera_ui::preferences::capture::State,
     ) {
-        use tessera_ui::preferences::capture::Step;
+        use tessera_ui::preferences::capture::{Needle, Step};
+        let unquote = |raw: &str| raw.trim_matches('"').replace("\\\"", "\"");
+        let find_named = |needle: &Needle,
+                          nth: usize,
+                          loose: bool,
+                          accept: &dyn Fn(&str) -> bool|
+         -> Option<String> {
+            let dump = root.tree_dump().unwrap_or_default();
+            dump.lines()
+                .filter_map(|line| {
+                    let fields: Vec<&str> = line.split('\t').collect();
+                    let class = fields.get(1)?;
+                    let name = fields.get(2)?;
+                    let shown = fields.get(7)?;
+                    let accessible = fields.get(16).map(|s| unquote(s)).unwrap_or_default();
+                    (accept(class)
+                        && !name.is_empty()
+                        && (needle.matches(shown, loose) || needle.matches(&accessible, loose)))
+                    .then(|| (*name).to_owned())
+                })
+                .nth(nth)
+        };
         for step in state.steps {
-            let Step::Press(text, nth) = step else {
-                settle();
-                continue;
-            };
-            let needle = text.needle(localizer);
-            let press = || {
-                let dump = root.tree_dump().unwrap_or_default();
-                dump.lines()
-                    .filter_map(|line| {
-                        let fields: Vec<&str> = line.split('\t').collect();
-                        let [_, class, name, _, _, _, _, shown, ..] = fields[..] else {
-                            return None;
-                        };
-                        (class.contains("Button")
-                            && !name.is_empty()
-                            && needle.matches(shown, false))
-                        .then_some(name)
-                    })
-                    .nth(*nth)
-                    .is_some_and(|name| root.emit(name, "clicked"))
-            };
-            assert!(retry(press), "{}: no button shows {needle:?}", state.name);
+            match step {
+                Step::Press(text, nth) | Step::Keyboard(text, nth) => {
+                    let needle = text.needle(localizer);
+                    let is_button = |class: &str| class.contains("Button") || class.contains("Row");
+                    let press = || {
+                        find_named(&needle, *nth, false, &is_button)
+                            .or_else(|| find_named(&needle, *nth, true, &is_button))
+                            .is_some_and(|name| root.emit(&name, "clicked"))
+                    };
+                    assert!(retry(press), "{}: no button shows {needle:?}", state.name);
+                }
+                Step::Flip(text, nth) => {
+                    let needle = text.needle(localizer);
+                    let is_switch = |class: &str| {
+                        class.contains("Switch") || class.contains("Check") || class.contains("Row")
+                    };
+                    let flip = || {
+                        find_named(&needle, *nth, false, &is_switch)
+                            .or_else(|| find_named(&needle, *nth, true, &is_switch))
+                            .is_some_and(|name| {
+                                root.emit(&name, "toggle") || root.emit(&name, "clicked")
+                            })
+                    };
+                    assert!(retry(flip), "{}: no switch shows {needle:?}", state.name);
+                }
+                Step::Choose(text, index) => {
+                    let needle = text.needle(localizer);
+                    let is_choice =
+                        |class: &str| class.contains("ComboBox") || class.contains("Choice");
+                    let idx = i32::try_from(*index).expect("choice index fits i32");
+                    let choose = || {
+                        find_named(&needle, 0, false, &is_choice)
+                            .or_else(|| find_named(&needle, 0, true, &is_choice))
+                            .is_some_and(|name| {
+                                root.activate(&name, idx) || root.emit_int(&name, "activated", idx)
+                            })
+                    };
+                    assert!(retry(choose), "{}: no choice shows {needle:?}", state.name);
+                }
+                Step::Segment(text) => {
+                    let needle = text.needle(localizer);
+                    let is_seg = |class: &str| class.contains("Button") || class.contains("Tab");
+                    let pick = || {
+                        find_named(&needle, 0, true, &is_seg)
+                            .is_some_and(|name| root.emit(&name, "clicked"))
+                    };
+                    assert!(retry(pick), "{}: no segment shows {needle:?}", state.name);
+                }
+                Step::Type(text, typed) => {
+                    let needle = text.needle(localizer);
+                    let is_field = |class: &str| {
+                        class.contains("TextField")
+                            || class.contains("TextInput")
+                            || class.contains("Entry")
+                            || class.contains("Search")
+                    };
+                    let enter = || {
+                        find_named(&needle, 0, false, &is_field)
+                            .or_else(|| find_named(&needle, 0, true, &is_field))
+                            .is_some_and(|name| {
+                                let written = root.set_text(&name, "text", typed);
+                                if written {
+                                    let _ = root.emit(&name, "accepted")
+                                        || root.emit(&name, "editingFinished");
+                                }
+                                written
+                            })
+                    };
+                    assert!(retry(enter), "{}: no field shows {needle:?}", state.name);
+                }
+                Step::Wait(ms) => {
+                    shim::process_events(Duration::from_millis(*ms));
+                }
+            }
             settle();
         }
     }
@@ -496,10 +571,7 @@ pub(crate) mod imp {
         // Reuse the shared fixtures for static states and native moves.
         let shared = std::env::var("TESSERA_PREVIEW_STATE")
             .ok()
-            .and_then(|name| tessera_ui::preferences::capture::find(&name))
-            .filter(|state| {
-                state.only_presses() || state.name == "areas-janela-movida-com-desfazer"
-            });
+            .and_then(|name| tessera_ui::preferences::capture::find(&name));
         if let Some(state) = shared {
             (state.prepare)(&mut prefs);
         }
@@ -637,24 +709,55 @@ pub(crate) mod imp {
         let hud_drawn = drawn;
         let model = Rc::new(prefs);
         let held = Rc::clone(&model);
-        let windows = Rc::new(sample_windows(&lang));
+        let mut seeded = sample_windows(&lang);
+        if !model.debug.window_manager_reachable() {
+            for row in &mut seeded {
+                row.placement = None;
+            }
+        }
+        let windows = Rc::new(std::cell::RefCell::new(seeded));
+        let moved = Rc::clone(&windows);
         let click_picker = pick_window.then(|| {
-            Rc::new(PreviewPicker(windows[0].clone()))
+            Rc::new(PreviewPicker(windows.borrow()[0].clone()))
                 as Rc<dyn tessera_ui::preferences::WindowPicker>
         });
         // The state that shows a failed save makes every edit fail to write; the others accept it.
-        let apply = Rc::new(move |_| {
+        let apply = Rc::new(move |change: PreferencesChange| {
             if write_fails {
                 Err(ChangeFailure::NotSaved {
                     message: "O disco está cheio.".to_owned(),
                     detail: "no space left on device".to_owned(),
                 })
             } else {
+                match &change {
+                    PreferencesChange::MoveWindowToArea { window, area } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.workspace = *area;
+                                row.workspace = Some(*area);
+                            }
+                        }
+                    }
+                    PreferencesChange::MoveWindowToMonitor { window, output } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.output = Some(*output);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
                 Ok(())
             }
         });
         let services = Services::new(drawn, Rc::new(move || (*held).clone()), apply)
-            .with_open_windows(Rc::new(move || OpenWindows::Listed((*windows).clone())))
+            .with_open_windows(Rc::new(move || {
+                OpenWindows::Listed(windows.borrow().clone())
+            }))
             .with_click_picker(click_picker)
             .with_sections(extension);
         let model = (services.snapshot)();

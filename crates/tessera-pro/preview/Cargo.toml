@@ -28,7 +28,10 @@ serde_json.workspace = true
 [dev-dependencies]
 # The runner of the programs with a main of their own.
 tessera-backend-test-support.workspace = true
-
+tessera-ui-iced = { workspace = true, features = ["offscreen-capture"] }
+rstest.workspace = true
+# The macOS glyph reference rasterizes with the same hinter as the painter.
+swash = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 tessera-ui-gtk-toolkit.workspace = true
 tessera-ui-adwaita.workspace = true

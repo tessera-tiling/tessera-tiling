@@ -32,6 +32,7 @@ Parts of the daemon loop (`../shell.rs`).
 | `tests/page.rs` | The preferences window as the loop drives it, for the two above |
 | `tests/turns.rs` | Every work that waits starts a turn by itself, and an idle daemon sleeps |
 | `tests/raise.rs` | A request restores the open window, or shows it anew on Wayland |
+| `tests/keyed_reader.rs` | The window driven by its keys and read through its accessible tree |
 | `tests/redraws.rs` | A window whose redraws the system holds back prepares no picture |
 | `welcome.rs` | The focus order of the Welcome window |
 

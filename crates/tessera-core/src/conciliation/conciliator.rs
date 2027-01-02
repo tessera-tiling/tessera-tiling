@@ -13,6 +13,7 @@ use super::report::{Correction, Divergence, DivergenceKind, OrderView, OrderWait
 use super::settle::{RetryPolicy, SettleOutcome};
 use super::verdict::Verdict;
 
+mod moves;
 mod tick;
 use tick::Tick;
 
@@ -120,10 +121,16 @@ impl LayoutConciliator {
     /// replacing the window's order of that kind.
     fn insert(&mut self, window: WindowId, order: Order) {
         let generation = self.next_generation();
-        self.orders.insert(
+        let replaced = self.orders.insert(
             (window, Slot::of(order)),
             Ledger::new(order, generation, self.policy.rearm_backoff()),
         );
+        if let Some(frame) = self.frame_ledger(window) {
+            frame.replaced = replaced
+                .as_ref()
+                .and_then(Ledger::as_frame)
+                .and_then(FrameLedger::may_land_at);
+        }
     }
 
     fn next_generation(&mut self) -> u64 {
@@ -164,8 +171,19 @@ impl LayoutConciliator {
         let Some(ledger) = self.orders.get(&(window, Slot::Frame)) else {
             return;
         };
-        let (order, one_off) = (ledger.order(), ledger.one_off());
+        let (order, one_off, movement) = (
+            ledger.order(),
+            ledger.one_off(),
+            ledger.core().movement.clone(),
+        );
         self.insert(window, order);
+        if let Some(movement) = movement {
+            self.orders
+                .get_mut(&(window, Slot::Frame))
+                .unwrap()
+                .core_mut()
+                .movement = Some(movement);
+        }
         if let Some(frame) = self.frame_ledger(window) {
             frame.one_off = one_off;
         }
@@ -345,8 +363,8 @@ impl LayoutConciliator {
                 continue;
             }
             let correction = ledger.send(window, now, policy.settle_timeout, observed_frame);
-            if let Correction::RequestFrame { window, frame } = correction {
-                self.last_sent.insert(window, Some(frame));
+            if let Correction::RequestFrame { window, frame, .. } = &correction {
+                self.last_sent.insert(*window, Some(*frame));
             }
             result.corrections.push(correction);
             result.divergences.push(Divergence {
@@ -411,6 +429,8 @@ impl LayoutConciliator {
                     Wait::Over => OrderWait::Over,
                 },
                 outcome: ledger.outcome(),
+                asked_at: ledger.as_frame().and_then(FrameLedger::asked_at),
+                replaced: ledger.as_frame().and_then(|frame| frame.replaced),
                 given_up: ledger.is_given_up(),
                 slow: self.slow.contains(&window),
             })

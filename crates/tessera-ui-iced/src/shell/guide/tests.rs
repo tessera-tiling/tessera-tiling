@@ -200,6 +200,25 @@ fn opening_the_guide_registers_its_dialog_before_paint() {
     assert_eq!(root.label(), Some(guide.title.as_str()));
 }
 
+/// AT-SPI takes logical places at every scale; the other systems take device pixels.
+#[test]
+fn a_new_scale_of_the_open_guide_reaches_its_accessibility_tree() {
+    let l = tessera_i18n::Localizer::with_locale("en");
+    let model = tessera_ui::PreferencesModel::new(&l);
+    let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+    let mut state = State::default();
+    let shared = Shared::new();
+    let _ = apply_guide(&mut state, Some((panel, None)), &shared);
+    let id = state.guide.as_ref().unwrap().id;
+    let before = a11y::adapter::initial_tree(id).unwrap();
+    let _ = super::super::update(&mut state, Message::Rescaled(id, 2.), &shared);
+    let after = a11y::adapter::initial_tree(id).unwrap();
+    a11y::adapter::detach(id);
+    let scale = (!cfg!(target_os = "linux")).then_some(accesskit::Affine::scale(2.));
+    assert_eq!(after.nodes[0].1.transform().copied(), scale);
+    assert_eq!(after.nodes[1..], before.nodes[1..]);
+}
+
 #[test]
 fn the_guide_closes_on_focus_loss_only_after_receiving_focus() {
     let mut state = State {

@@ -197,10 +197,10 @@ error-seat-limit-reached = Os 3 assentos desta licença estão em uso. Desative 
 error-seat-cloned = Este assento foi copiado para outro computador e por isso foi suspenso. Ative a chave novamente neste computador.
 error-seat-inactive = O assento deste computador foi liberado. Ative a chave novamente para usar o Tessera Pro aqui.
 ui-pro-activation-note = A ativação é feita online e usa um dos 3 assentos da licença. O Tessera renova o assento a cada 7 dias e funciona offline.
-ui-pro-license-waiting = Aguardando o serviço de ativação. O Tessera continua organizando suas janelas.
+ui-pro-license-waiting = Aguardando o armazenamento de credenciais do sistema ou o serviço de ativação. O sistema pode pedir que você desbloqueie o armazenamento. O Tessera continua organizando suas janelas.
 ui-pro-lease-until = Concessão do assento válida até { $time }
 ui-pro-deactivate-confirm = Liberar o assento deste computador
-ui-pro-data-retained = Seus dados ficam salvos e voltam a ficar disponíveis quando você reativa o Pro.
+ui-pro-data-retained = Já usou o Pro neste computador? Suas sessões, perfis, layouts personalizados e predefinições continuam guardados e voltam quando você ativar.
 ui-pro-remove-note = Remover a chave funciona offline e não libera o assento; desative primeiro para liberá-lo para outro computador.
 cli-license-lease = Concessão do assento válida até { $time }
 

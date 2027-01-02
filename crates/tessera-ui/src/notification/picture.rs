@@ -28,6 +28,41 @@ pub enum PicturePlatform {
     Windows,
 }
 
+/// The size of the picture of a comparison, in pixels.
+const COMPARISON: (usize, usize) = (364, 180);
+
+/// Where the two samples of a comparison stand in its picture, in pixels. The arrow stands in the
+/// middle of the picture.
+struct Places {
+    sample: (u32, u32),
+    left: usize,
+    right: usize,
+    top: usize,
+}
+
+impl PicturePlatform {
+    /// `None` where a notice shows one sample.
+    fn places(self) -> Option<Places> {
+        match self {
+            Self::Freedesktop => None,
+            Self::Macos => Some(Places {
+                sample: (150, 105),
+                left: 16,
+                right: 198,
+                top: 38,
+            }),
+            // A banner shows the whole picture. Notification Center shows its first 334 pixels, and
+            // the frame of the notice covers the last ones of them.
+            Self::Windows => Some(Places {
+                sample: (130, 91),
+                left: 34,
+                right: 200,
+                top: 44,
+            }),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureRaster {
     pub pixels: crate::thumbnail::Thumbnail,
@@ -89,11 +124,10 @@ impl NoticePicture {
                 description,
             } => (layout, layout, description, false),
         };
-        let full = comparison && platform != PicturePlatform::Freedesktop;
-        let (width, height, sample_width, sample_height) = if full {
-            (364usize, 180usize, 150u32, 105u32)
-        } else {
-            (160usize, 112usize, 160u32, 112u32)
+        let places = if comparison { platform.places() } else { None };
+        let ((width, height), (sample_width, sample_height)) = match &places {
+            Some(places) => (COMPARISON, places.sample),
+            None => ((160, 112), (160, 112)),
         };
         let render = |sample: &Miniature| {
             picture_frame(sample, drawn, dark)?.raster(sample_width, sample_height)
@@ -119,24 +153,25 @@ impl NoticePicture {
                 }
             }
         };
-        let crop = if full {
+        let crop = if let Some(places) = places {
             let first = render(current)?;
             let (left, right) = if rtl {
                 (&second, &first)
             } else {
                 (&first, &second)
             };
-            copy(&mut pixels, left, 16, 38, false);
-            copy(&mut pixels, right, 198, 38, false);
+            copy(&mut pixels, left, places.left, places.top, false);
+            copy(&mut pixels, right, places.right, places.top, false);
             let arrow = Artwork::Icon("arrow")
                 .frame(dark, None, None, Playback::Still)?
                 .raster(20, 20)?;
             copy(&mut pixels, &arrow, 172, 80, rtl);
+            let x = if rtl { places.left } else { places.right };
             [
-                if rtl { 16. / 364. } else { 198. / 364. },
-                38. / 180.,
-                150. / 364.,
-                105. / 180.,
+                x as f64 / width as f64,
+                places.top as f64 / height as f64,
+                f64::from(sample_width) / width as f64,
+                f64::from(sample_height) / height as f64,
             ]
         } else {
             copy(&mut pixels, &second, 0, 0, false);

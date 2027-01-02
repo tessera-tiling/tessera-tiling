@@ -23,7 +23,7 @@ use crate::toolkit::component::{
     HeadingLevel, Level, Live, Look, NodeKind, NumberState, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
+use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
 use crate::toolkit::names::{Color, Measure, Spacing, Text};
 use crate::toolkit::profile::Profile;
 
@@ -189,6 +189,36 @@ pub fn form_row(
         .with_layout(LINE_ROW)
         .with_child(column)
         .with_children(one_cluster(controls))
+}
+
+/// A row that asks for one entry (`.pro-activation`), the same at every width: its `title`, the
+/// line `id/copy/controls` with the `field` as wide as the `button` beside it allows, and the
+/// `lines` that say more. The button goes under the field where the two do not fit.
+pub fn entry_row(
+    id: NodeId,
+    mut title: TreeNode,
+    mut field: TreeNode,
+    button: TreeNode,
+    lines: impl IntoIterator<Item = TreeNode>,
+) -> TreeNode {
+    title.layout.weight = Weight::Heading;
+    field.layout.size = SizeRule::Fill;
+    field.layout.min_width = Some(Measure::EntryMinWidth);
+    let line = TreeNode::new(id.child("copy").child("controls"), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::OptionColumn),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children([field, button]);
+    let mut row = form_row(id, [title, line].into_iter().chain(lines), []);
+    // A row across takes the columns of a form.
+    row.layout.axis = Axis::Vertical;
+    row.layout.align = Align::Stretch;
+    row.children[0].layout.gap = Some(Spacing::OptionColumn);
+    row
 }
 
 /// The layout of a line of key caps (`.keys`): the keys stand the key cap gap apart.

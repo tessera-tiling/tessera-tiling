@@ -87,33 +87,6 @@ pub(crate) enum PaneCommand {
     CloseAll,
 }
 
-/// What a painted window reported, for the main thread to hand to its page.
-#[derive(Clone, Debug)]
-pub(crate) enum PaneEvent {
-    Hover(NodeId, bool),
-    Control(Msg),
-    /// The reader dragged the cycle row `node` and dropped it onto the row `onto`.
-    Drop {
-        node: NodeId,
-        onto: NodeId,
-    },
-    /// The reader asked with the keys to move what shows the control `node` one place.
-    Order {
-        node: NodeId,
-        arrow: OrderArrow,
-    },
-    Undo(Option<NodeId>),
-    Escape,
-    /// A press with Control or Command.
-    Chord(RawKeyStroke),
-    /// The reader closed the window of this pane key (title bar, window manager).
-    Closed(u64),
-    /// The system theme is dark.
-    Dark(bool),
-    /// A pane window changed size, in logical pixels.
-    Resized(u64, u32, u32),
-}
-
 #[derive(Clone, Debug)]
 pub(crate) enum Queued {
     Guide(Option<Box<guide::Placed>>),
@@ -132,6 +105,8 @@ enum Message {
     Order(window::Id, OrderArrow),
     Focused(window::Id),
     CheckEntry(window::Id, bool),
+    PointerPress(window::Id, bool),
+    FocusInput(window::Id, bool),
     EntryFocus(window::Id, Option<NodeId>),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
@@ -189,6 +164,7 @@ mod turns;
 mod view;
 mod welcome;
 use card_window::{Slot, apply, shape};
+pub(crate) use events::PaneEvent;
 use events::{subscription, undo_target};
 use pane::apply_pane;
 pub(crate) use shared::{Shared, register_wake};
@@ -216,6 +192,8 @@ pub(crate) struct Panes {
 struct Scene {
     menu: Option<usize>,
     focus: Option<NodeId>,
+    /// The last physical input in this pane was a key, not a pointer or touch press.
+    by_key: bool,
     /// The stepper whose box holds a text that does not count yet, and that text; a repaint
     /// keeps it.
     typed: Option<(NodeId, String)>,
@@ -359,12 +337,25 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     if let Message::Blur(window) = message {
         a11y::adapter::window_focus(window, false);
     }
-    if let Message::CheckEntry(window, _) | Message::EntryFocus(window, _) = &message {
+    if let Message::CheckEntry(window, _)
+    | Message::PointerPress(window, _)
+    | Message::FocusInput(window, _)
+    | Message::EntryFocus(window, _) = &message
+    {
         state.panes.dismiss_menu(&message);
         if state.guide.is_none()
             && state.panes.modal_over(*window).is_none()
             && let Some(scene) = state.panes.scene_of(*window)
         {
+            match &message {
+                Message::FocusInput(_, by_key) => {
+                    scene.by_key = *by_key;
+                    return Task::none();
+                }
+                Message::PointerPress(..) => scene.by_key = false,
+                Message::CheckEntry(..) => scene.by_key = true,
+                _ => {}
+            }
             if let Message::EntryFocus(_, id) = &message {
                 return scene.sync_entry(*window, id.as_ref());
             } else {
@@ -386,9 +377,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         if state.guide.is_none()
             && state.panes.modal_over(window).is_none()
             && let Some(scene) = state.panes.scene_of(window)
-            && let Some(node) = scene.focus.clone()
         {
-            shared.report(PaneEvent::Order { node, arrow });
+            scene.by_key = true;
+            if let Some(node) = scene.focus.clone() {
+                shared.report(PaneEvent::Order { node, arrow });
+            }
         }
         return Task::none();
     }

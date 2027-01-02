@@ -370,7 +370,38 @@ impl Picture {
         }
     }
 
+    // The snapshot tests drive this helper and the offscreen-capture feature ships it.
+    // The test-architecture ratchet bans `cfg(any(test, ...))`, so each user gates it
+    // plainly; the `not(test)` keeps the two definitions exclusive in every build.
     #[cfg(test)]
+    pub(crate) fn prepare_for_snapshot(
+        &self,
+        dark: bool,
+        width: u32,
+        height: u32,
+        scale: f32,
+        elapsed: Duration,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            self.prepare_at(dark, width, height, scale, elapsed);
+            let mut state = self.state.lock().unwrap();
+            // The snapshot draws each image at once, whoever took it from the worker.
+            if std::mem::take(&mut state.undrawn) {
+                continue;
+            }
+            if state.pending.is_none() {
+                break;
+            }
+            let delivery = state
+                .receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("picture preparation timed out");
+            state.deliver(elapsed.as_millis(), delivery);
+        }
+    }
+
+    #[cfg(all(not(test), feature = "offscreen-capture"))]
     pub(crate) fn prepare_for_snapshot(
         &self,
         dark: bool,

@@ -83,7 +83,7 @@ impl RetryPolicy {
     /// client that applies a request late (a window manager waiting for the
     /// client to repaint) lands inside it; one that never moves stops holding
     /// space after it, so it cannot block its neighbours for good.
-    pub(super) fn hold(&self) -> Duration {
+    pub(crate) fn hold(&self) -> Duration {
         self.settle_timeout * u32::from(self.max_attempts).max(1) * 2
     }
 }

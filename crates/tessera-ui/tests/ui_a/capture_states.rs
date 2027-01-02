@@ -8,19 +8,24 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::capture::{STATES, State, Step, Text, find};
+use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::about;
 use tessera_ui::preferences::pages::areas_state::{AreasPageState, AreasSnapshot};
+use tessera_ui::preferences::pages::layouts::{detail_id, page_id};
 use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
 use tessera_ui::preferences::pages::rules::RulesPageState;
 use tessera_ui::preferences::pages::settings_state::SettingsState;
 use tessera_ui::preferences::pages::shortcuts::ShortcutsPageState;
 use tessera_ui::preferences::pages::state::Snapshot;
-use tessera_ui::preferences::{AboutState, OpenWindows, PreferencesModel, RulesState, message_ids};
-use tessera_ui::toolkit::component::{NodeKind, Tree};
+use tessera_ui::preferences::{
+    AboutState, ChangeFailure, OpenWindows, PreferencesModel, RulesState, message_ids,
+};
+use tessera_ui::toolkit::component::{NodeKind, TextArg, TextRef, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::view_model::{PreferencesDraft, UiModel};
+use tessera_ui_test_support::test_support::session::Rig;
 
 struct Plain;
 
@@ -589,5 +594,132 @@ fn the_states_of_the_first_start_open_its_window_and_say_what_is_missing() {
             let shown = tree.get(&welcome::id().child(part)).is_some();
             assert_eq!(shown, notice == Some(part), "{part} for {notice:?}");
         }
+    }
+}
+
+#[test]
+fn integration_old_and_disabled_states_show_their_texts_on_gnome_and_kde() {
+    // The Areas page offers the integration band with the reason the session gives
+    // (like the missing test checks `missing`), not the state sentence the About
+    // group shows: outdated/off differ per desktop.
+    for (name, gnome_id, kde_id) in [
+        (
+            "areas-integracao-antiga",
+            "ui-integration-shell-old",
+            "ui-integration-script-old",
+        ),
+        (
+            "areas-integracao-desligada",
+            "ui-integration-shell-off",
+            "ui-integration-script-off",
+        ),
+    ] {
+        let state = find(name).expect(name);
+        for (wm, expected_id) in [
+            (
+                tessera_ui::preferences::WindowManagerId::GnomeShell,
+                gnome_id,
+            ),
+            (tessera_ui::preferences::WindowManagerId::KWin, kde_id),
+        ] {
+            let mut model = prepared(state);
+            model.about.window_manager = wm;
+            (state.prepare)(&mut model);
+            let tree = page_tree(state.page, &model);
+            assert!(
+                tree.nodes()
+                    .any(|node| node.text.as_ref().is_some_and(|t| t.id == expected_id)),
+                "{name} missing {expected_id}"
+            );
+        }
+    }
+}
+
+#[test]
+fn core_empty_error_and_problem_states_show_their_texts() {
+    for (name, expected) in [
+        ("areas-erro-na-configuracao", "ui-config-paused"),
+        ("areas-contato-perdido", "ui-config-stopped"),
+        ("sobre-erro-na-configuracao", "ui-config-paused"),
+        ("sobre-problemas", "ui-about-warning-save-failed-title"),
+        ("sobre-tamanhos-nao-guardados", "hud-problem-sizes"),
+        ("regras-nenhuma", "ui-rules-empty-action"),
+    ] {
+        let state = find(name).expect(name);
+        let model = prepared(state);
+        let tree = page_tree(state.page, &model);
+        let shown = tree
+            .nodes()
+            .any(|node| node.text.as_ref().is_some_and(|t| t.id == expected))
+            || model
+                .organization_warning()
+                .is_some_and(|id| id.as_str() == expected);
+        assert!(shown, "{name} missing {expected}");
+    }
+    // The layouts-full notice is a refusal: the page shows it only after the
+    // session refuses a main-pane count for lack of room, so drive that here.
+    {
+        let state = find("layouts-nao-cabe-mais-uma").expect("layouts-nao-cabe-mais-uma");
+        let model = prepared(state);
+        let draft: Snapshot = {
+            let model = model.clone();
+            Box::new(move || {
+                let mut ui = UiModel::for_locale(model.locale);
+                ui.preferences = model.clone();
+                PreferencesDraft::from_model(ui)
+            })
+        };
+        let mut rig = Rig::new(
+            LayoutsPageState::<Plain>::new(content(), localizer(), draft)
+                .expect("layouts page builds"),
+            |_| {
+                Err(ChangeFailure::NoRoom {
+                    message: "no room".to_owned(),
+                    output: "DP-2".to_owned(),
+                })
+            },
+        );
+        let count = detail_id(&page_id(&content()))
+            .child("main-area")
+            .keyed("row", ControlId::MainPaneCount.id())
+            .child("control");
+        rig.on_event(&count, Edit::Number(2));
+        let reason = rig.tree().nodes().find_map(|node| {
+            node.text
+                .clone()
+                .filter(|t| t.id == "ui-layouts-count-no-room-on")
+        });
+        assert_eq!(
+            reason,
+            Some(
+                TextRef::new(tessera_i18n::ids::UI_LAYOUTS_COUNT_NO_ROOM_ON)
+                    .arg("count", TextArg::Count(2))
+                    .arg("output", TextArg::Data("DP-2".to_owned()))
+            ),
+            "layouts-nao-cabe-mais-uma missing its count refusal"
+        );
+    }
+    // Tiling off lives in the window header, not page content: keep its coverage
+    // here via the shell instead of dropping the state.
+    {
+        let state = find("areas-organizacao-desativada").expect("areas-organizacao-desativada");
+        let model = prepared(state);
+        assert!(
+            !model.tiling_enabled,
+            "organization off prepares tiling off"
+        );
+        let shell = tessera_ui::preferences::pages::shell::shell_with(
+            |_| true,
+            SectionId::Session,
+            Some(model.tiling_enabled),
+            &Default::default(),
+        );
+        assert!(
+            shell.nodes().any(|node| node
+                .text
+                .as_ref()
+                .is_some_and(|t| t.id == "ui-header-tiling-off")),
+            "areas-organizacao-desativada missing ui-header-tiling-off"
+        );
     }
 }

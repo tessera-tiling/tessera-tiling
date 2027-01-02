@@ -491,15 +491,17 @@ impl Install {
         button.enabled = available && self.job.is_none();
         if self.job.is_some() {
             text = TextRef::new(UI_INTEGRATION_WORKING);
-        } else if matches!(self.result, Some(Ok(IntegrationOutcome::NextLogin))) {
+        } else if matches!(self.result, Some(Ok(IntegrationOutcome::NextLogin)))
+            || status.state == crate::IntegrationState::NextLogin
+        {
             button.enabled = false;
             text = TextRef::new(UI_WELCOME_INSTALLED);
             detail = Some(UI_WELCOME_RELOGIN);
         } else if let Some(result) = &self.result {
-            let (_, reason) =
+            let (outcome, reason) =
                 crate::view_model::integration_outcome(status.kind, result, &model.localizer());
             text = TextRef::verbatim(reason);
-            if result.is_err() || matches!(result, Ok(IntegrationOutcome::NotEnabled(_))) {
+            if outcome == Level::Failure {
                 button.text = Some(TextRef::new(UI_INTEGRATION_RETRY));
                 level = Level::Warning;
             } else {

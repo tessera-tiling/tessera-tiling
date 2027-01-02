@@ -38,3 +38,6 @@ mod slow_client;
 mod space_hold;
 #[path = "conciliation/state_orders.rs"]
 mod state_orders;
+
+#[path = "conciliation/move_operations.rs"]
+mod move_operations;

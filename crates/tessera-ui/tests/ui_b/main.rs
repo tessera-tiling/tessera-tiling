@@ -57,4 +57,5 @@ mod spacing_decorations;
 mod tray_node_action;
 mod unavailable_controls;
 mod unbounded_min_height;
+mod window_can_step;
 mod windows_native_accent;

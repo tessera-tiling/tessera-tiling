@@ -168,6 +168,23 @@ fn a_shell_that_does_not_know_the_extension_yet_is_reported_not_hidden() {
     assert_eq!(inspect(home.path()), Installed::Current);
 }
 
+/// `gnome-extensions enable` changes nothing while all extensions are off, so nobody is sent there.
+#[test]
+fn an_install_while_all_extensions_are_off_names_the_switch_and_no_command() {
+    let home = tempfile::tempdir().unwrap();
+    let shell = RecordingShell {
+        all_off: true,
+        ..RecordingShell::default()
+    };
+    let (result, out) = run(INSTALL_YES, home.path(), &shell, false, "");
+    result.unwrap();
+    assert!(
+        out.contains(&english_text("ui-integration-result-all-off")),
+        "{out}"
+    );
+    assert!(!out.contains("gnome-extensions enable"), "{out}");
+}
+
 #[test]
 fn a_cleanup_step_that_never_settles_is_worded_by_the_catalog_not_by_the_tool_error() {
     let home = tempfile::tempdir().unwrap();

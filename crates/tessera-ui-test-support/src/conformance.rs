@@ -11,6 +11,8 @@
 //! the catalog.
 
 mod problems;
+#[cfg(target_os = "linux")]
+pub use problems::preview_notice;
 pub use problems::{ignored_settings_notice, problem_trees};
 mod accent;
 mod announcements;
@@ -25,6 +27,7 @@ pub mod hud;
 mod invariants;
 mod keyboard;
 mod navigation;
+pub mod offscreen;
 mod page_notices;
 mod peers;
 pub mod rapid_moves;

@@ -327,14 +327,26 @@ impl App {
         refreshed
     }
 
-    /// Holds the planned output of the windows whose frame order is unsatisfied.
+    /// Holds the planned output of the windows whose frame order is unsatisfied, and takes back
+    /// the order and the output intent of a window that was moved to another output meanwhile.
     pub(super) fn hold_unsatisfied_outputs(
-        &self,
+        &mut self,
         windows: &mut [Window],
         outputs: &[tessera_core::observed::Output],
     ) {
         let orders = self.frames.conciliator.orders_view(self.clock.now());
-        hold_planned_outputs(windows, &self.state, outputs, &orders);
+        let monitors_changed = outputs.len() != self.state.outputs.len()
+            || outputs
+                .iter()
+                .any(|output| self.state.output(output.id).is_none());
+        let settling = |window| monitors_changed || self.monitors.settling(window);
+        let moved = hold_planned_outputs(windows, &self.state, outputs, &orders, settling);
+        for (window, order) in moved {
+            self.frames.conciliator.withdraw(window, order);
+            self.state
+                .drop_intent(window, tessera_core::WindowIntentKind::Output);
+            self.moved_during_restore(window);
+        }
     }
 
     /// Logs the windows of this observation that changed output under an
@@ -447,34 +459,49 @@ pub(super) fn sort_by_previous_rank(
 /// re-tile both outputs around a window still on its way. A frame the user moved elsewhere,
 /// a given-up order, a pending output move, a planned output that is gone and an output just
 /// plugged in (one the session did not know yet) follow the observation.
+///
+/// Returns the running orders of the windows that someone else moved to an output that is
+/// neither the one they were on nor the one they are ordered to ([`OrderView::may_show`]). While
+/// `settling`, the desktop moves windows by itself, so nobody is taken to have moved one.
 pub(super) fn hold_planned_outputs(
     windows: &mut [Window],
     state: &Session,
     outputs: &[tessera_core::observed::Output],
     orders: &[OrderView],
-) {
+    settling: impl Fn(WindowId) -> bool,
+) -> Vec<(WindowId, Order)> {
+    let mut moved = Vec::new();
     for window in windows {
         let Some(frame) = window.observed.frame else {
             continue;
         };
-        let own = orders.iter().any(|view| {
+        let unsatisfied = orders.iter().find(|view| {
             view.window == window.id()
                 && !view.given_up
                 && matches!(view.order, Order::Frame(target) if target != frame)
-                && (matches!(view.wait, OrderWait::Running { .. })
-                    || view
-                        .outcome
-                        .is_some_and(|outcome| outcome.effective == frame))
         });
-        if own
-            && state.output(window.observed.output).is_some()
-            && let Some(planned) = state.window(window.id())
-            && planned.intent.output.is_none()
-            && outputs
-                .iter()
-                .any(|output| output.id == planned.observed.output)
+        let Some((view, planned)) = unsatisfied.zip(state.window(window.id())) else {
+            continue;
+        };
+        let seen_on = window.observed.output;
+        let present = |id| outputs.iter().any(|output| output.id == id);
+        if state.output(seen_on).is_none() || !present(planned.observed.output) {
+            continue;
+        }
+        let running = matches!(view.wait, OrderWait::Running { .. });
+        let answered = view
+            .outcome
+            .is_some_and(|outcome| outcome.effective == frame);
+        if answered || (running && (settling(window.id()) || view.may_show(frame))) {
+            if planned.intent.output.is_none() {
+                window.observed.output = planned.observed.output;
+            }
+        } else if running
+            && present(planned.output())
+            && ![planned.observed.output, planned.output()].contains(&seen_on)
         {
-            window.observed.output = planned.observed.output;
+            moved.push((window.id(), view.order));
         }
     }
+    moved
 }

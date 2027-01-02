@@ -55,6 +55,7 @@ impl AppError {
             is_config_save: false,
             write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if args.is_empty() {
                 ErrorContext::None
             } else {
@@ -87,6 +88,7 @@ impl AppError {
             is_config_save: true,
             write_refused: matches!(error, tessera_config::ConfigError::Save { .. }),
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if own_words {
                 forwarded.context
             } else {
@@ -151,6 +153,7 @@ impl AppError {
             is_config_save: false,
             write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if reasons.is_empty() {
                 ErrorContext::None
             } else {

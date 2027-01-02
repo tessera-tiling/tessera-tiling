@@ -6,8 +6,10 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tessera_backend::integration::{REMOVAL_SETTLE_POLLS, settle_removal};
-use tessera_backend::timing::REMOVAL_SETTLE_PAUSE;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Instant, SystemTime};
+use tessera_backend::integration::{REMOVAL_SETTLE_POLLS, loads_at_next_login, settle_removal};
+use tessera_backend::timing::{COMPONENT_LIST_RECHECK, REMOVAL_SETTLE_PAUSE};
 
 use tessera_backend::IntegrationKind;
 use tessera_backend::integration::{
@@ -19,6 +21,8 @@ use crate::protocol::EXTENSION_UUID;
 use crate::{ExtensionIntegrity, IntegrityFault};
 
 const EXTENSION_FILE: &str = "extension.js";
+/// The main switch of GNOME: while it is `true`, no extension of the user runs.
+const ALL_OFF: &str = "disable-user-extensions";
 
 /// Where GNOME Shell looks for the extension of the user: `$XDG_DATA_HOME/gnome-shell/extensions/<uuid>`.
 pub fn extension_dir(data_home: &Path) -> PathBuf {
@@ -104,6 +108,18 @@ pub trait ShellControl {
     fn known(&self) -> bool {
         true
     }
+    /// When the running Shell started; `None` when that cannot be read.
+    fn started(&self) -> Option<SystemTime> {
+        None
+    }
+    /// Whether the settings of GNOME let the Shell load the extension at the login.
+    fn turned_on(&self) -> bool {
+        true
+    }
+    /// Whether the user has turned off all extensions of GNOME.
+    fn all_off(&self) -> bool {
+        false
+    }
     /// `gnome-extensions enable <uuid>`.
     fn enable(&self) -> Result<(), ShellError>;
     /// `gnome-extensions disable <uuid>`.
@@ -154,8 +170,33 @@ fn enable_at_login(
     update("enabled-extensions", true)
 }
 
+fn read_key(key: &str) -> Result<String, ShellError> {
+    run("gsettings", &["get", "org.gnome.shell", key])
+}
+
+/// Whether the Shell loads the extension at its start, by the keys that `read` gives. The main
+/// switch and `disabled-extensions` win over `enabled-extensions`; a key that cannot be read
+/// counts against it.
+fn turned_on_by(read: impl Fn(&str) -> Option<String>) -> bool {
+    let names = |key| {
+        let list = parse_string_list(&read(key)?)?;
+        Some(list.iter().any(|name| name == EXTENSION_UUID))
+    };
+    read(ALL_OFF).as_deref() == Some("false")
+        && names("disabled-extensions") == Some(false)
+        && names("enabled-extensions") == Some(true)
+}
+
+/// When the Wayland socket `display` was made; `None` when there is none.
+fn socket_time(runtime: &Path, display: &Path) -> Option<SystemTime> {
+    std::fs::metadata(runtime.join(display))
+        .ok()?
+        .modified()
+        .ok()
+}
+
 fn update_list(key: &str, enabled: bool) -> Result<(), ShellError> {
-    let current = run("gsettings", &["get", "org.gnome.shell", key])?;
+    let current = read_key(key)?;
     let list = parse_string_list(&current).ok_or(ShellError::UnexpectedValue(current))?;
     let updated = membership(list.clone(), enabled);
     if updated != list {
@@ -170,6 +211,19 @@ fn update_list(key: &str, enabled: bool) -> Result<(), ShellError> {
 impl ShellControl for GnomeTools {
     fn known(&self) -> bool {
         run("gnome-extensions", &["info", EXTENSION_UUID]).is_ok()
+    }
+    /// The Shell is the compositor: it makes the Wayland socket when it starts.
+    fn started(&self) -> Option<SystemTime> {
+        socket_time(
+            Path::new(&std::env::var_os("XDG_RUNTIME_DIR")?),
+            Path::new(&std::env::var_os("WAYLAND_DISPLAY")?),
+        )
+    }
+    fn turned_on(&self) -> bool {
+        turned_on_by(|key| read_key(key).ok())
+    }
+    fn all_off(&self) -> bool {
+        read_key(ALL_OFF).is_ok_and(|off| off == "true")
     }
     fn enable(&self) -> Result<(), ShellError> {
         match run("gnome-extensions", &["enable", EXTENSION_UUID]) {
@@ -196,10 +250,7 @@ impl ShellControl for GnomeTools {
         forget_settled(
             shell_knows,
             &mut || {
-                let current = run(
-                    "gsettings",
-                    &["get", "org.gnome.shell", "disabled-extensions"],
-                )?;
+                let current = read_key("disabled-extensions")?;
                 parse_string_list(&current).ok_or(ShellError::UnexpectedValue(current))
             },
             &mut |list| {
@@ -410,16 +461,19 @@ pub fn remove_files(data_home: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Writes the shipped files and asks GNOME to enable the extension.
+/// Writes the shipped files and asks GNOME to enable the extension. Current files that the running
+/// Shell knows stay as they are: their time tells whether it can have loaded them.
 pub fn install_with_home(
     data_home: &Path,
     home: &Path,
     shell: &dyn ShellControl,
 ) -> std::io::Result<InstallReport> {
     let next_login = inspect_with_home(data_home, home) != Installed::Current || !shell.known();
-    install_files_with_home(data_home, home)?;
+    if next_login {
+        install_files_with_home(data_home, home)?;
+    }
     let activation = shell.enable().map_err(|error| error.to_string());
-    Ok(InstallReport::of_activation(activation, next_login))
+    Ok(InstallReport::of_activation(activation, next_login).while_all_off(shell.all_off()))
 }
 
 /// Disables the extension, deletes its files and drops it from GNOME's disabled list. The one
@@ -444,6 +498,8 @@ pub struct GnomeExtension {
     data_home: PathBuf,
     home: PathBuf,
     shell: Box<dyn ShellControl + Send + Sync>,
+    /// The last answer of [`ShellControl::turned_on`] and when it was read.
+    turned_on: Mutex<Option<(Instant, bool)>>,
 }
 
 impl GnomeExtension {
@@ -457,7 +513,28 @@ impl GnomeExtension {
             data_home,
             home,
             shell,
+            turned_on: Mutex::default(),
         }
+    }
+
+    fn turned_on(&self) -> bool {
+        let mut last = self
+            .turned_on
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, on)) = last.filter(|(read, _)| read.elapsed() < COMPONENT_LIST_RECHECK) {
+            return on;
+        }
+        let on = self.shell.turned_on();
+        *last = Some((Instant::now(), on));
+        on
+    }
+
+    fn read_again(&self) {
+        *self
+            .turned_on
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// The extension managed through the real `gnome-extensions` and `gsettings` tools.
@@ -487,39 +564,27 @@ impl IntegrationProbe for GnomeExtension {
             Installed::Unreadable(cause) => IntegrationState::Unreadable(cause),
         }
     }
+
+    fn awaits_login(&self) -> bool {
+        let written = std::fs::metadata(installed_script(&self.data_home))
+            .and_then(|file| file.modified())
+            .ok();
+        loads_at_next_login(written, self.shell.started(), || self.turned_on())
+    }
 }
 
 impl IntegrationInstaller for GnomeExtension {
     fn install(&self) -> std::io::Result<InstallReport> {
-        install_with_home(&self.data_home, &self.home, &*self.shell)
+        let report = install_with_home(&self.data_home, &self.home, &*self.shell);
+        self.read_again();
+        report
     }
 
     fn remove(&self) -> std::io::Result<RemoveReport> {
-        remove(&self.data_home, &*self.shell)
+        let report = remove(&self.data_home, &*self.shell);
+        self.read_again();
+        report
     }
-}
-
-#[test]
-fn extension_membership_preserves_siblings_and_deduplicates() {
-    let siblings = vec!["first".to_owned(), "last".to_owned()];
-    let mut enabled = siblings.clone();
-    let mut disabled = membership(siblings.clone(), true);
-    for _ in 0..2 {
-        enable_at_login(|key, add| {
-            let list = match key {
-                "enabled-extensions" => &mut enabled,
-                "disabled-extensions" => &mut disabled,
-                _ => panic!("unexpected key {key}"),
-            };
-            *list = membership(std::mem::take(list), add);
-            Ok(())
-        })
-        .unwrap();
-    }
-    assert_eq!(disabled, siblings);
-    assert_eq!(enabled, membership(siblings.clone(), true));
-    assert_eq!(membership(enabled, false), siblings);
-    assert_eq!(membership(disabled, false), siblings);
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ use objc2_app_kit::{
     NSAccessibility, NSLayoutConstraint, NSLayoutPriorityDefaultHigh, NSScrollView, NSView,
     NSWindow,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSString};
+use objc2_foundation::{NSArray, NSEdgeInsets, NSSize, NSString};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::page_composition;
 use tessera_ui::preferences::pages::dialogs;
@@ -249,34 +249,43 @@ impl PageView {
         if self.fitting {
             return Ok(());
         }
-        let fresh: Vec<(NodeId, Size)> = tree
-            .nodes()
-            .filter_map(|node| {
-                let size = self.view(&node.id)?.fittingSize();
-                Some((
-                    node.id.clone(),
-                    Size {
-                        width: size.width.ceil() as u32,
-                        height: size.height.ceil() as u32,
-                    },
-                ))
-            })
-            .collect();
-        self.measured.extend(fresh);
-        let sizes = &self.measured;
+        // A view answers by solving its whole subtree, and the core asks for few of the nodes: each
+        // is measured when it is first asked for. Only a peer that is gone keeps its last size.
+        let mut kept = std::mem::take(&mut self.measured);
+        kept.retain(|id, _| self.view(id).is_none());
+        let sizes = RefCell::new(kept);
+        let body = self.body.factory().views();
+        let float = self.float.as_ref().map(|float| float.factory().views());
         let drawn = (self.ctx.snapshot_provider)().drawn;
         let changed =
             self.body
                 .fold_tables(&tree, &AppKitTable, width as u32, &drawn, |node, limit| {
-                    let size = sizes.get(&node.id).copied().unwrap_or(Size {
-                        width: 0,
-                        height: 0,
+                    let known = sizes.borrow().get(&node.id).copied();
+                    let size = known.unwrap_or_else(|| {
+                        let view = body(&node.id)
+                            .or_else(|| float.as_ref().and_then(|view_of| view_of(&node.id)));
+                        let size = view.map_or(
+                            Size {
+                                width: 0,
+                                height: 0,
+                            },
+                            |view| {
+                                let size = view.fittingSize();
+                                Size {
+                                    width: size.width.ceil() as u32,
+                                    height: size.height.ceil() as u32,
+                                }
+                            },
+                        );
+                        sizes.borrow_mut().insert(node.id.clone(), size);
+                        size
                     });
                     Size {
                         width: size.width.min(limit),
                         height: size.height,
                     }
                 });
+        self.measured = sizes.into_inner();
         if changed {
             self.fitting = true;
             let outcome = self.render_tree(&tree);
@@ -450,6 +459,29 @@ impl PageForTest {
     /// The page cannot be realized again.
     pub fn fit(&mut self) {
         self.keep.fit().expect("the page realizes");
+    }
+
+    /// How many nodes of the page have a view, and how many of those views the last fit measured.
+    pub fn viewed_and_measured(&self) -> (usize, usize) {
+        let viewed = self
+            .keep
+            .tree
+            .iter()
+            .flat_map(Tree::nodes)
+            .filter(|node| self.keep.view(&node.id).is_some())
+            .count();
+        (viewed, self.keep.measured.len())
+    }
+
+    /// Each view the last fit measured, with the size it used.
+    pub fn measured(&self) -> Vec<(Retained<NSView>, NSSize)> {
+        let sizes = self.keep.measured.iter();
+        sizes
+            .filter_map(|(id, size)| {
+                let size = NSSize::new(f64::from(size.width), f64::from(size.height));
+                Some((self.keep.view(id)?, size))
+            })
+            .collect()
     }
 
     /// The anchor of every control the page draws now.

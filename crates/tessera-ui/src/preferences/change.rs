@@ -313,6 +313,9 @@ pub enum PreferencesChange {
     RemoveLicense,
     /// Releases this computer's seat on the issuer; the licence stays stored.
     DeactivateSeat,
+    /// The window that asked for a licence change closed: no longer wait for the reader to
+    /// unlock the credential store.
+    StopLicenseWait,
     /// A change of a page an extension contributes, routed to the extension that owns
     /// `section`; the core carries `change` unread. With `own_answer` the page shows the
     /// session's answer itself, so the window adds no band or toast of its own.
@@ -391,6 +394,7 @@ impl PreferencesChange {
                 | Self::OpenLogFolder
                 | Self::ResetLayouts
                 | Self::AnswerSwap { .. }
+                | Self::StopLicenseWait
         )
     }
 
@@ -414,6 +418,7 @@ impl PreferencesChange {
             | Self::ActivateLicense(_) | Self::ConfirmInstallation(_)
             | Self::RemoveLicense
             | Self::DeactivateSeat
+            | Self::StopLicenseWait
             // A contributed page changes what its extension keeps, not a setting.
             | Self::Contributed { .. }
             // A move acts on a window and has its own toast (with Undo): no setting is written.

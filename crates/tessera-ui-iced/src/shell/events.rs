@@ -7,6 +7,33 @@ use tessera_ui::application::ArmedTimer;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
 use tessera_ui::toolkit::event::reorder::{DirectionalOrder, order_arrow};
 
+/// What a painted window reported, for the main thread to hand to its page.
+#[derive(Clone, Debug)]
+pub(crate) enum PaneEvent {
+    Hover(NodeId, bool),
+    Control(Msg),
+    /// The reader dragged the cycle row `node` and dropped it onto the row `onto`.
+    Drop {
+        node: NodeId,
+        onto: NodeId,
+    },
+    /// The reader asked with the keys to move what shows the control `node` one place.
+    Order {
+        node: NodeId,
+        arrow: OrderArrow,
+    },
+    Undo(Option<NodeId>),
+    Escape,
+    /// A press with Control or Command.
+    Chord(RawKeyStroke),
+    /// The reader closed the window of this pane key (title bar, window manager).
+    Closed(u64),
+    /// The system theme is dark.
+    Dark(bool),
+    /// A pane window changed size, in logical pixels.
+    Resized(u64, u32, u32),
+}
+
 /// The one timer the windows need until the next turn: a card that goes away, a picture's next
 /// frame, a card that fades in, or a card's window the platform could not dress yet.
 pub(super) fn due(state: &State, shared: &Shared) -> Option<ArmedTimer> {
@@ -17,6 +44,73 @@ pub(super) fn due(state: &State, shared: &Shared) -> Option<ArmedTimer> {
     let pictures = state.panes.pictures();
     let pictures = pictures.filter_map(|(.., picture)| picture.due());
     shared.due(moves || undressed, cards.chain(pictures))
+}
+
+pub(super) fn pane_input(
+    event: iced::Event,
+    status: iced::event::Status,
+    window: window::Id,
+) -> Option<Message> {
+    use iced::keyboard::{Event, Key, key::Named};
+    let by_key = match &event {
+        iced::Event::Keyboard(Event::KeyPressed { .. }) => Some(true),
+        iced::Event::Mouse(iced::mouse::Event::ButtonPressed(_))
+        | iced::Event::Touch(iced::touch::Event::FingerPressed { .. }) => Some(false),
+        _ => None,
+    };
+    if matches!(
+        event,
+        iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left))
+            | iced::Event::Touch(iced::touch::Event::FingerPressed { .. })
+    ) {
+        // A menu button captures the press and confirms on release.
+        return Some(Message::PointerPress(
+            window,
+            status == iced::event::Status::Ignored,
+        ));
+    }
+    if matches!(
+        event,
+        iced::Event::Keyboard(Event::KeyPressed {
+            key: Key::Named(Named::Escape),
+            ..
+        })
+    ) {
+        return Some(Message::CheckEntry(window, false));
+    }
+    if let iced::Event::Keyboard(Event::KeyPressed {
+        key: Key::Named(key),
+        modifiers,
+        ..
+    }) = &event
+        && status == iced::event::Status::Ignored
+        && let Some(arrow) = order_key(*key, *modifiers)
+    {
+        return Some(Message::Order(window, arrow));
+    }
+    if let iced::Event::Keyboard(Event::KeyPressed {
+        key:
+            Key::Named(
+                key @ (Named::Enter
+                | Named::Space
+                | Named::Tab
+                | Named::ArrowUp
+                | Named::ArrowDown
+                | Named::ArrowLeft
+                | Named::ArrowRight),
+            ),
+        modifiers,
+        repeat: false,
+        ..
+    }) = event
+        && status == iced::event::Status::Ignored
+        && !modifiers.control()
+        && !modifiers.logo()
+        && !modifiers.alt()
+    {
+        return Some(Message::PaneKey(window, key, modifiers.shift()));
+    }
+    by_key.map(|by_key| Message::FocusInput(window, by_key))
 }
 
 pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Message> {
@@ -35,62 +129,7 @@ pub(super) fn subscription(state: &State, shared: &Shared) -> Subscription<Messa
         }),
         iced::system::theme_changes().filter_map(theme_change),
         iced::event::listen_with(drag::pointer),
-        iced::event::listen_with(|event, status, window| {
-            use iced::keyboard::{Event, Key, key::Named};
-            if matches!(
-                event,
-                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left))
-                    | iced::Event::Touch(iced::touch::Event::FingerPressed { .. })
-            ) {
-                // A menu button captures the press and confirms on release.
-                return Some(Message::CheckEntry(
-                    window,
-                    status == iced::event::Status::Ignored,
-                ));
-            }
-            if matches!(
-                event,
-                iced::Event::Keyboard(Event::KeyPressed {
-                    key: Key::Named(Named::Escape),
-                    ..
-                })
-            ) {
-                return Some(Message::CheckEntry(window, false));
-            }
-            if let iced::Event::Keyboard(Event::KeyPressed {
-                key: Key::Named(key),
-                modifiers,
-                ..
-            }) = &event
-                && status == iced::event::Status::Ignored
-                && let Some(arrow) = order_key(*key, *modifiers)
-            {
-                return Some(Message::Order(window, arrow));
-            }
-            if let iced::Event::Keyboard(Event::KeyPressed {
-                key:
-                    Key::Named(
-                        key @ (Named::Enter
-                        | Named::Space
-                        | Named::Tab
-                        | Named::ArrowUp
-                        | Named::ArrowDown
-                        | Named::ArrowLeft
-                        | Named::ArrowRight),
-                    ),
-                modifiers,
-                repeat: false,
-                ..
-            }) = event
-                && status == iced::event::Status::Ignored
-                && !modifiers.control()
-                && !modifiers.logo()
-                && !modifiers.alt()
-            {
-                return Some(Message::PaneKey(window, key, modifiers.shift()));
-            }
-            None
-        }),
+        iced::event::listen_with(pane_input),
         iced::keyboard::listen().filter_map(|event| match event {
             iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
             iced::keyboard::Event::KeyPressed {

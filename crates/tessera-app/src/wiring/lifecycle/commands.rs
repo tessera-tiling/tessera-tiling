@@ -488,6 +488,9 @@ impl App {
         !self.state.policy.tiling_enabled
             && effects.iter().all(|effect| match effect {
                 Effect::FocusWindow { window } => self.state.active_window() == Some(*window),
+                Effect::AfterMove { effect, .. } => {
+                    self.only_rearranged_while_paused(std::slice::from_ref(effect.as_ref()))
+                }
                 Effect::ForwardToCustomLayout { output, .. } => {
                     self.custom_layout_of(Some(*output)).is_none()
                 }

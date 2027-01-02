@@ -265,6 +265,7 @@ fn a_partial_restore_prints_the_report_and_ends_with_its_own_status() {
     let report = json!({ "name": "work", "complete": false, "entries": [
         { "app": "firefox", "outcome": "placed" },
         { "app": "foot", "outcome": "timed_out" },
+        { "app": "notes", "outcome": "moved_by_user" },
     ] });
     let run = run(
         SessionAction::Restore {
@@ -278,7 +279,10 @@ fn a_partial_restore_prints_the_report_and_ends_with_its_own_status() {
     let error = run.result.expect_err("one window is missing");
     assert_eq!(error.message_id(), ids::ERROR_SESSION_PARTIAL);
     assert_eq!(error.exit_code(), 5);
-    assert_eq!(run.out, "firefox  Placed\nfoot  Did not appear in time\n");
+    assert_eq!(
+        run.out,
+        "firefox  Placed\nfoot  Did not appear in time\nnotes  You moved this window, so it stays where you put it.\n"
+    );
 }
 
 #[test]

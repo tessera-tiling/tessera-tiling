@@ -2,6 +2,7 @@
 use super::*;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::names::Color;
+use tessera_ui_test_support::assert_eq;
 
 fn button(name: &'static str, frame: (u32, u32, u32, u32), chosen_level: bool) -> Item {
     let mut style = crate::surface_draw::Style::default();
@@ -76,5 +77,41 @@ fn a_chosen_level_shows_its_outline_and_its_focus_ring() {
             crate::surface_draw::role(Color::Focus, dark),
             "ring",
         );
+    }
+}
+
+#[test]
+fn a_filled_button_keeps_a_gap_before_its_focus_ring() {
+    for fill in [Color::Accent, Color::Danger] {
+        let mut control = button("filled", (20, 20, 80, 30), false);
+        control.style.fill = Some(fill);
+        for dark in [false, true] {
+            let draw =
+                |focus| render_scaled(std::slice::from_ref(&control), (120, 70), dark, focus, 2);
+            let (plain, focused) = (draw(None), draw(Some(&control.id)));
+            let at = |pixels: &[u8], x: usize| -> [u8; 3] {
+                let pixel = 70 * 240 + 2 * x;
+                pixels[pixel * 4..][..3].try_into().unwrap()
+            };
+            let [r, g, b, _] = theme(dark).palette().background.into_rgba8();
+            for pixels in [&plain, &focused] {
+                assert!(
+                    at(pixels, 19)
+                        .iter()
+                        .zip([r, g, b])
+                        .all(|(a, b)| a.abs_diff(b) <= 2),
+                    "filled button has no painted gap: {fill:?}, dark={dark}"
+                );
+            }
+            let [r, g, b, _] = crate::surface_draw::role(Color::Focus, dark).into_rgba8();
+            assert!(
+                at(&focused, 17)
+                    .iter()
+                    .zip([r, g, b])
+                    .all(|(a, b)| a.abs_diff(b) <= 2),
+                "filled button focus ring is missing: {fill:?}, dark={dark}"
+            );
+            assert_eq!(at(&plain, 24), at(&focused, 24), "focus changed the fill");
+        }
     }
 }

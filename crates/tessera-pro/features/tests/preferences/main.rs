@@ -3,6 +3,7 @@
 
 mod agent_levels;
 mod agents;
+mod licence_row;
 mod pro;
 mod pro_navigation;
 mod pro_routes;

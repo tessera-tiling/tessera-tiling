@@ -116,6 +116,38 @@ fn choosing_each_default_updates_the_selected_radio_and_exception_effect() {
     }
 }
 
+/// The two defaults stand as far apart as the options of any column of radios (`.radios`).
+#[test]
+fn the_defaults_for_the_other_windows_keep_the_gap_of_a_column_of_radios() {
+    let mode = rules::page_id(&content())
+        .child("others")
+        .child("card")
+        .child("mode");
+    assert_eq!(
+        node_of(&page_over(&Setup::default(), false), &mode)
+            .layout
+            .gap,
+        Some(tessera_ui::toolkit::names::Spacing::OptionColumn)
+    );
+}
+
+/// What the choice makes of the exceptions stands under the options as the help of a row stands
+/// under its title (`.copy>p`).
+#[test]
+fn the_note_under_the_defaults_keeps_the_gap_of_a_row_description() {
+    let note = rules::page_id(&content())
+        .child("others")
+        .child("card")
+        .child("mode")
+        .child("default-note");
+    assert_eq!(
+        node_of(&page_over(&Setup::default(), false), &note)
+            .layout
+            .lead,
+        Some(tessera_ui::toolkit::names::Spacing::RowDescription)
+    );
+}
+
 /// The small-window rule is one row (`.row`): what it does and its help on the start side, with
 /// why the limit is off under it, then
 /// the limit, its unit and the switch, in that order.

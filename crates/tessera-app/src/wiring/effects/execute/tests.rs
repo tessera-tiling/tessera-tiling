@@ -32,6 +32,9 @@ fn a_throw_in_a_drain_is_judged_against_the_drains_now() {
     session.effects.push(Effect::SetWindowWorkspace {
         window: WindowId::new(1),
         workspace: WorkspaceId::new(1),
+        operation: tessera_core::observed::MoveOperation::new(
+            tessera_core::observed::MoveOrigin::User,
+        ),
     });
 
     session.flush_effects_at(now).unwrap();
@@ -65,6 +68,9 @@ fn a_move_to_output_in_a_drain_is_judged_against_the_drains_now() {
     session.effects.push(Effect::MoveWindowToOutput {
         window: WindowId::new(1),
         output,
+        operation: tessera_core::observed::MoveOperation::new(
+            tessera_core::observed::MoveOrigin::User,
+        ),
     });
 
     session.flush_effects_at(now).unwrap();

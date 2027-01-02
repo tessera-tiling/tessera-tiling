@@ -168,7 +168,11 @@ mod native_model_hierarchy {
             1
         );
         state
-            .move_window_to_workspace(id, WorkspaceId::new(1))
+            .move_window_to_workspace(
+                id,
+                WorkspaceId::new(1),
+                tessera_core::observed::MoveOrigin::User,
+            )
             .expect("registered window");
 
         let memberships: Vec<_> = state

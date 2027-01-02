@@ -43,7 +43,7 @@ jiff = "1.1.1"
 fluent-syntax = "0.12.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus-secret-service-keyring-store = { version = "2.0.0", features = ["crypto-rust"] }
+secret-service = { version = "6.0.0", features = ["crypto-rust"] }
 # NetworkManager on the system bus and its signal streams for `network` profile conditions.
 zbus = "6.11.0"
 futures-lite = "2.7.0"
@@ -52,6 +52,8 @@ freedesktop-desktop-entry = { version = "0.8.4", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+# Turns the questions of the Keychain off in a program that no user started.
+security-framework = "3.7.0"
 # Primary network interface and its change notification for `network` profile conditions.
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFDictionary", "CFRunLoop", "CFArray"] }
 objc2-system-configuration = { version = "0.3.2", default-features = false, features = ["std", "SCDynamicStore"] }
@@ -93,4 +95,11 @@ path = "tests/smoke_macos_live_restore.rs"
 harness = false
 # Tier 4: `cargo test` skips it; run it with
 # `cargo test --test smoke_macos_live_restore -- <case>` in a logged-in session.
+test = false
+
+[[test]]
+name = "refused_unlock_live"
+path = "tests/refused_unlock_live.rs"
+harness = false
+# A program that a script drives in a disposable session with KeePassXC.
 test = false

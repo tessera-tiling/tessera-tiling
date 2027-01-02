@@ -94,7 +94,7 @@ impl SimWm {
     /// Takes the frame requests the conciliator sent at `now`.
     pub fn receive(&mut self, corrections: &[Correction], now: Instant) {
         for correction in corrections {
-            if let Correction::RequestFrame { window, frame } = *correction
+            if let Correction::RequestFrame { window, frame, .. } = *correction
                 && let Some(sim) = self.windows.get_mut(&window)
             {
                 sim.inbox = Some((now + self.latency, frame));

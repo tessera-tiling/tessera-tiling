@@ -32,7 +32,8 @@ QtObject {
                     visit(child);
             }
         }
-        if (panel && page && panel.visible)
+        // A panel that moves its rows is read once, after the last one.
+        if (panel && page && panel.visible && !panel.arranging)
             visit(panel);
         return entries;
     }

@@ -36,6 +36,7 @@ fn integration_band_explains_absent_old_off_and_waiting() {
             "ui-integration-off-detail",
             "ui-integration-action-enable",
         ),
+        (IntegrationState::NextLogin, "", ""),
         (IntegrationState::Waiting, "", ""),
     ] {
         let status = IntegrationStatus {
@@ -100,6 +101,7 @@ fn integration_band_keeps_feedback_below_the_heading_and_retries_only_on_press()
             Level::Warning,
             true,
         ),
+        (Ok(Outcome::AllOff), Level::Warning, true),
         (Ok(Outcome::NextLogin), Level::Info, false),
         (Ok(Outcome::Enabled), Level::Success, true),
     ] {
@@ -119,7 +121,7 @@ fn integration_band_keeps_feedback_below_the_heading_and_retries_only_on_press()
 }
 
 #[test]
-fn a_failed_change_leaves_no_retry_once_the_integration_answers() {
+fn a_failed_change_leaves_no_retry_once_the_integration_answers_or_waits_for_the_login() {
     let mut model = crate::view_model::UiModel::for_locale("en").preferences;
     crate::preferences::capture::missing_integration(&mut model);
     let bands = |model: &crate::preferences::PreferencesModel| {
@@ -136,15 +138,17 @@ fn a_failed_change_leaves_no_retry_once_the_integration_answers() {
         page.children.len()
     };
     assert_eq!(bands(&model), 1);
-    let status = IntegrationStatus {
-        state: IntegrationState::Connected,
-        ..model.debug.integration.as_ref().unwrap().status().clone()
-    };
-    model.debug.integration = Some(crate::IntegrationHandle::with_status(
-        std::sync::Arc::new(crate::integration::wire::Detached {
-            status: status.clone(),
-        }),
-        status,
-    ));
-    assert_eq!(bands(&model), 0);
+    for state in [IntegrationState::Connected, IntegrationState::NextLogin] {
+        let status = IntegrationStatus {
+            state,
+            ..model.debug.integration.as_ref().unwrap().status().clone()
+        };
+        model.debug.integration = Some(crate::IntegrationHandle::with_status(
+            std::sync::Arc::new(crate::integration::wire::Detached {
+                status: status.clone(),
+            }),
+            status,
+        ));
+        assert_eq!(bands(&model), 0);
+    }
 }

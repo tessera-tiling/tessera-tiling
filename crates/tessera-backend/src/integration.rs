@@ -7,6 +7,7 @@
 //! own component, so the application never learns an extension uuid or a script path.
 
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use crate::IntegrationKind;
 
@@ -32,6 +33,8 @@ pub enum InstallReport {
     NextLogin,
     /// The files were written, but activation failed.
     NotEnabled(String),
+    /// The files were written, but the user has turned off every component of the desktop.
+    AllOff,
 }
 
 impl InstallReport {
@@ -43,6 +46,16 @@ impl InstallReport {
             Err(detail) => Self::NotEnabled(detail),
             Ok(()) if needs_reload => Self::NextLogin,
             Ok(()) => Self::Enabled,
+        }
+    }
+
+    /// The report while the desktop has `all_off`, its main switch for components: an activated
+    /// component does not run then, also not after a login.
+    #[must_use]
+    pub fn while_all_off(self, all_off: bool) -> Self {
+        match self {
+            Self::Enabled | Self::NextLogin if all_off => Self::AllOff,
+            report => report,
         }
     }
 }
@@ -68,6 +81,22 @@ pub fn reactivate<E>(
 pub struct RemoveReport {
     /// The compositor-side cleanup steps that did not complete.
     pub cleanup_failures: Vec<String>,
+}
+
+/// Whether a desktop that loads components only at login still has to load this one: it was
+/// `written` after the session `started`, and it is turned on. A component that is older than the
+/// session had its login, so when it does not answer it is off. A time later than now says nothing:
+/// it would be newer than every session until then.
+#[must_use]
+pub fn loads_at_next_login(
+    written: Option<SystemTime>,
+    started: Option<SystemTime>,
+    turned_on: impl FnOnce() -> bool,
+) -> bool {
+    written
+        .zip(started)
+        .is_some_and(|(written, started)| started < written && written <= SystemTime::now())
+        && turned_on()
 }
 
 /// Most looks each phase of [`settle_removal`] takes.
@@ -118,6 +147,11 @@ pub trait IntegrationProbe {
     fn location(&self) -> PathBuf;
     /// Compares the installed component with the shipped one. Only reads.
     fn state(&self) -> IntegrationState;
+    /// Whether the desktop loads the installed component only at the next login. A desktop that
+    /// reloads its components keeps the default.
+    fn awaits_login(&self) -> bool {
+        false
+    }
 }
 
 /// Writes and removes the component. Call it only after the user agreed: normal startup never
@@ -157,6 +191,32 @@ mod tests {
             InstallReport::of_activation(Ok(()), false),
             InstallReport::Enabled
         );
+    }
+
+    #[test]
+    fn a_login_does_not_help_while_all_components_are_off() {
+        use InstallReport::{AllOff, Enabled, NextLogin, NotEnabled};
+        for activated in [Enabled, NextLogin] {
+            assert_eq!(activated.clone().while_all_off(true), AllOff);
+            assert_eq!(activated.clone().while_all_off(false), activated);
+        }
+        let failed = NotEnabled("denied".to_owned());
+        assert_eq!(failed.clone().while_all_off(true), failed);
+    }
+
+    #[test]
+    fn only_a_component_newer_than_the_session_and_turned_on_waits_for_a_login() {
+        let login = SystemTime::UNIX_EPOCH;
+        let later = login + std::time::Duration::from_secs(1);
+        let waits = |written, started, on| loads_at_next_login(Some(written), Some(started), || on);
+        assert!(waits(later, login, true));
+        assert!(!waits(later, login, false), "turned off");
+        assert!(!waits(login, later, true), "the login came after it");
+        assert!(!waits(login, login, true));
+        let future = SystemTime::now() + std::time::Duration::from_secs(3600);
+        assert!(!waits(future, login, true), "every login is older than it");
+        assert!(!loads_at_next_login(None, Some(login), || true));
+        assert!(!loads_at_next_login(Some(later), None, || true));
     }
 
     #[test]

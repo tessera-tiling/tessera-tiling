@@ -32,6 +32,8 @@ impl TranslationTable for IcedTable {
             Measure::NavRowHeight | Measure::TitlebarHeight => 34,
             Measure::NavIconSize => 18,
             Measure::SearchHeight => 36,
+            // iced has no colour picker: the control is a field that shows the whole code.
+            Measure::SwatchWidth => 96,
             Measure::SearchResultRows => 8,
             Measure::RadioTitleInset => 25,
             _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
@@ -62,6 +64,54 @@ impl TranslationTable for IcedTable {
             ShellFrame::TreeGap => self.spacing(Spacing::Tight),
             ShellFrame::SelectorMargin | ShellFrame::SelectorHeight => 0,
         }
+    }
+}
+
+/// [`IcedTable`] with the sidebar column of an open window, as wide as
+/// [`sidebar_width`](tessera_ui::toolkit::layout::sidebar_width) gives it.
+#[derive(Clone, Copy, Debug)]
+pub struct IcedWindowTable {
+    pub sidebar: u32,
+}
+
+impl TranslationTable for IcedWindowTable {
+    fn spacing(&self, name: Spacing) -> u32 {
+        IcedTable.spacing(name)
+    }
+
+    fn control_size(&self, name: ControlSize) -> u32 {
+        IcedTable.control_size(name)
+    }
+
+    fn text(&self, name: Text) -> u32 {
+        IcedTable.text(name)
+    }
+
+    fn metric(&self, name: Measure) -> u32 {
+        match name {
+            Measure::SidebarWidth => self.sidebar,
+            _ => IcedTable.metric(name),
+        }
+    }
+
+    fn rule_row_step(&self) -> u32 {
+        IcedTable.rule_row_step()
+    }
+
+    fn one_control(&self, look: Look) -> bool {
+        IcedTable.one_control(look)
+    }
+
+    fn row_cards(&self) -> bool {
+        IcedTable.row_cards()
+    }
+
+    fn page_head_in_list(&self) -> bool {
+        IcedTable.page_head_in_list()
+    }
+
+    fn shell_frame(&self, role: ShellFrame) -> u32 {
+        IcedTable.shell_frame(role)
     }
 }
 

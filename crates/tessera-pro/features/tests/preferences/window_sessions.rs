@@ -280,6 +280,7 @@ fn the_last_report_lists_each_application_with_its_outcome() {
                 "files".into(),
                 RestoreOutcome::OutputMissing { fallback: None },
             ),
+            ("notes".into(), RestoreOutcome::MovedByUser),
         ],
     });
     set_page_state(&mut with_report, SECTION, &sessions);
@@ -296,6 +297,10 @@ fn the_last_report_lists_each_application_with_its_outcome() {
     assert!(has_text(
         &tree,
         &TextRef::new(pro_ids::UI_WINDOW_SESSIONS_OUTCOME_OUTPUT_MISSING)
+    ));
+    assert!(has_text(
+        &tree,
+        &TextRef::new(tessera_i18n::ids::UI_WORKING_MOVED_BY_USER)
     ));
     assert!(!has_text(
         &tree_of(&pro()),

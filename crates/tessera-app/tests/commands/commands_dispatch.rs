@@ -31,5 +31,6 @@ mod pro_gate;
 mod shortcuts;
 mod startup_reload;
 mod unsaved_commands;
+mod window_session_answers;
 mod window_sessions;
 mod workspaces;

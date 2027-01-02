@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! Hand-written seat fakes: a store, a clock and a scripted issuer that
-//! grants leases signed with the published test lease key.
+//! grants leases signed with the published test lease key, for a licence of the test key.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,7 +12,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use tessera_i18n::Message;
-use tessera_license::{TrustedLeaseKey, secret_commitment};
+use tessera_license::{IdPolicy, TrustedKey, TrustedLeaseKey, secret_commitment};
 use tessera_pro::seat::{Issuer, IssuerError, SeatStore, SeatStoreError, Seats, UnixClock};
 
 /// The issue time of the test licence; the clock starts here.
@@ -21,6 +21,19 @@ const DAY: u64 = 86_400;
 /// How long a granted lease lasts (30 days).
 pub(crate) const LIFETIME: u64 = 30 * DAY;
 pub(crate) const LICENSE: &str = "lic-test";
+
+/// The published test key (seed `[7; 32]`, kid `test1`); never in a production trust list.
+pub(crate) static TEST_TRUST: [TrustedKey; 1] = [TrustedKey {
+    kid: "test1",
+    public: [
+        234, 74, 108, 99, 226, 156, 82, 10, 190, 245, 80, 123, 19, 46, 197, 249, 149, 71, 118, 174,
+        190, 190, 123, 146, 66, 30, 234, 105, 20, 70, 210, 44,
+    ],
+    ids: IdPolicy::Any,
+}];
+
+/// A licence signed with the test key for the holder "Vector Name".
+pub(crate) const VALID: &str = "tessera.eyJ2IjoyLCJraWQiOiJ0ZXN0MSIsImlkIjoibGljLXRlc3QiLCJuYW1lIjoiVmVjdG9yIE5hbWUiLCJpYXQiOjE3OTkwMDAwMDAsImVudCI6WyJwcm8iXSwic3JjIjoic3RyaXBlIn0.xB9XMvWXKDbGPXLM0FJIX4pyxAo6FRFetDa9Q7f0cBFno4Kng02SCmr-yH-W3OapktPBtHPaXoRc5OcK197wCA";
 
 /// The published test lease key (seed `[7; 32]`, kid `test1`).
 static LEASE_KEYS: LazyLock<[TrustedLeaseKey; 1]> = LazyLock::new(|| {
@@ -51,6 +64,26 @@ pub(crate) struct FakeStore {
     pub(crate) copies: Mutex<Vec<(String, Vec<u8>)>>,
     pub(crate) bytes: Mutex<Option<Vec<u8>>>,
     pub(crate) failure: Mutex<Option<SeatStoreError>>,
+    /// How many reads the store leaves without an answer, as while its unlock prompt is open.
+    pub(crate) waiting: AtomicU64,
+    /// Whether the store is locked again after each read and each save.
+    pub(crate) locks_again: std::sync::atomic::AtomicBool,
+    /// Whether the user acted, so the next use may ask to unlock.
+    allowed: std::sync::atomic::AtomicBool,
+}
+
+impl FakeStore {
+    /// Opens the store for one use.
+    fn open(&self) -> Result<(), SeatStoreError> {
+        let allowed = self.allowed.swap(false, Ordering::SeqCst);
+        if self.locks_again.load(Ordering::SeqCst) && !allowed {
+            return Err(SeatStoreError::Locked);
+        }
+        match *self.failure.lock().unwrap() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
 }
 
 impl SeatStore for FakeStore {
@@ -58,12 +91,22 @@ impl SeatStore for FakeStore {
         self.failure.lock().unwrap().is_none()
     }
 
+    fn allow_prompt(&self) {
+        self.allowed.store(true, Ordering::SeqCst);
+    }
+
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
-        match *self.failure.lock().unwrap() {
-            Some(error) => Err(error),
-            None => Ok(self.bytes.lock().unwrap().clone()),
+        let left = |left: u64| left.checked_sub(1);
+        if self
+            .waiting
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, left)
+            .is_ok()
+        {
+            return Err(SeatStoreError::Waiting);
         }
+        self.open()?;
+        Ok(self.bytes.lock().unwrap().clone())
     }
 
     fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
@@ -78,13 +121,9 @@ impl SeatStore for FakeStore {
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
-        match *self.failure.lock().unwrap() {
-            Some(error) => Err(error),
-            None => {
-                *self.bytes.lock().unwrap() = Some(bytes.to_vec());
-                Ok(())
-            }
-        }
+        self.open()?;
+        *self.bytes.lock().unwrap() = Some(bytes.to_vec());
+        Ok(())
     }
 }
 
@@ -242,6 +281,7 @@ pub(crate) fn rig() -> Rig {
             clock: clock.clone(),
             lock: None,
             lease_keys: &*LEASE_KEYS,
+            stop: Arc::default(),
         },
         store,
         issuer,

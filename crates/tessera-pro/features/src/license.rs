@@ -49,6 +49,15 @@ impl LicenseSource {
             trusted: tessera_license::TRUSTED,
         }
     }
+
+    /// The same for a program that no user started: reading the seat never asks for anything.
+    pub fn quiet(path: Option<PathBuf>) -> Self {
+        Self {
+            seats: path.as_deref().and_then(crate::seat_platform::quiet_seats),
+            path,
+            trusted: tessera_license::TRUSTED,
+        }
+    }
 }
 
 /// The access a licence file and the local seat give on `platform`; `None`
@@ -348,6 +357,11 @@ impl ProLicense {
         Self::default()
     }
 
+    /// The same for a program that no user started: reading the seat never asks for anything.
+    pub fn quiet() -> Self {
+        Self::new(LicenseSource::quiet(installed_file()))
+    }
+
     /// The licence `source` describes.
     pub fn new(source: LicenseSource) -> Self {
         Self {
@@ -358,13 +372,8 @@ impl ProLicense {
 
     /// Where the licence is read and which keys it trusts.
     pub fn source(&self) -> &LicenseSource {
-        self.source.get_or_init(|| {
-            LicenseSource::of(
-                tessera_app::platform::dirs()
-                    .ok()
-                    .and_then(|dirs| dirs.license_file().ok()),
-            )
-        })
+        self.source
+            .get_or_init(|| LicenseSource::of(installed_file()))
     }
 
     /// The source as [`Self::source`] gives it, with a failure to locate the
@@ -387,6 +396,13 @@ impl ProLicense {
             .filter(|_| offered(platform))
             .ok_or_else(|| AppError::new(ids::ERROR_ACCESS_PLATFORM_UNAVAILABLE))
     }
+}
+
+/// The licence file of this user, where it can be located.
+fn installed_file() -> Option<PathBuf> {
+    tessera_app::platform::dirs()
+        .ok()
+        .and_then(|dirs| dirs.license_file().ok())
 }
 
 impl LicensePort for ProLicense {
@@ -447,6 +463,10 @@ impl LicensePort for ProLicense {
         let source = self.source();
         let seats = source.seats.as_ref();
         let mut follower = self.seat.borrow_mut();
+        if let Some(seats) = seats {
+            let stop = change == LicenseChange::StopWaiting;
+            seats.stop.store(stop, std::sync::atomic::Ordering::SeqCst);
+        }
         match change {
             LicenseChange::Activate(text) | LicenseChange::ConfirmInstallation(text) => {
                 follower.ask(activation(
@@ -459,6 +479,7 @@ impl LicensePort for ProLicense {
             }
             LicenseChange::Deactivate => follower.ask(release(path, source.trusted, seats)?),
             LicenseChange::Remove => remove(path, source.trusted)?,
+            LicenseChange::StopWaiting => {}
         }
         Ok(())
     }

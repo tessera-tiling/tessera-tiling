@@ -33,12 +33,14 @@ pub fn dump_hud(
         .application()
         .expect("the preview belongs to an application");
     let localizer = tessera_i18n::Localizer::with_locale(lang);
-    let ignored = std::env::var("TESSERA_NOTICE_CAPTURE_KIND").as_deref() == Ok("ignored-settings");
-    let notice = if ignored {
-        tessera_ui_test_support::conformance::ignored_settings_notice(&localizer)
-    } else {
-        HudNotice::layout_card(LayoutId::Tall, None, count.then_some(3), &localizer)
-    };
+    let kind = std::env::var("TESSERA_NOTICE_CAPTURE_KIND").ok();
+    let notice = kind
+        .as_deref()
+        .and_then(|kind| tessera_ui_test_support::conformance::preview_notice(kind, &localizer))
+        .unwrap_or_else(|| {
+            HudNotice::layout_card(LayoutId::Tall, None, count.then_some(3), &localizer)
+        });
+    let ignored = kind.is_some();
     let hud = GtkHud::with_options(
         &app,
         DrawnValues::for_design(design),

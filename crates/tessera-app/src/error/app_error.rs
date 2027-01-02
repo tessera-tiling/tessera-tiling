@@ -35,6 +35,7 @@ pub struct AppError {
     /// The typed cause [`AppError::render`] words from the catalog instead of
     /// `detail`; at most one applies.
     pub(super) context: ErrorContext,
+    pub(super) refused_moves: Vec<tessera_core::observed::WindowMove>,
 }
 
 /// One argument to a catalog-backed error message, rendered lazily in the
@@ -109,6 +110,23 @@ pub(super) enum ErrorContext {
 }
 
 impl AppError {
+    pub(crate) fn with_refused_move(
+        mut self,
+        movement: tessera_core::observed::WindowMove,
+    ) -> Self {
+        self.refused_moves.push(movement);
+        self
+    }
+
+    pub(crate) fn refused_moves(&self) -> &[tessera_core::observed::WindowMove] {
+        &self.refused_moves
+    }
+
+    pub(crate) fn keep_refusals_from(&mut self, other: &Self) {
+        self.refused_moves
+            .extend(other.refused_moves.iter().cloned());
+    }
+
     /// Creates an error without a diagnostic detail.
     pub fn new(message_id: Message) -> Self {
         Self {
@@ -117,6 +135,7 @@ impl AppError {
             is_config_save: false,
             write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: ErrorContext::None,
         }
     }
@@ -129,6 +148,7 @@ impl AppError {
             is_config_save: false,
             write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: ErrorContext::None,
         }
     }
@@ -141,6 +161,7 @@ impl AppError {
             is_config_save: false,
             write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: ErrorContext::Cause(Box::new(cause)),
         }
     }
@@ -153,6 +174,7 @@ impl AppError {
             is_config_save: false,
             write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if args.is_empty() {
                 ErrorContext::None
             } else {
@@ -413,6 +435,7 @@ impl AppError {
                     is_config_save: false,
                     write_refused: false,
                     exit_status: None,
+                    refused_moves: Vec::new(),
                     context: ErrorContext::Tray(failure.clone()),
                 };
             }
@@ -433,6 +456,7 @@ impl AppError {
                 is_config_save: false,
                 write_refused: false,
                 exit_status: None,
+                refused_moves: Vec::new(),
                 context: if reasons.is_empty() {
                     ErrorContext::None
                 } else {

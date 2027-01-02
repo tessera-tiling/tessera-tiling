@@ -166,13 +166,14 @@ impl Session {
             {
                 win.intent.minimized = None;
             }
-            if let Some(intent) = win.intent.workspace
+            if let Some(intent) = win.intent.workspace.as_ref()
                 && seq > intent.issued_after
-                && win.observed.membership == WindowMembership::One(intent.value)
+                && (win.observed.membership == WindowMembership::One(intent.value)
+                    || win.observed.membership.is_sticky())
             {
                 win.intent.workspace = None;
             }
-            if let Some(intent) = win.intent.output
+            if let Some(intent) = win.intent.output.as_ref()
                 && intent.is_confirmed_by(&win.observed.output, seq)
             {
                 win.intent.output = None;
@@ -199,12 +200,12 @@ impl Session {
             self.clear_active_window();
         }
 
-        if let Some(intent) = self.intent.workspace
+        if let Some(intent) = self.intent.workspace.as_ref()
             && intent.is_confirmed_by(&self.workspace, seq)
         {
             self.intent.workspace = None;
         }
-        if let Some(intent) = self.intent.active_window
+        if let Some(intent) = self.intent.active_window.as_ref()
             && intent.is_confirmed_by(&self.active_window(), seq)
         {
             self.intent.active_window = None;

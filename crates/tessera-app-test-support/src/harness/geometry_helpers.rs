@@ -101,7 +101,9 @@ pub fn requested_frame(fx: &Fixture, window: u64) -> Rect {
         .corrections
         .iter()
         .find_map(|correction| match correction {
-            Correction::RequestFrame { window: id, frame } if id.raw() == window => Some(*frame),
+            Correction::RequestFrame {
+                window: id, frame, ..
+            } if id.raw() == window => Some(*frame),
             _ => None,
         })
         .expect("the reconciliation requested a frame for the window")

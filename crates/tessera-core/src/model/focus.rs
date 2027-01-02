@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use super::{OutputId, Session, WorkspaceId};
 use crate::error::CoreError;
 use crate::layout::WindowId;
-use crate::observed::{Intent, Window, WindowIntentKind};
+use crate::observed::{FocusIntent, FocusOrigin, Intent, Window, WindowIntentKind, WindowMove};
 
 /// Focus memory is isolated by physical output and global workspace.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -35,6 +35,7 @@ impl Session {
     pub(crate) fn selected_minimized_output(&self) -> Option<OutputId> {
         self.intent
             .active_window
+            .as_ref()
             .filter(|intent| intent.value.is_none())?;
         self.focus_choice.filter(|&output| {
             self.has_only_minimized_windows(output) && self.work_areas().contains_key(&output)
@@ -51,14 +52,24 @@ impl Session {
 
     /// Records a focus intent without mutating the observed active window.
     pub fn request_focus(&mut self, window: Option<WindowId>) -> Result<(), CoreError> {
+        self.request_focus_from(window, FocusOrigin::Independent)
+    }
+
+    /// Records which command owns this focus request.
+    pub(crate) fn request_focus_from(
+        &mut self,
+        window: Option<WindowId>,
+        origin: FocusOrigin,
+    ) -> Result<(), CoreError> {
         if let Some(id) = window {
             let snapshot = self.window(id).ok_or(CoreError::UnknownWindow(id))?;
             let key = self.focus_key(snapshot);
             self.focus_choice = Some(key.0);
         }
-        self.intent.active_window = Some(Intent {
+        self.intent.active_window = Some(FocusIntent {
             value: window,
             issued_after: self.observed_seq,
+            origin,
         });
         Ok(())
     }
@@ -86,6 +97,65 @@ impl Session {
             WindowIntentKind::Workspace => snapshot.intent.workspace.take().is_some(),
             WindowIntentKind::Output => snapshot.intent.output.take().is_some(),
         }
+    }
+
+    /// Drops only the pending move identified by this operation, without rolling back focus.
+    pub fn drop_move_intent(&mut self, movement: &WindowMove) -> bool {
+        let window = movement.window();
+        let same = self.window(window).is_some_and(|snapshot| match movement {
+            WindowMove::Workspace { operation, .. } => snapshot
+                .intent
+                .workspace
+                .as_ref()
+                .is_some_and(|intent| intent.operation == *operation),
+            WindowMove::Output { operation, .. } => snapshot
+                .intent
+                .output
+                .as_ref()
+                .is_some_and(|intent| intent.operation == *operation),
+        });
+        same && self.drop_intent(window, movement.intent_kind())
+    }
+
+    /// A released old order cannot drop the intent of a newer move.
+    pub fn release_order_intent(
+        &mut self,
+        window: WindowId,
+        kind: WindowIntentKind,
+        movement: Option<&WindowMove>,
+    ) -> bool {
+        match kind {
+            WindowIntentKind::Workspace | WindowIntentKind::Output => {
+                movement.is_some_and(|movement| self.drop_move_intent(movement))
+            }
+            _ => self.drop_intent(window, kind),
+        }
+    }
+
+    /// Withdraws only the refused operation and its own focus, never a newer request.
+    pub fn withdraw_refused_intent(&mut self, movement: &WindowMove) -> bool {
+        let dropped = self.drop_move_intent(movement);
+        let window = movement.window();
+        if dropped
+            && matches!(movement, WindowMove::Workspace { .. })
+            && self.scratchpad_window == Some(window)
+        {
+            self.scratchpad_visible = self
+                .window(window)
+                .is_some_and(|window| self.is_window_visible(window));
+        }
+        if self
+            .intent
+            .active_window
+            .as_ref()
+            .is_some_and(|focus| matches!(&focus.origin, FocusOrigin::Move(owner) if owner.operation() == movement.operation()))
+        {
+            self.intent.active_window = None;
+            self.focus_choice = self
+                .active_window
+                .and_then(|id| self.window(id).map(Window::output));
+        }
+        dropped
     }
 
     /// Drops the focused window because the platform reports none. Unlike

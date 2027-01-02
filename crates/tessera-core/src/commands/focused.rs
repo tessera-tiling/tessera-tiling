@@ -72,12 +72,25 @@ pub(super) fn toggle_scratchpad(state: &mut Session) -> Result<Vec<Effect>, Core
         work_area.y() + i32::try_from((work_area.height().saturating_sub(height)) / 2).unwrap_or(0);
     let frame = crate::geometry::Rect::new(x, y, width, height).unwrap_or(work_area);
     let workspace = state.workspace;
+    let operation =
+        state.move_window_to_workspace(window, workspace, crate::observed::MoveOrigin::User)?;
     Ok(vec![
-        Effect::SetWindowWorkspace { window, workspace },
+        Effect::SetWindowWorkspace {
+            window,
+            workspace,
+            operation: operation.clone(),
+        },
         Effect::ApplyFrames {
             output,
             placements: vec![crate::layout::Placement { window, frame }],
         },
-        Effect::FocusWindow { window },
+        Effect::AfterMove {
+            movement: crate::observed::WindowMove::Workspace {
+                window,
+                workspace,
+                operation,
+            },
+            effect: Box::new(Effect::FocusWindow { window }),
+        },
     ])
 }

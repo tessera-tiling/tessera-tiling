@@ -35,10 +35,7 @@ const TICK: [TickStep; 8] = [
         Ok(())
     },
     App::follow_profiles,
-    |app| {
-        app.advance_restore();
-        Ok(())
-    },
+    App::advance_restore,
     |app| {
         app.follow_seat();
         Ok(())

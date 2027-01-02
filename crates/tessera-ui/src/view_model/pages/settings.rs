@@ -3,8 +3,8 @@
 //! strip reports and what the integration group reports.
 
 use crate::integration::{
-    IntegrationAction, IntegrationKind, IntegrationOutcome, IntegrationResult, IntegrationState,
-    IntegrationStatus, error_text, outcome_text,
+    IntegrationAction, IntegrationKind, IntegrationOutcome, IntegrationResult, IntegrationStatus,
+    error_text, outcome_text,
 };
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{GeneralPaneModel, McpListenerState, McpToolRow, PreferencesModel};
@@ -139,7 +139,8 @@ pub enum IntegrationFeedback {
 }
 
 impl IntegrationFeedback {
-    /// A connection resolves an installation failure permanently, even if the link later drops.
+    /// An integration that answers, or only waits for the login, resolves an installation failure
+    /// permanently, even if the link later drops.
     pub fn follow(&mut self, model: &PreferencesModel) {
         if let Self::Finished(IntegrationAction::Install, result) = self
             && integration_failed(result)
@@ -147,7 +148,7 @@ impl IntegrationFeedback {
                 .debug
                 .integration
                 .as_ref()
-                .is_some_and(|handle| handle.status().state == IntegrationState::Connected)
+                .is_some_and(|handle| handle.status().state.settles_an_install())
         {
             *self = Self::Idle;
         }
@@ -189,7 +190,10 @@ pub struct IntegrationStrip {
 }
 
 fn integration_failed(result: &IntegrationResult) -> bool {
-    matches!(result, Err(_) | Ok(IntegrationOutcome::NotEnabled(_)))
+    matches!(
+        result,
+        Err(_) | Ok(IntegrationOutcome::NotEnabled(_) | IntegrationOutcome::AllOff)
+    )
 }
 
 /// How a finished integration change reads: a good one by its outcome, a failed one by its reason.

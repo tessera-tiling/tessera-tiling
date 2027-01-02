@@ -139,7 +139,7 @@ fn log_divergence(localizer: &Localizer, divergence: &Divergence) {
 /// Reports the correction about to be sent.
 pub(in crate::wiring) fn log_correction(localizer: &Localizer, correction: &Correction) {
     match *correction {
-        Correction::RequestFrame { window, frame } => tracing::debug!(
+        Correction::RequestFrame { window, frame, .. } => tracing::debug!(
             window = window.raw(),
             correction = "request-frame",
             frame = %Geo(frame),
@@ -152,7 +152,9 @@ pub(in crate::wiring) fn log_correction(localizer: &Localizer, correction: &Corr
             "{}",
             localizer.text(LOG_EFFECTS_CORRECTION_SENT)
         ),
-        Correction::MoveToWorkspace { window, workspace } => tracing::debug!(
+        Correction::MoveToWorkspace {
+            window, workspace, ..
+        } => tracing::debug!(
             window = window.raw(),
             correction = "move-to-workspace",
             workspace = workspace.raw(),
@@ -228,6 +230,8 @@ pub(in crate::wiring) enum RelayoutCause {
     ConciliationReleased,
     /// An iconify the window manager refused is taken back.
     IconifyWithdrawn,
+    /// A move to another workspace the window manager refused is taken back.
+    MoveWithdrawn,
 }
 
 impl RelayoutCause {
@@ -252,6 +256,7 @@ impl RelayoutCause {
             Self::Overflow => "overflow",
             Self::ConciliationReleased => "conciliation-released",
             Self::IconifyWithdrawn => "iconify-withdrawn",
+            Self::MoveWithdrawn => "move-withdrawn",
         }
     }
 }

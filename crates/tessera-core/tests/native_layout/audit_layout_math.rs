@@ -253,7 +253,11 @@ fn another_window_is_judged_by_the_room_the_layout_has() {
     }
     let mut moved = state.clone();
     moved
-        .move_window_to_output(WindowId::new(1), other)
+        .move_window_to_output(
+            WindowId::new(1),
+            other,
+            tessera_core::observed::MoveOrigin::User,
+        )
         .expect("the output exists");
     let there = moved
         .placements_for_output(other)

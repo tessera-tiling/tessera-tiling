@@ -20,7 +20,7 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, NavGroup, SectionAnchors, SectionDescriptor,
 };
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
-use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
+use tessera_ui::preferences::pages::rows::{RowsError, entry_row, form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::component::{
@@ -195,6 +195,23 @@ impl SectionContribution for Section {
             ];
             rows = vec![form_row(row, texts, [])];
         }
+        if std::env::var(CHILD).as_deref() == Ok("entry") {
+            let row = list.child("card").keyed("row", "key");
+            let copy = row.child("copy");
+            let part = |id: NodeId, kind, text: &str| {
+                TreeNode::new(id, kind).with_text(TextRef::verbatim(text.to_owned()))
+            };
+            let line = copy.child("controls");
+            let field = TreeNode::new(line.child("field"), NodeKind::TextField)
+                .with_state(NodeState::Text("a pasted key ".repeat(20)));
+            rows = vec![entry_row(
+                row,
+                part(copy.child("title"), NodeKind::Info, "License key"),
+                field,
+                part(line.child("activate"), NodeKind::Button, "Activate"),
+                [part(copy.child("note"), NodeKind::Note, "Works offline.")],
+            )];
+        }
         let root = TreeNode::new(page, NodeKind::Group).with_child(group_card(
             list,
             Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
@@ -265,6 +282,42 @@ crate::support::qt_tests! {
         support::settle();
         for (part, ink) in [("failed", failed), ("done", done)] {
             assert_eq!(open.text(&format!("settings-row-levels-{part}"), "color"), ink, "{part}");
+        }
+    }
+
+    /// The row that asks for the licence key is no row of form columns: at both widths its label
+    /// stands above the field, the button ends the line of the field, and the text is under both.
+    fn an_entry_row_keeps_its_label_above_the_field() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::an_entry_row_keeps_its_label_above_the_field");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "entry".as_ref())], &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let drawn = DrawnValues::for_design(Design::Kde);
+        let open = OpenWindow::builder().sections(sections).drawn(drawn).open();
+        open.show(SECTION);
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let rect = |part: &str| {
+                let name = format!("settings-row-key{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{width} px: {name} is not drawn"))
+            };
+            let [row_x, _, row_w, _] = rect("");
+            let [x, y, _, h] = rect("-title");
+            let [field_x, field_y, field_w, field_h] = rect("-field");
+            let [button_x, button_y, button_w, _] = rect("-activate");
+            let [note_x, note_y, ..] = rect("-note");
+            assert!((field_x - x).abs() <= 1.0 && (note_x - x).abs() <= 1.0, "{width} px: the field and notes must start under the label: {x}, {field_x}, {note_x}");
+            assert!(field_y >= y + h && note_y >= field_y + field_h, "{width} px: {y}, {field_y}, {note_y}");
+            assert!(button_y < field_y + field_h, "{width} px: the button stands beside the field");
+            assert!((button_x - field_x - field_w - 8.0).abs() <= 1.0, "{width} px: {button_x} after {field_x} + {field_w}");
+            // The line ends as far from the edge of the row as it starts.
+            let end = row_x + row_w - button_x - button_w;
+            assert!((end - (x - row_x)).abs() <= 1.0, "{width} px: {end} after the button");
         }
     }
 

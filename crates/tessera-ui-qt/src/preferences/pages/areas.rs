@@ -5,8 +5,8 @@ use crate::peers::factory::QtFactory;
 use crate::peers::json::{badge_json, measure_name, monitor_topology_json, palette_json};
 use serde_json::{Value, json};
 use tessera_ui::preview::{
-    AREA_PICTURE_CANVAS_OPACITY, AREA_PICTURE_GLYPH_WEIGHT, AREA_PICTURE_PASSES, PreviewColor,
-    area_picture_ink, area_picture_tone, thumbnail_plan,
+    AREA_PICTURE_CANVAS_OPACITY, AREA_PICTURE_GLYPH_WEIGHT, AREA_PICTURE_PASSES, HALF_CAPITAL,
+    PreviewColor, area_picture_ink, area_picture_tone, thumbnail_plan,
 };
 use tessera_ui::toolkit::component::{
     Level, Look, Miniature, MiniaturePiece, NodeState, TagTone, TreeNode,
@@ -152,6 +152,7 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> Value {
         "paintPasses": AREA_PICTURE_PASSES,
         "canvasOpacity": AREA_PICTURE_CANVAS_OPACITY,
         "glyphWeight": AREA_PICTURE_GLYPH_WEIGHT.css(),
+        "glyphBaseline": HALF_CAPITAL,
         "light": scheme_json(&drawn.light),
         "dark": scheme_json(&drawn.dark),
     })

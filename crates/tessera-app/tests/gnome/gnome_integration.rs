@@ -78,6 +78,35 @@ fn the_state_follows_the_files_and_the_connection() {
     }
 }
 
+/// New files wait for a login. When they do not answer after it, or are not turned on, they are off.
+#[test]
+fn new_files_wait_for_the_next_login_and_are_off_after_it() {
+    let in_a_session_since = |started| {
+        let home = tempfile::tempdir().unwrap();
+        let shell = RecordingShell::default();
+        *shell.session.lock().unwrap() = Some(started);
+        (home, shell)
+    };
+    let (home, shell) = in_a_session_since(std::time::SystemTime::UNIX_EPOCH);
+    let connected = Arc::new(AtomicBool::new(false));
+    let provider = integration(home.path(), &shell, &connected);
+    install_files(home.path()).unwrap();
+    assert_eq!(provider.status().state, IntegrationState::NextLogin);
+    connected.store(true, Ordering::SeqCst);
+    assert_eq!(provider.status().state, IntegrationState::Connected);
+    connected.store(false, Ordering::SeqCst);
+
+    let login = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    *shell.session.lock().unwrap() = Some(login);
+    assert_eq!(provider.status().state, IntegrationState::Installed);
+
+    let (home, mut shell) = in_a_session_since(std::time::SystemTime::UNIX_EPOCH);
+    shell.off = true;
+    install_files(home.path()).unwrap();
+    let provider = integration(home.path(), &shell, &connected);
+    assert_eq!(provider.status().state, IntegrationState::Installed);
+}
+
 #[test]
 fn installing_after_the_flow_confirmed_writes_the_shipped_files_and_asks_gnome_to_enable() {
     let home = tempfile::tempdir().unwrap();
@@ -125,6 +154,19 @@ fn a_shell_that_cannot_enable_it_is_reported_not_hidden() {
             "error-app-shell-failed: gnome-extensions: no such extension yet".to_owned(),
         )
     );
+}
+
+#[test]
+fn an_install_while_all_extensions_are_off_says_so_and_offers_to_try_again() {
+    let home = tempfile::tempdir().unwrap();
+    let shell = RecordingShell {
+        all_off: true,
+        ..RecordingShell::default()
+    };
+    let provider = integration(home.path(), &shell, &Arc::new(AtomicBool::new(false)));
+    let install = confirmed(IntegrationAction::Install, &IntegrationState::Absent);
+    assert_eq!(provider.apply(install), Ok(IntegrationOutcome::AllOff));
+    assert_eq!(provider.status().state, IntegrationState::Installed);
 }
 
 #[test]

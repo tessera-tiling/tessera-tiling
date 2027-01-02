@@ -281,12 +281,15 @@ impl App {
         let plan = SwapSearchPlan::new(&self.state, pending.search.refusal(), keys)
             .map_err(|error| AppError::command(&error))?;
         let candidate = if let Some(inverse) = &pending.inverse {
-            let restored = inverse
-                .restore(&self.state)
-                .map_err(|error| AppError::command(&error))?;
-            if !pending.search.restored_candidate_matches(&restored) {
+            let Some(prepared) = pending.search.restored_candidate() else {
                 return Ok(());
-            }
+            };
+            let Some(restored) = inverse
+                .revalidate(&self.state, prepared)
+                .map_err(|error| AppError::command(&error))?
+            else {
+                return Ok(());
+            };
             restored
         } else {
             let Some(staged) = plan.candidate(&pending.choice) else {
@@ -330,6 +333,7 @@ impl App {
                     self.effects.push(Effect::MoveWindowToOutput {
                         window: id,
                         output: window.output(),
+                        operation: window.intent.output.as_ref().unwrap().operation.clone(),
                     });
                 }
             }
@@ -413,6 +417,7 @@ impl App {
                 self.effects.push(Effect::MoveWindowToOutput {
                     window: id,
                     output: window.output(),
+                    operation: window.intent.output.as_ref().unwrap().operation.clone(),
                 });
             }
         }

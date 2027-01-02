@@ -15,7 +15,7 @@ use tessera_i18n::{Message, ids};
 use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
-use tessera_ui::preferences::pages::rows::{form_row, group_card, row_help};
+use tessera_ui::preferences::pages::rows::{entry_row, form_row, group_card, row_help};
 use tessera_ui::preferences::pages::shell;
 use tessera_ui::preferences::{PreferencesModel, diagram};
 use tessera_ui::toolkit::component::{
@@ -118,7 +118,12 @@ fn license_row(page: &NodeId) -> NodeId {
     license_id(page).child("card").keyed("row", "key")
 }
 
-/// The line of controls of the licence row.
+/// The line with the key field and its button.
+fn key_line(page: &NodeId) -> NodeId {
+    license_row(page).child("copy").child("controls")
+}
+
+/// The line of controls of the licence in force.
 fn license_controls(page: &NodeId) -> NodeId {
     license_row(page).child("controls")
 }
@@ -149,17 +154,17 @@ pub fn waiting_id(page: &NodeId) -> NodeId {
 /// The text field that takes the pasted key.
 #[must_use]
 pub fn key_field_id(page: &NodeId) -> NodeId {
-    license_controls(page).child("key")
+    key_line(page).child("key")
 }
 
 /// The button that activates the pasted key.
 #[must_use]
 pub fn activate_id(page: &NodeId) -> NodeId {
-    license_controls(page).child("activate")
+    key_line(page).child("activate")
 }
 
 pub fn confirm_installation_id(page: &NodeId) -> NodeId {
-    license_controls(page).child("confirm-installation")
+    key_line(page).child("confirm-installation")
 }
 
 /// The button that asks to remove the licence.
@@ -440,8 +445,8 @@ fn recover(page: &NodeId) -> TreeNode {
         .with_anchor("pro.recover")
 }
 
-/// The licence card (`group('Your license', rows)`): one row with the key to paste and its
-/// Activate button, or the key in force with its Deactivate button; why a key was refused, or
+/// The licence card (`group('Your license', rows)`): one row with the key to paste, its
+/// Activate button beside the field, or the key in force with its Deactivate button; why a key was refused, or
 /// that the issuer has not answered yet, stands in the row.
 fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode {
     let id = license_id(page);
@@ -503,24 +508,18 @@ fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode 
         let controls = super::controls_line(license_controls(page), controls);
         form_row(row, lines, [controls])
     } else {
-        let lines = [
-            TreeNode::new(copy.child("title"), NodeKind::Info)
-                .with_text(TextRef::new(ids::UI_PREFERENCES_LICENSE_KEY_LABEL)),
-            row_help(
-                copy.child("activation-note"),
-                TextRef::new(pro_ids::UI_PRO_ACTIVATION_NOTE),
-            ),
-        ]
-        .into_iter()
-        .chain(answer);
+        let title = TreeNode::new(copy.child("title"), NodeKind::Info)
+            .with_text(TextRef::new(ids::UI_PREFERENCES_LICENSE_KEY_LABEL));
+        let note = row_help(
+            copy.child("activation-note"),
+            TextRef::new(pro_ids::UI_PRO_ACTIVATION_NOTE),
+        );
+        let retained = TreeNode::new(copy.child("retained"), NodeKind::Note)
+            .with_text(TextRef::new(pro_ids::UI_PRO_DATA_RETAINED));
         let field = TreeNode::new(key_field_id(page), NodeKind::TextField)
             .with_accessible_name(TextRef::new(ids::UI_PREFERENCES_LICENSE_KEY_LABEL))
             .with_state(NodeState::Text(draft.text.clone()))
-            .with_enabled(!waiting)
-            .with_layout(LayoutSpec {
-                size: SizeRule::AtLeast(Measure::EntryMinWidth),
-                ..LayoutSpec::of(NodeKind::TextField)
-            });
+            .with_enabled(!waiting);
         let (button, label) = if draft.confirm_installation {
             (confirm_installation_id(page), pro_ids::UI_PRO_INSTALL_YES)
         } else {
@@ -531,8 +530,8 @@ fn license(page: &NodeId, access: &FeatureAccess, draft: &KeyDraft) -> TreeNode 
             .with_enabled(!waiting)
             .with_anchor("pro.activate")
             .with_prominent();
-        let controls = super::controls_line(license_controls(page), [field, activate]);
-        form_row(row, lines, [controls])
+        let lines = answer.into_iter().chain([note, retained]);
+        entry_row(row, title, field, activate, lines)
     };
     group_card(
         id,
@@ -579,13 +578,7 @@ pub(super) fn page_with_feedback(
 ) -> TreeNode {
     let access = super::access(model);
     let id = page_id(content);
-    let note = if licensed(&access) {
-        draft
-            .confirm_remove
-            .then_some(pro_ids::UI_PRO_REMOVE_EFFECT)
-    } else {
-        Some(pro_ids::UI_PRO_DATA_RETAINED)
-    };
+    let note = (licensed(&access) && draft.confirm_remove).then_some(pro_ids::UI_PRO_REMOVE_EFFECT);
     let page = group(id.clone(), Spacing::Section)
         .with_children([panel(&id, &access), features(&id, &access)])
         .with_children(note.map(|text| {

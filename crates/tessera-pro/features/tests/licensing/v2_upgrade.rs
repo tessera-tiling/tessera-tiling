@@ -12,8 +12,7 @@ use tessera_pro::license_file::{LicenseFile, read_license_file};
 use tessera_pro::{activate, remove, resolve};
 use tessera_ui::Platform;
 
-use crate::seat_fakes::{IAT, LICENSE, LIFETIME, Script, rig};
-use crate::wiring_license::{TEST_TRUST, VALID};
+use crate::seat_fakes::{IAT, LICENSE, LIFETIME, Script, TEST_TRUST, VALID, rig};
 
 fn free(id: &str) -> FeatureAccess {
     FeatureAccess::offered(ProStatus::Free(FreeReason::Refused(id.to_owned())))

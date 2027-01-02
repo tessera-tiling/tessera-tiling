@@ -17,9 +17,12 @@ impl Drop for Client {
 }
 
 /// Opens a GTK window; with `fullscreen` it asks for full screen, as F11 of an application does.
+/// `title` is a title, or a title, a minimum width and a minimum height with tabs between them, as
+/// for the windows of a test on macOS.
 #[cfg(target_os = "linux")]
 pub fn spawn(dir: &std::path::Path, title: &str, fullscreen: bool) -> std::io::Result<Client> {
-    let script = dir.join(format!("{title}.py"));
+    let name = title.split('\t').next().unwrap_or(title);
+    let script = dir.join(format!("{name}.py"));
     std::fs::write(
         &script,
         r#"import sys, gi
@@ -29,8 +32,11 @@ except ValueError:
     gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, Gtk
 def activate(app):
-    win = Gtk.ApplicationWindow(application=app, title=sys.argv[1])
+    title, *minimum = sys.argv[1].split("\t")
+    win = Gtk.ApplicationWindow(application=app, title=title)
     win.set_default_size(680, 560)
+    if minimum:
+        win.set_size_request(*map(int, minimum))
     if sys.argv[2] == "full":
         win.fullscreen()
     win.present()

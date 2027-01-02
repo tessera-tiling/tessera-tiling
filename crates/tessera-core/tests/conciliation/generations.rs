@@ -32,6 +32,7 @@ fn an_explicit_repeat_of_a_given_up_order_starts_a_fresh_budget() {
         vec![Correction::MoveToWorkspace {
             window: wid(1),
             workspace: ws(2),
+            movement: None,
         }]
     );
     assert_eq!(
@@ -202,6 +203,7 @@ fn give_up_is_emitted_once_per_generation_and_again_after_refill() {
             generation: first,
             action: GiveUpAction::Announce,
             divergence: exhausted(mismatch(wid(1), tile, rect(50, 0, 100, 100), 2)),
+            movement: None,
         }]
     );
 

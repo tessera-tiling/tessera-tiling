@@ -330,9 +330,12 @@ impl App {
                 // The window leaves its output for one with room. The move
                 // reaches the window manager first, so the re-tiles that
                 // follow already see the window on its new output.
-                self.move_window_to_output_state(window, output);
-                self.effects
-                    .push(Effect::MoveWindowToOutput { window, output });
+                let operation = self.move_window_to_output_state(window, output)?;
+                self.effects.push(Effect::MoveWindowToOutput {
+                    window,
+                    output,
+                    operation,
+                });
                 // The window left one output and joined another: both are
                 // re-tiled, so neither keeps a stale frame.
                 self.queue_retile(source);
@@ -381,6 +384,15 @@ impl App {
             else {
                 continue;
             };
+            let operation = candidate
+                .window(window)
+                .unwrap()
+                .intent
+                .output
+                .as_ref()
+                .unwrap()
+                .operation
+                .clone();
             if let Some(script) = self.custom_layout_of(Some(output)).cloned() {
                 if self.script_exchange.is_some() {
                     let mut remaining = vec![output];
@@ -398,7 +410,11 @@ impl App {
                 return self.stage_script_trial(
                     candidate,
                     vec![
-                        Effect::MoveWindowToOutput { window, output },
+                        Effect::MoveWindowToOutput {
+                            window,
+                            output,
+                            operation,
+                        },
                         Effect::Retile { output: source },
                     ],
                     [(output, script)].into(),
@@ -407,8 +423,11 @@ impl App {
             }
             if tessera_core::overflow::slot_size(&candidate, output, window).is_some() {
                 self.state = candidate;
-                self.effects
-                    .push(Effect::MoveWindowToOutput { window, output });
+                self.effects.push(Effect::MoveWindowToOutput {
+                    window,
+                    output,
+                    operation,
+                });
                 self.queue_retile(source);
                 self.queue_retile(output);
                 self.announce_overflow(window, OverflowPolicy::MoveToOutput);
@@ -487,14 +506,21 @@ impl App {
     /// the new one, which is the expected behavior for a move to another screen: the
     /// thrown window becomes a secondary pane on its new output instead of
     /// silently keeping a main-pane slot there.
-    fn move_window_to_output_state(&mut self, window: WindowId, output: OutputId) {
-        if let Err(error) = self.state.move_window_to_output(window, output) {
-            tracing::warn!(
-                %error,
-                "{}",
-                self.localizer.text(LOG_OVERFLOW_IGNORED_MOVE)
-            );
-        }
+    fn move_window_to_output_state(
+        &mut self,
+        window: WindowId,
+        output: OutputId,
+    ) -> Result<tessera_core::observed::MoveOperation, EffectFailure> {
+        self.state
+            .move_window_to_output(
+                window,
+                output,
+                tessera_core::observed::MoveOrigin::Automatic,
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "{}", self.localizer.text(LOG_OVERFLOW_IGNORED_MOVE));
+                EffectFailure::Fatal(AppError::command(&error))
+            })
     }
 
     /// Queues a re-tile of `output` without executing it yet.

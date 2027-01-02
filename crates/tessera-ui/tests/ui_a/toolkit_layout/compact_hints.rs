@@ -664,3 +664,49 @@ fn a_realizer_folds_the_tables_whose_cells_do_not_fit_the_width_it_is_given() {
     assert!(!created.contains(&table.child("head")));
     assert!(fold(&mut realizer, 600), "the cells fit 600");
 }
+
+/// A library measures a node natively, which is slow. A tree in which no table has a node that only
+/// the compact form shows has one answer at every width, so nothing is measured for it.
+#[test]
+fn a_tree_whose_tables_have_one_form_is_not_measured() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::realize::Realizer;
+    use tessera_ui_test_support::test_support::RecordingFactory;
+
+    let window = surface_root();
+    let table = window.child("table");
+    let row = table.child("row");
+    let mut cells = TreeNode::new(row.clone(), NodeKind::ListRow);
+    cells.layout.columns = Some(tessera_ui::toolkit::layout::Columns {
+        least: 10,
+        title: 10,
+        part: 10,
+    });
+    let cells = cells.with_children(
+        (0..3).map(|at| TreeNode::new(row.keyed("cell", at.to_string()), NodeKind::Choice)),
+    );
+    let tree = Tree::new(
+        TreeNode::new(window, NodeKind::Window)
+            .with_child(TreeNode::new(table, NodeKind::Table).with_child(cells)),
+    )
+    .expect("ids nest");
+    let asked = std::cell::Cell::new(0);
+    let mut realizer = Realizer::new(RecordingFactory::default());
+    for width in [300, 600] {
+        let changed = realizer.fold_tables(
+            &tree,
+            &TestTable::new(),
+            width,
+            &DrawnValues::DEFAULT,
+            |_: &TreeNode, limit: u32| {
+                asked.set(asked.get() + 1);
+                Size {
+                    width: 200.min(limit),
+                    height: 20,
+                }
+            },
+        );
+        assert!(!changed, "no table takes another form at {width}");
+    }
+    assert_eq!(asked.get(), 0, "nodes measured");
+}
