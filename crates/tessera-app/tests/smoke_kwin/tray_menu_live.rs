@@ -8,7 +8,6 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use crate::common::test_env;
-use tessera_backend_test_support::assert_eq;
 use tessera_backend_test_support::live_session::needs_disposable_desktop;
 use tessera_backend_test_support::pointer::{Keyboard, Pointer};
 use tessera_ui::Design;
@@ -284,7 +283,7 @@ impl Reader {
                 error.kind(),
                 io::ErrorKind::NotFound | io::ErrorKind::NotConnected
             ) {
-                test_env::exit_unrun(test, "accessibility setting", &error.to_string());
+                test_env::unrun(test, "accessibility setting", &error.to_string());
             }
             panic!("cannot read the accessibility setting: {error}");
         });
@@ -293,7 +292,7 @@ impl Reader {
                 accessibility
                     .restore()
                     .expect("restore before reporting unavailable");
-                test_env::exit_unrun(test, "python3", &error.to_string());
+                test_env::unrun(test, "python3", &error.to_string());
             }
             panic!("cannot start the AT-SPI reader: {error}");
         });
@@ -301,7 +300,7 @@ impl Reader {
         let ready = reader.line(ANSWER_WAIT);
         if let Some(reason) = ready.strip_prefix("UNRUN: ") {
             reader.restore_unavailable();
-            test_env::exit_unrun(test, "AT-SPI reader", reason);
+            test_env::unrun(test, "AT-SPI reader", reason);
         }
         assert_eq!(ready, "ready", "the reader of the panel starts");
         reader
