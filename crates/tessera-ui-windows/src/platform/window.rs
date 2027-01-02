@@ -453,8 +453,8 @@ mod tests {
     #[test]
     fn a_window_taller_than_the_work_area_is_lowered_into_it() {
         use super::{
-            GetMonitorInfoW, GetWindowRect, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-            MonitorFromWindow, RECT,
+            DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, GetMonitorInfoW, GetWindowRect,
+            MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, RECT,
         };
         use windows::Win32::UI::HiDpi::{
             DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
@@ -465,7 +465,7 @@ mod tests {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
-        let mut outer = RECT::default();
+        let (mut outer, mut frame) = (RECT::default(), RECT::default());
         // SAFETY: a plain top-level window that is never shown, made, read and destroyed on this
         // thread; the out-structures are valid and of the sizes given.
         unsafe {
@@ -492,7 +492,21 @@ mod tests {
             )
             .as_bool()
                 && GetWindowRect(window, &mut outer).is_ok();
+            let composed = DwmGetWindowAttribute(
+                window,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            );
             let _ = DestroyWindow(window);
+            // The preferences window never opens in a session without a desktop.
+            if let Err(error) = composed {
+                tessera_ui_test_support::test_support::test_env::exit_unrun(
+                    "a_window_taller_than_the_work_area_is_lowered_into_it",
+                    "a logged-on desktop",
+                    &format!("Windows gives no visible frame: {error}"),
+                );
+            }
             assert!(read, "the window and its monitor are read");
         }
         let work = info.rcWork;

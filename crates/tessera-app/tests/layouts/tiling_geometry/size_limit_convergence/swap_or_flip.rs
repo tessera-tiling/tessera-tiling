@@ -331,8 +331,6 @@ fn swap_offer_unconfirmed_participant_move_keeps_user_destination_and_reverts_la
         .swap_offer
         .unwrap()
         .id;
-    // Each window stays where it last was, so no later request takes window 1 back from B.
-    *fx.shared.windows_go_back.lock().unwrap() = true;
     fx.handle(Input::Action(format!("swap-offer-accept:{id}")))
         .unwrap();
     let frame = rect(1050, 50, 640, 700);
@@ -350,9 +348,21 @@ fn swap_offer_unconfirmed_participant_move_keeps_user_destination_and_reverts_la
         window: WindowId::new(1),
         frame,
     });
+    fx.shared.take();
     settle(&mut fx);
     let a = output_id(&fx.session, "A");
     let b = output_id(&fx.session, "B");
+    let requests = fx.shared.take();
+    // Output A ends at x = 1000.
+    let on_a = |line: &&String| {
+        line.strip_prefix("geometry:1:")
+            .and_then(|frame| frame.split(',').next())
+            .is_some_and(|x| x.parse::<i32>().is_ok_and(|x| x < 1000))
+    };
+    assert_eq!(requests.iter().find(on_a), None, "{requests:?}");
+    let told =
+        tessera_i18n::Localizer::with_locale("en").text("error-app-operation-confirmation-timeout");
+    assert!(fx.take_feedback().contains(&told));
     assert_eq!(
         fx.session
             .state()

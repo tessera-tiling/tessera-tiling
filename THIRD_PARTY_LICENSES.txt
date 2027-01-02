@@ -70,7 +70,7 @@ distribution installs the same texts with those libraries. The Qt and KDE source
 https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
-  471  Apache License 2.0
+  470  Apache License 2.0
   195  MIT License
   25  ISC License
   11  Unicode License v3
@@ -6975,7 +6975,6 @@ Apache License 2.0
 Used by:
   - apple-native-keyring-store 1.0.3 (https://github.com/open-source-cooperative/apple-native-keyring-store.git)
   - keyring-core 1.1.1 (https://github.com/open-source-cooperative/keyring-core.git)
-  - zbus-secret-service-keyring-store 2.0.0 (https://github.com/open-source-cooperative/zbus-secret-service-keyring-store.git)
 
                               Apache License
                         Version 2.0, January 2004

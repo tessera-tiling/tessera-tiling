@@ -242,7 +242,11 @@ fn window_snapshot_and_app_state_workspace_ref_integration() {
         WorkspaceScope::PerOutput(OutputId::new(2)),
     );
     state
-        .move_window_to_workspace(WindowId::new(1), target_ref.id())
+        .move_window_to_workspace(
+            WindowId::new(1),
+            target_ref.id(),
+            tessera_core::observed::MoveOrigin::User,
+        )
         .expect("move succeeds");
 
     assert_eq!(

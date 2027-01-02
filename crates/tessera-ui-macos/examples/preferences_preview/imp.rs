@@ -1054,7 +1054,13 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();
-    let windows = Rc::new(RefCell::new(sample_windows(&tag)));
+    let mut seeded = sample_windows(&tag);
+    if !preferences.borrow().debug.window_manager_reachable() {
+        for row in &mut seeded {
+            row.placement = None;
+        }
+    }
+    let windows = Rc::new(RefCell::new(seeded));
     let runtime = Rc::new(AppKitRuntimeAdapter::with_pasteboard(if quiet() {
         PasteboardTarget::Named("app.tesseratiling.Smoke.quiet".to_owned())
     } else {
@@ -1095,14 +1101,31 @@ pub(crate) fn main(extension: PreviewExtension) {
                 Ok(())
             }
             (change, Mode::Accept) => {
-                // A confirmed move puts the window on its monitor, as the session would list it.
-                if let PreferencesChange::MoveWindowToMonitor { window, output } = change {
-                    windows
-                        .borrow_mut()
-                        .iter_mut()
-                        .filter_map(|row| row.placement.as_mut())
-                        .filter(|placement| placement.window == window)
-                        .for_each(|placement| placement.output = Some(output));
+                // A confirmed move puts the window on its area or monitor, as the session would list it.
+                match &change {
+                    PreferencesChange::MoveWindowToMonitor { window, output } => {
+                        windows
+                            .borrow_mut()
+                            .iter_mut()
+                            .filter_map(|row| row.placement.as_mut())
+                            .filter(|placement| placement.window == *window)
+                            .for_each(|placement| placement.output = Some(*output));
+                    }
+                    PreferencesChange::MoveWindowToArea { window, area } => {
+                        windows
+                            .borrow_mut()
+                            .iter_mut()
+                            .filter(|row| {
+                                row.placement.as_ref().is_some_and(|p| p.window == *window)
+                            })
+                            .for_each(|row| {
+                                if let Some(placement) = row.placement.as_mut() {
+                                    placement.area = *area;
+                                }
+                                row.workspace = Some(*area);
+                            });
+                    }
+                    _ => {}
                 }
                 capture::keep(&mut preferences.borrow_mut(), &change);
                 Ok(())

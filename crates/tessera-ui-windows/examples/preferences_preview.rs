@@ -493,13 +493,170 @@ pub(crate) mod imp {
                 dialog(&localizer.text("ui-rules-edit"))?;
             }
             _ => {
+                use windows::Win32::UI::Accessibility::{
+                    IUIAutomationExpandCollapsePattern, IUIAutomationSelectionItemPattern,
+                    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
+                    UIA_ComboBoxControlTypeId, UIA_ExpandCollapsePatternId,
+                    UIA_ListItemControlTypeId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+                    UIA_ValuePatternId,
+                };
+                use windows::core::Interface;
                 let state = tessera_ui::preferences::capture::find(which)
                     .ok_or_else(|| format!("unknown TESSERA_PREVIEW_STATE {which}"))?;
+                let find_uia = |needle: &Needle,
+                                nth: usize,
+                                loose: bool,
+                                filter: &dyn Fn(
+                    windows::Win32::UI::Accessibility::UIA_CONTROLTYPE_ID,
+                ) -> bool|
+                 -> Option<
+                    windows::Win32::UI::Accessibility::IUIAutomationElement,
+                > {
+                    // SAFETY: plain read over the live tree of the preview's window.
+                    unsafe {
+                        let all = root
+                            .FindAll(
+                                TreeScope_Descendants,
+                                &automation.CreateTrueCondition().ok()?,
+                            )
+                            .ok()?;
+                        let mut seen = 0;
+                        for index in 0..all.Length().ok()? {
+                            let element = all.GetElement(index).ok()?;
+                            let kind = element.CurrentControlType().ok()?;
+                            if !filter(kind) || element.CurrentIsOffscreen().ok()?.as_bool() {
+                                continue;
+                            }
+                            let name = String::from_utf16_lossy(&element.CurrentName().ok()?);
+                            if !needle.matches(&name, loose) {
+                                continue;
+                            }
+                            if seen == nth {
+                                return Some(element);
+                            }
+                            seen += 1;
+                        }
+                        None
+                    }
+                };
                 for step in state.steps {
                     match step {
-                        Step::Press(text, nth) => press_nth(&text.needle(&localizer), *nth)?,
+                        Step::Press(text, nth) | Step::Keyboard(text, nth) => {
+                            press_nth(&text.needle(&localizer), *nth)?;
+                        }
+                        Step::Flip(text, nth) => {
+                            let needle = text.needle(&localizer);
+                            let element = wait_until(Duration::from_secs(10), || {
+                                find_uia(&needle, *nth, false, &|_| true)
+                                    .or_else(|| find_uia(&needle, *nth, true, &|_| true))
+                            })
+                            .ok_or_else(|| format!("no switch {needle:?} (#{nth})"))?;
+                            // SAFETY: live UIA toggle action on the matched switch.
+                            unsafe {
+                                element
+                                    .GetCurrentPattern(UIA_TogglePatternId)
+                                    .map_err(|e| hresult(&e))?
+                                    .cast::<IUIAutomationTogglePattern>()
+                                    .map_err(|e| hresult(&e))?
+                                    .Toggle()
+                                    .map_err(|e| hresult(&e))?;
+                            }
+                        }
+                        Step::Choose(text, index) => {
+                            let needle = text.needle(&localizer);
+                            let combo = wait_until(Duration::from_secs(10), || {
+                                find_uia(&needle, 0, false, &|t| t == UIA_ComboBoxControlTypeId)
+                                    .or_else(|| {
+                                        find_uia(&needle, 0, true, &|t| {
+                                            t == UIA_ComboBoxControlTypeId
+                                        })
+                                    })
+                            })
+                            .ok_or_else(|| format!("no choice {needle:?}"))?;
+                            let target_index =
+                                usize::try_from(*index).map_err(|e| e.to_string())?;
+                            // SAFETY: live UIA expand and selection action on the combo box.
+                            unsafe {
+                                let expand = combo
+                                    .GetCurrentPattern(UIA_ExpandCollapsePatternId)
+                                    .map_err(|e| hresult(&e))?
+                                    .cast::<IUIAutomationExpandCollapsePattern>()
+                                    .map_err(|e| hresult(&e))?;
+                                expand.Expand().map_err(|e| hresult(&e))?;
+                                let item = wait_until(Duration::from_secs(5), || {
+                                    let items = root
+                                        .FindAll(
+                                            TreeScope_Descendants,
+                                            &automation.CreateTrueCondition().ok()?,
+                                        )
+                                        .ok()?;
+                                    let mut seen = 0;
+                                    for i in 0..items.Length().ok()? {
+                                        let el = items.GetElement(i).ok()?;
+                                        if el.CurrentControlType().ok()?
+                                            == UIA_ListItemControlTypeId
+                                            && !el.CurrentIsOffscreen().ok()?.as_bool()
+                                        {
+                                            if seen == target_index {
+                                                return Some(el);
+                                            }
+                                            seen += 1;
+                                        }
+                                    }
+                                    None
+                                })
+                                .ok_or_else(|| {
+                                    format!("no option #{target_index} in {needle:?}")
+                                })?;
+                                item.GetCurrentPattern(UIA_SelectionItemPatternId)
+                                    .map_err(|e| hresult(&e))?
+                                    .cast::<IUIAutomationSelectionItemPattern>()
+                                    .map_err(|e| hresult(&e))?
+                                    .Select()
+                                    .map_err(|e| hresult(&e))?;
+                            }
+                        }
+                        Step::Segment(text) => {
+                            let needle = text.needle(&localizer);
+                            let element = wait_until(Duration::from_secs(10), || {
+                                find_uia(&needle, 0, true, &|_| true)
+                            })
+                            .ok_or_else(|| format!("no segment {needle:?}"))?;
+                            // SAFETY: live UIA selection or invoke on the matched segment control.
+                            unsafe {
+                                if let Ok(pattern) =
+                                    element.GetCurrentPattern(UIA_SelectionItemPatternId)
+                                {
+                                    pattern
+                                        .cast::<IUIAutomationSelectionItemPattern>()
+                                        .map_err(|e| hresult(&e))?
+                                        .Select()
+                                        .map_err(|e| hresult(&e))?;
+                                } else {
+                                    press_nth(&needle, 0)?;
+                                }
+                            }
+                        }
+                        Step::Type(text, typed) => {
+                            let needle = text.needle(&localizer);
+                            let field = wait_until(Duration::from_secs(10), || {
+                                find_uia(&needle, 0, false, &|t| t == windows::Win32::UI::Accessibility::UIA_EditControlTypeId)
+                                    .or_else(|| find_uia(&needle, 0, true, &|t| t == windows::Win32::UI::Accessibility::UIA_EditControlTypeId))
+                            })
+                            .ok_or_else(|| format!("no field {needle:?}"))?;
+                            let value = windows::core::BSTR::from(*typed);
+                            // SAFETY: live UIA value assignment on the matched edit field.
+                            unsafe {
+                                field
+                                    .GetCurrentPattern(UIA_ValuePatternId)
+                                    .map_err(|e| hresult(&e))?
+                                    .cast::<IUIAutomationValuePattern>()
+                                    .map_err(|e| hresult(&e))?
+                                    .SetValue(&value)
+                                    .map_err(|e| hresult(&e))?;
+                            }
+                        }
                         Step::Wait(ms) => std::thread::sleep(Duration::from_millis(*ms)),
-                        _ => return Err(format!("{which} needs its Windows driver")),
                     }
                 }
                 if let Shot::Sheet(title) = state.shot {
@@ -656,30 +813,57 @@ pub(crate) mod imp {
         // Every state offers the click picker, as the GTK and AppKit previews do: the
         // new-rule dialog shows its "Click a window" button only then, which the gate
         // requires for the regras-editor-regra-nova cell.
+        let mut seeded = sample_windows(&preview_lang);
+        if !taken.debug.window_manager_reachable() {
+            for row in &mut seeded {
+                row.placement = None;
+            }
+        }
+        let windows = Rc::new(std::cell::RefCell::new(seeded));
+        let moved = Rc::clone(&windows);
         let click_picker = Some(Rc::new(PreviewPicker(
-            sample_windows(&preview_lang)
-                .into_iter()
+            windows
+                .borrow()
+                .iter()
                 .next()
+                .cloned()
                 .expect("a sample window"),
         )) as Rc<dyn WindowPicker>);
         adapter.configure_preferences(
             model,
             Rc::new(move || taken.clone()),
-            Rc::new(move || OpenWindows::Listed(sample_windows(&preview_lang))),
+            Rc::new(move || OpenWindows::Listed(windows.borrow().clone())),
             click_picker,
-            Rc::new(|_| Ok(())),
+            Rc::new(move |change| {
+                match &change {
+                    tessera_ui::PreferencesChange::MoveWindowToArea { window, area } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.workspace = *area;
+                                row.workspace = Some(*area);
+                            }
+                        }
+                    }
+                    tessera_ui::PreferencesChange::MoveWindowToMonitor { window, output } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.output = Some(*output);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(())
+            }),
         );
         adapter.activate_action(
             &state.map_or_else(|| preferences_page_action(page), |state| state.action()),
         );
-        // A state that buttons reach is driven once the window is up, as the Qt preview's probe
-        // branch does; any other state with steps needs its Windows driver.
         if let Some(state) = state.filter(|state| !state.steps.is_empty()) {
-            assert!(
-                state.only_presses(),
-                "TESSERA_PREVIEW_STATE {} needs its Windows driver",
-                state.name
-            );
             drive_to(state.name, lang);
         }
         for (at, target) in std::env::var("TESSERA_PREVIEW_SWITCH_TO")

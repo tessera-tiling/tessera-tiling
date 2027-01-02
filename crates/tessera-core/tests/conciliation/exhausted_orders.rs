@@ -67,6 +67,7 @@ fn a_new_workspace_target_after_giving_up_starts_a_fresh_budget() {
         vec![Correction::MoveToWorkspace {
             window: wid(1),
             workspace: ws(1),
+            movement: None,
         }]
     );
     assert_eq!(r.divergences, vec![wrong_workspace(1, 3, 1)]);

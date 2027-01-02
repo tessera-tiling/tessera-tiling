@@ -38,7 +38,14 @@ impl WindowController {
             WindowInput::UndoKey { button_focused } => self.undo(!button_focused, host),
             WindowInput::ToastHeld { toast, held } => self.hold_window_toast(&toast, held, host),
             WindowInput::Open { page } => self.open(page.as_deref(), host),
-            WindowInput::Closed => self.closed(),
+            WindowInput::Closed => {
+                self.closed();
+                if std::mem::take(&mut self.license_asked) {
+                    // Nobody is there to hear the answer.
+                    self.expired.push(PreferencesChange::StopLicenseWait);
+                    host.apply(WindowCommand::Submit(PreferencesChange::StopLicenseWait));
+                }
+            }
             WindowInput::Edit(node, edit) => self.edit(&node, edit, host),
             WindowInput::Focused(node) => {
                 if let Some(page) = self.page.as_deref_mut() {
@@ -119,6 +126,12 @@ impl WindowController {
                 let id = self.next_timer();
                 self.capture(id, &change);
                 self.waiting.push((id, change.clone()));
+                self.license_asked |= matches!(
+                    change,
+                    PreferencesChange::ActivateLicense(_)
+                        | PreferencesChange::ConfirmInstallation(_)
+                        | PreferencesChange::DeactivateSeat
+                );
                 if let Some(node) = &self.editing {
                     self.edited.push((change.clone(), node.clone()));
                 }

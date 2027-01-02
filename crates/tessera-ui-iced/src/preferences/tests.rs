@@ -10,6 +10,9 @@ use tessera_ui::toolkit::component::Look;
 use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
+mod fields;
+mod row_geometry;
+
 pub(crate) fn host(sink: Rc<RefCell<Vec<Item>>>) -> Host {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
     model.per_workspace_layouts = true;
@@ -45,6 +48,20 @@ pub(crate) fn monitors() -> PreferencesModel {
 /// A window over the session of `model`, whose drawn items land in `sink`.
 pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> Host {
     host_with_pages(model, sink, Vec::new())
+}
+
+impl Host {
+    /// The tree the window shows: its open sheet, else its page.
+    pub(crate) fn shown_tree(&self) -> Tree {
+        let sheet = tessera_ui::preferences::pages::driver::active_sheet(
+            self.controller.question(),
+            self.controller.page(),
+        );
+        sheet
+            .cloned()
+            .or_else(|| self.controller.finished_page())
+            .expect("the window shows a page")
+    }
 }
 
 /// The services of a window that no loop runs.
@@ -602,45 +619,6 @@ fn the_search_shows_its_magnifier_placeholder_and_key_cap() {
     assert!(hint.style.keycap.is_some(), "{:?}", hint.style);
 }
 
-/// A row's title stands at the start of its text column, on the line above its description:
-/// not at the row's corner.
-#[test]
-fn a_row_title_stands_over_its_description() {
-    use tessera_ui::toolkit::layout::describes_row;
-    let items = drawn_on(SectionId::Spacing);
-    let gap = IcedTable.spacing(Spacing::RowDescription);
-    let mut rows = 0;
-    for row in &items {
-        let Widget::Group { title, at } = &row.widget else {
-            continue;
-        };
-        if title.is_empty() {
-            continue;
-        }
-        let Some(description) = items
-            .iter()
-            .find(|item| describes_row(&row.id, &item.id, NodeKind::Note))
-        else {
-            continue;
-        };
-        let (x, y, room) = at.unwrap_or_else(|| panic!("{} places its title", row.id));
-        assert_eq!(room, description.frame.2, "{}", row.id);
-        let line =
-            super::measure::shaped(title, description.frame.2 as f32, surface_draw::BODY, false)
-                .height
-                .ceil() as u32;
-        assert_eq!(row.frame.0 + x, description.frame.0, "{}", row.id);
-        assert_eq!(
-            row.frame.1 + y + line + gap,
-            description.frame.1,
-            "{}",
-            row.id
-        );
-        rows += 1;
-    }
-    assert!(rows > 0, "the page has described rows");
-}
-
 /// The page title is set in the first heading size, the prototype's 28 px title.
 #[test]
 fn the_page_title_is_a_first_heading() {
@@ -664,51 +642,6 @@ fn a_button_is_measured_with_iceds_padding() {
         measure(&button, 1000, &localizer).width,
         text.width.ceil() as u32 + (padding.left + padding.right) as u32
     );
-}
-
-/// A row with no description holds its title in the middle of its height, inside its padding,
-/// wrapped before the row's controls.
-#[test]
-fn a_row_title_without_description_is_centred_in_the_row() {
-    use tessera_ui::toolkit::layout::describes_row;
-    let items = drawn_on(SectionId::Shortcuts);
-    let mut rows = 0;
-    for row in items.iter().filter(|item| item.id.name() == Some("row")) {
-        let Widget::Group { title, at } = &row.widget else {
-            continue;
-        };
-        if title.is_empty()
-            || items
-                .iter()
-                .any(|item| describes_row(&row.id, &item.id, NodeKind::Note))
-        {
-            continue;
-        }
-        let (x, y, room) = at.unwrap_or_else(|| panic!("{} places its title", row.id));
-        let line = super::measure::shaped(title, room as f32, surface_draw::BODY, false)
-            .height
-            .ceil() as u32;
-        assert!(x > 0, "{} keeps its padding", row.id);
-        assert!(
-            (row.frame.3 - line) / 2 - y <= 1,
-            "{} at {y} in {}",
-            row.id,
-            row.frame.3
-        );
-        let controls = items
-            .iter()
-            .filter(|item| item.id.is_child_of(&row.id))
-            .map(|item| item.frame.0)
-            .min()
-            .expect("the row holds its controls");
-        assert!(
-            row.frame.0 + x + room < controls,
-            "{} runs into {controls}",
-            row.id
-        );
-        rows += 1;
-    }
-    assert!(rows > 0, "the page has rows without a description");
 }
 
 /// A page whose content fits the window is no taller than the window, so it never scrolls.

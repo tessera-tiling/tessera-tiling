@@ -533,14 +533,17 @@ mod integration_tests {
     }
 
     #[test]
-    fn integration_failure_disappears_only_for_an_install_that_connects() {
+    fn integration_failure_disappears_only_for_an_install_that_connects_or_waits_for_the_login() {
         let parent = NodeId::root(Surface::Preferences);
         let localizer = Rc::new(Localizer::with_locale("en"));
         let model = PreferencesModel::new(&localizer);
         let state = Rc::new(std::cell::RefCell::new(IntegrationState::Installed));
         let current = Rc::clone(&state);
+        let panes = Rc::new(std::cell::Cell::new(1));
+        let other_value = Rc::clone(&panes);
         let snapshot = Rc::new(move || {
             let mut model = model.clone();
+            model.main_pane_count = other_value.get();
             model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(
                 current.borrow().clone(),
             ))));
@@ -561,17 +564,24 @@ mod integration_tests {
             failure.clone(),
             Ok(IntegrationOutcome::NotEnabled("read only".into())),
         ] {
-            *state.borrow_mut() = IntegrationState::Installed;
-            page.session_changed();
-            page.integration_started();
-            page.integration_finished(IntegrationAction::Install, &result);
-            assert_reason(&page);
-            *state.borrow_mut() = IntegrationState::Connected;
-            page.session_changed();
-            assert!(page.tree().get(&id).is_none());
-            *state.borrow_mut() = IntegrationState::Installed;
-            page.session_changed();
-            assert!(page.tree().get(&id).is_none());
+            for settled in [IntegrationState::Connected, IntegrationState::NextLogin] {
+                *state.borrow_mut() = IntegrationState::Installed;
+                page.session_changed();
+                page.integration_started();
+                page.integration_finished(IntegrationAction::Install, &result);
+                panes.set(panes.get() + 1);
+                page.session_changed();
+                assert_reason(&page);
+                *state.borrow_mut() = settled;
+                page.session_changed();
+                assert!(page.tree().get(&id).is_none());
+                panes.set(panes.get() + 1);
+                page.session_changed();
+                assert!(page.tree().get(&id).is_none());
+                *state.borrow_mut() = IntegrationState::Installed;
+                page.session_changed();
+                assert!(page.tree().get(&id).is_none());
+            }
         }
         *state.borrow_mut() = IntegrationState::Connected;
         page.session_changed();
@@ -592,22 +602,24 @@ mod integration_tests {
             model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(state))));
             model
         };
-        let connected = snapshot(IntegrationState::Connected);
-        let mut about = AboutState::new(connected.clone(), localizer.clone());
-        let mut areas = AreasPageState::new(
-            parent,
-            Box::new(move || (connected.clone(), OpenWindows::Listed(Vec::new()))),
-        );
-        let failure = Ok(IntegrationOutcome::NotEnabled("late".into()));
-        about.integration_started();
-        about.integration_finished(IntegrationAction::Install, &failure);
-        about.session_changed(snapshot(IntegrationState::Installed));
-        assert!(about.integration().outcome.is_none());
-        areas.integration_started();
-        areas.integration_finished(IntegrationAction::Install, &failure);
-        assert!(matches!(
-            areas.change.feedback,
-            crate::view_model::IntegrationFeedback::Idle
-        ));
+        for state in [IntegrationState::Connected, IntegrationState::NextLogin] {
+            let settled = snapshot(state);
+            let mut about = AboutState::new(settled.clone(), localizer.clone());
+            let mut areas = AreasPageState::new(
+                parent.clone(),
+                Box::new(move || (settled.clone(), OpenWindows::Listed(Vec::new()))),
+            );
+            let failure = Ok(IntegrationOutcome::NotEnabled("late".into()));
+            about.integration_started();
+            about.integration_finished(IntegrationAction::Install, &failure);
+            about.session_changed(snapshot(IntegrationState::Installed));
+            assert!(about.integration().outcome.is_none());
+            areas.integration_started();
+            areas.integration_finished(IntegrationAction::Install, &failure);
+            assert!(matches!(
+                areas.change.feedback,
+                crate::view_model::IntegrationFeedback::Idle
+            ));
+        }
     }
 }

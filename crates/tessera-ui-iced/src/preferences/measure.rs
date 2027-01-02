@@ -72,6 +72,13 @@ pub(crate) fn measure_with_design(
     design: tessera_ui::Design,
     rtl: bool,
 ) -> Size {
+    // The text of a number names it and is not drawn: its box has one size.
+    if node.box_only {
+        return Size {
+            width: IcedTable.metric(Measure::NumberBoxWidth),
+            height: CONTROL_HEIGHT,
+        };
+    }
     let width = room;
     use tessera_ui::preferences::pages::shortcuts::keycap_titles;
     use tessera_ui::toolkit::component::NodeState;

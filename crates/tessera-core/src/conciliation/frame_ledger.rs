@@ -105,6 +105,9 @@ pub(super) struct FrameLedger {
     pub(super) one_off: bool,
     /// Answer to the latest request for this order.
     pub(super) outcome: Option<SettleOutcome>,
+    /// The frame a replaced order had asked for and not yet seen applied: the
+    /// window may still land there.
+    pub(super) replaced: Option<Rect>,
     /// When the latest request for this order was sent: how long ago decides
     /// whether the window may still be about to apply it.
     pub(super) last_sent: Option<Instant>,
@@ -126,6 +129,7 @@ impl FrameLedger {
             core: Core::new(generation),
             one_off: false,
             outcome: None,
+            replaced: None,
             last_sent: None,
             measure: LateMeasure::default(),
             rearm: Backoff::with_policy(rearm),
@@ -137,6 +141,20 @@ impl FrameLedger {
     pub(super) fn requested_frame(&self) -> Rect {
         self.measurement
             .map_or(self.target, |measurement| measurement.target)
+    }
+
+    /// The frame the window may still land at once this order is replaced.
+    pub(super) fn may_land_at(&self) -> Option<Rect> {
+        match self.core.wait {
+            Wait::Running { .. } | Wait::Paused { .. } => Some(self.requested_frame()),
+            Wait::Unsent => self.replaced,
+            Wait::Over => None,
+        }
+    }
+
+    /// The frame the window showed when the first request of this stretch went out.
+    pub(super) fn asked_at(&self) -> Option<Rect> {
+        self.measure.first_seen
     }
 
     pub(super) fn standing(&self, seen: &ObservedWindow, now: Instant) -> Standing {
@@ -280,6 +298,7 @@ impl FrameLedger {
         Correction::RequestFrame {
             window,
             frame: self.requested_frame(),
+            movement: self.core.movement.clone(),
         }
     }
 

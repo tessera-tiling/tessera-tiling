@@ -183,6 +183,12 @@ impl AppKitFactory {
         self.scene.borrow().views.get(id).cloned()
     }
 
+    /// [`Self::view_of`] for a caller that changes the realizer of this factory meanwhile.
+    pub(crate) fn views(&self) -> impl Fn(&NodeId) -> Option<Retained<NSView>> + use<> {
+        let scene = Rc::clone(&self.scene);
+        move |id| scene.borrow().views.get(id).cloned()
+    }
+
     pub(super) fn record(&self, node: &ResolvedNode, kind: NodeKind, native: Option<&Native>) {
         self.scene.borrow_mut().made.push(PeerRecord {
             id: node.id.clone(),

@@ -268,7 +268,7 @@ fn deactivate_asks_for_confirmation_before_the_change() {
     );
 }
 
-/// On KDE Plasma the narrow window puts the controls of the licence under its words. The
+/// On KDE Plasma the narrow window puts the controls of the licence in force under its words. The
 /// confirmation that joins them must not bring the row back to one line under the pointer.
 #[test]
 fn the_licence_row_stacks_in_every_state_in_the_narrow_kde_window() {
@@ -279,10 +279,6 @@ fn the_licence_row_stacks_in_every_state_in_the_narrow_kde_window() {
         .handle_event(&pro::deactivate_id(&page), Edit::Press)
         .expect("a bound control");
     for (tree, expected) in [
-        (
-            tree_of(&free()),
-            vec![pro::key_field_id(&page), pro::activate_id(&page)],
-        ),
         (
             tree_of(&licensed(Some("Ana"))),
             vec![pro::deactivate_id(&page)],

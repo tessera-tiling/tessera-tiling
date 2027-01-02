@@ -215,9 +215,38 @@ pub(crate) mod imp {
         let snapshot = Rc::new(RefCell::new(model));
         let taken = Rc::clone(&snapshot);
         let kept = Rc::clone(&snapshot);
-        let windows = Rc::new(sample_windows(&lang));
+        let mut seeded = sample_windows(&lang);
+        if !snapshot.borrow().debug.window_manager_reachable() {
+            for row in &mut seeded {
+                row.placement = None;
+            }
+        }
+        let windows = Rc::new(RefCell::new(seeded));
+        let moved = Rc::clone(&windows);
         let on_change = move |change: tessera_ui::PreferencesChange| match mode {
             Mode::Accept => {
+                match &change {
+                    tessera_ui::PreferencesChange::MoveWindowToArea { window, area } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.workspace = *area;
+                                row.workspace = Some(*area);
+                            }
+                        }
+                    }
+                    tessera_ui::PreferencesChange::MoveWindowToMonitor { window, output } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.output = Some(*output);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
                 capture::keep(&mut kept.borrow_mut(), &change);
                 Ok(())
             }
@@ -241,7 +270,7 @@ pub(crate) mod imp {
         runtime.configure_preferences(
             snapshot.borrow().clone(),
             Rc::new(move || taken.borrow().clone()),
-            Rc::new(move || OpenWindows::Listed((*windows).clone())),
+            Rc::new(move || OpenWindows::Listed(windows.borrow().clone())),
             Some(Rc::new(OfferedPicker)),
             Rc::new(on_change),
         );

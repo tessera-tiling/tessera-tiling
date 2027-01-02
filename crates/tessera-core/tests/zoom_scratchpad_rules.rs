@@ -121,7 +121,7 @@ fn assign_and_toggle_scratchpad_hides_and_centers_window() {
     );
     assert!(
         show.iter()
-            .any(|e| matches!(e, Effect::FocusWindow { window } if *window == w1))
+            .any(|e| matches!(e, Effect::AfterMove { effect, .. } if matches!(effect.as_ref(), Effect::FocusWindow { window } if *window == w1)))
     );
 }
 

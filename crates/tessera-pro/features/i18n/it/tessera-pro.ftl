@@ -196,10 +196,10 @@ error-seat-limit-reached = Tutti i 3 posti di questa licenza sono in uso. Disatt
 error-seat-cloned = Questo posto è stato copiato su un altro computer, quindi è stato sospeso. Attiva di nuovo la chiave su questo computer.
 error-seat-inactive = Il posto di questo computer è stato liberato. Attiva di nuovo la chiave per usare Tessera Pro qui.
 ui-pro-activation-note = L’attivazione avviene online e usa uno dei 3 posti della licenza. Tessera rinnova il posto ogni 7 giorni e funziona offline.
-ui-pro-license-waiting = In attesa del servizio di attivazione. Tessera continua a organizzare le finestre.
+ui-pro-license-waiting = In attesa dell’archivio delle credenziali di sistema o del servizio di attivazione. Il sistema potrebbe chiederti di sbloccare l’archivio. Tessera continua a organizzare le finestre.
 ui-pro-lease-until = Concessione del posto valida fino al { $time }
 ui-pro-deactivate-confirm = Libera il posto di questo computer
-ui-pro-data-retained = I dati restano salvati e tornano disponibili quando riattivi Pro.
+ui-pro-data-retained = Hai già usato Pro su questo computer? Le sessioni, i profili, i layout personalizzati e le preimpostazioni restano salvati e tornano disponibili quando lo attivi.
 ui-pro-remove-note = La rimozione della chiave funziona offline e non libera il posto; disattiva prima per lasciarlo a un altro computer.
 cli-license-lease = Concessione del posto valida fino al { $time }
 

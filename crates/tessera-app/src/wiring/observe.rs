@@ -305,6 +305,8 @@ impl App {
             crate::runtime::hud_controller::report(&self.localizer, &error);
         }
         let focused_before = self.state.active_window();
+        let outputs_before_ids: Vec<OutputId> =
+            self.state.outputs.iter().map(|output| output.id).collect();
         let delta = self.state.observe(change);
         let focused = self.state.active_window();
         if focused != focused_before {
@@ -343,6 +345,15 @@ impl App {
             self.resume_custom_layouts();
         }
         if delta.outputs_changed {
+            let monitor_set_changed = self.state.outputs.len() != outputs_before_ids.len()
+                || self
+                    .state
+                    .outputs
+                    .iter()
+                    .any(|output| !outputs_before_ids.contains(&output.id));
+            if monitor_set_changed {
+                self.forget_restore_areas();
+            }
             self.record_preferences_change(SessionChange::Geometry);
         }
         self.trace_feedback(&outputs_before);

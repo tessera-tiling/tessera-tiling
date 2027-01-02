@@ -218,6 +218,9 @@ pub(super) fn stepper<'a>(
                 IcedInput::Text(typed.to_owned()),
             )));
     }
+    if item.style.stepper_button == 0 {
+        return field.into();
+    }
     row![
         button(DesignValues::STEPPER_MINUS, -1, item.enabled && less),
         field,

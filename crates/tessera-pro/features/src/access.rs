@@ -5,6 +5,7 @@
 //! [`FeatureAccess`] and every gate asks it about one [`ProFeature`]. The core
 //! holds it as an opaque [`LicenseState`] and asks the licence port by [`Feature`].
 
+use crate::i18n::ids as pro_ids;
 use tessera_app::FeatureGate;
 use tessera_app::{Feature, LicenseState};
 
@@ -150,6 +151,21 @@ impl FeatureAccess {
     }
     pub fn status(&self) -> &ProStatus {
         &self.status
+    }
+
+    /// Whether the credential store did not let this program look at the seat: nobody knows here
+    /// whether the licence holds.
+    pub fn seat_unread(&self) -> bool {
+        let ProStatus::Free(FreeReason::Refused(id)) = &self.status else {
+            return false;
+        };
+        [
+            pro_ids::ERROR_SEAT_STORE_LOCKED,
+            pro_ids::ERROR_SEAT_STORE_WAITING,
+            pro_ids::ERROR_SEAT_STORE_DENIED,
+        ]
+        .iter()
+        .any(|unread| unread.as_str() == id)
     }
 
     pub fn offer(&self) -> ProOffer {

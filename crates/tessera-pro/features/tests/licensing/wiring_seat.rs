@@ -2,6 +2,8 @@
 //! The seat: activation, renewal and release against a fake issuer, and the
 //! lease that lets a verified key grant Pro.
 
+use std::sync::atomic::Ordering;
+
 use rstest::rstest;
 use serde_json::{Value, json};
 use tessera_app_test_support::assert_eq;
@@ -34,6 +36,52 @@ fn a_held_seat_is_kept_without_asking_the_issuer_again() {
     let rig = rig().activated();
     rig.seats.activate("key", LICENSE, || Ok(())).unwrap();
     assert_eq!(rig.issuer.routes(), ["activate"]);
+}
+
+/// The store shows its unlock prompt first, so the first reads get no answer.
+#[test]
+fn one_activation_waits_for_the_unlock_prompt() {
+    let rig = rig();
+    rig.store.waiting.store(2, Ordering::SeqCst);
+    rig.issuer.then(Script::Grant);
+    rig.seats.activate("key", LICENSE, || Ok(())).unwrap();
+    assert_eq!(rig.lease(), Ok(Some(IAT + LIFETIME)));
+}
+
+#[test]
+fn a_dismissed_unlock_prompt_ends_the_activation_before_the_issuer() {
+    let rig = rig();
+    rig.store.waiting.store(2, Ordering::SeqCst);
+    *rig.store.failure.lock().unwrap() = Some(SeatStoreError::Locked);
+    let error = rig.seats.activate("key", LICENSE, || Ok(())).unwrap_err();
+    assert_eq!(error.message_id(), pro_ids::ERROR_SEAT_STORE_LOCKED);
+    assert_eq!(rig.issuer.routes(), [""; 0]);
+}
+
+#[test]
+fn one_release_waits_for_the_unlock_prompt() {
+    let rig = rig().activated();
+    rig.store.waiting.store(2, Ordering::SeqCst);
+    rig.issuer.then(Script::Answer(json!({ "outcome": "ok" })));
+    rig.seats.deactivate(LICENSE).unwrap();
+    assert_eq!(rig.lease(), Err(pro_ids::ERROR_LEASE_PENDING));
+}
+
+/// KeePassXC locks the record again after each use that the user allowed for one time.
+#[test]
+fn only_an_action_unlocks_the_store_for_its_saves() {
+    let rig = rig();
+    rig.store.locks_again.store(true, Ordering::SeqCst);
+    let rig = rig.activated();
+
+    let error = rig.seats.refresh(LICENSE).unwrap_err();
+    assert_eq!(error.message_id(), pro_ids::ERROR_SEAT_STORE_LOCKED);
+    assert_eq!(rig.issuer.routes(), ["activate"]);
+
+    rig.issuer.then(Script::Answer(json!({ "outcome": "ok" })));
+    rig.seats.deactivate(LICENSE).unwrap();
+    rig.store.locks_again.store(false, Ordering::SeqCst);
+    assert_eq!(rig.lease(), Err(pro_ids::ERROR_LEASE_PENDING));
 }
 
 #[test]

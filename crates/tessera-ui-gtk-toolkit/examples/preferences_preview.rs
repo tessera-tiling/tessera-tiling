@@ -460,8 +460,38 @@ pub(crate) mod imp {
         let taken = Rc::clone(&snapshot);
         let kept = Rc::clone(&snapshot);
         let preview_lang = lang.clone();
+        let mut seeded = sample_windows(&preview_lang);
+        if !snapshot.borrow().debug.window_manager_reachable() {
+            for row in &mut seeded {
+                row.placement = None;
+            }
+        }
+        let windows = Rc::new(RefCell::new(seeded));
+        let moved = Rc::clone(&windows);
         let on_change = move |change: PreferencesChange| match mode {
             Mode::Accept => {
+                match &change {
+                    PreferencesChange::MoveWindowToArea { window, area } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.workspace = *area;
+                                row.workspace = Some(*area);
+                            }
+                        }
+                    }
+                    PreferencesChange::MoveWindowToMonitor { window, output } => {
+                        for row in moved.borrow_mut().iter_mut() {
+                            if let Some(placement) = row.placement.as_mut()
+                                && placement.window == *window
+                            {
+                                placement.output = Some(*output);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
                 capture::keep(&mut kept.borrow_mut(), &change);
                 Ok(())
             }
@@ -488,7 +518,7 @@ pub(crate) mod imp {
                     match std::env::var("TESSERA_PREVIEW_WINDOWS").as_deref() {
                         Ok("none") => OpenWindows::Listed(Vec::new()),
                         Ok("unlisted") => OpenWindows::Unsupported,
-                        _ => OpenWindows::Listed(sample_windows(&preview_lang)),
+                        _ => OpenWindows::Listed(windows.borrow().clone()),
                     }
                 }))
                 // The sheet offers "Clicar numa janela" only when a picker is wired; the

@@ -30,7 +30,7 @@ use super::pages::shell_state::{ShellState, WindowPhase};
 use super::{ChangeFailure, ClickPickOutcome, PreferencesChange, SessionTerms};
 use super::{OrderArrow, Segment};
 use crate::SectionId;
-use crate::toolkit::component::{Level, NodeKind, TextRef, Tree, TreeNode};
+use crate::toolkit::component::{Level, NodeKind, NodeState, TextRef, Tree, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::input::CopyRequest;
 use crate::view_model::{RulesRequest, SettingsRequest};
@@ -327,6 +327,8 @@ pub struct WindowController {
     /// The changes page edits asked for and not answered yet, with the control of each: a
     /// change that fails puts its control back to the value the page holds.
     edited: Vec<(PreferencesChange, NodeId)>,
+    /// Whether this window asked for a licence change that may wait for the credential store.
+    license_asked: bool,
     /// The restore of the layouts the reader confirmed and the session has not answered yet:
     /// the window says it is done only when the answer is `Ok`.
     restoring: Option<PreferencesChange>,
@@ -385,6 +387,7 @@ impl WindowController {
             resend: VecDeque::new(),
             editing: None,
             edited: Vec::new(),
+            license_asked: false,
             restoring: None,
             localizer,
             pages: None,
@@ -472,6 +475,22 @@ impl WindowController {
             &session,
         );
         Some(Tree::of(root))
+    }
+
+    /// Whether the number `node` of the page shown can move by `by` while its box reads `typed`.
+    /// A library asks for each button as it draws the page, so this does not finish the page: what
+    /// finishing adds holds no number.
+    #[must_use]
+    pub fn can_step(&self, node: &str, by: i32, typed: &str) -> bool {
+        self.page()
+            .and_then(|page| page.tree().nodes().find(|held| held.id.to_string() == node))
+            .is_some_and(|held| {
+                let NodeState::Number(number) = &held.state else {
+                    return false;
+                };
+                let (down, up) = number.steps(typed);
+                held.enabled && if by < 0 { down } else { up }
+            })
     }
 
     fn restorable_controls(&self) -> &'static [ControlId] {

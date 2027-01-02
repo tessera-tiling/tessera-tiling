@@ -449,3 +449,47 @@ fn a_held_correction_keeps_a_wakeup_sooner_than_any_request_deadline() {
         "the held window wakes the tick after a quarter of the settle time"
     );
 }
+
+fn view(conciliator: &LayoutConciliator, now: Instant) -> OrderView {
+    conciliator.orders_view(now)[0]
+}
+
+/// While a request is out, the window stands where it was asked or on the ordered frame, there
+/// also in another size. A frame clear of both comes from outside Tessera.
+#[test]
+fn a_frame_clear_of_the_old_and_the_ordered_place_is_not_the_work_of_the_order() {
+    let t0 = Instant::now();
+    let (old, wanted) = (rect(0, 0, 400, 600), rect(500, 0, 400, 600));
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), wanted)]);
+    c.reconcile(&[seen(wid(1), old)], &none(), t0);
+
+    let order = view(&c, t0);
+    assert!(order.may_show(old));
+    assert!(order.may_show(rect(500, 0, 900, 600)), "a clamp overhangs");
+    assert!(!order.may_show(rect(1500, 50, 640, 700)));
+}
+
+/// The request of a replaced order can still land after the new one went out. An order the
+/// window had already applied leaves no such echo.
+#[test]
+fn only_an_order_replaced_in_flight_can_land_late() {
+    let t0 = Instant::now();
+    let old = rect(0, 0, 400, 600);
+    let (first, second) = (rect(1500, 0, 400, 600), rect(500, 0, 400, 600));
+
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), first)]);
+    c.reconcile(&[seen(wid(1), old)], &none(), t0);
+    c.plan_frames(&[place(wid(1), second)]);
+    c.reconcile(&[seen(wid(1), old)], &none(), at(t0, 10));
+    assert!(view(&c, at(t0, 10)).may_show(first));
+
+    let mut c = conciliator();
+    c.plan_frames(&[place(wid(1), first)]);
+    c.reconcile(&[seen(wid(1), old)], &none(), t0);
+    c.reconcile(&[seen(wid(1), first)], &none(), at(t0, 10));
+    c.plan_frames(&[place(wid(1), second)]);
+    c.reconcile(&[seen(wid(1), old)], &none(), at(t0, 20));
+    assert!(!view(&c, at(t0, 20)).may_show(first));
+}

@@ -571,8 +571,9 @@ impl DrawnValues {
 mod tests;
 
 impl DrawnValues {
-    /// Track, selected fill and selected text of permission levels.
+    /// Track, selected fill and selected text of permission levels. The track is
+    /// `.segc { background: var(--field) }` of the prototype.
     pub const fn levels(&self) -> (Color, Color, Color) {
-        (Color::Card, Color::Accent, Color::OnAccent)
+        (Color::Field, Color::Accent, Color::OnAccent)
     }
 }

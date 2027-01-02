@@ -501,7 +501,8 @@ impl crate::preferences::WinUiThemePalette {
             primary_pair(true)
         } else {
             let (track, _, _) = DrawnValues::for_design(Design::Windows).levels();
-            (Self::brush(track), Self::brush(Role::Text))
+            let track = tessera_ui::toolkit::names::ColorSpec::role(track);
+            (fill(track, is_dark()), Self::brush(Role::Text))
         };
         Border::new().background(fill).content(
             TextBlock::new()

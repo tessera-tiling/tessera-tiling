@@ -144,7 +144,14 @@ fn swap_crosses_to_the_next_monitor_without_exchanging_frames() {
     assert_eq!(state.active_window(), Some(window));
     assert_eq!(state.window(window).unwrap().output(), B);
     assert_eq!(state.window(WindowId::new(2)).unwrap().output(), A);
-    assert_eq!(effects, [Effect::MoveWindowToOutput { window, output: B }]);
+    assert_eq!(
+        effects,
+        [Effect::MoveWindowToOutput {
+            window,
+            output: B,
+            operation: super::commands_support::move_operation(&effects, window),
+        }]
+    );
 }
 
 #[test]

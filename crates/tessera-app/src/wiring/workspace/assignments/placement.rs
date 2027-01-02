@@ -8,13 +8,13 @@ use tessera_backend::{
 };
 use tessera_core::conciliation::Order;
 use tessera_core::geometry::translate_frame;
-use tessera_core::observed::Output;
+use tessera_core::observed::{MoveOperation, Output, WindowMove};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(in crate::wiring) struct PendingDestination {
     plan: RuleDestinationPlan,
     output: Option<OutputId>,
-    order: Option<Order>,
+    order: Option<WindowMove>,
 }
 
 pub(in crate::wiring) fn queue_destination(
@@ -113,7 +113,7 @@ fn advance(
     let id = window.id();
     let membership = match window.observed.membership {
         WindowMembership::All => {
-            withdraw(app, id, pending.order);
+            withdraw(app, pending.order);
             return false;
         }
         WindowMembership::One(workspace) => Some(workspace),
@@ -138,15 +138,15 @@ fn advance(
     let step = pending.plan.next(output, membership);
     let order = match step {
         RuleDestinationStep::MoveToMonitor(_) => {
-            if matches!(pending.order, Some(Order::Workspace(_))) {
-                withdraw(app, id, pending.order);
+            if matches!(pending.order.as_ref(), Some(WindowMove::Workspace { .. })) {
+                withdraw(app, pending.order);
                 return false;
             }
             let area = |output: &Output| {
                 output.work_area(app.state.policy.ignore_menu_bar, app.state.work_area_source)
             };
             let Some((frame, target)) = window.observed.frame.zip(target.and_then(area)) else {
-                withdraw(app, id, pending.order);
+                withdraw(app, pending.order);
                 return false;
             };
             let source = outputs
@@ -157,42 +157,62 @@ fn advance(
         }
         RuleDestinationStep::MoveToWorkspace(workspace) => Order::Workspace(workspace),
         RuleDestinationStep::Place => {
-            withdraw(app, id, pending.order);
+            withdraw(app, pending.order);
             return false;
         }
     };
-    if let Some(previous) = pending.order {
-        if std::mem::discriminant(&previous) == std::mem::discriminant(&order) {
-            let live = app
-                .frames
-                .conciliator
-                .orders_view(app.clock.now())
-                .into_iter()
-                .any(|view| view.window == id && view.order == previous && !view.given_up);
-            if !live {
-                withdraw(app, id, Some(previous));
+    if let Some(previous) = pending.order.take() {
+        let same_slot = matches!(
+            (&previous, &order),
+            (WindowMove::Output { .. }, Order::Frame(_))
+                | (WindowMove::Workspace { .. }, Order::Workspace(_))
+        );
+        if same_slot {
+            if !app.frames.conciliator.move_order_is_live(&previous) {
+                withdraw(app, Some(previous));
                 return false;
             }
+            pending.order = Some(previous);
             app.frames.rule_destinations.insert(id, pending);
             return true;
         }
-        withdraw(app, id, Some(previous));
+        withdraw(app, Some(previous));
     }
-    match order {
-        Order::Frame(frame) => app.frames.conciliator.order_frame(id, frame),
-        Order::Workspace(workspace) => app
-            .frames
-            .conciliator
-            .order(id, StateOrder::Workspace(workspace)),
-        Order::Iconify => unreachable!(),
-    }
-    pending.order = Some(order);
+    let operation = MoveOperation::new(MoveOrigin::Automatic);
+    let movement = match (step, order) {
+        (RuleDestinationStep::MoveToMonitor(output), Order::Frame(frame)) => {
+            app.frames
+                .conciliator
+                .order_output_move(id, output, frame, operation.clone());
+            WindowMove::Output {
+                window: id,
+                output,
+                operation,
+            }
+        }
+        (RuleDestinationStep::MoveToWorkspace(workspace), Order::Workspace(_)) => {
+            app.frames
+                .conciliator
+                .order_workspace_move(id, workspace, operation.clone());
+            WindowMove::Workspace {
+                window: id,
+                workspace,
+                operation,
+            }
+        }
+        _ => unreachable!(),
+    };
+    pending.order = Some(movement);
     app.frames.rule_destinations.insert(id, pending);
     true
 }
 
-fn withdraw(app: &mut App, window: WindowId, order: Option<Order>) {
-    if let Some(order) = order {
-        app.frames.conciliator.withdraw(window, order);
+fn withdraw(app: &mut App, movement: Option<WindowMove>) {
+    if let Some(movement) = movement {
+        app.frames.conciliator.withdraw_move(&movement);
     }
 }
+
+#[cfg(test)]
+#[path = "placement/tests.rs"]
+mod tests;

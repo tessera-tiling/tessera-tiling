@@ -12,7 +12,7 @@ use tessera_core::{
         TopologyKey,
         arrangement::{Arrangement, Monitors},
     },
-    observed::{WindowOwner, matching_frame},
+    observed::{MoveOrigin, WindowOwner, matching_frame},
     profiles::Trigger,
 };
 
@@ -62,6 +62,11 @@ fn position(w: &Window) -> Position {
 impl MonitorReturn {
     pub(super) fn held(&self) -> bool {
         self.until.is_some()
+    }
+    /// Whether the desktop itself may still move `window`: monitors came or went a moment ago, or
+    /// their return is putting the window back.
+    pub(super) fn settling(&self, window: WindowId) -> bool {
+        self.held() || self.moving.contains(&window)
     }
     pub(super) fn wait_deadline(&self) -> Option<Instant> {
         self.until.filter(|_| self.monitors.is_some())
@@ -518,7 +523,19 @@ impl App {
             self.monitors.pending.remove(&self.monitors.slots[&id]);
             self.monitors.moving.insert(id);
             if let Some(ws) = mv.workspace {
-                self.frames.conciliator.order(id, StateOrder::Workspace(ws));
+                let operation = self
+                    .state
+                    .window(id)
+                    .and_then(|window| window.intent.workspace.as_ref())
+                    .filter(|intent| intent.operation.origin() == MoveOrigin::Automatic)
+                    .map(|intent| intent.operation.clone());
+                if let Some(operation) = operation {
+                    self.frames
+                        .conciliator
+                        .order_workspace_move(id, ws, operation);
+                } else {
+                    self.frames.conciliator.order(id, StateOrder::Workspace(ws));
+                }
             }
             if mv.frame.is_some()
                 && !mv.arranged
@@ -534,8 +551,20 @@ impl App {
                     .is_some_and(|w| w.observed.frame != Some(frame))
             {
                 // Its own place again, not a place that Tessera chose: no first frame.
+                let operation = self
+                    .state
+                    .window(id)
+                    .and_then(|window| window.intent.output.as_ref())
+                    .filter(|intent| intent.operation.origin() == MoveOrigin::Automatic)
+                    .map(|intent| intent.operation.clone());
                 self.withdraw_restore(id);
-                self.frames.conciliator.order_frame(id, frame);
+                if let Some(operation) = operation {
+                    self.frames
+                        .conciliator
+                        .order_output_move(id, mv.output, frame, operation);
+                } else {
+                    self.frames.conciliator.order_frame(id, frame);
+                }
             }
         }
         self.frames.owe(RelayoutCause::OutputGeometry);

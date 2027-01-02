@@ -71,7 +71,12 @@ impl NeutralSymbol {
         design: tessera_ui::Design,
         rtl: bool,
     ) -> Option<Self> {
-        let source = tessera_ui::preview::artwork::SymbolPictureSource::of(node);
+        let mut node = std::borrow::Cow::Borrowed(node);
+        let drawn = node.symbol.map(|symbol| symbol.without_native_icons());
+        if drawn != node.symbol {
+            node.to_mut().symbol = drawn;
+        }
+        let source = tessera_ui::preview::artwork::SymbolPictureSource::of(&node);
         let picture = source.picture(
             &Palette,
             tessera_ui::toolkit::names::ColorScheme::Light,

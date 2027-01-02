@@ -9,7 +9,7 @@ impl Semantics {
             NodeState::Checked(value) => Some(*value),
             _ => None,
         };
-        // AT-SPI only forwards numeric values, never a button's text value.
+        // AT-SPI only forwards numeric values, never a text value.
         let read = node.reader_text(!cfg!(target_os = "linux"));
         Self {
             order: None,

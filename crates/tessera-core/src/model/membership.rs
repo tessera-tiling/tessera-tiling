@@ -8,7 +8,7 @@ use super::{OutputId, Session, WorkspaceId};
 use crate::error::CoreError;
 use crate::layout::WindowId;
 use crate::layout::bsp::BspTree;
-use crate::observed::{Intent, Observed, Window, WindowMembership};
+use crate::observed::{MoveIntent, MoveOperation, MoveOrigin, Observed, Window, WindowMembership};
 use crate::rules::{PlacementVerdict, WindowPlacementClass, placement_verdict};
 
 /// Where a window was when a pointer drag began.
@@ -60,7 +60,7 @@ impl Session {
             if window.output() != window.observed.output {
                 return WindowMembership::One(self.workspace);
             }
-        } else if let Some(intent) = window.intent.workspace {
+        } else if let Some(intent) = window.intent.workspace.as_ref() {
             return WindowMembership::One(intent.value);
         }
         window.observed.membership.clone()
@@ -206,10 +206,9 @@ impl Session {
 impl Session {
     /// Moves a window to another output and leaves retiling to the caller.
     ///
-    /// The window is removed from its old area's rank and appended at the end
-    /// of the new area's rank, which is `moveWindowToScreen` behavior (`remove`
-    /// then `add`): the thrown window becomes a secondary pane on its new output
-    /// instead of silently keeping a main-pane slot there.
+    /// The window is appended to the new area's rank, so it becomes a secondary pane there.
+    /// Its old area keeps the rank entry but ignores the absent member. A refusal therefore
+    /// restores its place instead of moving it behind its neighbors.
     ///
     /// The command records a pending output intent; `observed.output` changes
     /// only when a newer snapshot reports the window on the new output.
@@ -217,34 +216,29 @@ impl Session {
         &mut self,
         window: WindowId,
         output: OutputId,
-    ) -> Result<(), CoreError> {
+        origin: MoveOrigin,
+    ) -> Result<MoveOperation, CoreError> {
         let seq = self.observed_seq;
         if self.output_work_area(output).is_none() {
             return Err(CoreError::UnknownOutput(output));
         }
-        let old_output = self
-            .windows
+        self.windows
             .get(&window)
-            .ok_or(CoreError::UnknownWindow(window))?
-            .output();
+            .ok_or(CoreError::UnknownWindow(window))?;
         let ws = self.workspace;
-        if let Some(area) = self.areas.get_mut(&self.area_key(ws, old_output)) {
-            area.rank.retain(|id| *id != window);
-        }
         let mut target_rank = self.area_members(ws, output);
         // Intent, not observed state: only a newer matching snapshot moves
         // `observed.output` (see `Session::observe`).
-        self.windows.get_mut(&window).unwrap().intent.output = Some(Intent {
-            value: output,
-            issued_after: seq,
-        });
+        let intent = MoveIntent::new(output, seq, origin);
+        let operation = intent.operation.clone();
+        self.windows.get_mut(&window).unwrap().intent.output = Some(intent);
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
         self.areas
             .entry(self.area_key(ws, output))
             .or_default()
             .rank = target_rank;
-        Ok(())
+        Ok(operation)
     }
 
     /// The place `window` has now, for [`Self::return_to_origin`] when a pointer drag ends.
@@ -265,10 +259,8 @@ impl Session {
         if let Some(window) = self.windows.get_mut(&window)
             && window.output() != output
         {
-            window.intent.output = Some(Intent {
-                value: output,
-                issued_after,
-            });
+            window.intent.output =
+                Some(MoveIntent::new(output, issued_after, MoveOrigin::Automatic));
         }
     }
 
@@ -290,13 +282,14 @@ impl Session {
 
     /// Moves a window to another workspace and leaves retiling to the caller.
     ///
-    /// The window is removed from its old area's rank and appended at the end
-    /// of the target area's rank, matching [`Session::move_window_to_output`].
+    /// The window is appended at the end of the target area's rank. It keeps its place in the rank
+    /// of its old area, which ignores a window that left, so a refused move does not reorder it.
     pub fn move_window_to_workspace(
         &mut self,
         window: WindowId,
         workspace: WorkspaceId,
-    ) -> Result<(), CoreError> {
+        origin: MoveOrigin,
+    ) -> Result<MoveOperation, CoreError> {
         let seq = self.observed_seq;
         let output = self
             .windows
@@ -305,23 +298,16 @@ impl Session {
             .output();
         // An output that shows the same windows on every workspace keeps the window where it is.
         if self.outputs_on_every_workspace.contains(&output) {
-            return Ok(());
-        }
-        let old_ws = self.workspace;
-        if let Some(area) = self.areas.get_mut(&(old_ws, output)) {
-            area.rank.retain(|id| *id != window);
+            return Ok(MoveOperation::new(origin));
         }
         let mut target_rank = self.area_members(workspace, output);
         let snapshot = self.windows.get_mut(&window).unwrap();
-        if !snapshot.is_sticky() {
-            snapshot.intent.workspace = Some(Intent {
-                value: workspace,
-                issued_after: seq,
-            });
-        }
+        let intent = MoveIntent::new(workspace, seq, origin);
+        let operation = intent.operation.clone();
+        snapshot.intent.workspace = Some(intent);
         target_rank.retain(|id| *id != window);
         target_rank.push(window);
         self.areas.entry((workspace, output)).or_default().rank = target_rank;
-        Ok(())
+        Ok(operation)
     }
 }

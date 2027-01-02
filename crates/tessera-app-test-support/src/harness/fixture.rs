@@ -100,14 +100,14 @@ pub fn execute_confirmed(
         .result
         .map(drop)
         .unwrap();
-    let intent = session.state().intent;
+    let intent = &session.state().intent;
     {
         let mut inventory = shared.inventory.lock().unwrap();
         let inventory = inventory.get_or_insert_with(snapshot);
         if let Some(workspace) = intent.workspace {
             inventory.workspace = workspace.value;
         }
-        if let Some(active) = intent.active_window {
+        if let Some(active) = &intent.active_window {
             inventory.active_window = active.value;
         }
     }

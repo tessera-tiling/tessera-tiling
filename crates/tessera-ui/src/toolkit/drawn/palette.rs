@@ -14,6 +14,16 @@ pub enum IcedButtonPaint {
     Secondary,
 }
 
+impl IcedButtonPaint {
+    /// The ring leaves the edge of a filled button visible.
+    pub const fn focus_outline(self) -> (f64, f64, Color) {
+        crate::toolkit::focus_ring::painted_outline(matches!(
+            self,
+            Self::Accent | Self::Destructive
+        ))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GtkPillColor {
     Native(Color),

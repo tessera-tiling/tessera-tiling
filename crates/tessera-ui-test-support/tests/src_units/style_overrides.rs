@@ -354,10 +354,16 @@ fn adwaita_overrides() {
 fn iced_overrides() {
     check(
         IcedTable,
-        &[(
-            "iced — 16 px radio plus label gap",
-            &["Measure::RadioTitleInset"],
-        )],
+        &[
+            (
+                "iced — 16 px radio plus label gap",
+                &["Measure::RadioTitleInset"],
+            ),
+            (
+                "iced has no colour picker; its text field shows the whole #rrggbb code",
+                &["Measure::SwatchWidth"],
+            ),
+        ],
     );
 }
 

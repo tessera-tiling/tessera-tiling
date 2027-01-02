@@ -19,6 +19,11 @@ use tessera_core::layout::LayoutId;
     tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
     false
 )]
+#[case::next_login(
+    crate::IntegrationState::NextLogin,
+    tessera_i18n::ids::UI_INTEGRATION_RESULT_INSTALLED,
+    false
+)]
 #[case::waiting(
     crate::IntegrationState::Waiting,
     tessera_i18n::ids::UI_INTEGRATION_SCRIPT_WAITING,

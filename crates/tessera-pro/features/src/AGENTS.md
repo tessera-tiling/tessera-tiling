@@ -12,7 +12,7 @@ The source of `tessera-pro`: the parts `extensions()` adds to the core. `../AGEN
 | `lib.rs` | `extensions()`: the ports and contributions of the official build |
 | `access.rs`, `access/tests.rs` | Which Pro features the session may use, as one value, and its tests |
 | `license.rs`, `license_cli.rs`, `license_file.rs` | Licence rules, the `license` subcommand and the byte I/O of the key file |
-| `seat.rs`, `seat_platform.rs`, `seat_platform/live.rs` | The seat and its lease, the credential store and HTTPS issuer, and a live check against the staging issuer |
+| `seat.rs`, `seat_platform.rs`, `seat_platform/prompt.rs`, `seat_platform/secret_service.rs`, `seat_platform/bus.rs`, `seat_platform/live.rs`, `seat_platform/locked.rs` | The seat and its lease, the credential store and HTTPS issuer, which use of the store may open an unlock prompt, the rules for a Secret Service and its adapter on the session bus, a live check against the staging issuer, and the tests of a locked store |
 | `renewal.rs` | Background requests of the daemon to the issuer: renewal, retry and the trusted-time floor |
 | `custom_layout.rs`, `layout_cli.rs` | The custom-layout boundary and `tessera layout` actions `new`, `check` and `watch` |
 | `mcp.rs`, `mcp_cli.rs` | The daemon-side MCP job bridge and the `mcp` subcommand |

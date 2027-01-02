@@ -196,10 +196,10 @@ error-seat-limit-reached = All 3 seats of this license are in use. Deactivate Te
 error-seat-cloned = This seat was copied to another computer, so it was suspended. Activate the key again on this computer.
 error-seat-inactive = This computer's seat was released. Activate the key again to use Tessera Pro here.
 ui-pro-activation-note = Activation goes online and uses one of the license's 3 seats. Tessera renews the seat every 7 days and works offline.
-ui-pro-license-waiting = Waiting for the activation service. Tessera continues to arrange your windows.
+ui-pro-license-waiting = Waiting for the system credential store or the activation service. The system may ask you to unlock the store. Tessera continues to arrange your windows.
 ui-pro-lease-until = Seat lease valid until { $time }
 ui-pro-deactivate-confirm = Release this computer's seat
-ui-pro-data-retained = Your data stays saved and becomes available again when Pro is active.
+ui-pro-data-retained = Did you use Pro on this computer before? Your sessions, profiles, custom layouts and presets are still stored, and they come back when you activate.
 ui-pro-remove-note = Removing the key works offline and does not release the seat; deactivate first to free it for another computer.
 cli-license-lease = Seat lease valid until { $time }
 

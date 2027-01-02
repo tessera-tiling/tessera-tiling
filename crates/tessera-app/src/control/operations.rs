@@ -404,9 +404,7 @@ impl PendingOps {
         );
         // A throw that returns the user later only visits the destination: its
         // activation is no steady state to wait for.
-        let returns = all_effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::ActivateWorkspaceAfter { .. }));
+        let returns = all_effects.iter().any(Effect::returns_to_workspace);
         self.pending.push(Pending {
             expectations: all_effects
                 .iter()

@@ -1,5 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// A Shell that accepts every step, started long ago, with the extension on GNOME's list.
+#[derive(Default)]
+struct Shell {
+    known: bool,
+    all_off: bool,
+    list_reads: Arc<AtomicU32>,
+}
+
+impl ShellControl for Shell {
+    fn known(&self) -> bool {
+        self.known
+    }
+    fn started(&self) -> Option<SystemTime> {
+        Some(SystemTime::UNIX_EPOCH)
+    }
+    fn turned_on(&self) -> bool {
+        self.list_reads.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+    fn all_off(&self) -> bool {
+        self.all_off
+    }
+    fn enable(&self) -> Result<(), ShellError> {
+        Ok(())
+    }
+    fn disable(&self) -> Result<(), ShellError> {
+        Ok(())
+    }
+    fn forget_disabled(&self) -> Result<(), ShellError> {
+        Ok(())
+    }
+}
 
 #[test]
 fn gsettings_lists_round_trip() {
@@ -16,6 +51,29 @@ fn gsettings_lists_round_trip() {
         format_string_list(&["a".to_owned(), "b".to_owned()]),
         "['a', 'b']"
     );
+}
+
+#[test]
+fn extension_membership_preserves_siblings_and_deduplicates() {
+    let siblings = vec!["first".to_owned(), "last".to_owned()];
+    let mut enabled = siblings.clone();
+    let mut disabled = membership(siblings.clone(), true);
+    for _ in 0..2 {
+        enable_at_login(|key, add| {
+            let list = match key {
+                "enabled-extensions" => &mut enabled,
+                "disabled-extensions" => &mut disabled,
+                _ => panic!("unexpected key {key}"),
+            };
+            *list = membership(std::mem::take(list), add);
+            Ok(())
+        })
+        .unwrap();
+    }
+    assert_eq!(disabled, siblings);
+    assert_eq!(enabled, membership(siblings.clone(), true));
+    assert_eq!(membership(enabled, false), siblings);
+    assert_eq!(membership(disabled, false), siblings);
 }
 
 #[test]
@@ -134,29 +192,120 @@ fn a_changed_or_missing_module_is_drift() {
 
 #[test]
 fn integration_activation_follows_shell_knowledge_and_file_changes() {
-    struct Shell(bool);
-    impl ShellControl for Shell {
-        fn known(&self) -> bool {
-            self.0
-        }
-        fn enable(&self) -> Result<(), ShellError> {
-            Ok(())
-        }
-        fn disable(&self) -> Result<(), ShellError> {
-            Ok(())
-        }
-        fn forget_disabled(&self) -> Result<(), ShellError> {
-            Ok(())
-        }
-    }
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
-    let install = |known| install_with_home(home, home, &Shell(known)).unwrap();
+    let install = |known| {
+        let shell = Shell {
+            known,
+            ..Shell::default()
+        };
+        install_with_home(home, home, &shell).unwrap()
+    };
     assert_eq!(install(true), InstallReport::NextLogin);
     assert_eq!(install(false), InstallReport::NextLogin);
     assert_eq!(install(true), InstallReport::Enabled);
     std::fs::write(installed_script(home), b"old").unwrap();
     assert_eq!(install(true), InstallReport::NextLogin);
+}
+
+/// Turning an extension on again does not make it newer than the session that loaded it. Files that
+/// came back with an old time are unknown to the Shell and are new to it.
+#[test]
+fn turning_on_current_files_keeps_their_time_when_the_shell_knows_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    install_files_with_home(home, home).unwrap();
+    let script = std::fs::File::open(installed_script(home)).unwrap();
+    script.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    let is_old_after_turning_on = |known| {
+        let shell = Shell {
+            known,
+            ..Shell::default()
+        };
+        install_with_home(home, home, &shell).unwrap();
+        let script = std::fs::metadata(installed_script(home)).unwrap();
+        script.modified().unwrap() == SystemTime::UNIX_EPOCH
+    };
+    assert!(is_old_after_turning_on(true));
+    assert!(!is_old_after_turning_on(false));
+}
+
+/// The tray looks at every tick, and one read of GNOME's settings starts three processes.
+#[test]
+fn the_settings_of_gnome_are_read_again_only_after_a_change_or_a_while() {
+    let home = tempfile::tempdir().unwrap();
+    let list_reads = Arc::new(AtomicU32::new(0));
+    let extension = GnomeExtension::new(
+        home.path().to_owned(),
+        home.path().to_owned(),
+        Box::new(Shell {
+            list_reads: list_reads.clone(),
+            ..Shell::default()
+        }),
+    );
+    for reads in [1, 2] {
+        extension.install().unwrap();
+        for _ in 0..3 {
+            assert!(extension.awaits_login());
+        }
+        assert_eq!(list_reads.load(Ordering::SeqCst), reads);
+    }
+}
+
+#[test]
+fn the_main_switch_and_the_disabled_list_win_over_the_enabled_list() {
+    let ours = format!("['a@x', '{EXTENSION_UUID}']");
+    let read = |all_off, disabled, enabled| {
+        move |key: &str| {
+            let value: Option<&str> = match key {
+                "disable-user-extensions" => all_off,
+                "disabled-extensions" => disabled,
+                "enabled-extensions" => enabled,
+                _ => panic!("unexpected key {key}"),
+            };
+            value.map(str::to_owned)
+        }
+    };
+    let (none, ours) = (Some("@as []"), Some(ours.as_str()));
+    let (on, off) = (Some("false"), Some("true"));
+    assert!(turned_on_by(read(on, none, ours)));
+    assert!(!turned_on_by(read(off, none, ours)), "all are off");
+    assert!(!turned_on_by(read(on, ours, ours)), "disabled wins");
+    assert!(!turned_on_by(read(on, none, none)));
+    for unread in [(None, none, ours), (on, None, ours), (on, none, None)] {
+        assert!(!turned_on_by(read(unread.0, unread.1, unread.2)));
+    }
+}
+
+/// Neither the running Shell nor the next login runs the extension then.
+#[test]
+fn an_install_says_that_all_extensions_are_off() {
+    for known in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let shell = Shell {
+            known,
+            all_off: true,
+            ..Shell::default()
+        };
+        for _ in 0..2 {
+            let report = install_with_home(home.path(), home.path(), &shell).unwrap();
+            assert_eq!(report, InstallReport::AllOff);
+        }
+    }
+}
+
+#[test]
+fn the_shell_started_when_its_socket_was_made() {
+    let runtime = tempfile::tempdir().unwrap();
+    let path = runtime.path().join("wayland-0");
+    let read = |display: &str| socket_time(runtime.path(), Path::new(display));
+    assert_eq!(read("wayland-0"), None);
+    let _socket = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let made = std::fs::symlink_metadata(&path).unwrap().modified().ok();
+    assert!(made.is_some());
+    assert_eq!(read("wayland-0"), made);
+    // The display can be a whole path.
+    assert_eq!(read(path.to_str().unwrap()), made);
 }
 
 /// "The files that were there before are whole."

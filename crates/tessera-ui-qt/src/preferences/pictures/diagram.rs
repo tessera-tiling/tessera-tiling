@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use tessera_ui::preferences::diagram::{DiagramGeometry, stroke_color};
-use tessera_ui::preview::{miniature_cells, thumbnail_plan};
+use tessera_ui::preview::{HALF_CAPITAL, miniature_cells, thumbnail_plan};
 use tessera_ui::toolkit::component::Miniature;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::Weight;
@@ -67,7 +67,7 @@ pub(crate) fn card_ops(picture: &tessera_ui::panel::Picture) -> serde_json::Valu
 
 /// The picture of named windows as `PaintedPicture.qml` draws it in each scheme, in the size of the
 /// area the core draws layouts in; the QML scales it to the width it has.
-pub(crate) fn miniature_ops(miniature: &Miniature, drawn: &DrawnValues) -> serde_json::Value {
+pub fn miniature_ops(miniature: &Miniature, drawn: &DrawnValues) -> serde_json::Value {
     let area = drawn.preview.area;
     let (width, height) = (f64::from(area.width()), f64::from(area.height()));
     let plan = thumbnail_plan(
@@ -137,6 +137,7 @@ enum Op {
     },
     Text {
         x: f64,
+        /// The baseline.
         y: f64,
         text: String,
         size: f64,
@@ -275,7 +276,7 @@ impl VectorPainter for Recorder {
     ) {
         let [x, y] = self.place.point(PointF {
             x: rect.x + rect.width / 2.0,
-            y: rect.y + rect.height / 2.0,
+            y: rect.y + rect.height / 2.0 + size * HALF_CAPITAL,
         });
         self.ops.push(Op::Text {
             x,

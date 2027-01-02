@@ -54,12 +54,70 @@ fn a_shortcut_is_read_once_with_its_notes_and_its_button_name() {
                 let expected = if action {
                     Some(format!("{notes}Pause, shortcut {keys}"))
                 } else if separate {
-                    help
+                    help.filter(|notes| *notes != keys)
                 } else {
                     Some(format!("{notes}{keys}"))
                 };
                 assert_eq!(read.description, expected);
             }
+        }
+    }
+}
+
+#[test]
+fn a_choice_and_a_field_are_read_with_their_value() {
+    let words = Localizer::with_locale("en");
+    let node = |kind: NodeKind| TreeNode::new(NodeId::root(Surface::Preferences), kind);
+    let option = |text: &str| crate::toolkit::component::ChoiceOption {
+        key: text.to_owned(),
+        text: TextRef::verbatim(text),
+        accessible_name: None,
+    };
+    for (tree, value) in [
+        (
+            node(NodeKind::Choice).with_options([option("Tall"), option("Wide")], Some(1)),
+            "Wide",
+        ),
+        (
+            node(NodeKind::Color).with_state(NodeState::Text("#c2410c".into())),
+            "#c2410c",
+        ),
+        (
+            node(NodeKind::Entry).with_state(NodeState::Text(String::new())),
+            "",
+        ),
+    ] {
+        let mut node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 24,
+            }),
+            &words,
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        for notes in [None, Some("Help".to_owned())] {
+            node.description.clone_from(&notes);
+            let passed = node.reader_text(true);
+            assert_eq!(passed.value.as_deref(), Some(value));
+            assert_eq!(passed.description, notes);
+            let dropped = node.reader_text(false);
+            assert_eq!(dropped.value.as_deref(), Some(value));
+            let heard: Vec<&str> = notes
+                .as_deref()
+                .into_iter()
+                .chain((!value.is_empty()).then_some(value))
+                .collect();
+            assert_eq!(
+                dropped.description.unwrap_or_default(),
+                heard.join(" "),
+                "{:?}",
+                node.kind
+            );
         }
     }
 }

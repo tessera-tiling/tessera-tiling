@@ -198,7 +198,7 @@ pub fn run() {
             &endpoint,
             &ProLicense::new(LicenseSource::of(None)),
             || Ok(FeatureAccess::offered(ProStatus::Licensed { holder: None }).state()),
-            || {},
+            || true,
             &Localizer::with_locale("en"),
             input,
             written,

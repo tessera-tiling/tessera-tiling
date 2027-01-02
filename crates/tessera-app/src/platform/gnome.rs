@@ -90,6 +90,7 @@ impl IntegrationProvider for DesktopIntegration {
         let state = match self.installer.state() {
             Installed::Absent => IntegrationState::Absent,
             Installed::Current if (self.connected)() => IntegrationState::Connected,
+            Installed::Current if self.installer.awaits_login() => IntegrationState::NextLogin,
             Installed::Current | Installed::Drifted if super::native::waiting() => {
                 IntegrationState::Waiting
             }
@@ -133,6 +134,7 @@ impl IntegrationProvider for DesktopIntegration {
                     }
                     InstallReport::NextLogin => IntegrationOutcome::NextLogin,
                     InstallReport::NotEnabled(reason) => IntegrationOutcome::NotEnabled(reason),
+                    InstallReport::AllOff => IntegrationOutcome::AllOff,
                 })
             }
             IntegrationAction::Remove => {

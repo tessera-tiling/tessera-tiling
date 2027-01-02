@@ -2,6 +2,8 @@
 //! The focus ring of a row of the sidebar, the list of the window whose rows take the keyboard.
 
 use super::*;
+
+mod cycle;
 use crate::input::IcedInput;
 use crate::preferences::{snapshot::render_focus, tests::host};
 use crate::surface_draw::Widget;

@@ -343,6 +343,7 @@ mod tests {
             .install_using(&control_tests::Fake::default())
             .expect("installs");
         assert_eq!(script.state(), IntegrationState::Current);
+        assert!(!script.awaits_login(), "KWin starts the script at once");
         assert_eq!(
             std::fs::read(installed_main_js(home.path())).unwrap(),
             package::main_js()

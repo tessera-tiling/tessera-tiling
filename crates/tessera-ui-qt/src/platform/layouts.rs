@@ -14,7 +14,6 @@ use tessera_ui::SectionId;
 use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::NodeState;
 
 use crate::peers::json::{drawn_json, node_json};
 use crate::platform::bridge;
@@ -211,20 +210,10 @@ impl qobject::LayoutsController {
     }
 
     fn can_step(&self, id: &QString, by: i32, typed: &QString) -> bool {
-        let Some(app) = bridge::app() else {
-            return false;
-        };
-        let Some(tree) = app.controller().finished_page() else {
-            return false;
-        };
-        let Some(node) = find(&app, &id.to_string()).and_then(|id| tree.get(&id)) else {
-            return false;
-        };
-        let NodeState::Number(number) = &node.state else {
-            return false;
-        };
-        let (down, up) = number.steps(&typed.to_string());
-        node.enabled && if by < 0 { down } else { up }
+        bridge::app().is_some_and(|app| {
+            app.controller()
+                .can_step(&id.to_string(), by, &typed.to_string())
+        })
     }
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {

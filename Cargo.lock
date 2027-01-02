@@ -6372,6 +6372,8 @@ dependencies = [
  "rstest",
  "rustix 1.1.7",
  "rustls",
+ "secret-service",
+ "security-framework",
  "serde",
  "serde_json",
  "strum",
@@ -6401,7 +6403,6 @@ dependencies = [
  "windows 0.101.0",
  "windows-native-keyring-store",
  "zbus 6.12.0",
- "zbus-secret-service-keyring-store",
 ]
 
 [[package]]
@@ -6414,7 +6415,9 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "rstest",
  "serde_json",
+ "swash",
  "tempfile",
  "tessera-backend-test-support",
  "tessera-config",
@@ -6425,6 +6428,7 @@ dependencies = [
  "tessera-ui",
  "tessera-ui-adwaita",
  "tessera-ui-gtk-toolkit",
+ "tessera-ui-iced",
  "tessera-ui-linux-test-support",
  "tessera-ui-macos",
  "tessera-ui-platform-windows",
@@ -8767,17 +8771,6 @@ dependencies = [
  "zbus-lockstep",
  "zbus_xml",
  "zvariant",
-]
-
-[[package]]
-name = "zbus-secret-service-keyring-store"
-version = "2.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef257ab0d97569e09b11c55218e88a120959b1ecbb9e265c0776e69b1026cf65"
-dependencies = [
- "keyring-core",
- "secret-service",
- "zbus 6.12.0",
 ]
 
 [[package]]

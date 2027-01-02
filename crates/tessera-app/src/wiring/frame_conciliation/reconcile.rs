@@ -26,7 +26,9 @@ impl FrameConciliation {
             .give_up
             .iter()
             .filter_map(|give_up| match give_up.action {
-                GiveUpAction::Release(kind) => Some((give_up.window, kind)),
+                GiveUpAction::Release(kind) => {
+                    Some((give_up.window, kind, give_up.movement.clone()))
+                }
                 GiveUpAction::Teach(_) | GiveUpAction::Announce => None,
             })
             .collect();

@@ -113,6 +113,9 @@ pub enum LicenseChange<'a> {
     Deactivate,
     /// Delete the stored key.
     Remove,
+    /// Stop waiting for the user to unlock the credential store. A request that already reached
+    /// the issuer runs to its end.
+    StopWaiting,
 }
 
 /// The access a licence port resolved for the session. The core never reads it: it

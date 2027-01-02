@@ -215,6 +215,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::ConfirmInstallation(_)
         | C::RemoveLicense
         | C::DeactivateSeat
+        | C::StopLicenseWait
         | C::OpenConfigFolder
         | C::OpenConfigFile
         | C::RetryConfiguration

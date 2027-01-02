@@ -34,7 +34,7 @@ impl CliContribution for McpSubcommand {
 fn serve() -> Result<(), AppError> {
     bridge::run(
         tessera_app::platform::host_platform(),
-        &crate::ProLicense::installed(),
+        &crate::ProLicense::quiet(),
     )
 }
 

@@ -231,18 +231,32 @@ pub enum Ground {
 pub struct ReaderText {
     /// The control's accessible name or caption.
     pub name: String,
-    /// A binding carried separately by the button, when supported.
+    /// The option chosen, the text of a field, or the binding of a button whose bridge passes it.
     pub value: Option<String>,
-    /// Help and any binding the reader needs to hear in the description.
+    /// Help and any value the reader needs to hear in the description.
     pub description: Option<String>,
 }
 
 impl ResolvedNode {
-    /// A session action speaks its subject with the binding. Other recorders
-    /// need the binding in the description only when the bridge drops the value.
+    /// The option chosen or the text of a field.
+    fn text_value(&self) -> Option<&str> {
+        if let Some(chosen) = self.selected.and_then(|at| self.options.get(at)) {
+            return Some(&chosen.text);
+        }
+        match (self.kind, &self.state) {
+            (
+                NodeKind::Entry | NodeKind::TextField | NodeKind::Search | NodeKind::Color,
+                NodeState::Text(text),
+            ) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// A session action speaks its subject with the binding. Every other text value
+    /// is in the description only when the bridge drops it.
     /// A recorder without keys says so in the place of the binding, as it shows.
     #[must_use]
-    pub fn reader_text(&self, passes_button_value: bool) -> ReaderText {
+    pub fn reader_text(&self, passes_text_value: bool) -> ReaderText {
         let mut read = ReaderText {
             name: self
                 .accessible_name
@@ -253,6 +267,16 @@ impl ResolvedNode {
             value: None,
             description: self.description.clone(),
         };
+        if let Some(value) = self.text_value() {
+            if !passes_text_value && !value.is_empty() {
+                read.description = Some(match &self.description {
+                    Some(notes) => format!("{notes} {value}"),
+                    None => value.to_owned(),
+                });
+            }
+            read.value = Some(value.to_owned());
+            return read;
+        }
         let keys = match &self.off_text {
             _ if self.recording => return read,
             // The caption of an action already names the button.
@@ -265,7 +289,8 @@ impl ResolvedNode {
                 read.name.clone_from(caption);
             }
             spoken
-        } else if passes_button_value {
+        } else if passes_text_value {
+            read.description = read.description.filter(|notes| *notes != keys);
             read.value = Some(keys);
             return read;
         } else {

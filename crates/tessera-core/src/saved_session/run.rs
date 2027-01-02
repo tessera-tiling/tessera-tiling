@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::conciliation::RetryPolicy;
 use crate::layout::WindowId;
 use crate::observed::WindowOwner;
 
@@ -26,6 +27,8 @@ enum Progress {
     Placing {
         window: WindowId,
         launched: bool,
+        /// Since when nothing asks the window to its place any more.
+        given_up: Option<Duration>,
     },
     /// The claimed number changed hands. Let the closed window time out.
     Closed,
@@ -98,6 +101,7 @@ impl RestoreRun {
             self.progress[index] = Progress::Placing {
                 window,
                 launched: launched.is_some(),
+                given_up: None,
             };
             if let Some(current) = free.iter().find(|current| current.id == window) {
                 update_owner(self.claimed.entry(window).or_default(), current);
@@ -166,6 +170,31 @@ impl RestoreRun {
         }
     }
 
+    /// The window of entry `index` is asked to its place, so an earlier [`Self::give_up`] no longer
+    /// counts.
+    pub fn ask(&mut self, index: usize) {
+        if let Some(Progress::Placing { given_up, .. }) = self.progress.get_mut(index) {
+            *given_up = None;
+        }
+    }
+
+    /// Nothing asks the window of entry `index` to its place any more, and `at` the given time
+    /// since the start it is not there. The entry fails with `error` when that still holds after
+    /// the time a client has that applies its last request late.
+    pub fn give_up(&mut self, index: usize, at: Duration, error: &str) {
+        let Some(Progress::Placing { given_up, .. }) = self.progress.get_mut(index) else {
+            return;
+        };
+        if at >= *given_up.get_or_insert(at) + late_client() {
+            self.confirm(
+                index,
+                RestoreOutcome::Failed {
+                    error: error.to_owned(),
+                },
+            );
+        }
+    }
+
     /// Ends what waited too long `at` the given time since the start: an
     /// application's entries [`APP_WINDOW_TIMEOUT`] after its launch, every
     /// unfinished entry at [`RESTORE_TIMEOUT`].
@@ -193,7 +222,7 @@ impl RestoreRun {
         }
     }
 
-    /// The next time since the start at which [`Self::expire`] ends something;
+    /// The next time since the start at which [`Self::expire`] or [`Self::give_up`] ends something;
     /// `None` once the restore is over.
     pub fn next_deadline(&self) -> Option<Duration> {
         self.progress
@@ -203,6 +232,10 @@ impl RestoreRun {
                 Progress::Waiting {
                     launched: Some(launched),
                 } => Some((*launched + APP_WINDOW_TIMEOUT).min(RESTORE_TIMEOUT)),
+                Progress::Placing {
+                    given_up: Some(since),
+                    ..
+                } => Some((*since + late_client()).min(RESTORE_TIMEOUT)),
                 _ => Some(RESTORE_TIMEOUT),
             })
             .min()
@@ -240,6 +273,11 @@ impl RestoreRun {
             .collect::<Option<Vec<_>>>()
             .map(|outcomes| RestoreReport { outcomes })
     }
+}
+
+/// How long the conciliator lets a client apply its last request late.
+fn late_client() -> Duration {
+    RetryPolicy::default().hold()
 }
 
 fn update_owner(owner: &mut WindowOwner, window: &OpenWindow) -> bool {

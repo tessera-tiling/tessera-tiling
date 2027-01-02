@@ -65,6 +65,7 @@ fn the_seat_lives_against_the_staging_issuer() {
         clock: Arc::new(Shifted(Arc::clone(&shift))),
         lock: None,
         lease_keys,
+        stop: Arc::default(),
     };
     let say = |line: &str| {
         let _ = writeln!(std::io::stderr(), "LIVE: {line}");

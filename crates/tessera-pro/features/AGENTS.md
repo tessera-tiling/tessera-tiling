@@ -46,7 +46,7 @@
 
 Each gated item cannot compile elsewhere; the reason is the platform, not an app branch:
 
-- `src/seat_platform.rs`: the credential store of each OS.
+- `src/seat_platform.rs`: the credential store of each OS; `src/seat_platform/bus.rs` is the Secret Service of Linux.
 - `src/profiles.rs` and `src/profiles/context.rs`: the network source of each OS (NetworkManager on Linux, SystemConfiguration on macOS, none elsewhere).
 - `src/launcher.rs`: the application launcher of each OS (desktop entries on Linux, bundles on macOS, the Applications folder on Windows, none elsewhere). On Linux `session_launcher()` reads `PATH` once, to find the program of each desktop entry as the session would.
 

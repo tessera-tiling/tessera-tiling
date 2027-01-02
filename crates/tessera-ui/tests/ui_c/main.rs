@@ -10,6 +10,7 @@ mod color_roles;
 mod config_key_bounds;
 mod conformance_system_placed;
 mod control_plan;
+mod dialog_symbol_ink;
 mod disabled_reason;
 mod drawn_control_metrics;
 mod drawn_drop_rows;

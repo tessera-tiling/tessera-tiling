@@ -153,7 +153,7 @@ macro_rules! controls {
                 | C::MoveWindowToMonitor { .. }
                 | C::ActivateLicense(_) | C::ConfirmInstallation(_)
                 | C::RemoveLicense
-                | C::DeactivateSeat
+                | C::DeactivateSeat | C::StopLicenseWait
                 | C::WelcomeShown
                 | C::SetWelcomeStartAtLogin(_)
                 | C::PressWelcome(_)

@@ -125,10 +125,8 @@ impl SwapSearch {
     pub fn selected_frames(&self) -> Option<&BTreeMap<OutputId, Vec<Placement>>> {
         self.best_frames.as_ref()
     }
-    pub(crate) fn restored_candidate_matches(&self, state: &Session) -> bool {
-        self.restored_candidate
-            .as_ref()
-            .is_some_and(|candidate| self.plan.witness.rebase(candidate).is_current(state))
+    pub(crate) fn restored_candidate(&self) -> Option<&Session> {
+        self.restored_candidate.as_ref()
     }
     pub(crate) fn revisions(&self, result: &SwapSearchResult) -> Vec<ScriptRevision> {
         let mut revisions = self.baseline_scripts.clone();

@@ -17,6 +17,7 @@ const DECLINED: &str = "cli-gnome-ext-declined";
 const INSTALLED: &str = "cli-gnome-ext-installed";
 const ENABLED: &str = "cli-gnome-ext-enabled";
 const ENABLE_PENDING: &str = "cli-gnome-ext-enable-pending";
+const ALL_OFF: &str = "ui-integration-result-all-off";
 const REMOVED: &str = "cli-gnome-ext-removed";
 const NOT_INSTALLED: &str = "cli-gnome-ext-not-installed";
 const STATUS_CURRENT: &str = "cli-gnome-ext-status-current";
@@ -111,6 +112,7 @@ pub fn execute(
                         ("uuid", extension.identifier().to_owned()),
                     ],
                 ),
+                InstallReport::AllOff => console.say(ALL_OFF, &[]),
             }
         }
         GnomeExtensionAction::Remove { yes } => {

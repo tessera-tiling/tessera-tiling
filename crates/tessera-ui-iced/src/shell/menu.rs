@@ -53,7 +53,7 @@ impl Scene {
             &self.items,
             self.dark,
             self.drag.as_ref(),
-            self.focus.as_ref(),
+            self.outline_focus(),
             self.scale.unwrap_or(1.0),
         );
         let mut layers = stack![pane];
@@ -84,7 +84,9 @@ impl Panes {
         use tessera_ui::toolkit::event::routing::{MenuDismissal, MenuInput, menu_dismissal};
         let (event, window) = match message {
             Message::Escape => (MenuInput::Escape, None),
-            Message::CheckEntry(window, true) => (MenuInput::IgnoredPress, Some(*window)),
+            Message::CheckEntry(window, true) | Message::PointerPress(window, true) => {
+                (MenuInput::IgnoredPress, Some(*window))
+            }
             Message::Blur(window) => (MenuInput::Blur, Some(*window)),
             Message::Released(window) => (MenuInput::Release, Some(*window)),
             Message::Control(window, _) => (MenuInput::Control, Some(*window)),

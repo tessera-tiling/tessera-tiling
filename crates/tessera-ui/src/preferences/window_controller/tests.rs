@@ -161,6 +161,22 @@ fn the_permissions_page_stays_after_the_grant_until_the_reader_leaves_it() {
 }
 
 #[test]
+fn closing_the_window_ends_the_wait_of_its_licence_change_only() {
+    let stop = WindowCommand::Submit(PreferencesChange::StopLicenseWait);
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::Closed, &mut host);
+    assert!(!host.contains(&stop), "this window asked for nothing");
+
+    window.handle(WindowInput::Open { page: None }, &mut host);
+    let change = PreferencesChange::ActivateLicense("key".into());
+    window.handle(WindowInput::Submit(change.clone()), &mut host);
+    window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
+    window.handle(WindowInput::Closed, &mut host);
+    window.handle(WindowInput::Closed, &mut host);
+    assert_eq!(host.iter().filter(|sent| **sent == stop).count(), 1);
+}
+
+#[test]
 fn escape_closes_the_question_then_clears_search_then_closes_the_window() {
     let (mut window, mut host) = opened();
     let back = nav_item_id(OPENING_PAGE);

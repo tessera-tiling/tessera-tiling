@@ -20,6 +20,19 @@ pub const fn painted_outline(outlined: bool) -> (f64, f64, Color) {
     };
     (WIDTH, outset, Color::Focus)
 }
+/// The ring class of a row that takes the keyboard at its own ID.
+#[must_use]
+pub const fn row_outline(
+    kind: super::component::NodeKind,
+    look: super::component::Look,
+) -> Option<Ringed> {
+    use super::component::{Look, NodeKind};
+    match (kind, look) {
+        (NodeKind::NavItem, _) | (NodeKind::ListRow, Look::CycleRow) => Some(Ringed::ListRow),
+        _ => None,
+    }
+}
+
 /// The corner of a ring around a control that rounds nothing itself.
 const FALLBACK_RADIUS: f64 = 6.0;
 
@@ -241,3 +254,6 @@ mod tests {
         set_user_accent(None);
     }
 }
+
+#[cfg(test)]
+mod filled_button;

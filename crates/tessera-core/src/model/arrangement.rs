@@ -4,7 +4,7 @@ use super::{OutputId, Session, WorkspaceId, renumber::renumbered};
 use crate::{
     geometry::{Rect, fit_inside},
     layout::{LayoutId, WindowId, bsp::BspTree},
-    observed::WindowMembership,
+    observed::{MoveOrigin, WindowMembership},
     rules::WindowPlacementClass,
 };
 use serde::{Deserialize, Serialize};
@@ -254,7 +254,7 @@ impl ReturnPlan {
         for m in &self.moves {
             s.return_to_output(m.window, m.output);
             if let Some(ws) = m.workspace {
-                let _ = s.move_window_to_workspace(m.window, ws);
+                let _ = s.move_window_to_workspace(m.window, ws, MoveOrigin::Automatic);
             }
         }
         for (output, a) in &self.orders {

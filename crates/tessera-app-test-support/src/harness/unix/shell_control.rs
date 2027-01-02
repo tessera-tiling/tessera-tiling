@@ -2,6 +2,7 @@
 //! A `ShellControl` that records the steps asked of the Shell and fails the ones it is told to.
 
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use std::path::Path;
 
@@ -35,6 +36,12 @@ pub struct RecordingShell {
     pub forget_error: Option<&'static str>,
     /// `disabled-extensions` still names the extension after every attempt.
     pub forget_unsettled: bool,
+    /// When the session started; `None` when nobody can tell.
+    pub session: Arc<Mutex<Option<SystemTime>>>,
+    /// GNOME's list does not name the extension.
+    pub off: bool,
+    /// The user has turned off all extensions of GNOME.
+    pub all_off: bool,
 }
 
 impl RecordingShell {
@@ -59,6 +66,15 @@ impl RecordingShell {
 }
 
 impl ShellControl for RecordingShell {
+    fn started(&self) -> Option<SystemTime> {
+        *self.session.lock().unwrap()
+    }
+    fn turned_on(&self) -> bool {
+        !(self.off || self.all_off)
+    }
+    fn all_off(&self) -> bool {
+        self.all_off
+    }
     fn enable(&self) -> Result<(), ShellError> {
         self.step("enable", "gnome-extensions", self.enable_error)
     }

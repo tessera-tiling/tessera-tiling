@@ -106,7 +106,8 @@ QQC2.ItemDelegate {
                 const ky = height / (card.drawn.area[1] + 2 * pad);
                 const k = Math.min(kx, ky);
                 const r = (card.drawn.windowRadius ?? card.drawn.card.radius) * k;
-                const centre = piece => ctx.fillText(piece.letter, (pad + piece.rect[0] + piece.rect[2] / 2) * kx, (pad + piece.rect[1] + piece.rect[3] / 2) * ky);
+                const size = Math.round(Translation.measureAreaGlyphSize);
+                const centre = piece => ctx.fillText(piece.letter, (pad + piece.rect[0] + piece.rect[2] / 2) * kx, (pad + piece.rect[1] + piece.rect[3] / 2) * ky + size * card.drawn.glyphBaseline);
                 const frame = piece => [(pad + piece.rect[0]) * kx, (pad + piece.rect[1]) * ky, piece.rect[2] * kx, piece.rect[3] * ky];
                 const tile = piece => {
                     ctx.fillStyle = card.scheme.miniature[piece.tone].fill;
@@ -124,9 +125,9 @@ QQC2.ItemDelegate {
                 ctx.beginPath();
                 ctx.roundedRect(0, 0, pictureWidth, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
                 ctx.fill();
-                ctx.font = card.drawn.glyphWeight + " " + Math.round(Translation.measureAreaGlyphSize) + "px sans-serif";
+                ctx.font = card.drawn.glyphWeight + " " + size + "px sans-serif";
                 ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
+                ctx.textBaseline = "alphabetic";
                 ctx.lineWidth = card.drawn.stroke;
                 ctx.strokeStyle = cell;
                 const floatingTile = piece => {

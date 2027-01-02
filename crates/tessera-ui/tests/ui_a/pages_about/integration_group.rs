@@ -28,6 +28,33 @@ fn a_session_that_offers_no_integration_has_no_group_in_either_order() {
     }
 }
 
+/// Before the next login the group asks for it. Files that had their login and do not answer are off.
+#[test]
+fn the_group_asks_for_a_login_only_while_one_is_missing() {
+    for (state, text, turns_on) in [
+        (
+            IntegrationState::NextLogin,
+            tessera_i18n::ids::UI_INTEGRATION_RESULT_INSTALLED,
+            false,
+        ),
+        (
+            IntegrationState::Installed,
+            tessera_i18n::ids::UI_INTEGRATION_STATE_INSTALLED,
+            true,
+        ),
+    ] {
+        let mut model = unreached(troubled());
+        model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(state))));
+        let page = built(&model);
+        let group = find(&page, &integration::group_id(&page.id));
+        let card = card_of(group);
+        let line = find(card, &card.id.child("state"));
+        assert_eq!(line.text.as_ref().unwrap().id, text.as_str());
+        let install = integration::action_id(&page.id, IntegrationAction::Install);
+        assert_eq!(nodes(group).iter().any(|node| node.id == install), turns_on);
+    }
+}
+
 /// What the group tells the user, whatever draws it: the words and state of each node that has
 /// words, and the id of each button under the group. The About card wraps the rows an embedding page lays flat.
 fn consent_flow(group: &TreeNode) -> Vec<String> {

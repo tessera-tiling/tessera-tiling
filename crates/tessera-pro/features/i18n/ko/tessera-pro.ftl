@@ -193,10 +193,10 @@ error-seat-limit-reached = 이 라이선스의 좌석 3개가 모두 사용 중�
 error-seat-cloned = 이 좌석이 다른 컴퓨터로 복사되어 일시 중지되었습니다. 이 컴퓨터에서 키를 다시 활성화하세요.
 error-seat-inactive = 이 컴퓨터의 좌석이 해제되었습니다. 여기서 Tessera Pro를 사용하려면 키를 다시 활성화하세요.
 ui-pro-activation-note = 활성화는 온라인으로 진행되며 라이선스의 좌석 3개 중 하나를 사용합니다. Tessera는 7일마다 좌석을 갱신하며 오프라인에서도 작동합니다.
-ui-pro-license-waiting = 활성화 서비스의 응답을 기다리는 중입니다. 그동안에도 Tessera는 창을 계속 정렬합니다.
+ui-pro-license-waiting = 시스템 자격 증명 저장소 또는 활성화 서비스의 응답을 기다리는 중입니다. 시스템에서 저장소의 잠금을 해제하라고 요청할 수 있습니다. 그동안에도 Tessera는 창을 계속 정렬합니다.
 ui-pro-lease-until = 좌석 임대 유효 기간: { $time }까지
 ui-pro-deactivate-confirm = 이 컴퓨터의 좌석 해제
-ui-pro-data-retained = 데이터는 저장되며 Pro를 다시 활성화하면 사용할 수 있습니다.
+ui-pro-data-retained = 이 컴퓨터에서 Pro를 사용한 적이 있나요? 세션, 프로필, 사용자 지정 레이아웃과 프리셋은 계속 저장되어 있으며 활성화하면 다시 사용할 수 있습니다.
 ui-pro-remove-note = 키 제거는 오프라인에서도 되지만 좌석은 해제되지 않습니다. 다른 컴퓨터에서 쓰려면 먼저 비활성화하세요.
 cli-license-lease = 좌석 임대 유효 기간: { $time }까지
 

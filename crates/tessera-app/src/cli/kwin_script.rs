@@ -107,6 +107,8 @@ pub fn execute(
                 InstallReport::NotEnabled(detail) => {
                     console.say("cli-kwin-script-enable-failed", &[("detail", detail)])
                 }
+                // KWin has no main switch for its scripts.
+                InstallReport::AllOff => Ok(()),
             }
         }
         KwinScriptAction::Remove { yes } => {

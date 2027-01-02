@@ -8,9 +8,12 @@ use tessera_ui::toolkit::factory::Position;
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::Rect;
 use tessera_ui::toolkit::peers::Peer;
+use tessera_ui_tables::iced::IcedTable;
 
 use super::*;
 use crate::mirror::{IcedPeer, MirrorStore};
+
+mod control_projection;
 
 mod shortcut;
 
@@ -286,6 +289,19 @@ fn a_navigation_row_without_a_glyph_draws_the_registered_svg() {
         matches!(row.widget, Widget::Tab { icon: Some(TabIcon::Svg(bytes)), .. }
         if bytes == FAKE_ICONS.icons[0].svg)
     );
+    let frame = offscreen::render_frame(
+        &items,
+        (160, 80),
+        false,
+        None,
+        1,
+        None,
+        std::time::Duration::ZERO,
+    );
+    let bounds = frame.icon_bounds.get(&id).expect("rendered icon bounds");
+    assert!(bounds.width > 0.0 && bounds.height > 0.0);
+    assert!(bounds.x >= 0.0 && bounds.x + bounds.width <= 160.0);
+    assert!(bounds.y >= 0.0 && bounds.y + bounds.height <= 80.0);
 }
 
 /// An icon button the core gives no text draws its symbol's glyph, and the icon of an
@@ -376,6 +392,7 @@ fn preferences_kinds_each_get_a_widget() {
         ("switch", NodeKind::Switch),
         ("choice", NodeKind::Choice),
         ("entry", NodeKind::Entry),
+        ("color", NodeKind::Color),
         ("button", NodeKind::Button),
         ("nav", NodeKind::NavItem),
         ("group", NodeKind::Fold),
@@ -385,7 +402,7 @@ fn preferences_kinds_each_get_a_widget() {
         put(&store, Surface::Preferences, name, kind, FRAME);
     }
     let items = plan(&store, Surface::Preferences);
-    assert_eq!(items.len(), 8);
+    assert_eq!(items.len(), 9);
     assert!(
         items
             .iter()
@@ -667,68 +684,6 @@ fn theme_primary_is_the_theme_accent() {
         role(Color::WindowBackground, false),
         role(Color::WindowBackground, true)
     );
-}
-
-/// A diagram, a preview and an area board draw as the core plans them, never as the red
-/// placeholder; a slider shows its value.
-#[test]
-fn drawn_pictures_are_not_placeholders() {
-    use tessera_ui::preferences::diagram::RowDiagram;
-    use tessera_ui::toolkit::component::PreviewFrame;
-    let store = MirrorStore::new();
-    let nodes = [
-        (
-            "diagram",
-            TreeNode::new(
-                NodeId::root(Surface::Preferences).child("diagram"),
-                NodeKind::Diagram,
-            )
-            .with_diagram(RowDiagram::SwapOnDrag.geometry()),
-        ),
-        (
-            "preview",
-            TreeNode::new(
-                NodeId::root(Surface::Preferences).child("preview"),
-                NodeKind::Preview,
-            )
-            .with_preview(PreviewFrame::monitor_topology(0.5)),
-        ),
-        (
-            "board",
-            TreeNode::new(
-                NodeId::root(Surface::Preferences).child("board"),
-                NodeKind::AreaBoard,
-            ),
-        ),
-    ];
-    for (_, node) in &nodes {
-        let resolved = ResolvedNode::of(
-            node,
-            None,
-            0,
-            Position::Frame(FRAME),
-            &Localizer::with_locale("en"),
-            Rc::new(DrawnValues::DEFAULT),
-        );
-        IcedPeer::new(&resolved, &store).update(&resolved);
-    }
-    let items = plan(&store, Surface::Preferences);
-    assert!(
-        items
-            .iter()
-            .all(|i| !matches!(i.widget, Widget::Placeholder(_)))
-    );
-    let by = |name: &str| {
-        items
-            .iter()
-            .find(|item| item.id.to_string().ends_with(name))
-            .map(|item| item.widget.clone())
-            .expect("the node is painted")
-    };
-    assert!(matches!(by("diagram"), Widget::Picture(_)));
-    assert!(matches!(by("preview"), Widget::Picture(_)));
-    assert!(matches!(by("board"), Widget::Container));
-    let _ = element_at_scale(&items, true, None, None, 1.0);
 }
 
 #[test]

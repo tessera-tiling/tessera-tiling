@@ -3,6 +3,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 use rstest::rstest;
 use tessera_app_test_support::assert_eq;
@@ -131,6 +132,24 @@ fn a_key_on_standard_input_is_stored_and_reported(#[case] platform: Platform) {
             fixture.lease_line(),
         ]
     );
+}
+
+#[test]
+fn the_activate_command_waits_for_the_unlock_prompt() {
+    let rig = rig();
+    rig.issuer.then(Script::Grant);
+    rig.store.waiting.store(2, Ordering::SeqCst);
+    let fixture = Fixture {
+        seats: rig.seats,
+        ..Fixture::new()
+    };
+    let (result, _) = run(
+        &fixture.cli(Platform::Linux),
+        activate("-"),
+        VALID.as_bytes(),
+    );
+    assert_eq!(result, Ok(()));
+    assert!(fixture.key().exists());
 }
 
 #[test]

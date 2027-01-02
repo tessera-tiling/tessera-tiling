@@ -838,7 +838,7 @@ pub fn scroll_to(
 }
 
 /// The scroll pattern of every vertically scrollable element under `root`.
-fn vertical_views(
+pub fn vertical_views(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
 ) -> windows::core::Result<Vec<IUIAutomationScrollPattern>> {

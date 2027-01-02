@@ -304,6 +304,34 @@ function Test-Same($Item, $At, $Window) {
         return (Window-Of $now) -eq $Window
     } catch { return $false }
 }
+# The picture of a swap offer in $Own, the wide image: the application icon is an image too.
+function Hero($Own) {
+    @(Within-Item $Own | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 })[0]
+}
+# A copy of the screen at $At, inside $Item that draws the notice of the last `text`. Nothing while
+# another window covers it.
+function Copy-Notice($Item, $At) {
+    $whole = Bounds $Item
+    $window = Window-Of $Item
+    if (-not [Native]::Uncovered($window, $At[0], $At[1], $At[2], $At[3])) { return }
+    $bitmap = New-Object System.Drawing.Bitmap $At[2], $At[3]
+    $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
+    try { $canvas.CopyFromScreen($At[0], $At[1], 0, 0, $bitmap.Size) } finally { $canvas.Dispose() }
+    # A window that came in between is in the copy, so the copy is dropped. Notification Center is one
+    # window for every application: its list can have moved.
+    if ([Native]::Uncovered($window, $At[0], $At[1], $At[2], $At[3]) -and (Test-Same $Item $whole $window)) { return $bitmap }
+    $bitmap.Dispose()
+}
+# The size of $Bitmap and its pixels in rows, four bytes each with the alpha last.
+function Pixels($Bitmap) {
+    $all = New-Object System.Drawing.Rectangle 0, 0, $Bitmap.Width, $Bitmap.Height
+    $data = $Bitmap.LockBits($all, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $bytes = New-Object byte[] ($data.Stride * $data.Height)
+        [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+    } finally { $Bitmap.UnlockBits($data) }
+    @{ size = @($Bitmap.Width, $Bitmap.Height); base64 = [Convert]::ToBase64String($bytes) }
+}
 # The Tessera that a button of an old notice or the shell started, after the case quit its own.
 function Started {
     if (-not $script:quitAt) { return }
@@ -365,6 +393,15 @@ function Answer($Request) {
             }
             return @($script:handles | Where-Object { [Native]::IsWindowVisible($_) }).Count
         }
+        'pid' { return $script:daemon.Id }
+        'take' {
+            # Ends one fixture window and forgets it.
+            $process = $script:windows[$Request.index]; $handle = $script:handles[$Request.index]
+            $process.Kill(); $process.WaitForExit()
+            $script:windows = @($script:windows | Where-Object { $_ -ne $process })
+            $script:handles = @($script:handles | Where-Object { $_ -ne $handle })
+            return $true
+        }
         'frames' { return @($script:handles | ForEach-Object { , [Native]::Frame($_) }) }
         'focus' {
             # Notification Center can cover a fixture.
@@ -425,29 +462,62 @@ function Answer($Request) {
         }
         'image' {
             # Looks in Notification Center at the notice that the last `text` found. `seen` says how
-            # far it got, and never a word of a notice. The application icon is an image too; the hero
-            # is the wide one.
+            # far it got, and never a word of a notice. `looks`
+            # counts the looks at the open notice that found no picture.
             $seen = @{ held = $false; center = $false; line = $false; own = $false; buttons = $false; expanded = $false; looks = 0; parts = '' }
             $hero = Within 6 {
-                $notice = Held { param($body, $actions, $xml) $xml -eq $script:notice }
-                if (-not $notice) { return }
-                $seen.held = $true
-                if (-not (Test-Center)) { Open-Center; return }
-                $seen.center = $true
-                $line = First-Line $notice
-                if (@(Surface | Where-Object { $_.Current.Name.Contains($line) }).Count) { $seen.line = $true }
-                $own = Own-Item $notice
-                if (-not $own) { return }
-                $seen.own = $true
-                $seen.parts = @(Within-Item $own | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '#' + $_.Current.AutomationId }) -join ' '
-                if (@(Named $own $notice.actions[0]).Count) {
-                    $seen.buttons = $true; $seen.looks++
-                    $image = @(Within-Item $own | Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Image -and $_.Current.BoundingRectangle.Width -ge 200 })[0]
-                    if ($image) { return @{ name = $image.Current.Name; bounds = @(Bounds $image) } }
-                }
-                if (-not $seen.expanded) { $seen.expanded = Expand-Item $own }
+                # The notice can leave during a look: that look does not count.
+                try {
+                    $notice = Held { param($body, $actions, $xml) $xml -eq $script:notice }
+                    if (-not $notice) { return }
+                    $seen.held = $true
+                    if (-not (Test-Center)) { Open-Center; return }
+                    $seen.center = $true
+                    $line = First-Line $notice
+                    if (@(Surface | Where-Object { $_.Current.Name.Contains($line) }).Count) { $seen.line = $true }
+                    $own = Own-Item $notice
+                    if (-not $own) { return }
+                    $seen.own = $true
+                    $seen.parts = @(Within-Item $own | ForEach-Object { $_.Current.ControlType.ProgrammaticName + '#' + $_.Current.AutomationId }) -join ' '
+                    if (@(Named $own $notice.actions[0]).Count) {
+                        $seen.buttons = $true
+                        $image = Hero $own
+                        if ($image) { return @{ name = $image.Current.Name; bounds = @(Bounds $image) } }
+                        $seen.looks++
+                    }
+                    if (-not $seen.expanded) { $seen.expanded = Expand-Item $own }
+                } catch { [Console]::Error.WriteLine("image: $_") }
             }
             return @{ seen = $seen; hero = $hero }
+        }
+        'pixels' {
+            # The picture that Tessera sent and the screen in its place, when two looks are equal:
+            # Notification Center moves while it opens a notice. The pixels go to files of the test.
+            $notice = Held { param($body, $actions, $xml) $xml -eq $script:notice }
+            if (-not $notice) { return $null }
+            $file = ([Uri]([xml]$notice.xml).SelectSingleNode('//image[@placement="hero"]').src).LocalPath
+            $bitmap = New-Object System.Drawing.Bitmap -ArgumentList $file
+            try { $sent = Pixels $bitmap } finally { $bitmap.Dispose() }
+            $before = @{ base64 = '' }
+            $drawn = Within 3 {
+                # The notice can leave during a look: that look saw nothing.
+                try {
+                    $item = Drawn $notice
+                    $own = Own-Item $notice
+                    if (-not $item -or -not $own) { return }
+                    $image = Hero $own
+                    if (-not $image) { return }
+                    $copy = Copy-Notice $item (Bounds $image)
+                    if (-not $copy) { return }
+                    try { $now = Pixels $copy } finally { $copy.Dispose() }
+                    if ($now.base64 -ceq $before.base64) { return $now }
+                    $before.base64 = $now.base64
+                } catch { [Console]::Error.WriteLine("pixels: $_") }
+            }
+            if (-not $drawn) { return $null }
+            [IO.File]::WriteAllBytes((Join-Path $Dir 'sent.raw'), [Convert]::FromBase64String($sent.base64))
+            [IO.File]::WriteAllBytes((Join-Path $Dir 'drawn.raw'), [Convert]::FromBase64String($drawn.base64))
+            return @{ sent = $sent.size; drawn = $drawn.size }
         }
         'quit' {
             # Without a farewell, so the notice stays.
@@ -474,21 +544,13 @@ function Answer($Request) {
         'close' { Close-Center; return $true }
         'shot' {
             # Only the notice that the last `text` found, and only while no other window covers it.
-            $item = Drawn (Held { param($body, $actions, $xml) $xml -eq $script:notice })
-            if (-not $item) { return $false }
-            $at = Bounds $item
-            $window = Window-Of $item
-            if (-not [Native]::Uncovered($window, $at[0], $at[1], $at[2], $at[3])) { return $false }
-            $bitmap = New-Object System.Drawing.Bitmap $at[2], $at[3]
-            $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
+            $bitmap = $null
             try {
-                $canvas.CopyFromScreen($at[0], $at[1], 0, 0, $bitmap.Size)
-                # A window that came in between is in the copy, so the copy is dropped.
-                if (-not [Native]::Uncovered($window, $at[0], $at[1], $at[2], $at[3])) { return $false }
-                # Notification Center is one window for every application: its list can have moved.
-                if (-not (Test-Same $item $at $window)) { return $false }
-                $bitmap.Save($Request.path)
-            } finally { $canvas.Dispose(); $bitmap.Dispose() }
+                $item = Drawn (Held { param($body, $actions, $xml) $xml -eq $script:notice })
+                if ($item) { $bitmap = Copy-Notice $item (Bounds $item) }
+            } catch { [Console]::Error.WriteLine("shot: $_") }
+            if (-not $bitmap) { return $false }
+            try { $bitmap.Save($Request.path) } finally { $bitmap.Dispose() }
             return $true
         }
         'log' { return [string](Get-Content $log -Tail 80 -ErrorAction SilentlyContinue | Out-String) }

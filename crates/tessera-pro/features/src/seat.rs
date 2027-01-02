@@ -13,6 +13,7 @@ use std::fmt;
 use std::fs::{File, TryLockError};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use crate::i18n::ids as pro_ids;
 use serde::{Deserialize, Serialize};
@@ -58,6 +59,9 @@ pub trait SeatStore: Send + Sync {
     fn read_ready(&self) -> bool {
         false
     }
+    /// The user acted: the next read or save may open the unlock prompt of the store. An answer
+    /// that an open prompt still owes counts for this action.
+    fn allow_prompt(&self) {}
 
     /// The stored bytes; `None` when nothing was stored yet.
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError>;
@@ -113,6 +117,8 @@ pub struct Seats {
     pub lock: Option<PathBuf>,
     /// The public keys a lease may be signed with.
     pub lease_keys: &'static [TrustedLeaseKey],
+    /// Set while nobody waits any more for the store to answer an action of the user.
+    pub stop: Arc<AtomicBool>,
 }
 
 // Hand-written: the ports are trait objects without `Debug`.
@@ -138,6 +144,9 @@ struct State {
     /// Why the last seat was lost, as a message id.
     #[serde(default)]
     notice: Option<String>,
+    /// The user asked for the change, so a save may open the unlock prompt of the store.
+    #[serde(skip)]
+    asked: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -252,6 +261,9 @@ impl Seats {
     fn save(&self, state: &State) -> Result<(), AppError> {
         let bytes =
             serde_json::to_vec(state).map_err(|_| store_error(SeatStoreError::Unavailable))?;
+        if state.asked {
+            self.store.allow_prompt();
+        }
         self.store.save(&bytes).map_err(store_error)
     }
 
@@ -389,7 +401,7 @@ impl Seats {
         store_key: impl FnOnce() -> Result<(), AppError>,
     ) -> Result<(), AppError> {
         let _guard = self.exclusive()?;
-        let mut record = match self.record().map_err(store_error)? {
+        let mut record = match self.answered().map_err(store_error)? {
             record::Record::Ready(state) => state,
             record::Record::Damaged(bytes) => {
                 let state = match record::recover(&bytes, license) {
@@ -402,6 +414,7 @@ impl Seats {
             }
         };
         let state = &mut record;
+        state.asked = true;
         if state.installation.is_empty() {
             state.installation = random_id()?;
         }
@@ -482,7 +495,7 @@ impl Seats {
 
     /// Releases the seat of licence `license` on the issuer and forgets it here.
     pub fn deactivate(&self, license: &str) -> Result<(), AppError> {
-        self.locked(|state| {
+        self.asked(|state| {
             self.settle(state)?;
             let Some(seat) = state
                 .seats

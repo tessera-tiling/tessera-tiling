@@ -28,9 +28,9 @@ fn permission_and_secondary_paint() {
                     |theme| theme.fill(ColorSpec::role(role)),
                 ))
             };
-            let card = surface(Role::Card);
+            let track = surface(DrawnValues::for_design(Design::Windows).levels().0);
             let grounds = [
-                card,
+                surface(Role::Card),
                 surface(Role::WindowBackground),
                 surface(Role::Sidebar),
             ];
@@ -61,7 +61,7 @@ fn permission_and_secondary_paint() {
                     }
                     tessera_ui_test_support::conformance::assert_accent_paint(
                         dark,
-                        card,
+                        track,
                         |paint| {
                             let (fill, ink) = primary_pair_in(true, dark, contrast);
                             tessera_ui_test_support::conformance::assert_permission_paint(
@@ -74,7 +74,7 @@ fn permission_and_secondary_paint() {
                                     if chosen {
                                         (bytes(fill), bytes(ink))
                                     } else {
-                                        (card, text)
+                                        (track, text)
                                     }
                                 },
                             );

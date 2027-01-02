@@ -2,9 +2,11 @@
 //! Workspace assignment rules: the workspace a new window belongs to.
 
 use crate::wiring::{App, WorkspaceWarning};
-use tessera_core::conciliation::{LayoutConciliator, StateOrder};
+use tessera_core::conciliation::LayoutConciliator;
 use tessera_core::layout::WindowId;
-use tessera_core::observed::{Intent, ObsSeq, Window, WindowMembership};
+use tessera_core::observed::{
+    MoveIntent, MoveOperation, MoveOrigin, ObsSeq, Window, WindowMembership,
+};
 use tessera_core::rules::{RuleDestination, WindowRuleSet, workspace_ref_for};
 use tessera_core::{OutputId, WorkspaceId, WorkspaceRef};
 
@@ -134,7 +136,7 @@ pub(in crate::wiring) fn accepts_destination_edit(
 /// kept with the session's other diagnostics (`Diagnostics`).
 #[derive(Debug, Default)]
 pub(crate) struct AssignmentBatch {
-    moves: Vec<(WindowId, WorkspaceRef)>,
+    moves: Vec<(WindowId, WorkspaceRef, MoveOperation)>,
     diagnostics: Vec<WorkspaceWarning>,
 }
 
@@ -156,7 +158,11 @@ impl AssignmentBatch {
         };
         if target.id().raw() < workspace_count as u32 {
             if window.observed.membership != WindowMembership::One(target.id()) {
-                self.moves.push((window.id(), target));
+                self.moves.push((
+                    window.id(),
+                    target,
+                    MoveOperation::new(MoveOrigin::Automatic),
+                ));
             }
         } else {
             self.diagnostics
@@ -189,13 +195,14 @@ impl AssignmentBatch {
     pub fn intents(
         &self,
         issued_after: ObsSeq,
-    ) -> impl Iterator<Item = (WindowId, Intent<WorkspaceId>)> + '_ {
-        self.moves.iter().map(move |(window, target)| {
+    ) -> impl Iterator<Item = (WindowId, MoveIntent<WorkspaceId>)> + '_ {
+        self.moves.iter().map(move |(window, target, operation)| {
             (
                 *window,
-                Intent {
+                MoveIntent {
                     value: target.id(),
                     issued_after,
+                    operation: operation.clone(),
                 },
             )
         })
@@ -206,8 +213,8 @@ impl AssignmentBatch {
     ///
     /// The caller records the matching [`Self::intents`] on the windows.
     pub fn commit(self, conciliator: &mut LayoutConciliator) -> Vec<WorkspaceWarning> {
-        for (window, target) in self.moves {
-            conciliator.order(window, StateOrder::Workspace(target.id()));
+        for (window, target, operation) in self.moves {
+            conciliator.order_workspace_move(window, target.id(), operation);
         }
         self.diagnostics
     }

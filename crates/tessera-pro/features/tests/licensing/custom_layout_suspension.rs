@@ -4,8 +4,6 @@
 
 use std::path::Path;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-use crate::wiring_license::{TEST_TRUST, VALID};
 use tessera_app::wiring::{App, Input};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use tessera_app::wiring::{StartupEnv, SystemClock};
@@ -17,6 +15,9 @@ use tessera_i18n::ids;
 use tessera_pro::LicenseSource;
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::custom_layout::{CustomLayoutHost, default_evaluator};
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use crate::seat_fakes::{TEST_TRUST, VALID, seated};
 
 fn pro() -> FeatureAccess {
     FeatureAccess::offered(ProStatus::Licensed { holder: None })
@@ -156,7 +157,7 @@ fn a_reload_with_pro_selects_the_custom_layout_again() {
                 LicenseSource {
                     path: Some(license),
                     trusted: &TEST_TRUST,
-                    seats: Some(crate::seat_fakes::seated()),
+                    seats: Some(seated()),
                 },
             )),
             ..StartupEnv::hermetic()

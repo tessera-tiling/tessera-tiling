@@ -13,6 +13,13 @@ use std::time::Duration;
 use keyring_core::{CredentialStore, Entry};
 use serde_json::Value;
 
+#[cfg(target_os = "linux")]
+mod bus;
+mod prompt;
+#[cfg(any(target_os = "linux", test))]
+mod secret_service;
+
+use self::prompt::{Ask, Prompts, Turn, keyring_error};
 use crate::seat::{Issuer, IssuerError, SeatStore, SeatStoreError, Seats, SystemUnixClock};
 
 const ISSUER: &str = "https://keys.tesseratiling.app/v1/seats/";
@@ -23,7 +30,12 @@ const MAX_ANSWER_BYTES: u64 = 16 * 1024;
 
 /// The seat machinery of this installation; its state sits beside the licence file.
 pub(crate) fn seats(license_file: &Path) -> Option<Seats> {
-    seats_opened_by(license_file, store)
+    seats_opened_by(license_file, |file| store(file, Turn::Start))
+}
+
+/// The same for a program that no user started: reading the seat never asks for anything.
+pub(crate) fn quiet_seats(license_file: &Path) -> Option<Seats> {
+    seats_opened_by(license_file, |file| store(file, Turn::Quiet))
 }
 
 /// The seat machinery whose store `open` builds from the fallback file on
@@ -44,6 +56,7 @@ fn seats_opened_by(
         clock: Arc::new(SystemUnixClock),
         lock: Some(dir.join("seat.lock")),
         lease_keys: tessera_license::TRUSTED_LEASE_KEYS,
+        stop: Arc::default(),
     })
 }
 
@@ -88,6 +101,10 @@ impl SeatStore for OnFirstUse {
         self.store.get().is_some_and(|store| store.read_ready())
     }
 
+    fn allow_prompt(&self) {
+        self.store().allow_prompt();
+    }
+
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
         self.store().load()
     }
@@ -122,29 +139,29 @@ pub fn use_platform_credential_store() {
 /// shortcut: the choice is made per process, so a store that comes and goes
 /// between sessions loses the seat; upgrade by migrating the file into the
 /// store once it answers.
-fn store(fallback: PathBuf) -> Arc<dyn SeatStore> {
+fn store(fallback: PathBuf, turn: Turn) -> Arc<dyn SeatStore> {
     if !PLATFORM_STORE.load(Ordering::SeqCst) {
         return Arc::new(FileStore(fallback));
     }
     #[cfg(test)]
     NATIVE_OPENS.fetch_add(1, Ordering::SeqCst);
-    let entry = native_store().and_then(|store| store.build(SERVICE, ACCOUNT, None).ok());
-    match entry.map(Arc::new) {
-        Some(entry) => {
-            let keyring = KeyringStore::new(entry);
-            let first = keyring.read_entry(ACCOUNT, Arc::clone(&keyring.entry));
-            let unusable = matches!(&first, Some(Err(keyring_core::Error::NoDefaultStore)));
-            if unusable {
-                Arc::new(FileStore(fallback))
-            } else {
-                *keyring
-                    .first
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = first.filter(|answer| matches!(answer, Err(error) if !matches!(error, keyring_core::Error::NoEntry)));
-                Arc::new(keyring)
-            }
-        }
+    #[cfg(target_os = "macos")]
+    if turn == Turn::Quiet {
+        forbid_questions();
+    }
+    match native_store().and_then(|native| KeyringStore::new(native, ACCOUNT, turn).ok()) {
+        Some(keyring) => Arc::new(keyring),
         None => Arc::new(FileStore(fallback)),
+    }
+}
+
+/// The Keychain asks by itself at a read, so this process turns its questions off until it ends.
+#[cfg(target_os = "macos")]
+fn forbid_questions() {
+    if let Ok(off) =
+        security_framework::os::macos::keychain::SecKeychain::disable_user_interaction()
+    {
+        std::mem::forget(off);
     }
 }
 
@@ -272,45 +289,66 @@ impl<T: Send + 'static> PendingRead<T> {
     }
 }
 
+/// Gives the entry of an account.
+type Entries = dyn Fn(&str) -> keyring_core::Result<Entry> + Send + Sync;
+
+/// The credential store of this system.
+struct Native {
+    entries: Box<Entries>,
+    /// `None` where the store asks the user by itself.
+    ask: Option<Box<Ask>>,
+}
+
+impl From<Arc<CredentialStore>> for Native {
+    fn from(store: Arc<CredentialStore>) -> Self {
+        Self {
+            entries: Box::new(move |account| store.build(SERVICE, account, None)),
+            ask: None,
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
-fn native_store() -> Option<Arc<CredentialStore>> {
-    zbus_secret_service_keyring_store::store::Store::new()
-        .ok()
-        .map(|store| store as Arc<CredentialStore>)
+fn native_store() -> Option<Native> {
+    bus::Bus::open().map(secret_service::native)
 }
 
 #[cfg(target_os = "macos")]
-fn native_store() -> Option<Arc<CredentialStore>> {
+fn native_store() -> Option<Native> {
     apple_native_keyring_store::keychain::Store::new()
         .ok()
-        .map(|store| store as Arc<CredentialStore>)
+        .map(|store| Native::from(store as Arc<CredentialStore>))
 }
 
 #[cfg(windows)]
-fn native_store() -> Option<Arc<CredentialStore>> {
+fn native_store() -> Option<Native> {
     windows_native_keyring_store::store::Store::new()
         .ok()
-        .map(|store| store as Arc<CredentialStore>)
+        .map(|store| Native::from(store as Arc<CredentialStore>))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn native_store() -> Option<Arc<CredentialStore>> {
+fn native_store() -> Option<Native> {
     None
 }
 
 struct KeyringStore {
+    entries: Box<Entries>,
+    account: &'static str,
     entry: Arc<Entry>,
+    prompts: Arc<Prompts>,
     read: PendingRead<keyring_core::Result<Vec<u8>>>,
-    first: std::sync::Mutex<Option<keyring_core::Result<Vec<u8>>>>,
 }
 
 impl KeyringStore {
-    fn new(entry: Arc<Entry>) -> Self {
-        Self {
-            entry,
+    fn new(native: Native, account: &'static str, turn: Turn) -> keyring_core::Result<Self> {
+        Ok(Self {
+            entry: Arc::new((native.entries)(account)?),
+            entries: native.entries,
+            account,
+            prompts: Arc::new(Prompts::new(native.ask, turn)),
             read: PendingRead::default(),
-            first: std::sync::Mutex::new(None),
-        }
+        })
     }
 
     fn read_entry(
@@ -318,45 +356,20 @@ impl KeyringStore {
         account: &str,
         entry: Arc<Entry>,
     ) -> Option<keyring_core::Result<Vec<u8>>> {
+        let (prompts, name) = (Arc::clone(&self.prompts), account.to_owned());
+        let answer = self
+            .read
+            .get_for(account, UNLOCK_WAIT, move || prompts.read(&name, &entry));
+        if answer.is_some() {
+            self.prompts.taken();
+        }
+        answer
+    }
+
+    fn write(&self, account: &str, entry: &Entry, bytes: &[u8]) -> Result<(), SeatStoreError> {
         self.read
-            .get_for(account, UNLOCK_WAIT, move || entry.get_secret())
-    }
-
-    fn backup_in(
-        &self,
-        store: &CredentialStore,
-        date: &str,
-        bytes: &[u8],
-    ) -> Result<(), SeatStoreError> {
-        for index in 0_u32.. {
-            let account = format!("{ACCOUNT}-{date}-{index}");
-            let entry = store
-                .build(SERVICE, &account, None)
-                .map_err(|error| keyring_error(&error))?;
-            let entry = Arc::new(entry);
-            match self.read_entry(&account, Arc::clone(&entry)) {
-                Some(Ok(saved)) if saved == bytes => return Ok(()),
-                Some(Ok(_)) => continue,
-                Some(Err(keyring_core::Error::NoEntry)) => {
-                    return self
-                        .read
-                        .write(|| entry.set_secret(bytes))
-                        .map_err(|error| keyring_error(&error));
-                }
-                Some(Err(error)) => return Err(keyring_error(&error)),
-                None => return Err(SeatStoreError::Waiting),
-            }
-        }
-        Err(SeatStoreError::Unavailable)
-    }
-}
-
-fn keyring_error(error: &keyring_core::Error) -> SeatStoreError {
-    match error {
-        keyring_core::Error::NoStorageAccess(_) | keyring_core::Error::PlatformFailure(_) => {
-            SeatStoreError::Denied
-        }
-        _ => SeatStoreError::Unavailable,
+            .write(|| self.prompts.save(account, entry, bytes))
+            .map_err(|error| keyring_error(&error))
     }
 }
 
@@ -376,13 +389,16 @@ impl SeatStore for KeyringStore {
         self.read.waiting.load(Ordering::SeqCst) && self.read.ready.load(Ordering::SeqCst)
     }
 
+    fn allow_prompt(&self) {
+        // The answer of a prompt that is open counts for this action, so nobody is asked twice.
+        // Any other read that started before the action is no answer to it.
+        if !self.prompts.open() {
+            self.read.write(|| self.prompts.allow());
+        }
+    }
+
     fn load(&self) -> Result<Option<Vec<u8>>, SeatStoreError> {
-        let first = self
-            .first
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        match first.or_else(|| self.read_entry(ACCOUNT, Arc::clone(&self.entry))) {
+        match self.read_entry(self.account, Arc::clone(&self.entry)) {
             None => Err(SeatStoreError::Waiting),
             Some(Ok(bytes)) => Ok(Some(bytes)),
             Some(Err(keyring_core::Error::NoEntry)) => Ok(None),
@@ -391,18 +407,25 @@ impl SeatStore for KeyringStore {
     }
 
     fn backup(&self, date: &str, bytes: &[u8]) -> Result<(), SeatStoreError> {
-        let store = native_store().ok_or(SeatStoreError::Unavailable)?;
-        self.backup_in(store.as_ref(), date, bytes)
+        for index in 0_u32.. {
+            let account = format!("{}-{date}-{index}", self.account);
+            let entry = (self.entries)(&account).map_err(|error| keyring_error(&error))?;
+            let entry = Arc::new(entry);
+            match self.read_entry(&account, Arc::clone(&entry)) {
+                Some(Ok(saved)) if saved == bytes => return Ok(()),
+                Some(Ok(_)) => continue,
+                Some(Err(keyring_core::Error::NoEntry)) => {
+                    return self.write(&account, &entry, bytes);
+                }
+                Some(Err(error)) => return Err(keyring_error(&error)),
+                None => return Err(SeatStoreError::Waiting),
+            }
+        }
+        Err(SeatStoreError::Unavailable)
     }
 
     fn save(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
-        self.first
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        self.read
-            .write(|| self.entry.set_secret(bytes))
-            .map_err(|error| keyring_error(&error))
+        self.write(self.account, &self.entry, bytes)
     }
 }
 
@@ -723,13 +746,13 @@ mod tests {
     #[test]
     fn a_waiting_credential_prompt_is_not_reported_as_a_locked_store() {
         let provider: Arc<CredentialStore> = keyring_core::mock::Store::new().unwrap();
-        let entry = Arc::new(provider.build(SERVICE, ACCOUNT, None).unwrap());
+        let entry = provider.build(SERVICE, ACCOUNT, None).unwrap();
         let credential = entry
             .as_any()
             .downcast_ref::<keyring_core::mock::Cred>()
             .unwrap();
         let locked = credential.inner.lock().unwrap();
-        let store = KeyringStore::new(Arc::clone(&entry));
+        let store = KeyringStore::new(provider.into(), ACCOUNT, Turn::Start).unwrap();
         let result = store.load();
         drop(locked);
         assert_eq!(result, Err(SeatStoreError::Waiting));
@@ -745,23 +768,20 @@ mod tests {
     #[test]
     fn concurrent_backup_attempts_share_the_unanswered_read() {
         let provider: Arc<CredentialStore> = keyring_core::mock::Store::new().unwrap();
-        let primary = Arc::new(provider.build(SERVICE, ACCOUNT, None).unwrap());
         let backup = provider.build(SERVICE, "seat-2026-12-24-0", None).unwrap();
         let credential = backup
             .as_any()
             .downcast_ref::<keyring_core::mock::Cred>()
             .unwrap();
         let locked = credential.inner.lock().unwrap();
-        let keyring = KeyringStore::new(primary);
+        let keyring = KeyringStore::new(provider.into(), ACCOUNT, Turn::Start).unwrap();
         assert_eq!(
-            keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"),
+            keyring.backup("2026-12-24", b"original"),
             Err(SeatStoreError::Waiting)
         );
         std::thread::scope(|scope| {
-            let first =
-                scope.spawn(|| keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"));
-            let second =
-                scope.spawn(|| keyring.backup_in(provider.as_ref(), "2026-12-24", b"original"));
+            let first = scope.spawn(|| keyring.backup("2026-12-24", b"original"));
+            let second = scope.spawn(|| keyring.backup("2026-12-24", b"original"));
             assert_eq!(first.join().unwrap(), Err(SeatStoreError::Waiting));
             assert_eq!(second.join().unwrap(), Err(SeatStoreError::Waiting));
         });
@@ -769,7 +789,7 @@ mod tests {
         drop(locked);
         let limit = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            match keyring.backup_in(provider.as_ref(), "2026-12-24", b"original") {
+            match keyring.backup("2026-12-24", b"original") {
                 Ok(()) => break,
                 Err(SeatStoreError::Waiting) => {
                     assert!(std::time::Instant::now() < limit, "backup never completed");
@@ -788,7 +808,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fallback = dir.path().join("seat.json");
 
-        let seat = store(fallback.clone());
+        let seat = store(fallback.clone(), Turn::Start);
         seat.save(b"state").unwrap();
 
         assert_eq!(std::fs::read(&fallback).unwrap(), b"state");
@@ -801,17 +821,13 @@ mod tests {
     #[test]
     #[ignore = "live: writes to the session's credential store; run with --ignored in a desktop session"]
     fn the_session_store_keeps_the_seat_state() {
-        let entry = native_store()
-            .and_then(|store| {
-                store
-                    .build("tessera-test.seat", "seat-live-check", None)
-                    .ok()
-            })
-            .expect("the session has a credential store");
-        let live = KeyringStore::new(Arc::new(entry));
+        let native = native_store().expect("the session has a credential store");
+        let live = KeyringStore::new(native, "seat-live-check", Turn::Start).unwrap();
 
         let state = br#"{"installation":"i","seats":[{"license":"l","generation":1,"secret":"s","lease":"tessera-lease.p.s","issued":1,"expires":2}],"floor":1}"#;
 
+        // A record that an earlier run left is written over only after a read.
+        let _ = live.load();
         live.save(state).unwrap();
         let loaded = live.load();
         let _ = live.entry.delete_credential();
@@ -823,6 +839,9 @@ mod tests {
 
 #[cfg(test)]
 mod live;
+
+#[cfg(test)]
+mod locked;
 
 #[cfg(test)]
 mod backup {

@@ -196,10 +196,10 @@ error-seat-limit-reached = Alle 3 Plätze dieser Lizenz sind belegt. Deaktiviere
 error-seat-cloned = Dieser Platz wurde auf einen anderen Computer kopiert und deshalb gesperrt. Aktivieren Sie den Schlüssel auf diesem Computer erneut.
 error-seat-inactive = Der Platz dieses Computers wurde freigegeben. Aktivieren Sie den Schlüssel erneut, um Tessera Pro hier zu nutzen.
 ui-pro-activation-note = Die Aktivierung erfolgt online und belegt einen der 3 Plätze der Lizenz. Tessera erneuert den Platz alle 7 Tage und funktioniert offline.
-ui-pro-license-waiting = Warten auf den Aktivierungsdienst. Tessera ordnet Ihre Fenster weiterhin an.
+ui-pro-license-waiting = Warten auf den Anmeldedatenspeicher des Systems oder den Aktivierungsdienst. Das System fordert Sie möglicherweise auf, den Speicher zu entsperren. Tessera ordnet Ihre Fenster weiterhin an.
 ui-pro-lease-until = Platz-Lease gültig bis { $time }
 ui-pro-deactivate-confirm = Platz dieses Computers freigeben
-ui-pro-data-retained = Ihre Daten bleiben gespeichert und sind wieder verfügbar, sobald Pro aktiv ist.
+ui-pro-data-retained = Haben Sie Pro auf diesem Computer schon einmal verwendet? Ihre Sitzungen, Profile, eigenen Layouts und Layout-Vorlagen bleiben gespeichert und stehen nach der Aktivierung wieder zur Verfügung.
 ui-pro-remove-note = Das Entfernen des Schlüssels funktioniert offline und gibt den Platz nicht frei; deaktivieren Sie Tessera zuerst, um ihn für einen anderen Computer freizumachen.
 cli-license-lease = Platz-Lease gültig bis { $time }
 

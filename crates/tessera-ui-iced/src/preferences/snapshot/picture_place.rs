@@ -31,7 +31,7 @@ fn places(items: &[Item], size: (u32, u32)) -> Vec<Place> {
         .iter()
         .zip(stack.children())
         .map(|(item, pin)| {
-            let place = pin.child(0);
+            let place = pin.child(0).child(0);
             let bounds = place.bounds();
             let (x, y, ..) = item.frame;
             assert_eq!(
@@ -40,7 +40,7 @@ fn places(items: &[Item], size: (u32, u32)) -> Vec<Place> {
                 "the place is not the one of {:?}",
                 item.id
             );
-            let drawn = place.children().next().map(|cell| cell.child(0).bounds());
+            let drawn = place.children().next().map(|drawn| drawn.bounds());
             (item.id.clone(), bounds, drawn)
         })
         .collect()

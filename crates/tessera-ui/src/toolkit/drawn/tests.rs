@@ -63,6 +63,19 @@ fn level_contrast() {
     }
 }
 
+/// The prototype lays the levels on the field of the system, never on the card they stand on.
+#[test]
+fn a_free_level_has_the_field_and_not_the_card_of_every_system() {
+    for &design in Design::ALL {
+        let drawn = DrawnValues::for_design(design);
+        let (track, _, _) = drawn.levels();
+        assert_eq!(track, Color::Field, "{design:?}");
+        for card in [drawn.card.fill.light, drawn.card.fill.dark] {
+            assert_ne!(track, card.role, "{design:?}");
+        }
+    }
+}
+
 #[test]
 fn nav_badge_contrast() {
     for &design in Design::ALL {

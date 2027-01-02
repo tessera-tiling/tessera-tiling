@@ -322,6 +322,34 @@ fn welcome_window_consent_cancel_retry_and_next_login() {
     }
 }
 
+/// A Tessera that starts again before the next login still says what is missing.
+#[test]
+fn welcome_window_asks_for_the_login_an_earlier_install_waits_for() {
+    use tessera_i18n::ids::{UI_WELCOME_INSTALLED, UI_WELCOME_RELOGIN};
+    use tessera_ui::{IntegrationHandle, IntegrationState};
+    use tessera_ui_test_support::test_support::FakeIntegration;
+
+    let mut model = pending("en");
+    model.debug.backend = Some(Default::default());
+    let provider = FakeIntegration::new(IntegrationState::NextLogin);
+    model.debug.integration = Some(IntegrationHandle::new(provider));
+    let mut install = welcome::Install::default();
+    let tree = install.tree(&model).unwrap();
+    let footer = tree.children.last().unwrap().children.last().unwrap();
+    let main = &footer.children[1];
+    let l = Localizer::with_locale("en");
+    assert!(!main.enabled);
+    assert_eq!(
+        main.disabled_reason.as_ref().unwrap().resolve(&l),
+        format!(
+            "{}\n{}",
+            l.text(UI_WELCOME_INSTALLED),
+            l.text(UI_WELCOME_RELOGIN)
+        )
+    );
+    assert!(install.ask(&model).is_none());
+}
+
 fn row_id(command: &'static str) -> tessera_ui::toolkit::id::NodeId {
     welcome::id().child("keys").child("card").child(command)
 }

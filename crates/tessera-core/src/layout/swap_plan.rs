@@ -79,7 +79,9 @@ impl SwapWitness {
                     && now.observed.identity == expected.observed.identity
                     && now.output() != target
                     && (current.output(target).is_none()
-                        || restored.move_window_to_output(id, target).is_err())
+                        || restored
+                            .move_window_to_output(id, target, crate::observed::MoveOrigin::User)
+                            .is_err())
                 {
                     complete = false;
                 }
@@ -273,6 +275,35 @@ impl SwapInverse {
             None => SwapChoice::Builtin(slot.layout()),
         }
     }
+    /// Restages the same pending inverse, retaining its prepared move receipts.
+    pub fn revalidate(
+        &self,
+        current: &Session,
+        prepared: &Session,
+    ) -> Result<Option<Session>, CoreError> {
+        let mut restored = self.restore(current)?;
+        for id in self.pair {
+            let previous = prepared
+                .window(id)
+                .and_then(|window| window.intent.output.as_ref());
+            let next = restored
+                .window_mut(id)
+                .and_then(|window| window.intent.output.as_mut());
+            if let (Some(previous), Some(next)) = (previous, next) {
+                if previous.operation.origin() != next.operation.origin() {
+                    return Ok(None);
+                }
+                next.operation = previous.operation.clone();
+                next.issued_after = previous.issued_after;
+            }
+        }
+        Ok(self
+            .after
+            .rebase(prepared)
+            .is_current(&restored)
+            .then_some(restored))
+    }
+
     /// Restores only the affected layout slots and ordering, when the result is still current.
     pub fn restore(&self, current: &Session) -> Result<Session, CoreError> {
         if !self.after.is_current(current) {

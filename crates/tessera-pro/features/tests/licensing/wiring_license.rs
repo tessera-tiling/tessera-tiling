@@ -9,7 +9,6 @@ use tessera_app_test_support::{ISOLATED_FACTORY, assert_eq};
 use tessera_backend::BackendRegistry;
 use tessera_backend::operation::Clock;
 use tessera_i18n::ids;
-use tessera_license::{IdPolicy, TrustedKey};
 use tessera_pro::access::{Access, FeatureAccess, FreeReason, ProFeature, ProStatus};
 use tessera_pro::i18n::ids as pro_ids;
 use tessera_pro::license_file::LicenseFile;
@@ -17,20 +16,7 @@ use tessera_pro::seat::Seats;
 use tessera_pro::{LicenseSource, activate, deactivate, remove, resolve};
 use tessera_ui::Platform;
 
-use crate::seat_fakes::{IAT, LIFETIME, Script, granting, rig, seated};
-
-/// The published test key (seed `[7; 32]`, kid `test1`); never in a production trust list.
-pub(crate) static TEST_TRUST: [TrustedKey; 1] = [TrustedKey {
-    kid: "test1",
-    public: [
-        234, 74, 108, 99, 226, 156, 82, 10, 190, 245, 80, 123, 19, 46, 197, 249, 149, 71, 118, 174,
-        190, 190, 123, 146, 66, 30, 234, 105, 20, 70, 210, 44,
-    ],
-    ids: IdPolicy::Any,
-}];
-
-/// A licence signed with the test key for the holder "Vector Name".
-pub(crate) const VALID: &str = "tessera.eyJ2IjoyLCJraWQiOiJ0ZXN0MSIsImlkIjoibGljLXRlc3QiLCJuYW1lIjoiVmVjdG9yIE5hbWUiLCJpYXQiOjE3OTkwMDAwMDAsImVudCI6WyJwcm8iXSwic3JjIjoic3RyaXBlIn0.xB9XMvWXKDbGPXLM0FJIX4pyxAo6FRFetDa9Q7f0cBFno4Kng02SCmr-yH-W3OapktPBtHPaXoRc5OcK197wCA";
+use crate::seat_fakes::{IAT, LIFETIME, Script, TEST_TRUST, VALID, granting, rig, seated};
 
 fn licensed() -> ProStatus {
     ProStatus::Licensed {
@@ -253,7 +239,7 @@ fn removal_refuses_a_file_that_does_not_verify_and_keeps_it(#[case] current: &[u
     assert_eq!(std::fs::read(&path).unwrap(), current);
 }
 
-fn session(dir: &Path, license: LicenseSource) -> App {
+pub(crate) fn session(dir: &Path, license: LicenseSource) -> App {
     session_at(dir, license, Box::new(SystemClock))
 }
 
@@ -519,6 +505,7 @@ fn a_failed_action_request_carries_its_error_id() {
 mod renewal {
     use super::*;
     use crate::seat_fakes::Rig;
+    use std::sync::atomic::Ordering;
     use std::time::Duration;
     use tessera_app::wiring::Input;
     use tessera_app_test_support::assert_eq;
@@ -559,8 +546,6 @@ mod renewal {
 
     #[test]
     fn a_locked_store_is_retried_with_a_doubling_pause() {
-        use std::sync::atomic::Ordering;
-
         let dir = tempfile::tempdir().unwrap();
         let rig = rig().activated();
         let clock = FakeClock::new();
@@ -735,6 +720,39 @@ mod renewal {
     }
 
     #[test]
+    fn the_session_runs_on_while_an_activation_waits_for_the_unlock_prompt() {
+        let dir = tempfile::tempdir().unwrap();
+        let rig = rig();
+        let (mut app, answer) = asking(dir.path(), &rig, Script::Grant);
+        answer.send(()).unwrap();
+        rig.store.waiting.store(u64::MAX, Ordering::SeqCst);
+        app.activate_license(VALID).unwrap();
+        app.handle(Input::Tick).result.unwrap();
+        assert_eq!(granted(&app).request(), Some(&SeatRequest::Waiting));
+        rig.store.waiting.store(0, Ordering::SeqCst);
+        ticked_until(&mut app, |app| {
+            granted(app).valid_until() == Some(IAT + LIFETIME)
+        });
+    }
+
+    #[test]
+    fn a_closed_window_ends_the_wait_for_the_unlock_prompt() {
+        use tessera_ui::preferences::PreferencesChange;
+        let dir = tempfile::tempdir().unwrap();
+        let rig = rig();
+        let (mut app, _answer) = asking(dir.path(), &rig, Script::Grant);
+        rig.store.waiting.store(u64::MAX, Ordering::SeqCst);
+        app.activate_license(VALID).unwrap();
+        let stop = Input::Preferences(PreferencesChange::StopLicenseWait);
+        app.handle(stop).result.unwrap();
+        ticked_until(&mut app, |app| {
+            granted(app).request() != Some(&SeatRequest::Waiting)
+        });
+        assert_eq!(rig.issuer.routes(), [""; 0]);
+        assert!(!dir.path().join("license.key").exists());
+    }
+
+    #[test]
     fn a_late_refusal_tells_why_and_leaves_the_access_as_it_was() {
         tessera_pro::i18n::register();
         let dir = tempfile::tempdir().unwrap();
@@ -842,6 +860,6 @@ mod renewal {
 }
 
 /// The access the session's licence state holds.
-fn granted(app: &App) -> FeatureAccess {
+pub(crate) fn granted(app: &App) -> FeatureAccess {
     FeatureAccess::read(app.license_access())
 }

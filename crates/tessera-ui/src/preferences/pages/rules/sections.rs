@@ -101,7 +101,7 @@ pub(super) fn others(
     // `.row.stack .copy label` starts at the edge of the options under it.
     .with_layout(LayoutSpec {
         title_inset: None,
-        gap: Some(Spacing::Related),
+        gap: Some(Spacing::OptionColumn),
         ..LayoutSpec::of(NodeKind::Group)
     })
     .with_child(
@@ -145,8 +145,8 @@ pub(super) fn others(
             tessera_i18n::ids::UI_RULES_MODE_FLOAT_UNLISTED_HINT,
         )),
     );
-    // What the choice makes of the exceptions is said under the options, in the same block, by
-    // the help gap (the help gap), not the gap between two options.
+    // What the choice makes of the exceptions is said under the options, in the same block, as
+    // the description of a row is (`.copy>p`).
     let note = state.default_note().map(|_| {
         let count = i64::try_from(state.exception_rows().len()).unwrap_or(i64::MAX);
         TreeNode::new(mode.child("default-note"), NodeKind::Note)
@@ -156,7 +156,7 @@ pub(super) fn others(
                     .arg("effect", TextArg::Text(state.exception_text())),
             )
             .with_layout(LayoutSpec {
-                lead: Some(Spacing::Help),
+                lead: Some(Spacing::RowDescription),
                 ..LayoutSpec::of(NodeKind::Note)
             })
     });

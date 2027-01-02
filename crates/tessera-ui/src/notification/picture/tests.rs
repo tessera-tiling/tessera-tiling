@@ -66,17 +66,17 @@ fn swap_picture_plan_offer_contains_the_comparison() {
         .expect("Windows comparison raster");
     assert_eq!((raster.pixels.width, raster.pixels.height), (364, 180));
     assert_eq!(raster.description, "A layout fits");
-    for (sample, x) in [(current, 16), (suggested, 198)] {
+    for (sample, x) in [(current, 34), (suggested, 200)] {
         assert_eq!(sample.tiled.len() + sample.floating.len(), 4);
         let expected = picture_frame(sample, &crate::toolkit::drawn::DrawnValues::DEFAULT, false)
             .unwrap()
-            .raster(150, 105)
+            .raster(130, 91)
             .unwrap();
-        for y in 0..105 {
-            let start = ((y + 38) * 364 + x) * 4;
+        for y in 0..91 {
+            let start = ((y + 44) * 364 + x) * 4;
             assert_eq!(
-                &raster.pixels.rgba[start..start + 150 * 4],
-                &expected.rgba[y * 150 * 4..(y + 1) * 150 * 4]
+                &raster.pixels.rgba[start..start + 130 * 4],
+                &expected.rgba[y * 130 * 4..(y + 1) * 130 * 4]
             );
         }
     }
@@ -179,6 +179,44 @@ fn part(
 
 #[test]
 fn swap_picture_macos_crop_is_the_suggested_sample_and_the_arrow_points_to_it() {
+    assert_both_samples_and_the_arrow(PicturePlatform::Macos, (150, 105));
+}
+
+/// Notification Center of Windows shows the first 334 of the 364 pixels, and the frame of the notice
+/// covers 5 pixels at each side of them. A banner shows all 364.
+#[test]
+fn swap_picture_windows_content_is_whole_in_the_banner_and_in_notification_center() {
+    let mut notice = HudNotice::told(Level::Info, "A layout fits");
+    notice.comparison = Some((
+        HudPictureSource::BuiltIn(LayoutId::Tall),
+        HudPictureSource::BuiltIn(LayoutId::Wide),
+    ));
+    let picture = picture_for_notice(&notice).unwrap();
+    let drawn = &crate::toolkit::drawn::DrawnValues::DEFAULT;
+    for (dark, rtl) in [(false, false), (false, true), (true, false), (true, true)] {
+        let whole = picture
+            .raster(PicturePlatform::Windows, drawn, dark, rtl)
+            .unwrap()
+            .pixels;
+        let ink: Vec<usize> = (0..whole.width)
+            .filter(|x| (0..whole.height).any(|y| whole.rgba[(y * whole.width + x) * 4 + 3] != 0))
+            .collect();
+        let (first, last) = (ink[0], ink[ink.len() - 1]);
+        assert!(
+            first >= 5 && last < 334 - 5,
+            "Notification Center cuts {first} to {last}, dark={dark} rtl={rtl}"
+        );
+        assert!(
+            (first + last).abs_diff(whole.width - 1) <= 2,
+            "{first} to {last} is not in the middle of a banner, dark={dark} rtl={rtl}"
+        );
+    }
+    assert_both_samples_and_the_arrow(PicturePlatform::Windows, (130, 91));
+}
+
+/// Both samples are drawn whole at `size`, the crop is the suggested one, and between them there is
+/// only the arrow, which points to it.
+fn assert_both_samples_and_the_arrow(platform: PicturePlatform, size: (u32, u32)) {
     let mut notice = HudNotice::told(Level::Info, "A layout fits");
     notice.comparison = Some((
         HudPictureSource::BuiltIn(LayoutId::Tall),
@@ -193,14 +231,12 @@ fn swap_picture_macos_crop_is_the_suggested_sample_and_the_arrow_points_to_it() 
     };
     let drawn = &crate::toolkit::drawn::DrawnValues::DEFAULT;
     for (dark, rtl) in [(false, false), (false, true), (true, false), (true, true)] {
-        let raster = picture
-            .raster(PicturePlatform::Macos, drawn, dark, rtl)
-            .unwrap();
+        let raster = picture.raster(platform, drawn, dark, rtl).unwrap();
         let whole = &raster.pixels;
         let sample = |sample| {
             picture_frame(sample, drawn, dark)
                 .unwrap()
-                .raster(150, 105)
+                .raster(size.0, size.1)
                 .unwrap()
         };
         let [x, y, width, height] = raster.suggested_crop;

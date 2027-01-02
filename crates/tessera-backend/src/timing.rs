@@ -275,6 +275,9 @@ mod pointer_focus_contract {
 }
 /// The pause between two looks at a list a compositor writes back while a component is removed.
 pub const REMOVAL_SETTLE_PAUSE: Duration = Duration::from_millis(50);
+/// How long the answer of a desktop's settings about the component stays good: reading it starts a
+/// process, and the tray asks at every tick.
+pub const COMPONENT_LIST_RECHECK: Duration = Duration::from_secs(5);
 /// How long KWin may take to describe its own D-Bus interface.
 pub const INTROSPECT_LIMIT: Duration = Duration::from_secs(2);
 /// Initial and minimum delay before retrying a KWin script `Hello`.

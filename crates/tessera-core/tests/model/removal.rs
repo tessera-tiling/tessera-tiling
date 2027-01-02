@@ -168,7 +168,7 @@ mod native_window_migration {
         );
 
         state
-            .move_window_to_output(id(2), SECONDARY)
+            .move_window_to_output(id(2), SECONDARY, tessera_core::observed::MoveOrigin::User)
             .expect("window moves to secondary output");
 
         assert_eq!(

@@ -44,8 +44,8 @@ pub fn padded_button_size(
 }
 
 #[cfg(test)]
-#[path = "button_size_tests.rs"]
-mod button_size_tests;
+#[path = "button_sizes.rs"]
+mod button_sizes;
 
 pub struct ComboRowForm {
     pub axis: Axis,

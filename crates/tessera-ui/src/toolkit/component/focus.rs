@@ -40,7 +40,10 @@ impl TreeNode {
     /// Whether this node is a control that takes keyboard focus. A chip drawn as a tag only
     /// says something.
     fn is_focus_control(&self) -> bool {
-        self.kind.takes_focus() && !(self.kind == NodeKind::Chip && self.look.is_tag())
+        (self.kind.takes_focus()
+            || crate::toolkit::event::routing::row_keyboard_activation(self.kind, self.look)
+                .is_some())
+            && !(self.kind == NodeKind::Chip && self.look.is_tag())
     }
 }
 

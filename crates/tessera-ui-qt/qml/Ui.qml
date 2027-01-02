@@ -63,7 +63,7 @@ QtObject {
     function replay(ctx, ops) {
         ctx.lineJoin = "round";
         ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+        ctx.textBaseline = "alphabetic";
         for (const op of ops) {
             if (op.o === "text") {
                 ctx.font = (op.bold ? "bold " : "") + op.size + 'px "' + Qt.application.font.family + '"';

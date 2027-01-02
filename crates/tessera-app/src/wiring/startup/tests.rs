@@ -115,8 +115,8 @@ impl tessera_ui::ActionBus for ManualLoop {
         self.2.borrow_mut().push(name.to_owned());
     }
     fn add_action(&self, _name: &str, _callback: Rc<dyn Fn()>) {}
-    fn has_action(&self, _name: &str) -> bool {
-        false
+    fn has_action(&self, name: &str) -> bool {
+        name == tessera_ui::SESSION_CHANGED_ACTION
     }
 }
 
@@ -551,6 +551,102 @@ fn notice_card_focus_live() {
 mod broken_start;
 mod stopped;
 
+/// The user turns the extensions of GNOME on in its settings, and nothing connects before the next
+/// login. The open About page keeps the reason of the failed install until then, also when another
+/// value changes. It is told only once.
+#[test]
+fn an_open_page_follows_an_integration_that_changed_outside_tessera() {
+    use tessera_ui::IntegrationState::{Installed, NextLogin};
+    use tessera_ui::preferences::pages::{
+        about_state::AboutPageState, driver::PreferencesPage, integration,
+    };
+    use tessera_ui::toolkit::component::NodeState;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui_test_support::test_support::FakeIntegration;
+
+    /// GNOME without the extension: Preferences open, and no operation is served.
+    struct Missing;
+    impl tessera_backend::BackendFactory for Missing {
+        fn id(&self) -> tessera_backend::BackendSlug {
+            tessera_backend::BackendSlug::new("gnome_wayland")
+        }
+        fn probe(&self) -> tessera_backend::Probe {
+            tessera_backend::Probe::unavailable(
+                tessera_backend::UnavailableReason::IntegrationAbsent {
+                    kind: tessera_backend::IntegrationKind::ShellExtension,
+                },
+            )
+        }
+        fn open(
+            &self,
+            _: &tessera_backend::Probe,
+        ) -> Result<Box<dyn tessera_backend::SessionDriver>, BackendError> {
+            unreachable!("the probe refuses")
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let provider = FakeIntegration::new(Installed);
+    let mut session = scripted_session(dir.path().join("tessera.yml"), &Missing);
+    session.bind_ui(UiBinding {
+        integration: Some(provider.clone()),
+        ..UiBinding::new(tessera_ui::Design::Gnome)
+    });
+    let session = Rc::new(RefCell::new(session));
+    let runtime = ManualLoop::default();
+    install_loop(
+        &runtime,
+        Rc::clone(&session),
+        Rc::new(RefCell::new(silent_notifier())),
+        Rc::default(),
+        DaemonNotifier::with_notify(|_| Ok(())),
+        Rc::new(poller::ReadinessGate::new()),
+    );
+    let english = Rc::new(Localizer::with_locale("en"));
+    let read = Rc::clone(&session);
+    let mut page = AboutPageState::new(
+        NodeId::root(Surface::Preferences),
+        Rc::new(move || preferences_model(&read.borrow())),
+        Rc::clone(&english),
+    );
+    let sentence = |page: &AboutPageState| {
+        let group = integration::group_id(&page.tree().root().id);
+        let state = page.tree().get(&group.child("card").child("state"));
+        state.and_then(|row| Some(row.text.as_ref()?.resolve(&english)))
+    };
+    let reason = |page: &AboutPageState| {
+        let result = integration::result_id(&page.tree().root().id);
+        page.tree().get(&result).and_then(|note| match &note.state {
+            NodeState::Text(text) => Some(text.clone()),
+            _ => None,
+        })
+    };
+    page.integration_finished(
+        tessera_ui::IntegrationAction::Install,
+        &Ok(tessera_ui::IntegrationOutcome::AllOff),
+    );
+    assert!(runtime.tick());
+    session
+        .borrow_mut()
+        .record_preferences_change(SessionChange::Values);
+    assert!(runtime.tick());
+    page.session_changed();
+    let told = runtime.2.borrow().len();
+    assert_eq!(sentence(&page), Some(english.text(Installed.message_id())));
+    assert_eq!(
+        reason(&page),
+        Some(english.text("ui-integration-result-all-off"))
+    );
+
+    *provider.state.lock().unwrap() = NextLogin;
+    for _ in 0..3 {
+        assert!(runtime.tick());
+        assert_eq!(runtime.2.borrow().len(), told + 1);
+    }
+    page.session_changed();
+    assert_eq!(sentence(&page), Some(english.text(NextLogin.message_id())));
+    assert_eq!(reason(&page), None);
+}
 #[test]
 fn broken_configuration_startup_notice_has_both_recovery_actions() {
     let (_dir, session) = session_with_config("window-max-count: ]");

@@ -158,6 +158,9 @@ mod hud_notice_lifecycle;
 #[cfg(target_os = "macos")]
 #[path = "hud/hud_notice_title.rs"]
 mod hud_notice_title;
+#[cfg(target_os = "macos")]
+#[path = "hud/status_signs.rs"]
+mod status_signs;
 
 #[cfg(target_os = "macos")]
 #[path = "hud/new_version_capture.rs"]
@@ -347,6 +350,9 @@ mod preferences_pages_mouse;
 #[path = "pages/preferences_pages_rules.rs"]
 mod preferences_pages_rules;
 
+#[cfg(target_os = "macos")]
+#[path = "pages/fit_measures_what_is_asked.rs"]
+mod fit_measures_what_is_asked;
 #[cfg(all(target_os = "macos", debug_assertions))]
 #[path = "pages/page_mounts_at_its_width.rs"]
 mod page_mounts_at_its_width;
@@ -594,6 +600,7 @@ fn main() -> std::process::ExitCode {
             "first_window_fits_offscreen",
             "hud_icon_unbundled",
             "hud_notice_title",
+            "status_signs_match_the_approved_artwork",
             "layouts_frames_solve",
             "layouts_matrix_popups",
             "menu_accelerator",
@@ -628,6 +635,7 @@ fn main() -> std::process::ExitCode {
             "visible_frame_does_not_block_a_full_budget_replacement",
             #[cfg(debug_assertions)]
             "closing_during_preparation_returns_the_reservation",
+            "fit_measures_what_is_asked",
             "playback_ticks_stop_for_still_and_reduced_motion",
             "empty_picture_does_not_request_repeated_redraws",
             "probe",
@@ -695,6 +703,10 @@ fn main() -> std::process::ExitCode {
                 "the_page_stands_still_when_its_pictures_arrive",
                 page_stands_still::run,
             ),
+            (
+                "fit_measures_what_is_asked",
+                fit_measures_what_is_asked::run,
+            ),
             ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             (
@@ -740,6 +752,7 @@ fn main() -> std::process::ExitCode {
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("card_badge", card_badge::run),
             ("hud_notice_title", hud_notice_title::run),
+            ("status_signs_match_the_approved_artwork", status_signs::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
             ("hud_swap_comparison", hud_notice_lifecycle::run_comparison),
             ("hud_notice_press", hud_notice_lifecycle::run_press),

@@ -234,7 +234,7 @@ impl Host {
         let realized = view::draw(
             self.driver.realizer_mut(),
             &tree,
-            &IcedTable,
+            &shell::table(&tree, &drawn, &localizer),
             Viewport { size, compact },
             direction,
             &drawn,

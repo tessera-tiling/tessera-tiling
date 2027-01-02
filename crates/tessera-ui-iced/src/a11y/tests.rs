@@ -341,6 +341,22 @@ fn a_text_is_read_with_its_words() {
     assert_eq!(text.role(), Role::Label);
     assert_eq!(text.value(), Some("Choose an app"));
 }
+/// The description of `node` without the text value that AT-SPI only passes there.
+fn notes(node: &Node) -> String {
+    let said = node.description().unwrap_or_default();
+    let value = node.value().filter(|_| {
+        cfg!(target_os = "linux")
+            && matches!(
+                node.role(),
+                Role::ComboBox | Role::TextInput | Role::SearchInput
+            )
+    });
+    value
+        .and_then(|value| said.strip_suffix(value))
+        .map_or(said, str::trim_end)
+        .to_owned()
+}
+
 /// A control that is off says why after its name, as its page does in a line, and says nothing
 /// once it is on again.
 #[test]
@@ -386,11 +402,7 @@ fn a_control_that_is_off_says_why() {
             .iter()
             .map(|row| ShownReason {
                 line: said(&row.line).and_then(|line| Some(line.value()?.to_owned())),
-                description: said(&row.control)
-                    .expect("the control stays")
-                    .description()
-                    .unwrap_or_default()
-                    .to_owned(),
+                description: notes(said(&row.control).expect("the control stays")),
             })
             .collect()
     });
@@ -405,8 +417,9 @@ fn a_control_that_is_off_says_why() {
             {
                 Role::CheckBox
             }
-            NodeKind::Number if control.stepper => Role::SpinButton,
+            NodeKind::Number if control.stepper || control.box_only => Role::SpinButton,
             NodeKind::Number => Role::Slider,
+            NodeKind::Color => Role::TextInput,
             _ => super::role(control.role, &Widget::Container),
         },
         |page| {
@@ -423,7 +436,7 @@ fn a_control_that_is_off_says_why() {
                     },
                     role: peer.role(),
                     name: peer.label().unwrap_or_default().to_owned(),
-                    description: peer.description().unwrap_or_default().to_owned(),
+                    description: notes(peer),
                     enabled: !peer.is_disabled(),
                     state: ReaderState {
                         checked: peer.toggled().map(|value| value == Toggled::True),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The table of every capture state, by page.
 
+use super::state_setups::*;
 use super::*;
 
 pub const STATES: &[State] = &[
@@ -103,6 +104,15 @@ pub const STATES: &[State] = &[
             &[],
         ),
     ),
+    with(
+        new_version_available,
+        on(
+            "aplicativo-nova-versao",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
     // Areas and windows (S3a, S5)
     on(
         "areas-uma-janela-selecionada",
@@ -164,6 +174,60 @@ pub const STATES: &[State] = &[
         Mode::Reject,
         &[Step::Type(Text::Id("ui-nav-search-placeholder"), "zzz")],
     ),
+    with(
+        broken_configuration,
+        on(
+            "areas-erro-na-configuracao",
+            SectionId::Session,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        contact_lost,
+        on(
+            "areas-contato-perdido",
+            SectionId::Session,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        organization_off,
+        on(
+            "areas-organizacao-desativada",
+            SectionId::Session,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        integration_outdated,
+        on(
+            "areas-integracao-antiga",
+            SectionId::Session,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        integration_disabled,
+        on(
+            "areas-integracao-desligada",
+            SectionId::Session,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        missing_integration,
+        on(
+            "areas-instalar-integracao",
+            SectionId::Session,
+            Mode::Reject,
+            &[press("ui-integration-action-install"), Step::Wait(1000)],
+        ),
+    ),
     // Layouts (S3b, S4)
     with(
         capacity_limits,
@@ -199,7 +263,34 @@ pub const STATES: &[State] = &[
             &[press("ui-layouts-add-layout"), Step::Wait(1000)],
         ),
     ),
+    with(
+        layouts_full,
+        on(
+            "layouts-nao-cabe-mais-uma",
+            SectionId::Layouts,
+            Mode::Reject,
+            &[],
+        ),
+    ),
     // Rules (S3c, S4, S5)
+    with(
+        no_rules,
+        on("regras-nenhuma", SectionId::Rules, Mode::Reject, &[]),
+    ),
+    sheet(
+        "ui-rules-dialog-new",
+        on(
+            "regras-editor-com-erro",
+            SectionId::Rules,
+            Mode::Reject,
+            &[
+                press("ui-rules-new"),
+                Step::Wait(1000),
+                press("ui-rule-editor-save"),
+                Step::Wait(500),
+            ],
+        ),
+    ),
     on(
         "regras-testar-com-uma-janela",
         SectionId::Rules,
@@ -301,6 +392,27 @@ pub const STATES: &[State] = &[
         Mode::NotSaved,
         &[Step::Flip(Text::Id("ui-label-smart-window-margins"), 0)],
     ),
+    with(
+        own_margins,
+        on(
+            "aparencia-fora-do-padrao",
+            SectionId::Spacing,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        own_margins,
+        sheet(
+            "ui-restore-page",
+            on(
+                "aparencia-restaurar-pagina",
+                SectionId::Spacing,
+                Mode::Reject,
+                &[Step::Wait(700), press("ui-restore-page"), Step::Wait(1000)],
+            ),
+        ),
+    ),
     // Shortcuts (S3d)
     on(
         "atalhos-todos",
@@ -340,6 +452,15 @@ pub const STATES: &[State] = &[
             SectionId::Shortcuts,
             Mode::Reject,
             &[chip("ui-shortcuts-group-conflicts")],
+        ),
+    ),
+    with(
+        shortcut_conflict,
+        on(
+            "atalhos-em-conflito",
+            SectionId::Shortcuts,
+            Mode::Reject,
+            &[],
         ),
     ),
     on(
@@ -440,31 +561,28 @@ pub const STATES: &[State] = &[
         Mode::Reject,
         &[keyboard("ui-debug-refresh")],
     ),
-];
-
-/// Every shortcut has other keys than the default, with the longest names.
-fn own_shortcuts(model: &mut PreferencesModel) {
-    use crate::preferences::ShortcutsPaneModel;
-    use tessera_settings::shortcuts::{Bindings, CommandBinding, KeyBinding};
-    let mut own = Bindings {
-        mod3: Some(
-            tessera_i18n::BASE_KEYS
-                .map(|(name, _)| name.to_owned())
-                .into(),
+    with(
+        broken_configuration,
+        on(
+            "sobre-erro-na-configuracao",
+            SectionId::About,
+            Mode::Reject,
+            &[],
         ),
-        ..Bindings::default()
-    };
-    for command in own.commands.values_mut() {
-        *command = CommandBinding::Key(KeyBinding {
-            modifier: "mod3".to_owned(),
-            key: "backspace".to_owned(),
-        });
-    }
-    let session = std::mem::replace(
-        &mut model.shortcuts,
-        ShortcutsPaneModel::from_bindings(&own),
-    );
-    model.shortcuts.registration = session.registration;
-    model.shortcuts.primary = session.primary;
-    model.bindings = Some(own);
-}
+    ),
+    with(
+        about_problems,
+        on("sobre-problemas", SectionId::About, Mode::Reject, &[]),
+    ),
+    with(
+        about_sizes_unsaved,
+        on(
+            "sobre-tamanhos-nao-guardados",
+            SectionId::About,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    IGNORED_ADJUSTMENTS,
+    REMOVE_INTEGRATION,
+];

@@ -31,6 +31,75 @@ pub fn ignored_settings_notice(localizer: &tessera_i18n::Localizer) -> tessera_u
     )
 }
 
+/// A fixed-text notice card matching the prototype notice kinds, without touching the desktop.
+#[cfg(target_os = "linux")]
+pub fn preview_notice(
+    kind: &str,
+    localizer: &tessera_i18n::Localizer,
+) -> Option<tessera_ui::hud::HudNotice> {
+    use tessera_core::layout::LayoutId;
+    use tessera_ui::hud::{HudMessage, HudNotice};
+    use tessera_ui::preferences::problems::{self, Problem};
+    let notice = match kind {
+        "ignored-settings" => ignored_settings_notice(localizer),
+        "layout" => HudNotice::layout_card(LayoutId::Tall, None, None, localizer),
+        "layout-count" => HudNotice::layout_card(LayoutId::Tall, None, Some(3), localizer),
+        "tres-problemas-ao-iniciar" => {
+            let mut model = PreferencesModel::new(localizer);
+            model.debug.file_warnings = ["1  not-a-setting"]
+                .map(|row| FileWarning {
+                    row: row.to_owned(),
+                    ..Default::default()
+                })
+                .into();
+            model.debug.last_write_failure = Some("disk full".to_owned());
+            model.debug.first_arrangement_failure = Some("timeout".to_owned());
+            problems::notice(
+                &model,
+                &[Problem::Settings, Problem::Save, Problem::Arrangement],
+                true,
+                false,
+                false,
+                true,
+                localizer,
+            )
+        }
+        "tamanhos-nao-guardados" => {
+            let mut model = PreferencesModel::new(localizer);
+            model.debug.last_write_failure = Some("disk full".to_owned());
+            model.debug.window_sizes_unsaved = true;
+            problems::notice(
+                &model,
+                &[Problem::Save],
+                false,
+                false,
+                false,
+                true,
+                localizer,
+            )
+        }
+        "erro-na-configuracao" => {
+            HudNotice::stopped(&localizer.text(tessera_i18n::ids::ERROR_CONFIG_PAUSED))
+        }
+        "contato-perdido" => {
+            HudNotice::stopped(&localizer.text(tessera_i18n::ids::ERROR_WINDOW_STOPPED))
+        }
+        "versao-1-1" => HudNotice::new(
+            HudMessage::NewVersion {
+                version: "1.1",
+                running: "1.0.0",
+            },
+            localizer,
+        ),
+        "janelas-devolvidas" => HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            localizer.text("hud-windows-restored"),
+        ),
+        _ => return None,
+    };
+    Some(notice)
+}
+
 pub fn problem_trees() -> [Tree; 2] {
     let l = Rc::new(tessera_i18n::Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&l);

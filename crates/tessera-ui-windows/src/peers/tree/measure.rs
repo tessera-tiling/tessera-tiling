@@ -168,7 +168,11 @@ pub(super) fn chip_width(text: &str) -> u32 {
 
 /// The least width the core gives `node`, 0 where it names none.
 pub(super) fn least_width(node: &TreeNode, table: &WinUiTranslation) -> u32 {
-    match node.layout.size.along(Axis::Horizontal) {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    match child_hints(node, false, table, &drawn)
+        .size
+        .along(Axis::Horizontal)
+    {
         SizeRule::AtLeast(name) => table.metric(name),
         _ => 0,
     }

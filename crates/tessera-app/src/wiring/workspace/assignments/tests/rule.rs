@@ -40,6 +40,19 @@ fn rules(workspace: u32) -> WindowRuleSet {
     }
 }
 
+fn batch_movement(batch: &AssignmentBatch) -> Option<tessera_core::observed::WindowMove> {
+    batch
+        .intents(tessera_core::observed::ObsSeq::default())
+        .next()
+        .map(
+            |(window, intent)| tessera_core::observed::WindowMove::Workspace {
+                window,
+                workspace: intent.value,
+                operation: intent.operation,
+            },
+        )
+}
+
 fn corrections(conciliator: &mut LayoutConciliator, window: u64) -> Vec<Correction> {
     let observed = [ObservedWindow {
         window: WindowId::new(window),
@@ -59,12 +72,14 @@ fn a_rule_naming_another_workspace_orders_the_move() {
     let mut conciliator = LayoutConciliator::new(RetryPolicy::default());
     let mut batch = AssignmentBatch::default();
     batch.consider(&window(7, 0), &rules(2), "Editor", 4);
+    let movement = batch_movement(&batch);
     diagnostics.add_assignment_warnings(batch.commit(&mut conciliator));
     assert_eq!(
         corrections(&mut conciliator, 7),
         vec![Correction::MoveToWorkspace {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
+            movement: movement.clone(),
         }]
     );
     assert!(diagnostics.assignment_warnings().is_empty());
@@ -131,12 +146,14 @@ fn a_rule_refined_by_a_title_claims_only_the_windows_with_that_title() {
     let mut batch = AssignmentBatch::default();
     batch.consider(&window(7, 0), &refined, "Inbox - Mail", 4);
     batch.consider(&window(8, 0), &refined, "Compose", 4);
+    let movement = batch_movement(&batch);
     diagnostics.add_assignment_warnings(batch.commit(&mut conciliator));
     assert_eq!(
         corrections(&mut conciliator, 7),
         vec![Correction::MoveToWorkspace {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
+            movement: movement.clone(),
         }],
         "the window whose title matches is claimed"
     );
@@ -213,12 +230,14 @@ fn a_rule_in_the_other_scopes_still_orders_the_move() {
         let mut conciliator = LayoutConciliator::new(RetryPolicy::default());
         let mut batch = AssignmentBatch::default();
         batch.consider(&window(7, 0), &rules, "Editor", 4);
+        let movement = batch_movement(&batch);
         batch.commit(&mut conciliator);
         assert_eq!(
             corrections(&mut conciliator, 7),
             vec![Correction::MoveToWorkspace {
                 window: WindowId::new(7),
                 workspace: WorkspaceId::new(2),
+                movement: movement.clone(),
             }]
         );
     }
@@ -261,12 +280,14 @@ fn a_rule_without_an_id_claims_nothing_and_the_next_rule_decides() {
     let mut conciliator = LayoutConciliator::new(RetryPolicy::default());
     let mut batch = AssignmentBatch::default();
     batch.consider(&window(7, 0), &rules, "Editor", 4);
+    let movement = batch_movement(&batch);
     batch.commit(&mut conciliator);
     assert_eq!(
         corrections(&mut conciliator, 7),
         vec![Correction::MoveToWorkspace {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
+            movement: movement.clone(),
         }]
     );
 }

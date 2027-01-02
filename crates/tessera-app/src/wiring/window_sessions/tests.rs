@@ -144,9 +144,12 @@ fn working_set_uses_the_current_desktop_for_imported_sessions() {
         };
         app.start_restore(saved, launcher, true).unwrap();
         let run = &app.window_sessions.active.as_ref().unwrap().run;
+        // An imported workspace survives where the backend moves windows
+        // between workspaces, and falls back to the current desktop where
+        // it has no counterpart.
         assert_eq!(
             run.entries()[0].workspace.is_some(),
-            platform == Platform::Linux
+            platform == Platform::Linux || app.workspace_moves()
         );
     }
 }
@@ -300,7 +303,7 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
         app.start_restore(saved.clone(), counter.clone(), true)
             .unwrap();
         assert!(app.restore_in_progress());
-        app.advance_restore();
+        app.advance_restore().unwrap();
         app.cancel_opening();
         assert_eq!(counter.0.get(), pass * count);
     }
@@ -349,5 +352,101 @@ fn working_set_panel_dispatches_cancel_and_close_without_changing_focus() {
     assert_eq!(
         app.last_restore_report().unwrap().outcomes,
         [RestoreOutcome::Canceled]
+    );
+}
+
+#[test]
+fn working_set_card_says_that_a_refused_window_was_not_placed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+        Default::default(),
+    )));
+    let shared = Arc::clone(&factory.0);
+    let window = tessera_backend::WindowId::new(1);
+    shared.metadata.lock().unwrap().insert(
+        window,
+        tessera_app_test_support::harness::app_metadata("editor", "Editor", ""),
+    );
+    let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    app.handle(crate::wiring::Input::Start).result.unwrap();
+    let clock = tessera_app_test_support::harness::ManualClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.window_sessions =
+        WindowSessions::new(Some(dir.path().into()), Rc::new(FakeLauncher::default()));
+    let mut desk = SavedSession::capture(
+        &app.state,
+        SessionName::new("desk").unwrap(),
+        1,
+        false,
+        None,
+    );
+    assert_eq!(desk.entries.len(), 1);
+    desk.entries[0].slot = SlotPlacement::Floating {
+        frame: Some(tessera_core::saved_session::RelativeRect {
+            x: 100,
+            y: 200,
+            width: 3200,
+            height: 4300,
+        }),
+    };
+    session_files::write_session(dir.path(), &desk).unwrap();
+    *shared.faults.deny_geometry_window.lock().unwrap() = Some(window);
+
+    app.restore_session_named("desk").unwrap();
+    for wait in [500, 500, 500, 2000] {
+        clock.advance(std::time::Duration::from_millis(wait));
+        app.handle(crate::wiring::Input::Tick).result.unwrap();
+    }
+
+    let card = app.opening_card().unwrap();
+    assert_eq!((card.placed, card.total), (0, 1));
+    let reason = app.localizer.text(tessera_i18n::ids::UI_WORKING_FAILED);
+    assert_eq!(card.lines, [format!("Editor \u{2014} {reason}")]);
+    assert!(card.action.is_some(), "the user can try again");
+}
+
+#[test]
+fn moved_during_restore_marks_the_entry_moved_by_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+        Default::default(),
+    )));
+    factory.0.metadata.lock().unwrap().insert(
+        WindowId::new(1),
+        tessera_app_test_support::harness::app_metadata("xterm", "XTerm", ""),
+    );
+    let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    app.handle(crate::wiring::Input::Start).result.unwrap();
+    let target = WindowId::new(1);
+    let saved = SavedSession {
+        version: SESSION_FORMAT_VERSION,
+        name: SessionName::new("desk").unwrap(),
+        saved_at_unix: 1,
+        entries: vec![SessionEntry {
+            app: AppKey {
+                field: IdentityField::WmClass,
+                value: "XTerm".into(),
+            },
+            title_pattern: None,
+            output: OutputKey::new("port-b"),
+            workspace: None,
+            slot: SlotPlacement::Floating { frame: None },
+            state: WindowStateFlags::default(),
+        }],
+    };
+    app.start_restore(saved, Rc::new(FakeLauncher::default()), false)
+        .unwrap();
+    app.moved_during_restore(target);
+    app.advance_restore().unwrap();
+    assert!(!app.restore_in_progress());
+    assert_eq!(
+        app.last_restore_report().unwrap().outcomes,
+        [RestoreOutcome::MovedByUser]
     );
 }

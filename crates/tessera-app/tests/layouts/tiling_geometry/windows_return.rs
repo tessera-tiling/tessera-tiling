@@ -513,14 +513,27 @@ fn the_same_set_after_sleep_is_a_return() {
 
 #[test]
 fn a_session_restore_step_does_not_release_held_frames() {
-    use tessera_core::saved_session::{SESSION_FORMAT_VERSION, SavedSession, SessionName};
+    use tessera_core::model::{IdentityField, OutputKey};
+    use tessera_core::saved_session::{
+        AppKey, SESSION_FORMAT_VERSION, SavedSession, SessionEntry, SessionName, SlotPlacement,
+        WindowStateFlags,
+    };
     let mut f = pending();
-    // An empty restore could complete immediately if the tick advanced it.
     let saved = SavedSession {
         version: SESSION_FORMAT_VERSION,
         name: SessionName::new("work").unwrap(),
         saved_at_unix: 1,
-        entries: vec![],
+        entries: vec![SessionEntry {
+            app: AppKey {
+                field: IdentityField::WmClass,
+                value: "absent".into(),
+            },
+            title_pattern: None,
+            output: OutputKey::new("A"),
+            workspace: None,
+            slot: SlotPlacement::Tiled { order: 0 },
+            state: WindowStateFlags::default(),
+        }],
     };
     let launcher = f.session.session_launcher();
     f.session.with_feature_access(tessera_app::uniform_state(

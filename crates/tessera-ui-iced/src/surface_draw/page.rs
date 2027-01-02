@@ -44,10 +44,22 @@ fn is_chosen_level(item: &Item) -> bool {
 
 /// The focus ring of `item`, and how far it stands outside the item.
 fn ring<'a>(item: &Item, dark: bool) -> (f32, Element<'a, Report>) {
-    let (stroke, outset, ink) =
-        tessera_ui::toolkit::focus_ring::painted_outline(is_chosen_level(item));
-    let (stroke, outset) = (stroke as f32, outset as f32);
+    let track = item
+        .style
+        .levels
+        .map(|((track, _, _), chosen)| (track, chosen));
+    let paint = tessera_ui::toolkit::drawn::DrawnValues::iced_button_paint(
+        track,
+        item.style.fill,
+        item.style.ink,
+        item.style.flat,
+    );
+    let (stroke, outset, ink) = paint.focus_outline();
     let (_, _, width, height) = item.frame;
+    let (outset, radius) = item.style.row_outline.map_or((outset, 0.0), |ringed| {
+        (ringed.outset(), ringed.corner(0.0, f64::from(height), None))
+    });
+    let (stroke, outset) = (stroke as f32, outset as f32);
     let ring = container(iced::widget::space())
         .width(width as f32 + 2.0 * outset)
         .height(height as f32 + 2.0 * outset)
@@ -55,7 +67,7 @@ fn ring<'a>(item: &Item, dark: bool) -> (f32, Element<'a, Report>) {
             border: iced::Border {
                 width: stroke,
                 color: role(ink, dark),
-                ..Default::default()
+                radius: (radius as f32).into(),
             },
             ..Default::default()
         });
@@ -109,11 +121,12 @@ pub(crate) fn element_at_scale<'a>(
         };
         let cell = container(drawn).width(width as f32).height(height as f32);
         // The stack drops an item without an area.
-        let mut layers = stack![cell];
+        let mut layers = stack![pin(cell).x(x as f32).y(y as f32)];
         if Some(&item.id) == focus && !is_chosen_level(item) {
-            layers = layers.push(ring(item, dark).1);
+            let (outset, outline) = ring(item, dark);
+            layers = layers.push(pin(outline).x(x as f32 - outset).y(y as f32 - outset));
         }
-        pin(layers).x(x as f32).y(y as f32).into()
+        layers.into()
     };
     // The ring of a chosen level stands outside it, so it covers the levels beside it and nothing
     // that floats over them. Its place is there without the focus too: the widgets after it keep

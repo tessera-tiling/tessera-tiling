@@ -12,6 +12,8 @@ mod profiles_page;
 mod require;
 mod seat_fakes;
 mod session;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod store_restart;
 mod sync_cli;
 mod sync_folder_contract;
 mod sync_pro_gate;

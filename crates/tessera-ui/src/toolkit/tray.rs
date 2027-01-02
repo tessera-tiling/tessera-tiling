@@ -217,9 +217,9 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
             TextRef::new(match status.state {
                 crate::IntegrationState::Outdated => tessera_i18n::ids::UI_INTEGRATION_TRAY_UPDATE,
                 crate::IntegrationState::Installed => tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
-                crate::IntegrationState::Waiting | crate::IntegrationState::Connected => {
-                    status.reason()
-                }
+                crate::IntegrationState::NextLogin
+                | crate::IntegrationState::Waiting
+                | crate::IntegrationState::Connected => status.reason(),
                 _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
             }),
             if model.waiting_for_answer {

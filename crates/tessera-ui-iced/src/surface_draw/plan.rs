@@ -7,7 +7,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::emphasis::{described_row_title, notice_icon, trailing_row_title};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::Surface;
-use tessera_ui::toolkit::layout::{Rect, TranslationTable as _, describes_row};
+use tessera_ui::toolkit::layout::{Rect, TranslationTable as _, describes_row, divider_frame};
 use tessera_ui::toolkit::names::{Color, Measure, Spacing};
 use tessera_ui_tables::iced::IcedTable;
 
@@ -40,6 +40,8 @@ fn style_of(
         levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
             .then(|| (node.drawn.levels(), node.prominent)),
         outline: None,
+        row_activation: None,
+        row_outline: None,
         badge: if let Look::NavBadge(level) = node.look {
             Some((node.drawn.nav_badge, level))
         } else {
@@ -58,7 +60,12 @@ fn style_of(
         flat: node.look == Look::Borderless,
         fill,
         wrap_answer: false,
-        stepper_button: node.drawn.layouts.stepper_button,
+        // A box alone has no buttons beside it.
+        stepper_button: if node.box_only {
+            0
+        } else {
+            node.drawn.layouts.stepper_button
+        },
         keycap: None,
         contrast_ground: None,
         rtl: context.1,
@@ -112,7 +119,7 @@ fn widget_of(node: &ResolvedNode, context: (tessera_ui::Design, bool)) -> Widget
     let text = node.text.clone().unwrap_or_default();
     let approved = super::icon::NeutralSymbol::new(node, context.0, context.1).is_some();
     if let NodeState::Number(number) = &node.state {
-        if node.stepper {
+        if node.stepper || node.box_only {
             return Widget::Stepper {
                 number: number.clone(),
                 text: number.shown_text(),
@@ -187,17 +194,19 @@ fn widget_of(node: &ResolvedNode, context: (tessera_ui::Design, bool)) -> Widget
             label: text,
             selected: matches!(node.state, NodeState::Checked(true)),
         },
-        NodeKind::Entry | NodeKind::TextField | NodeKind::Search => Widget::Entry {
-            value: match &node.state {
-                NodeState::Text(typed) => typed.clone(),
-                _ if node.kind == NodeKind::Search => String::new(),
-                _ => text,
-            },
-            icon: (!approved)
-                .then(|| extension_glyph(node.symbol))
-                .flatten()
-                .map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
-        },
+        NodeKind::Entry | NodeKind::TextField | NodeKind::Search | NodeKind::Color => {
+            Widget::Entry {
+                value: match &node.state {
+                    NodeState::Text(typed) => typed.clone(),
+                    _ if node.kind == NodeKind::Search => String::new(),
+                    _ => text,
+                },
+                icon: (!approved)
+                    .then(|| extension_glyph(node.symbol))
+                    .flatten()
+                    .map(|glyph| (glyph, node.drawn.sidebar_item.gap)),
+            }
+        }
         NodeKind::ShortcutRecorder
             if tessera_ui::toolkit::recorder::ShortcutCaptureMachine::shows_keys(
                 node.recording,
@@ -284,8 +293,12 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 up(parent).map(|node| node.kind),
             ];
             let mut widget = widget_of(node, store.context());
+            let solved = frame;
             let mut frame = (frame.x, frame.y, frame.width, frame.height);
             let mut style = style_of(node, above, store.context());
+            style.row_activation =
+                tessera_ui::toolkit::event::routing::row_keyboard_activation(node.kind, node.look);
+            style.row_outline = tessera_ui::toolkit::focus_ring::row_outline(node.kind, node.look);
             if DrawnValues::iced_on_accent(node, parent.map(|group| group.look)) {
                 style.ink = Some(Color::OnAccent);
             }
@@ -328,13 +341,17 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                         })
                         .or_else(|| {
                             (node.kind == NodeKind::ListRow || hint(node).trail).then(|| {
-                                let inset = row_inset(node);
-                                let end = children()
+                                let parts = children()
                                     .filter_map(framed)
-                                    .map(|child| child.x.saturating_sub(frame.0))
-                                    .min();
+                                    .map(|child| {
+                                        (
+                                            child.x.saturating_sub(frame.0),
+                                            child.y.saturating_sub(frame.1),
+                                        )
+                                    })
+                                    .reduce(|(x, y), part| (x.min(part.0), y.min(part.1)));
                                 let gap = hint(node).gap.map_or(0, |gap| IcedTable.spacing(gap));
-                                trailing_row_title(row, end, inset, gap, line)
+                                trailing_row_title(row, parts, row_padding(node), gap, line)
                             })
                         });
                 }
@@ -439,7 +456,27 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     })
                     .and_then(|badge| badge.accessible_name.clone());
             }
-            behind.into_iter().chain(icon).chain(std::iter::once(item))
+            let above = parent.is_some_and(|parent| parent.kind == NodeKind::Fold)
+                || nodes
+                    .iter()
+                    .filter(|other| node.parent.is_some() && other.parent == node.parent)
+                    .filter(|other| other.id != node.id)
+                    .filter_map(framed)
+                    .any(|other| other.y + other.height <= solved.y);
+            let look = (&node.layout, node.look);
+            let line = divider_frame(look, solved, above, &IcedTable, &node.drawn).map(|line| {
+                let frame = (line.x, line.y, line.width, line.height);
+                Item {
+                    id: node.id.child("divider"),
+                    frame,
+                    widget: Widget::Rule,
+                    enabled: true,
+                    style: Style::default(),
+                    semantics: Semantics::default(),
+                }
+            });
+            let under = behind.into_iter().chain(icon).chain(line);
+            under.chain(std::iter::once(item))
         })
         .collect()
 }
@@ -453,14 +490,16 @@ fn hint(node: &ResolvedNode) -> tessera_ui::toolkit::layout::ContainerHint {
     tessera_ui::toolkit::layout::container_hints(&row, node.compact, &node.drawn)
 }
 
-/// The inline padding the core gives the row `node`, which its title starts after.
-fn row_inset(node: &ResolvedNode) -> u32 {
+/// The inline and block padding the core gives the row `node`, which its title starts after.
+fn row_padding(node: &ResolvedNode) -> (u32, u32) {
     use tessera_ui::toolkit::layout::Inset;
+    let even = |by| (by, by);
     match hint(node).pad {
-        Some(Inset::Drawn { inline, .. }) => inline,
-        Some(Inset::Space(name) | Inset::Start(name)) => IcedTable.spacing(name),
-        Some(Inset::Metric(name)) => IcedTable.metric(name),
-        None => 0,
+        Some(Inset::Drawn { inline, block, .. }) => (inline, block),
+        Some(Inset::Space(name)) => even(IcedTable.spacing(name)),
+        Some(Inset::Start(name)) => (IcedTable.spacing(name), 0),
+        Some(Inset::Metric(name)) => even(IcedTable.metric(name)),
+        None => (0, 0),
     }
 }
 

@@ -51,22 +51,48 @@ pub fn page_foot(page: &TreeNode) -> u32 {
 /// child that has one before it. A child whose look keeps the line inside its own box
 /// ([`DrawnValues::look_top`]) takes none here: the box measures it.
 pub fn divider_space(child: &TreeNode, table: &impl TranslationTable, drawn: &DrawnValues) -> u32 {
-    if drawn.look_top(child.look) > 0 {
+    line_space(&child.layout, child.look, table, drawn)
+}
+
+fn line_space(
+    layout: &LayoutSpec,
+    look: Look,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+) -> u32 {
+    if drawn.look_top(look) > 0 {
         0
-    } else if child.layout.divider
-        && matches!(child.look, Look::FormRow | Look::ReadRow)
-        && table.row_cards()
-    {
+    } else if layout.divider && stands_in_a_card(look, table) {
         table.spacing(Spacing::Tight)
-    } else if child.layout.divider {
-        table.metric(Measure::Hairline)
-            + child
-                .layout
-                .divider_pad
-                .map_or(0, |name| table.spacing(name))
+    } else if layout.divider {
+        table.metric(Measure::Hairline) + layout.divider_pad.map_or(0, |name| table.spacing(name))
     } else {
         0
     }
+}
+
+/// Whether a row of `look` is a card of its own, so a gap and no line sets it apart.
+fn stands_in_a_card(look: Look, table: &impl TranslationTable) -> bool {
+    matches!(look, Look::FormRow | Look::ReadRow) && table.row_cards()
+}
+
+/// Where a library that paints at solved frames draws the line above a node at `frame`
+/// ([`LayoutSpec::divider`]): as wide as the node, at the top of its [`divider_space`]. None
+/// for a node without a line and for one with no part of its parent `above` it.
+pub fn divider_frame(
+    (layout, look): (&LayoutSpec, Look),
+    frame: Rect,
+    above: bool,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+) -> Option<Rect> {
+    (above && layout.divider && !stands_in_a_card(look, table)).then(|| Rect {
+        y: frame
+            .y
+            .saturating_sub(line_space(layout, look, table, drawn)),
+        height: table.metric(Measure::Hairline),
+        ..frame
+    })
 }
 
 /// The space a board of cards keeps: what a library with a native flow of cards sets from it.

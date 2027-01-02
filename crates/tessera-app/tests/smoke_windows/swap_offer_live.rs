@@ -23,9 +23,10 @@ use crate::common;
 use crate::swap_offer::notify_monitor::{NotifyEvidence, PictureEvidence, PictureShape};
 use crate::swap_offer::{self, Decision, Desktop, NoticeWatch, PictureOf};
 
-const CYCLE: [LayoutId; 2] = [LayoutId::Tall, LayoutId::Wide];
-/// Only the fixture windows are tiled, whatever else is open.
-const CONFIG: &str = "tiling-enabled: true\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloating-is-blacklist: false\nfloating:\n  - id: '*'\n    window-titles:\n      - '^tessera-swap-[1-4]$'\nswap-main:\n  mod: mod1\n  key: enter\n";
+pub(super) const CYCLE: [LayoutId; 2] = [LayoutId::Tall, LayoutId::Wide];
+/// Only the fixture windows are tiled, whatever else is open. A layout suggestion for a second
+/// display would stand in front of the notices.
+pub(super) const CONFIG: &str = "tiling-enabled: true\nlayout-suggestions: false\nlayouts: [tall, wide]\nnew-windows-to-main: false\nfloat-small-windows: false\nwindow-margins: true\nwindow-margin-size: 5\nnotification-style: system\nfloating-is-blacklist: false\nfloating:\n  - id: '*'\n    window-titles:\n      - '^tessera-swap-[1-4]$'\nswap-main:\n  mod: mod1\n  key: enter\n";
 /// Every explanation of a refused swap starts with it.
 const TITLE: &str = "This swap does not fit here";
 const APPLY: &str = "Use this layout and swap";
@@ -199,10 +200,10 @@ impl NoticeWatch for ToastWatch {
     }
 }
 
-struct WindowsDesktop {
+pub(super) struct WindowsDesktop {
     driver: Rc<RefCell<Driver>>,
     captures: PathBuf,
-    dir: tempfile::TempDir,
+    pub(super) dir: tempfile::TempDir,
     /// What the driver saw of the last button right before it pressed it.
     pressed: Value,
 }
@@ -290,7 +291,7 @@ impl WindowsDesktop {
         }
     }
 
-    fn ask(&self, request: &Value) -> Value {
+    pub(super) fn ask(&self, request: &Value) -> Value {
         self.driver.borrow_mut().ask(request)
     }
 
@@ -314,7 +315,7 @@ impl WindowsDesktop {
             .ok()
     }
 
-    fn work_area(&self) -> Rect {
+    pub(super) fn work_area(&self) -> Rect {
         rect(&self.ask(&json!({ "op": "area" })))
     }
 
@@ -351,6 +352,23 @@ impl WindowsDesktop {
         } else {
             eprintln!("{case}: not captured, no notice was drawn");
         }
+    }
+
+    /// The picture that Tessera sent, and what Notification Center shows in its place. `None` when
+    /// it did not come to rest there.
+    fn hero_pixels(&self) -> Option<[Pixels; 2]> {
+        let sizes = self.ask(&json!({ "op": "pixels" }));
+        if sizes.is_null() {
+            return None;
+        }
+        Some(["sent", "drawn"].map(|name| {
+            let side = |at: usize| {
+                usize::try_from(sizes[name][at].as_u64().expect("the side of a picture")).unwrap()
+            };
+            let bytes = std::fs::read(self.dir.path().join(format!("{name}.raw")))
+                .expect("the pixels of a picture");
+            Pixels::new(side(0), side(1), bytes)
+        }))
     }
 
     /// The greatest age that the notice of the last press can have had.
@@ -478,7 +496,7 @@ impl Desktop for WindowsDesktop {
     }
 }
 
-fn desktop(test: &str) -> Option<WindowsDesktop> {
+pub(super) fn desktop(test: &str) -> Option<WindowsDesktop> {
     if !common::test_env::require_profile(test, &["windows"]) {
         return None;
     }
@@ -579,8 +597,8 @@ fn swap_picture_live_body_press_and_expiry_move_nothing() {
     assert_eq!(desktop.frames(), before, "the expired offer moved windows");
 }
 
-/// The hero is as wide as the notice, keeps its proportions at the scale of the desktop, and says
-/// in words what it shows.
+/// The hero shows both layouts and the arrow whole, in their proportions at the scale of the
+/// desktop, and says in words what it shows.
 #[test]
 #[ignore = "live session: tiles four windows and opens Notification Center"]
 fn swap_picture_live_notification_center_shows_the_whole_comparison() {
@@ -594,11 +612,17 @@ fn swap_picture_live_notification_center_shows_the_whole_comparison() {
     desktop.ask(&json!({ "op": "center" }));
     let answer = desktop.ask(&json!({ "op": "image" }));
     desktop.shoot("notification-center");
+    let pixels = desktop.hero_pixels();
     // Closes it again before an assertion can stop the test.
     desktop.ask(&json!({ "op": "close" }));
     assert_eq!(desktop.frames(), before, "opening the notice moved windows");
-    let facts = format!("{} hero={}", answer["seen"], answer["hero"]["bounds"]);
-    settle(desktop, TEST, center_verdict(&answer), &facts);
+    let parts = pixels.as_ref().map(hero_parts);
+    let facts = format!(
+        "{} hero={} parts sent and drawn: {parts:?}",
+        answer["seen"], answer["hero"]["bounds"]
+    );
+    let verdict = center_verdict(&answer).and_then(|()| hero_verdict(pixels.as_ref()));
+    settle(desktop, TEST, verdict, &facts);
 }
 
 /// A button of a Tessera that quit starts Tessera and repeats no swap. Windows gives that start the
@@ -682,6 +706,95 @@ fn lost_press(age: Duration, logged: Logged) -> Option<Fault> {
     }
 }
 
+/// The pixels of a picture in rows, four bytes each with the alpha last.
+struct Pixels {
+    width: usize,
+    height: usize,
+    bytes: Vec<u8>,
+}
+
+/// The left, top, right and bottom pixel of a part of a picture.
+type Part = [usize; 4];
+
+impl Pixels {
+    fn new(width: usize, height: usize, bytes: Vec<u8>) -> Self {
+        assert_eq!(bytes.len(), width * height * 4, "{width} by {height}");
+        Self {
+            width,
+            height,
+            bytes,
+        }
+    }
+
+    fn at(&self, x: usize, y: usize) -> &[u8] {
+        &self.bytes[(y * self.width + x) * 4..][..4]
+    }
+
+    /// The parts with content between `edge` and the same distance from the right side. Empty columns
+    /// separate them.
+    fn parts(&self, edge: usize, content: impl Fn(&[u8]) -> bool) -> Vec<Part> {
+        let mut parts: Vec<Part> = Vec::new();
+        let mut open = false;
+        for x in edge..self.width.saturating_sub(edge) {
+            let mut rows = (0..self.height).filter(|y| content(self.at(x, *y)));
+            let top = rows.next();
+            let bottom = rows.next_back().or(top);
+            match (top.zip(bottom), parts.last_mut()) {
+                (None, _) => open = false,
+                (Some((top, bottom)), Some(part)) if open => {
+                    *part = [part[0], part[1].min(top), x, part[3].max(bottom)];
+                }
+                (Some((top, bottom)), _) => {
+                    parts.push([x, top, x, bottom]);
+                    open = true;
+                }
+            }
+        }
+        parts
+    }
+}
+
+/// The scale at which Windows draws the hero. It keeps its height and cuts its width.
+fn hero_scale([sent, drawn]: &[Pixels; 2]) -> f64 {
+    drawn.height as f64 / sent.height as f64
+}
+
+/// The parts of the picture that Tessera sent, and those on the screen.
+fn hero_parts(pixels: &[Pixels; 2]) -> [Vec<Part>; 2] {
+    let [sent, drawn] = pixels;
+    // The frame of the notice covers some pixels at both sides.
+    let edge = (5. * hero_scale(pixels)).ceil() as usize;
+    // The left margin is empty.
+    let plain = drawn.at(2 * edge, drawn.height / 2);
+    [
+        sent.parts(0, |pixel| pixel[3] >= 64),
+        drawn.parts(edge, |pixel| {
+            pixel.iter().zip(plain).any(|(a, b)| a.abs_diff(*b) > 24)
+        }),
+    ]
+}
+
+/// Every part that Tessera sent is on the screen, whole, in its place and in its proportions.
+fn hero_verdict(pixels: Option<&[Pixels; 2]>) -> Result<(), Fault> {
+    let Some(pixels) = pixels else {
+        return Err(Fault::Unobserved("the picture did not come to rest"));
+    };
+    let scale = hero_scale(pixels);
+    let [sent, drawn] = hero_parts(pixels);
+    if sent.is_empty() {
+        return Err(Fault::Wrong("the picture has no content"));
+    }
+    let same = |sent: &Part, drawn: &Part| {
+        sent.iter()
+            .zip(drawn)
+            .all(|(sent, drawn)| (*sent as f64 * scale - *drawn as f64).abs() <= 2. * scale)
+    };
+    if sent.len() != drawn.len() || !sent.iter().zip(&drawn).all(|(a, b)| same(a, b)) {
+        return Err(Fault::Wrong("the hero is cut, moved or stretched"));
+    }
+    Ok(())
+}
+
 /// Judges the picture only in a notice that Notification Center draws with its buttons.
 fn center_verdict(answer: &Value) -> Result<(), Fault> {
     let seen = &answer["seen"];
@@ -704,11 +817,6 @@ fn center_verdict(answer: &Value) -> Result<(), Fault> {
         } else {
             Fault::Wrong("the expanded notice shows no hero")
         });
-    }
-    let bounds = rect(&hero["bounds"]);
-    let ratio = f64::from(bounds.width()) / f64::from(bounds.height());
-    if (ratio - 364. / 180.).abs() >= 0.05 {
-        return Err(Fault::Wrong("the hero is cut or stretched"));
     }
     if !hero["name"]
         .as_str()
@@ -797,7 +905,7 @@ fn a_lost_press_names_where_it_was_lost() {
 fn a_picture_is_judged_only_in_an_expanded_notice() {
     let good = json!({
         "seen": { "held": true, "center": true, "line": true, "own": true, "buttons": true, "looks": 3 },
-        "hero": { "name": TITLE, "bounds": [0, 0, 364, 180] },
+        "hero": { "name": TITLE },
     });
     assert_eq!(center_verdict(&good), Ok(()));
     let with = |at: &str, value: Value| {
@@ -809,13 +917,59 @@ fn a_picture_is_judged_only_in_an_expanded_notice() {
         let verdict = with(&format!("/seen/{fact}"), json!(false));
         assert!(matches!(verdict, Err(Fault::Unobserved(_))), "{fact}");
     }
-    for (at, value) in [
-        ("/hero", Value::Null),
-        ("/hero/bounds", json!([0, 0, 364, 90])),
-        ("/hero/name", json!("")),
-    ] {
+    for (at, value) in [("/hero", Value::Null), ("/hero/name", json!(""))] {
         assert!(matches!(with(at, value), Err(Fault::Wrong(_))), "{at}");
     }
+}
+
+/// Notification Center shows 334 of the 364 pixels, so it cuts the suggested layout at the wider
+/// places of macOS.
+#[test]
+fn a_cut_or_stretched_hero_fails() {
+    use tessera_ui::notification::PicturePlatform;
+
+    let mut notice =
+        tessera_ui::hud::HudNotice::told(tessera_ui::toolkit::component::Level::Info, TITLE);
+    let layout = tessera_ui::hud::HudPictureSource::BuiltIn;
+    notice.comparison = Some((layout(LayoutId::Tall), layout(LayoutId::Wide)));
+    let tree = tessera_ui::toolkit::tray::notification_of("Tessera", &notice);
+    let picture = tree.root().notice_picture.as_ref().expect("a comparison");
+    let sent = |platform| {
+        let values = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT;
+        let raster = picture.raster(platform, &values, true, false).unwrap();
+        let pixels = raster.pixels;
+        Pixels::new(pixels.width, pixels.height, pixels.rgba)
+    };
+    // The screen shows `width` by `height` pixels; `source` names the column that is drawn at one.
+    let shown = |platform, (width, height): (usize, usize), source: fn(usize) -> usize| {
+        let sent = sent(platform);
+        let mut bytes = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                let framed = x < 5 || x + 5 >= width;
+                let pixel = sent.at(source(x), y * sent.height / height);
+                let alpha = f64::from(pixel[3]) / 255.;
+                bytes.extend(pixel[..3].iter().map(|part| match framed {
+                    true => 25,
+                    false => (f64::from(*part) * alpha + 242. * (1. - alpha)) as u8,
+                }));
+                bytes.push(255);
+            }
+        }
+        hero_verdict(Some(&[sent, Pixels::new(width, height, bytes)]))
+    };
+    let windows = PicturePlatform::Windows;
+    assert_eq!(shown(windows, (364, 180), |x| x), Ok(()), "a banner");
+    assert_eq!(shown(windows, (334, 180), |x| x), Ok(()), "the center");
+    assert_eq!(shown(windows, (501, 270), |x| x * 2 / 3), Ok(()), "at 150%");
+    for (wrong, verdict) in [
+        ("cut", shown(PicturePlatform::Macos, (334, 180), |x| x)),
+        ("squeezed", shown(windows, (334, 180), |x| x * 364 / 334)),
+        ("moved", shown(windows, (334, 180), |x| x + 15)),
+    ] {
+        assert!(matches!(verdict, Err(Fault::Wrong(_))), "{wrong}");
+    }
+    assert!(matches!(hero_verdict(None), Err(Fault::Unobserved(_))));
 }
 
 #[test]

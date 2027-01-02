@@ -242,6 +242,7 @@ mod capture {
             RestoreOutcome::TimedOut,
             RestoreOutcome::OutputMissing { fallback: None },
             RestoreOutcome::WorkspaceUnsupported,
+            RestoreOutcome::MovedByUser,
             RestoreOutcome::Failed {
                 error: "error-pro-required".into(),
             },
@@ -251,6 +252,10 @@ mod capture {
             };
             assert!(!report.is_complete());
         }
+        assert_eq!(
+            serde_json::to_string(&RestoreOutcome::MovedByUser).unwrap(),
+            r#"{"outcome":"moved_by_user"}"#
+        );
     }
 }
 
@@ -878,6 +883,41 @@ mod run {
         run.confirm(0, RestoreOutcome::Placed);
         assert_eq!(run.placing(), []);
         assert_eq!(run.report().unwrap().outcomes, [failed]);
+    }
+
+    #[test]
+    fn a_window_that_is_given_up_has_two_seconds_to_land_and_then_fails() {
+        let mut run = RestoreRun::new(vec![entry("Slow"), entry("Stuck")]);
+        run.claim(&[open(1, "Slow"), open(2, "Stuck")]);
+        run.give_up(0, secs(1), "error-x");
+        run.give_up(1, secs(1), "error-x");
+        assert_eq!(run.next_deadline(), Some(secs(3)));
+
+        run.confirm(0, RestoreOutcome::Placed);
+        run.give_up(1, secs(3) - Duration::from_millis(1), "error-x");
+        assert_eq!(run.placing(), [(1, WindowId::new(2))]);
+        run.give_up(1, secs(3), "error-x");
+
+        assert_eq!(
+            run.report().unwrap().outcomes,
+            [
+                RestoreOutcome::Placed,
+                RestoreOutcome::Failed {
+                    error: "error-x".into()
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_step_starts_the_wait_again() {
+        let mut run = RestoreRun::new(vec![entry("XTerm")]);
+        run.claim(&[open(1, "XTerm")]);
+        run.give_up(0, secs(1), "error-x");
+        run.ask(0);
+        assert_eq!(run.next_deadline(), Some(RESTORE_TIMEOUT));
+        run.give_up(0, secs(4), "error-x");
+        assert!(run.report().is_none());
     }
 
     #[test]

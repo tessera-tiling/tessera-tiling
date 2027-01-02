@@ -138,14 +138,16 @@ impl Win32Translation {
     pub const INK_DARK: u32 = 0x00ff_ffff;
     pub const MUTED_DARK: u32 = 0x00c8_c8c8;
     pub const CARD_LIGHT: u32 = 0x00fb_fbfb;
+    /// The dark card. An icon tile lays a tenth of the accent over it.
     pub const CARD_DARK: u32 = 0x002b_2b2b;
 
     /// Live Fluent roles in COLORREF byte order.
     #[must_use]
     pub fn role(role: Color, dark: bool) -> u32 {
         match (role, dark) {
-            (Color::WindowBackground, false) => 0x00f3_f3f3,
-            (Color::WindowBackground, true) => 0x0020_2020,
+            // A dialog has the ground of the window.
+            (Color::WindowBackground | Color::Surface, false) => 0x00f3_f3f3,
+            (Color::WindowBackground | Color::Surface, true) => 0x0020_2020,
             (Color::Text, false) => Self::TEXT_LIGHT,
             (Color::Text, true) => Self::INK_DARK,
             (Color::SecondaryText, false) => Self::MUTED_LIGHT,
@@ -185,8 +187,6 @@ impl Win32Translation {
             (Color::Danger, true) => 0x00a4_99ff,
             (Color::Field, false) => 0x00ff_ffff,
             (Color::Field, true) => Self::FIELD_DARK,
-            (Color::Surface, false) => 0x00ff_ffff,
-            (Color::Surface, true) => Self::FIELD_DARK,
             (Color::Card, false) => Self::CARD_LIGHT,
             (Color::Card, true) => Self::CARD_DARK,
             (Color::Sidebar, false) => 0x00ee_eeee,
@@ -469,6 +469,7 @@ mod color_tests {
     use tessera_ui::Design;
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use tessera_ui::wcag::contrast_ratio;
 
     #[test]
     fn a_role_at_full_opacity_is_the_theme_value_in_both_themes() {
@@ -539,6 +540,24 @@ mod color_tests {
     }
 
     #[test]
+    fn a_free_permission_level_stands_out_from_its_card_and_from_the_chosen_one() {
+        let bytes = |value: u32| {
+            let [r, g, b, _] = value.to_le_bytes();
+            [r, g, b].map(f64::from)
+        };
+        let (track, chosen, _) = DrawnValues::for_design(Design::Windows).levels();
+        for dark in [false, true] {
+            let free = T::role(track, dark);
+            assert_ne!(free, T::role(Color::Card, dark), "dark={dark}");
+            let chosen = T::role(chosen, dark);
+            assert!(
+                contrast_ratio(bytes(free), bytes(chosen)) >= 3.0,
+                "dark={dark}"
+            );
+        }
+    }
+
+    #[test]
     fn alpha_lays_the_role_over_what_is_under_it() {
         let spec = ColorSpec::role(Color::Text);
         assert_eq!(
@@ -553,7 +572,6 @@ mod color_tests {
 
     #[test]
     fn resolved_roles_meet_wcag_in_light_dark_and_high_contrast() {
-        use tessera_ui::wcag::contrast_ratio;
         // `0x00BBGGRR` to sRGB channels.
         let rgb = |colorref: u32| {
             [

@@ -167,7 +167,9 @@ pub fn readmission_candidate(
     };
     let mut probe = state.clone();
     if snapshot.output() != output {
-        probe.move_window_to_output(window, output).ok()?;
+        probe
+            .move_window_to_output(window, output, crate::observed::MoveOrigin::Automatic)
+            .ok()?;
     }
     probe.window_mut(window)?.model.set_overflow_float(None);
 
@@ -468,7 +470,9 @@ pub fn overflow_move_candidate(
         return None;
     }
     let mut candidate = state.clone();
-    candidate.move_window_to_output(window, output).ok()?;
+    candidate
+        .move_window_to_output(window, output, crate::observed::MoveOrigin::Automatic)
+        .ok()?;
     windows_to_minimize_for_output(&candidate, output)
         .is_empty()
         .then_some(candidate)

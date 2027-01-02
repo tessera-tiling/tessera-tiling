@@ -414,6 +414,15 @@ fn a_swap_across_outputs_trades_the_leaf_and_the_place_in_the_order() {
     let moved = |id, output| Effect::MoveWindowToOutput {
         window: WindowId::new(id),
         output: OutputId::new(output),
+        operation: effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::MoveWindowToOutput {
+                    window, operation, ..
+                } if *window == WindowId::new(id) => Some(operation.clone()),
+                _ => None,
+            })
+            .unwrap(),
     };
     assert_eq!(effects[..2], [moved(5, 0), moved(2, 1)]);
     assert_eq!(effects.len(), 4, "and the frames of both: {effects:?}");

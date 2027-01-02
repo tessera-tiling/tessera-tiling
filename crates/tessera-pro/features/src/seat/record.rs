@@ -2,8 +2,17 @@
 //! Decode the complete record first. A partial credential can request renewal,
 //! but cannot establish access.
 
-use super::{Seat, SeatStoreError, Seats, State};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use super::{Seat, SeatStoreError, Seats, State, store_error};
 use serde_json::Value;
+use tessera_app::AppError;
+
+/// How long an action of the user waits for the store: time to type a password.
+const ANSWER_LIMIT: Duration = Duration::from_secs(120);
+/// The pause between two looks at a store that has not answered.
+const ANSWER_POLL: Duration = Duration::from_millis(100);
 
 pub(super) enum Record {
     Ready(State),
@@ -27,10 +36,43 @@ impl Seats {
         Ok(Record::Damaged(bytes))
     }
 
+    /// The record for an action of the user, who may have to answer the prompt of the store first.
+    /// It blocks until then, so it never runs on the thread of the session.
+    pub(super) fn answered(&self) -> Result<Record, SeatStoreError> {
+        self.store.allow_prompt();
+        let limit = Instant::now() + ANSWER_LIMIT;
+        loop {
+            match self.record() {
+                Err(SeatStoreError::Waiting)
+                    if Instant::now() < limit && !self.stop.load(Ordering::SeqCst) =>
+                {
+                    std::thread::sleep(ANSWER_POLL);
+                }
+                answer => return answer,
+            }
+        }
+    }
+
+    /// Runs `change`, which the user asked for, on the stored state with the lock file held.
+    pub(super) fn asked<T>(
+        &self,
+        change: impl FnOnce(&mut State) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let _guard = self.exclusive()?;
+        match self.answered().map_err(store_error)? {
+            Record::Ready(mut state) => {
+                state.asked = true;
+                change(&mut state)
+            }
+            Record::Damaged(_) => Err(store_error(SeatStoreError::Damaged)),
+        }
+    }
+
     /// Keeps a dated copy of a damaged record. Called right before a new one takes its place, so
     /// reading it again and again leaves no copies behind.
     pub(super) fn set_aside(&self, bytes: &[u8]) -> Result<(), SeatStoreError> {
         let date = crate::access::utc_minute(self.clock.now());
+        self.store.allow_prompt();
         self.store.backup(&date[..10], bytes)
     }
 }
@@ -77,5 +119,6 @@ pub(super) fn recover(bytes: &[u8], license: &str) -> Option<State> {
         pending: value["pending"].as_str().map(str::to_owned),
         floor: value["floor"].as_u64().unwrap_or_default(),
         notice: None,
+        asked: false,
     })
 }
