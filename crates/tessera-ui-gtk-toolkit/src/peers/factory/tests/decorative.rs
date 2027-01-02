@@ -49,7 +49,7 @@ fn a_decorative_text_is_not_read() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK");
         let page = NodeId::root(TreeSurface::Preferences);
-        let text = |name: &str, decorative: bool| {
+        let text = |name: &'static str, decorative: bool| {
             TreeNode::new(page.child(name), NodeKind::Info)
                 .with_text(TextRef::verbatim(name))
                 .with_decorative(decorative)
