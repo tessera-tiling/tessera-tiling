@@ -25,19 +25,18 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::integration::{Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJob};
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
-use tessera_ui::preferences::navigation::{PageMemory, SectionId, build_search_index};
+use tessera_ui::preferences::navigation::{SectionId, build_search_index};
 use tessera_ui::preferences::pages::driver::Follow;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
 use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::pages::shell::{nav_item_id, section_badges};
+use tessera_ui::preferences::window_actions::ListenerFacts;
 use tessera_ui::preferences::window_controller::{
     FolderChoice, FolderChoiceId, TimerId, WindowCommand, WindowController, WindowInput,
 };
 use tessera_ui::preferences::{
-    AboutState, McpListenerState, OpenWindows, PreferencesChange, PreferencesModel, WindowPicker,
-    WindowSession,
+    AboutState, OpenWindows, PreferencesChange, PreferencesModel, WindowPicker, WindowSession,
 };
-use tessera_ui::toolkit::component::{Level, TextRef};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
 use tessera_ui::toolkit::names::Measure;
@@ -57,7 +56,7 @@ use super::navigation::NavigationShell;
 use super::sheet::open_layer;
 use super::toast::Toasts;
 use super::widgets::common::run_command_action;
-use crate::peers::px;
+use crate::peers::{COMPACT_CLASS, px};
 use crate::profile::GtkProfile;
 
 mod native;
@@ -81,9 +80,17 @@ thread_local! {
 
 /// The application the preferences window `window` belongs to.
 pub(crate) fn app_of(window: &gtk4::ApplicationWindow) -> Option<Rc<App>> {
+    app_in(window.upcast_ref())
+}
+
+/// [`app_of`] for any widget of the window.
+fn app_in(window: &gtk4::Window) -> Option<Rc<App>> {
     APPS.with_borrow(|apps| {
         apps.iter()
-            .find(|(weak, _)| weak.upgrade().as_ref() == Some(window))
+            .find(|(weak, _)| {
+                weak.upgrade()
+                    .is_some_and(|app| app.upcast_ref::<gtk4::Window>() == window)
+            })
             .map(|(_, app)| Rc::clone(app))
     })
 }
@@ -157,6 +164,24 @@ impl Ui {
         self.window.upgrade()
     }
 
+    /// Lays the pages and the toasts out in the narrow or wide form, and names it on the window:
+    /// the rules of a look that has rows of its own read the class.
+    fn show_form(&self, narrow: bool) {
+        if let Some(window) = self.window() {
+            if narrow {
+                window.add_css_class(COMPACT_CLASS);
+            } else {
+                window.remove_css_class(COMPACT_CLASS);
+            }
+        }
+        for (_, view) in &self.views {
+            view.set_compact(narrow);
+        }
+        if let Some(toasts) = &self.toasts {
+            toasts.set_narrow(narrow);
+        }
+    }
+
     fn visible(&self) -> bool {
         self.window().is_some_and(|window| window.is_visible())
     }
@@ -190,15 +215,13 @@ pub(crate) struct App {
     timers: RefCell<Vec<(TimerId, glib::SourceId)>>,
     /// The listener of the session the AI agents page showed last: a listener that comes or goes
     /// is news the reader hears once, not every second.
-    listener: Cell<(McpListenerState, bool, tessera_settings::McpMode)>,
+    listener: Cell<ListenerFacts>,
     /// What the notices last told a screen reader, so a retry's answer is heard once.
-    heard: RefCell<Option<String>>,
+    heard: RefCell<Option<NodeId>>,
     /// The change running behind the integration group.
     job: RefCell<Option<IntegrationJob>>,
     /// Whether the controller has asked a question that it has not closed yet.
     question_open: Cell<bool>,
-    /// The last preference page the reader saw: a hidden window opens on it again.
-    memory: PageMemory,
     /// How long the controller keeps the last toast it floated, and whether the command before
     /// is that toast (its timer is the one that follows).
     toast_lifetime: Cell<Option<Duration>>,
@@ -222,7 +245,6 @@ impl App {
         .with_click_picker(services.click_picker.clone())
         .with_opener(Rc::clone(&services.opener))
         .with_sections(services.sections.clone());
-        session.offer_layout_suggestion();
         let general = model.general.clone();
         let window = Rc::new_cyclic(|me: &Weak<App>| {
             let pages = PageSet::<GtkProfile>::new(session.clone(), window_id(), content_id());
@@ -249,15 +271,10 @@ impl App {
                 look: RefCell::default(),
                 narrow: Cell::new(false),
                 timers: RefCell::default(),
-                listener: Cell::new((
-                    general.mcp_listener,
-                    general.mcp_switch_on(),
-                    general.mcp_mode,
-                )),
+                listener: Cell::new(ListenerFacts::read(&general)),
                 heard: RefCell::default(),
                 job: RefCell::default(),
                 question_open: Cell::new(false),
-                memory: PageMemory::default(),
                 toast_lifetime: Cell::new(None),
                 after_toast: Cell::new(false),
                 me: me.clone(),
@@ -366,21 +383,10 @@ impl App {
     pub(crate) fn open(&self, look: &dyn GtkLook, page: Option<&str>) {
         self.follow_language();
         let visible = self.ui().is_some_and(|ui| ui.visible());
-        let page = if visible {
-            page.map(str::to_owned)
-        } else {
-            let last = self.ui().and(self.memory.recall());
-            page.map(str::to_owned)
-                .or_else(|| last.map(|section| section.id().to_owned()))
-                .or_else(|| {
-                    Some(
-                        (self.session.snapshot_provider)()
-                            .active_tab
-                            .id()
-                            .to_owned(),
-                    )
-                })
-        };
+        let page = tessera_ui::preferences::page_composition::opening_page(visible, page, || {
+            (self.session.snapshot_provider)().active_tab
+        })
+        .map(str::to_owned);
         if visible {
             // A window on screen comes forward as it is, showing what changed outside it.
             self.post(WindowInput::ModelChanged);
@@ -414,13 +420,18 @@ impl App {
 /// when the entry took the focus: a look that hides the entry (a collapsed
 /// sidebar) gets the key afterwards and brings it back. The controller
 /// rides the bubble phase, so a focused shortcut recorder claims Ctrl+K first.
-fn search_shortcut(shell: &NavigationShell) -> gtk4::EventControllerKey {
+fn search_shortcut(
+    window: &gtk4::ApplicationWindow,
+    shell: &NavigationShell,
+) -> gtk4::EventControllerKey {
     let key_controller = gtk4::EventControllerKey::new();
     let search = shell.search.clone();
-    key_controller.connect_key_pressed(move |_, keyval, _, modifier| {
-        if modifier.contains(gtk4::gdk::ModifierType::CONTROL_MASK)
-            && (keyval == gtk4::gdk::Key::k || keyval == gtk4::gdk::Key::K)
-            && search.grab_focus()
+    let design = shell.design;
+    let window = window.downgrade();
+    key_controller.connect_key_pressed(move |_, keyval, keycode, state| {
+        if window.upgrade().is_some_and(|window| {
+            starts_search(window.upcast_ref(), design, keyval, keycode, state)
+        }) && search.grab_focus()
         {
             gtk4::glib::Propagation::Stop
         } else {
@@ -430,19 +441,62 @@ fn search_shortcut(shell: &NavigationShell) -> gtk4::EventControllerKey {
     key_controller
 }
 
+/// Whether the core starts the search for this press in `window`, drawn in `design`. The state
+/// comes from the core's controller and the layer over the window: a recorder that records keeps
+/// the chord, and so does an open question. A recorder also claims its keys before a controller
+/// of the window sees them; the guard answers for the presses that reach this point anyway.
+pub fn starts_search(
+    window: &gtk4::Window,
+    design: tessera_ui::Design,
+    keyval: gtk4::gdk::Key,
+    keycode: u32,
+    state: gtk4::gdk::ModifierType,
+) -> bool {
+    crate::peers::press_of(keyval, keycode, state).is_some_and(|stroke| {
+        tessera_ui::preferences::navigation::starts_search(
+            design,
+            &stroke,
+            app_in(window).is_some_and(|app| app.controller.borrow().recording()),
+            open_layer(window).is_some(),
+        )
+    })
+}
+
 /// Escape in the window, wherever the focus is: the controller decides which layer answers it
 /// (the question, the page, the search, the window). A controller of its own keeps the key from
 /// the Ctrl+K search shortcut; both ride the default bubble phase, so a focused popover consumes
 /// Escape first, and a sheet over the window answers its own Escape.
-fn escape_key(window: &gtk4::ApplicationWindow, post: &Post) -> gtk4::EventControllerKey {
+fn escape_key(
+    window: &gtk4::ApplicationWindow,
+    post: &Post,
+    toasts: Option<std::rc::Weak<Toasts>>,
+) -> gtk4::EventControllerKey {
     let escape_controller = gtk4::EventControllerKey::new();
     escape_controller.connect_key_pressed({
         let window = window.downgrade();
         let post = Rc::clone(post);
-        move |_, keyval, _, _| {
+        move |_, keyval, _, modifiers| {
             let Some(window) = window.upgrade() else {
                 return gtk4::glib::Propagation::Proceed;
             };
+            if keyval == gtk4::gdk::Key::z
+                && modifiers == gtk4::gdk::ModifierType::CONTROL_MASK
+                && tessera_ui::toolkit::event::routing::routes_undo(
+                    true,
+                    gtk4::prelude::GtkWindowExt::focus(&window)
+                        .is_some_and(|w| w.is::<gtk4::Editable>() || w.is::<gtk4::TextView>()),
+                    false,
+                    open_layer(window.upcast_ref()).is_some(),
+                )
+            {
+                post(WindowInput::UndoKey {
+                    button_focused: toasts
+                        .as_ref()
+                        .and_then(std::rc::Weak::upgrade)
+                        .is_some_and(|t| t.has_focus()),
+                });
+                return gtk4::glib::Propagation::Stop;
+            }
             if keyval == gtk4::gdk::Key::Escape {
                 if !crate::peers::factory::cancel_row_drag()
                     && open_layer(window.upcast_ref()).is_none()
@@ -481,7 +535,13 @@ pub fn bare_page(
         section,
     );
     if let Some(page) = app.controller.borrow().page() {
-        let _ = view.render_page(page);
+        let _ = view.render_page(
+            page,
+            app.controller
+                .borrow()
+                .finished_page()
+                .expect("the page is open"),
+        );
     }
     let widget = view.widget();
     (Box::new((app, view)), widget)

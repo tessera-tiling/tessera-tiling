@@ -94,35 +94,6 @@ impl PreviewScene {
         self.exit_start_ms().saturating_add(self.exit_ms)
     }
 
-    /// How long the picture stays as drawn from `t_ms`, in milliseconds: 0 while a window
-    /// arrives, moves or fades, otherwise the wait until the next of those starts (the loop
-    /// restarts with the first arrival). A scene with no loop never changes: `u32::MAX`.
-    ///
-    /// A native view that redraws only when this runs out never ticks through the hold.
-    pub fn still_for_ms(&self, t_ms: u32) -> u32 {
-        let loop_ms = self.loop_ms();
-        if loop_ms == 0 {
-            return u32::MAX;
-        }
-        let cycle_ms = t_ms % loop_ms;
-        let arrivals = self
-            .windows
-            .iter()
-            .map(|window| (window.enter_delay_ms, self.enter_ms));
-        let fade = (self.exit_start_ms(), self.exit_ms);
-
-        let mut next_ms = loop_ms;
-        for (start_ms, length_ms) in arrivals.chain([fade]) {
-            if length_ms > 0 && (start_ms..start_ms.saturating_add(length_ms)).contains(&cycle_ms) {
-                return 0;
-            }
-            if start_ms > cycle_ms {
-                next_ms = next_ms.min(start_ms);
-            }
-        }
-        next_ms - cycle_ms
-    }
-
     /// Whether the picture moves: its scene has a loop and the person did not ask for reduced
     /// motion. A library reads its own setting and asks here; it never reads the loop length.
     pub fn animates(&self, reduced_motion: bool) -> bool {
@@ -183,70 +154,5 @@ pub(super) fn drawn_rect(area: Rect, frame: Rect, spacing: Option<LayoutSpacing>
         y: f64::from(area.y()) + top + y + gap.1 / 2.0,
         width: (f64::from(frame.width()) * scale_x - gap.0).max(1.0),
         height: (f64::from(frame.height()) * scale_y - gap.1).max(1.0),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use tessera_core::layout::LayoutOptions;
-
-    use super::*;
-    use crate::preview::{build_scene, window_pose};
-
-    fn scene() -> PreviewScene {
-        build_scene(LayoutId::ALL[0], &LayoutOptions::default()).expect("a scene")
-    }
-
-    fn poses(scene: &PreviewScene, t_ms: u32) -> Vec<Option<WindowPose>> {
-        (0..scene.windows.len())
-            .map(|index| window_pose(scene, t_ms, index))
-            .collect()
-    }
-
-    #[test]
-    fn a_scene_without_a_loop_never_changes() {
-        let mut scene = scene();
-        scene.enter_ms = 0;
-        scene.hold_ms = 0;
-        scene.exit_ms = 0;
-        for window in &mut scene.windows {
-            window.enter_delay_ms = 0;
-        }
-        assert_eq!(scene.still_for_ms(123), u32::MAX);
-    }
-
-    #[test]
-    fn the_picture_moves_while_windows_arrive_and_fade_and_rests_between() {
-        let scene = scene();
-        assert_eq!(scene.still_for_ms(0), 0, "the first window arrives at once");
-        assert_eq!(scene.still_for_ms(scene.enter_ms - 1), 0);
-        // The first change settled; the second window arrives at the step delay.
-        let second = scene.windows[1].enter_delay_ms;
-        assert_eq!(scene.still_for_ms(scene.enter_ms), second - scene.enter_ms);
-        // The finished arrangement holds until the fade.
-        assert_eq!(scene.still_for_ms(scene.settled_ms()), scene.hold_ms);
-        assert_eq!(scene.still_for_ms(scene.exit_start_ms()), 0);
-        assert_eq!(scene.still_for_ms(scene.loop_ms() - 1), 0);
-        // Time keeps counting past the loop's end.
-        assert_eq!(scene.still_for_ms(scene.loop_ms() + 5), 0);
-    }
-
-    #[test]
-    fn nothing_moves_inside_a_wait() {
-        for layout in LayoutId::ALL {
-            let Some(scene) = build_scene(layout, &LayoutOptions::default()) else {
-                continue;
-            };
-            for t_ms in (0..scene.loop_ms()).step_by(13) {
-                let wait = scene.still_for_ms(t_ms);
-                if wait == 0 {
-                    continue;
-                }
-                let shown = poses(&scene, t_ms);
-                for probe in [t_ms + wait / 2, t_ms + wait - 1] {
-                    assert_eq!(poses(&scene, probe), shown, "{layout:?} at {t_ms} + {wait}");
-                }
-            }
-        }
     }
 }

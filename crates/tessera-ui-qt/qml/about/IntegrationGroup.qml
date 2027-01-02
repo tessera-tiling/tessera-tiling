@@ -12,6 +12,8 @@ import app.tesseratiling.tessera
 
 ColumnLayout {
     id: group
+    readonly property string nodeId: integration?.id ?? ""
+    readonly property bool placesItself: true
     // The node of the group, the result of the last change and the controller that carries the
     // press back.
     required property var integration
@@ -22,7 +24,7 @@ ColumnLayout {
     objectName: "about-integration"
     Layout.fillWidth: true
     visible: group.integration !== null
-    spacing: Translation.spacingTight
+    spacing: Translation.values.spacingTight
     // The rows of the group stand in its card.
     readonly property var card: Ui.part(group.integration, "card")
     readonly property var cardShape: group.drawn ? group.drawn.card : null
@@ -75,10 +77,11 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Layout.topMargin: group.padBlock
                         Layout.bottomMargin: group.padBlock
-                        Layout.minimumHeight: Math.max(0, Translation.measureMinRowHeight - 2 * group.padBlock)
+                        Layout.minimumHeight: Math.max(0, Translation.values.measureMinRowHeight - 2 * group.padBlock)
                         spacing: Translation.spacingHairline
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "about-integration-" + modelData.name
                             Layout.fillWidth: true
                             text: Ui.text(modelData)
@@ -88,6 +91,7 @@ ColumnLayout {
                         }
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "about-integration-description"
                             readonly property var node: Ui.part(modelData, "description")
                             Layout.fillWidth: true
@@ -107,7 +111,7 @@ ColumnLayout {
     RowLayout {
         objectName: "about-integration-actions"
         Layout.alignment: Ui.alignment(group.integration, false)
-        spacing: Translation.spacingRelated
+        spacing: Translation.values.spacingRelated
 
         Repeater {
             model: Ui.parts(group.integration, "action")
@@ -124,6 +128,7 @@ ColumnLayout {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "about-integration-result"
         Layout.fillWidth: true
         visible: group.result !== undefined && group.result !== ""

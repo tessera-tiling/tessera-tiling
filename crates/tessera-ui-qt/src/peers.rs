@@ -20,7 +20,7 @@ use tessera_ui::toolkit::component::{
     Level, Miniature, NodeKind as Kind, NodeState, NumberState, PreviewFrame, Tree,
 };
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::factory::{ResolvedNode, ResolvedOption};
+use tessera_ui::toolkit::factory::{ReaderText, ResolvedNode, ResolvedOption};
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::LayoutSpec;
@@ -49,6 +49,13 @@ pub struct QtPeerRecord {
     pub text: Option<String>,
     /// The name the core gives the node for a reader when it differs from the text.
     pub accessible_name: Option<String>,
+    pub value_text: Option<String>,
+    /// What a reader hears after the name of a control: its own description, its notes and why
+    /// it is off.
+    pub description: Option<String>,
+    /// What a reader hears of a recorder: Qt has no value for a button, so the keys are in the
+    /// description. `None` for any other node.
+    pub reader: Option<ReaderText>,
     /// A window, dialog, toast or HUD that is on screen.
     pub open: bool,
     /// The row a list was last asked to scroll into view.
@@ -81,6 +88,8 @@ pub struct QtPeerRecord {
     pub opens: Option<SectionId>,
     /// The note a fold shows beside its title.
     pub summary: Option<String>,
+    /// The neutral raster of the symbol beside the node, as QML asks for it.
+    pub symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 impl QtPeerRecord {
@@ -98,6 +107,10 @@ type Inventory = Arc<Mutex<BTreeMap<NodeId, QtPeerRecord>>>;
 
 fn locked(inventory: &Inventory) -> MutexGuard<'_, BTreeMap<NodeId, QtPeerRecord>> {
     inventory.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn recorder_reader(node: &ResolvedNode) -> Option<ReaderText> {
+    (node.kind == Kind::ShortcutRecorder).then(|| node.reader_text(false))
 }
 
 /// The one peer type of [`QtFactory`]. The QML window draws from the record it keeps.
@@ -121,6 +134,9 @@ impl Peer for QtPeer {
             record.text.clone_from(&node.text);
             record.drawn = std::rc::Rc::clone(&node.drawn);
             record.accessible_name.clone_from(&node.accessible_name);
+            record.value_text.clone_from(&node.value_text);
+            record.description.clone_from(&node.description);
+            record.reader = recorder_reader(node);
             record.state.clone_from(&node.state);
             record.level = node.level;
             record.enabled = node.enabled;
@@ -132,6 +148,7 @@ impl Peer for QtPeer {
             record.preview = node.preview;
             record.miniature.clone_from(&node.miniature);
             record.opens = node.opens;
+            record.symbol_art = crate::symbols::publish(node);
         });
     }
 
@@ -293,8 +310,13 @@ impl NativeNotificationBackend for QtNotifier {
         self.service.availability()
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
-        self.service.post(tree, localizer)
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
+        self.service.post(tree, localizer, callback)
     }
 }
 

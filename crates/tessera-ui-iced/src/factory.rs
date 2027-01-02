@@ -95,14 +95,6 @@ impl IcedFactory {
             hud_placement: HudPlacement::Surface,
         }
     }
-
-    /// The factory whose HUD peers carry `placement` (Task 4 Step 2): the
-    /// composition root sets what [`crate::hud::placement_for`] resolves.
-    #[must_use]
-    pub fn with_hud_placement(mut self, placement: HudPlacement) -> Self {
-        self.hud_placement = placement;
-        self
-    }
 }
 
 impl ToolkitFactory for IcedFactory {

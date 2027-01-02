@@ -12,17 +12,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::common;
-use common::fixture;
+use common::{Silent, fixture};
 use tessera_app::message_ids;
 use tessera_app::wiring::{preferences_model, preferences_on_change};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, shipped_locales};
 use tessera_settings::NotificationStyle;
-use tessera_ui::hud::HudNotice;
 use tessera_ui::preferences::edit::ControlId;
-use tessera_ui::{
-    Margins, NotificationError, NotificationStrategy, Notifier, PreferencesChange, PreferencesModel,
-};
+use tessera_ui::{Margins, Notifier, PreferencesChange, PreferencesModel};
 use tessera_ui_gtk_toolkit::configure_application_with_look;
 use tessera_ui_gtk_toolkit::preferences::PreferencesServices;
 use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook};
@@ -31,24 +28,10 @@ use crate::support;
 
 use gtk4::prelude::*;
 
-#[derive(Default)]
-struct TestNotificationSink(RefCell<Vec<String>>);
-
-impl NotificationStrategy for TestNotificationSink {
-    fn try_deliver(&self, _: &str, content: &HudNotice) -> Result<(), NotificationError> {
-        self.0.borrow_mut().push(content.text.clone());
-        Ok(())
-    }
-}
-
-fn make_notifier() -> (Rc<RefCell<Notifier>>, Rc<TestNotificationSink>) {
-    let sink = Rc::new(TestNotificationSink::default());
-    let notifier = Notifier::with_strategies(
-        NotificationStyle::Hud,
-        Rc::clone(&sink) as Rc<dyn NotificationStrategy>,
-        Rc::clone(&sink) as Rc<dyn NotificationStrategy>,
-    );
-    (Rc::new(RefCell::new(notifier)), sink)
+fn make_notifier() -> Rc<RefCell<Notifier>> {
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::Hud, Rc::new(Silent), Rc::new(Silent));
+    Rc::new(RefCell::new(notifier))
 }
 
 /// What the reader and the configuration file show after one run of the pointer-and-keyboard
@@ -139,9 +122,10 @@ fn drive(style: &str, look: Rc<dyn GtkLook>, locale: &'static str) -> Outcome {
     let config_path = fx.config.clone();
     let read_config = || std::fs::read_to_string(&config_path).unwrap_or_default();
     let session = Rc::new(RefCell::new(fx.session));
-    let (notifier, _sink) = make_notifier();
+    let notifier = make_notifier();
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         notifier,
         Rc::new(Cell::new(locale)),
         tessera_i18n::LocaleEnv::new(Some(locale), &[]),
@@ -219,7 +203,10 @@ fn drive(style: &str, look: Rc<dyn GtkLook>, locale: &'static str) -> Outcome {
     }
     support::settle_until("the resize interval to show", || entry.is_mapped());
     scroll_into_view(&entry);
-    support::click_widget(&window, &entry);
+    // The centre of the narrow box of the GTK look is a step button: click the text.
+    let text = support::find_widget(&entry, &|widget| widget.is::<gtk4::Text>())
+        .expect("the resize interval has a text to type into");
+    support::click_widget(&window, &text);
     // The reader types the value and confirms it: the core judges it then.
     support::press_keys(&window, &["ctrl+a", "x", "Return"]);
     let rejection = Localizer::with_locale(locale).text("error-ui-window-resize-interval");

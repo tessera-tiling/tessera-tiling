@@ -103,7 +103,7 @@ pub(super) fn tag(parent: &NodeId, field: AboutField, value: &str) -> TreeNode {
 /// with the button that copies them at the end. The mark and the texts stay side by side in
 /// every width; the copy button goes under them once the window turns compact. A library reads
 /// the arrangement here and invents none of it.
-pub(super) fn identity(page: &NodeId, state: &AboutState) -> TreeNode {
+pub(super) fn identity(bindings: &mut Commands, page: &NodeId, state: &AboutState) -> TreeNode {
     let id = cards::card_id(page, "identity");
     let brand = TextRef::new(tessera_i18n::ids::UI_NAV_BRAND);
     let head_id = id.child("head");
@@ -115,12 +115,14 @@ pub(super) fn identity(page: &NodeId, state: &AboutState) -> TreeNode {
             gap: Some(Spacing::Symbol),
             lead: Some(Spacing::Related),
             wrap: true,
+            give_way: GiveWay::Early,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(
             AboutField::ALL.map(|field| tag(&texts.child("chips"), field, &state.raw_fact(field))),
         );
     let copy = action_button(
+        bindings,
         page,
         Action::Copy,
         TextRef::new(tessera_i18n::ids::UI_BUTTON_ABOUT_COPY),
@@ -140,6 +142,8 @@ pub(super) fn identity(page: &NodeId, state: &AboutState) -> TreeNode {
     // The application icon leads the row, in the size the core names.
     let mark = TreeNode::new(head_id.child("mark"), NodeKind::Diagram)
         .with_symbol(Symbol::OwnApplication)
+        // The name of the application stands beside it.
+        .with_decorative(true)
         .with_layout(LayoutSpec {
             size: SizeRule::Metric(Measure::BrandMarkSize),
             ..LayoutSpec::of(NodeKind::Diagram)

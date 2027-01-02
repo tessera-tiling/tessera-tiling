@@ -40,6 +40,8 @@ mod monitor_frames;
 mod native_id_semantics;
 #[path = "model/observed_rebuild.rs"]
 mod observed_rebuild;
+#[path = "model/profile_choices.rs"]
+mod profile_choices;
 #[path = "model/removal.rs"]
 mod removal;
 #[path = "model/resolve_scope.rs"]
@@ -60,7 +62,7 @@ mod session_model {
     use tessera_core::geometry::Rect;
     use tessera_core::handle::SessionEpoch;
     use tessera_core::layout::{LayoutId, WindowId};
-    use tessera_core::model::{IdentityField, LayoutSlot, OutputId, Session, WorkspaceId};
+    use tessera_core::model::{IdentityField, OutputId, Session, WorkspaceId};
     use tessera_core::observed::{
         ObservedChange, ObservedSnapshot, Window, WindowMembership, WindowTitle,
     };
@@ -84,6 +86,7 @@ mod session_model {
             workspaces: Vec::new(),
             count_known: false,
             active_workspace: workspace,
+            outputs_on_every_workspace: Vec::new(),
             windows,
             active_window: active,
         }
@@ -109,7 +112,10 @@ mod session_model {
         )
         .unwrap();
 
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
         assert!(
             state
                 .layouts()
@@ -124,7 +130,10 @@ mod session_model {
     fn per_workspace_switch_inherits_layout_for_missing_slot() {
         let mut state = two_output_session();
         apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
 
         // Switching to workspace 1 (which has no slot yet) inherits from workspace 0.
         super::commands_support::apply_and_confirm(
@@ -133,15 +142,16 @@ mod session_model {
         )
         .unwrap();
 
-        let slot_ws1 = LayoutSlot {
-            workspace: Some(WorkspaceId::new(1)),
-            output: None,
-        };
         assert_eq!(
-            state.layouts().get(&slot_ws1).map(|s| s.layout),
+            state
+                .stored_layout(Some(WorkspaceId::new(1)), None)
+                .map(|s| s.layout()),
             Some(LayoutId::Wide)
         );
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
     }
 
     #[test]
@@ -149,7 +159,10 @@ mod session_model {
         let mut state = two_output_session();
         // On workspace 0, toggle Wide (previous on shared/output is Tall).
         apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
 
         // Switch to workspace 1 (inherits Wide) and toggle Wide: toggles back to Tall.
         super::commands_support::apply_and_confirm(
@@ -158,7 +171,10 @@ mod session_model {
         )
         .unwrap();
         apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Tall);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Tall
+        );
     }
 
     #[test]
@@ -265,14 +281,365 @@ mod session_model {
     }
 
     fn clamp(state: &mut Session, id: WindowId, requested: u32, effective: u32) {
-        state.learn_floor(
-            id,
-            Rect::new(10, 50, requested, 1109).unwrap(),
-            LearnedMinimum {
-                width: effective,
-                height: 0,
-            },
-        );
+        state.measure_size_reply(limit_evidence::measured(id, requested, effective));
+    }
+
+    mod limit_evidence {
+        use super::*;
+
+        #[test]
+        fn an_opening_floor_sample_and_its_duplicate_do_not_bind_the_tile() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 525);
+            clamp(&mut state, id, 400, 525);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn agreeing_opening_samples_at_different_requests_do_not_bind_the_tile() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 525);
+            clamp(&mut state, id, 450, 525);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn changing_size_steps_never_establish_a_floor() {
+            let (mut state, id) = session();
+            clamp(&mut state, id, 400, 425);
+            clamp(&mut state, id, 430, 450);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        pub(super) fn measured(
+            id: WindowId,
+            requested: u32,
+            reached: u32,
+        ) -> tessera_core::conciliation::SettleOutcome {
+            tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: Rect::new(10, 50, requested, 800).unwrap(),
+                effective: Rect::new(10, 50, reached, 800).unwrap(),
+                status: tessera_core::conciliation::SettleStatus::Clamped,
+            }
+        }
+
+        pub(super) fn inventory(state: &mut Session, id: WindowId, frame: Option<Rect>) {
+            let workspace = WorkspaceId::new(0);
+            let mut windows = Vec::new();
+            if let Some(frame) = frame {
+                let mut window = Window::new(id, OUT_A, workspace);
+                window.observed.frame = Some(frame);
+                windows.push(window);
+            }
+            state.observe(ObservedChange::Rebuild(snapshot_with(
+                workspace, windows, None,
+            )));
+        }
+
+        #[test]
+        fn a_different_limit_can_be_learned_after_healing() {
+            use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+            for (width, native_hint) in [(710, false), (710, true), (740, false)] {
+                let (mut state, id) = session();
+                let first = measured(id, 900, 520);
+                state.measure_size_reply(first);
+                inventory(&mut state, id, Some(first.effective));
+                let (_, probe) = state.size_measurement_request(id, first.effective).unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: probe,
+                    effective: first.effective,
+                    status: SettleStatus::Rejected,
+                });
+                inventory(&mut state, id, Some(first.effective));
+                assert!(state.corroborate_size_reply(id, first.requested, first.effective));
+                inventory(&mut state, id, Some(first.requested));
+                assert!(state.disprove_observed_limits(id).is_some());
+                let changed = SettleOutcome {
+                    status: SettleStatus::Rejected,
+                    ..measured(id, 900, width)
+                };
+                state.measure_size_reply(changed);
+                inventory(&mut state, id, Some(changed.effective));
+                if width == 710 {
+                    assert_eq!(state.size_measurement_request(id, changed.effective), None);
+                    if native_hint {
+                        state.set_declared_minimum(
+                            id,
+                            LearnedMinimum {
+                                width: 1,
+                                height: 0,
+                            },
+                        );
+                    } else {
+                        state.cancel_size_measurement(
+                            id,
+                            Some(Rect::new(10, 50, 901, 800).unwrap()),
+                        );
+                    }
+                    state.measure_size_reply(changed);
+                    inventory(&mut state, id, Some(changed.effective));
+                }
+                let (_, next) = state
+                    .size_measurement_request(id, changed.effective)
+                    .unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: next,
+                    effective: changed.effective,
+                    status: SettleStatus::Rejected,
+                });
+                inventory(&mut state, id, Some(changed.effective));
+                assert!(state.corroborate_size_reply(id, changed.requested, changed.effective));
+                assert_eq!(state.maximum_ceiling(id).width, width);
+            }
+        }
+
+        #[test]
+        fn an_accepted_probe_does_not_hide_a_later_changed_limit() {
+            use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+            for (width, invalidate) in [(740, false), (710, true)] {
+                let (mut state, id) = session();
+                let first = measured(id, 900, 520);
+                state.measure_size_reply(first);
+                inventory(&mut state, id, Some(first.effective));
+                let (_, probe) = state.size_measurement_request(id, first.effective).unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: probe,
+                    effective: probe,
+                    status: SettleStatus::Applied,
+                });
+                inventory(&mut state, id, Some(probe));
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: first.requested,
+                    effective: first.requested,
+                    status: SettleStatus::Applied,
+                });
+                inventory(&mut state, id, Some(first.requested));
+                assert_eq!(state.maximum_ceiling(id).width, 0);
+                let delayed = SettleOutcome {
+                    status: SettleStatus::Rejected,
+                    ..first
+                };
+                state.measure_size_reply(delayed);
+                inventory(&mut state, id, Some(first.effective));
+                assert_eq!(
+                    state.size_measurement_request(id, first.effective),
+                    None,
+                    "the old refusal remains ambiguous"
+                );
+                let changed = SettleOutcome {
+                    status: SettleStatus::Rejected,
+                    ..measured(id, 900, width)
+                };
+                state.measure_size_reply(changed);
+                inventory(&mut state, id, Some(changed.effective));
+                if invalidate {
+                    assert_eq!(state.size_measurement_request(id, changed.effective), None);
+                    state.cancel_size_measurement(id, Some(Rect::new(10, 50, 901, 800).unwrap()));
+                    state.measure_size_reply(changed);
+                    inventory(&mut state, id, Some(changed.effective));
+                }
+                let (_, next) = state
+                    .size_measurement_request(id, changed.effective)
+                    .unwrap();
+                state.measure_size_reply(SettleOutcome {
+                    window: id,
+                    requested: next,
+                    effective: changed.effective,
+                    status: SettleStatus::Rejected,
+                });
+                inventory(&mut state, id, Some(changed.effective));
+                assert!(state.corroborate_size_reply(id, changed.requested, changed.effective));
+                assert_eq!(state.maximum_ceiling(id).width, width);
+            }
+        }
+
+        #[test]
+        fn a_deferred_sample_is_discarded_when_its_measured_axis_changes() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            state.size_measurement_request(id, first.effective).unwrap();
+            state.defer_size_measurement(id);
+            let changed = Rect::new(11, 50, 530, 900).unwrap();
+            inventory(&mut state, id, Some(changed));
+            assert_eq!(state.size_measurement_request(id, changed), None);
+            let next = measured(id, 900, 530);
+            state.measure_size_reply(next);
+            inventory(&mut state, id, Some(next.effective));
+            assert!(state.size_measurement_request(id, next.effective).is_some());
+        }
+
+        #[test]
+        fn a_cancelled_measurement_can_learn_after_a_fresh_refusal() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, midpoint) = state.size_measurement_request(id, first.effective).unwrap();
+            state.cancel_size_measurement(id, None);
+            assert!(!state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first, midpoint))
+            );
+            state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: midpoint,
+                effective: first.effective,
+                status: tessera_core::conciliation::SettleStatus::Rejected,
+            });
+            inventory(&mut state, id, Some(first.effective));
+            assert!(state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 520);
+        }
+
+        #[test]
+        fn a_new_plan_cancels_but_the_same_plan_keeps_the_measurement() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, midpoint) = state.size_measurement_request(id, first.effective).unwrap();
+            state.cancel_size_measurement(id, Some(first.requested));
+            state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: midpoint,
+                effective: first.effective,
+                status: tessera_core::conciliation::SettleStatus::Rejected,
+            });
+            state.cancel_size_measurement(id, Some(Rect::new(10, 50, 1000, 800).unwrap()));
+            inventory(&mut state, id, Some(first.effective));
+            assert!(!state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+        }
+
+        #[test]
+        fn a_persistent_limit_binds_only_after_a_fresh_read_and_a_distinct_request() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 600);
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+            inventory(&mut state, id, Some(first.effective));
+            let confirming = measured(id, 500, 600);
+            assert_eq!(
+                state.size_measurement_request(id, first.effective),
+                Some((first, confirming.requested))
+            );
+            assert!(!state.measure_size_reply(first));
+            assert_eq!(state.minimum_floor(id).width, 0);
+            assert!(!state.measure_size_reply(confirming));
+            assert_eq!(state.minimum_floor(id).width, 0);
+            inventory(&mut state, id, Some(confirming.effective));
+            assert!(state.corroborate_size_reply(id, first.requested, confirming.effective));
+            assert_eq!(
+                state.minimum_floor(id),
+                LearnedMinimum {
+                    width: 600,
+                    height: 0
+                }
+            );
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+        }
+
+        #[test]
+        fn accepting_the_midpoint_does_not_learn_or_repeat_a_limit() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, target) = state.size_measurement_request(id, first.effective).unwrap();
+            assert_eq!(target.width(), 710);
+            state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+                window: id,
+                requested: target,
+                effective: target,
+                status: tessera_core::conciliation::SettleStatus::Applied,
+            });
+            inventory(&mut state, id, Some(target));
+            assert!(!state.corroborate_size_reply(id, first.requested, target));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+            for _ in 0..3 {
+                inventory(&mut state, id, Some(target));
+                assert_eq!(state.size_measurement_request(id, target), None);
+            }
+        }
+
+        #[test]
+        fn a_stepped_answer_does_not_teach_or_restart_a_limit() {
+            let (mut state, id) = session();
+            let first = measured(id, 900, 520);
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, target) = state.size_measurement_request(id, first.effective).unwrap();
+            let stepped = measured(id, target.width(), 524);
+            state.measure_size_reply(stepped);
+            inventory(&mut state, id, Some(stepped.effective));
+            assert!(!state.corroborate_size_reply(id, first.requested, stepped.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 0);
+            assert_eq!(state.size_measurement_request(id, stepped.effective), None);
+        }
+
+        #[test]
+        fn a_one_point_gap_does_not_loop_a_recheck() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 401);
+            state.measure_size_reply(first);
+            for _ in 0..3 {
+                inventory(&mut state, id, Some(first.effective));
+                assert_eq!(state.size_measurement_request(id, first.effective), None);
+            }
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn independent_recheck_confirms_both_constrained_axes() {
+            use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+            let (mut state, id) = session();
+            let first = SettleOutcome {
+                window: id,
+                requested: Rect::new(10, 50, 900, 700).unwrap(),
+                effective: Rect::new(10, 50, 520, 900).unwrap(),
+                status: SettleStatus::Clamped,
+            };
+            state.measure_size_reply(first);
+            inventory(&mut state, id, Some(first.effective));
+            let (_, target) = state.size_measurement_request(id, first.effective).unwrap();
+            assert_eq!((target.width(), target.height()), (710, 800));
+            state.measure_size_reply(SettleOutcome {
+                window: id,
+                requested: target,
+                effective: first.effective,
+                status: SettleStatus::Rejected,
+            });
+            inventory(&mut state, id, Some(first.effective));
+            assert!(state.corroborate_size_reply(id, first.requested, first.effective));
+            assert_eq!(state.maximum_ceiling(id).width, 520);
+            assert_eq!(state.minimum_floor(id).height, 900);
+            assert_eq!(state.maximum_ceiling(id).height, 0);
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
+
+        #[test]
+        fn a_reused_window_id_cannot_inherit_an_opening_sample() {
+            let (mut state, id) = session();
+            let first = measured(id, 400, 600);
+            assert!(!state.measure_size_reply(first));
+            inventory(&mut state, id, None);
+            inventory(&mut state, id, Some(first.effective));
+            assert_eq!(state.size_measurement_request(id, first.effective), None);
+            assert!(!state.measure_size_reply(measured(id, 500, 600)));
+            assert_eq!(state.minimum_floor(id).width, 0);
+        }
     }
 
     #[test]
@@ -293,37 +660,43 @@ mod session_model {
     }
 
     #[test]
-    fn one_clamp_teaches_a_floor() {
+    fn a_confirmed_clamp_keeps_its_floor_at_the_accepted_limit() {
         let (mut state, id) = session();
-        clamp(&mut state, id, 400, 525);
+        confirm_width_floor(&mut state, id, 400, 525);
         assert_eq!(state.learned_minimum(id).map(|m| m.width), Some(525));
         // The window answers the floor it was asked for: stable, nothing changes.
-        state.learn_floor(
+        state.cap_learned_minimum(
             id,
-            Rect::new(10, 50, 525, 1109).unwrap(),
-            LearnedMinimum::default(),
+            LearnedMinimum {
+                width: 525,
+                height: 1109,
+            },
         );
         assert_eq!(state.learned_minimum(id).map(|m| m.width), Some(525));
     }
 
     #[test]
-    fn a_height_floor_from_one_clamp_is_learned() {
+    fn one_clamp_does_not_bind_a_height_floor() {
         let (mut state, id) = session();
-        state.learn_floor(
-            id,
-            Rect::new(909, 796, 881, 363).unwrap(),
-            LearnedMinimum {
-                width: 0,
-                height: 438,
-            },
-        );
-        assert_eq!(state.learned_minimum(id).map(|m| m.height), Some(438));
+        state.measure_size_reply(tessera_core::conciliation::SettleOutcome {
+            window: id,
+            requested: Rect::new(909, 796, 881, 363).unwrap(),
+            effective: Rect::new(909, 796, 881, 438).unwrap(),
+            status: tessera_core::conciliation::SettleStatus::Clamped,
+        });
+        assert_eq!(state.learned_minimum(id), None);
     }
 
     #[test]
     fn a_user_shrink_below_the_floor_invalidates_it() {
         let (mut state, id) = session();
-        clamp(&mut state, id, 400, 1124);
+        state.record_learned_minimum(
+            id,
+            LearnedMinimum {
+                width: 1124,
+                height: 0,
+            },
+        );
         state.cap_learned_minimum(
             id,
             LearnedMinimum {
@@ -341,10 +714,21 @@ mod session_model {
             clamp(&mut state, id, requested, effective);
         }
         assert_eq!(state.learned_minimum(id), None);
-        clamp(&mut state, id, 600, 700);
-        assert_eq!(state.learned_minimum(id), None);
-        clamp(&mut state, id, 650, 700);
+        confirm_width_floor(&mut state, id, 600, 700);
         assert_eq!(state.learned_minimum(id).map(|m| m.width), Some(700));
+    }
+
+    fn confirm_width_floor(state: &mut Session, id: WindowId, requested: u32, reached: u32) {
+        let opening = limit_evidence::measured(id, requested, reached);
+        state.measure_size_reply(opening);
+        limit_evidence::inventory(state, id, Some(opening.effective));
+        let (_, first) = state
+            .size_measurement_request(id, opening.effective)
+            .unwrap();
+        let target = first;
+        state.measure_size_reply(limit_evidence::measured(id, target.width(), reached));
+        limit_evidence::inventory(state, id, Some(opening.effective));
+        assert!(state.corroborate_size_reply(id, opening.requested, opening.effective));
     }
     #[test]
     fn learned_minimum_and_natural_size_survive_rebuild() {
@@ -438,6 +822,29 @@ mod session_model {
         assert_eq!(state.focused_output(), Some(OUT_B));
     }
 
+    /// The tray menu takes the front right after a focus shortcut.
+    #[test]
+    fn a_confirmed_focus_order_keeps_its_output_when_no_window_is_in_front() {
+        let ws = WorkspaceId::new(0);
+        let window = WindowId::new(1);
+        let mut state = two_output_session();
+        let outputs = state.outputs.clone();
+        let observe = |state: &mut Session, active| {
+            state.observe(ObservedChange::Rebuild(ObservedSnapshot {
+                outputs: outputs.clone(),
+                ..snapshot_with(ws, vec![Window::new(window, OUT_B, ws)], active)
+            }));
+        };
+        observe(&mut state, None);
+        apply_command(&mut state, Command::SetActiveWindow(Some(window))).unwrap();
+        observe(&mut state, Some(window));
+        assert_eq!(state.intent.active_window, None, "the order is confirmed");
+
+        observe(&mut state, None);
+
+        assert_eq!(state.command_output(), Some(OUT_B));
+    }
+
     #[test]
     fn window_title_is_redacted_in_debug() {
         let title = WindowTitle::new("Secret Bank Account");
@@ -517,3 +924,6 @@ mod window_set_commands;
 mod workspace;
 #[path = "model/workspace_return.rs"]
 mod workspace_return;
+
+#[path = "model/arrangement.rs"]
+mod arrangement;

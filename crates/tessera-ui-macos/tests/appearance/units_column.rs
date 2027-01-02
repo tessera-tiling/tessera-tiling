@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Typed numbers with a unit: on a page the boxes and their units line up in one column across
-//! the rows, whatever the width of the unit's text ("janelas" and "%" on the Layouts page).
+//! Typed numbers with a unit: on the Spacing page, the boxes and their units align across rows.
 //!
 //! `harness = false`: the page is `NSView`s that only exist on the process main thread. The
 //! window is made transparent and click-through before the run loop can draw it and closed at
@@ -16,13 +15,16 @@ mod native {
     use objc2::rc::Retained;
     use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSPopUpButton, NSTextField, NSView, NSWindow,
+        NSApplication, NSApplicationActivationPolicy, NSPopUpButton, NSStackView, NSTextField,
+        NSView, NSWindow,
     };
 
     use tessera_i18n::Localizer;
     use tessera_ui::PreferencesHost;
     use tessera_ui::preferences::navigation::SectionId;
-    use tessera_ui::preferences::{OpenWindows, PreferencesChange};
+    use tessera_ui::preferences::{
+        LengthUnit, OpenWindows, PreferencesChange, length_unit_message_on,
+    };
     use tessera_ui::toolkit::layout::TranslationTable;
     use tessera_ui::toolkit::names::Measure;
     use tessera_ui_macos::AppKitRuntimeAdapter;
@@ -40,29 +42,30 @@ mod native {
         }
     }
 
-    fn is_text(view: &NSView, editable: bool) -> bool {
-        view.downcast_ref::<NSTextField>()
-            .is_some_and(|field| field.isEditable() == editable)
-    }
-
-    /// The (box, unit) pairs under `view`: a label that shares its holder with an editable box
-    /// that has no placeholder (a search box's label is the ⌘K key, not a unit).
-    fn pairs(view: &NSView, found: &mut Vec<(Retained<NSView>, Retained<NSView>)>) {
+    fn pairs(view: &NSView, unit: &str, found: &mut Vec<(Retained<NSView>, Retained<NSView>)>) {
         if view.isHidden() {
             return;
         }
-        let parts = view.subviews();
-        let typed = parts.iter().find(|part| {
-            part.downcast_ref::<NSTextField>()
-                .is_some_and(|field| field.isEditable() && field.placeholderString().is_none())
-        });
-        if let Some(typed) = typed {
-            for label in parts.iter().filter(|part| is_text(part, false)) {
-                found.push((typed.retain(), label.retain()));
+        if let Some(stack) = view.downcast_ref::<NSStackView>() {
+            let parts = stack.arrangedSubviews();
+            for (control, label) in parts.iter().zip(parts.iter().skip(1)) {
+                if !label.isHidden()
+                    && label.downcast_ref::<NSTextField>().is_some_and(|field| {
+                        !field.isEditable() && field.stringValue().to_string() == unit
+                    })
+                    && let Some(field) = crate::common::find_view(&control, &|view| {
+                        !view.isHidden()
+                            && view
+                                .downcast_ref::<NSTextField>()
+                                .is_some_and(|f| f.isEditable())
+                    })
+                {
+                    found.push((field, label));
+                }
             }
         }
-        for child in parts {
-            pairs(&child, found);
+        for child in view.subviews() {
+            pairs(&child, unit, found);
         }
     }
 
@@ -80,25 +83,30 @@ mod native {
     fn boxes_and_units_share_one_column(mtm: MainThreadMarker) {
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
+        let localizer = Localizer::with_locale("pt-BR");
+        let mut model = crate::common::mac_model(&localizer);
+        model.general.terms.length_unit = LengthUnit::Points;
+        model.general.window_margins = true;
+        let unit = localizer.text(length_unit_message_on(model.general.terms).as_str());
         adapter.configure_preferences(
-            crate::common::mac_model(&Localizer::with_locale("pt-BR")),
-            Rc::new(|| crate::common::mac_model(&Localizer::with_locale("pt-BR"))),
+            model.clone(),
+            Rc::new(move || model.clone()),
             Rc::new(|| OpenWindows::Listed(Vec::new())),
             None,
             Rc::new(|_: PreferencesChange| Ok(())),
         );
         let mut problems = Vec::new();
-        let mut seen = 0;
-        let id = SectionId::Layouts;
+        let id = SectionId::Spacing;
         let window = open(&adapter, mtm, id);
         let mut found = Vec::new();
         pairs(
             &window.contentView().expect("the window has content"),
+            &unit,
             &mut found,
         );
-        seen += found.len();
-        // The number control ends at its box, or at the stepper beside the box: that edge is
-        // what the rows share (a stepper row starts its box earlier by the stepper it carries).
+        let seen = found.len();
+        // The number control ends at its box, or at the plus beside the box: that edge is
+        // what the rows share (a stepper row starts its box earlier by the buttons it carries).
         let edges: Vec<(f64, f64, String)> = found
             .iter()
             .map(|(field, unit)| {
@@ -108,7 +116,7 @@ mod native {
                 // SAFETY: the box is a live view of the window, read on the main thread.
                 if let Some(holder) = unsafe { field.superview() } {
                     for part in holder.subviews() {
-                        if part.downcast_ref::<objc2_app_kit::NSStepper>().is_some() {
+                        if part.downcast_ref::<objc2_app_kit::NSButton>().is_some() {
                             let frame = part.convertRect_toView(part.bounds(), None);
                             end = end.max(frame.origin.x + frame.size.width);
                         }
@@ -131,7 +139,7 @@ mod native {
             }
         }
         window.close();
-        assert!(seen >= 2, "the pages show boxes with units ({seen})");
+        assert!(seen >= 2, "the {id:?} page shows boxes with units ({seen})");
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 

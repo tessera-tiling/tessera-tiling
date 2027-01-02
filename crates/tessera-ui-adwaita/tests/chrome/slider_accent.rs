@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! A slider fills with the accent its window paints a checked switch in, in the light and in the
 //! dark appearance; its knob is that accent or the toolkit's neutral knob, never another hue.
 

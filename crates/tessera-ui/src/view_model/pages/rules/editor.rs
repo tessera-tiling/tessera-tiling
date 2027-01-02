@@ -22,8 +22,10 @@ pub struct RuleEditorPlan {
     pub groups: [String; 2],
     /// The caption of the exception box: what the rule does against the default.
     pub exception_label: String,
-    /// The caption of the area box; `None` without areas, and then the box is not there.
+    /// The area field caption, when the backend offers named workspaces.
     pub area_label: Option<String>,
+    /// The monitor field caption, when several outputs or a saved target require it.
+    pub monitor_label: Option<String>,
     pub save_enabled: bool,
     /// Why saving is off, in words.
     pub save_description: Option<String>,
@@ -47,30 +49,15 @@ pub struct RuleReach {
     pub titles: Vec<String>,
 }
 
-/// What a refused or failed save leaves: the editor open, the fields as typed, the reason.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RuleSaveOutcome {
-    pub keep_open: bool,
-    pub form: RuleForm,
-    pub error: Option<String>,
-}
-
-impl RuleSaveOutcome {
-    pub fn of(form: &RuleForm, result: Result<(), ChangeFailure>) -> Self {
-        Self {
-            keep_open: result.is_err(),
-            form: form.clone(),
-            error: result.err().map(|failure| failure.message().to_owned()),
-        }
-    }
-}
 impl RulesState {
     /// A new rule opens with the exception ticked, on `app` when the reader came from a window.
-    pub fn new_rule_form(app: Option<&str>) -> RuleForm {
-        RuleForm {
+    pub fn new_rule_form(&self, app: Option<&str>) -> RuleForm {
+        let mut form = RuleForm {
             app: app.unwrap_or_default().to_owned(),
             ..RuleForm::default()
-        }
+        };
+        form.monitor_choices = self.model.borrow().rule_monitor_choices.clone();
+        form
     }
 
     /// What the editor shows for `form` besides its fields.
@@ -89,6 +76,9 @@ impl RulesState {
             groups: [texts.when, texts.then],
             exception_label: self.effect_label(RuleEffect::Float),
             area_label: self.lists_areas().then_some(texts.effect_area),
+            monitor_label: form
+                .monitor_choice_offered()
+                .then_some(texts.effect_monitor),
             save_enabled: form.can_save(),
             save_description,
             click_pick: self.has_click_picker(),
@@ -188,7 +178,7 @@ mod tests {
     fn rules_state_editor_is_one_step_and_save_is_off_until_an_effect_is_chosen() {
         let localizer = english();
         let state = state_over(model(&localizer), &localizer, Vec::new());
-        let mut form = RulesState::new_rule_form(Some("org.mozilla.firefox"));
+        let mut form = state.new_rule_form(Some("org.mozilla.firefox"));
         assert!(form.floats, "a new rule opens with the exception ticked");
         let plan = state.editor_plan(&form);
         assert_eq!(
@@ -240,7 +230,7 @@ mod tests {
     fn rules_state_editor_says_what_the_effect_does_and_hides_click_pick_without_a_picker() {
         let localizer = english();
         let state = state_over(model(&localizer), &localizer, Vec::new());
-        let plan = state.editor_plan(&RulesState::new_rule_form(Some("org.mozilla.firefox")));
+        let plan = state.editor_plan(&state.new_rule_form(Some("org.mozilla.firefox")));
         assert_eq!(plan.effect_help, state.effect_help());
         assert!(!plan.effect_help.is_empty());
         assert!(!plan.click_pick);
@@ -262,7 +252,7 @@ mod tests {
                 "ui-rule-editor-effect-tile-help",
             ),
         ] {
-            state.set_blacklist(blacklist);
+            state.show(&PreferencesChange::SetFloatingIsBlacklist(blacklist));
             assert_eq!(state.is_blacklist(), blacklist);
             assert_eq!(state.exception_text().id, effect);
             assert_eq!(state.effect_help_text().id, help);
@@ -277,14 +267,14 @@ mod tests {
     fn rules_state_reach_asks_for_an_app_first_then_counts_the_windows() {
         let localizer = english();
         let state = state_over(model(&localizer), &localizer, vec![firefox()]);
-        let reach = state.reach(&RulesState::new_rule_form(None));
+        let reach = state.reach(&state.new_rule_form(None));
         assert_eq!(
             reach.count,
             localizer.text("ui-rule-editor-preview-pick-app")
         );
         assert_eq!(reach.hint, None);
         assert!(reach.titles.is_empty());
-        let reach = state.reach(&RulesState::new_rule_form(Some("org.mozilla.firefox")));
+        let reach = state.reach(&state.new_rule_form(Some("org.mozilla.firefox")));
         assert_eq!(reach.count, state.preview_count_text(1));
         assert_eq!(reach.hint, None);
         assert_eq!(reach.titles, vec!["Mozilla Firefox".to_owned()]);
@@ -304,16 +294,5 @@ mod tests {
                 .matching_titles("org.mozilla.firefox", &RuleCondition::App)
                 .is_empty()
         );
-    }
-
-    #[test]
-    fn rules_state_save_failure_keeps_the_editor_open_with_the_fields() {
-        let form = RulesState::new_rule_form(Some("org.mozilla.firefox"));
-        let refused = Err(ChangeFailure::Rejected("no".to_owned()));
-        let outcome = RuleSaveOutcome::of(&form, refused);
-        assert!(outcome.keep_open);
-        assert_eq!(outcome.form, form, "the fields keep what was typed");
-        assert_eq!(outcome.error.as_deref(), Some("no"));
-        assert!(!RuleSaveOutcome::of(&form, Ok(())).keep_open);
     }
 }

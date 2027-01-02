@@ -119,6 +119,27 @@ pub fn capture_qt_key(
     machine.handle_native(&QtKeyTranslator, &event)
 }
 
+/// What the native recorder does after `event` and the text it recorded: `listen` (it keeps
+/// recording), `stop` (it stops and keeps the focus) or `leave` (it stops and the focus moves on).
+/// The empty text is the recorder's clear: the shortcut is off.
+pub fn record_key(
+    machine: &mut ShortcutCaptureMachine,
+    event: QtKeyEvent,
+) -> (&'static str, Option<String>) {
+    if !machine.is_active() {
+        machine.begin();
+    }
+    match capture_qt_key(machine, event) {
+        CaptureTransition::Committed(accelerator) => ("stop", Some(accelerator)),
+        CaptureTransition::Cleared => ("stop", Some(String::new())),
+        CaptureTransition::Cancelled => ("stop", None),
+        CaptureTransition::Left => ("leave", None),
+        CaptureTransition::PreviewModifiers(_)
+        | CaptureTransition::RejectedNeedsModifier
+        | CaptureTransition::Ignored => ("listen", None),
+    }
+}
+
 /// The meaning of the press of `key_code` with `modifiers` (`Qt::Key`, `Qt::KeyboardModifiers`).
 pub fn recorded(key_code: i32, modifiers: i32) -> RecordedChord {
     let stroke = QtKeyTranslator
@@ -129,48 +150,6 @@ pub fn recorded(key_code: i32, modifiers: i32) -> RecordedChord {
         })
         .expect("QtKeyTranslator always produces a RawKeyStroke");
     record_chord(stroke.mods, stroke.key)
-}
-
-/// The `Qt::Key` of `name` as `QKeySequence::toString(PortableText)` spells it.
-fn sequence_key(name: &str) -> Option<i32> {
-    if let Some((_, qt, _)) = NAMED.iter().find(|(_, _, text)| *text == name) {
-        return Some(*qt);
-    }
-    match name {
-        "Backtab" => return Some(key::BACKTAB),
-        "Enter" => return Some(key::ENTER),
-        _ => {}
-    }
-    if let Some(number) = name.strip_prefix('F').and_then(|n| n.parse::<i32>().ok()) {
-        return (1..=35).contains(&number).then(|| key::F1 + number - 1);
-    }
-    let mut chars = name.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) if c.is_ascii() => Some(c.to_ascii_uppercase() as i32),
-        _ => None,
-    }
-}
-
-/// The press a Qt key-sequence text (`Ctrl+Alt+K`, one combination) stands for, ruled like
-/// [`recorded`]; [`RecordedChord::Ignore`] for a text that is not one combination of a known
-/// key.
-pub fn from_sequence(text: &str) -> RecordedChord {
-    let (mut held, mut rest) = (0, text.trim());
-    'prefixes: loop {
-        for (prefix, bit) in [
-            ("Ctrl+", modifier::CONTROL),
-            ("Alt+", modifier::ALT),
-            ("Shift+", modifier::SHIFT),
-            ("Meta+", modifier::META),
-        ] {
-            if let Some(after) = rest.strip_prefix(prefix) {
-                (held, rest) = (held | bit, after);
-                continue 'prefixes;
-            }
-        }
-        break;
-    }
-    sequence_key(rest).map_or(RecordedChord::Ignore, |code| recorded(code, held))
 }
 
 /// The key sequence text of the accelerator `accelerator`, as `QKeySequence` reads it; empty
@@ -209,13 +188,13 @@ pub fn sequence_of(accelerator: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CaptureTransition, QtKeyEvent, ShortcutCaptureMachine, capture_qt_key, from_sequence, key,
-        modifier, sequence_of,
+        CaptureTransition, QtKeyEvent, ShortcutCaptureMachine, capture_qt_key, key, modifier,
+        sequence_of,
     };
-    use tessera_ui::preferences::chord::RecordedChord;
+    use tessera_ui::preferences::chord::ChordMods;
 
     #[test]
-    fn the_sequence_text_and_the_accelerator_name_each_other() {
+    fn the_recorder_is_handed_the_sequence_of_the_accelerator() {
         for (sequence, accelerator) in [
             ("Ctrl+Alt+K", "<Control><Alt>k"),
             ("Meta+Shift+F9", "<Shift><Super>F9"),
@@ -225,34 +204,7 @@ mod tests {
             ("Ctrl+Del", "<Control>Delete"),
             ("Ctrl+,", "<Control>comma"),
         ] {
-            let Some((mods, key)) = tessera_ui::preferences::chord::parse_accelerator(accelerator)
-            else {
-                panic!("{accelerator}");
-            };
-            assert_eq!(
-                from_sequence(sequence),
-                RecordedChord::Chord(
-                    tessera_ui::preferences::chord::accelerator_of(mods, key).expect("a name")
-                ),
-                "{sequence}"
-            );
             assert_eq!(sequence_of(accelerator), sequence, "{accelerator}");
-        }
-        // A text the recorder's rules refuse to record: `NeedsModifier` is a refusal too, and
-        // the bridge sends no accelerator for it, as it does for `Ignore`.
-        for refused in [
-            "K",
-            "Shift+K",
-            "Ctrl+Unknown",
-            "Ctrl+K, Ctrl+C",
-            "Ctrl+",
-            "",
-        ] {
-            let chord = from_sequence(refused);
-            assert!(
-                matches!(chord, RecordedChord::Ignore | RecordedChord::NeedsModifier),
-                "{refused:?} is recorded as {chord:?}"
-            );
         }
     }
 
@@ -300,5 +252,58 @@ mod tests {
             CaptureTransition::Cancelled
         );
         assert!(!machine.is_active());
+    }
+
+    #[test]
+    fn qt_key_release_syncs_modifier_preview() {
+        // `Qt::Key_Control`; a modifier-only press names no key (`ChordKey::Other`).
+        const CONTROL_KEY: i32 = 0x0100_0021;
+        let mut machine = ShortcutCaptureMachine::new();
+        machine.begin();
+
+        // Control held: the press reports the held modifier; capture stays active.
+        assert_eq!(
+            capture_qt_key(
+                &mut machine,
+                QtKeyEvent {
+                    key_code: CONTROL_KEY,
+                    modifiers: modifier::CONTROL,
+                    pressed: true,
+                },
+            ),
+            CaptureTransition::PreviewModifiers(ChordMods {
+                control: true,
+                ..ChordMods::default()
+            })
+        );
+        assert!(machine.is_active());
+
+        // Control released: the preview clears to the physically held modifiers.
+        assert_eq!(
+            capture_qt_key(
+                &mut machine,
+                QtKeyEvent {
+                    key_code: CONTROL_KEY,
+                    modifiers: 0,
+                    pressed: false,
+                },
+            ),
+            CaptureTransition::PreviewModifiers(ChordMods::default())
+        );
+        assert!(machine.is_active());
+
+        // A release without a modifier change stays silent and keeps listening.
+        assert_eq!(
+            capture_qt_key(
+                &mut machine,
+                QtKeyEvent {
+                    key_code: CONTROL_KEY,
+                    modifiers: 0,
+                    pressed: false,
+                },
+            ),
+            CaptureTransition::Ignored
+        );
+        assert!(machine.is_active());
     }
 }

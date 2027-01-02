@@ -50,6 +50,18 @@ pub const FULL_X11_OPERATIONS: OperationSet = OperationSet::all()
 
 pub struct Factory(pub Arc<Shared>);
 
+impl Factory {
+    /// A desktop with the monitors of [`snapshot`](super::snapshot) and no open window.
+    pub fn without_windows() -> &'static Self {
+        let mut inventory = super::snapshot();
+        inventory.windows.clear();
+        inventory.active_window = None;
+        let shared = Shared::default();
+        *shared.inventory.lock().unwrap() = Some(inventory);
+        Box::leak(Box::new(Self(Arc::new(shared))))
+    }
+}
+
 impl BackendFactory for Factory {
     fn id(&self) -> tessera_backend::BackendSlug {
         tessera_backend::BackendSlug::new("xfwm4")
@@ -80,6 +92,29 @@ impl BackendFactory for NoPlacement {
                 BackendOperation::WindowMove,
                 tessera_backend::UnsupportedReason::PermissionRequired,
             )])
+    }
+
+    fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
+        self.0.open(probe)
+    }
+}
+
+/// The fake backend without workspaces, as macOS reports it.
+pub struct NoWorkspaces(pub Factory);
+
+impl BackendFactory for NoWorkspaces {
+    fn id(&self) -> BackendSlug {
+        self.0.id()
+    }
+
+    fn probe(&self) -> Probe {
+        Probe::available(
+            FULL_X11_OPERATIONS
+                .without(BackendOperation::WorkspaceEnumerate)
+                .without(BackendOperation::WorkspaceObserve)
+                .without(BackendOperation::WorkspaceActivate)
+                .without(BackendOperation::WindowWorkspaceMove),
+        )
     }
 
     fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {

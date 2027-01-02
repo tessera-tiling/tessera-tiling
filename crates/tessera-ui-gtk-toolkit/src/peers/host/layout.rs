@@ -48,47 +48,49 @@ impl Host {
                     .filter(|_| !stacked)
                     .map(|columns| (columns, gap)),
             );
-            box_orientation(line, orientation);
-            // A child that asks to fill (a custom row with no title of its own) takes the line
-            // from the title, which then gives its room up.
-            let fills = !stacked
-                && self
-                    .entries
-                    .borrow()
-                    .iter()
-                    .any(|entry| matches!(entry.hint.size, SizeRule::Fill));
+            let boxed = box_orientation(line, orientation);
             // Only a row with a title trails its parts after it; a row without one leads with
             // its parts, in the column of the parts of its titled siblings.
             let titled = self.titled.get();
-            // The tight gap parts a title from the controls; read from the node on every pass,
-            // so a patched row has the gap a fresh one has.
-            line.set_spacing(if titled {
-                px(table.spacing(Spacing::Tight))
-            } else {
-                0
+            // The gap of the row parts a title from the controls; read from the node on every
+            // pass, so a patched row has the gap a fresh one has. The columns of a table hold
+            // their gap themselves.
+            if boxed {
+                line.set_spacing(if titled { px(gap) } else { 0 });
+            }
+            let row = allocate_row(stacked, titled, hint.align, || {
+                self.entries
+                    .borrow()
+                    .iter()
+                    .any(|entry| matches!(entry.hint.size, SizeRule::Fill))
             });
-            let stretch = hint.align == Align::Stretch || fills;
             // The texts box is the title's and description's parent: a leading diagram is the
             // line's first child and keeps the size the core gave it.
             if let Some(texts) = under.parent() {
-                texts.set_hexpand(titled && !fills);
+                texts.set_hexpand(row.expand_title);
             }
-            flow.set_hexpand(stretch);
-            flow.set_halign(if stretch {
-                gtk4::Align::Fill
-            } else if stacked || !titled {
-                gtk4::Align::Start
-            } else {
-                gtk4::Align::End
-            });
+            flow.set_hexpand(row.controls == Align::Stretch);
+            flow.set_halign(native_alignment(row.controls));
         }
         if let Some(group) = self.fraction_flow.borrow().as_ref() {
             group.set_orientation(orientation);
         }
         if let Some(flow) = self.slots.flow() {
-            // A group that wraps in the compact form lays its children on lines.
-            if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
-                inline_flow::InlineFlow::ensure_row(flow);
+            // A group that wraps lays its children on lines while its form runs across; a form
+            // that stacks them has the box's own layout back.
+            if (hint.wrap
+                || self.entries.borrow().iter().any(|entry| {
+                    entry.hint.give_way == tessera_ui::toolkit::layout::GiveWay::Early
+                }))
+                && hint.axis == Axis::Horizontal
+                && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. })
+            {
+                let gap = hint.resolved_gap(&table);
+                let line = hint.resolved_line_gap(&table);
+                inline_flow::InlineFlow::ensure_row(flow, px(line));
+                inline_flow::InlineFlow::set_column_gap(flow, px(gap));
+            } else {
+                inline_flow::InlineFlow::release(flow, orientation);
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);
@@ -130,22 +132,26 @@ impl Host {
                     below.set_margin_start(start);
                     below.set_margin_end(end);
                 }
-            } else if (forms[0].pad.is_some() || forms[1].pad.is_some())
-                // An indent stands at the start of the group only; the parent's `arrange` sets it
-                // with the gap, so the two never overwrite one another.
-                && !matches!(hint.pad, Some(Inset::Start(_)))
-                // A banner's own style pads the strip; its body adds none of the declared pad.
-                && !flow.has_css_class(BANNER_BODY_CLASS)
-                // The slot of a toast for its action takes room only while it holds one.
-                && !(self.entries.borrow().is_empty()
+            } else if tessera_ui::toolkit::drawn::DrawnValues::flow_keeps_pad(
+                hint.pad,
+                forms[0].pad.is_some() || forms[1].pad.is_some(),
+                flow.has_css_class(BANNER_BODY_CLASS),
+                self.entries.borrow().is_empty()
                     && flow
                         .parent()
-                        .is_some_and(|parent| parent.has_css_class(TOAST_CLASS)))
-            {
+                        .is_some_and(|parent| parent.has_css_class(TOAST_CLASS)),
+            ) {
                 // The top and the start of the node's own widget are the parent's `arrange`: a
                 // write here after it would leave the group padded as a patch left it only.
                 if !self.own_flow.get() {
-                    flow.set_margin_top(block);
+                    // The title of a group that is a row stands inside the pad, over its lines.
+                    let title = flow
+                        .prev_sibling()
+                        .filter(|title| title.has_css_class(factory::ROW_TITLE_CLASS));
+                    if let Some(title) = &title {
+                        title.set_margin_top(block);
+                    }
+                    flow.set_margin_top(if title.is_some() { 0 } else { block });
                     flow.set_margin_start(start);
                 }
                 flow.set_margin_bottom(if matches!(self.slots, Slots::Alert { .. }) {
@@ -164,20 +170,19 @@ impl Host {
             }
         }
         if let Slots::Wrap(wrap) = &self.slots {
-            let column = hint
-                .drawn_gap
-                .unwrap_or_else(|| hint.gap.map(|gap| table.spacing(gap)).unwrap_or_default());
-            let line = hint.line_gap.map_or(column, |gap| table.spacing(gap));
+            let column = hint.resolved_gap(&table);
+            let line = hint.resolved_line_gap(&table);
             let margin = 2 * self.board_margin.get();
             wrap.set_row_spacing(line + margin);
             wrap.set_column_spacing(column + margin);
+            let equal = self.equal.get()[usize::from(self.compact.get())];
+            inline_flow::InlineFlow::set_equal(wrap, equal);
         }
         let entries = self.entries.borrow();
         if let Slots::Wrap(wrap) = &self.slots {
             if let Some((least, max)) = self.grid.get() {
-                // A grid reflows with the room it is given: as many cards on a line as fit,
-                // each at least as wide as the widest card's minimum.
-                factory::lay_out_grid(wrap, least, max);
+                // A grid reflows with the room it is given, by the core's column rule.
+                factory::lay_out_grid(wrap, least, self.track.get(), max);
             } else if !wrap.has_css_class(factory::BOARD_CLASS) {
                 // The area board keeps the cards a line holds by the core's board rule.
                 let most = entries.len();
@@ -246,19 +251,20 @@ impl Host {
         self.lay_out();
     }
 
-    /// A row that wraps now (`Compact::Wrap`, compact): its children that span the line take
-    /// one of their own.
+    /// A row that wraps now (`hint.wrap`): its children that span the compact line take
+    /// one of their own when in the compact form.
     pub(in crate::peers) fn mark_flow(&self, entry: &Entry, hint: &ContainerHint) {
         let Some(flow) = self.slots.flow() else {
             return;
         };
-        let flowing = hint.wrap && self.compact.get();
+        inline_flow::mark_give_way(&entry.widget, entry.hint.give_way);
+        let flowing = hint.wrap;
         if flowing {
             flow.add_css_class(inline_flow::FLOWING);
         } else {
             flow.remove_css_class(inline_flow::FLOWING);
         }
-        if flowing && entry.own_line {
+        if flowing && self.compact.get() && entry.own_line {
             entry.widget.add_css_class(inline_flow::FULL);
         } else {
             entry.widget.remove_css_class(inline_flow::FULL);
@@ -296,11 +302,16 @@ impl Host {
         }
         // The core draws the rule a row declares only after a sibling (`.list > .row + .row`)
         // or under the header of a fold (`.fold > .row`), where it gives the rule its space.
-        if entry.kind == NodeKind::ListRow && entry.hint.ruled {
-            let fold = self.slots.flow().is_some_and(|flow| {
-                flow.has_css_class(crate::preferences::widgets::common::FOLD_BODY_CLASS)
-            });
-            if first && !fold {
+        let fold = self.slots.flow().is_some_and(|flow| {
+            flow.has_css_class(crate::preferences::widgets::common::FOLD_BODY_CLASS)
+        });
+        if let Some(divides) = tessera_ui::toolkit::drawn::DrawnValues::gtk_list_row_divider(
+            entry.kind,
+            entry.hint.ruled,
+            first,
+            fold,
+        ) {
+            if !divides {
                 entry.widget.remove_css_class(factory::DIVIDED_CLASS);
             } else {
                 entry.widget.add_css_class(factory::DIVIDED_CLASS);
@@ -309,14 +320,24 @@ impl Host {
         let axis = self.slots.axis(slot, hint);
         if self.slots.flow().is_some() || matches!(self.slots, Slots::Rows(_)) {
             let space = |name| px(self.table().spacing(name));
-            // The drawn gap of the look box first, as `solve` reads it: the spacing
-            // name is the fallback where the look box draws no gap of its own.
-            let before = match (first, entry.hint.lead) {
-                (false, Some(name)) => space(name),
-                (false, None) => hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px),
-                _ => 0,
-            };
+            let previous = at.checked_sub(1).map(|index| entries[index].kind);
+            let before = px(tessera_ui::toolkit::drawn::DrawnValues::gtk_sibling_gap(
+                entry.kind,
+                first,
+                previous,
+                entry.hint.lead,
+                hint,
+                self.table().sidebar_separator(),
+                &self.table(),
+            ));
             let (start, top) = match axis {
+                // InlineFlow puts the column gap between neighbors, never before a new line.
+                Axis::Horizontal
+                    if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) =>
+                {
+                    let gap = hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px);
+                    ((before - gap).max(0), 0)
+                }
                 Axis::Horizontal => (before, 0),
                 Axis::Vertical => (
                     // A caption stands past the round control of the radio it explains.
@@ -336,7 +357,12 @@ impl Host {
         if (self.slots.flow().is_some() || matches!(self.slots, Slots::Rows(_)))
             && entry.hint.anchor.is_none()
         {
-            align_across(&entry.widget, axis, hint.align, entry.kind, entry.hint.span);
+            let span = if entry.shares_line && self.compact.get() {
+                Span::Full
+            } else {
+                entry.hint.span
+            };
+            align_across(&entry.widget, axis, hint.align, entry.kind, span);
             // A box the core caps across a stack keeps its own width, not the row's: GTK has
             // no maximum size, so it stands at the start at the width its value column asks.
             // A libadwaita row is a whole row of its list and spans it.
@@ -359,6 +385,16 @@ impl Host {
             entry.hint.size,
             &self.table(),
         );
+        // `InlineFlow` breaks a line at the least width of a child that fills it.
+        if hint.wrap
+            && axis == Axis::Horizontal
+            && let Some(least) = entry.hint.line_least(entry.kind)
+        {
+            let (_, height) = entry.widget.size_request();
+            entry
+                .widget
+                .set_size_request(px(self.table().metric(least)), height);
+        }
         // A line whose buttons stand at its end gives the room before them to its first button,
         // as `solve` places the run of buttons; a stacked line keeps the place its form gives.
         if self.buttons_end.get()
@@ -412,43 +448,19 @@ impl Host {
     pub(in crate::peers) fn apply_hint(&self, node: &ResolvedNode) {
         let form = |compact| {
             let hint = container_form(&node.layout, node.look, compact, &node.drawn);
-            // A card and a banner are padded by their drawn values (the CSS of the frame).
-            if matches!(node.kind, NodeKind::Card | NodeKind::Banner) {
-                return ContainerHint { pad: None, ..hint };
-            }
-            // A page pads its sides by the page space and its top and bottom by the page's own
-            // block padding, as the resolver does.
-            if node.kind == NodeKind::Page && matches!(hint.pad, Some(Inset::Space(Spacing::Page)))
-            {
-                let table = self.table();
-                return ContainerHint {
-                    pad: Some(Inset::Drawn {
-                        inline: table.spacing(Spacing::Page),
-                        block: table.shell_frame(ShellFrame::PageBlock),
-                        top: 0,
-                    }),
-                    ..hint
-                };
-            }
-            // A row of a list holds its parts in by the side pad and the row pad, unless a look
-            // gives it a box of its own: the core's hint carries the pads of a look's box, but
-            // the row pads come from the table, which the hint does not see, so the row takes
-            // them from the table by the core's names.
-            if node.kind == NodeKind::ListRow && hint.pad.is_none() {
-                let table = self.table();
-                return ContainerHint {
-                    pad: Some(Inset::Drawn {
-                        inline: table.spacing(Spacing::RowPadH),
-                        block: table.spacing(Spacing::RowPadV),
-                        top: 0,
-                    }),
-                    ..hint
-                };
-            }
-            hint
+            let pad = tessera_ui::toolkit::drawn::DrawnValues::gtk_container_pad(
+                node.kind,
+                node.look,
+                hint.pad,
+                &self.table(),
+            );
+            ContainerHint { pad, ..hint }
         };
         let forms = [form(false), form(true)];
         self.forms.set(Some(forms));
+        self.equal.set(
+            [false, true].map(|compact| segments_share_line(&node.layout, node.look, compact)),
+        );
         // The area board takes its columns from the core's board rule (`lay_out_board`), not
         // from the grid: laid out again on an update, the grid would give it other columns.
         self.grid

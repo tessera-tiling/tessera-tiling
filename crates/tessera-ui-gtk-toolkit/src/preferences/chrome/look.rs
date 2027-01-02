@@ -39,7 +39,11 @@ pub(super) fn under_xfwm4(window: &impl gtk4::prelude::IsA<gtk4::Widget>) -> boo
     use gdk4_x11::prelude::*;
     gtk4::prelude::WidgetExt::display(window)
         .downcast::<gdk4_x11::X11Display>()
-        .is_ok_and(|display| display.screen().window_manager_name() == "Xfwm4")
+        .is_ok_and(|display| {
+            PreferencesWindowPolicy::window_manager_draws_title(
+                &display.screen().window_manager_name(),
+            )
+        })
 }
 
 impl GtkLook for XfceLook {
@@ -97,6 +101,17 @@ pub(crate) mod column {
             pub(super) widest: Cell<i32>,
             pub(super) relaxed: Cell<bool>,
             pub(super) start: Cell<bool>,
+            pub(super) natural: Cell<bool>,
+        }
+
+        impl ColumnLayout {
+            fn cap(&self, child: &gtk4::Widget) -> i32 {
+                if self.natural.get() {
+                    child.measure(gtk4::Orientation::Horizontal, -1).1
+                } else {
+                    self.widest.get()
+                }
+            }
         }
 
         #[glib::object_subclass]
@@ -125,7 +140,9 @@ pub(crate) mod column {
                     return (0, 0, -1, -1);
                 };
                 let for_size = if orientation == gtk4::Orientation::Vertical && for_size >= 0 {
-                    for_size.min(self.widest.get())
+                    for_size.min(self.cap(&child))
+                } else if self.natural.get() {
+                    -1
                 } else {
                     for_size
                 };
@@ -141,7 +158,7 @@ pub(crate) mod column {
                 let Some(child) = widget.first_child() else {
                     return;
                 };
-                let wide = width.min(self.widest.get());
+                let wide = width.min(self.cap(&child));
                 let at = gtk4::gsk::Transform::new().translate(&gtk4::graphene::Point::new(
                     (if self.start.get() {
                         0
@@ -166,6 +183,12 @@ pub(crate) mod column {
 
         pub(crate) fn set_relaxed(&self, capped: bool) {
             self.imp().relaxed.set(capped);
+        }
+
+        /// Caps the child at its own natural width, whatever height its parent asks for: a label
+        /// answers a low height with one line of its whole text.
+        pub(crate) fn set_natural(&self, natural: bool) {
+            self.imp().natural.set(natural);
         }
 
         pub(crate) fn set_start(&self, start: bool) {

@@ -147,7 +147,9 @@ impl Diagnostics {
         for entry in entries {
             let reachable = entry.iter().any(|rule| {
                 rule.selector.as_ref().is_none_or(|selector| {
-                    selector.field == IdentityField::Any || selector.field == primary_identity_field
+                    selector.field == IdentityField::Any
+                        || selector.field == primary_identity_field
+                        || selector.field == IdentityField::ProcessName
                 })
             });
             if reachable {
@@ -210,7 +212,7 @@ impl Diagnostics {
         self.assignment_warnings.extend(warnings);
     }
 
-    /// The assignment rules that named a workspace the session does not have.
+    /// The assignment rules that named a workspace the window cannot go to.
     pub fn assignment_warnings(&self) -> &[WorkspaceWarning] {
         &self.assignment_warnings
     }
@@ -219,7 +221,10 @@ impl Diagnostics {
     /// so the list never names more windows than are open.
     pub fn retain_assignment_warnings(&mut self, mut keep: impl FnMut(WindowId) -> bool) {
         self.assignment_warnings.retain(|warning| match *warning {
-            WorkspaceWarning::AssignmentOutOfRange { window, .. } => keep(window),
+            WorkspaceWarning::AssignmentOutOfRange { window, .. }
+            | WorkspaceWarning::AssignmentWithoutWorkspaces { window }
+            | WorkspaceWarning::AssignmentCapability { window, .. }
+            | WorkspaceWarning::AssignmentAmbiguousMonitor { window } => keep(window),
             WorkspaceWarning::LayoutIndexOutOfRange { .. } => true,
         });
     }

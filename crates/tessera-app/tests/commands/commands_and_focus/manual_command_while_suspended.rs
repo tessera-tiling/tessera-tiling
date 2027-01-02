@@ -38,6 +38,10 @@ fn a_manual_command_in_a_suspended_session_says_why_nothing_moved() {
     suspend(&mut fx);
     let reason = Localizer::with_locale("en").text(REASON_ID);
 
+    // Tiling off needs no window, so it is done and there is nothing to explain.
+    let off = fx.session.handle(Input::Tray(TrayAction::ToggleTiling));
+    assert!(texts(&off).is_empty(), "{:?}", off.feedback);
+
     // The tray's "Arrange windows", then the action a shortcut reaches.
     let tray = fx.session.handle(Input::Tray(TrayAction::ToggleTiling));
     assert!(tray.result.is_ok(), "{:?}", tray.result);
@@ -135,5 +139,64 @@ fn a_padding_changed_while_suspended_is_applied_when_the_session_resumes() {
     assert!(
         log.iter().all(|e| !e.starts_with("geometry:1:20,20,")),
         "the old padding is gone: {log:?}"
+    );
+}
+
+/// While the desktop integration is gone, no window can move. What needs no window still runs.
+#[test]
+fn a_command_that_needs_no_window_runs_and_is_saved_while_suspended() {
+    let mut fx = fixture_off_plan(CONFIG);
+    suspend(&mut fx);
+    let policy = &fx.session.state().policy;
+    let (follows, to_main) = (policy.focus_follows_mouse, policy.new_windows_to_main);
+
+    for input in [
+        Input::Tray(TrayAction::ToggleTiling),
+        Input::Action("toggle-focus-follows-mouse".into()),
+        Input::Action("toggle-new-windows-to-main".into()),
+        Input::Tray(TrayAction::Relaunch),
+    ] {
+        let handled = fx.session.handle(input);
+        assert!(handled.result.is_ok(), "{:?}", handled.result);
+    }
+
+    assert!(fx.session.relaunch_requested());
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    let prefs = saved.preferences().unwrap();
+    assert_eq!(
+        (
+            saved.tiling_enabled,
+            prefs.focus_follows_mouse,
+            prefs.new_windows_to_main
+        ),
+        (false, !follows, !to_main)
+    );
+}
+
+/// The layout changes at once and its windows follow later: the reason is the card that stays.
+#[test]
+fn a_layout_chosen_while_suspended_names_the_layout_and_then_the_reason() {
+    let mut fx = fixture_off_plan(CONFIG);
+    suspend(&mut fx);
+    let before = fx
+        .session
+        .state()
+        .effective(fx.session.state().command_output())
+        .layout();
+
+    let cycled = fx.session.handle(Input::Action("cycle-layout".into()));
+
+    assert_ne!(
+        fx.session
+            .state()
+            .effective(fx.session.state().command_output())
+            .layout(),
+        before
+    );
+    let shown = texts(&cycled);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert_eq!(
+        shown.last(),
+        Some(&Localizer::with_locale("en").text(REASON_ID).as_str())
     );
 }

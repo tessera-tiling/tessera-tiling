@@ -196,15 +196,102 @@ fn app(name: &str) -> gtk4::Application {
 }
 
 /// Measures the ring once the scheme has settled; a ring below the minimum is added to
-/// `weak`, so one run reports every look. Returns the ring colour.
-fn check(label: &str, window: &gtk4::ApplicationWindow, weak: &mut Vec<String>) -> [f64; 3] {
+/// `weak`, so one run reports every look.
+fn check(label: &str, window: &gtk4::ApplicationWindow, weak: &mut Vec<String>) {
     settle_for(20, Duration::from_millis(10));
     let (ratio, ring) = ring_contrast(window, label);
     eprintln!("{label}: focus ring = {ratio:.2}:1 {ring:?}");
     if ratio < MIN_RATIO {
         weak.push(format!("{label} {ratio:.2}:1"));
     }
-    ring
+}
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn adwaita_sidebar_focus_matches_beta_window() {
+    crate::support::synced(|| {
+        gtk4::init().expect("GTK display");
+        let look = tessera_ui_linux_test_support::adwaita::widget_suite_look().expect("libadwaita");
+        start(
+            &look.adw(),
+            tessera_ui::color_scheme::SchemeChoice::System,
+            &NoPortal("Greybird"),
+        )
+        .expect("libadwaita starts");
+        let app = app("NativeReference");
+        let owner = open(&app, &look);
+        fn capture(app: &gtk4::Application, reference: bool) -> Vec<u8> {
+            let window = gtk4::ApplicationWindow::builder()
+                .application(app)
+                .default_width(360)
+                .default_height(180)
+                .build();
+            let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            window.add_css_class("tessera-preferences");
+            window.add_css_class("tessera-adw");
+            sidebar.add_css_class("tessera-sidebar");
+            let provider = gtk4::CssProvider::new();
+            let display = gtk4::gdk::Display::default().expect("display");
+            if reference {
+                window.add_css_class("beta-reference");
+                let color = tessera_ui::accent::to_hex(
+                    tessera_ui::accent::accent_in_force(false).expect("system accent"),
+                );
+                provider.load_from_string(&format!("window.beta-reference .tessera-sidebar .navigation-sidebar row:focus-visible {{ outline: 3px solid {color}; outline-offset: -3px; }}"));
+                gtk4::style_context_add_provider_for_display(
+                    &display,
+                    &provider,
+                    gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 4,
+                );
+            }
+            let list = gtk4::ListBox::new();
+            list.add_css_class("navigation-sidebar");
+            let row = gtk4::ListBoxRow::new();
+            row.set_size_request(300, 50);
+            row.set_child(Some(&gtk4::Label::new(Some("Section"))));
+            list.append(&row);
+            list.select_row(Some(&row));
+            let other = gtk4::Button::with_label("Other");
+            sidebar.append(&list);
+            sidebar.append(&other);
+            window.set_child(Some(&sidebar));
+            window.present();
+            assert!(wait_until(|| window.is_mapped() && window.is_active()));
+            window.set_focus_visible(true);
+            other.grab_focus();
+            let (before, w, _, _) = paint(&window);
+            row.grab_focus();
+            assert!(wait_until(|| row.has_visible_focus()));
+            let (after, _, _, _) = paint(&window);
+            let bounds = row.compute_bounds(&window).expect("row bounds");
+            let x = (bounds.x() + bounds.width() / 2.0) as usize;
+            let y = bounds.y() as usize;
+            let samples: Vec<_> = (0..2)
+                .flat_map(|dy| {
+                    let i = ((y + dy) * w + x) * 4;
+                    (0..3).map(move |c| i + c)
+                })
+                .collect();
+            assert!(
+                samples.iter().any(|&i| after[i] != before[i]),
+                "focus must paint on the row edge"
+            );
+            let pixels = samples.iter().map(|&i| after[i]).collect();
+            if reference {
+                gtk4::style_context_remove_provider_for_display(&display, &provider);
+            }
+            window.destroy();
+            pixels
+        }
+        tessera_ui::accent::report_system_accent([53, 132, 228]);
+        for accent in [None, Some([16, 124, 16])] {
+            tessera_ui::plugin::notify_accent(accent);
+            let beta = capture(&app, true);
+            let actual = capture(&app, false);
+            assert_eq!(actual, beta, "sidebar focus must match beta for {accent:?}");
+        }
+        tessera_ui::plugin::notify_accent(None);
+        owner.destroy();
+    });
 }
 
 #[test]

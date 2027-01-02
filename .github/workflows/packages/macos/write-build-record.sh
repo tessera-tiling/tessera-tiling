@@ -4,4 +4,4 @@
 set -euo pipefail
 bash .github/workflows/packages/write-build-info.sh macos-universal \
   "signing=$([ -n "${CODESIGN_IDENTITY:-}" ] && echo developer-id || echo adhoc)" \
-  "notarized=${NOTARIZED:-false}"
+  "notarized=false"

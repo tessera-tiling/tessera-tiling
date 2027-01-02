@@ -15,8 +15,8 @@ QQC2.Dialog {
     background: Rectangle {
         objectName: "sheet-background"
         color: Kirigami.Theme.backgroundColor
-        radius: Translation.measureCardRadius
-        border.width: Translation.measureCardBorder
+        radius: Translation.values.measureCardRadius
+        border.width: Translation.values.measureCardBorder
         border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineSoft)
     }
 
@@ -48,7 +48,11 @@ QQC2.Dialog {
     height: Math.min(sheetMinHeight > 0 ? Math.max(sheetMinHeight, implicitHeight) : implicitHeight, parent ? parent.height : Number.POSITIVE_INFINITY)
     padding: Ui.space(node ? node.pad : null)
     title: Ui.text(node)
-    Accessible.name: title
+    Binding {
+        target: scroll.parent
+        property: "Accessible.name"
+        value: sheet.title
+    }
 
     // Escape presses the button the core names for it; the core closes the sheet.
     onRejected: if (escapeId) sheet.pressed(escapeId)
@@ -57,6 +61,8 @@ QQC2.Dialog {
         id: scroll
         objectName: "sheet-scroll"
         clip: true
+        implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                                bodyColumn.implicitWidth + leftPadding + rightPadding)
         contentWidth: availableWidth
         contentHeight: bodyColumn.implicitHeight
 
@@ -69,10 +75,11 @@ QQC2.Dialog {
 
     header: RowLayout {
         objectName: "sheet-header"
-        spacing: Translation.spacingRelated
+        spacing: Translation.values.spacingRelated
 
         QQC2.Label {
-            Layout.margins: Translation.spacingRelated
+            textFormat: Text.PlainText
+            Layout.margins: Translation.values.spacingRelated
             Layout.fillWidth: true
             text: sheet.title
         }
@@ -80,21 +87,22 @@ QQC2.Dialog {
         Repeater {
             model: sheet.buttons
 
-            QQC2.Button {
+            ActionButton {
                 required property var modelData
 
-                Layout.margins: Translation.spacingRelated
+                Layout.margins: Translation.values.spacingRelated
                 objectName: modelData.id
+                enabled: modelData.enabled !== false
                 text: modelData.text
                 // The core's `Clear` on the sheet's close button is a dismiss `×`; Breeze draws
                 // `edit-clear` (the symbol `Ui.symbol` gives it, for a search field) as `⌫`.
-                icon.name: modelData.name === "close" ? "window-close-symbolic" : Ui.symbol(modelData.symbol)
-                icon.color: Ui.textColor
+                icon.source: Ui.symbolSource(modelData.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 Accessible.name: modelData.accessibleName || text
                 // The button Enter presses is the one the core names for the sheet.
-                readonly property bool isDefault: modelData.id === sheet.node.defaultButton
-                highlighted: isDefault
-                Accessible.defaultButton: isDefault
+                primary: modelData.id === sheet.node.defaultButton
                 onClicked: sheet.pressed(modelData.id)
             }
         }

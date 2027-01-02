@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/preferences/style
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The colours the Preferences window pins for its own chrome (sidebar, selected section, focus ring, shortcut hint, unsaved-edit banner) and the CSS that applies them. Neutral colours are the GTK theme's named colours and tints of its text; teal, seal tint, toast and failure border come from the core, per scheme.
@@ -13,6 +13,7 @@ The colours the Preferences window pins for its own chrome (sidebar, selected se
 | `rules.rs` | The CSS of one scheme: `rules`, `xfce_rules`, `text_safe_ring`. |
 | `scheme.rs` | Dark scheme handling: `GtkEnvironmentAppearance`, `set_provider_dark`, `is_dark`, `install`, `fallback_theme_colors`. |
 | `legible_accent.rs` | Moves the system accent to 3:1 on the core surfaces via `tessera_ui::accent::painted_accent` (`rules`, `install`). |
+| `contrast.rs` | Stronger lines and secondary text while the GTK settings or the provider ask for more contrast (`set_provider_high_contrast`). |
 | `user_accent.rs` | Installs the user accent while the core holds one; empty when none is in force. |
 | `segmented_search.rs` | Greybird (XFCE) look of the segmented filter, entry, fold card and current-area card (`xfce_segmented_rules`); uses `@theme_*` names. |
 
@@ -20,7 +21,7 @@ The colours the Preferences window pins for its own chrome (sidebar, selected se
 
 ### Working In This Directory
 - Take every value from the core's drawn values or the theme's named colours; do not spell a design hex or size.
-- XFCE rules paint with `@theme_*` names so a theme switch repaints; they decide no size or spacing.
+- XFCE rules paint with `@theme_*` names so a theme switch repaints; one group-title rule still sets a literal size and letter spacing (known deviation).
 - Style classes (`WINDOW_CLASS`, `XFCE_CLASS`, `XFCE_TOOLBAR_CLASS`) are defined in `../style.rs`.
 
 ### Testing Requirements

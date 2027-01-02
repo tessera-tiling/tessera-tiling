@@ -3,7 +3,6 @@
 //! backend and permission errors, each bound to its message id.
 
 use tessera_core::CoreError;
-use tessera_core::layout::LayoutError;
 use tessera_i18n::{Localizer, Message};
 
 use super::AppError;
@@ -37,7 +36,7 @@ impl AppError {
             | tessera_config::ConfigError::SavedUnsynced { path, source, .. } => {
                 Some(with_location(location(path), source.to_string()))
             }
-            tessera_config::ConfigError::Parse { path, message } => {
+            tessera_config::ConfigError::Parse { path, message, .. } => {
                 Some(with_location(location(path), message.clone()))
             }
             tessera_config::ConfigError::Serialize { message } => Some(message.clone()),
@@ -54,7 +53,9 @@ impl AppError {
             message_id: error.message_id(),
             detail,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if args.is_empty() {
                 ErrorContext::None
             } else {
@@ -85,7 +86,9 @@ impl AppError {
             },
             detail: forwarded.detail,
             is_config_save: true,
+            write_refused: matches!(error, tessera_config::ConfigError::Save { .. }),
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if own_words {
                 forwarded.context
             } else {
@@ -106,8 +109,14 @@ impl AppError {
             | CoreError::NoOutputs
             | CoreError::InvalidScreenIndex(_) => COMMAND_NO_OUTPUT,
             CoreError::WorkspaceTopologyUnavailable => COMMAND_UNSUPPORTED,
+            CoreError::OutputWithoutWorkspaces(_) => {
+                tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES
+            }
             CoreError::Unhandled => message_ids::COMMAND_UNAVAILABLE,
-            CoreError::Layout(LayoutError::DegenerateGeometry) => COMMAND_GEOMETRY_REFUSED,
+            CoreError::ExchangeRefused(facts) => {
+                return Self::with_detail(COMMAND_GEOMETRY_REFUSED, facts.to_string());
+            }
+            CoreError::Layout(error) if error.is_refusal() => COMMAND_GEOMETRY_REFUSED,
             CoreError::InvalidWorkspace(_)
             | CoreError::InvalidMainPaneCount
             | CoreError::EmptyConfiguredLayouts
@@ -142,7 +151,9 @@ impl AppError {
             message_id: message_ids::BACKEND,
             detail: Some(error_chain(error)),
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
+            refused_moves: Vec::new(),
             context: if reasons.is_empty() {
                 ErrorContext::None
             } else {
@@ -166,11 +177,14 @@ impl AppError {
         error: impl std::borrow::Borrow<tessera_backend::BackendError>,
     ) -> Self {
         let error = error.borrow();
-        if matches!(
-            error,
-            tessera_backend::BackendError::PermissionRequired { .. }
-        ) {
-            return Self::new(Self::operation_diagnostic_message_id(error.code()));
+        if let tessera_backend::BackendError::PermissionRequired { operation } = error {
+            return Self {
+                context: ErrorContext::Unsupported(
+                    *operation,
+                    tessera_backend::UnsupportedReason::PermissionRequired,
+                ),
+                ..Self::new(Self::operation_diagnostic_message_id(error.code()))
+            };
         }
         Self::backend_operation_with_detail(error, error_chain(error))
     }

@@ -31,6 +31,8 @@ pub struct UiSessionFacts<'a> {
     pub trust: ProcessTrust<'a>,
     /// The user's colour-scheme choice, filled by the composition root from the saved preferences.
     pub scheme: SchemeChoice,
+    /// Private notification picture directory supplied by the composition root.
+    pub picture_directory: Option<&'a std::path::Path>,
 }
 
 impl<'a> UiSessionFacts<'a> {
@@ -47,6 +49,7 @@ impl<'a> UiSessionFacts<'a> {
             locale: tessera_i18n::FALLBACK_LOCALE,
             trust: ProcessTrust::FAIL_CLOSED,
             scheme: SchemeChoice::System,
+            picture_directory: None,
         }
     }
 
@@ -110,6 +113,12 @@ impl<'a> UiSessionFacts<'a> {
     #[must_use]
     pub const fn with_scheme(mut self, scheme: SchemeChoice) -> Self {
         self.scheme = scheme;
+        self
+    }
+    /// The directory for private notification pictures.
+    #[must_use]
+    pub const fn with_picture_directory(mut self, path: Option<&'a std::path::Path>) -> Self {
+        self.picture_directory = path;
         self
     }
 }

@@ -23,18 +23,33 @@ pub const MIN_WEIGHT: u16 = 100;
 /// Largest weight a drag or a stored value may set.
 pub const MAX_WEIGHT: u16 = 10_000;
 
-/// The weights a drag tries, in ascending order: about one percent apart, so
-/// the scan costs a few hundred layout computations whatever the range.
-pub fn scan_weights() -> Vec<u16> {
-    let mut weights = vec![MIN_WEIGHT];
-    while let Some(&last) = weights.last() {
-        if last >= MAX_WEIGHT {
-            break;
-        }
-        let next = (f64::from(last) * 1.01).round() as u16;
-        weights.push(next.max(last + 1).min(MAX_WEIGHT));
+/// Whether every line of `weights` keeps a usable share: at least the part of
+/// an equal share that [`MIN_WEIGHT`] is of [`DEFAULT_WEIGHT`] (a fifth). The
+/// limits of one weight cannot say it, as weights are relative: 125 is a
+/// quarter of a line beside 500 and a strip beside 9940.
+pub fn weights_are_usable(weights: &[u16]) -> bool {
+    let total: u64 = weights.iter().map(|weight| u64::from(*weight)).sum();
+    let lines = weights.len() as u64;
+    weights.iter().all(|weight| {
+        u64::from(*weight) * lines * u64::from(DEFAULT_WEIGHT) >= total * u64::from(MIN_WEIGHT)
+    })
+}
+
+/// `weights` with the same shares and at most [`DEFAULT_WEIGHT`] for each line.
+/// An earlier version stored lists near [`MAX_WEIGHT`], where no line has room
+/// to take weight from its neighbour.
+pub(crate) fn scaled_down(weights: &[u16]) -> Vec<u16> {
+    let total: u64 = weights.iter().map(|weight| u64::from(*weight)).sum();
+    let equal_total = weights.len() as u64 * u64::from(DEFAULT_WEIGHT);
+    if total <= equal_total {
+        return weights.to_vec();
     }
+    // Rounded down, so the sum stays in bounds and a usable line stays usable.
     weights
+        .iter()
+        .map(|weight| u16::try_from(u64::from(*weight) * equal_total / total))
+        .map(|weight| weight.unwrap_or(MAX_WEIGHT).clamp(MIN_WEIGHT, MAX_WEIGHT))
+        .collect()
 }
 
 /// Number of weight slots of `layout` over `count` windows, or `None` when

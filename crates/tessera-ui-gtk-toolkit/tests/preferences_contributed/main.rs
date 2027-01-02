@@ -29,7 +29,10 @@ fn run(test: &str, scenario: fn(Rc<dyn GtkLook>, &str)) {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_contributed_anchors_mount() {
-    run("the_contributed_anchors_mount", contributed::anchors_mount);
+    run("the_contributed_anchors_mount", |look, id| {
+        contributed::anchors_mount(look, id);
+        contributed::anchors_mount(Rc::new(PlainLook::xfce()), &format!("{id}.xfce"));
+    });
 }
 
 #[test]

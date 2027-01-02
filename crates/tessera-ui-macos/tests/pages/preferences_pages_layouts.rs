@@ -355,7 +355,7 @@ mod native {
         let sheet = window
             .attachedSheet()
             .expect("the gallery is a sheet of the Preferences window");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let title = localizer.text("ui-layouts-add-title");
         let sheet_content = sheet.contentView().expect("the gallery has content");
         assert!(
@@ -480,12 +480,11 @@ mod native {
             ("ui-label-window-max-count", "8"),
         ] {
             let name = localizer.text(label);
+            // The row and its box carry the same name; the box is the text field among them.
             let field = named(&name)
                 .into_iter()
-                .next()
-                .unwrap_or_else(|| panic!("the row \"{name}\" carries its box"))
-                .downcast::<NSTextField>()
-                .expect("a text box");
+                .find_map(|view| view.downcast::<NSTextField>().ok())
+                .unwrap_or_else(|| panic!("the row \"{name}\" carries its text box"));
             field.setStringValue(&objc2_foundation::NSString::from_str(typed));
             let action = field.action().expect("the box has an action");
             // SAFETY: the action and target are the ones the page wired to its box; AppKit

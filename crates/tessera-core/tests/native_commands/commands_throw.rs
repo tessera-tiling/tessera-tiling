@@ -65,7 +65,8 @@ fn throw_screen_by_index_moves_the_focused_window_to_the_back_of_the_target() {
         effects[0],
         Effect::MoveWindowToOutput {
             window: WindowId::new(1),
-            output: B
+            output: B,
+            operation: super::commands_support::move_operation(&effects, WindowId::new(1)),
         }
     );
     assert_eq!(state.window(WindowId::new(1)).unwrap().output(), B);
@@ -89,8 +90,9 @@ fn throw_screen_to_the_same_output_is_a_noop() {
             &mut state,
             Command::ThrowScreen(ScreenTarget::Index(0))
         )
-        .unwrap(),
-        vec![Effect::Noop]
+        .unwrap()
+        .effects,
+        Vec::<Effect>::new()
     );
     assert_eq!(state, before);
 }
@@ -105,7 +107,8 @@ fn throw_screen_to_an_excluded_output_changes_nothing() {
             &mut state,
             Command::ThrowScreen(ScreenTarget::Output(B))
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::LeaveUntouched { output: B }]
     );
     assert_eq!(state, before);
@@ -133,7 +136,8 @@ fn throw_workspace_by_index_moves_the_window_and_clears_focus() {
         effects[0],
         Effect::SetWindowWorkspace {
             window: WindowId::new(1),
-            workspace: WorkspaceId::new(2)
+            workspace: WorkspaceId::new(2),
+            operation: super::commands_support::move_operation(&effects, WindowId::new(1)),
         }
     );
     assert_eq!(
@@ -174,7 +178,7 @@ fn throw_workspace_relative_moves_do_not_wrap() {
     let mut state = state();
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Left)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     state
         .window_mut(WindowId::new(1))
@@ -184,7 +188,7 @@ fn throw_workspace_relative_moves_do_not_wrap() {
     state.workspace = WorkspaceId::new(2);
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
 }
 

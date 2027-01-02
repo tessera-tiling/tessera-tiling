@@ -5,6 +5,9 @@
 
 use tessera_i18n::{Message, ids};
 
+use super::TrayAction;
+use crate::SectionId;
+
 /// What an item of the main menu does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppMenuAction {
@@ -70,6 +73,9 @@ const fn item(
 pub struct AppMenuModel;
 
 impl AppMenuModel {
+    /// The About menu opens the same Preferences page as the tray entry.
+    pub const ABOUT_ACTION: TrayAction = TrayAction::OpenPage(SectionId::About);
+
     /// The submenus, in order.
     pub const MENU: [AppSubmenu; 3] = [
         AppSubmenu {

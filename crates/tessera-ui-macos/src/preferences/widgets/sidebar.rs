@@ -11,24 +11,25 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSColor,
-    NSControlTextEditingDelegate, NSFont, NSImage, NSImageView, NSLayoutConstraintOrientation,
-    NSLineBreakMode, NSResponder, NSScrollView, NSScroller, NSScrollerStyle, NSSplitViewController,
-    NSTableCellView, NSTableColumn, NSTableRowView, NSTableView, NSTableViewDataSource,
-    NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView, NSViewController,
-    NSVisualEffectMaterial, NSVisualEffectView,
+    NSAccessibility, NSBox, NSBoxType, NSColor, NSControlTextEditingDelegate, NSFont, NSImageView,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSResponder, NSScrollView, NSScroller,
+    NSScrollerStyle, NSSplitViewController, NSTableCellView, NSTableColumn, NSTableRowView,
+    NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView,
+    NSViewController,
 };
 use objc2_foundation::{
     NSIndexSet, NSInteger, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol,
     NSString,
 };
 
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::TranslationTable;
-use tessera_ui::toolkit::names::{Measure, Spacing};
+use tessera_ui::toolkit::names::{Color, Measure, Spacing};
 
 use super::{activate, titlebar_height};
 use tessera_ui::provider::Design;
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui_tables::macos::AppKitTable;
 
 mod cell;
@@ -44,6 +45,18 @@ fn panel_inset() -> f64 {
     f64::from(AppKitTable.spacing(Spacing::PanelInset))
 }
 
+/// The node a page row draws its symbol from. Rows compare by what the picture shows.
+#[derive(Clone, Debug)]
+pub struct SidebarSymbol(pub Box<ResolvedNode>);
+
+impl PartialEq for SidebarSymbol {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.symbol == other.0.symbol && self.0.enabled == other.0.enabled
+    }
+}
+
+impl Eq for SidebarSymbol {}
+
 /// One row of the sidebar list: a group header, a page, or the line before the untitled last
 /// group.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,20 +65,21 @@ pub enum SidebarRow {
     Separator,
     Page {
         title: String,
-        symbol: &'static str,
+        symbol: SidebarSymbol,
         page: usize,
-        /// The shared badge the row carries, if any.
-        badge: Option<String>,
+        /// The shared badge the row carries, if any: its text and its level.
+        badge: Option<(String, Level)>,
         /// The shared accessible name of the row, if any.
         accessible: Option<String>,
     },
 }
 
 define_class!(
-    // SAFETY: `NSTableRowView` may be subclassed; the class adds no ivar and no `Drop`.
+    // SAFETY: `NSTableRowView` supports subclassing; the class stores only colour roles.
     #[unsafe(super(NSTableRowView, NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "TesseraAccentRowView"]
+    #[ivars = Option<[Color; 2]>]
     pub struct AccentRowView;
 
     impl AccentRowView {
@@ -73,82 +87,46 @@ define_class!(
         fn layout(&self) {
             // SAFETY: `layout` takes and returns nothing.
             let () = unsafe { msg_send![super(self), layout] };
-            self.tint();
+            self.update_badge_outline();
+        }
+
+        #[unsafe(method(setSelected:))]
+        fn set_selected(&self, selected: bool) {
+            // SAFETY: `setSelected:` takes a flag and returns nothing.
+            let () = unsafe { msg_send![super(self), setSelected: selected] };
+            self.update_badge_outline();
         }
 
         #[unsafe(method(setEmphasized:))]
         fn set_emphasized(&self, emphasized: bool) {
             // SAFETY: `setEmphasized:` takes a flag and returns nothing.
             let () = unsafe { msg_send![super(self), setEmphasized: emphasized] };
-            self.tint();
+            self.update_badge_outline();
         }
 
-        #[unsafe(method(viewDidChangeEffectiveAppearance))]
-        fn appearance_changed(&self) {
-            // SAFETY: `viewDidChangeEffectiveAppearance` takes and returns nothing.
-            let () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
-            self.tint();
-        }
     }
 );
 
 impl AccentRowView {
-    /// Fills the selection with the user accent while one is in force. The source list selects
-    /// through a material view in the system accent, which takes no colour; a view inside it,
-    /// clipped to its rounded shape, carries the accent. A window that is not key keeps the
-    /// system's grey.
-    fn tint(&self) {
-        let Some(selection) = self.subviews().iter().find_map(|view| {
-            view.downcast::<NSVisualEffectView>()
-                .ok()
-                .filter(|view| view.material() == NSVisualEffectMaterial::Selection)
-        }) else {
-            return;
-        };
-        let accent = crate::peers::user_accent_color().filter(|_| self.isEmphasized());
-        let fill = selection.subviews().firstObject();
-        let fill = match (fill, &accent) {
-            (Some(fill), _) => fill,
-            (None, None) => return,
-            (None, Some(_)) => {
-                let fill = NSView::initWithFrame(NSView::alloc(self.mtm()), selection.bounds());
-                fill.setAutoresizingMask(
-                    NSAutoresizingMaskOptions::ViewWidthSizable
-                        | NSAutoresizingMaskOptions::ViewHeightSizable,
-                );
-                fill.setWantsLayer(true);
-                selection.addSubview(&fill);
-                fill
-            }
-        };
-        fill.setHidden(accent.is_none());
-        if let (Some(accent), Some(layer)) = (accent, fill.layer()) {
-            layer.setBackgroundColor(Some(&accent.CGColor()));
+    fn update_badge_outline(&self) {
+        if let Some(roles) = self.ivars() {
+            cell::outline_selected(self, roles[usize::from(self.isEmphasized())]);
         }
     }
 
     /// The row view of a sidebar row: the delegate hands it to the table for every row.
-    pub fn new(mtm: MainThreadMarker) -> Retained<Self> {
+    pub(crate) fn new(mtm: MainThreadMarker, outline_ink: Option<[Color; 2]>) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(outline_ink);
         // SAFETY: `NSView`'s `init` is valid for a freshly allocated subclass instance.
-        unsafe { msg_send![Self::alloc(mtm), init] }
-    }
-
-    /// Fills the selection of every row `table` shows again, in the accent in force now.
-    pub fn repaint(table: &NSTableView) {
-        for row in 0..table.numberOfRows() {
-            if let Some(view) = table
-                .rowViewAtRow_makeIfNecessary(row, false)
-                .and_then(|view| view.downcast::<Self>().ok())
-            {
-                view.tint();
-            }
-        }
+        unsafe { msg_send![super(this), init] }
     }
 }
 
 pub struct SidebarIvars {
     rows: std::cell::RefCell<Vec<SidebarRow>>,
     on_select: Box<dyn Fn(usize)>,
+    reloading: std::cell::Cell<bool>,
+    drawn: DrawnValues,
 }
 
 define_class!(
@@ -179,7 +157,7 @@ define_class!(
         #[unsafe(method(tableView:viewForTableColumn:row:))]
         fn view_for_row(
             &self,
-            _table: &NSTableView,
+            table: &NSTableView,
             _column: Option<&NSTableColumn>,
             row: NSInteger,
         ) -> *mut NSView {
@@ -189,14 +167,23 @@ define_class!(
                 return std::ptr::null_mut();
             };
             let cell = match row {
-                SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None),
-                SidebarRow::Separator => separator_cell(mtm),
+                SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None, None),
+                SidebarRow::Separator => separator_cell(mtm, table.intercellSpacing().height),
                 SidebarRow::Page {
                     title,
                     symbol,
+                    badge,
                     accessible,
                     ..
-                } => sidebar_cell(mtm, title, Some(symbol), accessible.as_deref()),
+                } => sidebar_cell(
+                    mtm,
+                    title,
+                    Some(&symbol.0),
+                    badge
+                        .as_ref()
+                        .map(|(text, level)| (text.as_str(), *level, &self.ivars().drawn)),
+                    accessible.as_deref(),
+                ),
             };
             // The caller owns nothing: hand the view over autoreleased.
             Retained::autorelease_return(Retained::into_super(cell))
@@ -207,7 +194,12 @@ define_class!(
         // icons in the muted ink the cell sets. It is never selected, nor is the separator.
         #[unsafe(method(tableView:rowViewForRow:))]
         fn row_view_for_row(&self, _table: &NSTableView, _row: NSInteger) -> *mut NSTableRowView {
-            Retained::autorelease_return(Retained::into_super(AccentRowView::new(self.mtm())))
+            let drawn = &self.ivars().drawn;
+            let outline_ink = [false, true].map(|emphasized| drawn.badge_outline_ink(emphasized));
+            Retained::autorelease_return(Retained::into_super(AccentRowView::new(
+                self.mtm(),
+                Some(outline_ink),
+            )))
         }
 
         #[unsafe(method(tableView:shouldSelectRow:))]
@@ -217,6 +209,9 @@ define_class!(
 
         #[unsafe(method(tableViewSelectionDidChange:))]
         fn selection_changed(&self, notification: &NSNotification) {
+            if self.ivars().reloading.get() {
+                return;
+            }
             let Some(table) = notification
                 .object()
                 .and_then(|object| object.downcast::<NSTableView>().ok())
@@ -316,6 +311,7 @@ impl Sidebar {
         header: Option<&NSView>,
         rows: Vec<SidebarRow>,
         selected: usize,
+        drawn: DrawnValues,
         on_select: impl Fn(usize) + 'static,
     ) -> Self {
         let row_of_page = rows_of_pages(&rows);
@@ -323,6 +319,8 @@ impl Sidebar {
             let this = SidebarSource::alloc(mtm).set_ivars(SidebarIvars {
                 rows: std::cell::RefCell::new(rows),
                 on_select: Box::new(on_select),
+                reloading: std::cell::Cell::new(false),
+                drawn,
             });
             // SAFETY: `NSObject`'s `init` is valid for a freshly allocated subclass instance.
             unsafe { msg_send![super(this), init] }
@@ -458,11 +456,6 @@ impl Sidebar {
         *self._source.ivars().rows.borrow() == *rows
     }
 
-    /// Fills the selected row again in the accent in force now.
-    pub fn repaint_selection(&self) {
-        AccentRowView::repaint(&self.table);
-    }
-
     /// The controller to give the sidebar split item.
     pub fn controller(&self) -> &NSViewController {
         &self.controller
@@ -486,19 +479,16 @@ impl Sidebar {
         }
     }
 
-    /// Words the rows and the label of the list again in another language: the same rows in the
-    /// same order, so the page selected stays selected.
-    pub fn speak(&self, label: &str, rows: Vec<SidebarRow>) {
-        let selected = usize::try_from(self.table.selectedRow()).ok();
+    /// Select the shown page in the new listing without reporting a user pick.
+    pub fn speak(&self, label: &str, rows: Vec<SidebarRow>, shown: usize) {
+        self._source.ivars().reloading.set(true);
         self.table
             .setAccessibilityLabel(Some(&NSString::from_str(label)));
         *self.row_of_page.borrow_mut() = rows_of_pages(&rows);
         *self._source.ivars().rows.borrow_mut() = rows;
         self.table.reloadData();
-        if let Some(row) = selected {
-            self.table
-                .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
-        }
+        self.select_page(shown);
+        self._source.ivars().reloading.set(false);
     }
 }
 

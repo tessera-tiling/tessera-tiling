@@ -5,7 +5,7 @@
 use super::super::{
     FieldError, WorkspaceAssignmentRow, escape_field, split_unescaped, unescape_field,
 };
-
+use tessera_core::rules::{DestinationMonitor, DestinationWorkspace, RuleDestination};
 /// Titles as `a, b`; `\` escapes `\`, `;`, `|` and `,` inside a title.
 pub fn titles_text(titles: &[String]) -> String {
     titles
@@ -28,11 +28,14 @@ pub(super) fn parse_titles(text: &str) -> Vec<String> {
 pub fn assignments_text(rows: &[WorkspaceAssignmentRow]) -> String {
     rows.iter()
         .map(|row| {
+            let workspace = match row.destination.workspace {
+                DestinationWorkspace::Current => "current".to_owned(),
+                DestinationWorkspace::Named(workspace) => workspace.raw().to_string(),
+            };
             format!(
-                "{} | {} | {}",
+                "{} | {} | {workspace}",
                 escape_field(&row.id),
                 titles_text(&row.window_titles),
-                row.workspace
             )
         })
         .collect::<Vec<_>>()
@@ -48,7 +51,7 @@ pub fn assignments_text(rows: &[WorkspaceAssignmentRow]) -> String {
 /// A row nothing matches is a new rule and starts enabled.
 pub(super) fn carry_enabled(old: &[WorkspaceAssignmentRow], rows: &mut [WorkspaceAssignmentRow]) {
     let mut unused: Vec<bool> = vec![true; old.len()];
-    let mut carried: Vec<Option<bool>> = vec![None; rows.len()];
+    let mut carried: Vec<Option<(bool, DestinationMonitor)>> = vec![None; rows.len()];
     for pass in 0..3 {
         for (position, row) in rows.iter().enumerate() {
             if carried[position].is_some() {
@@ -60,7 +63,7 @@ pub(super) fn carry_enabled(old: &[WorkspaceAssignmentRow], rows: &mut [Workspac
                     && match pass {
                         0 => {
                             candidate.window_titles == row.window_titles
-                                && candidate.workspace == row.workspace
+                                && candidate.destination.workspace == row.destination.workspace
                         }
                         1 => candidate.window_titles == row.window_titles,
                         _ => at == position,
@@ -68,12 +71,16 @@ pub(super) fn carry_enabled(old: &[WorkspaceAssignmentRow], rows: &mut [Workspac
             });
             if let Some((at, candidate)) = found {
                 unused[at] = false;
-                carried[position] = Some(candidate.enabled);
+                carried[position] =
+                    Some((candidate.enabled, candidate.destination.monitor.clone()));
             }
         }
     }
-    for (row, enabled) in rows.iter_mut().zip(carried) {
-        row.enabled = enabled.unwrap_or(true);
+    for (row, saved) in rows.iter_mut().zip(carried) {
+        if let Some((enabled, monitor)) = saved {
+            row.enabled = enabled;
+            row.destination.monitor = monitor;
+        }
     }
 }
 
@@ -91,9 +98,17 @@ pub(super) fn parse_assignments(text: &str) -> Result<Vec<WorkspaceAssignmentRow
             Ok(WorkspaceAssignmentRow {
                 id: unescape_field(id),
                 window_titles: parse_titles(titles),
-                workspace: workspace
-                    .parse()
-                    .map_err(|_| FieldError::new(tessera_i18n::ids::ERROR_UI_PREFERENCE_NUMBER))?,
+                destination: RuleDestination {
+                    workspace: match workspace {
+                        "current" => DestinationWorkspace::Current,
+                        workspace => DestinationWorkspace::Named(
+                            tessera_core::model::WorkspaceId::new(workspace.parse().map_err(
+                                |_| FieldError::new(tessera_i18n::ids::ERROR_UI_PREFERENCE_NUMBER),
+                            )?),
+                        ),
+                    },
+                    monitor: DestinationMonitor::Any,
+                },
                 // The text has no field for the switch; `carry_enabled` fills it
                 // from the old rows (same id+titles+workspace, then same id and
                 // titles, then same id by position), defaulting to enabled.

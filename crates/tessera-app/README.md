@@ -24,16 +24,17 @@ group or others. See [the install guide](https://tesseratiling.app/en/docs/insta
 
 ## Configuration
 
-Tessera reads and writes its YAML configuration document per platform:
+Tessera reads and writes its YAML configuration document in one place on every
+system: `$XDG_CONFIG_HOME/tessera/tessera.yml` when that variable is an absolute
+path, else `~/.config/tessera/tessera.yml`. The custom layouts folder is beside it.
 
-- Linux: `$XDG_CONFIG_HOME/tessera/tessera.yml`; when `XDG_CONFIG_HOME` is unset,
-  empty, or not an absolute path, `~/.config/tessera/tessera.yml`.
-- macOS: `~/Library/Application Support/Tessera/tessera.yml`; XDG variables never
-  select it. An old `~/.config/tessera` folder (or `$XDG_CONFIG_HOME/tessera`) is moved there once at start; a
-  linked (dotfiles) folder stays and its entries are linked.
-- Windows: an absolute `XDG_CONFIG_HOME` wins (`$XDG_CONFIG_HOME/tessera/tessera.yml`,
-  no existence check); else an existing `~/.config/tessera/tessera.yml` is read in
-  place; else `%APPDATA%\Tessera\tessera.yml`. Both of the last two existing is an error.
+A start of the desktop program that finds no file there moves `tessera.yml`, the
+custom layouts and the first start records once from the former folder (macOS
+`~/Library/Application Support/Tessera`, Windows
+`%APPDATA%\Tessera`). A linked file stays a link; behind a linked folder the files
+stay and are linked. With a file in both places the new one is used and the log
+names both. A command never moves them: until that start it reads the former
+file. State, the licence and logs stay in the system's own folders.
 
 A missing file is not a failure: the application starts with built-in defaults
 and prints one localized informational diagnostic. An unreadable or malformed
@@ -87,9 +88,10 @@ install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera-autostart.deskt
   ~/.config/autostart/app.tesseratiling.Tessera-autostart.desktop
 ```
 
-The stable GTK application id `app.tesseratiling.Tessera` is what makes the controller
-single-instance: a second launch (the menu entry) activates the running process
-instead of starting another.
+On Linux, a second Tessera start leaves the running controller in charge.
+If you run `tessera --preferences`, the existing controller opens or raises
+Preferences. If the request is refused, the command fails without starting
+another controller.
 
 ## Tests
 

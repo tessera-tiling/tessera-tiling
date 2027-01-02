@@ -2,10 +2,10 @@
 #![cfg(target_os = "macos")]
 //! The list of search hits of the preferences window: a borderless panel
 //! child of the window, hung under the search box as the core's `hung_rect` says, with one
-//! flat button per hit (the label on the left, its page in grey on the right) or, when
-//! nothing matches, the sentence that says where to look.
+//! flat button per hit (the label on the left, its page in grey on the right) and the note of
+//! the core: how many of the hits are shown, or where to look when nothing matches.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{
     NSApplicationDidResignActiveNotification, NSBackingStoreType, NSColor, NSLayoutConstraint,
     NSPanel, NSStackView, NSView, NSWindow, NSWindowDidResignKeyNotification, NSWindowOrderingMode,
-    NSWindowStyleMask,
+    NSWindowStyleMask, NSWindowWillCloseNotification, NSWindowWillMiniaturizeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
@@ -32,19 +32,21 @@ use crate::preferences::widgets::{
 };
 use tessera_core::geometry::Rect as ScreenRect;
 use tessera_ui::UnsupportedOpener;
+use tessera_ui::preferences::navigation::{SearchHitRow, result_to_open};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{LayoutSpec, TranslationTable, hung_rect};
-use tessera_ui::toolkit::names::{Measure, Spacing, Text};
+use tessera_ui::toolkit::names::Spacing;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui_tables::macos::AppKitTable;
 
 /// Gap between the search box and the list, and padding of the list inside its card: the
 /// tight space of the table.
 fn tight() -> f64 {
-    f64::from(AppKitTable.spacing(Spacing::Tight))
+    f64::from(AppKitTable.spacing(DesignValues::SEARCH_POPUP_INSET))
 }
 
 /// The screen rect of the field, with y growing downwards (the axis of the core's
@@ -72,7 +74,7 @@ fn pad(name: Spacing) -> f64 {
 
 pub struct PanelIvars {
     /// What Escape does while the list has the keyboard.
-    escape: Box<dyn Fn()>,
+    escape: Rc<dyn Fn()>,
 }
 
 define_class!(
@@ -106,18 +108,16 @@ pub struct Item {
     pub run: Rc<dyn Fn()>,
 }
 
-/// The list, built once and filled for each query.
+/// The list, built when it is first needed and filled for each query. Its panel is a window of
+/// its own, which costs the opening of the preferences window when built with it.
 pub struct Results {
-    panel: Retained<ResultsWindow>,
-    column: Retained<NSStackView>,
-    width: Retained<NSLayoutConstraint>,
+    built: OnceCell<List>,
+    mtm: MainThreadMarker,
+    escape: Rc<dyn Fn()>,
     buttons: RefCell<Vec<Button>>,
     runs: RefCell<Vec<Rc<dyn Fn()>>>,
     /// The observations that take the list away when the window or the app loses the keys.
     watching: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
-    /// The peers of the nodes the core declares live in the popup (the count, the message): the
-    /// realizer tells VoiceOver each change of their text.
-    live: RefCell<Realizer<AppKitFactory>>,
     /// The node the live ones hang under and the colours they are drawn in.
     popup: NodeId,
     drawn: DrawnValues,
@@ -125,19 +125,25 @@ pub struct Results {
     empty_language: Localizer,
 }
 
-impl Results {
-    /// The list for the popup node `popup`; `localizer` is the language the live nodes of the
-    /// popup are first drawn in.
-    pub fn new(
+/// The panel of the list and what stands in it.
+struct List {
+    panel: Retained<ResultsWindow>,
+    column: Retained<NSStackView>,
+    width: Retained<NSLayoutConstraint>,
+    /// The peers of the nodes the core declares live in the popup (the count, the message): the
+    /// realizer tells VoiceOver each change of their text.
+    live: RefCell<Realizer<AppKitFactory>>,
+}
+
+impl List {
+    fn new(
         mtm: MainThreadMarker,
-        popup: NodeId,
-        escape: impl Fn() + 'static,
+        popup: &NodeId,
+        escape: Rc<dyn Fn()>,
         drawn: DrawnValues,
         localizer: &Localizer,
     ) -> Self {
-        let this = ResultsWindow::alloc(mtm).set_ivars(PanelIvars {
-            escape: Box::new(escape),
-        });
+        let this = ResultsWindow::alloc(mtm).set_ivars(PanelIvars { escape });
         let rect = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0));
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
         // SAFETY: `initWithContentRect:styleMask:backing:defer:` is valid for a freshly
@@ -161,7 +167,7 @@ impl Results {
         let column = stack(
             mtm,
             Axis::Vertical,
-            f64::from(AppKitTable.spacing(Spacing::Help)),
+            f64::from(AppKitTable.spacing(DesignValues::SEARCH_RESULTS_GAP)),
         );
         surface.addSubview(&column);
         let width = column.widthAnchor().constraintEqualToConstant(0.0);
@@ -178,7 +184,7 @@ impl Results {
         let sink: EventSink = Rc::new(|_| {});
         let mut live = Realizer::new(AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), sink));
         // The popup, empty, is the first draw: the live node that comes next is a change.
-        Self::bring(&mut live, &popup, Vec::new(), &drawn, localizer);
+        Results::bring(&mut live, popup, Vec::new(), &drawn, localizer);
         // The views of the live nodes stand in the panel, clipped to no size: VoiceOver finds
         // them in the window the list is in, and nothing of them is drawn.
         let host = view(mtm);
@@ -188,21 +194,57 @@ impl Results {
             layer.setMasksToBounds(true);
         }
         surface.addSubview(&host);
-        if let Some(popup_view) = live.factory().view_of(&popup) {
+        if let Some(popup_view) = live.factory().view_of(popup) {
             host.addSubview(&popup_view);
         }
         Self {
             panel,
             column,
             width,
+            live: RefCell::new(live),
+        }
+    }
+}
+
+impl Results {
+    /// The list for the popup node `popup`; `localizer` is the language the live nodes of the
+    /// popup are first drawn in.
+    pub fn new(
+        mtm: MainThreadMarker,
+        popup: NodeId,
+        escape: impl Fn() + 'static,
+        drawn: DrawnValues,
+        localizer: &Localizer,
+    ) -> Self {
+        Self {
+            built: OnceCell::new(),
+            mtm,
+            escape: Rc::new(escape),
             buttons: RefCell::default(),
             runs: RefCell::default(),
             watching: RefCell::default(),
-            live: RefCell::new(live),
             popup,
             drawn,
             empty_language: Localizer::with_locale(localizer.locale()),
         }
+    }
+
+    /// The panel, built now if no query has needed it yet.
+    fn list(&self) -> &List {
+        self.built.get_or_init(|| {
+            List::new(
+                self.mtm,
+                &self.popup,
+                Rc::clone(&self.escape),
+                self.drawn,
+                &self.empty_language,
+            )
+        })
+    }
+
+    /// The panel, when it is on the screen.
+    fn shown(&self) -> Option<&List> {
+        self.built.get().filter(|list| list.panel.isVisible())
     }
 
     /// Brings `live` to the popup node holding `nodes`.
@@ -213,16 +255,18 @@ impl Results {
         drawn: &DrawnValues,
         localizer: &Localizer,
     ) {
-        let tree = Tree::new(TreeNode::new(popup.clone(), NodeKind::Group).with_children(nodes))
-            .expect("the live nodes hang under the popup");
+        let tree = Tree::of(TreeNode::new(popup.clone(), NodeKind::Group).with_children(nodes));
         live.realize(&tree, drawn, localizer, Placement::Containers)
             .expect("the containers of AppKit need no frame");
     }
 
     /// Forgets what the list said, so the same result shown again is told again.
     fn forget(&self) {
+        let Some(list) = self.built.get() else {
+            return;
+        };
         Self::bring(
-            &mut self.live.borrow_mut(),
+            &mut list.live.borrow_mut(),
             &self.popup,
             Vec::new(),
             &self.drawn,
@@ -233,8 +277,11 @@ impl Results {
     /// Tells what the core declares live in the popup, `nodes` (none while the list is away): a
     /// change of their text is told once, as the realizer does for every live node.
     pub fn tell(&self, nodes: Vec<TreeNode>, localizer: &Localizer) {
+        if nodes.is_empty() && self.built.get().is_none() {
+            return;
+        }
         Self::bring(
-            &mut self.live.borrow_mut(),
+            &mut self.list().live.borrow_mut(),
             &self.popup,
             nodes,
             &self.drawn,
@@ -242,25 +289,22 @@ impl Results {
         );
     }
 
-    /// Lists `items` under `anchor`.
-    pub fn show_items(&self, mtm: MainThreadMarker, anchor: &NSView, items: &[Item]) {
+    /// Lists `items` under `anchor`, and `note` under them when it holds text.
+    pub fn show(&self, mtm: MainThreadMarker, anchor: &NSView, items: &[Item], note: &str) {
         self.fill(anchor, |column, buttons, runs| {
             for item in items {
-                let button = row(mtm, item);
+                let button = row(mtm, item, self.drawn);
                 add_wide(column, button.view());
                 buttons.push(button);
                 runs.push(Rc::clone(&item.run));
             }
-        });
-    }
-
-    /// Shows `text`, a notice, under `anchor`.
-    pub fn show_message(&self, mtm: MainThreadMarker, anchor: &NSView, text: &str) {
-        self.fill(anchor, |column, _, _| {
+            if note.is_empty() {
+                return;
+            }
             let holder = view(mtm);
             pad_content(
                 &holder,
-                &help_label(mtm, text),
+                &help_label(mtm, note),
                 pad(Spacing::TextInset),
                 pad(Spacing::Related),
             );
@@ -276,9 +320,10 @@ impl Results {
         let Some(window) = anchor.window() else {
             return;
         };
-        clear(&self.column);
+        let list = self.list();
+        clear(&list.column);
         let (mut buttons, mut runs) = (Vec::new(), Vec::new());
-        build(&self.column, &mut buttons, &mut runs);
+        build(&list.column, &mut buttons, &mut runs);
         *self.buttons.borrow_mut() = buttons;
         *self.runs.borrow_mut() = runs;
         let field = window.convertRectToScreen(anchor.convertRect_toView(anchor.bounds(), None));
@@ -290,14 +335,14 @@ impl Results {
         };
         // The width first: the column wraps to it, and its height is the list's.
         let (_, size) = hung_rect(hang, from, 1, &AppKitTable);
-        self.width
+        list.width
             .setConstant(f64::from(size.width) - 2.0 * tight());
-        self.column.layoutSubtreeIfNeeded();
-        let height = whole(self.column.fittingSize().height + 2.0 * tight());
+        list.column.layoutSubtreeIfNeeded();
+        let height = whole(list.column.fittingSize().height + 2.0 * tight());
         let (corner, size) = hung_rect(hang, from, height, &AppKitTable);
         // The core's corner has y growing downwards, as `screen_rect` gave it; AppKit's origin
         // is the bottom left.
-        self.panel.setFrame_display(
+        list.panel.setFrame_display(
             CGRect::new(
                 CGPoint::new(
                     f64::from(corner.x),
@@ -307,30 +352,35 @@ impl Results {
             ),
             true,
         );
-        if self.panel.parentWindow().is_none() {
+        // A window nobody can see gets a list nobody can see.
+        if window.alphaValue() == 0.0 {
+            list.panel.setAlphaValue(0.0);
+            list.panel.setIgnoresMouseEvents(true);
+        }
+        if list.panel.parentWindow().is_none() {
             // SAFETY: the panel is a live window that is not a child of any other.
-            unsafe { window.addChildWindow_ordered(&self.panel, NSWindowOrderingMode::Above) };
+            unsafe { window.addChildWindow_ordered(&list.panel, NSWindowOrderingMode::Above) };
         }
         if self.watching.borrow().is_empty() {
-            *self.watching.borrow_mut() = watch(&self.panel, &window);
+            *self.watching.borrow_mut() = watch(&list.panel, &window);
         }
     }
 
     /// Takes the list away. What it said is forgotten: the same result, shown again, is told.
     pub fn hide(&self) {
-        take_away(&self.panel);
+        if let Some(list) = self.built.get() {
+            take_away(&list.panel);
+        }
         // Nothing is told while the list goes away: no node, so the realizer has no change.
         self.forget();
     }
 
-    /// What opening the first hit does; `None` when the list has none or is not on screen.
+    /// What Return opens, as the core says; `None` when the list has no hit or is not on screen.
     /// Returned, not run, so the caller runs it with nothing of its own borrowed. The hits
     /// stay after [`Results::hide`]: opening one hides the list while its action runs.
     pub fn first_run(&self) -> Option<Rc<dyn Fn()>> {
-        if !self.panel.isVisible() {
-            return None;
-        }
-        self.runs.borrow().first().cloned()
+        self.shown()?;
+        result_to_open(&self.runs.borrow(), None).cloned()
     }
 
     /// Gives the keyboard to the first hit; `false` when the list has none, is not on screen
@@ -340,16 +390,25 @@ impl Results {
         let Some(first) = buttons.first() else {
             return false;
         };
-        if !self.panel.isVisible() || !self.panel.makeFirstResponder(Some(first.view())) {
+        let Some(list) = self.shown() else {
+            return false;
+        };
+        if !list.panel.makeFirstResponder(Some(first.view())) {
             return false;
         }
-        self.panel.makeKeyAndOrderFront(None);
+        list.panel.makeKeyAndOrderFront(None);
         true
     }
 
     /// Whether the list has the keyboard.
     pub fn has_keys(&self) -> bool {
-        self.panel.isKeyWindow()
+        self.built
+            .get()
+            .is_some_and(|list| list.panel.isKeyWindow())
+    }
+
+    pub(crate) fn visible(&self) -> bool {
+        self.shown().is_some()
     }
 }
 
@@ -357,7 +416,9 @@ impl Drop for Results {
     fn drop(&mut self) {
         // A rebuild in place keeps the window: the list must not stay a child of it, showing
         // hits whose actions belong to the page that is dropped.
-        take_away(&self.panel);
+        if let Some(list) = self.built.get() {
+            take_away(&list.panel);
+        }
         for observer in self.watching.get_mut().iter() {
             // SAFETY: `observer` came from `addObserverForName:...` on the default center.
             unsafe {
@@ -376,9 +437,9 @@ fn take_away(panel: &NSPanel) {
     panel.orderOut(None);
 }
 
-/// Takes the list away when the window or the app stops being the one with the keys: the
-/// window loses them to another window or app, or closes. A turn later, so the hand-over
-/// to the list itself (the down arrow) is not taken for a loss.
+/// Takes the list away when the window or the app stops being the one with the keys. A turn
+/// later, so the hand-over to the list itself (the down arrow) is not taken for a loss. Before
+/// the window closes or goes to the Dock it goes at once: AppKit would give the list the keys.
 fn watch(
     panel: &Retained<ResultsWindow>,
     window: &NSWindow,
@@ -419,51 +480,74 @@ fn watch(
             center.addObserverForName_object_queue_usingBlock(Some(name), object, None, &block)
         });
     }
+    // SAFETY: these are AppKit constants.
+    let leaving = unsafe {
+        [
+            NSWindowWillCloseNotification,
+            NSWindowWillMiniaturizeNotification,
+        ]
+    };
+    for name in leaving {
+        let panel = panel.clone();
+        let block = RcBlock::new(move |_notification: NonNull<NSNotification>| take_away(&panel));
+        // SAFETY: as above.
+        observers.push(unsafe {
+            center.addObserverForName_object_queue_usingBlock(
+                Some(name),
+                Some(window as &AnyObject),
+                None,
+                &block,
+            )
+        });
+    }
     observers
 }
 
 /// The flat button of a hit: its label on the left, its page on the right.
-fn row(mtm: MainThreadMarker, item: &Item) -> Button {
+fn row(mtm: MainThreadMarker, item: &Item, drawn: DrawnValues) -> Button {
     let run = Rc::clone(&item.run);
     let button = push_button(mtm, "", move || run());
     let flat = button.view();
     flat.setBordered(false);
-    set_accessibility_label(flat, &format!("{}, {}", item.label, item.page));
+    set_accessibility_label(
+        flat,
+        &SearchHitRow::accessible_name(&item.label, &item.page),
+    );
     let name = line_label(
         mtm,
         &item.label,
-        tessera_ui_tables::macos::font_size(Text::Body),
+        tessera_ui_tables::macos::font_size(SearchHitRow::NAME_TEXT),
     );
     let page = line_label(
         mtm,
         &item.page,
-        tessera_ui_tables::macos::font_size(Text::Caption),
+        tessera_ui_tables::macos::font_size(SearchHitRow::SECTION_TEXT),
     );
-    page.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    page.setTextColor(Some(&crate::peers::search_section_color(drawn)));
     for text in [&name, &page] {
         text.setTranslatesAutoresizingMaskIntoConstraints(false);
         flat.addSubview(text);
     }
     // The page keeps its size; the label gives way.
     name.setContentCompressionResistancePriority_forOrientation(
-        AppKitTable.metric(Measure::RowTextCompressionResistance) as f32,
+        AppKitTable.metric(SearchHitRow::NAME_RESISTANCE) as f32,
         objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
     );
     activate(&[
         flat.heightAnchor()
-            .constraintEqualToConstant(f64::from(AppKitTable.metric(Measure::ControlHeight))),
+            .constraintEqualToConstant(f64::from(AppKitTable.metric(SearchHitRow::HEIGHT))),
         name.leadingAnchor()
-            .constraintEqualToAnchor_constant(&flat.leadingAnchor(), pad(Spacing::TextInset)),
+            .constraintEqualToAnchor_constant(&flat.leadingAnchor(), pad(SearchHitRow::INSET)),
         name.centerYAnchor()
             .constraintEqualToAnchor(&flat.centerYAnchor()),
         page.trailingAnchor()
-            .constraintEqualToAnchor_constant(&flat.trailingAnchor(), -pad(Spacing::TextInset)),
+            .constraintEqualToAnchor_constant(&flat.trailingAnchor(), -pad(SearchHitRow::INSET)),
         page.centerYAnchor()
             .constraintEqualToAnchor(&flat.centerYAnchor()),
         name.trailingAnchor()
             .constraintLessThanOrEqualToAnchor_constant(
                 &page.leadingAnchor(),
-                -pad(Spacing::RowPadH),
+                -pad(SearchHitRow::LABEL_GAP),
             ),
     ]);
     button

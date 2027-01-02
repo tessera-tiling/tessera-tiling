@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Batched X11 requests.
 //!
-//! A tick reads the properties of every managed window. Asked one window at
+//! A tick reads the properties of every observed window. Asked one window at
 //! a time, the server answers one request per round trip, so the tick waits as
 //! many times as there are windows to read. The batch sends every request of
 //! the tick before it reads a single reply: the server answers them in one

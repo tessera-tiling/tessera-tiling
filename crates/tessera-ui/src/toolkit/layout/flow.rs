@@ -51,19 +51,48 @@ pub fn page_foot(page: &TreeNode) -> u32 {
 /// child that has one before it. A child whose look keeps the line inside its own box
 /// ([`DrawnValues::look_top`]) takes none here: the box measures it.
 pub fn divider_space(child: &TreeNode, table: &impl TranslationTable, drawn: &DrawnValues) -> u32 {
-    if drawn.look_top(child.look) > 0 {
+    line_space(&child.layout, child.look, table, drawn)
+}
+
+fn line_space(
+    layout: &LayoutSpec,
+    look: Look,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+) -> u32 {
+    if drawn.look_top(look) > 0 {
         0
-    } else if child.layout.divider && child.look == Look::FormRow && table.row_cards() {
+    } else if layout.divider && stands_in_a_card(look, table) {
         table.spacing(Spacing::Tight)
-    } else if child.layout.divider {
-        table.metric(Measure::Hairline)
-            + child
-                .layout
-                .divider_pad
-                .map_or(0, |name| table.spacing(name))
+    } else if layout.divider {
+        table.metric(Measure::Hairline) + layout.divider_pad.map_or(0, |name| table.spacing(name))
     } else {
         0
     }
+}
+
+/// Whether a row of `look` is a card of its own, so a gap and no line sets it apart.
+fn stands_in_a_card(look: Look, table: &impl TranslationTable) -> bool {
+    matches!(look, Look::FormRow | Look::ReadRow) && table.row_cards()
+}
+
+/// Where a library that paints at solved frames draws the line above a node at `frame`
+/// ([`LayoutSpec::divider`]): as wide as the node, at the top of its [`divider_space`]. None
+/// for a node without a line and for one with no part of its parent `above` it.
+pub fn divider_frame(
+    (layout, look): (&LayoutSpec, Look),
+    frame: Rect,
+    above: bool,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+) -> Option<Rect> {
+    (above && layout.divider && !stands_in_a_card(look, table)).then(|| Rect {
+        y: frame
+            .y
+            .saturating_sub(line_space(layout, look, table, drawn)),
+        height: table.metric(Measure::Hairline),
+        ..frame
+    })
 }
 
 /// The space a board of cards keeps: what a library with a native flow of cards sets from it.
@@ -93,39 +122,126 @@ pub fn board_space(
     }
 }
 
-/// The width a card takes on a line of a flow that wraps, margin included: what its content
-/// needs (`natural`) and the margin on both sides, never under `least`, never over `room`, the
-/// width of the flow. A library reads the content width from its native card and sets the card
-/// as wide as this less its margin.
-pub const fn slot_width(natural: u32, margin: u32, least: u32, room: u32) -> u32 {
-    let wanted = natural.saturating_add(margin.saturating_mul(2));
-    let wanted = if wanted > least { wanted } else { least };
-    if wanted < room { wanted } else { room }
+/// The indices at which a kept run wider than `room` may start another line. `joined(index)`
+/// identifies children kept with their predecessor; `can_break_before(index)` grants an
+/// exception for an oversized run only.
+pub fn flow_break_points(
+    widths: &[u32],
+    room: u32,
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+    can_break_before: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut points = Vec::new();
+    let mut start = 0;
+    while start < widths.len() {
+        let end = (start + 1..widths.len())
+            .find(|index| !joined(*index))
+            .unwrap_or(widths.len());
+        let kept_width = kept_run_width(widths, start, &lead, &joined);
+        if kept_width > room {
+            points.extend((start + 1..end).filter(|index| can_break_before(*index)));
+        }
+        start = end;
+    }
+    points
 }
 
-/// The runs of children that share a line in a flow that wraps `room` wide: `widths` is the
+fn kept_run_width(
+    widths: &[u32],
+    start: usize,
+    lead: &impl Fn(usize) -> u32,
+    joined: &impl Fn(usize) -> bool,
+) -> u32 {
+    let end = (start + 1..widths.len())
+        .find(|index| !joined(*index))
+        .unwrap_or(widths.len());
+    width_between(widths, start, end, lead)
+}
+fn width_between(widths: &[u32], start: usize, end: usize, lead: &impl Fn(usize) -> u32) -> u32 {
+    widths[start..end].iter().sum::<u32>() + (start + 1..end).map(lead).sum::<u32>()
+}
+
+/// The runs of children that share a line in a flow that wraps `room` wide. `widths` is the
 /// width of each child, `lead(index)` the space before the child at `index` when it does not
 /// open a line, and `joined(index)` whether that child keeps with the one before it. A child goes
-/// on the next line when it does not fit, and takes with it the children that keep with it
-/// (the unit of a number goes where the number goes); a run of children that keep together and
-/// are wider than `room` stands alone. [`solve`] breaks its flows with this rule, and a library
-/// that lays a flow out natively calls it and breaks no line of its own.
+/// on the next line when it does not fit, and takes with it the children that keep with it.
 pub fn flow_lines(
     widths: &[u32],
     room: u32,
     lead: impl Fn(usize) -> u32,
     joined: impl Fn(usize) -> bool,
 ) -> Vec<Range<usize>> {
+    flow_lines_with_breaks(widths, room, lead, joined, |_| false)
+}
+
+/// The width of the widest run of children that keep together (`joined`): the least that a part
+/// that fills a wrapping line counts with when the line breaks. 0 where no child keeps with the one
+/// before it.
+pub fn widest_kept_run(
+    widths: &[u32],
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+) -> u32 {
+    (1..widths.len())
+        .filter(|index| joined(*index) && (*index == 1 || !joined(*index - 1)))
+        .map(|index| kept_run_width(widths, index - 1, &lead, &joined))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Like [`flow_lines`], allowing `can_break_before(index)` only inside kept runs wider than the
+/// full line. A kept run that fits on a line still moves together when it does not fit in the
+/// remaining room.
+pub fn flow_lines_with_breaks(
+    widths: &[u32],
+    room: u32,
+    lead: impl Fn(usize) -> u32,
+    joined: impl Fn(usize) -> bool,
+    can_break_before: impl Fn(usize) -> bool,
+) -> Vec<Range<usize>> {
+    let breaks = flow_break_points(widths, room, &lead, &joined, &can_break_before);
     let mut lines = Vec::new();
     let (mut start, mut used) = (0, 0);
     for (index, width) in widths.iter().enumerate() {
         let before = if index > start { lead(index) } else { 0 };
-        if index > start && used + before + width > room {
+        let break_before = breaks.binary_search(&index).is_ok();
+        let starts_kept_run = !joined(index) || break_before;
+        let kept_width = if break_before {
+            let run_end = (index + 1..widths.len())
+                .find(|at| !joined(*at))
+                .unwrap_or(widths.len());
+            let end = breaks
+                .iter()
+                .copied()
+                .find(|point| *point > index && *point < run_end)
+                .unwrap_or(run_end);
+            width_between(widths, index, end, &lead)
+        } else {
+            kept_run_width(widths, index, &lead, &joined)
+        };
+        let kept_does_not_fit = starts_kept_run && used + before + kept_width > room;
+        if index > start && (used + before + width > room || kept_does_not_fit) {
             let mut cut = index;
             while cut > start && joined(cut) {
                 cut -= 1;
             }
             if cut > start {
+                lines.push(start..cut);
+                start = cut;
+                used = widths[cut]
+                    + (cut + 1..=index)
+                        .map(|at| lead(at) + widths[at])
+                        .sum::<u32>();
+                continue;
+            }
+            if let Some(cut) = breaks
+                .iter()
+                .copied()
+                .take_while(|point| *point <= index)
+                .filter(|point| *point > start)
+                .last()
+            {
                 lines.push(start..cut);
                 start = cut;
                 used = widths[cut]
@@ -141,6 +257,29 @@ pub fn flow_lines(
         lines.push(start..widths.len());
     }
     lines
+}
+
+/// The priority at which a child gives up width: a higher value yields sooner.
+pub const fn give_way_priority(give_way: GiveWay) -> u8 {
+    match give_way {
+        GiveWay::Never => 0,
+        GiveWay::Late => 1,
+        GiveWay::Early => 2,
+    }
+}
+
+/// Where a child `child` big stands when it runs on in the last line of a wrapping `text`, the
+/// last line `last` big and `lead` before the child: its offset from the start of the text's
+/// frame. None when the text keeps to one line or the child does not fit after its last line;
+/// the child then flows as any other. [`solve`] runs a child on with this rule, and a library
+/// that lays the flow out natively calls it.
+pub const fn inline_run(text: Size, last: Size, lead: u32, child: Size) -> Option<(u32, u32)> {
+    let x = last.width + lead;
+    if last.height >= text.height || x + child.width > text.width {
+        return None;
+    }
+    let top = text.height - last.height;
+    Some((x, top + last.height.saturating_sub(child.height) / 2))
 }
 
 /// One child of a flow as its node declares it: its kind and the layout it asks for.
@@ -175,6 +314,19 @@ pub fn flow_frames(
     width: u32,
     measure: impl Fn(usize, u32) -> Size,
 ) -> Vec<Rect> {
+    flow_frames_with_last_lines(spec, table, drawn, width, measure, |_, _| None)
+}
+
+/// Like [`flow_frames`], with the final line of a wrapping label measured at its
+/// assigned width. Return `None` for a child without text.
+pub fn flow_frames_with_last_lines(
+    spec: FlowCards<'_>,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    width: u32,
+    measure: impl Fn(usize, u32) -> Size,
+    last_line: impl Fn(usize, u32) -> Option<Size>,
+) -> Vec<Rect> {
     let FlowCards {
         hint,
         cards: declared,
@@ -205,6 +357,10 @@ pub fn flow_frames(
         table,
         drawn: &drawn,
         measure: &by_index,
+        last_line: &|node, width| {
+            let index = cards.iter().position(|card| std::ptr::eq(card, node))?;
+            last_line(index, width)
+        },
         compact: false,
         turned: None,
         insets: &std::collections::HashMap::new(),
@@ -212,18 +368,10 @@ pub fn flow_frames(
     };
     let flow = Flow {
         axis: hint.axis,
-        gap: hint
-            .drawn_gap
-            .unwrap_or_else(|| hint.gap.map_or(0, |name| table.spacing(name))),
+        gap: hint.resolved_gap(table),
         align: hint.align,
         wrap: hint.wrap,
-        line_gap: hint.line_gap.map_or_else(
-            || {
-                hint.drawn_gap
-                    .unwrap_or_else(|| hint.gap.map_or(0, |name| table.spacing(name)))
-            },
-            |name| table.spacing(name),
-        ),
+        line_gap: hint.resolved_line_gap(table),
         shares: hint.shares,
         grid,
         trail: false,
@@ -232,36 +380,18 @@ pub fn flow_frames(
         // spans in the compact form alone `Span::Full`, and `Span::Content` in the wide one.
         full_lines: true,
         buttons_end: false,
+        equal: false,
     };
     let children: Vec<&TreeNode> = cards.iter().collect();
     let mut frames = Vec::with_capacity(count);
     // A flow that wraps has no height to share; a column is as tall as its cards need.
-    let (start, end, block, top) = match hint.pad {
-        Some(Inset::Start(name)) => (table.spacing(name), 0, 0, 0),
-        Some(Inset::Space(name)) => {
-            let pad = table.spacing(name);
-            (pad, pad, pad, 0)
-        }
-        Some(Inset::Metric(name)) => {
-            let pad = table.metric(name);
-            (pad, pad, pad, 0)
-        }
-        Some(Inset::Drawn { inline, block, top }) => (inline, inline, block, top),
-        None => (0, 0, 0, 0),
-    };
     let room = Rect {
         x: 0,
         y: 0,
         width,
         height: u32::MAX,
     }
-    .inset_by(Pads {
-        start,
-        end,
-        block,
-        top,
-        foot: None,
-    });
+    .inset_by(Pads::of(hint.pad, table));
     solver.place_flow(&children, room, flow, &mut frames);
     frames.into_iter().map(|frame| frame.rect).collect()
 }
@@ -310,7 +440,9 @@ pub fn space_before(
         None if parent.kind == NodeKind::Fold => divider_space(child, table, drawn),
         None => 0,
         Some(previous) => {
-            let lead = child.layout.lead.or(parent.layout.gap);
+            let gap = compact_form_gap(&parent.layout, parent.look, compact, drawn)
+                .or(gap_of(&parent.layout, compact));
+            let lead = child.layout.lead.or(gap);
             child.layout.lead_frame.map_or_else(
                 || lead.map_or(0, |name| table.spacing(name)),
                 |role| table.shell_frame(role),
@@ -398,4 +530,54 @@ pub(super) fn previous_shown(parent: &TreeNode, index: usize, compact: bool) -> 
         .iter()
         .rev()
         .find(|sibling| shown(sibling, compact) && sibling.layout.region == region)
+}
+
+/// Key of a generated answer row. Painters restore declared ids after placing the rows.
+pub const ANSWERS_KEY: &str = "answers";
+
+/// Group the direct answer buttons of a dialog after its close button has moved
+/// into the header. Each row keeps the declared button alignment, even the last.
+pub fn answer_lines(
+    root: &mut TreeNode,
+    width: u32,
+    table: &impl TranslationTable,
+    drawn: &DrawnValues,
+    measure: impl Fn(&TreeNode, u32) -> u32,
+) {
+    let hints = container_hints(root, false, drawn);
+    if hints.buttons.is_some() {
+        let (answers, parts): (Vec<_>, Vec<_>) = std::mem::take(&mut root.children)
+            .into_iter()
+            .partition(|child| child.kind == NodeKind::Button);
+        root.children = parts;
+        let spacing = |gap: Option<Spacing>| gap.map_or(0, |name| table.spacing(name));
+        let room = width.saturating_sub(2 * spacing(hints.pad_name));
+        let widths: Vec<_> = answers.iter().map(|node| measure(node, room)).collect();
+        // Each run gets the core's button alignment, including a short final line.
+        let lines = flow_lines(
+            &widths,
+            room,
+            |i| spacing(child_form(&answers[i].layout, false).lead.or(hints.gap)),
+            |i| answers[i].layout.keeps_with_previous,
+        );
+        let mut answers = answers.into_iter();
+        for line in lines {
+            let id = root.id.keyed(ANSWERS_KEY, line.start.to_string());
+            let mut row: Vec<_> = answers.by_ref().take(line.len()).collect();
+            for answer in &mut row {
+                answer.id = answer.id.moved(&root.id, &id).expect("a child of the root");
+            }
+            root.children.push(
+                TreeNode::new(id, NodeKind::Group)
+                    .with_layout(LayoutSpec {
+                        axis: Axis::Horizontal,
+                        align: Align::Center,
+                        gap: hints.gap,
+                        buttons: hints.buttons,
+                        ..LayoutSpec::of(NodeKind::Group)
+                    })
+                    .with_children(row),
+            );
+        }
+    }
 }

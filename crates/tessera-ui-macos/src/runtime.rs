@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::window_actions::{LANGUAGE_CHOSEN_ACTION, save_with_language_action};
 use tessera_ui::preferences::{
     OpenWindows, PreferencesChange, PreferencesModel, WindowPicker,
     navigation::{SectionId, preferences_page_action},
@@ -59,7 +60,7 @@ pub struct MacSystemAppearance;
 #[cfg(target_os = "macos")]
 impl tessera_ui::system_appearance::SystemAppearanceSource for MacSystemAppearance {
     fn accent(&self) -> Option<[u8; 3]> {
-        Some(crate::peers::system_accent_rgb())
+        crate::peers::system_accent_rgb()
     }
 
     fn watch(&self, changed: Rc<dyn Fn()>) -> tessera_ui::system_appearance::AppearanceWatch {
@@ -99,10 +100,6 @@ fn observe_system_colors(changed: impl Fn() + 'static) {
     }
 }
 
-/// Run by the provider itself once a language chosen in the window was saved: the window words
-/// its texts again in the language the snapshot now speaks, with the same window and peers.
-const LANGUAGE_CHOSEN_ACTION: &str = "preferences-language-chosen";
-
 /// Destination for native clipboard writes.
 #[derive(Clone, Default)]
 pub enum PasteboardTarget {
@@ -118,6 +115,7 @@ pub struct AppKitRuntimeAdapter {
     provider: Rc<RefCell<AppKitUiProvider>>,
     failures: Rc<RefCell<Vec<tessera_ui::UiRuntimeFailure>>>,
     pasteboard: PasteboardTarget,
+    picture_directory: Option<std::path::PathBuf>,
     /// The native calls that fail on purpose, injected by a harness; `None` is a healthy Mac.
     faults: Option<Rc<dyn FaultSource>>,
     /// The work-area width the preferences window caps to, when not the main screen's: a
@@ -137,6 +135,11 @@ pub struct AppKitRuntimeAdapter {
 impl AppKitRuntimeAdapter {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        self.picture_directory = directory;
+        self
     }
 
     /// Creates an adapter that writes to the given pasteboard.
@@ -292,12 +295,9 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         let chosen = Rc::clone(&self.actions);
         let on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>> =
             Rc::new(move |change| {
-                let language = matches!(change, PreferencesChange::SetLanguage(_));
-                let result = on_change(change);
-                if language && result.is_ok() {
-                    chosen.run(LANGUAGE_CHOSEN_ACTION);
-                }
-                result
+                save_with_language_action(change, &*on_change, |action| {
+                    chosen.run(action);
+                })
             });
         let menu_snapshot = Rc::clone(&snapshot);
         let permission = match self.accessibility_probe.borrow().clone() {
@@ -326,7 +326,13 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         ));
         self.add_action(tessera_ui::PREFERENCES_ACTION, {
             let controller = Rc::clone(&controller);
-            Rc::new(move || controller.open(None, Presentation::user_requested()))
+            Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                if controller.welcome(true) {
+                    return;
+                }
+                controller.open(None, Presentation::user_requested());
+            })
         });
         for section in SectionId::all().iter().copied() {
             let controller = Rc::clone(&controller);
@@ -345,6 +351,11 @@ impl PreferencesHost for AppKitRuntimeAdapter {
                     Presentation::user_requested(),
                 )
             })
+        });
+        #[cfg(target_os = "macos")]
+        self.add_action(tessera_ui::ASK_PERMISSION_ACTION, {
+            let controller = Rc::clone(&controller);
+            Rc::new(move || controller.ask_permission())
         });
         // The tray's "Restore layouts…": the About page asks, as its own button does.
         self.add_action(tessera_ui::RESET_LAYOUTS_ACTION, {
@@ -368,6 +379,8 @@ impl PreferencesHost for AppKitRuntimeAdapter {
             let controller = Rc::clone(&controller);
             let relocalize_menu = Rc::clone(&relocalize_menu);
             Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                controller.welcome(false);
                 controller.reloaded();
                 relocalize_menu();
             })
@@ -386,6 +399,8 @@ impl PreferencesHost for AppKitRuntimeAdapter {
         self.add_action(tessera_ui::SESSION_CHANGED_ACTION, {
             let controller = Rc::clone(&controller);
             Rc::new(move || {
+                #[cfg(target_os = "macos")]
+                controller.welcome(false);
                 controller.act(
                     tessera_ui::preferences::window_chrome::WindowAction::FollowSession,
                     None,
@@ -431,6 +446,10 @@ impl Timers for AppKitRuntimeAdapter {
 }
 
 impl HudHost for AppKitRuntimeAdapter {
+    #[cfg(target_os = "macos")]
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::hud::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -460,13 +479,18 @@ impl TrayHost for AppKitRuntimeAdapter {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         // Delivery never opens System Settings, so the backend needs no opener.
-        Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-            std::sync::Arc::new(UserNotificationCenterBackend::new(std::sync::Arc::new(
-                tessera_ui::UnsupportedOpener,
-            ))),
-        ))
+        Rc::new(
+            tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
+                UserNotificationCenterBackend::new(std::sync::Arc::new(
+                    tessera_ui::UnsupportedOpener,
+                ))
+                .with_picture_directory(self.picture_directory.clone()),
+            ))
+            .with_callback(callback),
+        )
     }
 }
 
@@ -499,7 +523,12 @@ mod tests {
     fn the_ui_model_drawn_values_take_the_system_accent() {
         let model = preferences_ui_model(PreferencesModel::new(&Localizer::with_locale("en")));
         let accent = system_accent();
-        assert_eq!(model.preferences.drawn.light.preview.accent.fill, accent);
-        assert_eq!(model.preferences.drawn.light.preview.window.stroke, accent);
+        assert_eq!(
+            model.preferences.drawn.light.preview,
+            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+                .light
+                .preview
+                .with_accent(accent)
+        );
     }
 }

@@ -4,14 +4,17 @@
 
 use crate::hud::HudCard;
 use crate::preferences::diagram::LineEnds;
+use crate::preview::PreviewColor;
 use crate::toolkit::drawn::{
-    AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
-    LookBox, MenuValues, NoticeValues, Padding, PictureValues, PreviewValues, RulesValues,
-    ScreenValues, SidebarItemValues, SidebarSelectionValues, ThumbnailValues, TitleBarValues,
-    ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    AreasValues, BadgeValues, ControlWeights, DiagramValues, DrawnValues, FieldValues,
+    KeycapValues, LayoutsValues, LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding,
+    PictureValues, PreviewValues, RulesValues, ScreenValues, SidebarItemValues,
+    SidebarSelectionValues, SidebarSeparatorValues, ThumbnailValues, TitleBarValues, ToastValues,
+    WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;
+use crate::toolkit::names::ColorSpec;
 
 mod seeds;
 use seeds::*;
@@ -21,9 +24,14 @@ use seeds::*;
 /// few steps: they are the exceptions). A provider that reads a drawn value from anywhere
 /// but its `DrawnValues` shows the difference between the two.
 pub const DRAWN_PROBE: DrawnValues = DrawnValues {
+    whole_list_row_size: crate::toolkit::layout::SizeRule::Intrinsic,
+    form_rows_stack: Some(crate::toolkit::names::Spacing::Help),
     sheet_anchor: crate::toolkit::layout::Anchor::BottomCenter(
         crate::toolkit::layout::EdgeGap::Toast,
     ),
+    sheet_backdrop: pc(250),
+    sheet_backdrop_percent: 97,
+    dark_detail_fill: cs(251),
     hud: HudCard {
         radius: 101,
         padding_top: 102,
@@ -31,6 +39,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         padding_bottom: 104,
         padding_left: 105,
         spacing: 106,
+        line_gap: 108,
         border_width: 211,
         background: cs(1),
         text: cs(2),
@@ -42,6 +51,9 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         shadow_offset_y: 111,
         shadow_blur: 112,
         shadow: hc(4),
+        badge_outside: 701,
+        sign: 704,
+        sign_gap: 705,
         thumbnail_width: 113,
         thumbnail_radius: 114,
         thumbnail_background: cs(5),
@@ -157,7 +169,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     banner: probe_card(180, 110),
     banner_icon_size: 902,
     banner_icon_gap: 903,
-    banner_bar_width: 904,
+    notice_fill_percent: 23,
     page_padding: 905,
     page_padding_compact: 910,
     page_padding_block: 911,
@@ -165,13 +177,14 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     page_gap: 907,
     group_heading_gap: 912,
     chip_padding: 909,
-    banner_status_border_alpha_percent: 37,
+    notice_outline_percent: 37,
     pill: probe_small(185),
     chip: probe_small(190),
     keycap: KeycapValues {
         shape: probe_small(500),
         bottom_border_width: 210,
         fill: Color::Danger,
+        dark_face: Some(ColorSpec::role(Color::Danger).alpha(9)),
         ink: Color::OnAccent,
         weight: Weight::Bold,
         text_percent: 658,
@@ -184,10 +197,17 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         caption_width: 662,
         caption_height: 663,
     },
+    nav_badge: NavBadgeValues {
+        pill: probe_tag(9790),
+        fill_alpha_percent: 197,
+        info_fill_alpha_percent: 198,
+        failure_fill: [PreviewColor(1, 2, 199), PreviewColor(1, 2, 200)],
+    },
     sidebar_keycap: KeycapValues {
         shape: probe_small(771),
         bottom_border_width: 775,
         fill: Color::Text,
+        dark_face: Some(ColorSpec::role(Color::Success).alpha(11)),
         ink: Color::WindowBackground,
         weight: Weight::Bold,
         text_percent: 776,
@@ -221,6 +241,12 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         gap: 354,
         radius: 355,
     },
+    sidebar_separator: SidebarSeparatorValues {
+        thickness: 961,
+        gap_above: 962,
+        gap_below: 963,
+        inset: 964,
+    },
     areas: AreasValues {
         card_padding: 300,
         card_gap: 301,
@@ -248,6 +274,8 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         bar_shadow_color: pc(94),
         tag: probe_tag(320),
         here: probe_tag(330),
+        monitor_name_weight: Weight::Bold,
+        monitor_scope_weight: Weight::Medium,
     },
     layouts: LayoutsValues {
         row_padding_block: 800,
@@ -293,6 +321,12 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         padding_block: 841,
         gap: Some(842),
         min_height: Some(843),
+    },
+    read_row: LookBox {
+        padding_inline: 849,
+        padding_block: 850,
+        gap: Some(851),
+        min_height: Some(852),
     },
     segmented_gap: Some(848),
     identity: LookBox {
@@ -366,7 +400,10 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     },
     dark: probe_scheme(20),
     light: probe_scheme(65),
-    notice: NoticeValues { timeout_ms: 202 },
+    notice: NoticeValues {
+        timeout_ms: 202,
+        action_timeout_ms: 204,
+    },
     dimmed_opacity: 0.87,
     disabled_opacity: 0.88,
     drop_down_rows: 224,
@@ -388,7 +425,16 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     group_heading_weight: Weight::Bold,
     page_heading_weight: Weight::Bold,
     sidebar_caption_weight: Weight::Bold,
+    weights: ControlWeights {
+        button: Weight::Bold,
+        selected_segment: Weight::Bold,
+        row_title: Weight::Bold,
+        form_row_title: Weight::Bold,
+        stacked_row_title: Weight::Bold,
+        fold_title: Weight::Bold,
+    },
     sidebar_caption_percent: 215,
     control_radius: 340,
     checkbox_radius: 9341,
+    primary_button_fill_alpha: 244,
 };

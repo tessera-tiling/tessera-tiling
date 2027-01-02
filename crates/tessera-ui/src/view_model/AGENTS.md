@@ -30,7 +30,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - No import of `crate::preferences::pages` anywhere under this directory (`module_organization_rules` layer check).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test descriptor_units --test exposed_rows --test neutral_ui_model_and_provider_registry_parity --test preference_language_model`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^descriptor_units::/)) or (binary(=ui_c) and test(/^exposed_rows::/)) or (binary(=ui_b) and test(/^neutral_ui_model_and_provider_registry_parity::/)) or (binary(=ui_b) and test(/^preference_language_model::/))'`.
 
 ## Dependencies
 

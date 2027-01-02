@@ -6,7 +6,7 @@
 //! controller owning `ANSWER_TIMEOUT`.
 
 use std::cell::RefCell;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -28,6 +28,7 @@ use tessera_ui_windows::preferences::window::{
 
 struct WinUiHarness {
     host: WinUiHost,
+    question: bool,
     order: Vec<SectionId>,
     mutate_toast_lifetime: bool,
     mutate_section_order: bool,
@@ -35,6 +36,12 @@ struct WinUiHarness {
 
 impl WindowHost for WinUiHarness {
     fn apply(&mut self, command: WindowCommand) {
+        // The window asks its controller, and the one of the kit has no dialogs to show.
+        match &command {
+            WindowCommand::OpenQuestion(_) => self.question = true,
+            WindowCommand::CloseQuestion | WindowCommand::Close => self.question = false,
+            _ => {}
+        }
         self.host.apply(command);
     }
 }
@@ -53,7 +60,7 @@ impl WindowHarness for WinUiHarness {
     }
 
     fn question_open(&self) -> bool {
-        self.host.question_open()
+        self.question
     }
 
     fn focused(&self) -> Option<NodeId> {
@@ -94,7 +101,7 @@ fn controller() -> WindowController {
 /// A model whose session offers every section, so the sidebar lists the whole table.
 fn offering_every_section(localizer: &Localizer) -> PreferencesModel {
     let mut model = PreferencesModel::new(localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     model
 }
 
@@ -114,6 +121,7 @@ fn the_winui_window_conforms_to_the_window_contract() {
     let (app, _wake) = app_for(&localizer);
     let mut harness = WinUiHarness {
         host: WinUiHost::default(),
+        question: false,
         order: app.sections(),
         mutate_toast_lifetime: false,
         mutate_section_order: false,
@@ -125,23 +133,25 @@ fn the_winui_window_conforms_to_the_window_contract() {
 fn a_window_that_restates_a_core_value_fails_the_kit() {
     let localizer = Localizer::with_locale("en");
     let (app, _wake) = app_for(&localizer);
-    for (name, mutate_toast_lifetime, mutate_section_order) in
+    for (_name, mutate_toast_lifetime, mutate_section_order) in
         [("lifetime", true, false), ("order", false, true)]
     {
         let order = app.sections();
-        let outcome = catch_unwind(AssertUnwindSafe(move || {
+        let expected = if mutate_section_order {
+            "step `open` failed: sidebar order"
+        } else {
+            "step `saved toast` failed: toast lifetime"
+        };
+        tessera_ui_test_support::expect_refusal(expected, move || {
             let mut harness = WinUiHarness {
                 host: WinUiHost::default(),
+                question: false,
                 order,
                 mutate_toast_lifetime,
                 mutate_section_order,
             };
             assert_window_conforms(&mut controller(), &mut harness);
-        }));
-        assert!(
-            outcome.is_err(),
-            "the kit must fail a window that restates the {name}"
-        );
+        });
     }
 }
 
@@ -195,4 +205,57 @@ fn the_winui_app_submits_non_blockingly_and_controller_owns_timeout() {
         app.notices().band().is_some(),
         "controller surfaces NoAnswer when its timer fires"
     );
+}
+
+#[test]
+fn a_new_language_keeps_the_reading_direction_of_the_model() {
+    use tessera_i18n::TextDirection::Rtl;
+    let right_to_left = |locale| Localizer::with_locale(locale).with_text_direction(Rtl);
+    let (app, _owner) = app_for(&right_to_left("en"));
+    let (channel, _keep) = OwnerChannel::detached();
+    app.reload(
+        offering_every_section(&right_to_left("de")),
+        OpenWindows::Unsupported,
+        channel,
+    );
+    let shown = app.localizer();
+    assert_eq!((shown.locale(), shown.text_direction()), ("de", Rtl));
+}
+
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    let (app, _owner) = app_for(&words);
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        assert_eq!(
+            expected.iter().filter(|(_, shown)| *shown).count(),
+            if active { 5 } else { 1 }
+        );
+        let (channel, _keep) = OwnerChannel::detached();
+        app.follow(model.clone(), OpenWindows::Unsupported, channel);
+        for (section, visible) in expected {
+            assert_eq!(app.sections().contains(&section), visible);
+            assert_eq!(
+                app.search_hits(&section.title(&words))
+                    .iter()
+                    .any(|hit| hit.section == section),
+                visible
+            );
+        }
+    }
+}
+
+#[test]
+fn losing_sync_focuses_activate_without_presenting_the_window() {
+    let mut host = WinUiHost::default();
+    let row = tessera_ui_test_support::test_support::extension::navigation_fixture::background_loss(
+        &mut host,
+    );
+    assert_eq!(host.focused(), Some(&row));
+    assert!(!host.visible());
 }

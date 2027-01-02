@@ -12,12 +12,12 @@ use objc2_app_kit::{
     NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSDictionary, NSEdgeInsets, NSString};
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, SymbolInk};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::layout::{
-    Align, Axis, Compact, SizeRule, TranslationTable, Weight, names_itself,
+    Align, Axis, Compact, SizeRule, TranslationTable, Weight, names_itself, segments_share_line,
 };
-use tessera_ui::toolkit::names::{Color, ColorSpec, Spacing, Text};
+use tessera_ui::toolkit::names::{Color, Spacing, Text};
 
 use super::add_row::AddRowButton;
 use super::board::{TurningStack, hint_of};
@@ -28,7 +28,7 @@ use super::native::{Native, Slot};
 use super::number::apply_number;
 use super::peer::AppKitPeer;
 use super::recorder::Recorder;
-use super::segmented::Segment;
+use super::segmented::{Segment, Segments};
 use super::target::ControlTarget;
 use crate::peers::helpers::child;
 use crate::preferences::widgets::fold::FoldRow;
@@ -178,7 +178,7 @@ impl AppKitPeer {
                 .and_then(|owner| owner.downcast_ref::<super::card::TopologyView>())
         {
             view.update(
-                topology,
+                node,
                 node.preview
                     .as_ref()
                     .map_or_else(|| topology.aspect(), |frame| frame.aspect),
@@ -210,7 +210,16 @@ impl AppKitPeer {
                 node.text.as_deref().unwrap_or_default(),
                 node.state == NodeState::Checked(true),
                 node.enabled,
+                match child(node).size {
+                    SizeRule::AtLeast(least) => f64::from(self.table.metric(least)),
+                    _ => 0.0,
+                },
             );
+        }
+        if let Native::View(view) = &self.native
+            && let Some(segments) = view.downcast_ref::<Segments>()
+        {
+            segments.share_line(segments_share_line(&node.layout, node.look, node.compact));
         }
         // A part of a row that turns by its width tells the row whether it spans the compact line.
         if let Some(Slot::Stack(stack) | Slot::Titled(stack)) = self.parent_slot()

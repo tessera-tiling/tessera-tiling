@@ -41,7 +41,7 @@ pub fn compute_layout(
 pub fn compute_layout_with_margins(
     request: LayoutRequest<'_>,
 ) -> Result<Vec<Placement>, LayoutError> {
-    compute_layout_from(request, &[], &[], FrameSource::Layout)
+    compute_layout_from(request, &[], &[], FrameSource::Layout, true)
 }
 
 /// Everything a constrained layout computation needs.
@@ -135,7 +135,7 @@ pub fn compute_layout_with_floors(
     floors: &[u32],
     height_floors: &[u32],
 ) -> Result<Vec<Placement>, LayoutError> {
-    compute_layout_from(request, floors, height_floors, FrameSource::Layout)
+    compute_layout_from(request, floors, height_floors, FrameSource::Layout, true)
 }
 
 impl LayoutId {
@@ -173,8 +173,19 @@ impl LayoutError {
     /// learned floors do not fit and with [`LayoutError::DegenerateGeometry`]
     /// when the area is too small for the requested frames.
     #[must_use]
-    pub const fn is_refusal(self) -> bool {
-        matches!(self, Self::FloorsExceedArea | Self::DegenerateGeometry)
+    pub const fn is_refusal(&self) -> bool {
+        self.is_floor_refusal() || matches!(self, Self::DegenerateGeometry)
+    }
+
+    /// A split or a window could not retain its established floor.
+    #[must_use]
+    pub const fn is_floor_refusal(&self) -> bool {
+        matches!(
+            self,
+            Self::FloorsExceedArea
+                | Self::StripFloorsExceedArea { .. }
+                | Self::GroupFloorsExceedArea(_)
+        )
     }
 }
 
@@ -208,6 +219,7 @@ pub fn compute_layout_with_weights(
         floors,
         height_floors,
         FrameSource::Weights(weights),
+        true,
     )
 }
 
@@ -225,7 +237,13 @@ pub fn compute_layout_with_bsp_tree(
     floors: &[u32],
     height_floors: &[u32],
 ) -> Result<Vec<Placement>, LayoutError> {
-    compute_layout_from(request, floors, height_floors, FrameSource::BspTree(tree))
+    compute_layout_from(
+        request,
+        floors,
+        height_floors,
+        FrameSource::BspTree(tree),
+        true,
+    )
 }
 
 /// What a tiled layout splits: the area after the margins, the window count,
@@ -251,6 +269,7 @@ fn compute_layout_from(
     floors: &[u32],
     height_floors: &[u32],
     source: FrameSource<'_>,
+    annotate: bool,
 ) -> Result<Vec<Placement>, LayoutError> {
     let LayoutRequest {
         layout,
@@ -294,40 +313,177 @@ fn compute_layout_from(
         FrameSource::Layout | FrameSource::BspTree(_) => &[],
     };
 
-    let frames = match layout {
-        LayoutId::Tall => tall(input)?,
-        LayoutId::TallRight => tall_right(input)?,
-        LayoutId::Wide => wide(input)?,
-        LayoutId::TwoPane => two_pane(input, PaneSide::Left)?,
-        LayoutId::TwoPaneRight => two_pane(input, PaneSide::Right)?,
-        LayoutId::ThreeColumnLeft => three_column(input, MainColumn::Left)?,
-        LayoutId::MiddleWide => three_column(input, MainColumn::Middle)?,
-        LayoutId::ThreeColumnRight => three_column(input, MainColumn::Right)?,
-        LayoutId::FourColumnLeft => four_column(input, FourColumnMain::MiddleLeft, line_weights)?,
-        LayoutId::FourColumnRight => four_column(input, FourColumnMain::MiddleRight, line_weights)?,
-        LayoutId::Maximized => maximized(input.area, input.count),
-        LayoutId::Column => column(input, line_weights)?,
-        LayoutId::Row => row(input, line_weights)?,
-        LayoutId::WidescreenTall => widescreen_tall(input, PaneSide::Left)?,
-        LayoutId::WidescreenTallRight => widescreen_tall(input, PaneSide::Right)?,
-        LayoutId::Bsp => match source {
-            FrameSource::Layout | FrameSource::Weights(_) => bsp::default_frames(input)?,
-            FrameSource::BspTree(tree) => bsp_tree_frames(tree, windows, input)?,
-        },
-        LayoutId::Grid => grid(input, line_weights)?,
-        LayoutId::Centered => centered(input)?,
-        LayoutId::AdaptiveColumns => adaptive_columns(input)?,
-        // Floating returns before the tiled path, so this arm is unreachable.
-        LayoutId::Floating => unreachable!("floating layouts return before the margin inset"),
-    };
+    let result = (|| {
+        Ok(match layout {
+            LayoutId::Tall => tall(input)?,
+            LayoutId::TallRight => tall_right(input)?,
+            LayoutId::Wide => wide(input)?,
+            LayoutId::TwoPane => two_pane(input, PaneSide::Left)?,
+            LayoutId::TwoPaneRight => two_pane(input, PaneSide::Right)?,
+            LayoutId::ThreeColumnLeft => three_column(input, MainColumn::Left)?,
+            LayoutId::MiddleWide => three_column(input, MainColumn::Middle)?,
+            LayoutId::ThreeColumnRight => three_column(input, MainColumn::Right)?,
+            LayoutId::FourColumnLeft => {
+                four_column(input, FourColumnMain::MiddleLeft, line_weights)?
+            }
+            LayoutId::FourColumnRight => {
+                four_column(input, FourColumnMain::MiddleRight, line_weights)?
+            }
+            LayoutId::Maximized => maximized(input.area, input.count),
+            LayoutId::Column => column(input, line_weights)?,
+            LayoutId::Row => row(input, line_weights)?,
+            LayoutId::WidescreenTall => widescreen_tall(input, PaneSide::Left)?,
+            LayoutId::WidescreenTallRight => widescreen_tall(input, PaneSide::Right)?,
+            LayoutId::Bsp => match source {
+                FrameSource::Layout | FrameSource::Weights(_) => bsp::default_frames(input)?,
+                FrameSource::BspTree(tree) => bsp_tree_frames(tree, windows, input)?,
+            },
+            LayoutId::Grid => grid(input, line_weights)?,
+            LayoutId::Centered => centered(input)?,
+            LayoutId::AdaptiveColumns => adaptive_columns(input)?,
+            // Floating returns before the tiled path, so this arm is unreachable.
+            LayoutId::Floating => unreachable!("floating layouts return before the margin inset"),
+        })
+    })();
+    let frames = result.map_err(|error| match error {
+        LayoutError::StripFloorsExceedArea {
+            axis,
+            first,
+            end,
+            available,
+            ..
+        } => {
+            let (floors, gap) = match axis {
+                super::SizeAxis::Width => (
+                    floors.widths,
+                    plan.window_insets.left + plan.window_insets.right,
+                ),
+                super::SizeAxis::Height => (
+                    floors.heights,
+                    plan.window_insets.top + plan.window_insets.bottom,
+                ),
+            };
+            let required: u64 = floors
+                .iter()
+                .skip(first)
+                .take(end - first)
+                .copied()
+                .map(u64::from)
+                .sum();
+            LayoutError::StripFloorsExceedArea {
+                axis,
+                first,
+                end,
+                required: required + u64::from(gap) * (end - first).saturating_sub(1) as u64,
+                available: available.saturating_sub(gap),
+            }
+        }
+        LayoutError::GroupFloorsExceedArea(mut group) => {
+            let gap = match group.axis {
+                super::SizeAxis::Width => plan.window_insets.left + plan.window_insets.right,
+                super::SizeAxis::Height => plan.window_insets.top + plan.window_insets.bottom,
+            };
+            let gap_total = u64::from(gap);
+            group.required = group
+                .required
+                .saturating_sub(gap_total * group.bounded as u64)
+                + gap_total * group.parts.saturating_sub(1) as u64;
+            group.available = group.available.saturating_sub(gap);
+            group.gap = gap;
+            if annotate {
+                let values = match group.axis {
+                    super::SizeAxis::Width => floors.widths,
+                    super::SizeAxis::Height => floors.heights,
+                };
+                // Raising one floor reveals tied maxima without changing the original plan.
+                let mut changed = values.to_vec();
+                for index in group.first..group.end.min(windows.len()) {
+                    let Some(&value) = values.get(index) else {
+                        continue;
+                    };
+                    if value == 0 {
+                        continue;
+                    }
+                    let Some(next) = value.checked_add(1) else {
+                        group.contributors.clear();
+                        break;
+                    };
+                    changed[index] = next;
+                    let (widths, heights) = match group.axis {
+                        super::SizeAxis::Width => (changed.as_slice(), floors.heights),
+                        super::SizeAxis::Height => (floors.widths, changed.as_slice()),
+                    };
+                    match compute_layout_from(request, widths, heights, source, false) {
+                        Err(LayoutError::GroupFloorsExceedArea(probe))
+                            if probe.axis == group.axis
+                                && probe.first == group.first
+                                && probe.end == group.end =>
+                        {
+                            if probe.required > group.required {
+                                group.contributors.push(windows[index].window);
+                            }
+                        }
+                        _ => {
+                            group.contributors.clear();
+                            break;
+                        }
+                    }
+                    changed[index] = value;
+                }
+            }
+            LayoutError::GroupFloorsExceedArea(group)
+        }
+        other => other,
+    })?;
 
     if frames.len() != windows.len() {
         return Err(LayoutError::DegenerateGeometry);
     }
-    let overlapping = layout == LayoutId::Maximized;
-    let frames = centre_capped(frames, &plan, overlapping);
+    let frames = if plan
+        .ceiling_columns
+        .iter()
+        .chain(&plan.ceiling_rows)
+        .any(|&ceiling| ceiling > 0)
+    {
+        let overlapping = layout == LayoutId::Maximized;
+        centre_capped(clamp_to_ceilings(frames, &plan), &plan, overlapping)
+    } else {
+        frames
+    };
 
     finish_placements(&request, floors, &plan, &frames)
+}
+fn clamp_to_ceilings(mut frames: Vec<Rect>, plan: &super::margins::MarginPlan) -> Vec<Rect> {
+    let right = i64::from(plan.area.x()) + i64::from(plan.area.width());
+    let bottom = i64::from(plan.area.y()) + i64::from(plan.area.height());
+    for (index, frame) in frames.iter_mut().enumerate() {
+        let width = plan.ceiling_columns.get(index).copied().unwrap_or(0);
+        let height = plan.ceiling_rows.get(index).copied().unwrap_or(0);
+        let width_floor = plan.floor_columns.get(index).copied().unwrap_or(0);
+        let height_floor = plan.floor_rows.get(index).copied().unwrap_or(0);
+        let mut x = frame.x();
+        let mut y = frame.y();
+        let mut frame_width = frame.width();
+        let mut frame_height = frame.height();
+        if width > 0 && width >= width_floor && frame_width > width {
+            if i64::from(x) + i64::from(frame_width) == right {
+                x = i32::try_from(right - i64::from(width)).unwrap_or(x);
+            }
+            frame_width = width;
+        }
+        if height > 0 && height >= height_floor && frame_height > height {
+            if i64::from(y) + i64::from(frame_height) == bottom {
+                y = i32::try_from(bottom - i64::from(height)).unwrap_or(y);
+            }
+            frame_height = height;
+        }
+        if (frame_width != frame.width() || frame_height != frame.height())
+            && let Some(capped) = Rect::new(x, y, frame_width, frame_height)
+        {
+            *frame = capped;
+        }
+    }
+    frames
 }
 
 /// Centres every slot a ceiling holds below its size, on the axis the cap
@@ -367,21 +523,55 @@ fn centre_capped(
     for (index, frame) in originals.iter().enumerate() {
         let wide = plan.ceiling_columns.get(index).copied().unwrap_or(0);
         let high = plan.ceiling_rows.get(index).copied().unwrap_or(0);
-        let (mut x, mut y, mut width, mut height) =
-            (frame.x(), frame.y(), frame.width(), frame.height());
-        if wide > 0 && width >= wide && alone(index, true) {
-            width = wide;
-            x = area.x() + i32::try_from((area.width() - wide) / 2).unwrap_or(0);
-        }
-        if high > 0 && height >= high && alone(index, false) {
-            height = high;
-            y = area.y() + i32::try_from((area.height() - high) / 2).unwrap_or(0);
-        }
-        if let Some(centred) = Rect::new(x, y, width, height) {
-            frames[index] = centred;
+        let center_width = wide > 0 && frame.width() >= wide && alone(index, true);
+        let center_height = high > 0 && frame.height() >= high && alone(index, false);
+        let centered_x = if center_width {
+            area.x() + i32::try_from((area.width() - wide) / 2).unwrap_or(0)
+        } else {
+            frame.x()
+        };
+        let centered_y = if center_height {
+            area.y() + i32::try_from((area.height() - high) / 2).unwrap_or(0)
+        } else {
+            frame.y()
+        };
+        let (x, y, width, height) = (frame.x(), frame.y(), frame.width(), frame.height());
+        let candidates = [
+            (center_width && center_height)
+                .then(|| Rect::new(centered_x, centered_y, wide, high))
+                .flatten(),
+            center_width
+                .then(|| Rect::new(centered_x, y, wide, height))
+                .flatten(),
+            center_height
+                .then(|| Rect::new(x, centered_y, width, high))
+                .flatten(),
+        ];
+        if let Some(candidate) = candidates.into_iter().flatten().find(|candidate| {
+            overlapping || clear_of_other_slots(index, *candidate, &originals, &frames)
+        }) {
+            frames[index] = candidate;
         }
     }
     frames
+}
+
+fn clear_of_other_slots(
+    index: usize,
+    candidate: Rect,
+    originals: &[Rect],
+    placed: &[Rect],
+) -> bool {
+    originals.iter().enumerate().all(|(other, original)| {
+        other == index
+            || candidate
+                .intersection(if other < index {
+                    placed[other]
+                } else {
+                    *original
+                })
+                .is_none()
+    })
 }
 
 /// Floating layouts produce no placements. `FloatingLayout` returns

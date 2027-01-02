@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The language of the controller once its configuration is read,
-//! through the one function `run_mode_with_ui` calls: the session localizer
+//! through the one function `run_mode_with_ui_config` calls: the session localizer
 //! must follow `TESSERA_LANG`, then the `language` preference, then the POSIX
 //! variables.
 

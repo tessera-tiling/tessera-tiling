@@ -7,7 +7,6 @@ pub(super) struct GtkKeyEvent {
     pub(super) keyval: Key,
     pub(super) keycode: u32,
     pub(super) state: gtk4::gdk::ModifierType,
-    pub(super) pressed: bool,
 }
 
 pub(super) struct GtkKeyTranslator;
@@ -21,9 +20,24 @@ impl KeyCaptureTranslator<GtkKeyEvent> for GtkKeyTranslator {
         Some(RawKeyStroke {
             key: neutral_key(event.keyval, event.keycode),
             mods: mods_of(mask),
-            pressed: event.pressed,
+            pressed: true,
         })
     }
+}
+
+/// The press of `keyval` in the neutral grammar: the one key-to-chord map of the toolkit, the
+/// recorder and the window's search shortcut both read their presses through it. `None` for a
+/// modifier alone.
+pub(crate) fn press_of(
+    keyval: Key,
+    keycode: u32,
+    state: gtk4::gdk::ModifierType,
+) -> Option<RawKeyStroke> {
+    GtkKeyTranslator.translate(&GtkKeyEvent {
+        keyval,
+        keycode,
+        state,
+    })
 }
 
 /// The modifiers that can be part of a shortcut.
@@ -36,7 +50,7 @@ pub(super) fn held_modifiers(state: gtk4::gdk::ModifierType) -> gtk4::gdk::Modif
 }
 
 /// The modifiers held while the key went down, as the core names them.
-pub(super) fn mods_of(mask: gtk4::gdk::ModifierType) -> ChordMods {
+pub(crate) fn mods_of(mask: gtk4::gdk::ModifierType) -> ChordMods {
     ChordMods {
         control: mask.contains(gtk4::gdk::ModifierType::CONTROL_MASK),
         alt: mask.contains(gtk4::gdk::ModifierType::ALT_MASK),
@@ -67,7 +81,8 @@ pub(super) fn is_modifier(keyval: Key) -> bool {
 pub(super) fn neutral_key(keyval: Key, keycode: u32) -> ChordKey {
     // GTK reports the shifted symbol (Shift+1 as `exclam`); the chord names the unshifted key
     // in group 0 of the layout.
-    let key = base_key(keycode).unwrap_or(keyval);
+    // Without a key of the layout, a capital (a lock key) still names its letter.
+    let key = base_key(keycode).unwrap_or_else(|| keyval.to_lower());
     let Some(name) = key.name() else {
         return ChordKey::Other;
     };
@@ -100,7 +115,9 @@ pub(super) fn same_keycaps(button: &gtk4::Button, keys: &[String]) -> bool {
             let Some(plus) = child.as_ref().and_then(|w| w.downcast_ref::<gtk4::Label>()) else {
                 return false;
             };
-            if plus.has_css_class("keycap") || plus.text().as_str() != "+" {
+            if plus.has_css_class("keycap")
+                || plus.text().as_str() != tessera_ui::preferences::KEY_JOIN
+            {
                 return false;
             }
             child = plus.next_sibling();
@@ -127,7 +144,7 @@ pub(super) fn keycap_row(keys: &[String]) -> gtk4::Box {
     row.set_valign(gtk4::Align::Center);
     for (index, key) in keys.iter().enumerate() {
         if index > 0 {
-            let plus = gtk4::Label::new(Some("+"));
+            let plus = gtk4::Label::new(Some(tessera_ui::preferences::KEY_JOIN));
             plus.set_valign(gtk4::Align::Center);
             row.append(&plus);
         }

@@ -9,7 +9,7 @@ use tessera_ui::provider::{
     priority,
 };
 
-use tessera_ui_platform_windows::shell::Unavailable;
+use tessera_ui::provider::availability::WinUiUnavailable as Unavailable;
 
 /// The name of the WinUI 3 provider.
 pub const WINUI_PROVIDER_ID: UiProviderId = UiProviderId::new("winui");
@@ -90,17 +90,17 @@ impl UiProviderFactory for WinUiProviderFactory {
             UiProbe::Available => {
                 #[cfg(windows)]
                 crate::platform::theme::install(facts.scheme);
-                Ok(
-                    ApplicationHandle::from_runtime_with_clipboard(
-                        crate::WinUiRuntimeAdapter::new(),
-                    )
-                    .with_catalog(std::rc::Rc::new(
-                        tessera_ui_platform_windows::WindowsApplicationCatalog,
-                    ))
-                    .with_fatal_alert(std::rc::Rc::new(
-                        tessera_ui_platform_windows::WindowsFatalAlert,
-                    )),
+                Ok(ApplicationHandle::from_runtime_with_clipboard(
+                    crate::WinUiRuntimeAdapter::new().with_picture_directory(
+                        facts.picture_directory.map(std::path::Path::to_owned),
+                    ),
                 )
+                .with_catalog(std::rc::Rc::new(
+                    tessera_ui_platform_windows::WindowsApplicationCatalog,
+                ))
+                .with_fatal_alert(std::rc::Rc::new(
+                    tessera_ui_platform_windows::WindowsFatalAlert,
+                )))
             }
             UiProbe::Unavailable { reason } => Err(reason),
         }

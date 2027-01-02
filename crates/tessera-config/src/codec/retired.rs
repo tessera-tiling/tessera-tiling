@@ -51,10 +51,11 @@ pub(crate) fn holds_retired_spelling(key: &str, value: &RawValue) -> bool {
         ))
 }
 
-/// Rewrites every retired spelling of the stored document `raw` to its
-/// replacement. A renamed shortcut key moves to its new key, unless the
+/// Drops the retired keys of the stored document `raw` and rewrites every retired
+/// spelling to its replacement. A renamed shortcut key moves to its new key, unless the
 /// document also has the new key, whose value wins.
 pub(crate) fn migrate_retired(raw: &mut BTreeMap<String, RawValue>) {
+    raw.retain(|key, _| !crate::is_retired_key(key));
     for (retired, current) in RETIRED_BINDING_KEYS {
         if let Some(value) = raw.remove(*retired) {
             raw.entry((*current).to_owned()).or_insert(value);
@@ -64,7 +65,7 @@ pub(crate) fn migrate_retired(raw: &mut BTreeMap<String, RawValue>) {
         rewrite_layout(value);
     }
     if let Some(RawValue::Mapping(outputs)) = raw.get_mut(OUTPUT_LAYOUTS_KEY) {
-        outputs.values_mut().for_each(rewrite_layout);
+        outputs.values_mut().for_each(rewrite_entry);
     }
     if let Some(RawValue::Mapping(workspaces)) = raw.get_mut(WORKSPACE_LAYOUTS_KEY) {
         for entry in workspaces.values_mut() {

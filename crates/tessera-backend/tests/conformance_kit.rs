@@ -10,8 +10,8 @@ use tessera_backend::facets::{
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
     BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, GeometryRequest,
-    OperationResult, OperationSet, OutputId, SessionDriver, Snapshot, SupportProfile, WindowFact,
-    WindowFactSet, WindowId,
+    OperationResult, OperationSet, OutputHandle, OutputId, OutputInfo, SessionDriver, Snapshot,
+    SupportProfile, WindowFact, WindowFactSet, WindowId,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
@@ -22,9 +22,9 @@ use tessera_backend_test_support::contract::conformance::{
 use tessera_backend_test_support::contract::fakes::{
     FacetDriver, PRIMARY, ReferenceInputs, populated,
 };
+use tessera_backend_test_support::contract::monitors::NativeMonitor;
 use tessera_backend_test_support::contract::{self, ContractFixture, ContractSubject};
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::observed::{Observed, Unobserved, WindowMembership};
 use tessera_core::rules::ManageabilityFacts;
 
@@ -117,14 +117,14 @@ macro_rules! reference_inputs {
         fn timings(&self) -> BackendTimings {
             BackendTimings::DEFAULT
         }
-        fn backoff(&self) -> BackoffPolicy {
-            BackoffPolicy::default()
-        }
         fn listing_facts(&self, _window: WindowId) -> ManageabilityFacts {
             ordinary_window_facts()
         }
         fn output_transition(&self) -> OutputTransition<'_> {
             self.inputs.output_transition()
+        }
+        fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+            self.inputs.listed_monitors(connected)
         }
         fn tombstone_session(&self, _clock: &FakeClock) -> TombstoneSession<'_> {
             self.inputs.tombstone_session()
@@ -612,6 +612,10 @@ impl SessionDriver for StateDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         self.inner.events()
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {

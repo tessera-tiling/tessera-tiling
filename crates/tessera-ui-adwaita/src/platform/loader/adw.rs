@@ -5,8 +5,6 @@ mod dialogs;
 mod style;
 mod toasts;
 
-pub use dialogs::ResponseAppearance;
-
 use std::ffi::c_uint;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
@@ -176,40 +174,25 @@ impl Adw {
                 (key, load_verified(verified, &file)?)
             }
             LibraryTarget::SystemDirs(candidates) => {
-                let mut first_error = None;
-                let mut found = None;
-                for candidate in &candidates {
+                use tessera_ui::provider::availability::first_loadable;
+                let library = first_loadable(&candidates, |candidate| {
                     let verified = match verify(candidate, trust.user, trust.home) {
                         Ok(verified) => verified,
-                        // Nothing installed under this directory: the next one may hold it.
-                        Err(TrustError::Missing { .. }) => continue,
-                        Err(error) => {
-                            first_error.get_or_insert(LoadError::from(error));
-                            continue;
-                        }
+                        Err(TrustError::Missing { .. }) => return Ok(None),
+                        Err(error) => return Err(LoadError::from(error)),
                     };
                     let key = verified.resolved.display().to_string();
                     if let Some(known) = find_loaded(&loaded, &key) {
-                        return Ok(Self { library: known });
+                        return Ok(Some(known));
                     }
-                    match load_verified(verified, candidate) {
-                        Ok(library) => {
-                            found = Some((key, library));
-                            break;
-                        }
-                        Err(error) => {
-                            first_error.get_or_insert(error);
-                        }
-                    }
-                }
-                match found {
-                    Some(found) => found,
-                    None => {
-                        return Err(first_error.unwrap_or_else(|| LoadError::NotInSystemDirs {
-                            soname: path.to_owned(),
-                        }));
-                    }
-                }
+                    let library = Arc::new(load_verified(verified, candidate)?);
+                    loaded.push((key, Arc::clone(&library)));
+                    Ok(Some(library))
+                })?
+                .ok_or_else(|| LoadError::NotInSystemDirs {
+                    soname: path.to_owned(),
+                })?;
+                return Ok(Self { library });
             }
         };
         let library = Arc::new(library);

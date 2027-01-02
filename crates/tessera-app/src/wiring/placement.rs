@@ -12,6 +12,7 @@
 use tessera_core::geometry::{HudOutput, Point, hud_origin};
 use tessera_core::observed::{Observed, ObservedChange, Unobserved};
 use tessera_ui::hud::{HUD_CARD, NativeWindow, centered_origin};
+use tessera_ui::panel::frame_in;
 
 use crate::wiring::*;
 
@@ -37,7 +38,18 @@ impl App {
         let Some(target) = Rect::new(origin.x, origin.y, hud.width, hud.height) else {
             return false;
         };
-        let window = WindowId::new(hud.id);
+        self.move_own_window(hud, target)
+    }
+
+    /// Moves the shortcuts panel to the frame the core gives it in `area`.
+    /// Returns whether the request was sent, as [`Self::place_hud`] does.
+    pub fn place_panel(&self, panel: NativeWindow, area: Rect) -> bool {
+        frame_in(area, panel.width, panel.height)
+            .is_some_and(|target| self.move_own_window(panel, target))
+    }
+
+    fn move_own_window(&self, own: NativeWindow, target: Rect) -> bool {
+        let window = WindowId::new(own.id);
         // An event-driven backend takes the order without blocking the loop;
         // the synchronous request is only for one that has no submit.
         match self

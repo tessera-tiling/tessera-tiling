@@ -126,6 +126,12 @@ impl RulesState {
         self.model.borrow().rules().rows
     }
 
+    pub(crate) fn area_order(&self) -> std::cell::Ref<'_, [WorkspaceAssignmentRow]> {
+        std::cell::Ref::map(self.model.borrow(), |model| {
+            model.workspace_assignment_rows.as_slice()
+        })
+    }
+
     /// The rules that open a window on an area, in the order they are tried.
     pub fn area_rows(&self) -> Vec<RuleRow> {
         self.rows_from(|source| matches!(source, RuleSource::Assignment { .. }))
@@ -231,10 +237,9 @@ impl RulesState {
         })
     }
 
-    /// Records the default for the windows no rule names, after the page sent
-    /// `SetFloatingIsBlacklist`: the verdicts and the rule sentences say the new default.
-    pub fn set_blacklist(&self, is_blacklist: bool) {
-        self.model.borrow_mut().floating.is_blacklist = is_blacklist;
+    /// The page shows the value `change` sets: the session took it, or could not write it.
+    pub fn show(&self, change: &PreferencesChange) {
+        capture::keep(&mut self.model.borrow_mut(), change);
     }
 
     /// Reads the confirmed model again: the rules the session holds now, whoever changed them.

@@ -90,6 +90,9 @@ pub struct Bindings {
     settings: SettingsBindings,
     /// Unknown nested fields of a command's binding, by command id.
     pub extra: BTreeMap<String, BindingExtra>,
+    /// Commands without a key because the user gave their default to another command. The file
+    /// does not name them, and a save must not make this a choice of the user.
+    yielded: BTreeSet<String>,
 }
 
 impl Deref for Bindings {
@@ -222,7 +225,32 @@ impl Bindings {
                 }
             }
         }
+        result.yield_defaults(raw);
         Ok(result)
+    }
+
+    /// Turns off each default whose chord a command named in `raw` holds: what the user
+    /// configured wins over a default, also over one that a later version adds.
+    fn yield_defaults(&mut self, raw: &BTreeMap<String, RawValue>) {
+        let (configured, defaults): (Vec<_>, Vec<_>) = self
+            .commands
+            .iter()
+            .filter_map(|(command, binding)| match binding {
+                CommandBinding::Key(binding) => Some((command, self.resolved_chord(binding)?)),
+                CommandBinding::Disabled => None,
+            })
+            .partition(|(command, _)| raw.contains_key(*command));
+        let taken: BTreeSet<Chord> = configured.into_iter().map(|(_, chord)| chord).collect();
+        self.yielded = defaults
+            .into_iter()
+            .filter(|(_, chord)| taken.contains(chord))
+            .map(|(command, _)| command.clone())
+            .collect();
+        for command in &self.yielded {
+            self.settings
+                .commands
+                .insert(command.clone(), CommandBinding::Disabled);
+        }
     }
 
     /// The four modifier groups in order; `mod3` and `mod4` are optional.
@@ -426,7 +454,7 @@ mod tests {
                 mod1: vec!["alt".into(), "ctrl".into(), "super".into(), "shift".into()],
                 ..SettingsBindings::default()
             },
-            extra: BTreeMap::new(),
+            ..Bindings::default()
         };
         bindings.commands.insert(
             "focus-cw".to_string(),

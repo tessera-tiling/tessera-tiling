@@ -2,9 +2,9 @@
 //! Tests of the native preferences window.
 use super::plan::header_switch;
 #[cfg(target_os = "macos")]
-use super::plan::{Listing, nav_symbol, shell_tree};
+use super::plan::{Listing, shell_tree};
 #[cfg(target_os = "macos")]
-use crate::AppKitUiProvider;
+use crate::{AppKitUiProvider, translation::SfSymbol};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::SECTIONS;
 #[cfg(target_os = "macos")]
@@ -49,14 +49,21 @@ fn the_title_bar_switch_is_the_one_the_core_shell_declares() {
     for locale in ["en", "pt-BR", "de", "es"] {
         let localizer = Localizer::with_locale(locale);
         for tiling in [true, false] {
-            let switch = header_switch(&localizer, tiling).expect("the shell has the switch");
+            let switch =
+                header_switch(&localizer, tiling, false).expect("the shell has the switch");
             assert_eq!(switch.on, tiling, "{locale}");
             assert_eq!(
                 switch.anchor,
                 tessera_ui::preferences::edit::ControlId::Tiling.id()
             );
             assert_eq!(switch.caption, localizer.text("ui-header-tiling-switch"));
-            assert!(switch.enabled, "{locale}");
+            assert!(switch.enabled && switch.reason.is_none(), "{locale}");
+
+            let paused = header_switch(&localizer, tiling, true).expect("the shell has the switch");
+            let reason = localizer.text("ui-header-tiling-switch-permission");
+            assert!(!paused.on && !paused.enabled, "{locale}");
+            assert_eq!(paused.caption, reason);
+            assert_eq!(paused.reason, Some(reason));
         }
     }
 }
@@ -146,52 +153,34 @@ fn a_contributed_section_shows_its_registered_symbol() {
         FAKE_ICONS, FAKE_SECTION, FAKE_SECTIONS,
     };
 
-    tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake slug is free");
-    assert_eq!(nav_symbol(Symbol::Section(FAKE_SECTION)), None);
-    tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
-    assert_eq!(
-        nav_symbol(Symbol::Section(FAKE_SECTION)),
-        Some("puzzlepiece")
-    );
-}
-
-/// The sidebar icons of three pages that the first build drew otherwise,
-/// and every icon is a symbol the system has.
-#[cfg(target_os = "macos")]
-#[test]
-fn every_sidebar_icon_is_a_system_symbol() {
-    assert_eq!(
-        nav_symbol(Symbol::Section(SectionId::Session)),
-        Some("square.grid.2x2")
-    );
-    assert_eq!(
-        nav_symbol(Symbol::Section(SectionId::Spacing)),
-        Some("viewfinder")
-    );
-    assert_eq!(nav_symbol(Symbol::Disclosure), None);
-    let glyphs = SectionId::all()
-        .iter()
-        .copied()
-        .map(Symbol::Section)
-        .chain([Symbol::Permission]);
-    for glyph in glyphs {
-        let name = nav_symbol(glyph).expect("the table names every nav glyph");
-        assert!(
-            objc2_app_kit::NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &objc2_foundation::NSString::from_str(name),
-                None
-            )
-            .is_some(),
-            "{name} is no system symbol"
-        );
+    // This check needs an empty icon registry and a different section set from navigation.
+    use tessera_backend_test_support::live_session::{is_rerun, rerun_with_env};
+    if !is_rerun() {
+        let thread = std::thread::current();
+        let name = thread.name().expect("the test thread has the case name");
+        let status = rerun_with_env(&["--exact", name], &[], &[]);
+        assert!(status.success(), "{name} failed in the child: {status}");
+        return;
     }
+
+    tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake slug is free");
+    let symbol = || SfSymbol::of(Symbol::Section(FAKE_SECTION));
+    assert_eq!(symbol(), None);
+    tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
+    let registered = symbol().expect("the section has a registered icon");
+    assert_eq!(registered.name(), FAKE_SECTION.icon_name());
+    let image = crate::preferences::widgets::system_symbol(registered).expect("registered SVG");
+    assert!(image.isTemplate());
+    assert!(image.size().width > 0.0);
 }
 
 #[cfg(target_os = "macos")]
 #[test]
 fn the_sidebar_follows_the_shared_section_order() {
     let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let provider = AppKitUiProvider::new(ui);
     let localizer = Localizer::with_locale("en");
     let plan = plan(&provider, &localizer);
@@ -214,7 +203,9 @@ fn the_sidebar_follows_the_shared_section_order() {
 #[test]
 fn every_section_of_the_table_has_a_page_with_its_heading() {
     let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let provider = AppKitUiProvider::new(ui);
     let localizer = Localizer::with_locale("en");
     let pages = pages(&provider);
@@ -311,7 +302,10 @@ fn the_permissions_page_is_listed_only_while_the_shell_lists_it() {
         };
         assert_eq!(*caption, localizer.text("ui-nav-label-general"));
         assert_eq!(*title, localizer.text("ui-permissions-title"));
-        assert_eq!((*symbol, *page), ("accessibility", listed.sections.len()));
+        assert_eq!(
+            (symbol.0.symbol, *page),
+            (Some(Symbol::Permission), listed.sections.len())
+        );
     }
 }
 
@@ -324,4 +318,93 @@ fn the_section_table_has_no_permissions_page() {
             .iter()
             .all(|descriptor| descriptor.slug != tessera_ui::PERMISSIONS_PAGE)
     );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn navigation_fixture_registers_twice_in_one_process() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::register;
+    use tessera_ui_test_support::test_support::test_env::{is_rerun, rerun_with_env};
+    // Another test of this library can register other sections first when `cargo test` runs it in
+    // one process.
+    if !is_rerun() {
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("a module of the crate");
+        let name = format!("{module}::navigation_fixture_registers_twice_in_one_process");
+        let status = rerun_with_env(&["--exact", &name], &[], &[]);
+        assert!(
+            status.success(),
+            "{name} failed in its own process: {status}"
+        );
+        return;
+    }
+
+    let first = register();
+    let second = register();
+    assert!(!first.is_empty());
+    assert_eq!(first.len(), second.len());
+    for (left, right) in first.iter().zip(&second) {
+        assert_eq!(left.section(), right.section());
+        assert!(!std::sync::Arc::ptr_eq(left, right));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    use tessera_ui_test_support::test_support::test_env::{is_rerun, rerun_with_env};
+    // The registry of the sections serves a whole process, and `cargo test` runs this library in one.
+    if !is_rerun() {
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("a module of the crate");
+        let name = format!("{module}::pro_pages_follow_the_license_in_an_open_window");
+        let status = rerun_with_env(&["--exact", &name], &[], &[]);
+        assert!(
+            status.success(),
+            "{name} failed in its own process: {status}"
+        );
+        return;
+    }
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    let shell = ShellState::default();
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        let listing = super::plan::listing_of_model(&shell, &model, &words);
+        for (section, visible) in expected {
+            assert_eq!(
+                listing.sections.iter().any(|row| row.slug == section.id()),
+                visible
+            );
+            let index = crate::preferences::pages::search_index(&words, &model);
+            assert_eq!(
+                index
+                    .search(&section.title(&words))
+                    .iter()
+                    .any(|hit| hit.entry.section == section),
+                visible
+            );
+            assert_eq!(
+                listing.positions().iter().any(|(id, _)| *id == section),
+                visible
+            );
+        }
+    }
+}
+
+#[test]
+fn the_shown_page_follows_its_new_position_after_reload() {
+    use super::plan::shown_index;
+    use tessera_ui::SectionId::{About, Application, Layouts};
+    let short = [(Application, 0), (About, 1)];
+    let long = [(Application, 0), (Layouts, 1), (About, 2)];
+    assert_eq!(shown_index(Some(About), &short), 1);
+    assert_eq!(shown_index(Some(About), &long), 2);
+    assert_eq!(shown_index(Some(Application), &short), 0);
+    assert_eq!(shown_index(None, &short), 2);
 }

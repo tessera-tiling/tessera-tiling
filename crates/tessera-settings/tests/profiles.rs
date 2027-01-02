@@ -84,8 +84,11 @@ fn a_priority_above_the_maximum_is_refused() {
     };
     assert_eq!(
         profile.validate(),
-        Err(InvalidProfileKind::PriorityOutOfRange {
-            max: PROFILE_PRIORITY_MAX
+        Err(InvalidProfileKind::NumberOutOfRange {
+            key: "priority",
+            min: 0,
+            max: 100,
+            got: 101,
         })
     );
 }
@@ -102,29 +105,37 @@ fn a_profile_without_conditions_is_refused() {
 #[test]
 fn empty_lists_and_an_empty_time_range_are_refused() {
     let midnight = LocalMinute::from_hm(0, 0).unwrap();
-    for condition in [
-        Condition::Outputs(OutputsCondition::ConnectedAll(Vec::new())),
-        Condition::Outputs(OutputsCondition::ConnectedAny(Vec::new())),
-        Condition::Time(TimeCondition {
-            days: BTreeSet::new(),
-            from: midnight,
-            to: LocalMinute::from_hm(1, 0).unwrap(),
-        }),
-        Condition::Time(TimeCondition {
-            days: BTreeSet::from([Weekday::Sun]),
-            from: midnight,
-            to: midnight,
-        }),
+    for (condition, fault) in [
+        (
+            Condition::Outputs(OutputsCondition::ConnectedAll(Vec::new())),
+            InvalidProfileKind::Empty("connected-all"),
+        ),
+        (
+            Condition::Outputs(OutputsCondition::ConnectedAny(Vec::new())),
+            InvalidProfileKind::Empty("connected-any"),
+        ),
+        (
+            Condition::Time(TimeCondition {
+                days: BTreeSet::new(),
+                from: midnight,
+                to: LocalMinute::from_hm(1, 0).unwrap(),
+            }),
+            InvalidProfileKind::Empty("days"),
+        ),
+        (
+            Condition::Time(TimeCondition {
+                days: BTreeSet::from([Weekday::Sun]),
+                from: midnight,
+                to: midnight,
+            }),
+            InvalidProfileKind::SameTimes,
+        ),
     ] {
         let profile = Profile {
             when: vec![condition.clone()],
             ..docked()
         };
-        assert_eq!(
-            profile.validate(),
-            Err(InvalidProfileKind::EmptyCondition),
-            "{condition:?}"
-        );
+        assert_eq!(profile.validate(), Err(fault), "{condition:?}");
     }
 }
 
@@ -177,11 +188,15 @@ fn an_overlay_number_reuses_the_bounds_of_its_base_key() {
             key: "window-max-count",
             min: 0,
             max: u32::MAX,
+            got: u64::from(u32::MAX) + 1,
         })
     );
     assert_eq!(
         OverlayKey::Layouts.unsigned(1),
-        Err(InvalidProfileKind::NotANumber { key: "layouts" })
+        Err(InvalidProfileKind::NotANumber {
+            key: "layouts",
+            got: "1".to_owned(),
+        })
     );
 }
 
@@ -212,5 +227,8 @@ fn an_empty_layout_cycle_is_refused() {
         },
         ..docked()
     };
-    assert_eq!(profile.validate(), Err(InvalidProfileKind::EmptyLayouts));
+    assert_eq!(
+        profile.validate(),
+        Err(InvalidProfileKind::Empty("layouts"))
+    );
 }

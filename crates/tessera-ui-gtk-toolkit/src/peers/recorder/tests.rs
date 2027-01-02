@@ -3,27 +3,40 @@ use super::*;
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn an_update_without_prompt_text_leaves_no_old_prompt() {
+fn saved_shortcut_describes_the_action_after_a_prompt_update() {
     use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::factory::Position;
     use tessera_ui::toolkit::id::{NodeId, Surface};
     use tessera_ui::toolkit::layout::{Align, Axis, ContainerHint};
-    if !crate::preferences::display_available("an_update_without_prompt_text_leaves_no_old_prompt")
-    {
+    use tessera_ui_linux_test_support::gtk::accessible::accessible_property_text;
+    if !crate::preferences::display_available(
+        "saved_shortcut_describes_the_action_after_a_prompt_update",
+    ) {
         return;
     }
     gtk4::test_synced(|| {
         gtk4::init().expect("gtk4::init");
-        let (_button, recording) =
+        let heard = |button: &gtk4::Button| {
+            accessible_property_text(button, gtk4::AccessibleProperty::Description)
+        };
+        let (button, recording) =
             GtkRecorder::button(Rc::new(Localizer::with_locale("en")), Rc::new(|_| {}));
-        let node = |text: Option<tessera_i18n::Message>| {
+        let node = |text: Option<tessera_i18n::Message>, action: bool, keys: Option<&str>| {
             let mut tree = TreeNode::new(
                 NodeId::root(Surface::Preferences),
                 NodeKind::ShortcutRecorder,
             );
             if let Some(text) = text {
                 tree = tree.with_text(TextRef::new(text));
+            }
+            if action {
+                tree = tree.with_shortcut_action(TextRef::verbatim("Change"));
+            }
+            if let Some(keys) = keys {
+                tree = tree
+                    .with_subject(TextRef::verbatim("Pause"))
+                    .with_state(NodeState::Text(keys.into()));
             }
             ResolvedNode::of(
                 &tree,
@@ -52,12 +65,36 @@ fn an_update_without_prompt_text_leaves_no_old_prompt() {
                 Rc::new(DrawnValues::DEFAULT),
             )
         };
-        recording.take(&node(Some(
-            tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT,
-        )));
+        recording.take(&node(
+            Some(tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT),
+            false,
+            None,
+        ));
         assert!(!recording.prompt.borrow().is_empty());
-        recording.take(&node(None));
+        recording.take(&node(None, false, None));
         assert_eq!(*recording.prompt.borrow(), "");
+        recording.take(&node(None, true, Some("<Control>F9")));
+        recording.show();
+        assert_eq!(recording.combination_text(), "Ctrl+F9");
+        assert_eq!(
+            heard(&button).as_deref(),
+            Some("Pause, shortcut Ctrl+F9"),
+            "a reader hears the command with its keys"
+        );
+        assert_eq!(button.label().as_deref(), Some("Change"));
+        assert!(!button.has_css_class("flat"));
+        button.emit_clicked();
+        assert_eq!(
+            button.label().as_deref(),
+            Some(recording.prompt.borrow().as_str())
+        );
+        recording.take(&node(None, false, Some("")));
+        recording.show();
+        assert_eq!(
+            heard(&button).as_deref(),
+            Some("Pause, shortcut Disabled"),
+            "a reader hears that the command has no keys"
+        );
     });
 }
 

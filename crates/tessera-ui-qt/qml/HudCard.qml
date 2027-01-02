@@ -5,10 +5,14 @@
 // is a property set from the card the core declares (`DrawnValues.hud`); this file holds none of
 // its own.
 import QtQuick
+import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 
 Kirigami.ShadowedRectangle {
     id: card
+    property var labels: []
+    signal activated(int index)
+    property alias buttons: buttonList
 
     // The line the card shows, in bold.
     property string message: ""
@@ -19,6 +23,19 @@ Kirigami.ShadowedRectangle {
     // The layout of the notice as a JSON array of `{x, y, w, h, main, float}` in the card's
     // own pixels; empty draws none.
     property string frames: ""
+    property var artwork: null
+    property var comparison: null
+    property int comparisonIndex: 0
+    onComparisonChanged: comparisonIndex = 0
+    // Where the card model places the image (`CardBadge.qml`).
+    property string badge: ""
+    // The artwork of the sign before the title of a warning or a failure, as `SymbolIcon` reads it;
+    // empty draws none.
+    property string sign: ""
+    // The neutral raster of the mark node.
+    property var mark: null
+    // Where the core puts it for the lines Qt laid out.
+    property real signTop: 0
     // Whether a screen reader hears the card as an alert (the HUD does, a preview does not).
     property bool announces: true
     // What the core fits the card to (`hud.rs`): the widest a line of text may be, then the
@@ -28,16 +45,19 @@ Kirigami.ShadowedRectangle {
     property bool fitted: false
     property real fittedWidth: 0
     property real fittedHeight: 0
-    // What the parts are named after: "thumbnail", "lines", "message" and "detail" behind it.
+    // The part names: "thumbnail", "badge", "lines", "message", "sign" and "detail".
     property string namePrefix: ""
 
     property real borderWidth
+    property color borderColor
     property real cardRadius
     property real paddingTop
     property real paddingRight
     property real paddingBottom
     property real paddingLeft
     property real spacing
+    // The gap between the stacked lines and the buttons under them, as the core names it.
+    property real lineGap
     property color background
     property real shadowOffsetY
     property real shadowBlur
@@ -48,10 +68,17 @@ Kirigami.ShadowedRectangle {
     property color detailColor
     property real detailSize
     property int detailWeight: Font.Normal
+    property color nameColor
+    property real nameSize
+    property int nameWeight: Font.Normal
     property real thumbnailWidth
     property real thumbnailHeight
     property real thumbnailRadius
     property color thumbnailBackground
+    // The clear room a window keeps on each side of the card, for its shadow and its badge.
+    property real room
+    property real signSize
+    property real signGap
     property color tileBorder
     property real tileBorderWidth
     property real tileRadius
@@ -60,11 +87,28 @@ Kirigami.ShadowedRectangle {
     property real tileDashGap
     property color tileFill
     property color mainTile
+    property real buttonHeight
+    property real buttonPadding
+    property real buttonRadius
+    property color buttonFill
+    property color buttonHover
+    property color buttonText
+    property real buttonTextSize
+    property int buttonTextWeight: Font.Normal
 
     // Text and positioners lay out on the next polish; the window is sized by `width` at once.
     function layoutNow() {
         titleText.forceLayout();
         detailText.forceLayout();
+        // Each side of the comparison first: the row and the card take their heights from it.
+        nowCaption.forceLayout();
+        nowName.forceLayout();
+        nowSide.forceLayout();
+        suggestedCaption.forceLayout();
+        suggestedName.forceLayout();
+        suggestedSide.forceLayout();
+        comparisonRow.forceLayout();
+        actions.forceLayout();
         lines.forceLayout();
         row.forceLayout();
     }
@@ -74,6 +118,7 @@ Kirigami.ShadowedRectangle {
     radius: cardRadius
     color: background
     border.width: borderWidth
+    border.color: borderColor
     shadow.size: shadowBlur
     shadow.yOffset: shadowOffsetY
     shadow.color: shadowColor
@@ -98,10 +143,24 @@ Kirigami.ShadowedRectangle {
             anchors.verticalCenter: parent.verticalCenter
             // Decorative: the name beside it already says which layout.
             Accessible.ignored: true
-            onFramesChanged: requestPaint()
+            ArtworkView {
+                objectName: card.namePrefix + "thumbnail-artwork"
+                anchors.fill: parent
+                visible: card.artwork !== null
+                pictureKey: card.artwork
+                dark: true
+                contrast: Translation.moreContrast
+                reducedMotion: Translation.lessMotion
+                Accessible.ignored: true
+            }
+            readonly property var paintInputs: [frames, card.thumbnailBackground, card.mainTile,
+                                                card.tileFill, card.tileBorder, card.tileBorderWidth]
+            onPaintInputsChanged: requestPaint()
+            Connections { target: card; function onArtworkChanged() { thumbnail.requestPaint() } }
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
+                if (card.artwork !== null) return;
                 if (frames === "") {
                     return;
                 }
@@ -131,21 +190,51 @@ Kirigami.ShadowedRectangle {
 
             objectName: card.namePrefix + "lines"
             anchors.verticalCenter: parent.verticalCenter
+            spacing: card.lineGap
 
             Text {
                 id: titleText
+
+                // The room the sign takes before the first word; the next lines start at the edge.
+                readonly property real signRoom: card.sign !== "" ? card.signSize + card.signGap : 0
+                // Where the first line ends, the room of the sign with it, and how high it is.
+                property real firstLineEnd: 0
+                property real firstLineHeight: 0
 
                 objectName: card.namePrefix + "message"
                 text: card.message
                 textFormat: Text.PlainText
                 wrapMode: card.textRoom >= 0 ? Text.Wrap : Text.NoWrap
-                width: card.textRoom >= 0 ? card.textRoom : implicitWidth
+                width: card.textRoom >= 0 ? card.textRoom : implicitWidth + signRoom
                 color: card.titleColor
                 font.pixelSize: card.titleSize
                 font.weight: card.titleWeight
                 Accessible.ignored: !card.announces
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: card.summary !== "" ? card.summary : card.message
+                onLineLaidOut: line => {
+                    if (line.number === 0) {
+                        line.x = signRoom;
+                        line.width -= signRoom;
+                        firstLineEnd = signRoom + line.implicitWidth;
+                        firstLineHeight = line.height;
+                    }
+                }
+
+                SymbolIcon {
+                    id: signArea
+
+                    objectName: card.namePrefix + "sign"
+                    visible: card.sign !== ""
+                    art: visible ? JSON.parse(card.sign) : null
+                    // The HUD is always the dark card.
+                    dark: true
+                    y: Math.round(card.signTop)
+                    width: card.signSize
+                    height: card.signSize
+                    // Decorative: the text a screen reader hears names the level.
+                    Accessible.ignored: true
+                }
             }
 
             Text {
@@ -163,6 +252,107 @@ Kirigami.ShadowedRectangle {
                 // The alert above already says the whole line.
                 Accessible.ignored: true
             }
+            Row {
+                id: comparisonRow
+                objectName: card.namePrefix + "comparison-row"
+                visible: card.comparison !== null
+                layoutDirection: card.comparison?.rtl ? Qt.RightToLeft : Qt.LeftToRight
+                width: Math.max(0, card.textRoom)
+                spacing: card.comparison?.gap ?? 0
+                Column {
+                    id: nowSide
+                    objectName: card.namePrefix + "comparison-now-column"
+                    width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
+                    Image {
+                        objectName: card.namePrefix + "comparison-now"
+                        readonly property bool imageReady: status === Image.Ready
+                        cache: false
+                        retainWhileLoading: true
+                        width: parent.width
+                        height: width * (card.comparison?.aspect ?? 0)
+                        source: card.comparison?.id ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/0" : ""
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: card.comparison?.nowDescription ?? ""
+                    }
+                    Text { id: nowCaption; objectName: card.namePrefix + "comparison-now-caption"; text: card.comparison?.nowCaption ?? ""; color: card.detailColor; width: parent.width; wrapMode: Text.Wrap }
+                    Text { id: nowName; objectName: card.namePrefix + "comparison-now-name"; text: card.comparison?.nowName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
+                }
+                Text { objectName: card.namePrefix + "comparison-arrow"; width: card.comparison?.arrowWidth ?? 0; text: card.comparison?.arrow ?? ""; color: card.detailColor; horizontalAlignment: Text.AlignHCenter; Accessible.ignored: true }
+                Column {
+                    id: suggestedSide
+                    objectName: card.namePrefix + "comparison-suggested-column"
+                    width: Math.max(0, (comparisonRow.width - (card.comparison?.arrowWidth ?? 0) - 2 * comparisonRow.spacing) / 2)
+                    Image {
+                        objectName: card.namePrefix + "comparison-suggested"
+                        readonly property bool imageReady: status === Image.Ready
+                        cache: false
+                        retainWhileLoading: true
+                        width: parent.width
+                        height: width * (card.comparison?.aspect ?? 0)
+                        source: card.comparison?.id ? "image://tessera-swap/" + card.comparison.id + "/" + card.comparisonIndex + "/1" : ""
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: card.comparison?.suggestedDescription ?? ""
+                    }
+                    Text { id: suggestedCaption; objectName: card.namePrefix + "comparison-suggested-caption"; text: card.comparison?.suggestedCaption ?? ""; color: card.detailColor; width: parent.width; wrapMode: Text.Wrap }
+                    Text { id: suggestedName; objectName: card.namePrefix + "comparison-suggested-name"; text: card.comparison?.suggestedName ?? ""; color: card.nameColor; font.pixelSize: card.nameSize; font.weight: card.nameWeight; width: parent.width; wrapMode: Text.Wrap }
+                }
+            }
+            Column {
+                id: actions
+                objectName: card.namePrefix + "actions"
+                // Without a button the tree names no gap where one would stand.
+                visible: card.labels.length > 0
+                spacing: card.lineGap
+                Repeater {
+                    id: buttonList
+                    // Primary and secondary keep their delegates when only text changes.
+                    model: card.labels.length
+                    Controls.Button {
+                        id: action
+                        required property int index
+                        objectName: card.namePrefix + "hudButton" + index
+                        text: card.labels[index] ?? ""
+                        Accessible.name: text
+                        leftPadding: card.buttonPadding
+                        rightPadding: card.buttonPadding
+                        topPadding: 0
+                        bottomPadding: 0
+                        // `hud.rs` sets the width the core gives for the label.
+                        height: Math.max(card.buttonHeight, implicitContentHeight)
+                        hoverEnabled: true
+                        // The card is dark in both schemes, a native button follows the scheme.
+                        contentItem: Text {
+                            objectName: action.objectName + "Label"
+                            text: action.text
+                            textFormat: Text.PlainText
+                            color: card.buttonText
+                            font.pixelSize: card.buttonTextSize
+                            font.weight: card.buttonTextWeight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            wrapMode: Text.Wrap
+                            Accessible.ignored: true
+                        }
+                        background: Rectangle {
+                            objectName: action.objectName + "Ground"
+                            radius: card.buttonRadius
+                            color: action.hovered || action.down ? card.buttonHover : card.buttonFill
+                            border.width: card.borderWidth
+                            border.color: card.borderColor
+                        }
+                        focusPolicy: Qt.NoFocus
+                        onClicked: card.activated(index)
+                    }
+                }
+            }
         }
+    }
+
+    CardBadge {
+        objectName: card.namePrefix + "badge"
+        badge: card.badge
+        art: card.mark
     }
 }

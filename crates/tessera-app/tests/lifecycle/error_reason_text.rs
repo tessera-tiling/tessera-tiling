@@ -235,6 +235,13 @@ fn every_typed_reason_maps_to_its_message_id() {
                     message_ids::DEGRADED_KWIN_SCRIPT_DRIFTED,
                     vec![],
                 ),
+                (
+                    Degraded::IntegrationDrifted {
+                        kind: IntegrationKind::ShellExtension,
+                    },
+                    message_ids::DEGRADED_GNOME_EXTENSION_DRIFTED,
+                    vec![],
+                ),
             ]
         },
         |reason| match reason {
@@ -242,9 +249,14 @@ fn every_typed_reason_maps_to_its_message_id() {
             Degraded::ShortcutInventoryUnreadable => 1,
             Degraded::InputControlPermissionMissing => 2,
             Degraded::DragDropPolled => 3,
-            Degraded::IntegrationDrifted { .. } => 4,
+            Degraded::IntegrationDrifted {
+                kind: IntegrationKind::CompositorScript,
+            } => 4,
+            Degraded::IntegrationDrifted {
+                kind: IntegrationKind::ShellExtension,
+            } => 5,
         },
-        5,
+        6,
         degraded_reason_text,
     );
 

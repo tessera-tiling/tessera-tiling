@@ -7,31 +7,85 @@ use super::WindowsUser32Session;
 use super::snapshot::{metadata_of, sticky_of, window_state};
 use crate::client::Win32Client;
 use crate::types::{Hwnd, ShowState, WinEvent};
+use tessera_backend::events::move_size::{MoveSize, border_grab};
 use tessera_core::observed::{Observed, Unobserved};
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     pub(super) fn read_events(&self) -> Result<Vec<BackendEvent>, BackendError> {
-        let client_gone = self.end_expired_pick();
         let drained = self
             .client
             .drain_events()
             .map_err(|e| e.backend_error(BackendOperation::WindowObserve))?;
+        let lost = self.map_client_events(drained);
+        let end_requested = if lost && self.pick.get().is_some() {
+            self.client
+                .cancel_pick()
+                .map_err(|error| error.backend_error(BackendOperation::WindowPick))?;
+            true
+        } else {
+            self.end_expired_pick()?
+        };
+        if end_requested {
+            let drained = self
+                .client
+                .drain_events()
+                .map_err(|error| error.backend_error(BackendOperation::WindowObserve))?;
+            self.map_client_events(drained);
+        }
+        Ok(self.pipeline.drain())
+    }
+
+    fn map_client_events(&self, drained: Vec<WinEvent>) -> bool {
+        let mut lost = false;
         for event in drained {
-            let lost = matches!(event, WinEvent::Lost);
+            lost |= matches!(event, WinEvent::Lost);
             if let Some(mapped) = self.map_event(event) {
                 self.pipeline.push(mapped);
             }
-            if lost && self.pick_lost_with_its_client() {
-                self.pipeline.push(BackendEvent::PickCancelled);
+        }
+        lost
+    }
+
+    fn motion(&self, h: Hwnd) -> Option<BackendEvent> {
+        let window = h.to_window_id();
+        let raw = self.client.get_dwm_extended_frame_bounds(h).ok()?;
+        let current = self.window_frame_to_logical(raw).ok()?;
+        let frame = current.rect;
+        let mut held = self.held.borrow_mut();
+        if let Some(gesture) = held.observations(window) {
+            if self.client.get_window_show_state(h).ok()? == ShowState::Minimized {
+                held.forget(window);
+                return None;
+            }
+            if let Some(frame) = gesture.motion(current, || self.client.mouse_button_down()) {
+                return Some(BackendEvent::WindowResizedByMouse { window, frame });
             }
         }
-        // The drained queue came first: a click in it already ended the pick.
-        if client_gone && self.pick.take().is_some() {
-            self.pipeline.push(BackendEvent::PickCancelled);
+        Some(held.moved(window, frame))
+    }
+
+    fn release(&self, h: Hwnd) -> Option<BackendEvent> {
+        let window = h.to_window_id();
+        let mut held = self.held.borrow_mut();
+        let gesture = held.observations(window)?;
+        if matches!(
+            self.client.get_window_show_state(h),
+            Ok(ShowState::Minimized) | Err(crate::error::Win32CallError::WindowGone(_))
+        ) {
+            held.forget(window);
+            return None;
         }
-        // Whether the loss came from the system (`WinEvent::Lost`) or from the backlog
-        // overflowing, the pipeline owes the app a snapshot after it.
-        Ok(self.pipeline.drain())
+        if let Some(frame) = gesture.release(|| {
+            self.client
+                .get_dwm_extended_frame_bounds(h)
+                .ok()
+                .and_then(|raw| self.window_frame_to_logical(raw).ok())
+        }) {
+            held.forget(window);
+            return Some(BackendEvent::WindowResizedByMouse { window, frame });
+        }
+        let at = self.pointer().ok().map(|point| (point.x, point.y));
+        held.ended(window, at)
     }
 
     /// Turns one system event into the backend event it means; `None` when it means nothing now
@@ -40,27 +94,38 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         let epoch = self.pipeline.epoch();
         Some(match event {
             WinEvent::Created(h) => ShellEvent::Entered(h.to_window_id()).into_backend_event(epoch),
-            WinEvent::Destroyed(h) => {
+            // The shell hides windows of another virtual desktop by cloaking them: to the session
+            // they leave and enter the inventory, which is what triggers the relayout.
+            WinEvent::Destroyed(h) | WinEvent::Cloaked(h) => {
                 self.held.borrow_mut().forget(h.to_window_id());
                 ShellEvent::Left(h.to_window_id()).into_backend_event(epoch)
             }
             WinEvent::Foreground(h) => {
                 ShellEvent::Foreground(h.map(Hwnd::to_window_id)).into_backend_event(epoch)
             }
-            WinEvent::DragStarted(h) => {
-                return self.held.borrow_mut().began(h.to_window_id(), None);
+            WinEvent::DragStarted(h) | WinEvent::DragStartedAt(h, ..) => {
+                let (raw, border) = match event {
+                    WinEvent::DragStartedAt(_, frame, pointer) => {
+                        let border = pointer.is_some_and(|p| {
+                            border_grab(frame.left, frame.right, frame.bottom, (p.x, p.y))
+                        });
+                        (Some(frame), border)
+                    }
+                    _ => (self.client.get_dwm_extended_frame_bounds(h).ok(), false),
+                };
+                let start = raw.and_then(|r| self.window_frame_to_logical(r).ok());
+                self.held
+                    .borrow_mut()
+                    .hold(h.to_window_id(), MoveSize::new(start, border));
+                return None;
             }
-            WinEvent::Moved(h) => {
-                let raw = self.client.get_dwm_extended_frame_bounds(h).ok()?;
-                let frame = self.window_frame_to_logical(raw).ok()?;
-                self.held.borrow().moved(h.to_window_id(), frame)
-            }
-            WinEvent::DragEnded(h) => {
-                let at = self.pointer().ok().map(|point| (point.x, point.y));
-                return self.held.borrow_mut().ended(h.to_window_id(), at);
-            }
+            WinEvent::Moved(h) => return self.motion(h),
+            WinEvent::DragEnded(h) => return self.release(h),
             WinEvent::StateChanged(h) => {
                 let shown = self.client.get_window_show_state(h).ok()?;
+                if shown == ShowState::Minimized {
+                    self.held.borrow_mut().forget(h.to_window_id());
+                }
                 let fullscreen = match self.client.get_window_rect(h) {
                     Ok(rect) => {
                         let monitor = self.desktop_layout().ok().and_then(|layout| {
@@ -83,9 +148,6 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                     ),
                 }
             }
-            // The shell hides windows of another virtual desktop by cloaking them: to the session
-            // they leave and enter the inventory, which is what triggers the relayout.
-            WinEvent::Cloaked(h) => ShellEvent::Left(h.to_window_id()).into_backend_event(epoch),
             WinEvent::Uncloaked(h) => {
                 ShellEvent::Entered(h.to_window_id()).into_backend_event(epoch)
             }
@@ -153,22 +215,16 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         }
     }
 
-    /// Asks the client to end a pick whose deadline passed; the client's `PickEnded` then reports
-    /// the cancel. A click that already happened is in the queue ahead of it and wins. Returns
-    /// whether the client could not be asked (its pump died without `WinEvent::Lost`), which then
-    /// never reports the end.
-    fn end_expired_pick(&self) -> bool {
-        self.pick
+    fn end_expired_pick(&self) -> Result<bool, BackendError> {
+        let expired = self
+            .pick
             .get()
-            .is_some_and(|deadline| deadline.has_passed(self.clock.now()))
-            && self.client.cancel_pick().is_err()
-    }
-
-    /// After `WinEvent::Lost`: whether the running pick ended with its client, which then never
-    /// reports it. A client that still answers ends the pick itself with `PickEnded(None)`.
-    fn pick_lost_with_its_client(&self) -> bool {
-        self.pick.get().is_some()
-            && self.client.cancel_pick().is_err()
-            && self.pick.take().is_some()
+            .is_some_and(|deadline| deadline.has_passed(self.clock.now()));
+        if expired {
+            self.client
+                .cancel_pick()
+                .map_err(|error| error.backend_error(BackendOperation::WindowPick))?;
+        }
+        Ok(expired)
     }
 }

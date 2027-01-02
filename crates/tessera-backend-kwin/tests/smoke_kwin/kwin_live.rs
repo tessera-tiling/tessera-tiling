@@ -72,7 +72,7 @@ app.run([])
 "#;
 
 /// A client window with a minimum size, so KWin has something to clamp against.
-pub struct Client(pub Child, std::path::PathBuf);
+pub struct Client(pub Child, pub std::path::PathBuf);
 
 impl Client {
     /// A window that also clamps itself to the minimum size from QML, as the contracts that do
@@ -233,8 +233,8 @@ pub fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
 }
 
 /// A daemon client with the real executable gate (`OwnerProcessOrigin`, the one the app
-/// installs), serving the script endpoint. Keep the connection alive: dropping it releases
-/// `app.tesseratiling.Tessera.KWin`.
+/// installs), serving the script endpoint. `app.tesseratiling.Tessera.KWin` is released once the
+/// client and the connection are both dropped.
 pub fn serving(timeouts: Timeouts) -> (Arc<KWinIpcClient>, zbus::Connection) {
     let origin = OwnerProcessOrigin::for_session_bus().expect("own uid readable from /proc/self");
     serving_with_origin(timeouts, Arc::new(origin))
@@ -246,22 +246,21 @@ pub fn serving_with_origin(
     timeouts: Timeouts,
     origin: Arc<dyn PeerOrigin>,
 ) -> (Arc<KWinIpcClient>, zbus::Connection) {
-    let client = Arc::new(KWinIpcClient::with_origin(timeouts, origin));
-    // The daemon never takes a name over, and a previous test's connection lives until its
-    // parked `Poll` (up to the 20 s long-poll) is answered: wait for the release, as a restarted
-    // daemon would.
-    let mut attempts = 0;
-    let service = loop {
-        match client.serve(zbus::connection::Builder::session()) {
-            Ok(service) => break service,
-            Err(tessera_backend_kwin::KWinIpcError::NameTaken) if attempts < 400 => {
-                attempts += 1;
-                thread::sleep(Duration::from_millis(100));
-            }
-            Err(error) => {
-                panic!("claim app.tesseratiling.Tessera.KWin on the private session bus: {error}")
-            }
+    serve_client(KWinIpcClient::with_origin(timeouts, origin))
+}
+
+pub(super) fn serve_client(client: KWinIpcClient) -> (Arc<KWinIpcClient>, zbus::Connection) {
+    let client = Arc::new(client);
+    let service = match client.serve(zbus::connection::Builder::session) {
+        Ok(service) => service,
+        Err(tessera_backend_kwin::KWinIpcError::NameTaken) => {
+            tessera_backend_test_support::live_session::exit_unrun(
+                env!("CARGO_CRATE_NAME"),
+                "private KWin session",
+                "KWin service name already taken",
+            )
         }
+        Err(error) => panic!("claim app.tesseratiling.Tessera.KWin: {error}"),
     };
     (client, service)
 }

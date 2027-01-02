@@ -28,10 +28,6 @@ impl DrawnValues {
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             // `.codeline code`: `--r-ctl` of macOS.
             rules: RulesValues {
                 code: TagValues {
@@ -63,14 +59,14 @@ impl DrawnValues {
                 page: Some(ColorSpec::role(Color::WindowBackground)),
                 // Dark inset: white at 7% over the sheet #1e1e1e = #2e2e2e; light: white.
                 inset_fill: ColorSpec::role(Color::Inset),
-                // `--field`: white at 7% over the card #292929 = #383838; light: #fcfcfc.
-                field: ColorSpec::role(Color::Field),
+                // `--field`: white at 7% over the card #292929 = #383838.
+                field: ColorSpec::role(Color::Text).alpha(7),
                 ..base.dark
             },
             light: SchemeValues {
                 // `--win` #ececec: the system window white pulled toward the ink, so the white card rises.
                 page: Some(ColorSpec::role(Color::WindowBackground).mixed(Color::Text, 7)),
-                inset_fill: ColorSpec::role(Color::Inset),
+                inset_fill: ColorSpec::role(Color::Field),
                 // `--field`: #fff.
                 field: ColorSpec::role(Color::Field),
                 ..base.light
@@ -88,6 +84,13 @@ impl DrawnValues {
             // `body[data-platform=macos] .layer { align-items: flex-start; padding-top: 0 }`:
             // the sheet hangs from the title bar.
             sheet_anchor: super::super::layout::Anchor::TopCenter,
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xd7, 0x00, 0x15),
+                    PreviewColor(0xff, 0x69, 0x61),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

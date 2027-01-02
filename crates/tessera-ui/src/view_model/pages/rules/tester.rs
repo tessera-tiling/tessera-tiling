@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the rules do to one open window, and the tester that shows it.
 
-use tessera_i18n::FluentArgs;
+use tessera_core::rules::{
+    DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor,
+};
+use tessera_i18n::{FluentArgs, ids};
 
 use super::state::RulesState;
-use crate::preferences::rule_form::{rule_for, rule_matches_row, workspace_effect_unavailable};
+use crate::preferences::labels::display_ordinal;
+use crate::preferences::rule_form::{rule_for, rule_matches_row};
 use crate::preferences::*;
+use crate::toolkit::component::{TextArg, TextRef};
 
 /// What decides that a window floats or joins the layout.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,13 +24,12 @@ pub enum FloatCause {
 }
 
 /// What the rules do to one open window.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RuleVerdict {
     pub floats: bool,
     pub cause: FloatCause,
-    /// The area the window opens on and the position of the rule that says so in
-    /// [`RulesState::area_rows`]; `None` when no rule applies or areas are unavailable.
-    pub area: Option<(u32, usize)>,
+    /// The composite destination and position of the rule that selects it.
+    pub destination: Option<(RuleDestination, usize)>,
 }
 /// One line of the verdict: what the rules do to the window, and why.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -61,6 +65,13 @@ pub fn app_display_name(windows: &[OpenWindowRow], app: &str) -> String {
 /// Whether the rule that names `app` names the application of `window`.
 fn window_names_app(window: &OpenWindowRow, app: &str) -> bool {
     rule_for(app, &RuleCondition::App).is_some_and(|rule| rule_matches_row(&rule, window))
+}
+
+/// `place` and the monitor it is on, in the order of words of the language.
+fn on_monitor(place: TextRef, monitor: &StableMonitor) -> TextRef {
+    TextRef::new(ids::UI_RULES_EFFECT_ON_MONITOR)
+        .arg("effect", TextArg::Text(place))
+        .arg("monitor", TextArg::Data(monitor.name().to_owned()))
 }
 
 /// Whether `row` is on and reaches `window`: the same match the session makes.
@@ -99,19 +110,24 @@ impl RulesState {
     /// What the rules do to `window`; `small` says it is below the small-window size.
     pub fn verdict(&self, window: &OpenWindowRow, small: bool) -> RuleVerdict {
         let model = self.model.borrow();
-        let area = if workspace_effect_unavailable(&model).is_some() {
-            None
-        } else {
+        let lists_areas = self.lists_areas();
+        let destination =
             self.area_rows()
                 .iter()
                 .enumerate()
-                .find_map(|(position, row)| match row.effect {
-                    RuleEffect::Workspace(area) if row_reaches(row, window) => {
-                        Some((area, position))
+                .find_map(|(position, row)| match &row.effect {
+                    RuleEffect::Workspace(destination)
+                        if row_reaches(row, window)
+                            && (lists_areas
+                                || matches!(
+                                    destination.monitor,
+                                    DestinationMonitor::Stable(_)
+                                )) =>
+                    {
+                        Some((destination.clone(), position))
                     }
                     _ => None,
-                })
-        };
+                });
         let floating = &model.floating;
         let exception = self
             .exception_rows()
@@ -127,7 +143,7 @@ impl RulesState {
         RuleVerdict {
             floats,
             cause,
-            area,
+            destination,
         }
     }
 
@@ -191,37 +207,64 @@ impl RulesState {
             what: self.localizer.text(what),
             why: cause,
         }];
-        if workspace_effect_unavailable(&model).is_none() {
-            let (what, why) = match verdict.area {
-                Some((area, position)) => {
-                    let rule = self
-                        .area_rows()
-                        .get(position)
-                        .map(|row| self.rule_label(row))
-                        .unwrap_or_default();
-                    (
-                        text(
-                            "ui-rules-verdict-area-open",
-                            &[("area", model.workspace_name(&self.localizer, area))],
-                        ),
-                        // A number, not a string: the catalog picks the ordinal by it.
-                        self.localizer.text_with(
-                            "ui-rules-cause-area-rule",
-                            &tessera_i18n::fluent_args![
-                                "position" => position + 1,
-                                "rule" => rule
-                            ],
-                        ),
-                    )
-                }
-                None => (
-                    self.localizer.text("ui-rules-verdict-area-current"),
-                    self.localizer.text("ui-rules-cause-area-none"),
-                ),
-            };
-            lines.push(VerdictLine { what, why });
-        }
+        lines.extend(
+            self.destination_line(&verdict)
+                .map(|(what, why)| VerdictLine {
+                    what: what.resolve(&self.localizer),
+                    why: why.resolve(&self.localizer),
+                }),
+        );
         lines
+    }
+
+    /// Where the tested window opens, and the rule that says so. `None` when no rule does on a
+    /// system that sends no window to a workspace.
+    pub(crate) fn destination_line(&self, verdict: &RuleVerdict) -> Option<(TextRef, TextRef)> {
+        let areas = self.lists_areas();
+        let Some((destination, place)) = &verdict.destination else {
+            return areas.then(|| {
+                (
+                    TextRef::new(ids::UI_RULES_VERDICT_AREA_CURRENT),
+                    TextRef::new(ids::UI_RULES_CAUSE_AREA_NONE),
+                )
+            });
+        };
+        let area = self.opened_area(destination).map(|area| {
+            TextRef::new(ids::UI_RULES_VERDICT_AREA_OPEN).arg("area", TextArg::Data(area))
+        });
+        let what = match (area, &destination.monitor) {
+            (area, DestinationMonitor::Any) => {
+                area.unwrap_or_else(|| TextRef::new(ids::UI_RULES_VERDICT_AREA_CURRENT))
+            }
+            (None, DestinationMonitor::Stable(monitor)) => {
+                TextRef::new(ids::UI_RULES_VERDICT_MONITOR_OPEN)
+                    .arg("monitor", TextArg::Data(monitor.name().to_owned()))
+            }
+            (Some(area), DestinationMonitor::Stable(monitor)) => on_monitor(area, monitor),
+        };
+        let rule = self
+            .area_rows()
+            .get(*place)
+            .map(|row| self.rule_label(row))
+            .unwrap_or_default();
+        let why = TextRef::new(if areas {
+            ids::UI_RULES_CAUSE_AREA_RULE
+        } else {
+            ids::UI_RULES_CAUSE_MONITOR_RULE
+        })
+        .arg("position", TextArg::Count(display_ordinal(*place)))
+        .arg("rule", TextArg::Data(rule));
+        Some((what, why))
+    }
+
+    /// The workspace `destination` sends a window to, on a system that can.
+    fn opened_area(&self, destination: &RuleDestination) -> Option<String> {
+        match destination.workspace {
+            DestinationWorkspace::Named(area) if self.lists_areas() => {
+                Some(self.area_name(area.raw()))
+            }
+            _ => None,
+        }
     }
 
     /// Whether the window is a small one: both its sides are below the limit
@@ -291,6 +334,7 @@ mod tests {
             effect: RuleEffect::Float,
             source: RuleSource::Floating { index: 0 },
             enabled: true,
+            monitor_choices: Vec::new(),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -307,7 +351,7 @@ mod tests {
         tile.floating.is_blacklist = false;
         let state = state_over(tile, &localizer, Vec::new());
         assert_eq!(state.default_note(), Some(state.default_flips_text(false)));
-        state.set_blacklist(true);
+        state.show(&PreferencesChange::SetFloatingIsBlacklist(true));
         assert_eq!(
             state.default_note(),
             Some(state.default_flips_text(true)),

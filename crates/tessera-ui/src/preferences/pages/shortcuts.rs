@@ -25,7 +25,7 @@ use crate::toolkit::component::{
     ChoiceOption, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TextArg, TextRef,
     TreeNode,
 };
-use crate::toolkit::fold::{Fold, FoldState};
+use crate::toolkit::fold::Fold;
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Span, Weight};
 use crate::toolkit::names::{Measure, Spacing, Text, Tint};
@@ -37,9 +37,9 @@ mod state;
 pub(crate) use crate::preferences::shortcuts::base_key_text;
 pub use crate::preferences::shortcuts::{keycap_titles, keycap_titles_on};
 pub use anchors::{
-    BASES_ANCHOR, SEARCH_ANCHOR, SHORTCUT_PREFIX, anchor_command, base_key_anchor, base_key_id,
-    bases_toggle_id, chip_anchor, chip_id, command_anchor, filter_key, filter_row_id,
-    is_shortcut_anchor, recorder_id, row_id, search_id,
+    BASES_ANCHOR, SEARCH_ANCHOR, SHORTCUT_PREFIX, anchor_command, base_key_anchor,
+    base_key_anchors, base_key_id, bases_toggle_id, chip_anchor, chip_id, command_anchor,
+    filter_key, filter_row_id, is_shortcut_anchor, recorder_id, row_id, search_id,
 };
 pub use state::ShortcutsPageState;
 
@@ -53,9 +53,11 @@ pub fn page_id(content: &NodeId) -> NodeId {
     content.keyed("page", SectionId::Shortcuts.id())
 }
 
+pub const HEADER_ACTIONS: [&str; 2] = ["cheat-sheet", "copy-markdown"];
+
 /// The "Cheat sheet" header button under `page`.
 pub fn cheat_sheet_id(page: &NodeId) -> NodeId {
-    super::shell::page_head_line(page).child("cheat-sheet")
+    super::shell::page_head_line(page).child(HEADER_ACTIONS[0])
 }
 
 /// The inline 1-click "Swap" button beside an internal collision note on `command`.
@@ -111,6 +113,35 @@ pub fn page(
     rows: &[CommandShortcutRow],
     state: &ShortcutsState,
 ) -> TreeNode {
+    bound_page(content, model, rows, state, &mut Bindings::default())
+}
+
+#[derive(Clone)]
+enum Message {
+    Sheet,
+    Register,
+    Copy,
+    Filter(ShortcutFilter),
+    Search,
+    Clear,
+    Bases,
+    Key(u8, usize),
+    Change(String),
+    Cancel(String),
+    Record(String),
+    More(String),
+    Swap(String),
+}
+
+type Bindings = super::state::Bindings<Message>;
+
+fn bound_page(
+    content: &NodeId,
+    model: &PreferencesModel,
+    rows: &[CommandShortcutRow],
+    state: &ShortcutsState,
+    bindings: &mut Bindings,
+) -> TreeNode {
     let id = page_id(content);
     let filter = if shortcut_filter_choices(rows).contains(&state.filter) {
         state.filter
@@ -139,7 +170,7 @@ pub fn page(
             })
             .with_children(
                 kept.into_iter()
-                    .map(|index| command_row(&list, model, &rows[index], rows, state)),
+                    .map(|index| command_row(bindings, &list, model, &rows[index], rows, state)),
             )
     };
     let unregistered = not_registered(model);
@@ -151,21 +182,45 @@ pub fn page(
         })
         // The prototype stacks the banner under the head and over the filter row.
         .with_children(unregistered.then(|| {
-            let (key, text) = if model.shortcuts.registration == ShortcutRegistration::Disconnected
+            use tessera_i18n::ids::*;
+            let (key, lines) = if model.shortcuts.registration == ShortcutRegistration::Disconnected
             {
                 (
                     "integration-disconnected",
-                    tessera_i18n::ids::UI_SHORTCUTS_INTEGRATION_DISCONNECTED,
+                    vec![UI_SHORTCUTS_INTEGRATION_DISCONNECTED],
                 )
             } else {
                 (
                     "not-registered",
-                    tessera_i18n::ids::UI_SHORTCUTS_NOT_REGISTERED,
+                    vec![
+                        UI_SHORTCUTS_NOT_REGISTERED_TITLE,
+                        UI_SHORTCUTS_NOT_REGISTERED,
+                    ],
                 )
             };
-            super::notices::banner(&id, key, Level::Warning, [TextRef::new(text)], None)
+            let titled = lines.len() > 1;
+            let mut band = super::notices::banner(
+                &id,
+                key,
+                Level::Warning,
+                lines.into_iter().map(TextRef::new),
+                None,
+            );
+            super::notices::band_shape(&mut band, titled);
+            band
+        }))
+        .with_children((conflicts > 0).then(|| {
+            bindings
+                .control(
+                    id.child("register-again"),
+                    NodeKind::Button,
+                    Message::Register,
+                )
+                .with_text(crate::preferences::problems::label("ui-problem-register"))
+                .with_read_only()
         }))
         .with_child(filter_row(
+            bindings,
             &id,
             rows,
             conflicts,
@@ -178,7 +233,7 @@ pub fn page(
             commands.layout.lead = Some(Spacing::FilterRow);
             commands
         })
-        .with_child(bases(&id, model, state))
+        .with_child(bases(bindings, &id, model, state))
         .with_child(
             TreeNode::new(id.child("count"), NodeKind::Note)
                 .with_accessible_name(count)
@@ -197,7 +252,18 @@ pub fn page(
                 None,
             )
         }));
-    let cheat_sheet = TreeNode::new(cheat_sheet_id(&id), NodeKind::Button)
-        .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET));
-    super::shell::headed(page, SectionId::Shortcuts, model, Some(cheat_sheet))
+    let cheat_sheet = bindings
+        .control(cheat_sheet_id(&id), NodeKind::Button, Message::Sheet)
+        .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET))
+        .with_read_only();
+    let copy = bindings
+        .control(copy_id(&id), NodeKind::Button, Message::Copy)
+        .with_text(TextRef::new(
+            tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPY,
+        ))
+        .with_read_only();
+    super::shell::headed(page, SectionId::Shortcuts, model, [cheat_sheet, copy])
+}
+pub fn copy_id(page: &NodeId) -> NodeId {
+    super::shell::page_head_line(page).child(HEADER_ACTIONS[1])
 }

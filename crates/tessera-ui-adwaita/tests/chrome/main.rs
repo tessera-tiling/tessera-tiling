@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(target_os = "linux")]
+#[path = "../narrow_width/room.rs"]
+mod room;
 #[path = "../support/chrome.rs"]
 mod support;
 
@@ -22,8 +24,10 @@ mod narrow_layout;
 mod narrow_minimum;
 mod narrow_no_truncation;
 mod not_above;
+mod number_box;
 mod rejection_opens_fold;
 mod responsive_widths;
+mod restore_foot;
 mod row_padding;
 mod row_titles;
 mod saved_toast;
@@ -34,6 +38,7 @@ mod shortcuts_search_width;
 mod slider_accent;
 mod verdict_role;
 mod wide_minimum;
+mod work_area_height;
 
 use support::DISPLAY_PROFILES;
 use support::test_env;

@@ -2,9 +2,11 @@
 //! The `CompositorPlatform` KWin realizes for the bridge session driver, and its picker.
 
 use super::*;
-use crate::adapter::{KWIN_WAYLAND_SLUG, script_absent};
 use crate::client::bridge::KwinBridgeClient;
 use crate::error::{hotkey_error, protocol_error};
+use std::time::Instant;
+use tessera_backend::facets::HotkeyReleaseEvidence;
+use tessera_backend::link::tick_across_loss;
 
 impl CompositorPlatform for KwinPlatform {
     type Client = KwinBridgeClient;
@@ -14,6 +16,7 @@ impl CompositorPlatform for KwinPlatform {
             ipc: Arc::clone(&self.client),
             desktops: Arc::clone(&self.desktops),
             held: Arc::clone(&self.held),
+            held_epoch: self.client.epoch(),
             hotkeys: Arc::clone(&self.hotkeys),
             inspect_pages: None,
             snapshot_walk_started: None,
@@ -29,7 +32,11 @@ impl CompositorPlatform for KwinPlatform {
     }
 
     fn work_area_source(&self) -> tessera_backend::facets::WorkAreaSource {
-        KWIN_WORK_AREA_SOURCE
+        tessera_backend::TESSERA_COMPUTED_WORK_AREA_SOURCE
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        self.client.reports_mouse_resize()
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {
@@ -44,11 +51,18 @@ impl CompositorPlatform for KwinPlatform {
         self.client.wake_fd()
     }
 
+    /// While the bus connection of the endpoint is lost, the instant of the next attempt to serve
+    /// it, so the tick runs then and not at the caller's heartbeat.
+    fn next_deadline(&self) -> Option<Instant> {
+        self.client.serve_again_at()
+    }
+
     /// A script that went silent suspends the session instead of failing it: the first tick that
     /// sees it gone tells the app (it stops dispatching), and every tick until the script's own
     /// `Hello` timer reconnects reports an `Integration` observation failure (never a `Snapshot`
     /// one, which ends the daemon after a streak) with no window. The snapshot is read again on
-    /// reconnect and the app is released by `SnapshotReady`.
+    /// reconnect and the app is released by `SnapshotReady`. A lost bus connection is the same
+    /// loss, and each tick also tries once to serve the endpoint again.
     fn tick(
         &self,
         core: &BridgeSessionCore<KwinBridgeClient>,
@@ -56,23 +70,32 @@ impl CompositorPlatform for KwinPlatform {
         if self.client.is_inspecting() {
             return core.tick();
         }
-        if self.client.is_connected() {
-            let tick = core.tick()?;
-            // The script can go silent between the connection check and the snapshot read: that
-            // is the same loss, handled below, not an inventory failure the app would count.
-            if tick.snapshot.is_some() || self.client.is_connected() {
-                if self.suspended.swap(false, Ordering::AcqRel) {
-                    tessera_backend::trace::log_integration_restored(
-                        crate::adapter::KWIN_WAYLAND_SLUG,
-                        &format_args!("the KWin script is back; its snapshot was read again"),
-                    );
+        let mut unserved = self.client.keep_served();
+        let mut down = false;
+        let tick = tick_across_loss(
+            core.snapshot_cache(),
+            core.drain_events()?,
+            |events| {
+                down = !self.client.is_connected();
+                if down {
+                    Err(self.suspend(core, events, unserved.take()))
+                } else {
+                    Ok(())
                 }
-                return Ok(tick);
-            }
-            return Ok(self.suspend_tick(core, tick.events));
+            },
+            || core.read_snapshot(),
+            || self.client.is_connected(),
+        )?;
+        if !down
+            && (tick.snapshot.is_some() || self.client.is_connected())
+            && self.suspended.swap(false, Ordering::AcqRel)
+        {
+            tessera_backend::trace::log_integration_restored(
+                crate::adapter::KWIN_WAYLAND_SLUG,
+                &format_args!("the KWin script is back; its snapshot was read again"),
+            );
         }
-        let events = core.drain_events()?;
-        Ok(self.suspend_tick(core, events))
+        Ok(tick)
     }
 
     fn window_metadata(&self, window: WindowId) -> Option<WindowMetadata> {
@@ -139,13 +162,7 @@ impl CompositorPlatform for KwinPlatform {
                 operation: BackendOperation::PointerRead,
                 detail: "KWin reported no cursor position".to_owned(),
             }),
-            Err(KWinIpcError::Fault(IpcFault::Disconnected)) => {
-                Err(BackendError::UnavailableBackend {
-                    id: KWIN_WAYLAND_SLUG,
-                    reason: script_absent(),
-                })
-            }
-            Err(KWinIpcError::Fault(fault)) => Err(fault.into()),
+            Err(error @ KWinIpcError::Fault(_)) => Err(error.into()),
             Err(other) => Err(protocol_error(other)),
         }
     }
@@ -170,7 +187,7 @@ impl CompositorPlatform for KwinPlatform {
         bindings: &[KeyBinding],
     ) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
         let base = self.hotkeys.next_hotkey_base();
-        let plan = plan_registration(bindings, base);
+        let plan = plan_registration(bindings, base, self.client.layout());
         let epoch = self.client.epoch();
         let result = self
             .client
@@ -192,26 +209,17 @@ impl CompositorPlatform for KwinPlatform {
                 return Ok(OperationResult::unconfirmed());
             }
         };
-        let collisions: Vec<BindingCollision> = plan.refused;
-        let grabbed: HashSet<u32> = plan
-            .hotkeys
-            .iter()
-            .map(|hotkey| hotkey.id)
-            .filter(|id| registered.contains(id))
-            .collect();
-        let grabbed: Vec<u32> = grabbed.into_iter().collect();
+        let (grabbed, complete) = HotkeyRegisterOutcome::account_exact_grabs(
+            plan.hotkeys.iter().map(|hotkey| hotkey.id),
+            &registered,
+        );
+        self.client.tidy_shortcut_list(plan.stale, plan.unspelled);
         let known = self.hotkeys.record_hotkeys(base, bindings, &grabbed);
-        // Every sequence sent is grabbed once: anything else is an answer that does not account
-        // for what was asked.
-        let complete =
-            known && grabbed.len() == plan.hotkeys.len() && registered.len() == grabbed.len();
-        if !complete {
-            return Ok(OperationResult::unconfirmed());
-        }
-        Ok(OperationResult::Applied {
-            observed: HotkeyRegisterOutcome::Executed { collisions },
-            at: std::time::Instant::now(),
-        })
+        Ok(HotkeyRegisterOutcome::confirmed_reply(
+            complete && known,
+            plan.refused,
+            &SystemClock,
+        ))
     }
 
     fn unregister_hotkeys(
@@ -223,18 +231,14 @@ impl CompositorPlatform for KwinPlatform {
             .client
             .submit_unregister_hotkeys(epoch, core.next_operation())
             .map_err(hotkey_error)?;
+        if HotkeyReleaseEvidence::from_reply(&released).clears_routes() {
+            self.hotkeys.clear_hotkeys();
+        }
         Ok(match released {
-            OperationResult::Applied { observed, at } => {
-                self.hotkeys.clear_hotkeys();
-                OperationResult::Applied {
-                    observed: if observed == 0 {
-                        HotkeyUnregisterOutcome::NoOp
-                    } else {
-                        HotkeyUnregisterOutcome::Executed
-                    },
-                    at,
-                }
-            }
+            OperationResult::Applied { observed, at } => OperationResult::Applied {
+                observed: HotkeyUnregisterOutcome::from_released(observed != 0),
+                at,
+            },
             OperationResult::Unsupported { reason } => OperationResult::Unsupported { reason },
             OperationResult::Denied { reason } => OperationResult::Denied { reason },
             _ => OperationResult::unconfirmed(),

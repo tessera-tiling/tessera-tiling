@@ -3,11 +3,9 @@
 
 use super::*;
 use crate::ChangeResponse;
-use crate::peers::tree::{
-    render, render_focused, render_with_focus, take_toasts, title_bar_mark_icon,
-};
+use crate::peers::tree::{Typing, render, render_with_focus, take_toasts, title_bar_mark_icon};
 use crate::platform::theme;
-use crate::platform::window::{apply_preferences_size, preferences_window};
+use crate::platform::window::preferences_window;
 use crate::preferences::pages;
 use crate::preferences::window::{OwnerChannel, WinUiApp, WinUiPlatform};
 use std::cell::{Cell, RefCell};
@@ -17,11 +15,11 @@ use std::time::Duration;
 use tessera_i18n::Localizer;
 use tessera_ui::EnvironmentAppearance as _;
 use tessera_ui::color_scheme::SchemeChoice;
-use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{NavGroup, SectionId};
 use tessera_ui::preferences::pages::dialogs::{DialogRequest, initial_focus};
 use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::window_chrome::ShellText;
 use tessera_ui::preferences::window_controller::{PageOpenId, TimerId, WindowCommand, WindowInput};
 use tessera_ui::preferences::{ClickPickOutcome, OpenWindows, PreferencesModel};
 use tessera_ui::provider::Design;
@@ -29,10 +27,11 @@ use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec, page_foot};
-use tessera_ui::toolkit::names::{ColorScheme, ColorSpec, Measure};
+use tessera_ui::toolkit::names::{ColorSpec, Measure};
+use tessera_ui::toolkit::recorder::CaptureReport as Report;
 use tessera_ui::{OpenError, OpenRequest};
+use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
 use tessera_ui_platform_windows::guard::guarded_winui;
-use tessera_ui_platform_windows::{Win32KeyEvent, WindowsEnvironmentAppearance};
 use tessera_ui_tables::windows::Win32Translation;
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOW, ShowWindow};
 use windows_reactor::{
@@ -41,15 +40,24 @@ use windows_reactor::{
     ComponentContext, ComponentTimer, ContentDialog, ContentDialogExt, ContentDialogResult,
     ElementRef, FontWeight, Grid, GridLength, HorizontalAlignment, Icon, InputModifiers,
     KeyEventInfo, KeyedView, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
-    NavigationViewPaneDisplayMode, Orientation, RoutedCallback, ScrollViewer, StackPanel,
-    TextBlock, TextBox, ThemeBrush, Thickness, TitleBar, VerticalAlignment, View, ViewContext,
-    WindowBackdrop, WindowTitleBarHeight, WindowVisuals,
+    NavigationViewPaneDisplayMode, ResourceOverrides, RoutedCallback, ScrollViewer, StackPanel,
+    TextBlock, TextBox, Thickness, TitleBar, VerticalAlignment, View, ViewContext, WindowBackdrop,
+    WindowTitleBarHeight, WindowVisuals,
 };
 
+mod alerts;
 mod chrome;
+mod welcome;
 
+#[cfg(test)]
+mod keyed_reader;
 mod messages;
+mod notices;
+mod search_box;
 mod shell_chord;
+#[cfg(test)]
+mod tests;
+mod window_keys;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
 #[derive(Clone)]
@@ -57,9 +65,11 @@ pub(crate) struct WinUiInit {
     model: PreferencesModel,
     open_windows: OpenWindows,
     channel: OwnerChannel,
-    first_page: SectionId,
+    first_page: Option<SectionId>,
     custom_trees: Option<Vec<Tree>>,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    #[cfg(test)]
+    focus_probe: Option<NodeId>,
 }
 
 impl WinUiInit {
@@ -67,7 +77,7 @@ impl WinUiInit {
         model: PreferencesModel,
         open_windows: OpenWindows,
         channel: OwnerChannel,
-        first_page: SectionId,
+        first_page: Option<SectionId>,
     ) -> Self {
         Self {
             model,
@@ -75,6 +85,8 @@ impl WinUiInit {
             channel,
             first_page,
             custom_trees: None,
+            #[cfg(test)]
+            focus_probe: None,
             sections: Vec::new(),
         }
     }
@@ -89,6 +101,11 @@ impl WinUiInit {
 
     pub(crate) fn with_trees(mut self, trees: Vec<Tree>) -> Self {
         self.custom_trees = Some(trees);
+        self
+    }
+    #[cfg(test)]
+    pub(crate) fn with_focus_probe(mut self, target: NodeId) -> Self {
+        self.focus_probe = Some(target);
         self
     }
 }
@@ -112,18 +129,27 @@ pub(crate) struct PendingEffects {
     close: Cell<bool>,
     scheme: Cell<bool>,
     close_question: Cell<bool>,
-    /// Tab left a recorder: the next view moves focus to the search field.
-    leave_recorder: Cell<bool>,
+    /// The next view moves focus to the search field: its keys were pressed, or Tab left a
+    /// recorder.
+    focus_search: Cell<bool>,
     /// The focus generation that already queued its post-activation pass.
     nav_armed: Cell<u64>,
     /// The focus generation whose row was focused again after its page was selected.
     nav_placed: Cell<u64>,
+    page_armed: Cell<u64>,
 }
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
 pub(crate) struct PreferencesWindow {
+    held_notice: Option<(NodeId, bool, bool)>,
+    field_focus: bool,
+    /// The stepper whose box holds a text that does not count yet, and that text.
+    typed: Option<(NodeId, String)>,
+    secondary: bool,
+    welcome: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
+    speech: RefCell<notices::Speech>,
     timers: Vec<(TimerId, ComponentTimer)>,
     scheme: SchemeChoice,
     external_ask: Option<ExternalAsk>,
@@ -138,14 +164,25 @@ pub(crate) struct PreferencesWindow {
     shell_key: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The sidebar row the core wants focused, so the post-activation pass can reach it.
     nav_item: RefCell<Option<ElementRef<NavigationViewItem>>>,
+    /// The page control the core wants focused. One reference for every view: a new one would
+    /// drop the focus request that the view before it queued.
+    page_item: ElementRef,
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
+    /// The line the reader marked with an arrow in the search list: the field shows it.
+    marked: Option<String>,
+    /// The last line of the search list was pressed before the field reported its text.
+    note_pressed: bool,
+    /// The width of the window in logical pixels, as it last reported it.
+    #[cfg(test)]
+    focus_probe: Option<NodeId>,
+    width: u32,
 }
 
 impl Drop for PreferencesWindow {
     fn drop(&mut self) {
-        let mut bridge = LIVE
+        let mut bridge = bridge_for(self.secondary)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         bridge.completion = None;
@@ -172,15 +209,6 @@ pub(crate) fn page_has_recorder(node: &TreeNode) -> bool {
     node.kind == NodeKind::ShortcutRecorder || node.children.iter().any(page_has_recorder)
 }
 
-/// Whether `tree` contains a node with `id`.
-pub(crate) fn contains_node(node: &TreeNode, target: &NodeId) -> bool {
-    node.id == *target
-        || node
-            .children
-            .iter()
-            .any(|child| contains_node(child, target))
-}
-
 /// The native title of a page dialog or sheet: the title text declared on its surface root.
 pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
     dialog
@@ -192,19 +220,35 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 }
 
 pub(crate) enum Message {
+    #[cfg(test)]
+    ReadPage(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadDialog(Sender<Option<TreeNode>>),
+    #[cfg(test)]
+    ReadFocusProbe(Sender<bool>),
+    Undo,
+    FieldFocus(bool),
+    Hold(NodeId, bool, bool),
     WindowWidth(u32),
     Section(Option<String>),
     Search(String),
+    /// Return in the search field, or a press on a result, with the text it stands for.
+    SearchSubmitted(String),
+    /// The keys of the search were pressed.
+    FocusSearch,
     Control(NodeId, Edit),
-    RecorderStep(NodeId, Option<Edit>),
+    /// What the reader does in the box of the stepper `0`.
+    Typing(NodeId, Typing),
+    RecorderStep(NodeId, Option<Report>),
     /// A Win chord the shell hook swallowed, stepped here on the UI thread.
     ShellChord(tessera_ui_platform_windows::Win32KeyEvent),
     /// The opening row asks for focus again, after the row is realized.
     FocusNav,
+    FocusPage(u64),
     /// The page content took the focus the core still names as a sidebar row.
     ReclaimNav,
-    /// The reader dragged the row at place `from` of a reorderable list onto place `to`.
-    Reorder(usize, usize),
+    /// The reader dragged the row `0` of a reorderable list onto the place of the row `1`.
+    Reorder(NodeId, NodeId),
     /// The reader pressed Alt + an arrow on a reorderable list whose row `0` is shown.
     Order(NodeId, tessera_ui::preferences::OrderArrow),
     Drop(NodeId, String),
@@ -224,7 +268,7 @@ impl Component for PreferencesWindow {
     fn create(input: &WinUiInit, context: &ComponentContext<Self>) -> Self {
         let completion = context.completion();
         let queued_asks = {
-            let mut bridge = LIVE
+            let mut bridge = bridge_for(input.model.welcome.is_some())
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             bridge.completion = Some(completion.clone());
@@ -291,6 +335,9 @@ impl Component for PreferencesWindow {
                     WindowCommand::Close => pending.close.set(true),
                     WindowCommand::SetScheme => pending.scheme.set(true),
                     WindowCommand::CloseQuestion => pending.close_question.set(true),
+                    WindowCommand::Focus(node) if *node == search_node() => {
+                        pending.focus_search.set(true);
+                    }
                     _ => {}
                 })
             },
@@ -301,12 +348,21 @@ impl Component for PreferencesWindow {
             input.channel.clone(),
             platform,
         );
-        app.offer_layout_suggestion();
         app.post(WindowInput::Open {
-            page: Some(input.first_page.id().to_owned()),
+            page: input.first_page.map(|page| page.id().to_owned()),
         });
+        let welcome = input.model.welcome.is_some();
+        if let Some(change) = tessera_ui::preferences::welcome::opened(input.model.welcome) {
+            app.submit(change);
+        }
         let mut window = Self {
+            secondary: welcome,
+            welcome,
             app,
+            held_notice: None,
+            speech: RefCell::default(),
+            field_focus: false,
+            typed: None,
             pending,
             timers: Vec::new(),
             scheme: theme::current(),
@@ -317,8 +373,14 @@ impl Component for PreferencesWindow {
             recording: Rc::default(),
             shell_key: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             nav_item: RefCell::new(None),
+            page_item: ElementRef::new(),
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
+            marked: None,
+            note_pressed: false,
+            width: WindowSpec::PREFERENCES.width(),
+            #[cfg(test)]
+            focus_probe: input.focus_probe.clone(),
         };
         for (question, reply) in queued_asks {
             window.handle_external_ask(question, reply);
@@ -327,11 +389,15 @@ impl Component for PreferencesWindow {
         window
     }
 
-    /// The window is declared again (a new open of a window the close box hid): it takes the
-    /// new trees and model and opens on the new first page, as a fresh window would.
+    /// The window is declared again (a new open, also of a window the close box hid): it takes the
+    /// new trees and model and turns to the page that was asked for.
     fn input_changed(&mut self, input: &WinUiInit, context: &ComponentContext<Self>) {
         guarded_winui("winui input", (), || {
             self.custom_trees = input.custom_trees.clone();
+            self.welcome = input.model.welcome.is_some();
+            if let Some(change) = tessera_ui::preferences::welcome::opened(input.model.welcome) {
+                self.app.submit(change);
+            }
             self.app.open_page(
                 input.first_page,
                 input.model.clone(),
@@ -346,6 +412,10 @@ impl Component for PreferencesWindow {
         // The reactor aborts the process on a panic: nothing unwinds into it.
         guarded_winui("winui update", (), || {
             self.handle_message(message);
+            if self.welcome && self.app.model().welcome.is_none() {
+                self.welcome = false;
+                self.pending.close.set(true);
+            }
             self.drain_effects(context);
         });
     }
@@ -373,7 +443,7 @@ impl PreferencesWindow {
             self.timers.push((id, timer));
         }
         if self.pending.present.replace(false) {
-            if let Some(hwnd) = preferences_window() {
+            if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 // SAFETY: `hwnd` is this process's live preferences window.
                 let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
             }
@@ -384,13 +454,13 @@ impl PreferencesWindow {
             if let Some(ask) = self.external_ask.take() {
                 let _ = ask.reply.send(ask.question.cancel.0);
             }
-            if let Some(hwnd) = preferences_window() {
+            if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
-                    tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
+                    tessera_ui::preferences::window_actions::WindowClose::Hide => {
                         // SAFETY: `hwnd` is this process's live preferences window.
                         let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
                     }
-                    tessera_ui_platform_windows::shell::lifetime::Close::Destroy => {
+                    tessera_ui::preferences::window_actions::WindowClose::Destroy => {
                         let _ = context.close_window();
                     }
                 }
@@ -403,3 +473,6 @@ impl PreferencesWindow {
         self.page_dialog_open = dialog_now;
     }
 }
+
+#[cfg(test)]
+mod modifier_hint;

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Operation outcome decoding: applied, refused and unconfirmed contracts.
 
-use crate::fake_script::{Daemon, QUICK, Script, answer, on_bus, page, rect, serve_on_bus, window};
+use crate::fake_script::{Daemon, QUICK, answer, on_bus, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, applied, outcome, resync};
 use std::sync::Mutex;
+use tessera_backend::IpcFault;
 use tessera_backend::facets::{
     FocusOutcome, GeometryOutcome, GeometryStatus, RequestStatus, WindowStickyOutcome,
     WindowWorkspaceMoveOutcome, WorkspaceActivationOutcome,
@@ -11,11 +12,10 @@ use tessera_backend::facets::{
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
 use tessera_backend::registry::BackendEvent;
 use tessera_backend::registry::BackendFactory;
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::WireRect;
 use tessera_backend_bridge::{
-    submit_activate_workspace, submit_decoration, submit_focus, submit_geometry, submit_maximize,
-    submit_minimize, submit_move_to_workspace, submit_sticky,
+    submit_activate_workspace, submit_and_observe_geometry, submit_decoration, submit_focus,
+    submit_maximize, submit_minimize, submit_move_to_workspace, submit_sticky,
 };
 use tessera_backend_kwin::KWinIpcClient;
 use tessera_backend_kwin::error::KWinIpcError;
@@ -35,7 +35,7 @@ fn an_accepted_move_resize_reports_the_frame_the_script_observed() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let target = rect(100, 100, 800, 600);
@@ -52,7 +52,7 @@ fn an_accepted_move_resize_reports_the_frame_the_script_observed() {
         }),
         other => panic!("unexpected {other:?}"),
     });
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -84,7 +84,7 @@ fn kwin_resize_pending_is_not_classified_as_clamped() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let script_thread = answer(&script, epoch, 1, move |command| match command {
@@ -95,7 +95,7 @@ fn kwin_resize_pending_is_not_classified_as_clamped() {
         }),
         other => panic!("unexpected {other:?}"),
     });
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -123,7 +123,7 @@ fn a_refused_operation_is_never_reported_applied() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
 
@@ -156,7 +156,7 @@ fn a_refused_operation_is_never_reported_applied() {
     });
 
     let submit = |id: u64| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId(id),
@@ -203,7 +203,7 @@ fn a_window_the_compositor_forbids_to_move_is_denied_with_its_own_code() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let mut answers = vec![(1, DENIED_FULLSCREEN)].into_iter();
@@ -215,7 +215,7 @@ fn a_window_the_compositor_forbids_to_move_is_denied_with_its_own_code() {
         })
     });
     let submit = |id: u64| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId(id),
@@ -238,7 +238,7 @@ fn unknown_window_and_workspace_denials_keep_their_own_codes() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let mut answers = vec![
@@ -255,7 +255,7 @@ fn unknown_window_and_workspace_denials_keep_their_own_codes() {
         })
     });
     let submit = |id: u64| {
-        submit_geometry(
+        submit_and_observe_geometry(
             &mut transport(&daemon.client),
             epoch,
             OperationId(id),
@@ -277,7 +277,7 @@ fn kwin_applied_with_a_different_observed_frame_is_not_confirmed() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let target = rect(100, 100, 800, 600);
@@ -290,7 +290,7 @@ fn kwin_applied_with_a_different_observed_frame_is_not_confirmed() {
         }),
         other => panic!("unexpected {other:?}"),
     });
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -346,7 +346,7 @@ fn kwin_reread_equal_to_the_snapshot_frame_is_rejected() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let script_thread = answer(&script, epoch, 2, move |command| match command {
         KWinCommand::RequestSnapshotPage { .. } => {
@@ -361,7 +361,7 @@ fn kwin_reread_equal_to_the_snapshot_frame_is_rejected() {
     });
     daemon.client.fetch_snapshot().expect("snapshot");
     let target = rect(100, 100, 800, 600);
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(41),
@@ -380,7 +380,7 @@ fn kwin_reread_equal_to_the_last_pushed_frame_is_rejected() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let pushed = KWinEvent::WindowFrameChanged {
@@ -400,7 +400,7 @@ fn kwin_reread_equal_to_the_last_pushed_frame_is_rejected() {
         other => panic!("unexpected {other:?}"),
     });
     let target = rect(100, 100, 800, 600);
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&daemon.client),
         epoch,
         OperationId(42),
@@ -431,7 +431,7 @@ fn observe_with_unchanged<T>(
     call: impl FnOnce(&std::sync::Arc<KWinIpcClient>, u64) -> Result<OperationResult<T>, KWinIpcError>,
 ) -> (OperationResult<T>, KWinCommand) {
     let daemon = Daemon::start(QUICK).expect("the caller checked on_bus()");
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.hello_announcing(&[
         "focus_window",
         "activate_workspace",
@@ -766,7 +766,7 @@ fn activating_or_moving_to_workspace_k_reaches_desktop_k() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.hello_announcing(&[
         "request_snapshot_page",
         "activate_workspace",
@@ -862,7 +862,7 @@ fn a_workspace_changed_event_decodes_to_the_zero_based_workspace() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let sent = |seq, workspace_id| {
         let event = KWinEvent::WorkspaceChanged {
@@ -906,7 +906,7 @@ fn a_hide_is_applied_only_when_the_script_reads_the_border_gone() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let window = WindowId::new(7);
@@ -974,7 +974,7 @@ fn a_restore_is_applied_only_when_no_border_tessera_removed_is_left() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let window = WindowId::new(7);
@@ -1030,7 +1030,7 @@ fn the_decoration_facet_turns_a_refused_border_into_a_typed_refusal() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let window = WindowId::new(7);

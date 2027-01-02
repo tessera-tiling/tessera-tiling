@@ -33,6 +33,7 @@ mod preferences_toast_edge;
 mod preferences_window_stacking;
 mod radio_help_inset;
 mod reload;
+mod restore_foot;
 mod row_padding;
 mod row_titles;
 mod rows_conform;

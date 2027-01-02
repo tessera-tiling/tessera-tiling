@@ -11,33 +11,30 @@ use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 
 use crate::Platform;
-use crate::preferences::edit::Edit;
 use crate::preferences::navigation::{SECTIONS, SectionId};
-use crate::preferences::pages::about;
-use crate::preferences::pages::areas_state::{AreasPageState, AreasSnapshot};
-use crate::preferences::pages::layouts_state::LayoutsPageState;
-use crate::preferences::pages::rules::RulesPageState;
-use crate::preferences::pages::settings_state::SettingsState;
 use crate::preferences::pages::shell::shell;
-use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
-use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
-    AboutState, ArrangementChoice, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
-    PreferencesModel, RulesState, WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    ArrangementChoice, ChangeFailure, LayoutSuggestionRow, OpenWindowRow, PreferencesChange,
+    PreferencesModel, SessionTerms, SwapOfferRow, SwapUndoRow, WindowPlacement,
+    WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
-use crate::toolkit::layout::{Axis, Direction, Rect, Size, Viewport, WindowSpec};
+use crate::toolkit::layout::{Axis, Direction, Rect, Region, Size, Viewport, WindowSpec};
 use crate::toolkit::names::ColorScheme;
 use crate::toolkit::profile::Profile;
-use crate::view_model::{PreferencesDraft, UiModel};
+use crate::view_model::UiModel;
 
 use super::PeerInventory;
+use super::disabled_reason::controls;
 
 mod dump;
+mod page;
 mod transitions;
+mod welcome;
 pub use dump::{dump_swept_page, node_dump};
 pub use transitions::{Transition, assert_patched_equals_fresh, patched_violations, transitions};
+pub use welcome::{welcome_sweep, welcome_window_tree};
 
 /// The window widths every page is checked at: the narrowest the window opens at and a wide one.
 pub const SWEPT_WIDTHS: [u32; 2] = [430, 1120];
@@ -49,8 +46,13 @@ const SWEPT_HEIGHT: u32 = 800;
 /// The session a swept page is built for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SessionState {
+    /// Paused on a malformed line.
+    BrokenConfiguration,
+    /// Stopped after the window system went away, with a change that could not be saved: two bands.
+    StoppedUnsaved,
     /// A fresh session with no open window.
     Fresh,
+    MissingIntegration,
     /// A busy session: a landscape monitor with a long name and a portrait one, three areas of
     /// which "Home" holds no window, nine windows of which three float, one with a long title,
     /// layouts per monitor and five rules. The first area is selected.
@@ -62,22 +64,57 @@ pub enum SessionState {
     PopulatedMonitors,
     /// A fresh session with the Shortcuts "Base combinations" fold opened by its own toggle.
     ShortcutsBasesOpen,
+    /// A suggestion the session has not dismissed.
+    LayoutSuggestion,
+    /// A swap that does not fit, with its offer, while the swap before it can still be undone.
+    SwapOffer,
+    /// A layout edit that could not be saved.
+    SaveFailed,
+    /// The sheet for adding a rule.
+    RuleEditor,
+    /// A shortcut held by another application.
+    ShortcutCollision,
+    /// A session whose controls are off for a reason: no gaps, small windows not floated and
+    /// two area rules.
+    ControlsOff,
 }
 
 impl SessionState {
     /// The states `section` is swept in: every section fresh; the sections whose tree depends
-    /// on the session's content populated as well, the Areas page in each of its boards, and the
-    /// Shortcuts page with its base combinations open.
+    /// on the session's content populated as well, the Areas page in each of its boards, the
+    /// Shortcuts page with its base combinations open, and the Spacing and Rules pages with
+    /// their controls off.
     pub fn of(section: SectionId) -> &'static [SessionState] {
         match section {
+            SectionId::Application => {
+                &[Self::Fresh, Self::BrokenConfiguration, Self::StoppedUnsaved]
+            }
             SectionId::Session => &[
                 Self::Fresh,
+                Self::MissingIntegration,
                 Self::Populated,
                 Self::PopulatedEmptyArea,
                 Self::PopulatedMonitors,
             ],
-            SectionId::Rules | SectionId::Layouts => &[Self::Fresh, Self::Populated],
-            SectionId::Shortcuts => &[Self::Fresh, Self::ShortcutsBasesOpen],
+            SectionId::Rules => &[
+                Self::Fresh,
+                Self::Populated,
+                Self::RuleEditor,
+                Self::ControlsOff,
+            ],
+            SectionId::Spacing => &[Self::Fresh, Self::ControlsOff],
+            SectionId::Layouts => &[
+                Self::Fresh,
+                Self::Populated,
+                Self::LayoutSuggestion,
+                Self::SwapOffer,
+                Self::SaveFailed,
+            ],
+            SectionId::Shortcuts => &[
+                Self::Fresh,
+                Self::ShortcutsBasesOpen,
+                Self::ShortcutCollision,
+            ],
             _ => &[Self::Fresh],
         }
     }
@@ -109,7 +146,7 @@ pub fn sweep<P: Profile>(platform: Platform) -> impl Iterator<Item = SweptPage> 
                         state,
                         scheme,
                         viewport: viewport(width),
-                        tree: window_tree::<P>(section.id, state, session_in(state, platform)),
+                        tree: window_tree::<P>(section.id, state, swept_session(state, platform)),
                     })
                 })
             })
@@ -127,7 +164,7 @@ fn viewport(width: u32) -> Viewport {
     }
 }
 
-fn session(platform: Platform) -> PreferencesModel {
+pub(super) fn session(platform: Platform) -> PreferencesModel {
     let mut model = UiModel::for_locale("en").preferences;
     crate::test_support::platform_session::apply_platform_session(
         &mut model,
@@ -136,7 +173,9 @@ fn session(platform: Platform) -> PreferencesModel {
     );
     // The channel `capture::reference` and the prototype show, so the overlay rows are swept.
     model.general.notification_style = tessera_settings::NotificationStyle::Hud;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let providers: Vec<_> = crate::provider::UI_LOOKS
         .iter()
         .map(|look| look.provider)
@@ -161,6 +200,21 @@ fn session(platform: Platform) -> PreferencesModel {
         },
     ];
     model
+}
+
+/// The offer for a swap that does not fit, with every line it can show, and the swap before it.
+pub(super) fn swap_rows() -> (SwapOfferRow, SwapUndoRow) {
+    let offer = SwapOfferRow {
+        id: "offer".to_owned(),
+        layout: "Wide".to_owned(),
+        conflict: "Music and Messages do not fit in the same column.".to_owned(),
+        outside_cycle: true,
+    };
+    let undo = SwapUndoRow {
+        id: "before".to_owned(),
+        receipt: "Mail and Calendar swapped places.".to_owned(),
+    };
+    (offer, undo)
 }
 
 /// One open window of `app` on monitor `output`, in `area`; every third one floats.
@@ -231,7 +285,18 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh | SessionState::Populated | SessionState::ShortcutsBasesOpen => {}
+        SessionState::BrokenConfiguration
+        | SessionState::StoppedUnsaved
+        | SessionState::MissingIntegration
+        | SessionState::Fresh
+        | SessionState::Populated
+        | SessionState::ShortcutsBasesOpen
+        | SessionState::LayoutSuggestion
+        | SessionState::SwapOffer
+        | SessionState::SaveFailed
+        | SessionState::RuleEditor
+        | SessionState::ShortcutCollision
+        | SessionState::ControlsOff => {}
     }
     model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
     model.arrangement = ArrangementChoice::IndependentPerOutput;
@@ -245,13 +310,17 @@ fn populated_session(
             enabled: true,
             id: "slack".to_owned(),
             window_titles: Vec::new(),
-            workspace: 0,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            ),
         },
         WorkspaceAssignmentRow {
             enabled: true,
             id: "code".to_owned(),
             window_titles: vec!["tessera-tiling-src".to_owned()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
         },
     ];
     let windows = vec![
@@ -275,88 +344,103 @@ fn populated_session(
 }
 
 /// The session of `state` on `platform` and its open windows.
-fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
+pub fn swept_session(
+    state: SessionState,
+    platform: Platform,
+) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
-        SessionState::Fresh | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
+        SessionState::BrokenConfiguration => {
+            let mut model = session(platform);
+            model.tiling_enabled = false;
+            model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+                title: "The configuration file has an error on line 14".into(),
+                code: Some("14  window-margin-size: 8px".into()),
+                reason: "Use a whole number.".into(),
+            });
+            (model, Vec::new())
+        }
+        SessionState::StoppedUnsaved => {
+            let mut model = session(platform);
+            model.stopped = true;
+            (model, Vec::new())
+        }
+        SessionState::ShortcutCollision => {
+            let mut model = session(platform);
+            model
+                .shortcuts
+                .command_accelerators
+                .insert("focus-main".into(), "<Super>j".into());
+            model
+                .shortcuts
+                .collisions
+                .push(crate::preferences::ShortcutCollisionRow {
+                    command: "focus-main".into(),
+                    accelerator: "<Super>j".into(),
+                    owner: "Terminal".into(),
+                });
+            (model, Vec::new())
+        }
+        SessionState::RuleEditor => {
+            let mut model = session(platform);
+            model.rule_monitor_choices = [
+                tessera_core::StableMonitor::new("port-a", "Studio").unwrap(),
+                tessera_core::StableMonitor::new("port-b", "Portrait").unwrap(),
+            ]
+            .into();
+            (model, Vec::new())
+        }
+        SessionState::SwapOffer => {
+            let mut model = session(platform);
+            let (offer, undo) = swap_rows();
+            model.swap_offer = Some(offer);
+            model.swap_undo = Some(undo);
+            (model, Vec::new())
+        }
+        SessionState::Fresh
+        | SessionState::LayoutSuggestion
+        | SessionState::SaveFailed
+        | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
+        SessionState::ControlsOff => (controls(platform, true), Vec::new()),
+        SessionState::MissingIntegration => {
+            let mut model = session(platform);
+            crate::preferences::capture::missing_integration(&mut model);
+            (model, Vec::new())
+        }
         populated => populated_session(populated, platform),
     }
 }
 
-/// The page of `section` in `session` as the core builds it, under the content column, in the
-/// page state `state` names.
-fn page_tree<P: Profile>(
-    section: SectionId,
-    state: SessionState,
-    (model, windows): (PreferencesModel, Vec<OpenWindowRow>),
-    localizer: &Rc<Localizer>,
-) -> Tree {
-    let window = NodeId::root(Surface::Preferences).child("window");
-    let content = window.child("content");
-    let draft = || -> Snapshot {
-        let model = model.clone();
-        Box::new(move || {
-            let mut ui = UiModel::for_locale(model.locale);
-            ui.preferences = model.clone();
-            PreferencesDraft::from_model(ui)
-        })
-    };
-    let snapshot = || {
-        let model = model.clone();
-        Box::new(move || model.clone()) as Box<dyn Fn() -> PreferencesModel>
-    };
-    let settings = |section| {
-        SettingsState::<P>::new(content.clone(), section, Rc::clone(localizer), draft())
-            .expect("the settings page builds")
-            .tree()
-            .clone()
-    };
-    match section {
-        SectionId::Application | SectionId::Spacing | SectionId::Mouse => settings(section),
-        SectionId::Session => {
-            let model = model.clone();
-            let snapshot = Box::new(move || (model.clone(), OpenWindows::Listed(windows.clone())))
-                as AreasSnapshot;
-            AreasPageState::new(content, snapshot).tree().clone()
-        }
-        SectionId::Rules => {
-            let rules = RulesState::new(
-                model.clone(),
-                Rc::clone(localizer),
-                Rc::new(move || OpenWindows::Listed(windows.clone())),
-                None,
-            );
-            RulesPageState::new(window, rules, snapshot())
-                .tree()
-                .clone()
-        }
-        SectionId::Shortcuts => {
-            let bases = shortcuts::page_id(&content).child("bases");
-            let mut page = ShortcutsPageState::new(content, Rc::clone(localizer), snapshot());
-            if state == SessionState::ShortcutsBasesOpen {
-                page.on_event(&bases, Edit::Press);
-            }
-            page.tree().clone()
-        }
-        SectionId::Layouts => LayoutsPageState::<P>::new(content, Rc::clone(localizer), draft())
-            .expect("the layouts page builds")
-            .tree()
-            .clone(),
-        SectionId::About => {
-            let state = AboutState::new(model.clone(), Rc::clone(localizer));
-            Tree::new(about::page(&content, &state, &model)).expect("the about page is a tree")
-        }
-        SectionId::Contributed(_) => panic!("the sweep builds only the core pages"),
-    }
-}
-
 /// The production shell showing `section` in `state`, its page grafted into the content column.
-fn window_tree<P: Profile>(
+pub(super) fn window_tree<P: Profile>(
     section: SectionId,
     state: SessionState,
     session: (PreferencesModel, Vec<OpenWindowRow>),
 ) -> Tree {
     let localizer = Rc::new(Localizer::with_locale("en"));
-    let page = page_tree::<P>(section, state, session, &localizer);
+    let mut notices = tessera_ui::preferences::pages::notices::state::NoticesState::new(
+        NodeId::root(Surface::Preferences),
+        NodeId::root(Surface::Preferences).child("content"),
+        false,
+        false,
+    );
+    notices.follow_configuration(&session.0);
+    if state == SessionState::StoppedUnsaved {
+        let unsaved = ChangeFailure::NotSaved {
+            message: localizer.text("ui-feedback-not-saved"),
+            detail: "disk full".to_owned(),
+        };
+        notices.record(
+            &PreferencesChange::SetFocusFollowsMouse(true),
+            &Err(unsaved),
+            SessionTerms::default(),
+        );
+    }
+    let page = page::page_tree::<P>(section, state, session, &localizer);
+    // The modal editor has its own root and viewport, outside the content column.
+    if state == SessionState::RuleEditor {
+        return page;
+    }
+    let page = tessera_ui::preferences::pages::notices::with_band(&page, &notices);
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");
@@ -395,13 +479,26 @@ pub fn order_violations(tree: &Tree, inventory: &impl PeerInventory) -> Vec<Stri
             .children
             .iter()
             .filter(|child| !child.layout.before_title);
-        let placed: Vec<(&NodeId, Rect)> = leading
+        let placed: Vec<(&TreeNode, Rect)> = leading
             .chain(rest)
-            .filter_map(|child| Some((&child.id, inventory.peer(&child.id)?.rect)))
+            .filter_map(|child| Some((child, inventory.peer(&child.id)?.rect)))
             .filter(|(_, rect)| rect.width > 0 && rect.height > 0)
             .collect();
         for pair in placed.windows(2) {
-            let ((before_id, before), (after_id, after)) = (pair[0], pair[1]);
+            let ((before_node, before), (after_node, after)) = (pair[0], pair[1]);
+            let (before_id, after_id) = (&before_node.id, &after_node.id);
+            // Scrolled content and the pinned footer use different viewports.
+            if node.layout.scrolls
+                && before_node.layout.region == Region::Content
+                && after_node.layout.region == Region::Footer
+            {
+                continue;
+            }
+            // An inline phrase that runs on in the last line of the text before it follows that
+            // text in reading order, inside its box.
+            if super::invariants::runs_on(inventory, before_node, before, after_node, after) {
+                continue;
+            }
             let (top, bottom) = (i64::from(after.y), i64::from(before.y + before.height));
             let follows = match node.layout.axis {
                 Axis::Vertical => i64::from(after.y) + tolerance >= i64::from(before.y),

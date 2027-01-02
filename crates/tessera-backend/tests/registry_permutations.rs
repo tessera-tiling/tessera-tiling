@@ -45,8 +45,11 @@ fn test_snapshot() -> Snapshot {
         }],
         workspace: TEST_WORKSPACE,
         workspaces: vec![TEST_WORKSPACE],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec!["Workspace 1".to_owned()],
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -71,6 +74,10 @@ impl SessionDriver for EmptyDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {
@@ -969,9 +976,12 @@ fn backend_shortcut_vocabulary_is_the_core_vocabulary() {
         );
     }
 
-    // A layout outside the family has no backend variant: it is bindable by
-    // the user, but the backend never fires it.
-    assert!(ShortcutAction::from_key("select-bsp-layout").is_none());
+    for layout in tessera_core::layout::LayoutId::ALL {
+        let key = format!("select-{}-layout", layout.key());
+        let action = ShortcutAction::from_key(&key).unwrap();
+        assert_eq!(action, ShortcutAction::SelectLayout(layout));
+        assert_eq!(action.as_str(), key);
+    }
     assert!(ShortcutAction::from_key("select-not-a-layout").is_none());
 }
 

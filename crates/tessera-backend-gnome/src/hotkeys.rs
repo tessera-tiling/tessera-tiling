@@ -5,16 +5,16 @@
 //! `Meta.Display.grab_accelerator` parses. The pure translation lives here so the daemon decides
 //! what is unresolvable (a key with no keysym name) before anything crosses the socket.
 
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
+use tessera_backend::Unanswered;
 use tessera_backend::facets::{
     BindingCollision, BindingOwner, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding,
     KeyChord, Modifiers, ProtocolKeymap, ShortcutAction, UnresolvedReason,
     plan_shortcut_registration,
 };
-use tessera_backend::operation::{DiagnosticCode, OperationResult, SystemClock};
+use tessera_backend::operation::{OperationResult, SystemClock};
 use tessera_backend::registry::BackendError;
 use tessera_backend_bridge::{BridgeEventRouter, BridgeSessionCore};
 use tessera_core::actions::keys;
@@ -22,7 +22,7 @@ use tessera_core::actions::keys;
 use crate::client::HotkeyReply;
 use crate::client::bridge::GnomeBridgeClient;
 use crate::error::GnomeIpcError;
-use crate::error::{extension_gone, protocol_error};
+use crate::error::read_error;
 use crate::session::{GnomePlatform, lock_client};
 
 /// One accelerator the daemon asks the Shell to grab; `id` is the daemon's own handle for it
@@ -50,7 +50,6 @@ pub enum GnomeHotkeyRefusal {
 
 /// One accelerator that was not grabbed.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeHotkeyCollisionDto {
     pub id: u32,
     pub reason: GnomeHotkeyRefusal,
@@ -61,7 +60,6 @@ pub struct GnomeHotkeyCollisionDto {
 
 /// The ids grabbed and refused by `register_hotkeys`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeHotkeysRegistered {
     pub epoch: u64,
     pub operation_id: u64,
@@ -71,7 +69,6 @@ pub struct GnomeHotkeysRegistered {
 
 /// What an `unregister_hotkeys` achieved: how many grabs it let go of.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct GnomeHotkeysReleased {
     pub epoch: u64,
     pub operation_id: u64,
@@ -88,30 +85,7 @@ pub fn keysym_name(key: &str) -> Option<String> {
         .filter(|name| name.len() > 1 || name.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// Accelerators one registration may carry.
-pub const MAX_HOTKEYS_PER_REQUEST: usize = 256;
-/// Accelerators grabbed at once, every connection together; more are refused as grabbed.
-pub const MAX_GRABS: usize = 256;
-/// `Shell.ActionMode` bits a grabbed accelerator works in: normal and overview, not on the lock
-/// screen and not in a modal dialog.
-pub const HOTKEY_MODES: u32 = 3;
-
-/// The prefix of the media keys (`XF86AudioPlay`), none of which types text.
-const MEDIA_KEY_PREFIX: &str = "xf86";
-
-/// Keysyms the Shell may report for a key that types nothing, besides the named keys of the core table
-/// (the keypad Enter, the other spellings of Tab, Page Up and Page Down, Print, Pause, Scroll
-/// Lock and the Menu key).
-const OTHER_NON_TEXT_KEYSYMS: &[&str] = &[
-    "kp_enter",
-    "iso_left_tab",
-    "prior",
-    "next",
-    "print",
-    "pause",
-    "scroll_lock",
-    "menu",
-];
+use tessera_backend::facets::{GNOME_MEDIA_KEY_PREFIX, GNOME_OTHER_NON_TEXT_KEYSYMS};
 
 /// What the extension needs to refuse a grab without Control, Alt or Super on a key that types
 /// text, which it must also decide for an accelerator that never went through `keysym_name`: a
@@ -125,7 +99,7 @@ pub fn extension_rule() -> serde_json::Value {
         .map(|keysym| keysym.to_ascii_lowercase());
     let non_text: std::collections::BTreeSet<String> = named
         .chain(
-            OTHER_NON_TEXT_KEYSYMS
+            GNOME_OTHER_NON_TEXT_KEYSYMS
                 .iter()
                 .map(|&keysym| keysym.to_owned()),
         )
@@ -133,10 +107,10 @@ pub fn extension_rule() -> serde_json::Value {
     serde_json::json!({
         "non_text_keysyms": non_text,
         "max_function_key": keys::MAX_FUNCTION_KEY,
-        "max_hotkeys": MAX_HOTKEYS_PER_REQUEST,
-        "max_grabs": MAX_GRABS,
-        "modes": HOTKEY_MODES,
-        "non_text_prefix": MEDIA_KEY_PREFIX,
+        "max_hotkeys": tessera_backend::limits::MAX_HOTKEYS_PER_REQUEST,
+        "max_grabs": tessera_backend::limits::MAX_HOTKEY_GRABS,
+        "modes": tessera_backend::limits::HOTKEY_MODES,
+        "non_text_prefix": GNOME_MEDIA_KEY_PREFIX,
         "refusals": {
             "occupied": GnomeHotkeyRefusal::Occupied,
             "grabbed": GnomeHotkeyRefusal::Grabbed,
@@ -189,7 +163,9 @@ impl ProtocolKeymap for GnomeKeymap {
 /// punctuation, space). Shift alone does not make it safe; F-keys and the keys of `keysym_name`
 /// that type nothing are exempt.
 pub fn is_unmodified_text_key(chord: &KeyChord) -> bool {
-    GnomeKeymap.is_printable_key(&chord.key) && !chord.modifiers.guards_text_key()
+    chord
+        .modifiers
+        .refuses_text_key(GnomeKeymap.is_printable_key(&chord.key))
 }
 
 /// What a registration sends, and what it already refused before sending.
@@ -253,33 +229,7 @@ pub fn judge_registration(
     plan: &Plan,
     answer: &GnomeHotkeysRegistered,
 ) -> Judged {
-    let sent: HashSet<u32> = plan.entries.iter().map(|entry| entry.id).collect();
-    let binding_of = |id: u32| bindings.get(usize::try_from(id.checked_sub(plan.base)?).ok()?);
-    let mut complete = true;
-    let mut registered = Vec::new();
-    let mut grabbed = HashSet::new();
-    for &id in &answer.registered {
-        match binding_of(id).filter(|_| sent.contains(&id)) {
-            Some(_) => {
-                if grabbed.insert(id) {
-                    registered.push(id);
-                }
-            }
-            None => complete = false,
-        }
-    }
-    let mut collisions = plan.refused.clone();
-    let mut refused = HashSet::new();
-    for collision in &answer.collisions {
-        let Some(binding) = binding_of(collision.id).filter(|_| sent.contains(&collision.id))
-        else {
-            complete = false;
-            continue;
-        };
-        if grabbed.contains(&collision.id) || !refused.insert(collision.id) {
-            complete = false;
-            continue;
-        }
+    let refused = answer.collisions.iter().map(|collision| {
         let owner = match (collision.reason, &collision.owner) {
             (GnomeHotkeyRefusal::Occupied, owner) => BindingOwner::Occupied {
                 owner: owner.clone(),
@@ -289,18 +239,16 @@ pub fn judge_registration(
                 reason: UnresolvedReason::UnmodifiedTextKey,
             },
         };
-        collisions.push((
-            collision.id,
-            BindingCollision {
-                binding: binding.clone(),
-                owner,
-            },
-        ));
-    }
-    complete &= sent
-        .iter()
-        .all(|id| grabbed.contains(id) || refused.contains(id));
-    collisions.sort_by_key(|(id, _)| *id);
+        (collision.id, owner)
+    });
+    let (registered, collisions, complete) = tessera_backend::facets::account_hotkey_reply(
+        bindings,
+        plan.base,
+        plan.entries.iter().map(|entry| entry.id),
+        &answer.registered,
+        plan.refused.clone(),
+        refused,
+    );
     Judged {
         registered,
         collisions,
@@ -308,9 +256,7 @@ pub fn judge_registration(
     }
 }
 
-/// What the driver knows of its grabs: the bindings it was last asked for (to grab again on a
-/// new connection), and what the last grab on a new connection came to (for the app to read, as
-/// it reads a keymap reregistration). Active id routing is delegated to [`BridgeEventRouter`].
+/// Routes active and already queued presses to their original actions.
 pub(crate) struct HotkeyBook {
     router: Arc<BridgeEventRouter>,
     inner: Mutex<BookInner>,
@@ -318,14 +264,8 @@ pub(crate) struct HotkeyBook {
 
 #[derive(Default)]
 struct BookInner {
-    wanted: Option<Vec<KeyBinding>>,
-    restored: Option<Result<OperationResult<HotkeyRegisterOutcome>, BackendError>>,
-    /// Retains id-to-action mappings across generations so presses already queued
-    /// on the wire before a re-registration still resolve to their original action.
     known: std::collections::HashMap<u32, ShortcutAction>,
 }
-
-type Restored = Result<OperationResult<HotkeyRegisterOutcome>, BackendError>;
 
 impl Default for HotkeyBook {
     fn default() -> Self {
@@ -351,28 +291,6 @@ impl HotkeyBook {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn wanted(&self) -> Option<Vec<KeyBinding>> {
-        self.lock().wanted.clone()
-    }
-
-    /// Starts a registration: what is wanted is remembered before anything is sent, so a
-    /// registration that is never answered (a timeout, a lost connection) is still grabbed again
-    /// when the extension is back. Returns the first id of the registration and what was wanted
-    /// before.
-    fn begin(&self, bindings: &[KeyBinding]) -> (u32, Option<Vec<KeyBinding>>) {
-        let mut inner = self.lock();
-        let before = inner.wanted.replace(bindings.to_vec());
-        // A restoration nobody read is about the registration this one replaces.
-        inner.restored = None;
-        (self.router.next_hotkey_base(), before)
-    }
-
-    /// The extension refused or could not take the registration: nothing changed, so what was
-    /// wanted before is wanted still.
-    fn revert(&self, before: Option<Vec<KeyBinding>>) {
-        self.lock().wanted = before;
-    }
-
     fn settle(&self, base: u32, bindings: &[KeyBinding], registered_ids: &[u32]) {
         {
             let mut inner = self.lock();
@@ -388,21 +306,11 @@ impl HotkeyBook {
         self.router.record_hotkeys(base, bindings, registered_ids);
     }
 
-    /// Nothing is to be grabbed again.
+    /// Forget the actions of released grabs.
     fn clear(&self) {
         let mut inner = self.lock();
-        inner.wanted = None;
-        inner.restored = None;
         inner.known.clear();
         self.router.clear_hotkeys();
-    }
-
-    fn store_restored(&self, restored: Restored) {
-        self.lock().restored = Some(restored);
-    }
-
-    pub(crate) fn take_restored(&self) -> Option<Restored> {
-        self.lock().restored.take()
     }
 }
 
@@ -415,7 +323,7 @@ impl GnomePlatform {
         core: &BridgeSessionCore<GnomeBridgeClient>,
         bindings: &[KeyBinding],
     ) -> Result<OperationResult<HotkeyRegisterOutcome>, BackendError> {
-        let (base, before) = self.hotkeys.begin(bindings);
+        let base = self.hotkeys.router.next_hotkey_base();
         let plan = plan_registration(bindings, base);
         let reply = {
             let mut client = lock_client(&self.client);
@@ -437,69 +345,27 @@ impl GnomePlatform {
             }
             Ok(HotkeyReply::Done(answer)) => answer,
             Ok(HotkeyReply::Unsupported) => {
-                self.hotkeys.revert(before);
-                return Ok(OperationResult::Unsupported {
-                    reason: DiagnosticCode::CapabilityUnavailable,
-                });
+                return Ok(Unanswered::Unavailable.into_result());
             }
             Ok(HotkeyReply::Denied(reason)) => {
-                self.hotkeys.revert(before);
-                return Ok(OperationResult::Denied { reason });
+                return Ok(Unanswered::Refused(reason).into_result());
             }
             Ok(HotkeyReply::TimedOut) => {
                 self.hotkeys.settle(base, bindings, &unanswered_ids());
-                return Ok(OperationResult::timed_out());
+                return Ok(Unanswered::TimedOut.into_result());
             }
         };
         let judged = judge_registration(bindings, &plan, &answer);
         self.hotkeys.settle(base, bindings, &judged.registered);
-        if !judged.complete {
-            return Ok(OperationResult::unconfirmed());
-        }
-        Ok(OperationResult::applied(
-            HotkeyRegisterOutcome::Executed {
-                collisions: judged
-                    .collisions
-                    .into_iter()
-                    .map(|(_, collision)| collision)
-                    .collect(),
-            },
+        Ok(HotkeyRegisterOutcome::confirmed_reply(
+            judged.complete,
+            judged
+                .collisions
+                .into_iter()
+                .map(|(_, collision)| collision)
+                .collect(),
             &SystemClock,
         ))
-    }
-
-    /// Grabs the bindings last asked for again, on a connection that does not hold them (the
-    /// Shell restarted, or the extension was enabled again). A refusal is logged: nobody is
-    /// waiting for this answer.
-    pub(crate) fn restore_hotkeys(&self, core: &BridgeSessionCore<GnomeBridgeClient>) {
-        let Some(wanted) = self.hotkeys.wanted() else {
-            return;
-        };
-        let restored = self.grab(core, &wanted);
-        match &restored {
-            Ok(OperationResult::Applied { observed, .. }) => {
-                for collision in observed.collisions() {
-                    tessera_backend::trace::log_lost_integration(
-                        crate::adapter::GNOME_WAYLAND_SLUG,
-                        &format_args!(
-                            "a global shortcut is taken after the extension came back collision={}",
-                            collision
-                        ),
-                    );
-                }
-            }
-            Ok(other) => tessera_backend::trace::log_lost_integration(
-                crate::adapter::GNOME_WAYLAND_SLUG,
-                &format_args!("global shortcuts were not grabbed again other={:?}", other),
-            ),
-            Err(error) => tessera_backend::trace::log_lost_integration(
-                crate::adapter::GNOME_WAYLAND_SLUG,
-                &format_args!("global shortcuts were not grabbed again error={}", error),
-            ),
-        }
-        // The app reads it through `poll_reregister_keymap`, which is how it learns that the
-        // shortcuts it believes registered are not (or are with other collisions).
-        self.hotkeys.store_restored(restored);
     }
 }
 
@@ -507,16 +373,12 @@ impl GnomePlatform {
 fn lost_connection(error: &GnomeIpcError) -> bool {
     matches!(
         error,
-        GnomeIpcError::Fault(tessera_backend_bridge::IpcFault::Disconnected) | GnomeIpcError::Io(_)
+        GnomeIpcError::Fault(tessera_backend::IpcFault::Disconnected) | GnomeIpcError::Io(_)
     )
 }
 
 fn hotkey_error(error: GnomeIpcError) -> BackendError {
-    if lost_connection(&error) {
-        extension_gone()
-    } else {
-        protocol_error(error)
-    }
+    read_error("hotkeys", error)
 }
 
 impl GnomePlatform {
@@ -530,40 +392,29 @@ impl GnomePlatform {
             let epoch = client.epoch();
             client.submit_unregister_hotkeys(epoch, core.next_operation())
         };
-        // Local routing and `wanted` are dropped only once the extension's answer says the grabs
-        // are gone. A refusal or an unanswered command may leave them held, so they stay routed
-        // (and are grabbed again on the next connection) until a release is confirmed.
+        use tessera_backend::facets::HotkeyReleaseEvidence as Evidence;
+        let evidence = match &reply {
+            Ok(HotkeyReply::Done(_)) => Evidence::Released,
+            Ok(HotkeyReply::Unsupported) => Evidence::Unsupported,
+            Err(error) if lost_connection(error) => Evidence::LinkLost,
+            _ => Evidence::Unconfirmed,
+        };
+        if evidence.clears_routes() {
+            self.hotkeys.clear();
+        }
         let released = match reply {
-            Ok(HotkeyReply::Done(answer)) => {
-                self.hotkeys.clear();
-                answer.released
-            }
-            // Nothing was asked of the extension: that is not a release. The grabs went with
-            // the connection, so what was wanted is forgotten.
+            Ok(HotkeyReply::Done(answer)) => answer.released,
             Ok(HotkeyReply::Unsupported) => {
-                self.hotkeys.clear();
-                return Ok(OperationResult::Unsupported {
-                    reason: DiagnosticCode::CapabilityUnavailable,
-                });
+                return Ok(Unanswered::Unavailable.into_result());
             }
-            Ok(HotkeyReply::Denied(reason)) => return Ok(OperationResult::Denied { reason }),
+            Ok(HotkeyReply::Denied(reason)) => return Ok(Unanswered::Refused(reason).into_result()),
             Ok(HotkeyReply::TimedOut) => {
-                return Ok(OperationResult::timed_out());
+                return Ok(Unanswered::TimedOut.into_result());
             }
-            Err(error) => {
-                // A lost connection takes its grabs with it; any other failure says nothing.
-                if lost_connection(&error) {
-                    self.hotkeys.clear();
-                }
-                return Err(hotkey_error(error));
-            }
+            Err(error) => return Err(hotkey_error(error)),
         };
         Ok(OperationResult::applied(
-            if released == 0 {
-                HotkeyUnregisterOutcome::NoOp
-            } else {
-                HotkeyUnregisterOutcome::Executed
-            },
+            HotkeyUnregisterOutcome::from_released(released != 0),
             &SystemClock,
         ))
     }

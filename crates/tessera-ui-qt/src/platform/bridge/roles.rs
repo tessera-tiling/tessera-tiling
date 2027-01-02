@@ -47,7 +47,10 @@ roles! {
     /// A role of the sidebar model, from `Qt::UserRole` up (cxx-qt's `qenum` takes no explicit
     /// values, and the numbers of the roles are Qt's, not an enumeration of ours).
     SectionRole {
-        Group => "group",
+        /// The caption of the group the row opens; empty for every other row.
+        Caption => "caption",
+        /// Whether the line of the untitled last group stands over the row.
+        Separator => "separator",
         Title => "title",
         /// The compact chooser label and the row's accessible name.
         Choice => "choice",
@@ -55,9 +58,10 @@ roles! {
         Icon => "icon",
         Section => "section",
         Anchor => "anchor",
-        Panel => "panel",
         Description => "description",
         Badge => "badge",
+        BadgeLook => "badgeLook",
+        SymbolArt => "symbolArt",
     }
 }
 
@@ -66,10 +70,11 @@ roles! {
     /// `RowDelegate.qml`).
     RowRole {
         Kind => "rowKind",
-        Anchor => "rowAnchor",
+        NodeId => "rowNodeId",
         Title => "rowTitle",
         Description => "rowDescription",
         Value => "rowValue",
+        Swatch => "rowSwatch",
         Options => "rowOptions",
         Selected => "rowSelected",
         Enabled => "rowActive",
@@ -99,6 +104,9 @@ roles! {
         /// The help line under the pop-up of a choice row: the help of the option it shows; empty
         /// when the row has none.
         PopupHelp => "rowPopupHelp",
+        /// The tag at the end of a row that only says something, as JSON: its text and the
+        /// measures of its pill; empty when it has none.
+        Tag => "rowTag",
         /// Whether the row sits under a collapsible heading (a fold): the form draws it as a card
         /// row, indented.
         InFold => "rowInFold",

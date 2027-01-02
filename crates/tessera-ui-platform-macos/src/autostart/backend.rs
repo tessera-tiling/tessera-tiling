@@ -8,78 +8,11 @@
 use std::path::Path;
 
 use tessera_ui::AutostartError;
+use tessera_ui::autostart::startup::SmAppServiceStatus;
 
 use crate::autostart::agent::{
-    FilesystemLaunchAgentBackend, MacOsAutostartBackend, SmAppServiceStatus, launch_agent_label,
+    FilesystemLaunchAgentBackend, MacOsAutostartBackend, launch_agent_label,
 };
-
-/// The status the provider sees: a LaunchAgent plist written by an earlier version keeps the
-/// plist route (`NotFound`) until it is disabled, so its owner still reads "enabled".
-fn status_with_plist(native: SmAppServiceStatus, plist_exists: bool) -> SmAppServiceStatus {
-    match native {
-        SmAppServiceStatus::NotRegistered if plist_exists => SmAppServiceStatus::NotFound,
-        other => other,
-    }
-}
-
-/// What an `SMAppService` error means for the requested operation: an already-settled state is
-/// success, a user denial is `PermissionDenied` (the provider's approval path, not an I/O fault),
-/// anything else is a failure carrying the system's description.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn sm_outcome(
-    op: crate::autostart::agent::SmAppServiceOp,
-    code: isize,
-    description: &str,
-) -> Result<(), AutostartError> {
-    if crate::autostart::agent::sm_error_is_settled(op, code) {
-        Ok(())
-    } else if code == crate::autostart::agent::SM_ERROR_LAUNCH_DENIED {
-        Err(AutostartError::PermissionDenied(description.to_owned()))
-    } else {
-        Err(AutostartError::IoFailure(description.to_owned()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::autostart::agent::SmAppServiceOp;
-    use tessera_ui::AutostartError;
-
-    use super::{sm_outcome, status_with_plist};
-    use crate::autostart::agent::{SM_ERROR_LAUNCH_DENIED, SmAppServiceStatus};
-
-    #[test]
-    fn a_legacy_plist_keeps_the_plist_route_until_it_is_disabled() {
-        use SmAppServiceStatus::{Enabled, NotFound, NotRegistered};
-        assert_eq!(status_with_plist(NotRegistered, true), NotFound);
-        assert_eq!(status_with_plist(NotRegistered, false), NotRegistered);
-        assert_eq!(status_with_plist(Enabled, true), Enabled);
-    }
-
-    #[test]
-    fn settled_codes_are_success() {
-        assert!(sm_outcome(SmAppServiceOp::Register, 12, "x").is_ok());
-        assert!(sm_outcome(SmAppServiceOp::Unregister, 6, "x").is_ok());
-    }
-
-    #[test]
-    fn user_denial_is_permission_denied_not_io_failure() {
-        for op in [SmAppServiceOp::Register, SmAppServiceOp::Unregister] {
-            assert!(matches!(
-                sm_outcome(op, SM_ERROR_LAUNCH_DENIED, "denied"),
-                Err(AutostartError::PermissionDenied(d)) if d == "denied"
-            ));
-        }
-    }
-
-    #[test]
-    fn other_codes_stay_io_failures() {
-        assert!(matches!(
-            sm_outcome(SmAppServiceOp::Register, 6, "x"),
-            Err(AutostartError::IoFailure(_))
-        ));
-    }
-}
 
 #[cfg(target_os = "macos")]
 mod imp {
@@ -90,18 +23,19 @@ mod imp {
     };
     use tessera_ui::AutostartError;
 
-    use crate::autostart::agent::{
-        SM_ERROR_ALREADY_REGISTERED, SM_ERROR_JOB_NOT_FOUND, SM_ERROR_LAUNCH_DENIED,
-        SmAppServiceOp, SmAppServiceStatus,
-    };
+    use tessera_ui::autostart::startup::{LoginItemFailure, SmAppServiceStatus};
 
-    use super::sm_outcome;
-
-    // The pure classifier carries literals so Linux tests can run it; pin them to the
-    // native constants here, where they exist.
-    const _: () = assert!(kSMErrorAlreadyRegistered as isize == SM_ERROR_ALREADY_REGISTERED);
-    const _: () = assert!(kSMErrorJobNotFound as isize == SM_ERROR_JOB_NOT_FOUND);
-    const _: () = assert!(kSMErrorLaunchDeniedByUser as isize == SM_ERROR_LAUNCH_DENIED);
+    fn registration_failure(code: isize) -> LoginItemFailure {
+        if code == kSMErrorAlreadyRegistered as isize {
+            LoginItemFailure::AlreadyRegistered
+        } else if code == kSMErrorJobNotFound as isize {
+            LoginItemFailure::JobNotFound
+        } else if code == kSMErrorLaunchDeniedByUser as isize {
+            LoginItemFailure::LaunchDenied
+        } else {
+            LoginItemFailure::Other
+        }
+    }
 
     fn usable() -> bool {
         const MACOS_13: NSOperatingSystemVersion = NSOperatingSystemVersion {
@@ -139,22 +73,16 @@ mod imp {
     pub fn register() -> Result<(), AutostartError> {
         // SAFETY: only reached when `status` is not `NotFound`, i.e. macOS 13+ and bundled.
         unsafe { SMAppService::mainAppService().registerAndReturnError() }.or_else(|error| {
-            sm_outcome(
-                SmAppServiceOp::Register,
-                error.code(),
-                &error.localizedDescription().to_string(),
-            )
+            registration_failure(error.code())
+                .resolve(true, || error.localizedDescription().to_string())
         })
     }
 
     pub fn unregister() -> Result<(), AutostartError> {
         // SAFETY: as for `register`.
         unsafe { SMAppService::mainAppService().unregisterAndReturnError() }.or_else(|error| {
-            sm_outcome(
-                SmAppServiceOp::Unregister,
-                error.code(),
-                &error.localizedDescription().to_string(),
-            )
+            registration_failure(error.code())
+                .resolve(false, || error.localizedDescription().to_string())
         })
     }
 
@@ -170,8 +98,8 @@ mod imp {
 
 #[cfg(not(target_os = "macos"))]
 mod imp {
-    use crate::autostart::agent::SmAppServiceStatus;
     use tessera_ui::AutostartError;
+    use tessera_ui::autostart::startup::SmAppServiceStatus;
 
     pub fn bundle_identifier() -> Option<String> {
         None
@@ -217,10 +145,8 @@ impl NativeAutostartBackend {
 
 impl MacOsAutostartBackend for NativeAutostartBackend {
     fn sm_app_service_status(&self) -> SmAppServiceStatus {
-        let native = imp::status();
-        let plist_exists = native == SmAppServiceStatus::NotRegistered
-            && self.plist.read_plist().is_ok_and(|plist| plist.is_some());
-        status_with_plist(native, plist_exists)
+        imp::status()
+            .with_legacy_plist(|| self.plist.read_plist().is_ok_and(|plist| plist.is_some()))
     }
 
     fn sm_register(&self) -> Result<(), AutostartError> {

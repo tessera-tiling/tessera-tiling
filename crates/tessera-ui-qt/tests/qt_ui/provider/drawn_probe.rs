@@ -8,7 +8,6 @@ use crate::support;
 use crate::support::fixtures::{OpenWindow, Probe};
 use tessera_core::layout::LayoutId;
 use tessera_ui::SectionId;
-use tessera_ui::preview::PaletteRole;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui_qt::hud::{CardContent, HUD_URL, layout_frames_json, load};
 
@@ -32,24 +31,17 @@ fn is_probe(read: f64, value: f64, other: f64, what: &str) {
     );
 }
 
-/// Either scheme's colour: the window draws in the scheme Kirigami reports.
-fn is_one_of(read: &str, light: String, dark: String, what: &str) {
-    assert!(
-        read.eq_ignore_ascii_case(&light) || read.eq_ignore_ascii_case(&dark),
-        "{what}: the item reads {read}, the probe says {light} (light) or {dark} (dark)"
-    );
-}
-
 crate::support::qt_tests! {
-    /// HUD card: radius, thumbnail width and fade-in time, from a card built with the probe.
+    /// HUD card: radius and thumbnail width, from a card built with the probe.
     fn the_hud_card_draws_the_probe_values() {
         let (probe, default) = (tessera_ui_test_support::test_support::DRAWN_PROBE.hud, DrawnValues::DEFAULT.hud);
-        let root = load(HUD_URL, &tessera_ui_test_support::test_support::DRAWN_PROBE).expect("the HUD loads");
+        let root = support::track(load(HUD_URL, &tessera_ui_test_support::test_support::DRAWN_PROBE)).expect("the HUD loads");
         let content = CardContent {
             title: "Main on left".to_owned(),
             detail: "Work".to_owned(),
             summary: String::new(),
             frames: layout_frames_json(&tessera_ui_test_support::test_support::DRAWN_PROBE, LayoutId::Tall),
+            ..CardContent::default()
         }
         .json();
         assert!(root.invoke_text("present", &content, 5000));
@@ -60,12 +52,6 @@ crate::support::qt_tests! {
             f64::from(probe.thumbnail_width),
             f64::from(default.thumbnail_width),
             "hud thumbnail width",
-        );
-        is_probe(
-            root.number("fadeIn", "duration"),
-            f64::from(probe.fade_in_ms),
-            f64::from(default.fade_in_ms),
-            "hud fade-in",
         );
     }
 
@@ -88,72 +74,56 @@ crate::support::qt_tests! {
         );
     }
 
-    /// Preview: the picture of the margins on the Spacing page. The item draws the area at a
-    /// scale of its own width, so each length is read divided by that scale.
+    /// Custom drawing values reach the spacing picture shown by Qt.
     fn the_spacing_preview_draws_the_probe_values() {
-        let (probe, default) = (tessera_ui_test_support::test_support::DRAWN_PROBE, DrawnValues::DEFAULT);
+        use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+        use tessera_ui::preview::artwork::Playback;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+        use tessera_ui::view_model::UiModel;
         let open = probed();
         open.show(SectionId::Spacing);
-        let canvas = "appearance-spacing-canvas";
-        // What the core draws for the picture, with the probe's values and with the default's: the item
-        // draws the first one at the scale of its own width.
-        let plan = |drawn: &DrawnValues| {
-            use tessera_ui::preferences::pages::previews::{picture_plan_settled, spacing_of, spacing_preview};
-            use tessera_ui::toolkit::id::{NodeId, Surface};
-            use tessera_ui::view_model::UiModel;
-            let spacing = spacing_of(&UiModel::for_locale("en").preferences);
-            // The node is the page's, built with the default values; the bridge plans it with the window's.
-            let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing, &DrawnValues::DEFAULT);
-            let frame = node.preview.expect("the node declares its picture");
-            let (cap, height) = tessera_ui::preview::extent(&frame, drawn);
-            picture_plan_settled(&frame, drawn, cap, height).unwrap_or_else(|| panic!("no plan: {cap}x{height} {frame:?}"))
-        };
-        let (probed_plan, default_plan) = (plan(&probe), plan(&default));
-        let (screen, other) = (
-            probed_plan.screen.expect("the picture has a frame"),
-            default_plan.screen.expect("the picture has a frame"),
-        );
-        let scale = open.number(canvas, "width") / screen.frame.rect.width;
-        is_probe(
-            open.number(canvas, "radius") / scale,
-            screen.frame.radius,
-            other.frame.radius,
-            "preview canvas radius",
-        );
-        let (window, other_window) = (&probed_plan.windows[0], &default_plan.windows[0]);
-        is_probe(
-            open.number("appearance-spacing-window-0", "radius") / (scale * probed_plan.fit.scale),
-            window.body.radius,
-            other_window.body.radius,
-            "preview window radius",
-        );
-        let (strip, other_strip) = (screen.strip.expect("the bar shows"), other.strip.expect("the bar shows"));
-        is_probe(
-            open.number("appearance-spacing-bar", "height") / scale,
-            strip.shape.rect.height,
-            other_strip.shape.rect.height,
-            "preview panel bar",
-        );
-        // The frame is a gradient (the core's `screen_plan`), so its colour is the palette's role
-        // that the first window takes.
-        let (light, dark) = (&probe.light.preview, &probe.dark.preview);
-        let fill = |colors: &tessera_ui::preview::PreviewPalette| match probed_plan.windows[0].fill {
-            PaletteRole::AccentFill => colors.accent.fill.hex(),
-            _ => colors.window.fill.hex(),
-        };
-        is_one_of(
-            &open.text("appearance-spacing-window-0", "color"),
-            fill(light),
-            fill(dark),
-            "preview window colour",
-        );
+        let image = "appearance-spacing-artwork";
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| open.root.text_of(image, "ready").as_deref() == Some("true")));
+        let drawn = open.app().drawn();
+        let dark = open.text(image, "dark") == "true";
+        let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing_of(&UiModel::for_locale("en").preferences), &DrawnValues::DEFAULT);
+        let frame = node.preview.unwrap();
+        let (cap, tall) = tessera_ui::preview::extent(&frame, &drawn);
+        let expected = frame.artwork(&drawn, dark, false, cap, tall, Playback::Still).unwrap();
+        let default = frame.artwork(&DrawnValues::DEFAULT, dark, false, cap, tall, Playback::Still).unwrap();
+        let width = open.number(image, "width").round() as u32;
+        let height = open.number(image, "height").round() as u32;
+        let expected = expected.raster(width, height).unwrap();
+        assert!(expected.rgba != default.raster(width, height).unwrap().rgba);
+        for (x, y) in [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.75), (0.5, 0.75), (0.75, 0.75)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = open.root.item_pixel(image, px as f64, py as f64).expect("spacing artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
+        }
     }
 
-    /// Diagram: the picture beside a Mouse switch, its grid and its strokes.
+    /// Diagram: the picture beside a Mouse switch, its grid and what Qt paints in it.
     fn the_row_diagram_draws_the_probe_values() {
         let (probe, default) = (tessera_ui_test_support::test_support::DRAWN_PROBE.diagram, DrawnValues::DEFAULT.diagram);
         let open = probed();
-        open.show(SectionId::Mouse);
+        let page = open.show(SectionId::Mouse);
+        let row = open
+            .state
+            .rows_of(page)
+            .into_iter()
+            .find(|row| row.anchor.as_deref() == Some("general.pointer-warp"))
+            .expect("the Mouse page has the pointer warp row");
+        let tree = open.state.tree(page).expect("the page has a tree");
+        let geometry = tree
+            .nodes()
+            .find(|node| node.id == row.node.child("diagram"))
+            .and_then(|node| node.diagram.as_ref())
+            .expect("the row has a diagram");
         let diagram = format!("{}-diagram", open.row("general.pointer-warp"));
         let diagram = diagram.as_str();
         // The column's width is the core's, not a drawn value: the probe does not move it.
@@ -168,33 +138,15 @@ crate::support::qt_tests! {
             f64::from(default.height),
             "diagram grid height",
         );
-        let shapes: serde_json::Value =
-            serde_json::from_str(&open.text(diagram, "shapes")).expect("the diagram shapes are JSON");
-        let frame = shapes["light"]
-            .as_array()
-            .and_then(|ops| ops.iter().find(|op| op["o"] == "stroke"))
-            .expect("the picture strokes a window");
-        // The core paints in pixels: the grid values times the fit of the grid in the column.
-        let painted = |values: tessera_ui::toolkit::drawn::DiagramValues| {
-            let fit = tessera_ui::preferences::diagram::DiagramFit::of(
-                f64::from(tessera_ui::preferences::diagram::DiagramGeometry::ROW_COLUMN_WIDTH),
-                f64::from(values.height),
-            );
-            (fit.length(values.stroke), fit.length(values.frame_radius))
-        };
-        let (probe_stroke, probe_radius) = painted(probe);
-        let (default_stroke, default_radius) = painted(default);
-        is_probe(
-            frame["lw"].as_f64().expect("the window has a stroke width"),
-            probe_stroke,
-            default_stroke,
-            "diagram stroke",
-        );
-        is_probe(
-            frame["r"].as_f64().expect("the window has a radius"),
-            probe_radius,
-            default_radius,
-            "diagram frame radius",
+        assert!(
+            support::until(|| support::diagram::matches_accent(
+                open.root,
+                diagram,
+                geometry,
+                &DrawnValues::DEFAULT,
+                &tessera_ui_test_support::test_support::DRAWN_PROBE,
+            )),
+            "the diagram must paint the probe picture, and not the default one"
         );
     }
 }

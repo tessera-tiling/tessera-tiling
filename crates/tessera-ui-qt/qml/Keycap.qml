@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // A single shortcut key, with the core's keycap values.
 import QtQuick
 import QtQuick.Controls as QQC2
@@ -9,7 +10,7 @@ QQC2.Label {
     required property var cap
     textFormat: Text.PlainText
     font.pointSize: Translation.fontPointSizeBody * root.cap.textPercent / 100
-    font.weight: Font.Medium
+    font.weight: Translation.values.weightKeycap
     color: Ui.textColor
     leftPadding: root.cap.paddingInline
     rightPadding: root.cap.paddingInline

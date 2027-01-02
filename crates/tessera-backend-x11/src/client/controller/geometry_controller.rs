@@ -9,24 +9,15 @@ use super::*;
 use crate::session::driver::{SETTLE_DEADLINE, frame_request_context};
 use tessera_backend::OperationResult;
 use tessera_backend::confirm::{
-    FrameReader, FrameRequestLedger, FrameTransport, ObservedFrame, OnReplace, Reread, Submission,
-    request_frame, settle_pending,
+    FrameReader, FrameReply, FrameRequestLedger, FrameTransport, ObservedFrame, OnReplace, Reread,
+    Submission, request_frame, settle_pending,
 };
 use tessera_backend::driver::{Judgment, Mechanism, RequestDecision, drive};
 use tessera_backend::timing::BackendTimings;
 
-/// The X connection, root and atoms: constants of a session, borrowed
-/// together so a request does not thread them one by one.
-#[derive(Clone, Copy)]
-pub struct XSession<'a> {
-    pub connection: &'a RustConnection,
-    pub root: Window,
-    pub atoms: &'a crate::xfwm4::ewmh::Atoms,
-}
-
 impl FrameTransport for XSession<'_> {
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError> {
-        send_frame(*self, crate::client::raw_window(window)?, target)
+    fn send(&self, window: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
+        send_frame(*self, crate::client::raw_window(window)?, target).map(|()| FrameReply::Sent)
     }
 }
 
@@ -50,12 +41,6 @@ impl FrameReader for XSession<'_> {
         })
     }
 }
-
-/// Every drain reads each request in flight: the X loop wakes on events and deadlines, never
-/// on a poll interval of its own.
-const EVERY_ROUND: Reread = Reread {
-    interval: Duration::ZERO,
-};
 
 /// The frame requests of one session, over the shared ledger.
 pub struct GeometryController {
@@ -199,7 +184,7 @@ impl GeometryController {
                 now,
             )? {
                 Submission::Answered(outcome) => Some(outcome),
-                Submission::Send | Submission::Held | Submission::Pending => None,
+                _ => None,
             },
         )
     }
@@ -218,7 +203,14 @@ impl GeometryController {
             root,
             atoms,
         };
-        settle_pending(&mut self.ledger, &session, &session, &EVERY_ROUND, &[], now)
+        settle_pending(
+            &mut self.ledger,
+            &session,
+            &session,
+            &Reread::EVERY_PASS,
+            &[],
+            now,
+        )
     }
 
     /// When the oldest request in flight reaches the settle deadline, or a held request its
@@ -270,20 +262,7 @@ impl Mechanism for FrameRequest<'_> {
             OnReplace::Confirm,
             self.submitted,
         )?;
-        Ok(match submission {
-            Submission::Answered(outcome) if outcome.status == GeometryStatus::Suppressed => {
-                RequestDecision::ShortCircuit(Judgment::Partial {
-                    observed: Some(outcome),
-                    detail: tessera_backend::DiagnosticCode::IncompleteObservation,
-                })
-            }
-            Submission::Answered(outcome) => {
-                RequestDecision::ShortCircuit(Judgment::Applied(outcome))
-            }
-            Submission::Send | Submission::Held | Submission::Pending => {
-                RequestDecision::Continue(())
-            }
-        })
+        Ok(submission.request_decision())
     }
 
     fn observe(&mut self, _sent: &()) -> Result<Option<()>, BackendError> {

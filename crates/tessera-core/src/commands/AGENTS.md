@@ -1,7 +1,7 @@
 # crates/tessera-core/src/commands
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The reducer arms behind `apply_command` in `../commands.rs`. Each file handles one family of `Command` variants against a `&mut Session` and returns effects or a `CoreError`.
@@ -11,7 +11,9 @@ The reducer arms behind `apply_command` in `../commands.rs`. Each file handles o
 |---|---|
 | `layouts.rs` | Layout selection, layout options, custom-layout delegation. |
 | `memory.rs` | Layout memory and named presets. |
+| `applied.rs` | `Applied` and `Changed`: the effects of a command and the saved parts it changed. |
 | `effect.rs` | `Effect`. |
+| `forwarded.rs` | `ForwardedCommand` and `runs_in_extension`: the commands a custom layout or an extension runs. |
 | `routing.rs` | Output arbitration, command routing, deferred-effect and completion rules. |
 | `targets.rs` | Command targets, scope exclusion and frame effects. |
 | `focused.rs` | Zoom, scratchpad and saving the focused window's rule. |
@@ -20,6 +22,7 @@ The reducer arms behind `apply_command` in `../commands.rs`. Each file handles o
 | `session.rs` | Session-wide commands: scope, arrangement, workspace, tiling, toggles. |
 | `transfer.rs` | Moving a window to another output or workspace. |
 | `windows.rs` | Register, remove, focus, float and pin windows. |
+| `tests.rs` | Unit tests over every `Command` variant: which ones run in an extension and how commands treat the room of a full output. |
 
 ## For AI Agents
 

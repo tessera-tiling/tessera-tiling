@@ -7,8 +7,9 @@
 //! single-instance mutex, fatal alert, GDI, appearance) live in `tessera-ui-platform-windows`.
 
 pub(crate) mod accent;
-pub(crate) mod folder;
 pub(crate) mod theme;
+#[doc(hidden)]
+pub use theme::notice_test_scheme;
 pub(crate) mod window;
 
 use std::sync::mpsc::Sender;
@@ -32,23 +33,24 @@ const PREFERENCES: &str = "preferences";
 /// close box hid when this process already runs it, else starts the shell run once on
 /// its own thread and returns as the window is on its way up.
 ///
-/// `page` is the section the window turns to, whether it starts now or is already up.
+/// `page` is the section the window turns to, whether it starts now or is already up. Without one
+/// an open window keeps its page.
 pub(crate) fn open(
-    localizer: &Localizer,
     model: &PreferencesModel,
     open_windows: OpenWindows,
     sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
-    page: SectionId,
+    page: Option<SectionId>,
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) -> Result<(), WinUiBootstrapError> {
-    let _ = localizer;
+    let welcome = model.welcome.is_some();
+    let key = if welcome { "welcome" } else { PREFERENCES };
     let model = model.clone();
     let channel = OwnerChannel::new(requests, trigger);
     tessera_ui_platform_windows::shell::open_window(
-        PREFERENCES,
+        key,
         Box::new(move || {
-            if crate::preferences::window::is_live() {
+            if crate::preferences::window::mounted(welcome) {
                 crate::preferences::window::request_open(
                     page,
                     model.clone(),
@@ -60,14 +62,112 @@ pub(crate) fn open(
                 crate::preferences::window::WinUiInit::new(model, open_windows, channel, page)
                     .with_sections(sections);
             Box::new(move |view| {
-                view.window::<crate::preferences::window::PreferencesWindow>(
-                    PREFERENCES,
-                    init.clone(),
-                )
+                view.window::<crate::preferences::window::PreferencesWindow>(key, init.clone())
             })
         }),
     )
 }
+/// The same inspectable preferences component as `open_trees`, for a recording host.
+#[doc(hidden)]
+pub fn recorded_tree(tree: tessera_ui::toolkit::component::Tree) -> windows_reactor::View {
+    recorded_tree_in(tree, &Localizer::with_locale("en"))
+}
+
+/// The same in the language and reading direction of `localizer`.
+pub(crate) fn recorded_tree_in(
+    tree: tessera_ui::toolkit::component::Tree,
+    localizer: &Localizer,
+) -> windows_reactor::View {
+    use crate::preferences::window::{PreferencesWindow, WinUiInit};
+    let (channel, _owner) = OwnerChannel::detached();
+    let model = PreferencesModel::new(localizer);
+    windows_reactor::View::component::<PreferencesWindow>(
+        WinUiInit::new(model, OpenWindows::Unsupported, channel, None).with_trees(vec![tree]),
+    )
+}
+#[cfg(debug_assertions)]
+pub(crate) const PICTURE_TEST_WAKE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 0x347;
+
+#[cfg(debug_assertions)]
+static PICTURE_TEST_TIME: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(u64::MAX);
+
+#[cfg(debug_assertions)]
+pub(crate) fn picture_test_time() -> Option<u64> {
+    let value = PICTURE_TEST_TIME.load(std::sync::atomic::Ordering::SeqCst);
+    (value != u64::MAX).then_some(value)
+}
+
+/// Drive a realized picture with a deterministic clock in a native conformance test.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn set_picture_time_for_native_test(
+    window: Option<windows::Win32::Foundation::HWND>,
+    time_ms: Option<u64>,
+) -> windows::core::Result<()> {
+    PICTURE_TEST_TIME.store(
+        time_ms.unwrap_or(u64::MAX),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+    if let Some(window) = window {
+        // SAFETY: the native test supplies its live, process-owned window.
+        unsafe {
+            windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                Some(window),
+                PICTURE_TEST_WAKE,
+                Default::default(),
+                Default::default(),
+            )
+        }?;
+    }
+    Ok(())
+}
+
+/// Realizes a picture using the same painter as the preferences window.
+#[doc(hidden)]
+pub fn recorded_picture(
+    node: &tessera_ui::toolkit::component::TreeNode,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    size: (f64, f64),
+) -> windows_reactor::View {
+    recorded_picture_with_motion(node, drawn, dark, size, true)
+}
+
+#[doc(hidden)]
+pub fn recorded_picture_with_motion(
+    node: &tessera_ui::toolkit::component::TreeNode,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    size: (f64, f64),
+    reduced: bool,
+) -> windows_reactor::View {
+    crate::peers::tree::picture_with(
+        node,
+        "",
+        &Localizer::with_locale("en"),
+        false,
+        drawn,
+        tessera_ui::preview::artwork::PictureContext {
+            dark,
+            high_contrast: false,
+            size,
+            playback: tessera_ui::preview::artwork::Playback::Still,
+        },
+        reduced,
+    )
+    .expect("the neutral picture exists")
+}
+
+/// Resolve a declared colour against the same system contrast settings as the painter.
+#[doc(hidden)]
+pub fn recorded_ink(
+    spec: tessera_ui::toolkit::names::ColorSpec,
+    dark: bool,
+) -> windows_reactor::Color {
+    crate::peers::tree::ink(spec, dark)
+}
+
 /// Opens the preferences window painting `trees` directly with node automation IDs exposed,
 /// bypassing the normal section chrome. Returns the [`DetachedOwner`](crate::preferences::window::DetachedOwner)
 /// guard that keeps the window's owner channel open while the caller inspects the live UIA tree.
@@ -78,13 +178,9 @@ pub fn open_trees(
 ) -> Result<crate::preferences::window::DetachedOwner, WinUiBootstrapError> {
     let model = model.clone();
     let (channel, owner) = OwnerChannel::detached();
-    let init = crate::preferences::window::WinUiInit::new(
-        model,
-        OpenWindows::Unsupported,
-        channel,
-        SectionId::Application,
-    )
-    .with_trees(trees);
+    let init =
+        crate::preferences::window::WinUiInit::new(model, OpenWindows::Unsupported, channel, None)
+            .with_trees(trees);
     tessera_ui_platform_windows::shell::open_window(
         PREFERENCES,
         Box::new(move || {
@@ -119,7 +215,7 @@ pub(crate) fn reload(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) {
-    if crate::preferences::window::is_live() {
+    if crate::preferences::window::is_live() || crate::preferences::window::mounted(true) {
         crate::preferences::window::request_reload(
             model.clone(),
             open_windows,
@@ -135,7 +231,7 @@ pub(crate) fn follow(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) {
-    if crate::preferences::window::is_live() {
+    if crate::preferences::window::is_live() || crate::preferences::window::mounted(true) {
         crate::preferences::window::request_follow(
             model.clone(),
             open_windows,
@@ -143,9 +239,6 @@ pub(crate) fn follow(
         );
     }
 }
-
-/// How long a question waits for its answer before it fails.
-const ASK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// Shows the core's `question` as a modal WinUI 3 `ContentDialog` over the preferences window
 /// (which comes up if it is not running) and waits for the answer: the node of the button pressed;
@@ -163,19 +256,13 @@ pub(crate) fn ask(
     let question = crate::preferences::window::ConfirmDialog::of(question, localizer)
         .ok_or_else(|| WinUiBootstrapError::Run("not a question".to_owned()))?;
     let answer = crate::preferences::window::ask(question);
-    open(
-        localizer,
-        model,
-        open_windows,
-        sections,
-        SectionId::Application,
-        requests,
-        trigger,
-    )?;
+    let mut page_model = model.clone();
+    page_model.welcome = None;
+    open(&page_model, open_windows, sections, None, requests, trigger)?;
     // A question nobody can answer (the window never showed it) ends as an error, not a hang.
-    let deadline = std::time::Instant::now() + ASK_DEADLINE;
+    let deadline = std::time::Instant::now() + tessera_ui::application::MODAL_ANSWER_LIMIT;
     loop {
-        match answer.recv_timeout(std::time::Duration::from_millis(250)) {
+        match answer.recv_timeout(tessera_ui::application::MODAL_FAILURE_POLL) {
             Ok(node) => return Ok(node),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 if std::time::Instant::now() >= deadline {

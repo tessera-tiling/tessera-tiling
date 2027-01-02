@@ -26,7 +26,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - `Platform` is data; add a variant here, then the table entries in `tessera-ui-tables`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test ui_provider_registry --test provider_selection --test platform_policy --test session_terms_platform --test neutral_ui_model_and_provider_registry_parity`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^ui_provider_registry::/)) or (binary(=ui_a) and test(/^provider_selection::/)) or (binary(=ui_a) and test(/^platform_policy::/)) or (binary(=ui_b) and test(/^session_terms_platform::/)) or (binary(=ui_b) and test(/^neutral_ui_model_and_provider_registry_parity::/))'`.
 
 ## Dependencies
 

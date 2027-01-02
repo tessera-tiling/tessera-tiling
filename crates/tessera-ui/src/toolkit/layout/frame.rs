@@ -118,6 +118,29 @@ pub(super) struct Pads {
 }
 
 impl Pads {
+    pub(super) fn of(pad: Option<Inset>, table: &impl TranslationTable) -> Self {
+        let (start, end, block, top) = match pad {
+            None => (0, 0, 0, 0),
+            Some(Inset::Space(name)) => {
+                let by = table.spacing(name);
+                (by, by, by, 0)
+            }
+            Some(Inset::Metric(name)) => {
+                let by = table.metric(name);
+                (by, by, by, 0)
+            }
+            Some(Inset::Start(name)) => (table.spacing(name), 0, 0, 0),
+            Some(Inset::Drawn { inline, block, top }) => (inline, inline, block, top),
+        };
+        Self {
+            start,
+            end,
+            block,
+            top,
+            foot: None,
+        }
+    }
+
     pub(super) const fn inline(self) -> u32 {
         self.start + self.end
     }
@@ -280,5 +303,11 @@ impl WindowSpec {
     /// capped to the room like [`fit`](Self::fit), so it never exceeds the height it opens at.
     pub fn fit_min_height(self, available: Size) -> u32 {
         self.min_height.min(available.height)
+    }
+
+    /// The height a window `height` tall keeps on a screen with `available` room: its own, also
+    /// above the height it opened with, between the least one and the room.
+    pub fn keep_height(self, height: u32, available: Size) -> u32 {
+        height.clamp(self.fit_min_height(available), available.height)
     }
 }

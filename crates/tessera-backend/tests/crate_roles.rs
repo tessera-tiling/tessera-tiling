@@ -93,3 +93,8 @@ pub fn role_of(name: &str) -> Option<Role> {
     };
     Some(role)
 }
+
+/// Classify by directory, including future nested packages.
+pub(crate) fn in_pro(path: &std::path::Path, workspace: &std::path::Path) -> bool {
+    path.starts_with(workspace.join("crates/tessera-pro"))
+}

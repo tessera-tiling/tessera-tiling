@@ -11,7 +11,7 @@ use std::rc::Rc;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::pages::nav;
 use tessera_ui::preferences::window_controller::{
-    TimerId, WindowCommand, WindowController, WindowHost,
+    TimerId, WindowCommand, WindowController, WindowHost, WindowInput,
 };
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::id::NodeId;
@@ -32,6 +32,29 @@ impl MacHarness {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
         on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
     ) -> Self {
+        Self::with_sections(snapshot, on_change, Vec::new())
+    }
+
+    /// A native window with the session's contributed pages.
+    pub fn with_sections(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    ) -> Self {
+        Self::with_permission(
+            snapshot,
+            on_change,
+            sections,
+            crate::preferences::permission::system_permission(),
+        )
+    }
+
+    fn with_permission(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+        permission: crate::preferences::permission::SystemPermission,
+    ) -> Self {
         let localizer = tessera_i18n::Localizer::with_locale((snapshot)().locale);
         let host = PrefsHost {
             snapshot,
@@ -41,8 +64,8 @@ impl MacHarness {
             work_area_width: Rc::default(),
             pasteboard: PasteboardTarget::Named("tessera-window-contract".to_owned()),
             opener: Rc::new(tessera_ui::UnsupportedOpener),
-            sections: Vec::new(),
-            permission: crate::preferences::permission::system_permission(),
+            sections,
+            permission,
         };
         Self {
             app: App::new(host, &localizer),
@@ -56,6 +79,30 @@ impl MacHarness {
         self
     }
 
+    /// Builds the native Preferences window for inspection without ordering or activating it.
+    pub fn build_offscreen(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        width: u32,
+        section: SectionId,
+    ) -> Self {
+        Self::build_offscreen_with(snapshot, Vec::new(), width, section)
+    }
+
+    /// [`build_offscreen`](Self::build_offscreen) with the session's contributed pages.
+    pub fn build_offscreen_with(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+        width: u32,
+        section: SectionId,
+    ) -> Self {
+        use tessera_ui::preferences::pages::permission::UnsupportedProbe;
+        let permission = crate::preferences::permission::permission_with(Rc::new(UnsupportedProbe));
+        let harness = Self::with_permission(snapshot, Rc::new(|_| Ok(())), sections, permission);
+        harness.app.host.work_area_width.set(Some(width));
+        harness.post(WindowInput::Width(width));
+        harness.app.build_window(Some(Some(section)));
+        harness
+    }
     /// A closed controller over the notices of this window, with no pages: the kit scripts its
     /// inputs and this window carries out the commands.
     #[must_use]
@@ -72,7 +119,7 @@ impl MacHarness {
 /// suite: the window, the sidebar table and the question sheet as live AppKit objects.
 impl MacHarness {
     /// Hands `input` to the window's own controller, as a control of the window does.
-    pub fn post(&self, input: tessera_ui::preferences::window_controller::WindowInput) {
+    pub fn post(&self, input: WindowInput) {
         self.app.post(input);
     }
 
@@ -83,6 +130,37 @@ impl MacHarness {
                 .as_ref()
                 .map(|prefs| objc2::Message::retain(prefs.window.native()))
         })
+    }
+
+    /// The entries of the native compact pop-up.
+    pub fn picker_items(&self) -> Vec<String> {
+        self.app
+            .with_prefs(|prefs| {
+                prefs
+                    .section_picker
+                    .as_ref()
+                    .expect("compact window")
+                    .view()
+                    .itemTitles()
+                    .iter()
+                    .map(|item| item.to_string())
+                    .collect()
+            })
+            .expect("open window")
+    }
+
+    /// Leave a query in the open results panel across the next model change.
+    pub fn search_for(&self, query: &str) {
+        self.app.with_prefs(|prefs| {
+            prefs.search_state.borrow_mut().set_query(query);
+            super::search::refresh_results(prefs, self.app.mtm(), &self.app.ctx);
+        });
+    }
+
+    pub fn has_search_hit(&self) -> bool {
+        self.app
+            .with_prefs(|prefs| prefs.results.first_run().is_some())
+            .unwrap_or(false)
     }
 
     /// The live sidebar list of pages.
@@ -100,6 +178,7 @@ impl MacHarness {
             prefs.as_ref().and_then(|prefs| {
                 prefs
                     .sections
+                    .borrow()
                     .iter()
                     .find(|&&(shown, _)| shown == section)
                     .map(|&(_, page)| page)
@@ -111,7 +190,16 @@ impl MacHarness {
 
 impl WindowHost for MacHarness {
     fn apply(&mut self, command: WindowCommand) {
-        self.app.apply(command);
+        match command {
+            // The controller of the kit has no pages, so it holds no tree to draw: the window asks
+            // and ends the question through its own controller.
+            WindowCommand::OpenQuestion(request) => self.app.post(WindowInput::Ask {
+                request,
+                focus_return: None,
+            }),
+            WindowCommand::CloseQuestion => self.app.post(WindowInput::Escape),
+            command => self.app.apply(command),
+        }
     }
 }
 
@@ -176,6 +264,7 @@ impl MacHarness {
                 .filter_map(|page| {
                     prefs
                         .sections
+                        .borrow()
                         .iter()
                         .find(|&&(_, index)| index == page)
                         .map(|&(section, _)| section)

@@ -195,6 +195,8 @@ fn exhaust_window_four(fx: &mut Fixture) {
 #[test]
 fn a_hostile_class_reaches_the_give_up_hud_cleaned_and_cut() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     firefox_appears(&mut fx, rect(20, 20, 600, 600));
     let hostile = format!("Bank\u{202e}\u{2028}\u{1b}[2J{}", "A".repeat(64 * 1024));
     fx.shared
@@ -213,6 +215,8 @@ fn a_hostile_class_reaches_the_give_up_hud_cleaned_and_cut() {
 #[test]
 fn an_exhausted_order_is_announced_once_on_the_hud() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
     firefox_appears(&mut fx, stuck);
@@ -424,13 +428,10 @@ fn a_clamped_frame_is_announced_in_x_geometry_notation() {
     .map(drop)
     .unwrap();
 
-    // The clamp teaches the floor and the output is re-tiled once with it,
-    // so window 2 is asked for the planned frame and then for the one with
-    // its floor, which the fake clamps again. The first clamp is announced
-    // from the planned frame.
+    // A provisional clamp has one notice and does not change the arrangement.
     let log = fx.shared.take();
     let requested = requested_x_geometries(&log, 2);
-    assert_eq!(requested.len(), 2, "{requested:?}");
+    assert_eq!(requested.len(), 1, "{requested:?}");
     let frame = requested_frames(&log)
         .into_iter()
         .find_map(|(window, x, y, width, height)| (window == 2).then(|| rect(x, y, width, height)))
@@ -484,7 +485,7 @@ fn a_rejected_frame_names_the_layout_of_its_independent_output() {
     .map(drop)
     .unwrap();
 
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Tall);
     let rejected = |layout| {
         hud_text(
             HudMessage::GeometryRejected { layout },
@@ -499,6 +500,8 @@ fn a_rejected_frame_names_the_layout_of_its_independent_output() {
 #[test]
 fn unconverged_geometries_are_reported_in_preferences_diagnostics_and_debug_report() {
     let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     let clock = fx.manual_clock();
     let stuck = rect(20, 20, 600, 600);
     firefox_appears(&mut fx, stuck);

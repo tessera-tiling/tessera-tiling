@@ -3,7 +3,7 @@
 //! and the driver of an unreachable backend.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use crate::operation::Clock;
 
+use tessera_core::WorkspaceId;
 use tessera_core::backoff::{Backoff, BackoffPolicy};
 use tessera_core::layout::WindowId;
 
@@ -20,10 +21,10 @@ use crate::error::{BackendError, unsupported};
 use crate::events::BackendEvent;
 use crate::facets::{
     ApplicationName, DecorationFacet, GeometryRequest, GeometrySubmit, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, OutputStorageKey,
-    PickerFacet, PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead,
-    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead,
-    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, PickerFacet,
+    PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead, WindowFocusRequest,
+    WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead, WindowSticky,
+    WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
 };
 use crate::inspection::InspectionFacet;
 use crate::registry::{BackendSlug, Probe};
@@ -33,6 +34,9 @@ pub struct BackendTick {
     pub events: Vec<BackendEvent>,
     /// `None` when the inventory read failed; `failures` then says why.
     pub snapshot: Option<Snapshot>,
+    /// The system has no inventory now, for example because every display sleeps. `false` with no
+    /// snapshot and no failure means that the inventory is not read yet.
+    pub no_inventory: bool,
     pub failures: Vec<ObservationFailure>,
 }
 
@@ -47,16 +51,19 @@ impl BackendTick {
             Ok(snapshot) => Self {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures: Vec::new(),
             },
             Err(BackendError::NoInventory) => Self {
                 events,
                 snapshot: None,
+                no_inventory: true,
                 failures: Vec::new(),
             },
             Err(error) => Self {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: vec![ObservationFailure {
                     stage: ObservationStage::Snapshot,
                     detail: error.to_string(),
@@ -131,7 +138,15 @@ pub struct BackendSession {
     /// Set on an unreachable session: raised by its driver once the adapter's own redial
     /// observed the component again, read (and cleared) by [`Self::take_reconnected`].
     reconnected: Option<Arc<AtomicBool>>,
+    /// When [`Self::deliver_surface_presses`] last read the inventory.
+    asked_at: std::cell::Cell<Option<Instant>>,
+    /// The connection that carries the menu of the system is gone, so each delivery dials it.
+    surface_down: std::cell::Cell<bool>,
 }
+
+/// Half the idle limit of the extension, so that a late tick still arrives in time.
+const SURFACE_KEEPALIVE: std::time::Duration =
+    std::time::Duration::from_secs(1).saturating_mul(crate::limits::EXTENSION_IDLE_DEADLINE_S / 2);
 
 impl BackendSession {
     pub(crate) fn new(id: BackendSlug, probe: &Probe, driver: Box<dyn SessionDriver>) -> Self {
@@ -147,6 +162,8 @@ impl BackendSession {
             driver,
             own_pid: None,
             reconnected: None,
+            asked_at: std::cell::Cell::new(None),
+            surface_down: std::cell::Cell::new(false),
         }
     }
 
@@ -255,6 +272,11 @@ impl BackendSession {
             .is_some_and(|flag| flag.swap(false, Ordering::AcqRel))
     }
 
+    /// Whether the session waits for a compositor-side component and so serves no operation yet.
+    pub fn awaits_component(&self) -> bool {
+        self.reconnected.is_some()
+    }
+
     pub fn id(&self) -> BackendSlug {
         self.id
     }
@@ -325,9 +347,21 @@ impl BackendSession {
         self.driver.builtin_output()
     }
 
-    /// See [`SessionDriver::output_storage_key`].
-    pub fn output_storage_key(&self, output: OutputId) -> Option<OutputStorageKey> {
-        self.driver.output_storage_key(output)
+    /// See [`SessionDriver::output_handle`]; an output of an adapter that gives none has the one
+    /// of [`OutputHandle::of`](crate::OutputHandle::of).
+    pub fn output_handle(&self, output: &crate::OutputInfo) -> crate::OutputHandle {
+        self.driver
+            .output_handle(output.output)
+            .unwrap_or_else(|| crate::OutputHandle::of(output))
+    }
+
+    /// See [`SessionDriver::restore_workspace_ids`].
+    pub fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.driver.restore_workspace_ids(known, next)
     }
 
     /// The coordinate space this session's adapter declared.
@@ -340,10 +374,73 @@ impl BackendSession {
         self.driver.next_deadline()
     }
 
+    /// What a caller that gave up on the windows still sleeps on: the connection, when the
+    /// presses of a menu of the system arrive over it, and otherwise nothing.
+    #[cfg(any(unix, windows))]
+    pub fn surface_wake_fd(&self) -> Option<super::WakeDescriptor<'_>> {
+        self.driver
+            .carries_surface_presses()
+            .then(|| self.driver.wake_fd())
+            .flatten()
+    }
+
+    /// The only read a caller that gave up on the windows makes: each press reaches its
+    /// receiver, and what the connection says about windows is dropped. Now and then the read
+    /// is a request, because the extension drops a controller that only listens. A connection
+    /// that is gone is dialed again, at the pace of the adapter.
+    ///
+    /// Answers whether the connection came back: what it showed has to be drawn again.
+    #[must_use]
+    pub fn deliver_surface_presses(&self) -> bool {
+        if !self.driver.carries_surface_presses() {
+            return false;
+        }
+        let now = self.driver.trace_clock().now();
+        let due = self.surface_down.get()
+            || self
+                .asked_at
+                .get()
+                .is_none_or(|at| now.saturating_duration_since(at) >= SURFACE_KEEPALIVE);
+        let lost = |events: &[BackendEvent]| {
+            events
+                .iter()
+                .any(|event| matches!(event, BackendEvent::SessionInvalidated { .. }))
+        };
+        if !due && self.driver.events().is_ok_and(|events| !lost(&events)) {
+            return false;
+        }
+        self.asked_at.set(Some(now));
+        let tick = self.driver.tick_fresh();
+        let down = tick
+            .as_ref()
+            .map_or(true, |tick| tick.snapshot.is_none() && !tick.no_inventory);
+        let was_down = self.surface_down.replace(down);
+        !down && (was_down || !due || tick.is_ok_and(|tick| lost(&tick.events)))
+    }
+
+    /// When a connection that is gone may be dialed again, for a caller that gave up on the
+    /// windows and still waits for the presses of the menu.
+    pub fn surface_deadline(&self) -> Option<Instant> {
+        self.driver
+            .carries_surface_presses()
+            .then(|| self.driver.next_deadline())
+            .flatten()
+    }
+
     /// The windows a pointer drag holds right now, as the adapter reports
     /// them.
     pub fn held_windows(&self) -> HashSet<WindowId> {
         self.driver.held_windows()
+    }
+
+    /// Whether a window the session never listed is closed, not only out of sight.
+    pub fn lists_every_window(&self) -> bool {
+        self.driver.lists_every_window()
+    }
+
+    /// Whether the adapter can distinguish a mouse resize from other frame changes.
+    pub fn reports_mouse_resize(&self) -> bool {
+        self.driver.reports_mouse_resize()
     }
 
     /// Whether the system tiles a window by itself after a drag, so the
@@ -375,6 +472,16 @@ struct UnreachableDriver {
 }
 
 impl SessionDriver for UnreachableDriver {
+    // Keep the observer's event loop alive without exposing any of its operations.
+    #[cfg(any(unix, windows))]
+    fn wake_fd(&self) -> Option<super::WakeDescriptor<'_>> {
+        self.observer.as_deref()?.wake_fd()
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        self.observer.as_deref()?.next_deadline()
+    }
+
     /// Raises the signal once per connection and again every [`tessera_core::ops::RESELECT_AFTER`] while the
     /// connection holds: a connected observer yields a snapshot on every tick, and a signal
     /// per tick would make the caller probe and warn for a refusal that did not change.
@@ -398,8 +505,13 @@ impl SessionDriver for UnreachableDriver {
         Ok(BackendTick {
             events: Vec::new(),
             snapshot: None,
+            no_inventory: false,
             failures: Vec::new(),
         })
+    }
+
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
+        self.tick()
     }
 
     fn snapshot(&self) -> Result<Snapshot, BackendError> {

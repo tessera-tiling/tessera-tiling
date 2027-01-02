@@ -4,9 +4,12 @@
 //!
 //! Time enters as the duration since the restore started; the caller owns the clock.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::conciliation::RetryPolicy;
 use crate::layout::WindowId;
+use crate::observed::WindowOwner;
 
 use super::{AppKey, OpenWindow, RestoreOutcome, RestoreReport, SessionEntry, match_windows};
 
@@ -24,7 +27,11 @@ enum Progress {
     Placing {
         window: WindowId,
         launched: bool,
+        /// Since when nothing asks the window to its place any more.
+        given_up: Option<Duration>,
     },
+    /// The claimed number changed hands. Let the closed window time out.
+    Closed,
     Done(RestoreOutcome),
 }
 
@@ -33,7 +40,7 @@ enum Progress {
 pub struct RestoreRun {
     entries: Vec<SessionEntry>,
     progress: Vec<Progress>,
-    claimed: Vec<WindowId>,
+    claimed: BTreeMap<WindowId, WindowOwner>,
 }
 
 impl RestoreRun {
@@ -42,7 +49,7 @@ impl RestoreRun {
         Self {
             entries,
             progress,
-            claimed: Vec::new(),
+            claimed: BTreeMap::new(),
         }
     }
 
@@ -53,9 +60,29 @@ impl RestoreRun {
     /// Pairs the waiting entries with the windows no entry took yet, and returns the
     /// new pairs. Each pair is placed, then confirmed or failed.
     pub fn claim(&mut self, windows: &[OpenWindow]) -> Vec<(usize, WindowId)> {
+        for window in windows {
+            if let Some(owner) = self.claimed.get_mut(&window.id)
+                && update_owner(owner, window)
+            {
+                self.claimed.remove(&window.id);
+            }
+        }
+        for (index, id) in self.placing() {
+            let app = &self.entries[index].app;
+            // A live window can still cease to match a saved selector.
+            if !self.claimed.contains_key(&id)
+                || windows
+                    .iter()
+                    .find(|window| window.id == id)
+                    .and_then(|window| window.identity.get_field(app.field))
+                    .is_some_and(|current| !current.is_empty() && current != app.value)
+            {
+                self.progress[index] = Progress::Closed;
+            }
+        }
         let free: Vec<OpenWindow> = windows
             .iter()
-            .filter(|window| !self.claimed.contains(&window.id))
+            .filter(|window| !self.claimed.contains_key(&window.id))
             .cloned()
             .collect();
         let waiting: Vec<usize> = (0..self.entries.len())
@@ -74,8 +101,11 @@ impl RestoreRun {
             self.progress[index] = Progress::Placing {
                 window,
                 launched: launched.is_some(),
+                given_up: None,
             };
-            self.claimed.push(window);
+            if let Some(current) = free.iter().find(|current| current.id == window) {
+                update_owner(self.claimed.entry(window).or_default(), current);
+            }
             claims.push((index, window));
         }
         claims
@@ -140,6 +170,31 @@ impl RestoreRun {
         }
     }
 
+    /// The window of entry `index` is asked to its place, so an earlier [`Self::give_up`] no longer
+    /// counts.
+    pub fn ask(&mut self, index: usize) {
+        if let Some(Progress::Placing { given_up, .. }) = self.progress.get_mut(index) {
+            *given_up = None;
+        }
+    }
+
+    /// Nothing asks the window of entry `index` to its place any more, and `at` the given time
+    /// since the start it is not there. The entry fails with `error` when that still holds after
+    /// the time a client has that applies its last request late.
+    pub fn give_up(&mut self, index: usize, at: Duration, error: &str) {
+        let Some(Progress::Placing { given_up, .. }) = self.progress.get_mut(index) else {
+            return;
+        };
+        if at >= *given_up.get_or_insert(at) + late_client() {
+            self.confirm(
+                index,
+                RestoreOutcome::Failed {
+                    error: error.to_owned(),
+                },
+            );
+        }
+    }
+
     /// Ends what waited too long `at` the given time since the start: an
     /// application's entries [`APP_WINDOW_TIMEOUT`] after its launch, every
     /// unfinished entry at [`RESTORE_TIMEOUT`].
@@ -167,7 +222,7 @@ impl RestoreRun {
         }
     }
 
-    /// The next time since the start at which [`Self::expire`] ends something;
+    /// The next time since the start at which [`Self::expire`] or [`Self::give_up`] ends something;
     /// `None` once the restore is over.
     pub fn next_deadline(&self) -> Option<Duration> {
         self.progress
@@ -177,9 +232,34 @@ impl RestoreRun {
                 Progress::Waiting {
                     launched: Some(launched),
                 } => Some((*launched + APP_WINDOW_TIMEOUT).min(RESTORE_TIMEOUT)),
+                Progress::Placing {
+                    given_up: Some(since),
+                    ..
+                } => Some((*since + late_client()).min(RESTORE_TIMEOUT)),
                 _ => Some(RESTORE_TIMEOUT),
             })
             .min()
+    }
+
+    /// Number in place, total, and the next entry (true while moving).
+    pub fn progress(&self) -> (usize, usize, Option<(usize, bool)>) {
+        let placed = self
+            .progress
+            .iter()
+            .filter(|p| matches!(p,Progress::Done(outcome) if outcome.is_placed()))
+            .count();
+        let next = self
+            .progress
+            .iter()
+            .position(|p| matches!(p, Progress::Placing { .. }))
+            .map(|i| (i, true))
+            .or_else(|| {
+                self.progress
+                    .iter()
+                    .position(|p| matches!(p, Progress::Waiting { .. }))
+                    .map(|i| (i, false))
+            });
+        (placed, self.entries.len(), next)
     }
 
     /// The report, once every entry has its outcome.
@@ -193,4 +273,24 @@ impl RestoreRun {
             .collect::<Option<Vec<_>>>()
             .map(|outcomes| RestoreReport { outcomes })
     }
+}
+
+/// How long the conciliator lets a client apply its last request late.
+fn late_client() -> Duration {
+    RetryPolicy::default().hold()
+}
+
+fn update_owner(owner: &mut WindowOwner, window: &OpenWindow) -> bool {
+    let identity = &window.identity;
+    owner.observe(
+        identity
+            .reported_class
+            .as_deref()
+            .or(identity.wm_class.as_deref())
+            .or(identity.app_id.as_deref())
+            .or(identity.bundle_id.as_deref())
+            .or(identity.app_user_model_id.as_deref())
+            .unwrap_or_default(),
+        identity.process_name.as_deref().unwrap_or_default(),
+    )
 }

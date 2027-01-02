@@ -34,6 +34,8 @@ mod js_hotkeys;
 mod js_indicator;
 #[path = "js_ops.rs"]
 mod js_ops;
+#[path = "js_released.rs"]
+mod js_released;
 #[path = "js_session.rs"]
 mod js_session;
 #[path = "state_ops_refusal.rs"]

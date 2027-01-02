@@ -46,6 +46,10 @@ pub struct KeyEquivalent {
 pub fn key_equivalent(shortcut: &TrayShortcut) -> Option<KeyEquivalent> {
     let key = if shortcut.is_character() {
         PlanKey::Char(shortcut.key.to_lowercase().chars().next()?)
+    } else if let Some(c) =
+        tessera_core::actions::keys::key_of_accelerator(&shortcut.key).and_then(|k| k.character())
+    {
+        PlanKey::Char(c)
     } else if let Some(number) = shortcut
         .key
         .strip_prefix('F')
@@ -110,6 +114,24 @@ pub enum MenuEntry<'a> {
         /// Why the entry needs attention: drawn as a warning symbol and spoken.
         attention: Option<&'a str>,
     },
+}
+
+/// The first checked entry, or the index after the group if none is checked.
+pub fn selected_radio(entries: &[MenuEntry<'_>]) -> usize {
+    entries
+        .iter()
+        .position(|entry| matches!(entry, MenuEntry::Item { checked: true, .. }))
+        .unwrap_or(entries.len())
+}
+
+/// The reason replaces the shortcut in a menu with one secondary label. A shortcut would
+/// not act when the entry is waiting for the user.
+pub fn secondary_label(
+    attention: Option<&str>,
+    shortcut: Option<&TrayShortcut>,
+    spell: impl FnOnce(&TrayShortcut) -> String,
+) -> Option<String> {
+    attention.map(str::to_owned).or_else(|| shortcut.map(spell))
 }
 
 /// The rows for `items` and the actions their tags index, in build order

@@ -13,12 +13,12 @@ pub use lifecycle::{BackendSession, BackendTick, ObservationFailure, Observation
 
 #[cfg(windows)]
 pub use crate::wake::descriptor::WakeDescriptor;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 #[cfg(unix)]
 use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
-use strum::VariantArray;
+use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;
 
 use crate::capabilities::{BackendOperation, OperationSet, WindowFactSet};
@@ -26,10 +26,10 @@ use crate::error::BackendError;
 use crate::events::BackendEvent;
 use crate::facets::{
     ApplicationName, DecorationFacet, GeometryRequest, GeometrySubmit, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, OutputStorageKey,
-    PickerFacet, PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead,
-    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead,
-    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, PickerFacet,
+    PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead, WindowFocusRequest,
+    WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead, WindowSticky,
+    WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
 };
 use crate::inspection::InspectionFacet;
 ///
@@ -47,6 +47,52 @@ impl BackendSession {
     #[cfg(any(unix, windows))]
     pub fn wake_fd(&self) -> Option<WakeDescriptor<'_>> {
         self.driver().wake_fd()
+    }
+}
+
+/// The shortcut triggered to wake a script until its event arrives or is refused.
+///
+/// A compositor can deliver the wake shortcut late after this process has already registered
+/// the same sequence; the event must be discarded once so it does not trigger a second action.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WokenShortcut {
+    sequence: Option<String>,
+    id: Option<u32>,
+}
+
+impl WokenShortcut {
+    /// Records `sequence` when neither a session is open nor shutdown has begun.
+    pub fn begin_wake(&mut self, has_session: bool, leaving: bool, sequence: String) -> bool {
+        if has_session || leaving {
+            return false;
+        }
+        *self = Self {
+            sequence: Some(sequence),
+            id: None,
+        };
+        true
+    }
+
+    /// Updates the registered identifier matching the pending wake sequence.
+    pub fn registered<'a>(&mut self, hotkeys: impl IntoIterator<Item = (u32, &'a str)>) {
+        self.id = hotkeys
+            .into_iter()
+            .find(|(_, sequence)| Some(*sequence) == self.sequence.as_deref())
+            .map(|(id, _)| id);
+    }
+
+    /// Clears pending wake tracking after the event was refused before reaching the session.
+    pub fn refused(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Returns `true` once at most if `id` is the late wake shortcut event.
+    pub fn is_late(&mut self, id: u32) -> bool {
+        let late = self.id == Some(id);
+        if late {
+            *self = Self::default();
+        }
+        late
     }
 }
 
@@ -92,10 +138,11 @@ pub trait SessionDriver {
 
     /// A [`tick`](Self::tick) that reads the inventory even when an adapter would serve a
     /// remembered one: the caller has an order whose deadline is due and must judge it
-    /// against what the system holds now. The default already reads every tick.
-    fn tick_fresh(&self) -> Result<BackendTick, BackendError> {
-        self.tick()
-    }
+    /// against what the system holds now. There is no default, so an adapter whose `tick`
+    /// serves a remembered inventory cannot inherit a wrong one; where every `tick` reads, it
+    /// is `self.tick()`. An adapter that reads on a worker asks it for a read here and
+    /// delivers the inventory with a later tick.
+    fn tick_fresh(&self) -> Result<BackendTick, BackendError>;
 
     /// None explicitly means this adapter cannot discover classification metadata.
     fn window_metadata(
@@ -117,12 +164,26 @@ pub trait SessionDriver {
         None
     }
 
-    /// The key under which files that outlive the session record `output`, when the adapter
-    /// has an identity steadier than its output id and name.
+    /// What the system calls `output`, and the keys that earlier builds wrote for it.
     ///
-    /// `None` keeps the output's name as the key (a connector name is usually stable).
-    fn output_storage_key(&self, _output: OutputId) -> Option<OutputStorageKey> {
+    /// `None`: the handle is the connector, or the name of an output without one
+    /// ([`OutputHandle::of`](crate::OutputHandle::of)).
+    fn output_handle(&self, _output: OutputId) -> Option<crate::OutputHandle> {
         None
+    }
+
+    /// Gives the workspaces of `known`, by the key of [`Snapshot::workspace_keys`], the ids an
+    /// earlier session gave them; a new workspace gets `next` or a later id. The caller does it
+    /// before the first inventory.
+    ///
+    /// `false` means that the system numbers its workspaces and nothing was restored.
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.wrapped()
+            .is_some_and(|wrapped| wrapped.restore_workspace_ids(known, next))
     }
 
     /// The coordinate space of every frame this session reports and accepts:
@@ -142,6 +203,21 @@ pub trait SessionDriver {
     /// default is empty: an adapter that sees no drags holds nothing.
     fn held_windows(&self) -> HashSet<WindowId> {
         HashSet::new()
+    }
+
+    /// Whether every open window is in the snapshot or in [`Snapshot::elsewhere`], those that this
+    /// process has not met yet included.
+    ///
+    /// `false` where the system keeps the windows of other workspaces from a new process: such a
+    /// window may still appear. The default `true`: the adapter reads the list of the system.
+    fn lists_every_window(&self) -> bool {
+        true
+    }
+
+    /// Whether this adapter reports user drags of a window edge as
+    /// `BackendEvent::WindowResizedByMouse` in a tiling session.
+    fn reports_mouse_resize(&self) -> bool {
+        false
     }
 
     /// Whether the system tiles a window by itself after a drag.
@@ -199,13 +275,20 @@ pub trait SessionDriver {
             .map_or_else(WindowFactSet::all, SessionDriver::observable_facts)
     }
 
+    /// Whether the presses on a menu that the system draws for Tessera arrive over this
+    /// connection. The caller then reads the connection also after it gave up on the windows
+    /// ([`BackendSession::deliver_surface_presses`]).
+    fn carries_surface_presses(&self) -> bool {
+        self.wrapped()
+            .is_some_and(SessionDriver::carries_surface_presses)
+    }
+
     /// The session this one decorates, when it is a wrapper.
     ///
     /// Every facet accessor below answers this session's own facet, or else
     /// the wrapped one's, so a wrapper that implements only `wrapped` hands
     /// out every facet of the driver it wraps, including facets added later.
-    /// A wrapper that overrides an accessor takes that facet over; one that
-    /// forgets a facet it means to forward is caught by [`Self::hidden_facets`].
+    /// A wrapper that overrides an accessor takes that facet over.
     ///
     /// The session it returns must be another one: a wrapper that returns
     /// itself forwards to itself forever.
@@ -221,24 +304,40 @@ pub trait SessionDriver {
             .and_then(SessionDriver::application_name_provider)
     }
 
-    /// The facets the wrapped session exposes and this one does not.
-    ///
-    /// A wrapper that drops a facet makes the session refuse an operation
-    /// the driver it wraps supports. The facets are the ones a caller needs
-    /// to fix the wrapper.
-    fn hidden_facets(&self) -> Vec<Facet> {
-        let Some(inner) = self.wrapped() else {
-            return Vec::new();
-        };
-        let outer = Facet::VARIANTS.iter().map(|f| f.present(self));
-        let inner = Facet::VARIANTS.iter().map(|f| f.present(inner));
-        Facet::VARIANTS
-            .iter()
-            .zip(inner.zip(outer))
-            .filter(|(_, (had, has))| *had && !*has)
-            .map(|(&facet, _)| facet)
-            .collect()
+    for_each_facet!(driver_accessors);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WokenShortcut;
+
+    #[test]
+    fn a_late_event_is_dropped_once_and_only_for_the_triggered_shortcut() {
+        let mut woken = WokenShortcut::default();
+        assert!(woken.begin_wake(false, false, "Alt+Shift+I".to_owned()));
+        assert!(!woken.is_late(7), "nothing is registered yet");
+        woken.registered([(7, "Alt+Shift+I"), (8, "Alt+Shift+T")]);
+        assert!(!woken.is_late(8), "another shortcut acts");
+        assert!(woken.is_late(7));
+        assert!(!woken.is_late(7), "the next press is the user's");
     }
 
-    for_each_facet!(driver_accessors);
+    #[test]
+    fn a_refused_event_leaves_the_next_press_to_the_user() {
+        let mut woken = WokenShortcut::default();
+        assert!(woken.begin_wake(false, false, "Alt+Shift+I".to_owned()));
+        woken.refused();
+        woken.registered([(7, "Alt+Shift+I")]);
+        assert!(!woken.is_late(7));
+    }
+
+    #[test]
+    fn wake_requires_no_session_and_no_shutdown() {
+        let mut woken = WokenShortcut::default();
+        assert!(!woken.begin_wake(true, false, "Alt+Shift+I".to_owned()));
+        assert!(!woken.begin_wake(false, true, "Alt+Shift+I".to_owned()));
+        assert!(!woken.begin_wake(true, true, "Alt+Shift+I".to_owned()));
+        woken.registered([(7, "Alt+Shift+I")]);
+        assert!(!woken.is_late(7));
+    }
 }

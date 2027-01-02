@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gtk4::prelude::*;
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::{Axis, Compact, LayoutSpec};
 
 use super::{
     accessible_level, accessible_property_text, accessible_relation_targets, find_stack,
@@ -82,7 +85,7 @@ fn controls_in(page: &gtk4::Widget) -> Vec<gtk4::Widget> {
 }
 
 /// Every widget of the window by address, to resolve relation targets.
-fn widgets_by_address(window: &gtk4::Window) -> BTreeMap<usize, gtk4::Widget> {
+pub(super) fn widgets_by_address(window: &gtk4::Window) -> BTreeMap<usize, gtk4::Widget> {
     let mut all = BTreeMap::new();
     walk(window.upcast_ref(), &mut |widget| {
         all.insert(widget.as_ptr() as usize, widget.clone());
@@ -91,7 +94,7 @@ fn widgets_by_address(window: &gtk4::Window) -> BTreeMap<usize, gtk4::Widget> {
 }
 
 /// The text a widget gives a label that points at it: a `Label` text, else its own name.
-fn text_of_target(target: &gtk4::Widget) -> String {
+pub(super) fn text_of_target(target: &gtk4::Widget) -> String {
     if let Some(label) = target.downcast_ref::<gtk4::Label>() {
         return label.text().to_string();
     }
@@ -178,12 +181,13 @@ fn subject(widget: &gtk4::Widget, name: &str) -> String {
     format!("{}{anchor} {name:?}", widget.type_().name())
 }
 
-/// Walks the window with Tab, as the keyboard does, and returns the focus stops in order.
-fn tab_stops(window: &gtk4::Window) -> Vec<gtk4::Widget> {
+/// Walks the window with Tab, or Shift+Tab, as the keyboard does, and returns the focus stops
+/// in order.
+pub fn tab_stops(window: &gtk4::Window, direction: gtk4::DirectionType) -> Vec<gtk4::Widget> {
     gtk4::prelude::GtkWindowExt::set_focus(window, None::<&gtk4::Widget>);
     let mut stops: Vec<gtk4::Widget> = Vec::new();
     for _ in 0..2000 {
-        if !window.child_focus(gtk4::DirectionType::TabForward) {
+        if !window.child_focus(direction) {
             break;
         }
         let Some(focus) = gtk4::prelude::GtkWindowExt::focus(window) else {
@@ -196,6 +200,104 @@ fn tab_stops(window: &gtk4::Window) -> Vec<gtk4::Widget> {
     }
     gtk4::prelude::GtkWindowExt::set_focus(window, None::<&gtk4::Widget>);
     stops
+}
+
+/// What each Tab stop shows: the first label in it.
+pub fn stop_labels(window: &gtk4::Window, direction: gtk4::DirectionType) -> Vec<String> {
+    tab_stops(window, direction)
+        .iter()
+        .map(|stop| {
+            let mut label = None;
+            walk(stop, &mut |inner| {
+                if label.is_none()
+                    && let Some(text) = inner.downcast_ref::<gtk4::Label>()
+                    && text.is_visible()
+                {
+                    label = Some(text.text().to_string());
+                }
+            });
+            label.unwrap_or_else(|| stop.type_().name().to_owned())
+        })
+        .collect()
+}
+
+/// A button, a card whose one row holds a wrapping line of text and a button, and a button.
+pub fn text_flow_in_a_row() -> Tree {
+    let root = NodeId::root(Surface::Preferences);
+    let card = root.child("card");
+    let row = card.child("row");
+    let line = row.child("line");
+    let button = |id: NodeId, text: &str| {
+        TreeNode::new(id, NodeKind::Button).with_text(TextRef::verbatim(text))
+    };
+    let flow = TreeNode::new(line.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            wrap: true,
+            compact: Compact::Stack,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(["Alt", "+"].map(|text| {
+            TreeNode::new(line.child(text), NodeKind::Info).with_text(TextRef::verbatim(text))
+        }));
+    let row = TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            ..LayoutSpec::of(NodeKind::ListRow)
+        })
+        .with_child(flow)
+        .with_child(button(row.child("link"), "link"));
+    Tree::of(TreeNode::new(root.clone(), NodeKind::Group).with_children([
+        button(root.child("before"), "before"),
+        TreeNode::new(card, NodeKind::Card).with_child(row),
+        button(root.child("after"), "after"),
+    ]))
+}
+
+/// Puts the focus on each catalog card Tab stops on, presses Return and Space there, and
+/// answers how many cards were stops.
+pub fn press_card_stops(window: &gtk4::Window) -> usize {
+    use gtk4::glib::translate::IntoGlib;
+    let cards: Vec<_> = tab_stops(window, gtk4::DirectionType::TabForward)
+        .into_iter()
+        .filter(|stop| stop.has_css_class("tessera-catalog-card"))
+        .collect();
+    for card in &cards {
+        gtk4::prelude::GtkWindowExt::set_focus(window, Some(card));
+        let controllers = card.observe_controllers();
+        for keys in (0..controllers.n_items())
+            .filter_map(|at| controllers.item(at))
+            .filter_map(|item| item.downcast::<gtk4::EventControllerKey>().ok())
+        {
+            for key in [gtk4::gdk::Key::Return, gtk4::gdk::Key::space] {
+                keys.emit_by_name::<bool>(
+                    "key-pressed",
+                    &[&key.into_glib(), &0u32, &gtk4::gdk::ModifierType::empty()],
+                );
+            }
+        }
+    }
+    cards.len()
+}
+
+/// The grid of cards of the sheet that adds a layout.
+pub fn add_layout_catalog() -> (Tree, usize) {
+    let outside = &tessera_core::layout::LayoutId::ALL[..5];
+    let sheet = tessera_ui::preferences::pages::dialogs::add_to_cycle(
+        &NodeId::root(Surface::Preferences),
+        outside,
+        &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    fn has_card(node: &TreeNode) -> bool {
+        node.look == tessera_ui::toolkit::component::Look::CatalogCard
+            || node.children.iter().any(has_card)
+    }
+    let catalog = sheet
+        .children
+        .into_iter()
+        .find(has_card)
+        .expect("the catalog of the sheet");
+    (Tree::of(catalog), outside.len())
 }
 
 /// Whether `widget`, or something inside it, can take the focus.
@@ -355,7 +457,7 @@ pub fn audit_page(window: &gtk4::Window, page: &gtk4::Widget) -> Vec<Violation> 
 
     // Tab reachability of the controls that can be focused. A radio group is
     // one Tab stop: its other members are reached with the arrow keys.
-    let stops = tab_stops(window);
+    let stops = tab_stops(window, gtk4::DirectionType::TabForward);
     let is_stop = |control: &gtk4::Widget| {
         stops
             .iter()

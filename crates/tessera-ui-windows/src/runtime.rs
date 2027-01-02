@@ -22,16 +22,13 @@ mod winui;
 pub use preferences::*;
 pub use winui::*;
 
-/// How often an open Preferences window is handed the session for a page that follows it.
-#[cfg(windows)]
-const FOLLOW_INTERVAL: Duration = Duration::from_secs(1);
-
 /// Win32 implementation of the runtime duty traits ([`AppLifecycle`], ...).
 #[derive(Default)]
 pub struct Win32RuntimeAdapter {
     actions: Rc<tessera_ui::ActionRegistry>,
     errors: tessera_ui_platform_windows::ErrorLog,
     runtime: PlatformRuntime,
+    picture_directory: Option<std::path::PathBuf>,
     #[cfg(windows)]
     opener: Rc<RefCell<Option<Rc<dyn tessera_ui::Opener>>>>,
     /// The pages of the contributed sections, set by the composition root.
@@ -42,11 +39,25 @@ pub struct Win32RuntimeAdapter {
     /// Keeps the wake that carries system appearance changes to this loop.
     #[cfg(windows)]
     appearance_wake: RefCell<Option<tessera_ui::WakeRegistration>>,
+    /// Shows a failed start of Preferences; `None` is the native error box.
+    fatal_alert: Option<Rc<dyn tessera_ui::FatalAlert>>,
 }
 
 impl Win32RuntimeAdapter {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Reports a failed start of Preferences through `alert` instead of the native error box.
+    pub fn with_fatal_alert(mut self, alert: Rc<dyn tessera_ui::FatalAlert>) -> Self {
+        self.fatal_alert = Some(alert);
+        self
+    }
+
+    fn fatal_alert(&self) -> Rc<dyn tessera_ui::FatalAlert> {
+        self.fatal_alert
+            .clone()
+            .unwrap_or_else(|| Rc::new(tessera_ui_platform_windows::WindowsFatalAlert))
     }
 
     /// Follows the Windows system appearance on this loop's thread: the core reads its accent
@@ -217,7 +228,7 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     let mut preferences = snapshot();
                     preferences.drawn = preferences
                         .drawn
-                        .with_accent(tessera_ui_platform_windows::system_accent());
+                        .with_accent(tessera_ui_platform_windows::preview_accent());
                     preferences
                 })
             };
@@ -266,21 +277,24 @@ impl PreferencesHost for Win32RuntimeAdapter {
             // A page that follows the session (the MCP listener line, the Mouse shortcut) reads it
             // again while it is shown: the session gives no event, so an open window is handed
             // the snapshot once a second and reads it when its page follows what changed.
-            self.runtime.every(FOLLOW_INTERVAL, {
-                let open_windows = Rc::clone(&open_windows);
-                let requests = requests.clone();
-                let trigger = trigger.clone();
-                Box::new(move || {
-                    crate::platform::follow(
-                        &follow_model(),
-                        open_windows(),
-                        requests.clone(),
-                        trigger.clone(),
-                    );
-                    true
-                })
-            });
+            self.runtime
+                .every(tessera_ui::application::FOLLOW_REFRESH, {
+                    let open_windows = Rc::clone(&open_windows);
+                    let requests = requests.clone();
+                    let trigger = trigger.clone();
+                    Box::new(move || {
+                        crate::platform::follow(
+                            &follow_model(),
+                            open_windows(),
+                            requests.clone(),
+                            trigger.clone(),
+                        );
+                        true
+                    })
+                });
+            let alert = self.fatal_alert();
             self.add_action(tessera_ui::PREFERENCES_ACTION, {
+                let alert = Rc::clone(&alert);
                 let snapshot = Rc::clone(&snapshot);
                 let open_windows = Rc::clone(&open_windows);
                 let sections = sections.clone();
@@ -291,13 +305,15 @@ impl PreferencesHost for Win32RuntimeAdapter {
                         &*snapshot,
                         &*open_windows,
                         &sections,
-                        tessera_ui::SectionId::Application,
+                        None,
                         requests.clone(),
                         trigger.clone(),
+                        &*alert,
                     )
                 })
             });
             for section in tessera_ui::SectionId::all().iter().copied() {
+                let alert = Rc::clone(&alert);
                 let snapshot = Rc::clone(&snapshot);
                 let open_windows = Rc::clone(&open_windows);
                 let sections = sections.clone();
@@ -307,12 +323,17 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     &tessera_ui::preferences::navigation::preferences_page_action(section),
                     Rc::new(move || {
                         open_preferences(
-                            &*snapshot,
+                            &|| {
+                                let mut page = snapshot();
+                                page.welcome = None;
+                                page
+                            },
                             &*open_windows,
                             &sections,
-                            section,
+                            Some(section),
                             requests.clone(),
                             trigger.clone(),
+                            &*alert,
                         )
                     }),
                 );
@@ -358,7 +379,7 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     };
                     if let Some(reason) = failure {
                         tracing::error!(%reason, "restore layouts failed");
-                        let _ = tessera_ui_platform_windows::show_fatal_alert(
+                        let _ = alert.show_fatal_alert(
                             &localizer.text("ui-reset-layouts-confirm-title"),
                             &reason,
                         );
@@ -433,18 +454,23 @@ impl TrayHost for Win32RuntimeAdapter {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         #[cfg(windows)]
         {
             // The notification shares the tray's icon, so it is the same host.
-            Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-                std::sync::Arc::new(tessera_ui_platform_windows::Win32TrayHost::shared()),
-            ))
+            Rc::new(
+                tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
+                    tessera_ui_platform_windows::Win32TrayHost::shared()
+                        .with_picture_directory(self.picture_directory.clone()),
+                ))
+                .with_callback(callback),
+            )
         }
         // Off Windows there is no tray icon to post from: delivery is refused.
         #[cfg(not(windows))]
         {
-            Rc::new(tessera_ui::NativeNotificationProvider::default())
+            Rc::new(tessera_ui::NativeNotificationProvider::default().with_callback(callback))
         }
     }
 }

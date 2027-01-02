@@ -9,8 +9,8 @@ use tessera_core::layout::{LayoutId, LayoutOptions};
 use super::decode::workspace_entry_from_raw;
 use super::entries::WorkspaceLayoutEntry;
 use super::{
-    ENTRY_COUNT_FIELD, ENTRY_LAYOUT_FIELD, ENTRY_RATIO_FIELD, MalformedExtension,
-    WORKSPACE_LAYOUTS_MALFORMED,
+    ENTRY_COUNT_FIELD, ENTRY_CUSTOM_FIELD, ENTRY_LAYOUT_FIELD, ENTRY_RATIO_FIELD,
+    MalformedExtension, WORKSPACE_LAYOUTS_MALFORMED,
 };
 use crate::{RawValue, WORKSPACE_LAYOUTS_KEY};
 
@@ -88,7 +88,8 @@ pub(super) fn workspace_entry_to_raw(
     fields.remove(ENTRY_LAYOUT_FIELD);
     fields.remove(ENTRY_RATIO_FIELD);
     fields.remove(ENTRY_COUNT_FIELD);
-    if fields.is_empty() && ratio.is_none() && count.is_none() {
+    fields.remove(ENTRY_CUSTOM_FIELD);
+    if fields.is_empty() && ratio.is_none() && count.is_none() && entry.custom.is_none() {
         return RawValue::String(entry.layout.key().to_owned());
     }
     fields.insert(
@@ -103,6 +104,9 @@ pub(super) fn workspace_entry_to_raw(
             ENTRY_COUNT_FIELD.to_owned(),
             RawValue::Integer(i64::from(count)),
         );
+    }
+    if let Some(custom) = entry.custom {
+        fields.insert(ENTRY_CUSTOM_FIELD.to_owned(), RawValue::String(custom));
     }
     RawValue::Mapping(fields)
 }

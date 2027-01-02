@@ -123,6 +123,12 @@ impl HudTimeline {
         )
     }
 
+    /// Returns `true` while the next frame differs from this one: the card still fades in.
+    #[must_use]
+    pub const fn needs_frame(&self) -> bool {
+        matches!(self.phase, HudPhase::FadingIn { .. })
+    }
+
     /// Starts (or restarts) the HUD presentation. Ignored if already destroyed.
     pub fn trigger(&mut self) {
         if self.phase == HudPhase::Destroyed {
@@ -240,6 +246,55 @@ impl HudTimeline {
     }
 }
 
+/// Content clock for two comparison passes, followed by a stationary final pair.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwapContentTimeline {
+    elapsed: Duration,
+}
+
+impl SwapContentTimeline {
+    const DURATION: Duration = Duration::from_millis(crate::preview::artwork::PASS_MS as u64 * 2);
+
+    /// Starts a comparison. Reduced motion starts at the final still.
+    pub const fn new(reduced_motion: bool) -> Self {
+        Self {
+            elapsed: if reduced_motion {
+                Self::DURATION
+            } else {
+                Duration::ZERO
+            },
+        }
+    }
+
+    /// Advances without restarting or scheduling past the final still.
+    pub fn advance(&mut self, delta: Duration) {
+        self.elapsed = self.elapsed.saturating_add(delta).min(Self::DURATION);
+    }
+
+    /// Starts an explicit replay, reading the current reduced-motion preference.
+    pub fn replay(&mut self, reduced_motion: bool) {
+        *self = Self::new(reduced_motion);
+    }
+
+    pub fn elapsed_ms(&self) -> u32 {
+        self.elapsed.as_millis() as u32
+    }
+
+    pub fn needs_frame(&self) -> bool {
+        self.elapsed < Self::DURATION
+    }
+
+    /// Index of a prepared single-pass frame, or the final still after both passes.
+    pub fn frame_index(&self, frame_ms: u32) -> u32 {
+        let frame_ms = frame_ms.max(1);
+        let pass = crate::preview::artwork::PASS_MS;
+        if self.needs_frame() {
+            (self.elapsed_ms() % pass) / frame_ms
+        } else {
+            pass.div_ceil(frame_ms)
+        }
+    }
+}
 struct HudDriverInner<L: HudWindowLayer> {
     timeline: HudTimeline,
     layer: L,
@@ -367,13 +422,13 @@ impl<L: HudWindowLayer + 'static> HudDriver<L> {
                             timeline, layer, ..
                         } = &mut *guard;
                         timeline.sync_layer(layer, active_bounds);
-                        matches!(
-                            step.phase,
-                            HudPhase::FadingIn { .. } | HudPhase::Visible { .. }
-                        )
+                        matches!(step.phase, HudPhase::FadingIn { .. })
+                            || (hold_duration != Duration::MAX
+                                && matches!(step.phase, HudPhase::Visible { .. }))
                     }),
                 );
             }
+            HudPhase::Visible { .. } if hold_duration == Duration::MAX => {}
             HudPhase::Visible { .. } => {
                 let driver = Rc::clone(&self.inner);
                 timers.once_after(
@@ -409,6 +464,37 @@ impl<L: HudWindowLayer + 'static> HudDriver<L> {
             timeline.sync_layer(layer, bounds);
         } else {
             guard.layer.hide();
+        }
+    }
+
+    /// Route the actual button id and invalidate all frames of the consumed presentation.
+    pub fn controls(&self, press: super::HudPress) -> crate::toolkit::event::EventSink {
+        let driver = Rc::downgrade(&self.inner);
+        Rc::new(move |event| {
+            if press.control(event)
+                && let Some(inner) = driver.upgrade()
+            {
+                Self { inner }.hide();
+            }
+        })
+    }
+
+    /// What a press on the card does: it runs the action of `press` once and hides the card, so no
+    /// pending frame shows it again. It keeps no layer alive: the layer may hold it.
+    pub fn on_press(&self, press: super::HudPress) -> Box<dyn Fn()> {
+        let activate = self.on_indexed_press(press);
+        Box::new(move || activate(0))
+    }
+
+    /// A native button index consumes the action and hides the same presentation before dispatch.
+    pub fn on_indexed_press(&self, press: super::HudPress) -> impl Fn(usize) + 'static {
+        let driver = Rc::downgrade(&self.inner);
+        move |index| {
+            press.activate_button_dismissing(index, || {
+                if let Some(inner) = driver.upgrade() {
+                    Self { inner }.hide();
+                }
+            });
         }
     }
 

@@ -36,16 +36,6 @@ impl AppKitUiProvider {
         &self.draft
     }
 
-    /// Provider identifier (`"appkit"`).
-    pub fn provider_id(&self) -> UiProviderId {
-        APPKIT_PROVIDER_ID
-    }
-
-    /// Target platform (`Platform::MacOs`).
-    pub fn platform(&self) -> Platform {
-        Platform::MacOs
-    }
-
     /// Current UI model.
     pub fn model(&self) -> &UiModel {
         &self.draft.model
@@ -98,9 +88,12 @@ impl UiProviderFactory for AppKitProviderFactory {
             UiProbe::Available => {
                 #[cfg(target_os = "macos")]
                 crate::platform::appearance::install(facts.scheme);
-                let handle =
-                    ApplicationHandle::from_runtime_with_clipboard(AppKitRuntimeAdapter::new())
-                        .with_catalog(Rc::new(crate::platform::AppKitApplicationCatalog));
+                let handle = ApplicationHandle::from_runtime_with_clipboard(
+                    AppKitRuntimeAdapter::new().with_picture_directory(
+                        facts.picture_directory.map(std::path::Path::to_owned),
+                    ),
+                )
+                .with_catalog(Rc::new(crate::platform::AppKitApplicationCatalog));
                 #[cfg(target_os = "macos")]
                 let handle = handle.with_fatal_alert(Rc::new(crate::platform::AppKitFatalAlert));
                 Ok(handle)

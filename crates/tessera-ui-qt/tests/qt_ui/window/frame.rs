@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_ui::preferences::navigation::{NavigationSearch, navigation_result_label};
+use tessera_ui_qt::platform::shim::{self, Politeness};
+
 use crate::support;
-use crate::support::fixtures::{KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, Probe};
+use crate::support::fixtures::{
+    KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, OpenWindow, Probe,
+};
 
 use super::navigation_common::open;
 
@@ -8,13 +13,17 @@ crate::support::qt_tests! {
     /// Root cause of the sidebar width that moved with every page: the sidebar only asks for a
     /// preferred width and the `RowLayout` shrinks it by the width the open page asks for.
     fn the_sidebar_keeps_one_width_on_every_page() {
-        let open = open();
-        let mut widths = Vec::new();
-        for page in open.state.pages() {
-            open.choose(page.section);
-            let width: f64 = open.text("sidebar", "width").parse().unwrap();
-            widths.push((page.section, width));
-        }
+        let widths = crate::qml_diagnostics::without_qml_diagnostics(
+            &[("QML PanelLayout:", "Binding loop detected")],
+            || {
+                let open = open();
+                open.state.pages().iter().map(|page| {
+                    open.choose(page.section);
+                    let width: f64 = open.text("sidebar", "width").parse().unwrap();
+                    (page.section, width)
+                }).collect::<Vec<_>>()
+            },
+        );
         let first = widths[0].1;
         for (section, width) in &widths {
             assert!(
@@ -93,7 +102,7 @@ crate::support::qt_tests! {
     }
 
     /// The core forbids maximizing and fullscreening the window (`WindowSpec::PREFERENCES`
-    /// declares `maximizable == false` and `fullscreenable == false`): the title bar offers no
+    /// declares `maximizable == false` and `fullscreenable == false`): the window asks for no
     /// maximize button, a state a caller asks for is undone, and the width the core fits stays
     /// the one the window keeps.
     fn the_window_refuses_to_maximize_or_go_fullscreen() {
@@ -259,6 +268,99 @@ crate::support::qt_tests! {
         );
     }
 
+    /// The status of the core is spoken, and a change of spelling with the same status does not
+    /// repeat it. A list that leaves answers out says so under them too.
+    fn search_speaks_the_status_of_the_core_once() {
+        let open = open();
+        let app = open.app();
+        let status = |query: &str| {
+            let mut search = NavigationSearch::default();
+            search.set_query(query);
+            app.search_status(&search).expect("a query has a status")
+        };
+        let edit = |query: &str| {
+            shim::record_announcements(true);
+            let changed = open.root.set_text("search", "text", query);
+            support::settle();
+            let heard = shim::take_announcements();
+            shim::record_announcements(false);
+            assert!(changed);
+            heard
+        };
+        for (query, respelled, leaves_out) in [
+            ("margin", "Margin", false),
+            ("window", "Window", true),
+            ("zzzzqqqq", "zzzzqqqqx", false),
+        ] {
+            let said = status(query);
+            assert_eq!(said.under_answers, leaves_out, "{query}");
+            assert_eq!(edit(query), vec![(Politeness::Polite, said.text.clone())]);
+            assert!(edit(respelled).is_empty());
+            if app.search(query).is_empty() {
+                continue;
+            }
+            assert_eq!(open.text("search-count", "text"), said.text);
+            let drawn = open.number("search-count", "height") > 0.0
+                && open.number("search-count", "opacity") > 0.0;
+            assert_eq!(drawn, leaves_out, "{query}");
+        }
+        assert!(edit("").is_empty());
+    }
+
+    /// Only moving to a different answer speaks its name and localized page.
+    fn search_speaks_each_answer_chosen_with_the_arrows() {
+        let open = open();
+        let app = open.app();
+        let hits = app.search("shortcut");
+        assert!(hits.len() >= 2);
+        assert!(open.root.set_text("search", "text", "shortcut"));
+        support::settle();
+        for (key, index) in [(KEY_DOWN, 0), (KEY_DOWN, 1), (KEY_UP, 0)] {
+            shim::record_announcements(true);
+            let pressed = open.root.press_key("search", key, 0, "");
+            support::settle();
+            let heard = shim::take_announcements();
+            shim::record_announcements(false);
+            assert!(pressed);
+            let hit = &hits[index];
+            let page = navigation_result_label(&app.localizer(), hit.section);
+            assert_eq!(heard, vec![(Politeness::Polite, format!("{}. {page}", hit.label))]);
+        }
+    }
+
+    fn search_return_focuses_the_visible_control_in_settings_and_rules() {
+        // The gap size takes the focus only while the gaps are on.
+        let open = OpenWindow::builder()
+            .edit(|model| model.general.window_margins = true)
+            .open();
+        assert!(open.root.set_text("preferences", "height", "420"));
+        for (query, anchor, control, view) in [
+            ("margin", "tiling.outer-margins", "settings-row-tiling.outer-margins", "settings-scroller"),
+            ("gap size", "tiling.gap", "settings-row-tiling.gap-field", "settings-scroller"),
+            ("float small windows", "window-rules.small-windows", "rules-small-windows-switch", "rules-view"),
+        ] {
+            assert!(open.root.emit("search", "forceActiveFocus"));
+            assert!(open.root.set_text("search", "text", query));
+            support::settle();
+            let index = open.app().search(query).iter().position(|hit| hit.anchor == anchor)
+                .unwrap_or_else(|| panic!("missing result for {anchor}"));
+            for _ in 0..=index {
+                assert!(open.root.press_key("search", KEY_DOWN, 0, ""));
+            }
+            open.root.press_key("search", KEY_RETURN, 0, "");
+            support::settle();
+            assert_eq!(open.text("search-popup", "visible"), "false");
+            assert_eq!(open.text(control, "activeFocus"), "true", "{anchor}");
+            // A page that has just opened finishes its layout first.
+            let place = |name: &str| open.root.item_rect(name).expect("a drawn item");
+            let shown = support::until(|| {
+                let ([_, y, _, height], [_, top, _, room]) = (place(control), place(view));
+                y >= top && y + height <= top + room
+            });
+            assert!(shown, "{anchor}: {:?} in {:?}", place(control), place(view));
+        }
+    }
+
     /// The search field sits at the top of the sidebar, before its sections, with no label of its
     /// own and the shortcut drawn inside it; what is typed floats its answers in a popup under
     /// the field.
@@ -327,9 +429,9 @@ crate::support::qt_tests! {
             open.text("preferences", "section"),
             hits[1].page.to_string()
         );
-        // Opening a page closes the popup; the text stays.
+        // Opening a result closes the popup and empties the field.
         assert_eq!(open.text("search-popup", "visible"), "false");
-        assert_eq!(open.text("search", "text"), "shortcut");
+        assert_eq!(open.text("search", "text"), "");
 
         assert!(open.root.set_text("search", "text", "zzzzqqqq"));
         support::settle();

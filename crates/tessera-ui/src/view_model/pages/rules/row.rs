@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The rows of the Rules page: one row per title, the plan that rewrites an edited row and the model that lists them.
 
-use crate::preferences::rule_form::workspace_effect_unavailable;
+use crate::preferences::labels::display_ordinal;
+use crate::preferences::rule_form::{
+    destination_list_words, lists_destination_rules, workspace_effect_unavailable,
+};
 use crate::preferences::*;
-
+use crate::toolkit::component::{TextArg, TextRef};
 /// What the entry of an edited row holds before the edit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeldEntry {
@@ -13,8 +16,8 @@ pub struct HeldEntry {
     pub enabled: bool,
     /// The app the entry names.
     pub app: String,
-    /// The workspace of an assignment; `None` for a floating entry.
-    pub workspace: Option<u32>,
+    /// The composite destination of an assignment; `None` for a floating entry.
+    pub destination: Option<tessera_core::rules::RuleDestination>,
 }
 
 /// How an edited row rewrites its lists. The session and the preferences
@@ -52,20 +55,20 @@ impl ReplacePlan {
         let app = app.trim().to_owned();
         let titles = condition.titles();
         let sole = held.titles <= 1;
-        let same_workspace = match (source, effect) {
-            (RuleSource::Assignment { .. }, RuleEffect::Workspace(workspace)) => {
-                held.workspace == Some(workspace)
+        let same_destination = match (source, &effect) {
+            (RuleSource::Assignment { .. }, RuleEffect::Workspace(destination)) => {
+                held.destination.as_ref() == Some(destination)
             }
             _ => true,
         };
         let stays_in_list = matches!(
-            (source, effect),
+            (source, &effect),
             (RuleSource::Floating { .. }, RuleEffect::Float)
                 | (RuleSource::Assignment { .. }, RuleEffect::Workspace(_))
         );
         // A row among several titles cannot take a new app in place: the app
         // belongs to the whole entry, so it leaves the entry instead.
-        if stays_in_list && (sole || (!titles.is_empty() && same_workspace && app == held.app)) {
+        if stays_in_list && (sole || (!titles.is_empty() && same_destination && app == held.app)) {
             Self::InPlace { sole, app, titles }
         } else {
             Self::Move {
@@ -96,6 +99,8 @@ pub struct RuleRow {
     pub condition: RuleCondition,
     pub effect: RuleEffect,
     pub source: RuleSource,
+    /// Connected monitor destinations available in the editor.
+    pub monitor_choices: Vec<tessera_core::rules::StableMonitor>,
     /// Whether the rule applies to new windows.
     pub enabled: bool,
     /// Open matching tiled windows directly in the main pane.
@@ -123,6 +128,7 @@ impl RulesPaneModel {
     pub fn from_parts(
         floating: &FloatingPaneModel,
         assignments: &[crate::preferences::WorkspaceAssignmentRow],
+        monitor_choices: &[tessera_core::rules::StableMonitor],
     ) -> Self {
         let floating = floating
             .applications
@@ -141,16 +147,18 @@ impl RulesPaneModel {
                         open_fullscreen: bundle.open_fullscreen,
                         float_placement: bundle.float_placement,
                     },
+                    monitor_choices,
                 )
             });
         let assigned = assignments.iter().enumerate().flat_map(|(index, row)| {
             rows_of(
                 &row.id,
                 &row.window_titles,
-                RuleEffect::Workspace(row.workspace),
+                RuleEffect::Workspace(row.destination.clone()),
                 RuleSource::Assignment { index },
                 row.enabled,
                 RuleBehavior::default(),
+                monitor_choices,
             )
         });
 
@@ -176,6 +184,7 @@ fn rows_of(
     source: RuleSource,
     enabled: bool,
     behavior: RuleBehavior,
+    monitor_choices: &[tessera_core::rules::StableMonitor],
 ) -> Vec<RuleRow> {
     let conditions: Vec<RuleCondition> = if titles.is_empty() {
         vec![RuleCondition::App]
@@ -191,8 +200,9 @@ fn rows_of(
         .map(|condition| RuleRow {
             app: app.to_owned(),
             condition,
-            effect,
+            effect: effect.clone(),
             source,
+            monitor_choices: monitor_choices.to_vec(),
             enabled,
             open_in_main: behavior.open_in_main,
             sticky: behavior.sticky,
@@ -297,23 +307,55 @@ impl RulesState {
             .text_with_pairs(id, &[("rule", self.row_sentence(row))])
     }
 
-    /// The announcement after a move: the rule and its position counted from 1.
-    pub fn moved_text(&self, row: &RuleRow, position: usize) -> String {
-        self.localizer.text_with_pairs(
-            "ui-rules-order-moved",
-            &[
-                ("rule", self.row_sentence(row)),
-                ("position", position.to_string()),
-            ],
-        )
+    /// The announcement after a move: `row` and its new `place` in its list, counted from 0.
+    pub fn moved_message(&self, row: &RuleRow, place: usize) -> TextRef {
+        TextRef::new(if self.lists_areas() {
+            tessera_i18n::ids::UI_RULES_ORDER_MOVED
+        } else {
+            tessera_i18n::ids::UI_RULES_ORDER_MOVED_MONITOR
+        })
+        .arg("rule", TextArg::Data(self.row_sentence(row)))
+        .arg("position", TextArg::Count(display_ordinal(place)))
     }
 
-    /// Whether the page lists area rules: not on a system without workspace rules.
+    /// Whether the system has areas: it can send a window to a workspace.
     pub fn lists_areas(&self) -> bool {
         workspace_effect_unavailable(&self.model.borrow()).is_none()
     }
 
-    /// The lists of the page: the area rules (when the system has areas), then the exceptions.
+    /// Whether the page shows the list of [`Self::area_rows`].
+    pub fn shows_area_list(&self) -> bool {
+        lists_destination_rules(&self.model.borrow())
+    }
+
+    /// The title of that list and the first sentence under it.
+    pub(crate) fn area_list_words(&self) -> (tessera_i18n::Message, tessera_i18n::Message) {
+        destination_list_words(&self.model.borrow())
+    }
+
+    /// Why the system leaves the workspace of `row` alone; `None` when it does not, or the rule
+    /// names none.
+    pub(crate) fn idle_workspace_reason(&self, row: &RuleRow) -> Option<String> {
+        let (RuleEffect::Workspace(to) | RuleEffect::Both(to)) = &row.effect else {
+            return None;
+        };
+        matches!(
+            to.workspace,
+            tessera_core::rules::DestinationWorkspace::Named(_)
+        )
+        .then(|| self.workspace_effect_reason())
+        .flatten()
+    }
+
+    pub(crate) fn workspace_effect_reason(&self) -> Option<String> {
+        workspace_effect_unavailable(&self.model.borrow()).map(str::to_owned)
+    }
+
+    pub(crate) fn monitor_alias(&self, key: &str) -> Option<Option<String>> {
+        self.model.borrow().rule_monitor_aliases.get(key).cloned()
+    }
+
+    /// The lists of the page: the area rules, when it shows them, then the exceptions.
     pub fn groups(&self) -> Vec<RuleGroup> {
         let (mut areas, mut exceptions) = (Vec::new(), Vec::new());
         for (position, row) in self.rows().into_iter().enumerate() {
@@ -338,11 +380,12 @@ impl RulesState {
             }
         }
         let mut groups = Vec::new();
-        if self.lists_areas() {
+        if self.shows_area_list() {
+            let (name, about) = self.area_list_words();
             let (title, hint) = self.area_empty_text();
             groups.push(RuleGroup {
-                title: self.localizer.text("ui-rules-area-title"),
-                hint: self.localizer.text("ui-rules-area-hint"),
+                title: name.text(&self.localizer),
+                hint: about.text(&self.localizer),
                 empty: areas.is_empty().then_some(RuleEmpty {
                     title,
                     hint,
@@ -387,7 +430,9 @@ impl RulesState {
                 ("down", CAPS[2].to_string()),
             ],
         );
-        let mut hint = vec![Segment::Text(self.localizer.text("ui-rules-area-hint"))];
+        let mut hint = vec![Segment::Text(
+            self.area_list_words().1.text(&self.localizer),
+        )];
         let mut word = String::new();
         for c in sentence.chars() {
             if let Some(cap) = CAPS.iter().position(|&marker| marker == c) {

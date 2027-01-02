@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The permission status line tells VoiceOver when the state changes: a changed AX label is not
 //! read on its own. The first draw and a repeated state say nothing. The two buttons run what
-//! the page was given, the request is off once the grant stands, and a denied grant shows its
-//! hint.
+//! the page was given and are gone once the grant stands, and a denied grant shows its hint.
 //!
 //! `harness = false`: the views only exist on the process main thread. Needs a macOS session.
 #[cfg(target_os = "macos")]
@@ -105,13 +104,19 @@ mod native {
             "a repeat is silent"
         );
 
-        let request = button(&page, &localizer.text("ui-permission-request"));
         assert!(
-            !request.isEnabled(),
+            says(&page, &localizer.text("ui-permission-granted")),
+            "the page says that the permission arrived"
+        );
+        assert!(
+            find::<NSButton>(&page, &|_| true).is_none(),
             "a granted permission has nothing to request"
         );
         panel.render(&state_of(PermissionState::Denied));
-        assert!(request.isEnabled(), "a denied permission can be requested");
+        assert!(
+            button(&page, &localizer.text("ui-permission-request")).isEnabled(),
+            "a denied permission can be requested"
+        );
         assert!(
             says(&page, &localizer.text("ui-permission-denied-hint")),
             "a denied grant shows its hint"
@@ -155,7 +160,7 @@ mod native {
 
         // SAFETY: buttons of the page, on the main thread; their action is the page's own.
         unsafe {
-            request.performClick(None);
+            button(&page, &localizer.text("ui-permission-request")).performClick(None);
             button(&page, &localizer.text("ui-permission-open-settings")).performClick(None);
         }
         assert_eq!(

@@ -145,6 +145,8 @@ fn the_compact_window_reflows_without_a_maximum_content_cap() {
             });
         let open = OpenPreferences::builder(narrow)
             .id(&format!("compact_reflow.{style}"))
+            // A page longer than the compact window in every look.
+            .model(|model| model.active_tab = SectionId::Layouts)
             .open();
         let window = &open.window;
         settle_until("the compact window to be mapped", || {

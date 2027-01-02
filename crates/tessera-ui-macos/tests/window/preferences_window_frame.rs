@@ -29,6 +29,11 @@ mod native {
         let width = fixed_width();
         let spec = WindowSpec::PREFERENCES;
         let (height, min_height) = (f64::from(spec.height()), f64::from(spec.min_height()));
+        let screen = crate::common::visible_screen_height(
+            MainThreadMarker::new().expect("runner must own the main thread"),
+        );
+        let available = screen.map_or(height, |screen| height.min(screen));
+        let min_height = min_height.min(available);
         let mut wide = Vec::new();
         for locale in tessera_i18n::shipped_locales() {
             pooled(|| {
@@ -42,26 +47,28 @@ mod native {
                     ));
                 }
                 let opened = content_size(&window);
-                if opened != NSSize::new(width, height) {
+                if opened != NSSize::new(width, available) {
                     wide.push(format!(
-                        "{locale}: opened at {opened:?}, not {width} x {height}"
+                        "{locale}: opened at {opened:?}, expected {width} x {available} on this screen"
                     ));
                 }
                 if width >= f64::from(spec.width()) && sidebar_collapsed(&window) {
                     wide.push(format!("{locale}: the sidebar is collapsed at {width} pt"));
                 }
                 for section in SectionId::all().iter().copied() {
-                    for asked in [height, min_height] {
+                    pooled(|| show(session, section));
+                    for asked in [available, min_height] {
                         pooled(|| {
-                            show(session, section);
                             window.setContentSize(NSSize::new(width, asked));
                             settle(&window);
                             let now = content_size(&window);
                             if now != NSSize::new(width, asked) {
                                 wide.push(format!(
-                                    "{locale} {section:?}: content {now:?}, asked {width} x {asked}:\n    {}",
-                                    why_wide(&window)
+                                    "{locale} {section:?}: content {now:?}, asked {width} x {asked}"
                                 ));
+                                if now.width != width {
+                                    wide.push(why_wide(&window));
+                                }
                             }
                             if section == SectionId::Layouts
                                 && width > f64::from(spec.compact_width())
@@ -460,7 +467,10 @@ mod native {
 
     /// Runs the cases whose name `wanted` accepts; the width sweep over every locale and page is
     /// the slow one and runs as a runner case of its own.
-    pub fn main(wanted: fn(&str) -> bool) {
+    pub fn main(case: &str, wanted: fn(&str) -> bool) {
+        tessera_backend_test_support::live_session::needs_disposable_desktop(case);
+        // Nobody works here, so the requests of the product reach the system again.
+        tessera_ui_platform_macos::runloop::set_activation_tap(None);
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
@@ -542,16 +552,33 @@ mod native {
             "every window is closed at the end: {open:?}"
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+        if case == "preferences_window_widths"
+            && let Some(available) = crate::common::visible_screen_height(mtm)
+            && available < f64::from(WindowSpec::PREFERENCES.height())
+        {
+            tessera_backend_test_support::live_session::unrun(
+                case,
+                "a taller visible frame",
+                &format!(
+                    "the fixed-width checks ran at the available height; need {} pt, have {available} pt",
+                    WindowSpec::PREFERENCES.height()
+                ),
+            );
+        }
     }
 }
 
 #[cfg(target_os = "macos")]
 pub fn run() {
-    native::main(|name| name != "every_page_keeps_the_fixed_width");
+    native::main("preferences_window_frame", |name| {
+        name != "every_page_keeps_the_fixed_width"
+    });
 }
 
 /// The width sweep over every shipped locale and page.
 #[cfg(target_os = "macos")]
 pub fn run_widths() {
-    native::main(|name| name == "every_page_keeps_the_fixed_width");
+    native::main("preferences_window_widths", |name| {
+        name == "every_page_keeps_the_fixed_width"
+    });
 }

@@ -62,7 +62,7 @@ crate::support::qt_tests! {
     /// value, and the picture takes the rest of the card's width.
     fn the_layout_picture_fills_a_half_column_card_inside_its_drawn_padding() {
         let open = OpenWindow::open();
-        assert!(open.root.set_text("preferences", "width", "1120"));
+        assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
         crate::support::settle();
         open.show(SectionId::Layouts);
         crate::support::settle();
@@ -74,7 +74,7 @@ crate::support::qt_tests! {
             open.number("layouts-gallery", "width"),
             open.number("layouts-detail", "width"),
         );
-        let gap = open.number("layouts-detail", "x") - open.number("layouts-gallery", "x") - list;
+        let gap = open.corner("layouts-detail")[0] - open.corner("layouts-gallery")[0] - list;
         assert!(
             (list + gap + card - cap).abs() < 1.0,
             "the split is {} wide, the page column {cap}",
@@ -398,54 +398,34 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The prototype's `.screen` fill is `linear-gradient(135deg, ...)`: iso-colour lines run at
-    /// 45 degrees, so the colour at (x, y) is the stop mix at `(x + y) / (w + h)` whatever the
-    /// aspect. A horizontal or vertical gradient puts the corners and the two anti-diagonal
-    /// points on other colours.
-    fn the_spacing_preview_fill_is_a_135_degree_gradient() {
-        // The fill starts in the theme's accent and ends in the core's accent fill, which are one
-        // colour under a themed window: pin two far apart so the stops tell a direction whatever
-        // accent the process had.
+    /// Qt paints the neutral gradient and its windows with the active accent.
+    fn the_spacing_preview_fill_matches_the_neutral_artwork() {
+        use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+        use tessera_ui::preview::artwork::Playback;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
         let _pinned = PinnedAccent::new((200, 40, 40));
         let drawn = DrawnValues::DEFAULT.with_accent(PreviewColor(40, 40, 200));
         let open = OpenWindow::builder().drawn(drawn).open();
         open.show(SectionId::Spacing);
-        let (w, h) = (
-            open.number("appearance-spacing-gradient", "width"),
-            open.number("appearance-spacing-gradient", "height"),
-        );
-        let inset = open.number("appearance-spacing-canvas", "radius") + 3.0;
-        let stop = |name: &str| premultiplied(&open.text("appearance-spacing-gradient", name));
-        let (start, end) = (stop("startColor"), stop("endColor"));
-        assert!(
-            (0..4).any(|c| start[c].abs_diff(end[c]) >= 8),
-            "the stops {start:?} and {end:?} are too close to tell a direction"
-        );
-
-        let s = w.min(h);
-        let points = [
-            (inset, inset),
-            (w - inset, h - inset),
-            (w - inset, inset),
-            (inset, h - inset),
-            (s - inset, inset),
-            (inset, s - inset),
-        ];
-        for (x, y) in points {
-            let got = open
-                .root
-                .item_pixel("appearance-spacing-gradient", x, y)
-                .unwrap_or_else(|| panic!("no pixel of the gradient at ({x}, {y})"));
-            let t = (x + y) / (w + h);
-            let want: Vec<f64> = (0..4)
-                .map(|c| f64::from(start[c]) + (f64::from(end[c]) - f64::from(start[c])) * t)
-                .collect();
-            for c in 0..4 {
-                assert!(
-                    (f64::from(got[c]) - want[c]).abs() <= 4.0,
-                    "pixel ({x}, {y}) of {w}x{h} is {got:?}, a 135deg gradient gives {want:?} (t = {t})"
-                );
-            }
+        let image = "appearance-spacing-artwork";
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| open.root.text_of(image, "ready").as_deref() == Some("true") && open.root.text_of(image, "wakePending").as_deref() == Some("false")));
+        let drawn = open.app().drawn();
+        let dark = open.text(image, "dark") == "true";
+        let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing_of(&UiModel::for_locale("en").preferences), &drawn);
+        let frame = node.preview.unwrap();
+        let (cap, tall) = tessera_ui::preview::extent(&frame, &drawn);
+        let width = open.number(image, "width").round() as u32;
+        let height = open.number(image, "height").round() as u32;
+        let expected = frame.artwork(&drawn, dark, false, cap, tall, Playback::Still).unwrap().raster(width, height).unwrap();
+        for (x, y) in [(0.08, 0.08), (0.92, 0.08), (0.08, 0.92), (0.92, 0.92), (0.5, 0.5)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = open.root.item_pixel(image, px as f64, py as f64).expect("spacing artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
         }
     }
 
@@ -468,5 +448,15 @@ crate::support::qt_tests! {
         for anchor in rows {
             assert!(open.root.type_of(&row(anchor)).is_some(), "{anchor} in the open fold");
         }
+        // The header stands over the rows, not behind them.
+        let under = || {
+            let [_, top, _, height] = open.root.item_rect(fold).expect("the header is drawn");
+            let first = open.root.item_rect(&row(rows[0])).expect("the row is drawn")[1];
+            (top + height, first)
+        };
+        support::until(|| under().0 <= under().1 + 1.0);
+        support::settle();
+        let (foot, first) = under();
+        assert!(foot <= first + 1.0, "the header ends at {foot}, its first row starts at {first}");
     }
 }

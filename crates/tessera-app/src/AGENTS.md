@@ -1,7 +1,7 @@
 # crates/tessera-app/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Sources of the `tessera-app` library and its two executables. `lib.rs` holds the crate root; the subdirectories split the composition root into CLI, platform seam, runtime loop, session wiring, custom layouts, MCP host and error model.
@@ -19,13 +19,18 @@ Sources of the `tessera-app` library and its two executables. `lib.rs` holds the
 | `locale.rs` | Process language: `resolve_locale_from_env`, `ProcessLanguage`, `switch_language`, `localizer_for`. |
 | `paths.rs` | Configuration and shipped-data lookup (`bundled_data_dir`, `BUNDLED_DATA_DIR_ENV`). |
 | `platform.rs` | Platform seam module: backend registry, aliases, notification access, native session facts. |
-| `test_env.rs` | Live-test guard shared with `#[path]` by test binaries; safe code only. |
+| `control.rs` | Session side of the daemon control channel: `ControlJob` and `PendingOps` (see `control/AGENTS.md`). |
+| `error.rs` | `fatal_message`, `fatal_message_in`, `fatal_line` and the `error/` modules. |
+| `wiring.rs` | `App`, the adapter that connects the UI facade, configuration, core reducer and backend registry. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `cli/` | Headless subcommand handlers (see `cli/AGENTS.md`) |
 | `error/` | `AppError`, message ids and localized refusal text (see `error/AGENTS.md`) |
+| `control/` | Facts and replies of the control channel (see `control/AGENTS.md`) |
+| `extensions/` | The ports an extension build fills: context profiles, custom layouts, MCP listener, pages (see `extensions/AGENTS.md`) |
+| `bin/` | `tessera-gui.rs` |
 | `platform/` | Environment reads, platform `cfg` and OS seams (see `platform/AGENTS.md`) |
 | `runtime/` | Daemon lifecycle and poll loop (see `runtime/AGENTS.md`) |
 | `wiring/` | Session assembly connecting neutral crates to backend, UI and configuration (see `wiring/AGENTS.md`) |

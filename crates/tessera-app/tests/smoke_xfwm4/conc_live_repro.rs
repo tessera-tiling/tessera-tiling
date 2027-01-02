@@ -161,7 +161,11 @@ impl Drop for App {
 
 /// `tessera` on the virtual display, with every user directory under `home`.
 fn tessera(display: &str, home: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut command = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    );
     ui_plugin::provide(&mut command, env!("CARGO_TARGET_TMPDIR"));
     command
         .env("DISPLAY", display)
@@ -229,6 +233,7 @@ fn run(scenario: &Scenario) -> Option<Live> {
             map_window_with_minimum_size(&display, title, *minimum).expect("a managed window")
         })
         .collect();
+    x11_session::assert_only_windows(&x.conn, x.root, windows.iter().map(|w| w.id()));
     let read = || -> Vec<Rect> { windows.iter().map(|w| x.frame(w.id())).collect() };
 
     let home = tempfile::tempdir().expect("temp home");
@@ -400,6 +405,7 @@ fn declared_maximum_hints_cap_first_placement_and_removal_expands_live() {
     let w1 = map_window_with_maximum_size(&display, "ceiling-capped", (300, 32767))
         .expect("map capped window");
     let w2 = map_titled_window(&display, "ceiling-neighbor").expect("map neighbor window");
+    x11_session::assert_only_windows(&x.conn, x.root, [w1.id(), w2.id()]);
     let read = || -> Vec<Rect> { vec![x.frame(w1.id()), x.frame(w2.id())] };
     let _ = x.frame(w1.id());
     let extents = x.cardinals(w1.id(), x.frame_extents);

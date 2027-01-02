@@ -230,3 +230,79 @@ fn the_relaunch_entry_and_its_action_are_offered() {
         "the Shortcuts row follows the menu bar"
     );
 }
+
+#[test]
+fn shortcuts_entry_spells_punctuation_for_each_host() {
+    let s = crate::tray::TrayShortcut::parse("<Alt><Shift>slash").unwrap();
+    assert_eq!(
+        super::key_equivalent(&s).unwrap().key,
+        super::PlanKey::Char('/')
+    );
+    assert_eq!(s.dbusmenu_keys(), ["Alt", "Shift", "slash"]);
+    assert_eq!(s.qt_menu_keys(), ["Alt", "Shift", "/"]);
+}
+
+#[test]
+fn indicator_roles_follow_the_item_and_group_state() {
+    use crate::tray::IndicatorKind;
+    let action = TrayMenuItem::action("Action", TrayAction::Reevaluate);
+    let check = TrayMenuItem::checkbox("Check", true, TrayAction::ToggleTiling);
+    let submenu = TrayMenuItem::submenu("Menu", vec![action.clone()]);
+    for (item, choice, enabled, role, activates) in [
+        (
+            TrayMenuItem::separator(),
+            false,
+            true,
+            IndicatorKind::Separator,
+            false,
+        ),
+        (
+            TrayMenuItem::disabled("Header"),
+            false,
+            true,
+            IndicatorKind::Header,
+            false,
+        ),
+        (submenu, false, true, IndicatorKind::Submenu, false),
+        (check, false, true, IndicatorKind::Check, true),
+        (action.clone(), false, true, IndicatorKind::Action, true),
+        (action.clone(), true, true, IndicatorKind::Radio, true),
+        (action, true, false, IndicatorKind::Action, true),
+    ] {
+        let actual = item.indicator_kind(choice, enabled);
+        assert_eq!(actual, role);
+        assert_eq!(actual.is_activatable(), activates);
+    }
+}
+
+#[test]
+fn an_attention_reason_replaces_the_shortcut_without_rendering_it() {
+    let shortcut = crate::TrayShortcut::parse("<Alt>t");
+    let hint = super::secondary_label(Some("Permission required"), shortcut.as_ref(), |_| {
+        panic!("a blocked shortcut must not be rendered")
+    });
+    assert_eq!(hint.as_deref(), Some("Permission required"));
+    let hint = super::secondary_label(None, shortcut.as_ref(), |_| "Alt+T".into());
+    assert_eq!(hint.as_deref(), Some("Alt+T"));
+}
+
+#[test]
+fn radio_selection_picks_the_first_checked_entry_or_the_end() {
+    let mut items = [TrayMenuItem::radio_submenu(
+        "Layout",
+        vec![
+            ("A".into(), TrayAction::Reevaluate),
+            ("B".into(), TrayAction::Quit),
+        ],
+        0,
+    )];
+    items[0].submenu[1].checked = true;
+    let (entries, _) = plan_menu(&items);
+    let children = item(&entries[0]).4.unwrap();
+    assert_eq!(super::selected_radio(children), 0);
+    items[0].submenu[0].checked = false;
+    items[0].submenu[1].checked = false;
+    let (entries, _) = plan_menu(&items);
+    let children = item(&entries[0]).4.unwrap();
+    assert_eq!(super::selected_radio(children), children.len());
+}

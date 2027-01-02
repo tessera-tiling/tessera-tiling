@@ -57,6 +57,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         run.look = node.look;
         run.layout.text = node.layout.text;
         run.layout.weight = node.layout.weight;
+        run.layout.lines = node.layout.lines;
         // The library measures the words it is given: the title's own text, not an empty node.
         run.text.clone_from(&node.text);
         (self.measure)(&run, width.max(1))
@@ -80,7 +81,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
 
     /// The band above the children of a titled group, where the group draws its title: the
     /// native group reserves it inside its own frame. A titled row that has turned vertical
-    /// draws its title on a line of its own above its parts (and a stacked gap under it), and so
+    /// draws its title on a line of its own above its parts, with its gap under it, and so
     /// does a node that heads a column.
     pub(in crate::toolkit::layout) fn title_band(&self, node: &TreeNode, room: u32) -> u32 {
         if node.kind == NodeKind::Fold {
@@ -109,18 +110,21 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 }
         } else if self.titled_row(node) && self.axis(node) == Axis::Vertical {
             // `.row.stack`: the parts stand the row's title gap, or a stacked gap, under the
-            // title; a description first stands the row-description gap under it (`.copy>p`).
+            // title; a description first stands the row-description gap under it (`.copy>p`). In
+            // the compact form, and in a row turned at its width, the parts stand the gap of the
+            // row under the title.
             let described = node
                 .children
                 .iter()
                 .find(|child| shown(child, self.compact))
                 .is_some_and(|child| describes_row(&node.id, &child.id, child.kind));
             let gap = match node.layout.title_gap {
-                Some(gap) => gap,
-                None if described => Spacing::RowDescription,
-                None => Spacing::Stacked,
+                Some(gap) => self.table.spacing(gap),
+                None if described => self.table.spacing(Spacing::RowDescription),
+                None if self.compact || self.is_turned(node) => self.part_gap(node),
+                None => self.table.spacing(Spacing::Stacked),
             };
-            self.title_height(node, room) + self.table.spacing(gap)
+            self.title_height(node, room) + gap
         } else if self.heads_a_column(node) {
             self.table.text(node.layout.text.unwrap_or(Text::Body))
                 + node
@@ -210,10 +214,9 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
 
     /// The width before the parts of a row on one line, where the row draws its title: the
     /// title column and the gap after it in a row with [`Columns`]; else, in a titled row, the
-    /// title gives way to its parts, never to less than `MinTextWidth` (to nothing in the compact
-    /// form: it wraps in what they leave), and the gap of the row stands after it (a title never touches its parts); in a banner led by a glyph (on one
-    /// line, or over the title and the line under it), the glyph and the gap after it. `room` is
-    /// the width inside the padding.
+    /// title gives way to its parts, normally keeping `MinTextWidth`. In the compact form it
+    /// wraps in what they leave. The gap stands after it; a banner's glyph and gap lead its title.
+    /// `room` is the width inside the padding.
     pub(in crate::toolkit::layout) fn title_width(&self, node: &TreeNode, room: u32) -> u32 {
         if node.kind == NodeKind::Banner
             && node.symbol.is_some()
@@ -240,7 +243,20 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             // they stay on one line beside a title that wraps.
             None if self.titled_row(node) && self.compact => self.gap(node),
             None if self.titled_row(node) => {
-                self.table.metric(Measure::MinTextWidth) + self.gap(node)
+                let gap = self.gap(node);
+                let sections = self.sections(node);
+                let (_, parts) = self.split_description(node, &sections.content);
+                let minimum = self.table.metric(Measure::MinTextWidth) + gap;
+                if parts
+                    .iter()
+                    .any(|part| value_box_width(part.kind, &part.layout).is_some())
+                    && parts.iter().any(|part| part.layout.keeps_with_previous)
+                {
+                    let parts_width = self.block(&parts, self.flow(node), room).width;
+                    minimum.min(room.saturating_sub(parts_width))
+                } else {
+                    minimum
+                }
             }
             None => 0,
         }

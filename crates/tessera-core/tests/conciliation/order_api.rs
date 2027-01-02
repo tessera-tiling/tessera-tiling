@@ -85,6 +85,7 @@ fn a_new_workspace_target_starts_a_fresh_budget() {
     let move_to = |workspace| Correction::MoveToWorkspace {
         window: wid(1),
         workspace,
+        movement: None,
     };
     let observed = [on(wid(1), ws(0))];
     let mut c = conciliator();
@@ -192,6 +193,7 @@ fn a_withdrawn_order_is_neither_kept_nor_corrected() {
         vec![Correction::MoveToWorkspace {
             window: wid(1),
             workspace: ws(2),
+            movement: None,
         }]
     );
     assert!(

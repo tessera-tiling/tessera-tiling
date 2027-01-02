@@ -2,6 +2,11 @@
 //! Realizing a number: the spin button, its slider and the unit beside it.
 
 use super::*;
+use tessera_ui::toolkit::component::{NodeState, NumberState};
+use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
+
+/// The class of a stepper while the reader types in its box.
+const TYPING_CLASS: &str = "tessera-stepper-typing";
 
 impl GtkFactory {
     pub(super) fn realize_number(&mut self, node: &ResolvedNode) -> GtkControl {
@@ -17,6 +22,9 @@ impl GtkFactory {
         // Not `set_numeric`: GTK would drop a letter as it is typed, and the reader would never
         // see the text the core refuses with the reason of the control.
         field.set_valign(row_align());
+        // As wide as the core says, whatever width the digits of its range could ask for.
+        field.set_width_chars(0);
+        field.set_width_request(number_box_px(&self.table));
         // One event for what the reader did to either; the other follows without reporting.
         let quiet = Rc::clone(&self.quiet);
         let send = Rc::new(self.reporter(node));
@@ -30,7 +38,7 @@ impl GtkFactory {
             move |field| {
                 let text = field.text();
                 // GTK writes a text in two steps, and the empty half of it is no input.
-                if !quiet.get() && !text.is_empty() && text.parse::<u32>().is_err() {
+                if !quiet.get() && tessera_ui::toolkit::input::numeric::refused_draft(&text) {
                     send(Edit::Text(text.into()));
                 }
             }
@@ -40,7 +48,7 @@ impl GtkFactory {
         // the value the box holds and stays shown; only the core rewrites it.
         let refused = |field: &gtk4::SpinButton| {
             let text = field.text();
-            !text.is_empty() && text.parse::<u32>().is_err()
+            tessera_ui::toolkit::input::numeric::refused_draft(&text)
         };
         field.connect_input(move |field| refused(field).then(|| Ok(field.value())));
         field.connect_output(move |field| {
@@ -59,10 +67,6 @@ impl GtkFactory {
             label
         });
         if node.box_only {
-            // A box the core gives a width (the resize step) keeps it.
-            if let Some(width) = node.value_box_width() {
-                field.set_width_request(px(self.table.metric(width)));
-            }
             field.connect_value_changed(move |field| {
                 if !quiet.get() {
                     send(Edit::Number(whole(field.value())));
@@ -101,13 +105,23 @@ impl GtkFactory {
             return self.control(node, built);
         }
         if node.stepper {
-            let minus = gtk4::Button::with_label("\u{2212}");
-            let plus = gtk4::Button::with_label("+");
+            let minus = gtk4::Button::with_label(
+                tessera_ui::toolkit::design_values::DesignValues::STEPPER_MINUS,
+            );
+            let plus = gtk4::Button::with_label(
+                tessera_ui::toolkit::design_values::DesignValues::STEPPER_PLUS,
+            );
             minus.add_css_class("tessera-stepper-button");
             plus.add_css_class("tessera-stepper-button");
-            let value_label = gtk4::Label::new(Some(&field.text()));
-            value_label.set_wrap(false);
-            value_label.add_css_class("tessera-stepper-value");
+            // The buttons leave the focus in the box: a click on one is a step from the text in
+            // it, not the end of typing.
+            minus.set_focus_on_click(false);
+            plus.set_focus_on_click(false);
+            let value_box = gtk4::Entry::new();
+            gtk4::prelude::EntryExt::set_alignment(&value_box, 0.5);
+            value_box.set_input_purpose(gtk4::InputPurpose::Digits);
+            value_box.add_css_class("tessera-stepper-value");
+            crate::preferences::widgets::common::hold_input_method_while_realized(&value_box);
             let stepper_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
             stepper_box.set_accessible_role(gtk4::AccessibleRole::SpinButton);
             // The row label already names the stepper through `LabelledBy`.
@@ -119,6 +133,9 @@ impl GtkFactory {
                 .and_then(|parent| self.titles.get(parent))
                 .and_then(WeakRef::upgrade)
             {
+                field.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[
+                    title.upcast_ref()
+                ])]);
                 minus.update_relation(&[gtk4::accessible::Relation::DescribedBy(&[
                     title.upcast_ref()
                 ])]);
@@ -127,68 +144,143 @@ impl GtkFactory {
                 ])]);
             }
             stepper_box.append(&minus);
-            stepper_box.append(&value_label);
+            stepper_box.append(&value_box);
             stepper_box.append(&plus);
             if let Some(unit_label) = &unit_label {
                 stepper_box.append(unit_label);
             }
             field.set_visible(false);
             stepper_box.append(&field);
+            // The hidden spin button holds the number in use and its range; the box shows it
+            // (`show_value`) and holds what the reader types.
             let sync_buttons = {
-                let (minus, plus, value_label) =
-                    (minus.downgrade(), plus.downgrade(), value_label.downgrade());
-                move |field: &gtk4::SpinButton| {
-                    let adj = field.adjustment();
-                    let val = field.value();
-                    let enabled = field.is_sensitive();
-                    if let Some(m) = minus.upgrade() {
-                        m.set_sensitive(enabled && val > adj.lower());
-                    }
-                    if let Some(p) = plus.upgrade() {
-                        p.set_sensitive(enabled && val < adj.upper());
-                    }
-                    if let Some(lbl) = value_label.upgrade() {
-                        lbl.set_text(&field.text());
-                    }
+                let (minus, plus, field) = (minus.downgrade(), plus.downgrade(), field.downgrade());
+                move |value_box: &gtk4::Entry| {
+                    let (Some(minus), Some(plus), Some(field)) =
+                        (minus.upgrade(), plus.upgrade(), field.upgrade())
+                    else {
+                        return;
+                    };
+                    let range = field.adjustment();
+                    let number = NumberState {
+                        value: whole(field.value()),
+                        low: whole(range.lower()),
+                        high: whole(range.upper()),
+                        step: whole(range.step_increment()),
+                        draft: None,
+                    };
+                    let (down, up) = number.steps(&value_box.text());
+                    let enabled = value_box.is_sensitive();
+                    minus.set_sensitive(enabled && down);
+                    plus.set_sensitive(enabled && up);
                 }
             };
+            value_box.connect_changed(sync_buttons.clone());
+            value_box.connect_sensitive_notify(sync_buttons.clone());
+            // A new range or number under an unchanged text changes the buttons too.
+            field.adjustment().connect_changed({
+                let (value_box, sync_buttons) = (value_box.downgrade(), sync_buttons.clone());
+                move |_| {
+                    if let Some(value_box) = value_box.upgrade() {
+                        sync_buttons(&value_box);
+                    }
+                }
+            });
             field.connect_value_changed({
-                let (quiet, send, sync_buttons) =
-                    (Rc::clone(&quiet), Rc::clone(&send), sync_buttons.clone());
+                let value_box = value_box.downgrade();
                 move |field| {
-                    sync_buttons(field);
-                    if !quiet.get() {
-                        send(Edit::Number(whole(field.value())));
+                    if let Some(value_box) = value_box.upgrade() {
+                        value_box.set_text(&field.text());
+                        sync_buttons(&value_box);
                     }
                 }
             });
-            field.connect_sensitive_notify(move |field| sync_buttons(field));
-            minus.connect_clicked({
-                let field = field.downgrade();
+            // The core says what each key does in the box; `false` leaves the key to GTK.
+            let act = {
+                let (field, send) = (field.downgrade(), Rc::clone(&send));
+                move |value_box: &gtk4::Entry, key: BoxKey| {
+                    let Some(field) = field.upgrade() else {
+                        return false;
+                    };
+                    let text = value_box.text();
+                    match box_act(key, text != field.text()) {
+                        Some(BoxAct::Keep) => send(Edit::Text(text.into())),
+                        Some(BoxAct::Drop) => value_box.set_text(&field.text()),
+                        Some(BoxAct::Step(by)) => send(Edit::Step {
+                            by,
+                            typed: text.into(),
+                        }),
+                        None => return false,
+                    }
+                    true
+                }
+            };
+            // Return sends also the number in use: the core then takes an old reason away.
+            value_box.connect_activate({
+                let act = act.clone();
+                move |value_box| {
+                    act(value_box, BoxKey::Return);
+                }
+            });
+            // The ring of the box goes around the buttons too (`TYPING_CLASS`).
+            let focus = gtk4::EventControllerFocus::new();
+            focus.connect_enter({
+                let stepper_box = stepper_box.downgrade();
                 move |_| {
-                    if let Some(field) = field.upgrade() {
-                        field.spin(gtk4::SpinType::StepBackward, 1.0);
+                    if let Some(stepper_box) = stepper_box.upgrade() {
+                        stepper_box.add_css_class(TYPING_CLASS);
                     }
                 }
             });
-            plus.connect_clicked({
-                let field = field.downgrade();
-                move |_| {
-                    if let Some(field) = field.upgrade() {
-                        field.spin(gtk4::SpinType::StepForward, 1.0);
-                    }
+            let (ring, leave) = (stepper_box.downgrade(), act.clone());
+            focus.connect_leave(move |focus| {
+                if let Some(stepper_box) = ring.upgrade() {
+                    stepper_box.remove_css_class(TYPING_CLASS);
+                }
+                if let Some(value_box) = focus.widget().and_downcast::<gtk4::Entry>() {
+                    leave(&value_box, BoxKey::FocusLeft);
                 }
             });
+            value_box.add_controller(focus);
+            let keys = gtk4::EventControllerKey::new();
+            // Before the text inside the entry takes the arrows.
+            keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+            keys.connect_key_pressed(move |keys, key, _, _| {
+                let key = match key {
+                    gtk4::gdk::Key::Escape => BoxKey::Escape,
+                    gtk4::gdk::Key::Up => BoxKey::Up,
+                    gtk4::gdk::Key::Down => BoxKey::Down,
+                    _ => return gtk4::glib::Propagation::Proceed,
+                };
+                match keys.widget().and_downcast::<gtk4::Entry>() {
+                    Some(value_box) if act(&value_box, key) => gtk4::glib::Propagation::Stop,
+                    _ => gtk4::glib::Propagation::Proceed,
+                }
+            });
+            value_box.add_controller(keys);
+            for (button, by) in [(&minus, -1), (&plus, 1)] {
+                let (value_box, send) = (value_box.downgrade(), Rc::clone(&send));
+                button.connect_clicked(move |_| {
+                    if let Some(value_box) = value_box.upgrade() {
+                        send(Edit::Step {
+                            by,
+                            typed: value_box.text().into(),
+                        });
+                    }
+                });
+            }
             let built = if captionless {
                 let sink = self.tooltip_sink(node, stepper_box.upcast_ref());
-                Built::new(&stepper_box, sink).controlled_by(&field)
+                Built::new(&stepper_box, sink).controlled_by(&value_box)
             } else {
-                Built::row(&stepper_box).controlled_by(&field)
+                Built::row(&stepper_box).controlled_by(&value_box)
             };
             if let TextSink::Row(label, _) = &built.text {
-                field.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[
-                    label.upcast_ref()
-                ])]);
+                for named in [value_box.upcast_ref::<gtk4::Widget>(), field.upcast_ref()] {
+                    named.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[
+                        label.upcast_ref()
+                    ])]);
+                }
                 minus.update_relation(&[gtk4::accessible::Relation::DescribedBy(&[
                     label.upcast_ref()
                 ])]);
@@ -207,7 +299,8 @@ impl GtkFactory {
         );
         knob.set_draw_value(false);
         knob.set_round_digits(0);
-        knob.set_hexpand(true);
+        // Beside its box the knob keeps the width of the core; alone on its line it fills it.
+        knob.set_hexpand(node.look == Look::KnobLine);
         knob.add_css_class(KNOB_CLASS);
         // The wheel over a slider scrolls the page and never changes the value: the capture
         // phase runs before the scale's own wheel handling, which this one stops.
@@ -220,14 +313,34 @@ impl GtkFactory {
                 .and_then(|page| page.downcast::<gtk4::ScrolledWindow>().ok())
             {
                 let adjustment = page.vadjustment();
-                let target = adjustment.value() + dy * adjustment.page_size().powf(2.0 / 3.0);
-                let top = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
-                adjustment.set_value(target.clamp(adjustment.lower(), top));
+                adjustment.set_value(tessera_ui::toolkit::input::numeric::scroll_over_slider(
+                    adjustment.value(),
+                    adjustment.lower(),
+                    adjustment.upper(),
+                    adjustment.page_size(),
+                    dy,
+                ));
             }
             gtk4::glib::Propagation::Stop
         });
         knob.add_controller(wheel);
         let knob_line = node.look == Look::KnobLine;
+        // The numbers of a knob line stand under it, each at a mark. GTK does not hold the knob
+        // there, so a drag goes to the nearest one here.
+        if let (true, NodeState::Number(number)) = (knob_line, &node.state) {
+            for step in (number.low..=number.high).step_by(number.step.max(1) as usize) {
+                knob.add_mark(f64::from(step), gtk4::PositionType::Bottom, None);
+            }
+            let number = number.clone();
+            knob.connect_change_value(move |knob, scroll, asked| {
+                if scroll != gtk4::ScrollType::Jump {
+                    return gtk4::glib::Propagation::Proceed;
+                }
+                let step = number.nearest_step(asked.round() as u32);
+                knob.adjustment().set_value(f64::from(step));
+                gtk4::glib::Propagation::Stop
+            });
+        }
         knob.set_valign(if knob_line {
             gtk4::Align::Fill
         } else {
@@ -240,6 +353,11 @@ impl GtkFactory {
         if let Some(id) = node.id.key("row") {
             knob.set_widget_name(&format!("{id}-slider"));
         }
+        // The node enables its field; the slider beside it follows.
+        field
+            .bind_property("sensitive", &knob, "sensitive")
+            .sync_create()
+            .build();
         let following = Rc::new(Cell::new(false));
         knob.connect_value_changed({
             let (field, following, quiet, send) = (
@@ -297,7 +415,10 @@ impl GtkFactory {
                 }
             });
             field.set_visible(false);
-            let value = gtk4::Box::new(gtk4::Orientation::Horizontal, 3);
+            let value = gtk4::Box::new(
+                gtk4::Orientation::Horizontal,
+                tessera_ui::toolkit::design_values::DesignValues::KNOB_UNIT_GAP,
+            );
             value.append(&value_label);
             if let Some(unit_label) = &unit_label {
                 value.append(unit_label);
@@ -308,7 +429,10 @@ impl GtkFactory {
             root.append(&knob);
             Built::new(&root, TextSink::Row(title, field.clone().upcast())).controlled_by(&field)
         } else {
-            let pair = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
+            let pair = gtk4::Box::new(
+                gtk4::Orientation::Horizontal,
+                px(self.table.spacing(Spacing::OptionColumn)),
+            );
             pair.append(&knob);
             pair.append(&field);
             if let Some(unit_label) = &unit_label {

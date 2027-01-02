@@ -1,7 +1,7 @@
 # crates/tessera-app/src/cli/debug_cli
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Headless diagnostics: `tessera debug windows`, `tessera debug apps` and `tessera --debug-info`. Nothing here initializes GTK; the window system is read through the backend-neutral inspection facet.
@@ -26,7 +26,7 @@ Headless diagnostics: `tessera debug windows`, `tessera debug apps` and `tessera
 ## Dependencies
 
 ### Internal
-`tessera_backend`, `tessera_config`, `tessera_core`, `tessera_ui`, `crate::platform`, `crate::error`.
+`tessera_backend`, `tessera_config`, `tessera_control`, `tessera_core`, `tessera_i18n`, `tessera_ui`, `crate::platform`, `crate::error`.
 
 ### External
 `serde_json`.

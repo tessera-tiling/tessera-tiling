@@ -13,8 +13,9 @@
 //!   every mutating operation returns [`OperationResult::Unsupported`] with
 //!   [`DiagnosticCode::CapabilityUnavailable`]. It never reports [`OperationResult::Applied`].
 //! * **Strict frames and limits**: frames are JSON strings of at most 1 MiB
-//!   (`1_048_576` bytes) with no unknown fields, the protocol version is a JSON number, and
-//!   snapshot inventory pages are capped at 256 windows. Refusals travel in-band.
+//!   (`1_048_576` bytes), the protocol version is a JSON number, and snapshot inventory pages are
+//!   capped at 256 windows. Refusals travel in-band. The `Hello` allows no unknown field; in a
+//!   `Push` one is ignored, so the script of a later release is served without it.
 //! * **Sequence gap detection**: An event sequence gap drops the event and gates all mutating
 //!   operations until a clean re-snapshot succeeds; the next tick reads it.
 //! * **Invalidation**: a `SessionInvalidated` the script pushes reaches the app as
@@ -24,6 +25,9 @@
 //!   the tick reports `SessionInvalidated` once, then an `Integration` observation failure and no
 //!   snapshot (never an inventory failure, which ends the daemon after a streak), until the
 //!   script's own `Hello` timer reconnects and the snapshot is read again.
+//! * **Lost bus connection**: the session tick serves the endpoint again, paced by
+//!   [`RedialPace`](tessera_backend::link::RedialPace). A name another process took meanwhile is
+//!   left with it and tried again later.
 //! * **Epoch binding**: every accepted `Hello` opens a new session epoch; a command is stamped
 //!   with it, a stale-epoch frame is refused, and a command that timed out is never replayed.
 //!
@@ -47,6 +51,7 @@ pub mod error;
 pub mod fake_script;
 mod hotkeys;
 mod inspection;
+mod keymap;
 pub use inspection::WINDOW_MANAGER_NAME;
 pub mod install;
 pub mod integrity;
@@ -57,8 +62,8 @@ pub mod service;
 pub mod session;
 
 pub use adapter::KWinWaylandAdapter;
-pub use client::KWinIpcClient;
 pub use client::KWinOutputGeometry;
+pub use client::{BusBuilder, KWinIpcClient};
 pub use error::KWinIpcError;
 pub use origin::{
     ExeStat, ExeStatter, OwnerProcessOrigin, PeerOrigin, PeerProcess, PidResolver,
@@ -69,5 +74,4 @@ pub use protocol::{
     Observation, OperationReply, PROTOCOL_VERSION, WindowStateAction,
 };
 pub use service::{HelloRefusal, HelloRefusalNotice, HelloRefusalSink, Timeouts};
-pub use session::KWIN_WORK_AREA_SOURCE;
 pub use session::KWinSessionDriver;

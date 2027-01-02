@@ -9,7 +9,7 @@
 
 #![allow(unsafe_code)]
 
-use std::ffi::{CString, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::time::Duration;
 
@@ -17,9 +17,39 @@ use std::time::Duration;
 mod probe;
 #[cfg(feature = "probe")]
 pub use probe::*;
+mod input_area;
+pub use input_area::composited;
+mod scheme;
+pub use scheme::apply_scheme;
+pub(crate) use scheme::refresh_scheme;
 
 type Tick = unsafe extern "C" fn(*mut c_void) -> c_int;
 type Release = unsafe extern "C" fn(*mut c_void);
+
+/// Hands the straight-alpha RGBA rows of the image to the Qt image provider.
+///
+/// # Safety
+///
+/// `id` is a NUL-terminated string, and `pixels` copies the rows before it returns.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn tessera_qt_symbol_raster(
+    id: *const c_char,
+    context: *mut c_void,
+    pixels: unsafe extern "C" fn(*mut c_void, *const u8, c_int, c_int),
+) {
+    // SAFETY: the provider passes a NUL-terminated string that outlives this call.
+    let id = unsafe { CStr::from_ptr(id) };
+    let Some(image) = id.to_str().ok().and_then(crate::symbols::raster) else {
+        eprintln!("Qt symbol picture is unknown: {id:?}");
+        return;
+    };
+    let (Ok(width), Ok(height)) = (c_int::try_from(image.width), c_int::try_from(image.height))
+    else {
+        return;
+    };
+    // SAFETY: the callback reads `width * height * 4` bytes of the live buffer.
+    unsafe { pixels(context, image.rgba.as_ptr(), width, height) };
+}
 
 /// A shim call that failed. `Display` of `WatchRefused` and `EngineNotRunning` is the catalog
 /// id with no translation; the words come from [`ShimError::text`].
@@ -49,6 +79,14 @@ impl ShimError {
 }
 
 unsafe extern "C" {
+    fn tessera_qt_swap_put(
+        key: *const c_char,
+        rgba: *const u8,
+        width: c_int,
+        height: c_int,
+        length: c_int,
+    ) -> c_int;
+    fn tessera_qt_swap_clear(prefix: *const c_char);
     fn tessera_qt_app_new(
         args: *const *const c_char,
         count: c_int,
@@ -75,6 +113,9 @@ unsafe extern "C" {
     fn tessera_qt_clipboard_set(text: *const c_char);
     fn tessera_qt_clipboard_owned() -> c_int;
     fn tessera_qt_load(url: *const c_char) -> *mut c_void;
+    fn tessera_qt_guard_root(root: *mut c_void) -> *mut c_void;
+    fn tessera_qt_guarded_root(guard: *mut c_void) -> *mut c_void;
+    fn tessera_qt_free_root_guard(guard: *mut c_void);
     fn tessera_qt_load_with_int_properties(
         url: *const c_char,
         count: c_int,
@@ -109,16 +150,39 @@ unsafe extern "C" {
     fn tessera_qt_window_icon_name(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_window_icon_is_null() -> c_int;
     fn tessera_qt_runtime_version(out: *mut c_char, capacity: c_int) -> c_int;
-    fn tessera_qt_restore_native_palette();
-    fn tessera_qt_apply_scheme(code: c_int);
     fn tessera_qt_flush_deferred_deletes();
     fn tessera_qt_choose_folder(
         title: *const c_char,
         initial: *const u8,
         initial_length: c_int,
+        poll_ms: c_int,
         done: FolderDone,
         context: *mut c_void,
     );
+}
+
+/// Copies a prepared RGBA frame into Qt's native image cache.
+pub(crate) fn put_swap_frame(key: &str, frame: &tessera_ui::thumbnail::Thumbnail) -> bool {
+    let (Ok(key), Ok(width), Ok(height), Ok(length)) = (
+        CString::new(key),
+        c_int::try_from(frame.width),
+        c_int::try_from(frame.height),
+        c_int::try_from(frame.rgba.len()),
+    ) else {
+        return false;
+    };
+    if width > c_int::MAX / 4 {
+        return false;
+    }
+    // SAFETY: Qt copies the live pixel buffer and key before returning; their lengths are checked above.
+    unsafe { tessera_qt_swap_put(key.as_ptr(), frame.rgba.as_ptr(), width, height, length) != 0 }
+}
+
+pub(crate) fn clear_swap_frames(prefix: &str) {
+    if let Ok(prefix) = CString::new(prefix) {
+        // SAFETY: Qt reads the NUL-terminated prefix only during this call.
+        unsafe { tessera_qt_swap_clear(prefix.as_ptr()) }
+    }
 }
 
 /// A callback the C++ side owns until its timer or watch is gone.
@@ -202,114 +266,8 @@ pub fn flush_deferred_deletes() {
     unsafe { tessera_qt_flush_deferred_deletes() };
 }
 
-/// Puts the platform palette back, the palette every scheme choice shows: the live theme owns it.
-pub fn restore_native_palette() {
-    on_app_thread();
-    // SAFETY: the application exists on this thread; the call takes no arguments.
-    unsafe { tessera_qt_restore_native_palette() }
-}
-
-/// Puts the appearance `choice` names in force: the platform theme is asked for its palette in
-/// that appearance (never a palette of our own), and Kirigami is told the window roles it
-/// publishes.
-pub fn apply_scheme(choice: tessera_ui::color_scheme::SchemeChoice) {
-    on_app_thread();
-    // SAFETY: the application exists on this thread; the call reads one integer.
-    unsafe { tessera_qt_apply_scheme(c_int::from(choice.code())) }
-}
-
-/// The accent colour of the platform theme in force, as red, green and blue.
-pub fn highlight() -> (u8, u8, u8) {
-    on_app_thread();
-    // SAFETY: the application exists on this thread.
-    let [_, red, green, blue] = unsafe { tessera_qt_highlight() }.to_be_bytes();
-    (red, green, blue)
-}
-
-/// The window face the platform theme publishes, as red, green and blue.
-pub fn window_background() -> (u8, u8, u8) {
-    on_app_thread();
-    // SAFETY: the application exists on this thread.
-    let [_, red, green, blue] = unsafe { tessera_qt_window_background() }.to_be_bytes();
-    (red, green, blue)
-}
-
-/// Publishes `(red, green, blue)` as the window face of the application palette, as the
-/// platform theme does when it switches schemes.
-pub fn set_window_background((red, green, blue): (u8, u8, u8)) {
-    on_app_thread();
-    let value = c_int::from(red) << 16 | c_int::from(green) << 8 | c_int::from(blue);
-    // SAFETY: as `set_highlight`.
-    unsafe { tessera_qt_set_window_background(value) }
-}
-
-/// The ink the platform theme publishes over the window face, as red, green and blue.
-pub fn window_text() -> (u8, u8, u8) {
-    on_app_thread();
-    // SAFETY: the application exists on this thread.
-    let [_, red, green, blue] = unsafe { tessera_qt_window_text() }.to_be_bytes();
-    (red, green, blue)
-}
-
-/// Publishes `(red, green, blue)` as the ink over the window face of the application palette,
-/// as the platform theme does when it switches schemes.
-pub fn set_window_text((red, green, blue): (u8, u8, u8)) {
-    on_app_thread();
-    let value = c_int::from(red) << 16 | c_int::from(green) << 8 | c_int::from(blue);
-    // SAFETY: as `set_highlight`.
-    unsafe { tessera_qt_set_window_text(value) }
-}
-
-/// Publishes `(red, green, blue)` as the accent of the application palette, as the platform
-/// theme does when the user picks another.
-pub fn set_highlight((red, green, blue): (u8, u8, u8)) {
-    on_app_thread();
-    let value = c_int::from(red) << 16 | c_int::from(green) << 8 | c_int::from(blue);
-    // SAFETY: the application exists on this thread; the call reads one integer.
-    unsafe { tessera_qt_set_highlight(value) }
-}
-
-/// Paints `highlight` and the ink over it, `text`, as the accent of the application palette, over
-/// the platform's: the platform accent ([`native_highlight`]) stays the one it published, and
-/// [`watch_palette`] does not hear this change.
-pub fn paint_accent((red, green, blue): (u8, u8, u8), text: (u8, u8, u8)) {
-    on_app_thread();
-    let rgb = |(red, green, blue): (u8, u8, u8)| {
-        c_int::from(red) << 16 | c_int::from(green) << 8 | c_int::from(blue)
-    };
-    // SAFETY: as `set_highlight`.
-    unsafe { tessera_qt_paint_accent(rgb((red, green, blue)), rgb(text)) }
-}
-
-/// Puts the accent of the platform theme (and the ink over it) back in the application palette.
-pub fn restore_native_accent() {
-    on_app_thread();
-    // SAFETY: the application exists on this thread; the call takes no arguments.
-    unsafe { tessera_qt_restore_native_accent() }
-}
-
-/// The accent the platform publishes now, as red, green and blue, whatever the application paints
-/// over it ([`paint_accent`]).
-pub fn native_highlight() -> (u8, u8, u8) {
-    on_app_thread();
-    // SAFETY: the application exists on this thread.
-    let [_, red, green, blue] = unsafe { tessera_qt_native_highlight() }.to_be_bytes();
-    (red, green, blue)
-}
-
-/// Calls `changed`, once the loop turns, each time the platform publishes another accent: the
-/// application palette changing under the application, or a theme change. Replaces the watch
-/// installed before; whether Qt watches.
-pub fn watch_palette(mut changed: Box<dyn FnMut()>) -> bool {
-    on_app_thread();
-    let callback: Boxed = Box::new(move || {
-        changed();
-        true
-    });
-    // SAFETY: the context is freed by `release` when the watch is replaced, or at once when the
-    // call refuses.
-    unsafe { tessera_qt_watch_palette(tick, release, install(callback)) != 0 }
-}
+mod palette;
+pub use palette::*;
 
 /// Runs the event loop until [`quit`]; the loop's exit code.
 pub fn exec() -> i32 {
@@ -435,7 +393,14 @@ pub fn choose_folder(
     // SAFETY: the title and the initial bytes live through the call, which copies them. `done`
     // runs once, on this thread, and frees `context`.
     unsafe {
-        tessera_qt_choose_folder(title.as_ptr(), initial_ptr, length, folder_chosen, context);
+        tessera_qt_choose_folder(
+            title.as_ptr(),
+            initial_ptr,
+            length,
+            tessera_ui::preferences::window_controller::FOLDER_DIALOG_POLL_MS,
+            folder_chosen,
+            context,
+        );
     }
     true
 }
@@ -471,6 +436,31 @@ pub fn load_with(url: &str, properties: &[(&str, i32)]) -> Result<Root, ShimErro
 /// A QML root object the shared engine loaded.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Root(*mut c_void);
+
+pub(crate) struct GuardedRoot(*mut c_void);
+
+impl GuardedRoot {
+    pub(crate) fn new(root: Root) -> Self {
+        on_app_thread();
+        // SAFETY: root is live and Qt owns it when the guard is created.
+        Self(unsafe { tessera_qt_guard_root(root.0) })
+    }
+
+    pub(crate) fn get(&self) -> Option<Root> {
+        on_app_thread();
+        // SAFETY: the guard is owned by self and used on the Qt thread.
+        let root = unsafe { tessera_qt_guarded_root(self.0) };
+        (!root.is_null()).then_some(Root(root))
+    }
+}
+
+impl Drop for GuardedRoot {
+    fn drop(&mut self) {
+        on_app_thread();
+        // SAFETY: self uniquely owns the guard allocated by Qt.
+        unsafe { tessera_qt_free_root_guard(self.0) };
+    }
+}
 
 /// Loads the QML file at `url` (`qrc:/...`) into the shared engine; `None` when it fails.
 pub fn load(url: &str) -> Option<Root> {

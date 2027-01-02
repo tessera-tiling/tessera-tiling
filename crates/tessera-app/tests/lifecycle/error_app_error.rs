@@ -144,6 +144,7 @@ fn is_config_save_follows_the_typed_config_error() {
             source: io(),
         },
         ConfigError::Parse {
+            line: None,
             path,
             message: "bad".to_owned(),
         },

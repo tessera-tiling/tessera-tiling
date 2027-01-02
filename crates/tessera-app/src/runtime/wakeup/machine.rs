@@ -72,11 +72,6 @@ impl WakeState {
         self.stopped
     }
 
-    /// The generation of the watch that may run the tick.
-    pub fn watch(&self) -> u64 {
-        self.watch
-    }
-
     /// Starts a new watch and returns its generation; older watches end.
     pub fn next_watch(&mut self) -> u64 {
         self.watch = self.watch.wrapping_add(1);

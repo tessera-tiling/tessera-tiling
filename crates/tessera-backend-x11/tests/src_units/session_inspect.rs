@@ -59,3 +59,59 @@ fn a_client_the_server_refuses_to_read_fails_the_dump() {
     drop(session);
     thread.join().expect("the scripted server");
 }
+
+#[test]
+fn the_debug_listing_matches_title_rules_before_redacting() {
+    use tessera_core::rules::{WindowPlacementClass, WindowRule};
+
+    let (matching, other) = (0x0060_0010, 0x0060_0011);
+    let mut script = Script::default();
+    script_desktops(&mut script, &[matching, other]);
+    for (window, title) in [(matching, *b"Draft   "), (other, *b"Final   ")] {
+        script.frames.insert(window, [0, 0, 800, 600]);
+        let words = |bytes: [u8; 8]| {
+            bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .copied()
+                .map(u32::from_le_bytes)
+                .collect()
+        };
+        script
+            .properties
+            .insert((window, "WM_CLASS".to_owned()), words(*b"app\0app\0"));
+        script
+            .properties
+            .insert((window, "_NET_WM_NAME".to_owned()), words(title));
+    }
+    let rules = WindowRuleSet {
+        floating_rules: vec![WindowRule::with_titles("app", vec!["Draft*"])],
+        ..WindowRuleSet::default()
+    };
+    let (session, _server, thread) = session(script);
+    let windows = inspect_windows_with_rules(&session.connection, ROOT, true, true, &rules)
+        .expect("debug window listing");
+    drop(session);
+    thread.join().expect("the scripted server");
+
+    let report: Vec<_> = windows
+        .iter()
+        .map(|window| (window.id, window.placement, window.title.as_str()))
+        .collect();
+    assert_eq!(
+        report,
+        [
+            (
+                u64::from(matching),
+                WindowPlacementClass::Floating,
+                tessera_backend::REDACTED_TITLE
+            ),
+            (
+                u64::from(other),
+                WindowPlacementClass::Tiled,
+                tessera_backend::REDACTED_TITLE
+            ),
+        ]
+    );
+}

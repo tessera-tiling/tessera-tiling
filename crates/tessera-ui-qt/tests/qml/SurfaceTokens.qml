@@ -14,7 +14,17 @@ QQC2.ApplicationWindow {
     visible: true
     property bool dark: false
     // The panels read the scheme from the window they are in, as the preferences window sets it.
-    Component.onCompleted: Ui.host = window
+    Component.onCompleted: {
+        Ui.host = window;
+        Translation.host = window.contentItem;
+    }
+
+    Item {
+        objectName: "plain"
+        width: 200
+        height: 60
+        CardSegment {}
+    }
 
     Toast { id: toast }
     OverlaySheet { id: sheet; node: ({ children: [] }); Component.onCompleted: open() }
@@ -43,11 +53,27 @@ QQC2.ApplicationWindow {
     QtObject {
         id: report
         objectName: "report"
+        readonly property color windowSurface: Translation.colorWindowBackground
+        readonly property color cardSurface: Translation.colorCard
+        readonly property color sidebarSurface: Translation.colorSidebar
+        readonly property color secondaryInk: Ui.mutedText
+        readonly property color secondarySource: Qt.tint(Translation.colorWindowBackground, Kirigami.Theme.disabledTextColor)
+        readonly property color secondaryText: Translation.colorText
+        readonly property color secondaryGround: Translation.colorWindowBackground
+        readonly property string secondaryGrounds: Translation.textGrounds.join(" ")
+        readonly property bool secondaryAsked: Translation.moreContrast
+        readonly property real mutedIcon: Translation.opacitySecondaryText
         readonly property string sheetOutlineSeen: String(sheet.background.border.color) + " vs " + String(Qt.alpha(sheet.background.Kirigami.Theme.textColor, Translation.opacityOutlineSoft)) + " bg " + sheet.background.Kirigami.Theme.backgroundColor
         readonly property bool sheetOutline: String(sheet.background.border.color) === String(Qt.alpha(sheet.background.Kirigami.Theme.textColor, Translation.opacityOutlineSoft))
         readonly property bool sheetRadius: sheet.background.radius === 5
         readonly property bool sheetFill: String(sheet.background.color) === String(sheet.Kirigami.Theme.backgroundColor)
             && (sheet.background.color.hslLightness < 0.5) === dark
+        // The outline of the sheet, and the frame the desktop draws around its own groups there.
+        readonly property string sheetBorder: String(sheet.background.border.color)
+        readonly property string nativeFrame: String(Qt.alpha(sheet.background.Kirigami.Theme.textColor, Kirigami.Theme.frameContrast))
+        // The share of the text colour in the outline of an area card.
+        readonly property real cardShare: Translation.opacityOutlineMid
+        readonly property real frameShare: Kirigami.Theme.frameContrast
         property bool promptOutline: false
         property bool promptRadius: false
         property bool promptFill: false

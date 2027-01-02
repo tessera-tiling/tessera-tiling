@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/observe
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Backend observation: translates snapshots and invalidation events into core `ObservedChange` values, owns the `BackendOutputId -> OutputId` map and the runtime output identity that survives hotplug.
@@ -27,7 +27,7 @@ Backend observation: translates snapshots and invalidation events into core `Obs
 ## Dependencies
 
 ### Internal
-`tessera_core`, `tessera_backend`, `super` (the session).
+`tessera_backend`, `tessera_core`, `tessera_i18n`, `tessera_ui`, `super` (the session).
 
 ## Manual Notes
 

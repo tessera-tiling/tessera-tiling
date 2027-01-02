@@ -95,6 +95,7 @@ fn a_monitor_pick_in_the_preferences_changes_only_that_monitor_live() {
         client.map("ScopeB1", OUTPUT_WIDTH + 100),
         client.map("ScopeB2", OUTPUT_WIDTH + 300),
     ];
+    common::x11_session::assert_only_windows(&client.conn, client.root, a.into_iter().chain(b));
 
     let tall = (LayoutId::Tall, LayoutId::Tall);
     let (seen, log) = settle(&mut session, &client, a, b, tall);
@@ -167,6 +168,7 @@ fn the_layout_shortcut_acts_on_the_output_under_the_pointer_live() {
         client.map("PointerB1", OUTPUT_WIDTH + 100),
         client.map("PointerB2", OUTPUT_WIDTH + 300),
     ];
+    common::x11_session::assert_only_windows(&client.conn, client.root, a.into_iter().chain(b));
     session
         .handle(Input::Preferences(PreferencesChange::SetArrangement(
             ArrangementChoice::IndependentPerOutput,

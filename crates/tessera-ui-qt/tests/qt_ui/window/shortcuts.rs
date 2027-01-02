@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{KEY_ESCAPE, OpenWindow, Probe, Shortcut, logged_on_stderr};
+use crate::support::fixtures::{
+    ALT, CONTROL, KEY_ESCAPE, KEY_K, KEY_SPACE, META, OpenWindow, Probe, Shortcut,
+    logged_on_stderr, wait_until_still,
+};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 use tessera_ui::preferences::sections::{
@@ -56,10 +59,9 @@ fn open_with_a_collision() -> (
     (open, described)
 }
 
-/// Compact width: the window at 430 px, under the 680 px breakpoint.
+/// Compact width: the window at 430 px, under the breakpoint of the core.
 fn compact_430(open: &OpenWindow) {
     assert!(open.root.set_text("preferences", "fixedWidth", "430"));
-    assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(
         support::until(|| open.text("preferences", "compact") == "true"),
         "the window did not take the compact layout"
@@ -199,18 +201,23 @@ crate::support::qt_tests! {
             );
         }
         assert!(shortcut.open.sent().is_empty());
-        assert!(
-            shortcut
-                .open
-                .root
-                .set_text(&recorder, "keySequence", "Ctrl+Alt+K")
-        );
-        assert!(shortcut.open.root.emit(&recorder, "keySequenceModified"));
-        support::settle();
+        shortcut.record(KEY_K, CONTROL | ALT);
         assert_eq!(
             shortcut.open.sent(),
             [set_shortcut("<Control><Alt>k")]
         );
+    }
+
+    fn the_search_key_stays_with_the_shortcut_recorder() {
+        let shortcut = Shortcut::new(None);
+        let recorder = shortcut.part("recorder");
+        assert!(shortcut.open.root.emit(&recorder, "forceActiveFocus"));
+        assert!(shortcut.open.root.emit(&recorder, "startCapturing"));
+        assert!(support::until(|| shortcut.open.text(&recorder, "recording") == "true"));
+        assert!(shortcut.open.root.press_key("", KEY_K, CONTROL, ""));
+        support::settle();
+        assert_eq!(shortcut.open.text("search", "activeFocus"), "false");
+        assert_eq!(shortcut.open.sent(), [set_shortcut("<Control>k")]);
     }
 
     /// More is a combo box (named for the action) with Restore default and Disable; each
@@ -274,6 +281,7 @@ crate::support::qt_tests! {
     fn the_list_stands_a_filter_row_gap_under_the_group_tabs() {
         let open = OpenWindow::open();
         open.show(SectionId::Shortcuts);
+        wait_until_still(open.root);
         let below = |name: &str, over: &str| {
             open.number(name, "y") - open.number(over, "y") - open.number(over, "height")
         };
@@ -286,6 +294,18 @@ crate::support::qt_tests! {
                 "the notice is over the filter row"
             );
         }
+    }
+
+    /// A reader hears how many commands the page lists; the line draws nothing over the page.
+    fn the_number_of_shortcuts_is_spoken_and_not_drawn() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Shortcuts);
+        let spoken = open.root.accessible_name("shortcuts-count").unwrap_or_default();
+        assert!(
+            spoken.starts_with(|first: char| first.is_ascii_digit()),
+            "a reader hears {spoken:?}"
+        );
+        assert_eq!(open.number("shortcuts-count", "height"), 0.0);
     }
 
     /// ARCH-SPAN-COMPACT: compact, a row is the name, then the keys with the change button and
@@ -320,16 +340,18 @@ crate::support::qt_tests! {
         );
     }
 
-    /// Qt's own catalog translates the key names of a native key sequence ("Espaço"); the keys
-    /// of a row come from the portable names, so they show in every language.
+    /// Qt's own catalog translates the key names of a native key sequence ("Espaço", "Umschalt");
+    /// the keys of a row are the core's, so they show in every language.
     fn the_keys_show_when_qt_translates_the_key_names() {
-        shim::set_language("pt-BR");
-        let shortcut = Shortcut::new(None);
-        compact_430(&shortcut.open);
-        let first = format!("shortcuts-keycap-{}-0", shortcut.key);
-        let realized = support::until(|| shortcut.open.root.type_of(&first).is_some());
-        shim::set_language("en");
-        assert!(realized, "the keys are missing under the Portuguese key names");
+        for language in ["pt-BR", "de"] {
+            shim::set_language(language);
+            let shortcut = Shortcut::new(None);
+            compact_430(&shortcut.open);
+            let first = format!("shortcuts-keycap-{}-0", shortcut.key);
+            let realized = support::until(|| shortcut.open.root.type_of(&first).is_some());
+            shim::set_language("en");
+            assert!(realized, "the keys are missing under the key names of {language}");
+        }
     }
 
     /// A collision shows in the name's column: the text in the negative colour, announced as
@@ -367,9 +389,9 @@ crate::support::qt_tests! {
         open.choose_filter(ShortcutFilter::All);
         let other = &described[1];
         let key = other.key.strip_prefix("shortcuts.").unwrap_or(&other.key).to_owned();
-        let recorder = format!("shortcuts-recorder-{key}");
-        assert!(open.root.set_text(&recorder, "keySequence", "Meta+Space"));
-        assert!(open.root.emit(&recorder, "keySequenceModified"));
+        let row = Shortcut { open, key };
+        row.record(KEY_SPACE, META);
+        let (open, key) = (&row.open, &row.key);
         let change = PreferencesChange::SetShortcut {
             shortcut: other.action,
             accelerator: "<Super>space".to_owned(),
@@ -430,6 +452,32 @@ crate::support::qt_tests! {
         assert_eq!(listed(&open).len(), commands.len(), "every command");
     }
 
+    /// The `atalhos-conflitos` preview click selects the Conflicts tab: the same emit the
+    /// preview sends checks the chip and lists only the colliding row.
+    fn the_conflicts_preview_click_selects_the_conflicts_tab() {
+        let (open, described) = open_with_a_collision();
+        let action = described[0].action;
+        open.show(SectionId::Shortcuts);
+        assert!(
+            support::until(|| open.root.emit("shortcuts-group-conflicts", "clicked")),
+            "the conflicts group never took the preview click"
+        );
+        support::settle();
+        assert_eq!(open.text("shortcuts-group-conflicts", "checked"), "true");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let commands = describe_command_shortcuts(&localizer, &open.state.areas_snapshot().0);
+        let listed: Vec<String> = commands
+            .iter()
+            .filter(|row| {
+                open.root
+                    .type_of(&format!("shortcuts-row-{}", row.command))
+                    .is_some()
+            })
+            .map(|row| row.command.to_string())
+            .collect();
+        assert_eq!(listed, [action.action_id().to_owned()]);
+    }
+
     /// No heading groups the commands (the list is flat): All lists one row per command, and
     /// the page ends with the folded base combinations.
     fn the_shortcuts_page_is_flat_and_ends_with_the_folded_base_combinations() {
@@ -449,6 +497,14 @@ crate::support::qt_tests! {
         assert!(
             open.number("shortcuts-bases", "y") > open.number("shortcuts-list", "y"),
             "the base combinations come after the commands"
+        );
+        open.click("shortcuts-bases", "open the base combinations");
+        let title = "shortcuts-combination-title-1";
+        assert!(support::until(|| open.root.type_of(title).is_some()));
+        assert_eq!(
+            open.text(title, "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Medium.css().to_string(),
+            "a combination takes the weight of its row"
         );
     }
 
@@ -496,7 +552,7 @@ crate::support::qt_tests! {
                 })
                 .count()
         };
-        assert_eq!(listed(&open), 6);
+        assert_eq!(listed(&open), 7);
         open.choose_filter(ShortcutFilter::All);
         assert_eq!(listed(&open), commands.len());
     }
@@ -536,6 +592,11 @@ crate::support::qt_tests! {
         assert_eq!(
             open.text("shortcuts-empty-title", "text"),
             localizer.text("ui-shortcuts-empty-title")
+        );
+        assert_eq!(
+            open.text("shortcuts-empty-title", "font.weight"),
+            tessera_ui::toolkit::layout::Weight::Bold.css().to_string(),
+            "the title takes the weight of its node"
         );
         assert_eq!(
             open.text("shortcuts-empty-hint", "text"),

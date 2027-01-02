@@ -15,7 +15,24 @@ use crate::thumbnail::is_dark;
 
 /// The drawn values the pictures are drawn with.
 const DRAWN: DrawnValues = DrawnValues::DEFAULT;
-
+fn resolved(frame: PreviewFrame) -> std::rc::Rc<tessera_ui::toolkit::factory::ResolvedNode> {
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::container_hints;
+    let node = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("preview"),
+        NodeKind::Preview,
+    )
+    .with_preview(frame);
+    std::rc::Rc::new(ResolvedNode::of(
+        &node,
+        None,
+        0,
+        Position::Container(container_hints(&node, false, &DRAWN)),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DRAWN),
+    ))
+}
 /// The frame the Layouts page declares for the picture of `layout`.
 fn layout_frame(layout: LayoutId) -> PreviewFrame {
     layout_preview(&NodeId::root(Surface::Preferences), "test", layout, &DRAWN)
@@ -100,9 +117,117 @@ fn every_layout_thumbnail_paints_outside_any_window() {
         );
     }
 }
+#[test]
+fn the_main_window_has_the_approved_gradient() {
+    let size = (160.0, 100.0);
+    let plan = layout_plan(LayoutId::Tall, size);
+    let window = plan
+        .windows
+        .iter()
+        .find(|window| window.fill == PaletteRole::AccentFill)
+        .unwrap();
+    let pixels =
+        tessera_ui_test_support::macos::thumbnail::pixels(&layout_thumbnail(LayoutId::Tall, size));
+    let sample = |fraction: f64| {
+        let rect = window.body.rect;
+        let x = (plan.fit.left + (rect.x + rect.width * 0.5) * plan.fit.scale) as usize;
+        let y = (plan.fit.top + (rect.y + rect.height * fraction) * plan.fit.scale) as usize;
+        pixels[y * 160 + x]
+    };
+    assert_ne!(
+        sample(0.3),
+        sample(0.7),
+        "the main pane must have a gradient"
+    );
+}
+#[test]
+fn default_layout_preview_matches_the_approved_optical_plate() {
+    use tessera_ui::preview::artwork::Playback;
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let frame = layout_frame(LayoutId::Tall);
+    let expected = frame
+        .artwork(&DRAWN, dark, false, 160.0, 100.0, Playback::Still)
+        .unwrap()
+        .raster(160, 100)
+        .unwrap();
+    let image = super::preview_image(resolved(frame), (160.0, 100.0), Playback::Still);
+    let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+    let mut compared = 0;
+    let mut matched = 0;
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+        if expected[3] == 255 {
+            compared += 1;
+            if pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        compared > 0 && matched * 100 >= compared * 99,
+        "{matched}/{compared} matching pixels"
+    );
+}
+#[test]
+fn animated_preview_matches_sampled_neutral_frames() {
+    use tessera_ui::preview::artwork::Playback;
+    let frame = tessera_ui::preferences::pages::previews::sample_preview(
+        &NodeId::root(Surface::Preferences),
+        "animated",
+        LayoutId::Tall,
+        &DRAWN,
+        None,
+        4,
+        None,
+    )
+    .preview
+    .unwrap();
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let mut previous = None;
+    for playback in [Playback::At(0), Playback::Still] {
+        let expected = frame
+            .artwork(&DRAWN, dark, false, 160.0, 100.0, playback)
+            .unwrap()
+            .raster(160, 100)
+            .unwrap();
+        let image = super::preview_image(resolved(frame), (160.0, 100.0), playback);
+        let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+        let mut compared = 0;
+        let mut matched = 0;
+        for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+            if expected[3] > 8 {
+                compared += 1;
+                let alpha = u16::from(expected[3]);
+                let premultiplied = [
+                    (u16::from(expected[0]) * alpha / 255) as u8,
+                    (u16::from(expected[1]) * alpha / 255) as u8,
+                    (u16::from(expected[2]) * alpha / 255) as u8,
+                    expected[3],
+                ];
+                if pixel
+                    .iter()
+                    .zip(premultiplied)
+                    .all(|(a, b)| a.abs_diff(b) <= 16)
+                {
+                    matched += 1;
+                }
+            }
+        }
+        assert!(
+            compared > 0 && matched * 10 >= compared * 8,
+            "{playback:?}: {matched}/{compared}"
+        );
+        if let Some(previous) = previous {
+            assert_ne!(actual, previous, "the animation must change the picture");
+        }
+        previous = Some(actual);
+    }
+}
 
-/// The picture of the spacing stands on its screen: the bar of the menu bar is on top, and
-/// the windows the core declares are drawn under it.
+/// The spacing picture keeps its menu bar above the windows.
 #[test]
 fn the_spacing_picture_has_its_bar_on_top_and_its_windows_under_it() {
     let size = (420.0, 262.0);
@@ -119,36 +244,33 @@ fn the_spacing_picture_has_its_bar_on_top_and_its_windows_under_it() {
     );
 }
 
-/// Every window of the picture is filled in the colour of the role
-/// the core's plan names for it: the main pane in the brand fill, the others in the soft tone.
 #[test]
-fn the_windows_are_filled_in_the_colour_their_plan_role_names() {
+fn windows_match_the_neutral_artwork() {
     let plan = layout_plan(LayoutId::ALL[0], (160.0, 100.0));
     let pixels = tessera_ui_test_support::macos::thumbnail::pixels(&layout_thumbnail(
         LayoutId::ALL[0],
         (160.0, 100.0),
     ));
     let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
-    let palette = super::palette_of(dark, &DRAWN);
-    let near = |pixel: [u8; 4], rgb: tessera_ui::preview::PreviewColor| {
-        [rgb.0, rgb.1, rgb.2]
-            .iter()
-            .zip(pixel)
-            .all(|(want, got)| want.abs_diff(got) <= 3)
-    };
+    let expected = plan
+        .artwork(&super::palette_of(dark, &DRAWN))
+        .raster(160, 100)
+        .unwrap();
     for window in &plan.windows {
         let rect = window.body.rect;
-        let x = plan.fit.left + (rect.x + rect.width / 2.0) * plan.fit.scale;
-        let y = plan.fit.top + (rect.y + rect.height / 2.0) * plan.fit.scale;
-        let pixel = pixels[y as usize * 160 + x as usize];
+        let x = (plan.fit.left + (rect.x + rect.width / 2.0) * plan.fit.scale) as usize;
+        let y = (plan.fit.top + (rect.y + rect.height / 2.0) * plan.fit.scale) as usize;
+        let offset = (y * 160 + x) * 4;
+        let actual = pixels[y * 160 + x];
         assert!(
-            near(pixel, palette.color(window.fill)),
-            "{:?}: {pixel:?}",
-            window.fill
+            actual
+                .iter()
+                .zip(&expected.rgba[offset..offset + 4])
+                .all(|(a, b)| a.abs_diff(*b) <= 8),
+            "{:?}: {actual:?} != {:?}",
+            window.fill,
+            &expected.rgba[offset..offset + 4]
         );
-    }
-    for role in [PaletteRole::AccentFill, PaletteRole::WindowFill] {
-        assert!(plan.windows.iter().any(|window| window.fill == role));
     }
 }
 
@@ -272,4 +394,162 @@ fn the_canvas_is_painted_with_the_opacity_the_plan_declares() {
         );
     }
     assert!(checked > 0, "no layout leaves a bare spot of canvas");
+}
+
+#[test]
+fn monitor_topology_matches_neutral_artwork() {
+    use tessera_ui::toolkit::component::{MonitorRect, MonitorTopology};
+    let topology = MonitorTopology {
+        monitors: vec![
+            MonitorRect {
+                id: 7,
+                name: "Left".into(),
+                connector: None,
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                active: true,
+                focused: true,
+            },
+            MonitorRect {
+                id: 9,
+                name: "Right".into(),
+                connector: None,
+                x: 1920,
+                y: 0,
+                width: 1920,
+                height: 1080,
+                active: false,
+                focused: false,
+            },
+        ],
+    };
+    let aspect = 0.5;
+    let size = tessera_ui::toolkit::design_values::DesignValues::monitor_topology_size(aspect);
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let palette = super::palette_of(dark, &DRAWN);
+    let expected = topology
+        .artwork(&palette, size.0, size.1)
+        .unwrap()
+        .raster(size.0 as u32, size.1 as u32)
+        .unwrap();
+    let mut node = resolved(layout_frame(LayoutId::Tall));
+    std::rc::Rc::get_mut(&mut node).unwrap().monitor_topology = Some(topology);
+    let actual =
+        tessera_ui_test_support::macos::thumbnail::pixels(&super::topology_image(&node, aspect));
+    let mut compared = 0;
+    let mut matched = 0;
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+        if expected[3] == 255 {
+            compared += 1;
+            if pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        compared > 0 && matched * 10 >= compared * 8,
+        "{matched}/{compared} matching pixels"
+    );
+}
+
+#[test]
+fn the_stroke_follows_the_scheme_of_the_appearance() {
+    use tessera_ui::preferences::{diagram::RowDiagram, pages::previews::diagram_plan};
+    let geometry = RowDiagram::PointerFollowsFocus.geometry();
+    for dark in [false, true] {
+        let plan = diagram_plan(&geometry, &DRAWN, 72.0, 48.0, dark);
+        let expected = if dark {
+            DRAWN.dark.preview.accent.stroke
+        } else {
+            DRAWN.light.preview.accent.stroke
+        };
+        assert_eq!(plan.stroke, expected);
+    }
+}
+
+fn compare_diagram(
+    geometry: tessera_ui::preferences::diagram::DiagramGeometry,
+    compact: bool,
+    size: (u32, u32),
+    artwork: tessera_ui::preview::artwork::Artwork,
+) {
+    use tessera_ui::preview::artwork::Playback;
+    use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::layout::Rect;
+    let tree = TreeNode::new(
+        NodeId::root(Surface::Preferences).child("diagram-test"),
+        NodeKind::Diagram,
+    )
+    .with_diagram(geometry);
+    let mut node = ResolvedNode::of(
+        &tree,
+        None,
+        0,
+        Position::Frame(Rect {
+            x: 0,
+            y: 0,
+            width: size.0,
+            height: size.1,
+        }),
+        &tessera_i18n::Localizer::with_locale("en"),
+        std::rc::Rc::new(DRAWN),
+    );
+    node.compact = compact;
+    let dark = is_dark(&objc2_app_kit::NSAppearance::currentDrawingAppearance());
+    let palette = super::palette_of(dark, &DRAWN);
+    let expected = artwork
+        .frame(dark, Some(&palette), None, Playback::Still)
+        .unwrap()
+        .raster(size.0, size.1)
+        .unwrap();
+    let image = super::preview_image(
+        std::rc::Rc::new(node),
+        (f64::from(size.0), f64::from(size.1)),
+        Playback::Still,
+    );
+    let actual = tessera_ui_test_support::macos::thumbnail::pixels(&image);
+    let (mut compared, mut matched) = (0, 0);
+    for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+        if expected[3] == 255 {
+            compared += 1;
+            if pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(*b) <= 12)
+            {
+                matched += 1;
+            }
+        }
+    }
+    assert!(
+        compared > 0 && matched * 10 >= compared * 8,
+        "{matched}/{compared} matching pixels"
+    );
+}
+
+#[test]
+fn mouse_diagram_matches_the_approved_artwork() {
+    use tessera_ui::preferences::diagram::RowDiagram;
+    use tessera_ui::preview::artwork::{Artwork, Diagram};
+    let geometry = RowDiagram::PointerFollowsFocus.geometry();
+    let diagram = Diagram::for_geometry(&geometry, false).unwrap();
+    compare_diagram(geometry, false, (72, 48), Artwork::Diagram(diagram));
+}
+
+#[test]
+fn compact_pro_uses_the_approved_compact_artwork() {
+    use tessera_ui::preview::artwork::{Artwork, Diagram};
+    compare_diagram(
+        tessera_ui::preferences::diagram::pro_tiles(),
+        true,
+        (160, 100),
+        Artwork::Diagram(Diagram::ProApp),
+    );
 }

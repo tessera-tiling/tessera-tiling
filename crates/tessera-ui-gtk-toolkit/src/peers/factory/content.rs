@@ -2,6 +2,7 @@
 //! Realizing the content nodes: diagrams, previews, notes, feedback and info lines, banners and tables.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 impl GtkFactory {
     pub(super) fn realize_diagram(&mut self, node: &ResolvedNode) -> GtkDiagram {
@@ -11,7 +12,10 @@ impl GtkFactory {
         if matches!(node.symbol, Some(Symbol::Application(_))) {
             return self.application_mark(node);
         }
-        if node.symbol == Some(Symbol::OwnApplication) {
+        if matches!(
+            node.symbol,
+            Some(Symbol::OwnApplication | Symbol::BrandMark)
+        ) {
             return self.own_application_mark(node);
         }
         // A hand-written condition is tagged with a pill that says so, not a code mark.
@@ -32,36 +36,70 @@ impl GtkFactory {
                     area,
                     size: |_| (0, 0),
                     picture: None,
+                    symbol_node: None,
                 },
                 node,
             );
         }
-        // A diagram with no grid is the glyph its symbol names.
+        let symbol = node
+            .diagram
+            .is_none()
+            .then(|| self.symbol_widget(node))
+            .flatten();
         if node.diagram.is_none()
-            && let Some(glyph) = icon_glyph(node.symbol)
+            && let Some(glyph) = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol))
         {
             let area = gtk4::DrawingArea::builder()
-                .accessible_role(gtk4::AccessibleRole::Img)
+                .accessible_role(picture_role(node))
                 .css_classes(["row-diagram"])
                 .build();
             let root = gtk4::Overlay::new();
+            let tiled = node.look == Look::IconTile;
+            if tiled {
+                let side = px(node.drawn.icon_tile().side);
+                root.add_css_class("tessera-icon-tile");
+                root.set_size_request(side, side);
+                root.set_halign(gtk4::Align::Center);
+                root.set_valign(gtk4::Align::Center);
+                root.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                area.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                glyph.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                glyph.set_halign(gtk4::Align::Center);
+                glyph.set_valign(gtk4::Align::Center);
+            }
             root.set_child(Some(&area));
             root.add_overlay(&glyph);
+            root.set_measure_overlay(&glyph, true);
             let mut built = Built::new(&area, TextSink::Name(area.clone().upcast()));
             built.root = root.upcast();
+            built.symbol = symbol;
             let core = self.core(node, built);
             return finished(
                 GtkDiagram {
                     core,
                     area,
-                    size: |_| (16, 16),
+                    size: if tiled {
+                        |drawn| {
+                            let side = px(drawn.icon_tile().side);
+                            (side, side)
+                        }
+                    } else {
+                        |_| {
+                            let side = px(DesignValues::GLYPH_SIDE);
+                            (side, side)
+                        }
+                    },
                     picture: None,
+                    symbol_node: None,
                 },
                 node,
             );
         }
         let area = gtk4::DrawingArea::builder()
-            .accessible_role(gtk4::AccessibleRole::Img)
+            .accessible_role(picture_role(node))
             .css_classes(["row-diagram"])
             .build();
         let name = TextSink::Name(area.clone().upcast());
@@ -71,10 +109,11 @@ impl GtkFactory {
 
     pub(super) fn realize_preview(&mut self, node: &ResolvedNode) -> GtkDiagram {
         if node.id.surface() == TreeSurface::Hud {
-            let paint: Painter = Box::new(hud::thumbnail_painter(*node.drawn));
+            let paint: Painter =
+                Box::new(hud::thumbnail_painter(node.clone(), Rc::clone(&self.style)));
             return self.diagram_of(
                 node,
-                hud::thumbnail(),
+                hud::thumbnail(node.accessible_name.as_deref()),
                 TextSink::Kept,
                 hud::thumbnail_size,
                 Some(paint),
@@ -83,7 +122,7 @@ impl GtkFactory {
         }
         // The picture is as tall as its width asks: a card taller than it must not stretch it.
         let area = gtk4::DrawingArea::builder()
-            .accessible_role(gtk4::AccessibleRole::Img)
+            .accessible_role(picture_role(node))
             .hexpand(true)
             .valign(gtk4::Align::Start)
             .css_classes(["tessera-preview"])
@@ -128,7 +167,39 @@ impl GtkFactory {
         if node.heading.is_some() {
             label.add_css_class("tessera-banner-title");
         }
-        self.control(node, Built::new(&label, TextSink::Label(label.clone())))
+        let mut built = Built::new(&label, TextSink::Label(label.clone()));
+        if child(node).wrap_at.is_some() {
+            let holder = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            holder.append(&label);
+            let layout: crate::preferences::pictures::picture::ColumnLayout =
+                gtk4::glib::Object::new();
+            layout.set_natural(true);
+            layout.set_start(true);
+            holder.set_layout_manager(Some(layout));
+            built.root = holder.upcast();
+            built.native = Some(label.clone().upcast());
+        }
+        // The sign of a reason stands before its first word, in the room the core keeps for it.
+        let room = tessera_ui::toolkit::layout::sign_room(node.kind, node.symbol, &self.table);
+        let symbol = (room > 0).then(|| self.symbol_widget(node)).flatten();
+        if room > 0
+            && let Some(sign) = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol))
+        {
+            let side = px(self.table.metric(Measure::IconSide));
+            sign.set_size_request(side, side);
+            sign.set_valign(gtk4::Align::Start);
+            sign.add_css_class("error");
+            let line = gtk4::Box::new(gtk4::Orientation::Horizontal, px(room) - side);
+            line.append(&sign);
+            line.append(&built.root);
+            built.root = line.upcast();
+            built.native = Some(label.upcast());
+            built.symbol = symbol;
+        }
+        self.control(node, built)
     }
 
     pub(super) fn realize_feedback(&mut self, node: &ResolvedNode) -> GtkControl {
@@ -167,32 +238,39 @@ impl GtkFactory {
         // A line of the HUD card names its drawn text: its type is the card's, not the page's.
         if node.drawn_text.is_some() {
             let label = hud::line(node);
-            return self.control(node, Built::new(&label, TextSink::Label(label.clone())));
+            let mut built = Built::new(&label, TextSink::Label(label.clone()));
+            if node.drawn_text == Some(tessera_ui::toolkit::names::DrawnText::HudTitle) {
+                built.root = hud::with_room_for_a_sign(&label).upcast();
+                built.native = Some(label.upcast());
+            }
+            return self.control(node, built);
         }
         // A card title or section heading: its role and level are what a reader navigates by.
         // A pill is a fact, never a heading, whatever size its text takes.
-        if pill_class(node.look).is_none()
-            && let Some(level) = match (node.heading, child(node).text) {
-                (Some(HeadingLevel::One), _) => Some(1),
-                (Some(HeadingLevel::Two), _) => Some(2),
-                (Some(HeadingLevel::Three), _) => Some(3),
-                (None, Some(Text::Title | Text::Brand | Text::Heading)) => Some(2),
-                (None, Some(Text::CardTitle | Text::SheetTitle)) => Some(4),
-                _ => None,
+        if let Some(heading) = tessera_ui::toolkit::component::gtk_info_heading(
+            node.heading,
+            child(node).text,
+            pill_class(node.look).is_some(),
+            node.page_title,
+        ) {
+            let title = common::heading_with_level("", i32::from(heading.level));
+            // `.detail h3`: the title of a detail card reads at 1.15 em of the body text,
+            // not at the body size of every other heading.
+            if matches!(child(node).text, Some(Text::CardTitle)) {
+                title.add_css_class(CARD_TITLE_CLASS);
             }
-        {
-            let title = common::heading_with_level("", level);
             // The name of a group is one line, however narrow its column: it asks its own width
             // and the controls below take the rest (`.knobs h3`). A name longer than the window
             // is cut at the end (the peer gives it a tooltip with the whole name) and never widens the window.
-            title.set_wrap(false);
-            title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            // The title bar names the section: the page keeps its title for readers of the tree.
-            title.set_visible(!node.page_title);
+            title.set_wrap(!heading.ellipsize_end);
+            if heading.ellipsize_end {
+                title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            }
+            title.set_visible(heading.visible);
             // The page declares the weight of its heading (`.group>h3`, `WEIGHT_BOLD`); a heading
             // that asks for none reads in the weight of every heading of its level.
             let weight = match node.heading {
-                Some(_) => node.heading_weight(u8::try_from(level).unwrap_or(u8::MAX)),
+                Some(_) => node.heading_weight(heading.level),
                 None => child(node).weight,
             };
             if !matches!(weight, Weight::Regular) {
@@ -216,24 +294,28 @@ impl GtkFactory {
             label.set_hexpand(true);
             label.set_halign(gtk4::Align::End);
         }
-        if node.level == Level::Success {
-            label.add_css_class("tessera-info-success");
+        if child(node).ink == Some(Color::Accent) {
+            label.add_css_class("tessera-info-accent");
         }
         if let Some(class) = pill_class(node.look) {
             label.add_css_class(class);
-            // A pill is one line, however narrow its row.
-            label.set_wrap(false);
-            // A pill is as wide as its text, never stretched across its line.
-            label.set_halign(if node.look == Look::Here {
-                gtk4::Align::End
-            } else {
-                gtk4::Align::Start
-            });
-            // The command field of an agent fills its line up to the button that copies it.
-            if node.look == Look::Command {
-                label.set_hexpand(true);
-                label.set_halign(gtk4::Align::Fill);
+            // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+            if matches!(node.look, Look::Tag(_)) && child(node).ink == Some(Color::Text) {
+                label.add_css_class("tessera-pill-ink");
             }
+            // A pill is one line, however narrow its row; a command may take more.
+            use tessera_ui::toolkit::component::{PillPlacement, pill_text_layout};
+            let (placement, wraps) = pill_text_layout(node.look, child(node).wraps);
+            label.set_wrap(wraps);
+            let align = match placement {
+                PillPlacement::End => gtk4::Align::End,
+                PillPlacement::Start => gtk4::Align::Start,
+                PillPlacement::Fill => {
+                    label.set_hexpand(true);
+                    gtk4::Align::Fill
+                }
+            };
+            label.set_halign(align);
         }
         if let Some(text) = child(node).text {
             label.set_size_request(-1, px(self.table.text(text)));
@@ -247,11 +329,19 @@ impl GtkFactory {
             ),
         }
         limit_lines(&label, node);
+        // A text that only pictures what its row says is not read (`picture_role`).
+        if node.decorative {
+            label.set_accessible_role(gtk4::AccessibleRole::Presentation);
+        }
         self.control(node, Built::new(&label, TextSink::Label(label.clone())))
     }
 
     pub(super) fn realize_banner(&mut self, node: &ResolvedNode) -> GtkControl {
-        self.control(node, banner_strip(node))
+        let symbol = self.symbol_widget(node);
+        let glyph = symbol.as_ref().map(|(area, _)| area.clone().upcast());
+        let mut built = banner_strip(node, glyph);
+        built.symbol = symbol;
+        self.control(node, built)
     }
 
     pub(super) fn realize_table(&mut self, node: &ResolvedNode) -> GtkControl {

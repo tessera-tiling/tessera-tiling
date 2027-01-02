@@ -27,7 +27,7 @@ import Meta from 'gi://Meta';
 
 import { HotkeyGrabs } from './hotkeys.js';
 import { PanelIndicator } from './indicator.js';
-import { Inspection, isManaged } from './inspection.js';
+import { Inspection, isManaged, isPinned, windowState } from './inspection.js';
 import { Mutations } from './mutations.js';
 import { POLICY } from './policy.js';
 import { Transport } from './transport.js';
@@ -35,7 +35,12 @@ import { Transport } from './transport.js';
 // A grab op is a bit set (Mutter 51: MOVING 1, KEYBOARD_MOVING 257, MOVING_UNCONSTRAINED 1025; every
 // resize carries a direction bit from 4096 up or the keyboard-resize bit 512), so a move is tested
 // by its bits and not by equality with three named values.
-const RESIZE_BITS = 0xf000 | 0x200;
+const RESIZE_DIRECTIONS = 0xf000;
+const RESIZE_BITS = RESIZE_DIRECTIONS | 0x200;
+function isPointerResize(op) {
+    // Keyboard grabs have bit 0x100 even after a direction has been chosen.
+    return Number.isInteger(op) && (op & RESIZE_DIRECTIONS) !== 0 && (op & 0x300) === 0;
+}
 function isMove(op) {
     return Number.isInteger(op) && (op & Meta.GrabOp.MOVING) !== 0 && (op & RESIZE_BITS) === 0;
 }
@@ -343,8 +348,12 @@ export default class TesseraExtension {
     }
 
     _emitGrab(event, win, op) {
-        if (!win || !isMove(op)) return;
-        if (event === 'window_drag_ended') {
+        if (!win) return;
+        if (isPointerResize(op)) {
+            event = event === 'window_drag_began' ? 'window_resize_started' : 'window_resize_finished';
+        } else if (!isMove(op)) {
+            return;
+        } else if (event === 'window_drag_ended') {
             const [x, y] = global.get_pointer();
             this._emitWindow(win, event, { x, y });
             return;
@@ -355,18 +364,49 @@ export default class TesseraExtension {
 
     _watchWindow(win) {
         if (this._frameSignals.has(win)) return;
+        isPinned(win); // remembered before the window can move to a monitor that hides it
         const frame = () => {
             const r = win.get_frame_rect();
             this._emitWindow(win, 'window_frame_changed', { frame: { x: r.x, y: r.y, width: r.width, height: r.height } });
         };
+        // State facts are re-read at emission, so each event carries what the snapshot reads.
+        const state = () => {
+            this._emitWindow(win, 'window_state_changed', { state: windowState(win) });
+        };
         this._frameSignals.set(win, [
             win.connect('position-changed', frame),
             win.connect('size-changed', frame),
+            win.connect('notify::maximized-horizontally', state),
+            win.connect('notify::maximized-vertically', state),
+            win.connect('notify::minimized', state),
+            win.connect('notify::fullscreen', state),
+            win.connect('notify::on-all-workspaces', state),
+            win.connect('notify::wm-class', () => {
+                this._keepFocusFromCard(win);
+                this._keepPanelUnlisted(win);
+            }),
             win.connect('unmanaged', () => {
                 this._emitWindow(win, 'window_disappeared');
                 this._unwatchWindow(win);
             }),
         ]);
+    }
+
+    // Mutter gives a new normal window the focus. A splash screen gets none and stands in the centre of the monitor as
+    // well, so the card of Tessera becomes one. Its id arrives after the window is created and before it is shown,
+    // which is when Mutter decides. A splash screen is no window Tessera manages, so the card leaves the inventory.
+    _keepFocusFromCard(win) {
+        if (win.get_wm_class() !== POLICY.card_application_id) return;
+        this._emitWindow(win, 'window_disappeared');
+        this._unwatchWindow(win);
+        win.set_type(Meta.WindowType.SPLASHSCREEN);
+        win.make_above();
+    }
+
+    // The shortcuts panel comes and goes with its keys: the overview and Alt+Tab leave it out. It stays a normal
+    // window, so it keeps the keyboard.
+    _keepPanelUnlisted(win) {
+        if (win.get_wm_class() === POLICY.panel_application_id) win.hide_from_window_list();
     }
 
     _unwatchWindow(win) {

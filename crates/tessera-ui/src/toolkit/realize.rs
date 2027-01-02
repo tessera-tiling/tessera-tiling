@@ -11,15 +11,111 @@ use tessera_i18n::Localizer;
 use super::component::{NodeKind, Tree, TreeNode};
 use super::diff::{Patch, diff};
 use super::drawn::DrawnValues;
-use super::factory::{Ground, Position, ResolvedNode, ToolkitFactory, described_text};
+use super::factory::{
+    Ground, Position, ResolvedNode, ToolkitFactory, described_text, unwritten_reason,
+};
 use super::id::NodeId;
 use super::layout::{
-    Direction, Frame, Rect, Size, TranslationTable, Viewport, body_shown, container_hints,
-    placed_layout, shown, solve,
+    Direction, Frame, LayoutSpec, Rect, Size, SizeRule, TranslationTable, Viewport, body_shown,
+    container_hints, placed_layout, shown, solve, value_box_width,
 };
 use super::peers::Peer;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::shell::page_head_id;
+mod choice;
+pub use choice::{ChoiceDisplay, gtk_choice_minimum};
+mod surface;
+
+#[cfg(test)]
+mod selected_fill;
+#[cfg(test)]
+mod surface_checks;
+
+pub const DISCLOSURE_ICON: &str = "go-next-symbolic";
+pub const DISCLOSURE_GAP: i32 = 6;
+pub const DISCLOSURE_POINTS: [(f64, f64); 3] = [(9.0, 5.0), (16.0, 12.0), (9.0, 19.0)];
+
+pub fn direct_dialog_close(node: &ResolvedNode) -> bool {
+    node.parent.as_ref().is_some_and(|parent| {
+        node.id == parent.child(crate::preferences::pages::dialogs::CLOSE_KEY)
+    })
+}
+
+pub fn action_row_title(title: &str, button: Option<&str>) -> Option<bool> {
+    (!title.is_empty()).then(|| title != button.unwrap_or_default())
+}
+
+pub const fn captionless(row_captions: bool, parent: Option<NodeKind>) -> bool {
+    row_captions || matches!(parent, Some(NodeKind::Card))
+}
+
+pub fn card_heading(
+    node: &ResolvedNode,
+    axis: super::layout::Axis,
+    parent: Option<NodeKind>,
+) -> Option<&str> {
+    (node.heading.is_some()
+        && axis == super::layout::Axis::Horizontal
+        && parent == Some(NodeKind::Card))
+    .then(|| node.text.as_deref().filter(|text| !text.is_empty()))
+    .flatten()
+}
+
+pub fn button_wraps(text: &str) -> bool {
+    text.chars().nth(24).is_some()
+}
+
+pub fn application_monogram(node: &ResolvedNode, text: &str) -> Option<String> {
+    use super::component::Symbol;
+    (node.kind == NodeKind::Diagram
+        && node.diagram.is_none()
+        && matches!(node.symbol, Some(Symbol::Application(_))))
+    .then(|| {
+        text.chars()
+            .next()
+            .map(char::to_uppercase)
+            .map_or_else(String::new, String::from_iter)
+    })
+}
+
+pub fn winui_menu_choice(id: &NodeId) -> bool {
+    *id == crate::preferences::pages::nav::selector_id()
+}
+
+pub fn placeholder_width(placeholder: &str) -> i32 {
+    i32::try_from(placeholder.chars().count()).unwrap_or(-1)
+}
+
+pub fn clipped_choice_width(cap: Option<f64>, widest: f64) -> Option<f64> {
+    cap.filter(|cap| widest > *cap)
+}
+
+pub fn winui_group_shows_title(node: &TreeNode) -> bool {
+    use super::component::Look;
+    node.text.is_some()
+        && (node.kind == NodeKind::Page
+            || matches!(node.look, Look::Headed | Look::FormHeading)
+            || node.kind == NodeKind::Group
+                && (node.heading.is_some()
+                    || node
+                        .children
+                        .iter()
+                        .any(|child| child.kind == NodeKind::Radio)))
+}
+
+#[test]
+fn no_selection_displays_the_title_without_editing_the_choice() {
+    let vacant = ChoiceDisplay::new("Move to…", None);
+    assert_eq!(vacant.placeholder, Some("Move to…"));
+    assert_eq!(vacant.selected, 0);
+    assert_eq!(ChoiceDisplay::edit(0, vacant.offset()), None);
+    assert_eq!(ChoiceDisplay::edit(1, vacant.offset()), Some(0));
+
+    let chosen = ChoiceDisplay::new("Move to…", Some(1));
+    assert_eq!(chosen.placeholder, None);
+    assert_eq!(chosen.selected, 1);
+    assert_eq!(ChoiceDisplay::edit(0, chosen.offset()), Some(0));
+}
 
 /// How the nodes of a realization get their [`Position`].
 #[derive(Clone, Copy, Debug)]
@@ -81,7 +177,8 @@ impl<F: ToolkitFactory> Realizer<F> {
     /// the sizes `measure` gives natively, and keeps the answer for the next
     /// [`Realizer::realize`] ([`Realizer::set_compact_under`]). Says whether the answer changed,
     /// so the library realizes the tree again only then. A library asks again when the width
-    /// of its page, the language or the tree changes.
+    /// of its page, the language or the tree changes. `measure` is asked only for the nodes the
+    /// answer needs.
     pub fn fold_tables(
         &mut self,
         tree: &Tree,
@@ -90,20 +187,25 @@ impl<F: ToolkitFactory> Realizer<F> {
         drawn: &DrawnValues,
         measure: impl Fn(&TreeNode, u32) -> Size,
     ) -> bool {
-        let viewport = Viewport {
-            size: Size {
-                width,
-                height: u32::MAX / 2,
-            },
-            compact: self.compact,
+        // Measuring is slow in a library: a tree whose tables have one form is not measured.
+        let folded: Vec<NodeId> = if folded_tables(tree, |_| true).is_empty() {
+            Vec::new()
+        } else {
+            let viewport = Viewport {
+                size: Size {
+                    width,
+                    height: u32::MAX / 2,
+                },
+                compact: self.compact,
+            };
+            let frames = solve(tree, table, viewport, Direction::Ltr, drawn, measure);
+            let framed: std::collections::HashSet<&NodeId> =
+                frames.iter().map(|frame| &frame.id).collect();
+            folded_tables(tree, |id| framed.contains(id))
+                .into_iter()
+                .cloned()
+                .collect()
         };
-        let frames = solve(tree, table, viewport, Direction::Ltr, drawn, measure);
-        let framed: std::collections::HashSet<&NodeId> =
-            frames.iter().map(|frame| &frame.id).collect();
-        let folded: Vec<NodeId> = folded_tables(tree, |id| framed.contains(id))
-            .into_iter()
-            .cloned()
-            .collect();
         let changed = folded != self.compact_under;
         self.compact_under = folded;
         changed
@@ -122,9 +224,8 @@ impl<F: ToolkitFactory> Realizer<F> {
     /// that were there. A tree equal to the last
     /// one, in the same language and with the same drawn values, calls nothing.
     ///
-    /// The previews and diagrams take the accent in force
-    /// ([`DrawnValues::with_accent_in_force`]): a provider only reports its platform accent, and
-    /// realizing again after the accent changed repaints them.
+    /// Non-HUD pictures take the accent in force. A HUD keeps the notice palette supplied
+    /// by its surface, including the contrast adjustment for the layout card.
     ///
     /// Then each live node whose spoken text is new or changed asks its peer to announce it,
     /// once. The first realization tells nothing: the reader meets the surface as it is.
@@ -135,7 +236,11 @@ impl<F: ToolkitFactory> Realizer<F> {
         localizer: &Localizer,
         placement: Placement<'_>,
     ) -> Result<(), RealizeError> {
-        let drawn = drawn.with_accent_in_force();
+        let drawn = if tree.root().id.surface() == crate::toolkit::id::Surface::Hud {
+            *drawn
+        } else {
+            drawn.with_accent_in_force()
+        };
         let drawn = match self.nodes.first() {
             Some(node) if *node.drawn == drawn => Rc::clone(&node.drawn),
             _ => Rc::new(drawn),
@@ -163,6 +268,9 @@ impl<F: ToolkitFactory> Realizer<F> {
                 .collect()
         };
         self.apply(&patches, &nodes);
+        if !patches.is_empty() {
+            self.factory.realized(tree);
+        }
         for (id, text, live) in told {
             self.peer(&id).announce(&text, live);
         }
@@ -246,6 +354,16 @@ fn folded_tables(tree: &Tree, framed: impl Fn(&NodeId) -> bool) -> Vec<&NodeId> 
         .collect()
 }
 
+/// Resolves a tree for an adapter without creating toolkit peers.
+pub fn resolve_tree(
+    tree: &Tree,
+    drawn: &DrawnValues,
+    localizer: &Localizer,
+    placement: Placement<'_>,
+    compact: bool,
+) -> Result<Vec<ResolvedNode>, RealizeError> {
+    resolve(tree, &Rc::new(*drawn), localizer, placement, compact, &[])
+}
 /// Every node of `tree` in tree order, with its text resolved and its place worked out.
 fn resolve(
     tree: &Tree,
@@ -275,9 +393,17 @@ fn resolve(
         }
     };
     let mut resolved = Vec::new();
-    let mut pending: Vec<(&TreeNode, Option<&NodeId>, usize)> = vec![(tree.root(), None, 0)];
+    let mut pending = vec![(
+        tree.root(),
+        None::<&NodeId>,
+        0,
+        (
+            super::names::ColorSpec::role(super::names::Color::WindowBackground),
+            Vec::new(),
+        ),
+    )];
     let mut parents: HashMap<&NodeId, &NodeId> = HashMap::new();
-    while let Some((node, parent, index)) = pending.pop() {
+    while let Some((node, parent, index, inherited_surface)) = pending.pop() {
         let compact = compact_at(&node.id);
         let position = match placement {
             Placement::Containers => Position::Container(container_hints(node, compact, drawn)),
@@ -296,13 +422,23 @@ fn resolve(
             Rc::clone(drawn),
         );
         resolved_node.description = described_text(tree, node, localizer);
+        resolved_node.own_description |= unwritten_reason(tree.root(), node).is_some();
         resolved_node.compact = compact;
         if let Some(parent) = parent {
             parents.insert(&node.id, parent);
             if let Some(above) = tree.get(parent)
                 && let Some(at) = above.children.iter().position(|child| child.id == node.id)
             {
-                resolved_node.layout = placed_layout(above, at, compact);
+                let placed = placed_layout(above, at, compact);
+                // The plain number box of a row keeps its box width in either form: the
+                // compact column would read that width along its own axis and drop it.
+                resolved_node.layout = match value_box_width(node.kind, &node.layout) {
+                    Some(width) => LayoutSpec {
+                        size: SizeRule::Metric(width),
+                        ..placed
+                    },
+                    None => placed,
+                };
             }
             resolved_node.page_title = is_page_title(node, parent, &parents);
             resolved_node.row_captions = matches!(
@@ -327,6 +463,10 @@ fn resolve(
             }
         }
         resolved_node.ground = ground_of(tree, node, &parents);
+        let (surface_color, surface_tints) =
+            surface::painted_surface(node, drawn, inherited_surface);
+        resolved_node.surface_color = surface_color;
+        resolved_node.surface_tints.clone_from(&surface_tints);
         resolved.push(resolved_node);
         let body = body_shown(node);
         let children: Vec<&TreeNode> = node
@@ -339,7 +479,14 @@ fn resolve(
                 .into_iter()
                 .enumerate()
                 .rev()
-                .map(|(place, child)| (child, Some(&node.id), place)),
+                .map(|(place, child)| {
+                    (
+                        child,
+                        Some(&node.id),
+                        place,
+                        (surface_color, surface_tints.clone()),
+                    )
+                }),
         );
     }
     Ok(resolved)

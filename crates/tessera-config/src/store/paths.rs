@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Loading of the configuration file the application resolved.
 //!
-//! The application owns the path: it names the per-platform file (XDG on Linux,
-//! Application Support on macOS, the roaming application data folder on Windows)
+//! The application owns the path: it names the file (`~/.config/tessera` on every system)
 //! and hands it here. This crate neither resolves a directory nor looks anywhere
 //! else, and it never migrates a user's file.
 

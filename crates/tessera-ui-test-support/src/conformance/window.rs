@@ -76,6 +76,7 @@ impl WindowHost for ReferenceHost {
             WindowCommand::Focus(node) => self.focused = Some(node.clone()),
             WindowCommand::Form { narrow } => self.narrow = *narrow,
             WindowCommand::Render
+            | WindowCommand::AskPermission
             | WindowCommand::ClearSearch
             | WindowCommand::Retext
             | WindowCommand::SetScheme
@@ -127,7 +128,7 @@ impl WindowHarness for ReferenceHost {
 /// table order: a section the model does not offer (sync where it is unsupported) is absent.
 fn offered_sections() -> Vec<SectionId> {
     let mut model = crate::preferences::PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     crate::SectionId::all()
         .iter()
         .copied()
@@ -164,8 +165,11 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
         host,
         WindowInput::Open { page: None },
         |h| {
-            h.sidebar_order() == offered_sections()
-                && h.visible()
+            assert!(
+                h.sidebar_order() == offered_sections(),
+                "window contract: step `open` failed: sidebar order"
+            );
+            h.visible()
                 && h.section() == Some(OPENING_PAGE)
                 && h.focused() == Some(nav_item_id(OPENING_PAGE))
         },
@@ -193,9 +197,23 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
         host,
         WindowInput::ChangeAnswered(PreferencesChange::SetTilingEnabled(true), Ok(())),
         |h| {
-            h.toast_shown()
-                && !h.armed().is_empty()
-                && h.toast_lifetime() == Some(crate::preferences::pages::notices::TOAST_LIFETIME)
+            assert!(
+                h.toast_shown(),
+                "window contract: step `saved toast` failed: toast visibility"
+            );
+            assert!(
+                !h.armed().is_empty(),
+                "window contract: step `saved toast` failed: toast timer"
+            );
+            assert!(
+                h.toast_lifetime() == Some(crate::preferences::pages::notices::TOAST_LIFETIME),
+                "window contract: step `saved toast` failed: toast lifetime"
+            );
+            assert!(
+                h.sidebar_order() == offered_sections(),
+                "window contract: step `saved toast` failed: sidebar order"
+            );
+            true
         },
     );
     let timer = *host.armed().last().expect("a toast timer");
@@ -237,6 +255,30 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
         WindowInput::Open { page: None },
         |h| h.visible() && h.section() == Some(OPENING_PAGE),
     );
+}
+/// What the native desktop reports while Preferences is behind another window.
+pub struct BackgroundProjection {
+    pub section: Option<SectionId>,
+    pub focused: Option<NodeId>,
+    pub preferences_active: bool,
+    pub other_active: bool,
+}
+
+/// A lost Pro page moves focus to Activate without bringing Preferences forward.
+pub fn assert_pro_withdrawal_in_background(
+    activate: SectionId,
+    pro_page: SectionId,
+    read: impl Fn() -> BackgroundProjection,
+    withdraw: impl FnOnce(),
+) {
+    let before = read();
+    assert_eq!(before.section, Some(pro_page));
+    assert!(before.other_active && !before.preferences_active);
+    withdraw();
+    let after = read();
+    assert_eq!(after.section, Some(activate));
+    assert_eq!(after.focused, Some(nav_item_id(activate)));
+    assert!(after.other_active && !after.preferences_active);
 }
 
 /// A provider whose window draws the Tiling switch in its header finds it by search: `search`

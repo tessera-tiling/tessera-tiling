@@ -20,7 +20,6 @@ use tessera_core::Command;
 use tessera_core::layout::LayoutId;
 use tessera_core::timing::POLL_INTERVAL;
 use tessera_ui::preferences::ClickPickOutcome;
-use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::tray::TrayAction;
 use tessera_ui::{PreferencesChange, ScopeChoice};
 
@@ -275,7 +274,7 @@ fn cases() -> Vec<Case> {
             input: Input::Preferences(PreferencesChange::SelectLayout(LayoutId::Wide)),
             expect: Expect::Applied(
                 |reply| *reply == Reply::Announce(Announcement::Layout(LayoutId::Wide)),
-                |fx, _| fx.session.state().shared_layout().layout == LayoutId::Wide,
+                |fx, _| fx.session.state().effective(None).layout() == LayoutId::Wide,
             ),
         },
         Case {
@@ -299,10 +298,7 @@ fn cases() -> Vec<Case> {
             name: "the tray asks the caller to open the preferences",
             prepare: no_preparation,
             input: Input::Tray(TrayAction::OpenPreferences),
-            expect: Expect::Applied(
-                |reply| *reply == Reply::OpenPage(SectionId::Session),
-                |_, _| true,
-            ),
+            expect: Expect::Applied(|reply| *reply == Reply::OpenPage(None), |_, _| true),
         },
         Case {
             name: "the tray asks the caller to quit",
@@ -312,7 +308,9 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "the shutdown releases the shortcuts and restores the windows",
-            prepare: no_preparation,
+            prepare: |fx| {
+                fx.session.handle(Input::Start).result.unwrap();
+            },
             input: Input::Shutdown,
             expect: Expect::Applied(
                 |reply| *reply == Reply::Applied,
@@ -321,7 +319,10 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "a shutdown that cannot release the shortcuts says so",
-            prepare: |fx| *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true,
+            prepare: |fx| {
+                fx.session.handle(Input::Start).result.unwrap();
+                *fx.shared.faults.fail_shortcut_unregister.lock().unwrap() = true;
+            },
             input: Input::Shutdown,
             expect: Expect::Refused(message_ids::OPERATION_REQUEST_FAILED),
         },
@@ -340,6 +341,7 @@ fn cases() -> Vec<Case> {
             input: Input::Reload,
             expect: Expect::Refused(
                 tessera_config::ConfigError::Parse {
+                    line: None,
                     path: Default::default(),
                     message: String::new(),
                 }
@@ -464,10 +466,14 @@ fn the_feedback_an_input_produces_comes_back_with_its_answer() {
     let handled = fx.session.handle(Input::Action("expand-main".into()));
 
     assert_eq!(handled.result, Ok(Reply::Applied));
-    // The clamp is announced, then the overflow policy it applied, then the
-    // clamp of the frame re-tiled with the learned floor (the fake clamps
-    // every request): all of it comes back with the answer.
-    assert_eq!(handled.feedback.len(), 3, "{:?}", handled.feedback);
+    // The adjustment is announced, but the unconfirmed clamp has not re-tiled the output.
+    assert_eq!(handled.feedback.len(), 1, "{:?}", handled.feedback);
+    assert!(
+        fx.session
+            .state()
+            .minimum_floor(WindowId::new(2))
+            .is_unknown()
+    );
     assert!(
         handled.feedback[0].text.contains("x"),
         "the clamped frame is announced: {:?}",
@@ -501,6 +507,10 @@ fn the_tray_reaches_the_preferences_and_action_paths() {
     for (tray, other) in pairs {
         let mut from_tray = fixture_off_plan(CONFIG);
         let mut from_other = fixture_off_plan(CONFIG);
+        // Both sessions are past the wait for their first frames, however slow this computer is.
+        for fixture in [&mut from_tray, &mut from_other] {
+            fixture.manual_clock().advance(Duration::from_mins(1));
+        }
 
         let tray_handled = from_tray.session.handle(tray.clone());
         let other_handled = from_other.session.handle(other.clone());

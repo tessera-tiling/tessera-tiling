@@ -17,8 +17,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::{Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Rect, Size, TranslationTable, Viewport};
-use tessera_ui::toolkit::names::{Color, ControlSize, Measure, Spacing, Text};
+use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
 use tessera_ui::toolkit::native_exceptions::TRANSLATION_TABLES;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -29,61 +28,7 @@ use tessera_ui_test_support::conformance::{
     PeerFacts, PeerInventory, assert_names_follow_tree, assert_tolerance_ratchet, peer_violations,
 };
 
-const QML: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/qml/Translation.qml");
-
-/// `Translation.qml`'s own numbers: a name whose property is a literal has that value, one that
-/// reads `Kirigami.Units` or a palette has none a test can see and is 0.
-struct Table(String);
-
-impl Table {
-    fn value(&self, property: &str) -> u32 {
-        let needle = format!("property real {property}:");
-        self.0
-            .lines()
-            .find_map(|line| line.split_once(&needle))
-            .and_then(|(_, rest)| rest.trim().trim_end_matches(';').parse::<f64>().ok())
-            .map_or(0, |value| value as u32)
-    }
-}
-
-impl TranslationTable for Table {
-    fn spacing(&self, name: Spacing) -> u32 {
-        self.value(&format!("spacing{name:?}"))
-    }
-    fn control_size(&self, name: ControlSize) -> u32 {
-        self.value(&format!("control{name:?}"))
-    }
-    fn text(&self, name: Text) -> u32 {
-        self.value(&format!("text{name:?}"))
-    }
-    fn metric(&self, name: Measure) -> u32 {
-        self.value(&format!("measure{name:?}"))
-    }
-
-    fn rule_row_step(&self) -> u32 {
-        self.metric(tessera_ui::toolkit::names::Measure::RuleRowMinHeight)
-            + self.metric(tessera_ui::toolkit::names::Measure::Hairline)
-    }
-    fn one_control(&self, _look: tessera_ui::toolkit::component::Look) -> bool {
-        false
-    }
-    fn row_cards(&self) -> bool {
-        false
-    }
-    fn page_head_in_list(&self) -> bool {
-        true
-    }
-    fn shell_frame(&self, role: tessera_ui::toolkit::layout::ShellFrame) -> u32 {
-        match role {
-            tessera_ui::toolkit::layout::ShellFrame::PageBlock => 22,
-            tessera_ui::toolkit::layout::ShellFrame::TreeGap => {
-                self.spacing(tessera_ui::toolkit::names::Spacing::Tight)
-            }
-            tessera_ui::toolkit::layout::ShellFrame::SelectorMargin
-            | tessera_ui::toolkit::layout::ShellFrame::SelectorHeight => 0,
-        }
-    }
-}
+use tessera_ui_tables::qt::QtTable;
 
 /// The peers a Qt factory made, as the conformance helper reads them.
 struct Peers(BTreeMap<NodeId, QtPeerRecord>);
@@ -160,7 +105,7 @@ fn qt_inventory(tree: &Tree) -> Peers {
 /// Every reference tree (preferences, HUD, tray, notification, secondary) against its Qt peers.
 #[test]
 fn the_qt_peers_conform_to_the_trees_the_core_declared() {
-    let table = Table(std::fs::read_to_string(QML).expect("Translation.qml reads"));
+    let table = QtTable::REFERENCE;
     let mut failed = Vec::new();
     for tree in reference_trees() {
         let inventory = qt_inventory(&tree);
@@ -202,48 +147,71 @@ fn a_page_patched_through_each_transition_holds_what_a_fresh_one_holds() {
     });
 }
 
-/// C3(a): `Translation.qml` has a property for every name of `names.rs`, and the path
-/// `TRANSLATION_TABLES` declares for Qt is that file.
 #[test]
-fn translation_qml_holds_every_name_the_core_declares() {
-    let qml = std::fs::read_to_string(QML).expect("Translation.qml reads");
-    let has = |prefix: &str, name: String| {
-        let property = format!("property real {prefix}{name}:");
-        let colour = format!("property color {prefix}{name}:");
-        qml.contains(&property) || qml.contains(&colour)
-    };
-    let mut missing = Vec::new();
-    for name in Spacing::ALL {
-        if !has("spacing", format!("{name:?}")) {
-            missing.push(format!("spacing {name:?}"));
-        }
+fn symbol_rasters_follow_neutral_appearance_and_scale_for_each_peer_kind() {
+    use tessera_ui::toolkit::component::{NodeKind, Symbol};
+    use tessera_ui::toolkit::factory::{Position, ResolvedNode};
+    use tessera_ui::toolkit::id::Surface;
+    use tessera_ui::toolkit::names::{ColorScheme, DefaultThemePalette};
+
+    for kind in [
+        NodeKind::NavItem,
+        NodeKind::Button,
+        NodeKind::Chip,
+        NodeKind::Diagram,
+    ] {
+        let tree =
+            TreeNode::new(NodeId::root(Surface::Preferences), kind).with_symbol(Symbol::Copy);
+        let node = ResolvedNode::of(
+            &tree,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 16,
+                height: 16,
+            }),
+            &Localizer::with_locale("en"),
+            std::rc::Rc::new(DrawnValues::DEFAULT),
+        );
+        let render = |scheme, scale| {
+            QtFactory::symbol_raster(
+                &node,
+                &DefaultThemePalette,
+                scheme,
+                false,
+                false,
+                scale,
+                &QtTable::REFERENCE,
+            )
+            .expect("approved symbol renders")
+        };
+        let light = render(ColorScheme::Light, 1.0);
+        let dark = render(ColorScheme::Dark, 1.0);
+        let double = render(ColorScheme::Light, 2.0);
+        assert_eq!((light.width, light.height), (16, 16));
+        assert_eq!((double.width, double.height), (32, 32));
+        assert!(
+            light
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
+        assert_ne!(light.rgba, dark.rgba);
     }
-    for name in ControlSize::ALL {
-        if !has("control", format!("{name:?}")) {
-            missing.push(format!("control size {name:?}"));
-        }
-    }
-    for name in Text::ALL {
-        if !has("text", format!("{name:?}")) {
-            missing.push(format!("text {name:?}"));
-        }
-    }
-    for name in Color::ALL {
-        if !has("color", format!("{name:?}")) {
-            missing.push(format!("color {name:?}"));
-        }
-    }
-    for name in Measure::ALL {
-        if !has("measure", format!("{name:?}")) {
-            missing.push(format!("measure {name:?}"));
-        }
-    }
-    assert!(missing.is_empty(), "Translation.qml lacks: {missing:?}");
+}
+
+/// The dimensions come from the registered Rust table.
+#[test]
+fn qt_registers_its_table() {
     let entry = TRANSLATION_TABLES
         .iter()
         .find(|table| table.provider == "tessera-ui-qt")
         .expect("TRANSLATION_TABLES names the Qt table");
-    assert!(QML.ends_with(entry.path), "{} is not {QML}", entry.path);
+    assert_eq!(entry.path, "crates/tessera-ui-tables/src/qt.rs");
 }
 
 /// The tray and the notification are realized by the freedesktop renderer (StatusNotifierItem
@@ -277,7 +245,13 @@ fn the_tray_and_the_notification_are_realized_by_the_freedesktop_renderer() {
     };
     let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide]);
     let tray_tree = tray_menu(&model);
-    let notice = notification_of("Tessera", "Layout: Tall");
+    let notice = notification_of(
+        "Tessera",
+        tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Layout: Tall",
+        ),
+    );
 
     let tray = factory.tray_menu(&node_of(&tray_tree));
     let notifier = factory.notification(&node_of(&notice));
@@ -356,6 +330,74 @@ fn qml_gets_the_frame_and_the_dialog_behaviour_the_core_declares() {
     assert!(dialogs > 0, "the trees hold a dialog");
 }
 
+/// QML draws a valid custom-script status as the core's tag pill and keeps any other status a
+/// plain label: the JSON carries the core's tag measures only for a brand tag.
+#[test]
+fn qml_gets_the_tag_pill_of_a_tag_and_whether_it_is_of_the_brand() {
+    use serde_json::json;
+    use tessera_ui::toolkit::component::{Level, Look, NodeKind, TagTone, TextRef};
+    use tessera_ui_qt::peers::json::node_json;
+
+    let root = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences);
+    let valid = TreeNode::new(root.child("valid"), NodeKind::Info)
+        .with_look(Look::Tag(TagTone::Brand))
+        .with_text(TextRef::verbatim("Valid"));
+    let error = TreeNode::new(root.child("error"), NodeKind::Info)
+        .with_level(Level::Failure)
+        .with_look(Look::Tag(TagTone::Muted))
+        .with_text(TextRef::verbatim("Error"));
+    let failure = TreeNode::new(root.child("failure"), NodeKind::Info)
+        .with_look(Look::Tag(TagTone::Failure))
+        .with_text(TextRef::verbatim("Failure"));
+    let plain =
+        TreeNode::new(root.child("plain"), NodeKind::Note).with_text(TextRef::verbatim("Note"));
+    let tree = Tree::new(
+        TreeNode::new(root.clone(), NodeKind::Page)
+            .with_children(vec![valid, error, failure, plain]),
+    )
+    .expect("tree builds");
+
+    let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+    realizer
+        .realize(
+            &tree,
+            &DrawnValues::DEFAULT,
+            &Localizer::with_locale("en"),
+            Placement::Containers,
+        )
+        .expect("tree realizes");
+    let factory = realizer.factory();
+
+    let tag = DrawnValues::DEFAULT.areas.tag;
+    let valid_json = node_json(factory, tree.get(&root.child("valid")).unwrap()).unwrap();
+    assert_eq!(
+        valid_json["tag"],
+        json!({
+            "radius": tag.radius,
+            "paddingBlock": tag.padding_block,
+            "paddingInline": tag.padding_inline,
+            "borderWidth": tag.border_width,
+            "textPercent": tag.text_percent,
+            "weight": tag.text_weight.css(),
+            "brand": true,
+            "failure": false,
+            "textInk": false,
+        }),
+        "a brand tag carries the core's tag measures",
+    );
+
+    let error_json = node_json(factory, tree.get(&root.child("error")).unwrap()).unwrap();
+    assert_eq!(
+        error_json["tag"]["brand"], false,
+        "an error is a tag, not one of the brand"
+    );
+    let failure_json = node_json(factory, tree.get(&root.child("failure")).unwrap()).unwrap();
+    assert_eq!(failure_json["tag"]["failure"], true);
+    assert_eq!(error_json["tag"]["failure"], false);
+    let plain_json = node_json(factory, tree.get(&root.child("plain")).unwrap()).unwrap();
+    assert!(plain_json["tag"].is_null(), "a plain note draws no pill");
+}
+
 /// QML places an overlay, lines up a question's buttons and wraps a description as the core
 /// declares them on the node (`LayoutSpec::anchor`, `buttons`, `wrap_at`): the JSON it gets
 /// carries those, with the toast's gap as the pixels the core's drawn values give.
@@ -384,7 +426,7 @@ fn qml_gets_the_anchor_the_buttons_and_the_wrap_the_core_declares() {
             cancel: tessera_ui::toolkit::component::TextRef::new(
                 tessera_i18n::ids::UI_RESET_LAYOUTS_CANCEL,
             ),
-            destructive: false,
+            destructive: true,
         },
     ))
     .expect("the question is a tree");
@@ -402,6 +444,18 @@ fn qml_gets_the_anchor_the_buttons_and_the_wrap_the_core_declares() {
             let Some(given) = node_json(realizer.factory(), node) else {
                 continue;
             };
+            if node.kind == tessera_ui::toolkit::component::NodeKind::Question {
+                let expected =
+                    (node.level == tessera_ui::toolkit::component::Level::Failure).then(|| {
+                        node.children
+                            .iter()
+                            .find(|child| child.prominent)
+                            .unwrap()
+                            .id
+                            .to_string()
+                    });
+                assert_eq!(given["destructiveButton"], json!(expected));
+            }
             let layout = node.layout;
             match layout.anchor {
                 Some(Anchor::Center) => {
@@ -499,6 +553,7 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let miniature = Miniature {
         layout: LayoutId::Tall,
         tiled: vec![MiniaturePiece {
+            window: None,
             rect: PreviewRect {
                 x: 0.0,
                 y: 0.0,
@@ -578,6 +633,23 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let n5_json = node_json(factory, tree.get(&root.keyed("preview", "sample")).unwrap()).unwrap();
     assert!(n5_json["picture_plan_settled"].is_object());
     assert!(n5_json["preview"]["picturePlanSettled"].is_object());
+    assert_eq!(n5_json["preview"]["artwork"]["node"], n5_json["id"]);
+    assert!(
+        n5_json["preview"]["artwork"]["scope"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            > 0
+    );
+    assert!(
+        n5_json["preview"]["artwork"]["revision"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            > 0
+    );
     assert!(
         !n5_json["picture_plan_settled"]["windows"]
             .as_array()
@@ -587,6 +659,15 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
 
     let n6_json = node_json(factory, tree.get(&root.child("spacing-preview")).unwrap()).unwrap();
     assert!(n6_json["picture_plan_settled"].is_object());
+    assert_eq!(n6_json["preview"]["artwork"]["node"], n6_json["id"]);
+    assert_eq!(
+        n6_json["preview"]["artwork"]["scope"],
+        n5_json["preview"]["artwork"]["scope"]
+    );
+    assert_ne!(
+        n6_json["preview"]["artwork"]["revision"],
+        n5_json["preview"]["artwork"]["revision"]
+    );
 
     // In compact form, Compact::Only realizes
     realizer.set_compact(true);
@@ -602,6 +683,8 @@ fn qml_gets_the_layout_spec_fields_and_picture_plan_the_core_declares() {
     let compact_factory = realizer.factory();
     let n2_json = node_json(compact_factory, tree.get(&root.child("node-2")).unwrap()).unwrap();
     assert_eq!(n2_json["only"], true);
+    assert_eq!(n2_json["visibleWide"], false);
+    assert_eq!(n2_json["visibleCompact"], true);
     assert_eq!(n2_json["hide"], false);
     assert_eq!(n2_json["indent"], false);
 }

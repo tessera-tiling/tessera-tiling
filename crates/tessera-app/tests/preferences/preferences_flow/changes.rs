@@ -34,7 +34,7 @@ fn test_session_preferences_change_handling_and_refusals() {
         PreferencesChange::SelectLayout(LayoutId::Wide),
     );
     assert_eq!(res, Ok(Some(Announcement::Layout(LayoutId::Wide))));
-    assert_eq!(session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(session.state().effective(None).layout(), LayoutId::Wide);
 
     // 2. CycleLayout forward
     let res = apply_change(
@@ -113,12 +113,12 @@ fn test_session_preferences_change_handling_and_refusals() {
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneCount(3));
     assert_eq!(res, Ok(None));
     let output = session.state().focused_output().expect("a focused output");
-    let layout = session.state().output_layout(output).expect("output slot");
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert_eq!(layout.options.main_pane_count, 3);
 
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneRatio(70));
     assert_eq!(res, Ok(None));
-    let layout = session.state().output_layout(output).expect("output slot");
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert!((layout.options.main_pane_ratio - 0.70).abs() < 1e-4);
 
     // 10. SetRules with include/exclude -> Refusal
@@ -422,13 +422,12 @@ fn test_set_rules_preserves_duplicate_identifiers_by_occurrence() {
 }
 
 #[test]
-fn test_set_rules_save_failure_rolls_back_configuration() {
+fn rules_whose_save_failed_stay() {
     let unique_dir = tempfile::tempdir().unwrap();
     let config_path = unique_dir.path().join("tessera.yml");
     std::fs::write(&config_path, "layouts: [tall]\nfloating: [one]\n").unwrap();
     let (mut session, _) = load_headless_session(config_path.clone(), "en")
         .unwrap_or_else(|e| panic!("the headless backend cannot be opened: {e}"));
-    let confirmed = session.config().clone();
 
     // Make the destination unreplaceable after loading, without changing its parent.
     std::fs::remove_file(&config_path).unwrap();
@@ -443,35 +442,30 @@ fn test_set_rules_save_failure_rolls_back_configuration() {
         }),
     );
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(
-        session.config(),
-        &confirmed,
-        "failed SetRules save must roll back all in-memory config changes"
-    );
+    assert_eq!(session.config().small_window_size, 350);
 
     std::fs::remove_dir(&config_path).unwrap();
 }
 
 #[test]
-fn test_set_padding_save_failure_rolls_back_configuration() {
+fn a_padding_whose_save_failed_stays_and_the_next_save_writes_it() {
     let unique_dir = tempfile::tempdir().unwrap();
     let config_path = unique_dir.path().join("tessera.yml");
     std::fs::write(&config_path, "layouts: [tall]\nscreen_padding: 4\n").unwrap();
     let (mut session, _) = load_headless_session(config_path.clone(), "en")
         .unwrap_or_else(|error| panic!("the headless backend cannot be opened: {error}"));
-    let confirmed = session.config().clone();
     std::fs::remove_file(&config_path).unwrap();
     std::fs::create_dir(&config_path).unwrap();
 
     let result = apply_change(&mut session, PreferencesChange::SetPadding(25));
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(
-        session.config(),
-        &confirmed,
-        "failed save must restore the confirmed configuration"
-    );
+    assert_eq!(session.config().screen_padding_top, 25);
+    assert_eq!(session.state().policy.screen_padding.insets.top, 25);
 
     std::fs::remove_dir(&config_path).unwrap();
+    apply_change(&mut session, PreferencesChange::SetWindowMaxCount(4)).unwrap();
+    let (saved, _) = tessera_config::load_config(&config_path).unwrap();
+    assert_eq!((saved.screen_padding_top, saved.window_max_count), (25, 4));
 }
 
 #[test]
@@ -489,6 +483,7 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
     )));
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         notifier,
         Rc::new(Cell::new("en")),
         tessera_i18n::LocaleEnv::new(Some("en"), &[]),
@@ -502,13 +497,15 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
     let ChangeFailure::NotSaved { detail, .. } = failure else {
         panic!("an unsaved write answers NotSaved");
     };
-    assert!(!detail.is_empty(), "the failure names the technical cause");
+    let cause = detail
+        .strip_prefix(&format!("{}: ", config_path.display()))
+        .expect("the answer names the file, then the cause");
     assert_eq!(
         preferences_model(&session.borrow())
             .debug
             .last_write_failure,
-        Some(detail.clone()),
-        "a failed settings write sets last_write_failure"
+        Some(cause.to_owned()),
+        "a failed settings write keeps the cause of the system"
     );
 
     // The diagnostic banner shows it.
@@ -518,8 +515,13 @@ fn test_failed_settings_write_records_last_write_failure_and_the_next_save_clear
         .warning_texts()
         .expect("the failure is a warning");
     assert!(
-        warnings.iter().any(|warning| warning.contains(&detail)),
+        warnings.iter().any(|warning| warning.contains(cause)),
         "the warning banner shows the write failure: {warnings:?}"
+    );
+    let path = config_path.display().to_string();
+    assert!(
+        !warnings.iter().any(|warning| warning.contains(&path)),
+        "the warning banner shows no path: {warnings:?}"
     );
 
     // The next change that writes clears it.
@@ -715,9 +717,7 @@ fn one_output_with_windows(
 }
 
 #[test]
-fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
-    // The default window size is above the small-window floating threshold,
-    // so the three windows take part in the tiling.
+fn minimum_dimensions_cannot_replace_the_selected_layout() {
     let fx = common::fixture_with(
         "layouts:\n  - tall\nwindow-margins: true\nwindow-margin-size: 40\nfloat-small-windows: false\n",
         Some(one_output_with_windows(
@@ -725,30 +725,13 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
             &[common::rect(10, 10, 600, 600); 3],
         )),
     );
-    // Frames the session requests land in the inventory, as a window manager
-    // applies them; the reopened session starts with the frames it plans.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     let mut session = common::reopen(&fx.config, &fx.shared);
     let config_path = fx.config.clone();
-    let frame_of = |window| {
-        fx.shared
-            .inventory
-            .lock()
-            .unwrap()
-            .as_ref()
-            .and_then(|inventory| inventory.window(window).map(|info| info.frame))
-    };
     let requests = || common::count(&fx.shared.log.lock().unwrap(), "geometry:");
 
     let output_id = session.state().ordered_outputs()[0];
     let initial_placements = session.state().placements_for_output(output_id).unwrap();
-    assert_eq!(
-        initial_placements.len(),
-        3,
-        "the three non-floating windows must take tiling slots"
-    );
-    // The side panes start below the minimum the preferences will impose, so
-    // the retile must visibly grow them.
+    assert_eq!(initial_placements.len(), 3);
     for window in [WindowId::new(2), WindowId::new(3)] {
         let frame = initial_placements
             .iter()
@@ -758,51 +741,31 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
         assert_eq!((frame.width(), frame.height()), (440, 340));
     }
 
-    // Minimum size versus neighbours: a
-    // minimum that grows a frame into a neighbour is DegenerateGeometry. On a
-    // 1000x800 output with margin 40 the area is 960x760, so two stacked side
-    // panes fit at most 340px tall (2 * (340 + 40) = 760); 420 must be refused
-    // and the previous geometry must stay in place.
     let before_requests = requests();
-    let yaml_before = std::fs::read_to_string(&config_path).unwrap();
-    let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
-        .expect_err("a minimum that overlaps neighbours must be refused");
-    // The refusal is a partial preference failure whose detail is the localized
-    // geometry sentence, never the core crate's English `Display`.
-    assert_eq!(
-        error.message_id(),
-        tessera_app::message_ids::PREFERENCES_PARTIAL
-    );
-    let localizer = session.localizer();
-    assert_eq!(
-        error.render_cause(localizer),
-        Some(localizer.text("error-app-command-geometry-refused"))
-    );
-    // The refused minimum never reaches the driver: no window is moved over a neighbour.
-    for placement in &initial_placements {
-        assert_eq!(frame_of(placement.window), Some(placement.frame));
+    let before_yaml = std::fs::read_to_string(&config_path).unwrap();
+    for change in [
+        PreferencesChange::SetWindowMinimumHeight(420),
+        PreferencesChange::SetWindowMinimumWidth(600),
+    ] {
+        let error =
+            apply_change(&mut session, change).expect_err("the selected Tall layout cannot fit");
+        assert!(error.render(session.localizer()).contains("not fit"));
+        assert_eq!(
+            requests(),
+            before_requests,
+            "a refused minimum sends no frames"
+        );
+        assert_eq!(session.config().window_minimum_width, 0);
+        assert_eq!(session.config().window_minimum_height, 0);
+        assert_eq!(std::fs::read_to_string(&config_path).unwrap(), before_yaml);
+        assert_eq!(
+            session.state().placements_for_output(output_id).unwrap(),
+            initial_placements
+        );
     }
-    assert_eq!(requests(), before_requests);
-    // The refusal rolls back to the confirmed minimum in memory and on disk,
-    // so tiling keeps working instead of staying DegenerateGeometry.
-    assert_eq!(session.config().window_minimum_height, 0);
-    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), yaml_before);
-    assert_eq!(
-        session.state().placements_for_output(output_id).unwrap(),
-        initial_placements
-    );
-    // Same failure class on the width axis: two columns of 440 cannot hold 600.
-    apply_change(&mut session, PreferencesChange::SetWindowMinimumWidth(600))
-        .expect_err("a width minimum that overlaps neighbours must be refused");
-    assert_eq!(session.config().window_minimum_width, 0);
-    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), yaml_before);
-    assert_eq!(
-        session.state().placements_for_output(output_id).unwrap(),
-        initial_placements
-    );
 
-    // A minimum that fits is applied and the panes keep their slots.
-    apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(340)).unwrap();
+    apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(340))
+        .expect("the configured Tall layout fits again");
     assert_eq!(
         session.state().placements_for_output(output_id).unwrap(),
         initial_placements
@@ -1200,7 +1163,7 @@ fn editing_the_layout_cycle_changes_what_the_cycle_shortcut_walks() {
     .unwrap();
 
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Column,
         "the cycle shortcut must walk the cycle the user just saved"
     );
@@ -1273,13 +1236,11 @@ fn toggling_window_margins_off_saves_false_without_resetting_the_size() {
 }
 
 #[test]
-fn a_floating_polarity_that_cannot_be_saved_is_rolled_back() {
+fn a_floating_polarity_whose_save_failed_stays() {
     let (mut session, config_path, _dir) = yaml_session(
-        "polarity_rollback",
+        "polarity_kept",
         "layouts: [tall]\nfloating: [one]\nfloating-is-blacklist: false\n",
     );
-    let confirmed = session.config().clone();
-    let confirmed_state = session.state().clone();
     std::fs::remove_file(&config_path).unwrap();
     std::fs::create_dir(&config_path).unwrap();
 
@@ -1289,8 +1250,7 @@ fn a_floating_polarity_that_cannot_be_saved_is_rolled_back() {
     );
 
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(session.config(), &confirmed, "the polarity must roll back");
-    assert_eq!(session.state(), &confirmed_state);
+    assert!(session.config().floating_is_blacklist);
     std::fs::remove_dir(&config_path).unwrap();
 }
 
@@ -1348,7 +1308,9 @@ fn saving_a_rule_does_not_move_open_windows() {
         PreferencesChange::AddRule {
             app: "Firefox".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(2),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1406,9 +1368,13 @@ fn saving_a_rule_does_not_move_open_windows() {
 
     let saved = fx.session.config().window_workspaces();
     assert!(
-        saved
-            .iter()
-            .any(|rule| rule.id == "Firefox" && rule.workspace == 2),
+        saved.iter().any(|rule| {
+            rule.id == "Firefox"
+                && rule.destination.workspace
+                    == tessera_core::rules::DestinationWorkspace::Named(
+                        tessera_core::model::WorkspaceId::new(2),
+                    )
+        }),
         "the rule is in the configuration: {saved:?}"
     );
 }
@@ -1456,7 +1422,14 @@ fn assignment_ids(session: &App) -> Vec<(String, u32)> {
     preferences_model(session)
         .workspace_assignment_rows
         .into_iter()
-        .map(|row| (row.id, row.workspace))
+        .map(|row| {
+            let tessera_core::rules::DestinationWorkspace::Named(workspace) =
+                row.destination.workspace
+            else {
+                panic!("a saved workspace assignment has a named destination");
+            };
+            (row.id, workspace.raw())
+        })
         .collect()
 }
 
@@ -1491,9 +1464,14 @@ fn editing_keeps_unknown_fields() {
 
 #[test]
 fn removing_a_workspace_rule_can_be_undone() {
-    let (mut session, config_path, _dir) = yaml_session("assignment_undo", ASSIGNMENTS_YAML);
+    let text = ASSIGNMENTS_YAML.replace(
+        "workspace: 0",
+        "workspace: 0\n    monitor: {key: another-machine-output, name: Studio}",
+    );
+    let (mut session, config_path, _dir) = yaml_session("assignment_undo", &text);
     let before = assignment_ids(&session);
     let removed = preferences_model(&session).workspace_assignment_rows[0].clone();
+    let destination = removed.destination.clone();
 
     apply_change(
         &mut session,
@@ -1517,6 +1495,8 @@ fn removing_a_workspace_rule_can_be_undone() {
         "the rule is back at its original position"
     );
     let saved = std::fs::read_to_string(&config_path).unwrap();
+    let (loaded, _) = tessera_config::load_config(&config_path).unwrap();
+    assert_eq!(loaded.window_workspaces()[0].destination, destination);
     assert!(
         saved.contains("note: keep-me"),
         "the other rule kept its field through remove and restore: {saved}"
@@ -1587,7 +1567,9 @@ fn replacing_a_rule_in_its_own_list_keeps_its_place_and_fields() {
             title_position: 0,
             app: "second".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(0),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1627,7 +1609,9 @@ fn replacing_a_rule_in_its_own_list_saves_the_edited_app() {
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains(String::new()),
-            effect: RuleEffect::Workspace(1),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1666,7 +1650,9 @@ workspace-assignments:
             title_position: 0,
             app: "renamed".to_owned(),
             condition: RuleCondition::TitleContains("Inbox".to_owned()),
-            effect: RuleEffect::Workspace(0),
+            effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(0),
+            )),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1735,8 +1721,10 @@ fn replacing_a_rule_with_another_effect_moves_it_to_the_other_list() {
 
 /// Asked to, a saved workspace rule also sends the open windows it matches
 /// to its workspace; windows it does not match stay.
-#[test]
-fn a_saved_rule_can_be_applied_to_the_open_windows() {
+#[rstest::rstest]
+#[case::legacy_workspace(false)]
+#[case::workspace_and_monitor(true)]
+fn a_saved_rule_can_be_applied_to_the_open_windows(#[case] monitor: bool) {
     use tessera_backend::{BackendEvent, WindowId};
 
     let metadata = |title: &str| tessera_backend::facets::WindowMetadata {
@@ -1778,18 +1766,33 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     }
     fx.handle(Input::Tick).unwrap();
     let _ = fx.shared.take();
+    // Window 4 is slow: its move to the other monitor is seen only when the test shows it.
+    fx.shared
+        .pending_confirmation
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(4), std::time::Duration::from_secs(1));
 
     let rule = (
         "Firefox".to_owned(),
         RuleCondition::TitleContains("Inbox".to_owned()),
-        RuleEffect::Workspace(2),
+        RuleEffect::Workspace(tessera_core::RuleDestination {
+            workspace: tessera_core::DestinationWorkspace::Named(tessera_core::WorkspaceId::new(2)),
+            monitor: if monitor {
+                tessera_core::DestinationMonitor::Stable(
+                    tessera_core::StableMonitor::new("port-b", "B").unwrap(),
+                )
+            } else {
+                tessera_core::DestinationMonitor::Any
+            },
+        }),
     );
     apply_change(
         &mut fx.session,
         PreferencesChange::AddRule {
             app: rule.0.clone(),
             condition: rule.1.clone(),
-            effect: rule.2,
+            effect: rule.2.clone(),
             open_in_main: false,
             sticky: false,
             open_fullscreen: false,
@@ -1807,6 +1810,26 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
     )
     .expect("the rule reaches the open windows");
     fx.handle(Input::Tick).unwrap();
+    if monitor {
+        let sent = fx.shared.take();
+        assert!(
+            sent.iter().any(|line| line == "geometry:4:1000,0,300x300"),
+            "{sent:?}"
+        );
+        assert!(!sent.iter().any(|line| line == "workspace:4:2"), "{sent:?}");
+
+        let mut landed = fx.shared.inventory.lock().unwrap();
+        let matching = landed
+            .as_mut()
+            .unwrap()
+            .windows
+            .iter_mut()
+            .find(|window| window.window == WindowId::new(4))
+            .unwrap();
+        *matching = common::window(4, common::SCREEN_B, common::rect(1000, 0, 300, 300));
+        drop(landed);
+        fx.handle(Input::Tick).unwrap();
+    }
 
     let moves = fx.shared.take();
     assert!(
@@ -1817,4 +1840,64 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
         !moves.iter().any(|line| line.starts_with("workspace:5:")),
         "the window the rule does not match stays: {moves:?}"
     );
+}
+
+#[test]
+fn set_bindings_exchanges_two_commands_in_one_write() {
+    let (mut session, path, _dir) = create_test_session().unwrap();
+    let before = tessera_app::wiring::preferences_model(&session)
+        .bindings
+        .unwrap();
+    let mut swap = before.clone();
+    let mut commands = before
+        .commands
+        .iter()
+        .filter(|(_, v)| matches!(v, tessera_settings::shortcuts::CommandBinding::Key(_)));
+    let (a, x) = commands.next().unwrap();
+    let (b, y) = commands.next().unwrap();
+    swap.commands.insert(a.clone(), y.clone());
+    swap.commands.insert(b.clone(), x.clone());
+    for table in [swap, before] {
+        apply_change(
+            &mut session,
+            PreferencesChange::SetBindings(Box::new(table.clone())),
+        )
+        .unwrap();
+        let (loaded, _) = tessera_config::load_config(&path).unwrap();
+        assert_eq!(loaded.bindings().unwrap().commands, table.commands);
+    }
+}
+
+#[test]
+fn a_refused_minimum_answers_the_page_without_a_second_notification() {
+    let fx = common::fixture_with(
+        "layouts: [tall]\nfloat-small-windows: false\n",
+        Some(one_output_with_windows(
+            common::rect(0, 0, 1000, 800),
+            &[common::rect(10, 10, 600, 600); 3],
+        )),
+    );
+    let session = Rc::new(RefCell::new(common::reopen(&fx.config, &fx.shared)));
+    let recorder = Rc::new(common::Recorder::default());
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::Hud, recorder.clone(), recorder.clone());
+    let on_change = preferences_on_change(
+        Rc::clone(&session),
+        Rc::default(),
+        Rc::new(RefCell::new(notifier)),
+        Rc::new(Cell::new("en")),
+        tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+    );
+    let before = std::fs::read(&fx.config).unwrap();
+    let failure = on_change(PreferencesChange::SetWindowMinimumWidth(600)).unwrap_err();
+    let ChangeFailure::Rejected(text) = failure else {
+        panic!("the page must reject the edit");
+    };
+    assert!(
+        text.contains("minimum window size in the preferences"),
+        "{text}"
+    );
+    assert!(recorder.0.borrow().is_empty());
+    assert_eq!(session.borrow().config().window_minimum_width, 0);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
 }

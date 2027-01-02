@@ -41,7 +41,9 @@ fn gtk_preferences_atspi_tree_exposes_roles_names_and_states() {
         let app = support::application("app.tesseratiling.test.gtkAtspiProbe");
         let localizer = Localizer::with_locale("en");
         let mut model = PreferencesModel::from_config(Settings::default(), &localizer);
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         // Pages are built when first shown, and the window opens on Session: the HUD switches
         // sit on the Application page, so a tree read before it is shown holds none of them.
         model.active_tab = SectionId::Application;

@@ -65,6 +65,8 @@ pub struct ShortcutWorker {
     pub(super) clock: Arc<dyn Clock>,
     pub(super) inventory: Arc<dyn ShortcutInventory>,
     pub(super) spawner: Arc<dyn ShortcutWorkerSpawner>,
+    /// Logs a list that cannot be read once in a session, not at each keymap change.
+    unread_list: std::sync::Once,
     /// The relay thread's `/proc` task directory, for the idle-wakeup test.
     #[cfg(test)]
     pub(super) relay_task: Arc<std::sync::OnceLock<std::io::Result<std::path::PathBuf>>>,
@@ -194,6 +196,7 @@ impl ShortcutWorker {
             clock,
             inventory,
             spawner,
+            unread_list: std::sync::Once::new(),
             #[cfg(test)]
             relay_task,
             #[cfg(test)]
@@ -338,11 +341,23 @@ impl ShortcutWorker {
             armed: true,
         };
         loop {
-            let occupied = self
-                .inventory
-                .read_inventory(self.clock.as_ref())
-                .map(|raw| keyboard::occupied_from_inventory(&raw));
-            match self.complete(claim.request.clone(), occupied) {
+            // Without the list the keys are still taken: the X server refuses each one that
+            // another client holds, and that refusal is reported as a collision.
+            let occupied = match self.inventory.read_inventory(self.clock.as_ref()) {
+                Ok(raw) => keyboard::occupied_from_inventory(&raw),
+                Err(error) => {
+                    self.unread_list.call_once(|| {
+                        tessera_backend::trace::log_lost_integration(
+                            crate::adapter::XFWM4_SLUG,
+                            &format_args!(
+                                "the XFCE shortcuts cannot be read; the X server alone tells which key is in use error={error}"
+                            ),
+                        );
+                    });
+                    Vec::new()
+                }
+            };
+            match self.complete(claim.request.clone(), Ok(occupied)) {
                 Some(next) => claim.request = next,
                 None => {
                     claim.armed = false;

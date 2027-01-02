@@ -275,6 +275,19 @@ impl CapabilityReport {
         self.capability(operation).availability.is_available()
     }
 
+    /// Whether [`BackendEvent::WorkspaceChanged`] of the workspace already in use is a switch.
+    ///
+    /// A session that lists no workspaces (macOS Spaces) has one, so a switch can only name it
+    /// again. In a session that lists them, the same workspace says that the list changed, not
+    /// that the user moved: GNOME adds one when a window closes, the layout card included, and a
+    /// card that answered it would call the next.
+    ///
+    /// [`BackendEvent::WorkspaceChanged`]: crate::BackendEvent::WorkspaceChanged
+    #[must_use]
+    pub fn switch_names_the_same_workspace(&self) -> bool {
+        !self.is_available(BackendOperation::WorkspaceEnumerate)
+    }
+
     /// Operations this report marks as available.
     #[must_use]
     pub fn operations(&self) -> OperationSet {

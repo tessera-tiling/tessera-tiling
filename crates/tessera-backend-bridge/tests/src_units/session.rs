@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use tessera_backend::IpcFault;
 use tessera_backend::{
     BackendError, BackendEvent, EnvironmentDebugInfo, InspectionFacet, InspectionRequest,
     InspectionScope, OperationId, OperationResult, Snapshot, TitleVisibility, WindowDebugInfo,
 };
-use tessera_backend_bridge::{BridgeSessionCore, CompositorBridgeClient, IpcFault, Page};
+use tessera_backend_bridge::{BridgeSessionCore, CompositorBridgeClient, Page};
 use tessera_core::WindowRuleSet;
 
 use tessera_backend::WindowState;
@@ -96,7 +97,9 @@ impl CompositorBridgeClient for FakeBridgeClient {
             windows: pages.into_iter().flatten().collect(),
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec!["1".to_owned()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }
@@ -128,6 +131,35 @@ impl CompositorBridgeClient for FakeBridgeClient {
             }],
         })
     }
+}
+
+impl tessera_backend_bridge::BridgeMutationTransport for FakeBridgeClient {
+    fn send_command(
+        &mut self,
+        _: u64,
+        _: OperationId,
+        _: tessera_backend_bridge::BridgeCommand,
+    ) -> Result<Result<tessera_backend_bridge::OperationReply, tessera_backend::Unanswered>, IpcFault>
+    {
+        Ok(Err(tessera_backend::Unanswered::Unavailable))
+    }
+
+    fn next_signal(
+        &mut self,
+        _: std::time::Instant,
+    ) -> Option<tessera_backend_bridge::BridgeSignal> {
+        None
+    }
+    fn denial_code(&self, _: &str) -> tessera_backend::operation::DiagnosticCode {
+        tessera_backend::operation::DiagnosticCode::RequestFailed
+    }
+    fn clock(&self) -> std::sync::Arc<dyn tessera_backend::operation::Clock> {
+        std::sync::Arc::new(tessera_backend::operation::SystemClock)
+    }
+    fn previous_frame(&self, _: WindowId) -> Option<Rect> {
+        None
+    }
+    fn record_frame(&mut self, _: WindowId, _: Rect) {}
 }
 
 #[test]
@@ -253,6 +285,9 @@ fn inspection_facet_delegates_windows_apps_and_environment() {
         is_managed: true,
         unmanaged_reason: None,
         placement: tessera_core::rules::WindowPlacementClass::Tiled,
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: Some(123),
     }];
     let core = BridgeSessionCore::new(client);

@@ -78,9 +78,13 @@ impl Profile for Kinds {
 }
 
 /// What a library realized: one set of facts per node id.
-struct Fake(HashMap<NodeId, PeerFacts<NodeKind>>);
+struct Fake(HashMap<NodeId, PeerFacts<NodeKind>>, Option<NodeId>);
 
 impl PeerInventory for Fake {
+    fn known_gap(&self, id: &NodeId) -> Option<&'static str> {
+        (self.1.as_ref() == Some(id)).then_some("fixture omits the save button")
+    }
+
     type Role = NodeKind;
     fn peer(&self, id: &NodeId) -> Option<PeerFacts<NodeKind>> {
         self.0.get(id).cloned()
@@ -180,6 +184,7 @@ fn conforming_with(tree: &Tree, table: &impl TranslationTable) -> Fake {
                 (frame.id, facts)
             })
             .collect(),
+        None,
     )
 }
 
@@ -494,7 +499,7 @@ fn logged(calls: &[Call], update_writes_state: bool) -> Fake {
             }
         }
     }
-    Fake(peers)
+    Fake(peers, None)
 }
 
 /// The calls a realizer makes for `pages`, realized in order in one window at their frames.
@@ -565,14 +570,11 @@ fn a_library_whose_update_writes_every_value_patches_as_it_builds() {
 
 #[test]
 fn a_library_whose_update_skips_the_state_is_caught_at_the_node() {
-    let caught = std::panic::catch_unwind(|| {
+    let message = tessera_ui_test_support::expect_refusal("a choice hides rows", || {
         assert_patched_equals_fresh(&transitions::<Kinds>(), |pages| {
             logged(&realized(pages), false)
         });
-    })
-    .expect_err("an update that skips the state differs from a fresh build");
-    let message = caught.downcast_ref::<String>().expect("the check says why");
-    assert!(message.contains("a choice hides rows"), "{message}");
+    });
     assert!(message.contains("patched state"), "{message}");
     assert!(message.contains("notification-style"), "{message}");
 }
@@ -639,4 +641,19 @@ fn a_library_that_keeps_a_crowded_table_wide_is_reported() {
         found.iter().all(|line| line.contains("no native peer")),
         "{found:?}"
     );
+}
+
+#[test]
+fn a_listed_gap_must_go_when_the_item_is_drawn() {
+    let tree = tree();
+    let mut inventory = conforming(&tree);
+    let id = root().child("save");
+    inventory.1 = Some(id.clone());
+    assert!(
+        violations(&tree, &inventory)
+            .iter()
+            .any(|line| line.contains("listed gap is drawn"))
+    );
+    inventory.0.remove(&id);
+    assert!(violations(&tree, &inventory).is_empty());
 }

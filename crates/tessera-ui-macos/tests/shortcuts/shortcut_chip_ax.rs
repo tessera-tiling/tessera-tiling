@@ -146,10 +146,14 @@ mod native {
         window.close();
     }
 
-    pub fn main() {
+    pub fn windowless() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         super::recorder_draws_node::recorder_draws_what_the_node_declares(mtm);
         println!("test recorder_draws_what_the_node_declares ... ok");
+    }
+
+    pub fn main() {
+        windowless();
         the_caps_read_as_the_command_and_its_combination();
         println!("test the_caps_read_as_the_command_and_its_combination ... ok");
     }
@@ -158,4 +162,9 @@ mod native {
 #[cfg(target_os = "macos")]
 pub fn run() {
     native::main();
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_windowless() {
+    native::windowless();
 }

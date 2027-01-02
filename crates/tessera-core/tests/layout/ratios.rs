@@ -40,7 +40,7 @@ mod native_ratio_steps {
             (0.65, Command::ExpandMain),
         ] {
             apply_command(&mut state, command).unwrap();
-            assert!((state.shared_layout().options.main_pane_ratio - expected).abs() < 1e-12);
+            assert!((state.effective(None).options.main_pane_ratio - expected).abs() < 1e-12);
         }
     }
     #[test]
@@ -51,7 +51,7 @@ mod native_ratio_steps {
             apply_command(&mut state, Command::ExpandMain).unwrap();
         }
 
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.95);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.95);
     }
 
     #[test]
@@ -64,7 +64,7 @@ mod native_ratio_steps {
             (0.35, Command::ShrinkMain),
         ] {
             apply_command(&mut state, command).unwrap();
-            assert!((state.shared_layout().options.main_pane_ratio - expected).abs() < 1e-12);
+            assert!((state.effective(None).options.main_pane_ratio - expected).abs() < 1e-12);
         }
     }
 
@@ -76,7 +76,7 @@ mod native_ratio_steps {
             apply_command(&mut state, Command::ShrinkMain).unwrap();
         }
 
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.05);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.05);
     }
 }
 
@@ -124,13 +124,13 @@ mod native_ratios {
         let mut state = state_with_windows(2);
 
         apply_command(&mut state, Command::SetMainPaneRatio(0.0)).unwrap();
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.05);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.05);
         apply_command(&mut state, Command::SetMainPaneRatio(1.0)).unwrap();
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.95);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.95);
 
         for (ratio, expected) in [(0.01, 0.05), (0.99, 0.95), (0.6, 0.6)] {
             apply_command(&mut state, Command::SetMainPaneRatio(ratio)).unwrap();
-            assert_eq!(state.shared_layout().options.main_pane_ratio, expected);
+            assert_eq!(state.effective(None).options.main_pane_ratio, expected);
         }
     }
 
@@ -140,9 +140,9 @@ mod native_ratios {
         state.set_resize_step(0.12).unwrap();
 
         apply_command(&mut state, Command::ExpandMain).unwrap();
-        assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+        assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
         apply_command(&mut state, Command::ShrinkMain).unwrap();
-        assert!((state.shared_layout().options.main_pane_ratio - 0.5).abs() < 1e-9);
+        assert!((state.effective(None).options.main_pane_ratio - 0.5).abs() < 1e-9);
     }
 
     #[test]
@@ -175,7 +175,7 @@ mod native_ratios {
 
         apply_command(&mut state, Command::SelectLayout(LayoutId::Column)).unwrap();
 
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.5);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.5);
         assert_eq!(frame_of(&state, 1).width(), 1000);
         assert_eq!(frame_of(&state, 2).width(), 1000);
     }

@@ -8,8 +8,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSBoxType, NSColor, NSEvent, NSEventModifierFlags, NSTextField,
-    NSTitlePosition, NSView,
+    NSAccessibility, NSBox, NSBoxType, NSColor, NSControl, NSEvent, NSEventModifierFlags,
+    NSImageView, NSStackView, NSTextField, NSTitlePosition, NSView,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSObjectProtocol;
@@ -163,12 +163,13 @@ define_class!(
             // SAFETY: reading the view under the point on the main thread.
             let hit: Option<&NSView> = unsafe { msg_send![super(self), hitTest: point] };
             let me: &NSView = self;
-            let mut at: *const NSView = hit? as *const NSView;
+            let hit = hit?;
+            let mut at: *const NSView = hit;
             while !std::ptr::eq(at, me) {
                 // SAFETY: the pointer is a live view under the card on the main thread.
                 let view: &NSView = unsafe { &*at };
                 if takes_click(view) {
-                    return Some(view);
+                    return Some(if is_own_part(view, hit) { hit } else { view });
                 }
                 // SAFETY: reading the parent of a live view on the main thread.
                 at = match unsafe { view.superview() } {
@@ -185,17 +186,21 @@ define_class!(
 /// Shift) with Up (126) or Down (125). The arrow keys also carry the function and numeric-pad
 /// flags, which are not modifiers the reader pressed.
 pub fn reorder_arrow(key_code: u16, flags: NSEventModifierFlags) -> Option<OrderArrow> {
+    use tessera_ui::preferences::chord::{ChordMods, NamedKey};
+    use tessera_ui::toolkit::event::reorder::{DirectionalOrder, order_arrow};
     let pressed = flags
         & NSEventModifierFlags::DeviceIndependentFlagsMask
         & !(NSEventModifierFlags::Function | NSEventModifierFlags::NumericPad);
-    if pressed != NSEventModifierFlags::Option {
-        return None;
-    }
-    match key_code {
-        126 => Some(OrderArrow::Up),
-        125 => Some(OrderArrow::Down),
-        _ => None,
-    }
+    let key = match key_code {
+        126 => NamedKey::Up,
+        125 => NamedKey::Down,
+        _ => return None,
+    };
+    let mods = ChordMods {
+        alt: pressed == NSEventModifierFlags::Option,
+        ..ChordMods::default()
+    };
+    order_arrow(key, mods, DirectionalOrder::Vertical)
 }
 
 /// Whether a click on `view` is the view's own: a view that can be pressed takes it, and so does
@@ -207,6 +212,16 @@ fn takes_click(view: &NSView) -> bool {
         return field.isEditable() || field.isSelectable();
     }
     view.respondsToSelector(sel!(performClick:))
+}
+
+/// Whether `hit`, a view inside `view`, is a part AppKit made for that control: a stepper and a
+/// slider take the pointer in a view of their own, and do nothing with a click they get
+/// themselves. A label, a picture or a stack is what a button of ours shows.
+fn is_own_part(view: &NSView, hit: &NSView) -> bool {
+    view.downcast_ref::<NSControl>().is_some()
+        && hit.downcast_ref::<NSTextField>().is_none()
+        && hit.downcast_ref::<NSImageView>().is_none()
+        && hit.downcast_ref::<NSStackView>().is_none()
 }
 
 /// Configures a native custom NSBox with no inner margins, so callers pin children to its edges.
@@ -287,4 +302,14 @@ fn card_view(mtm: MainThreadMarker, drawn: &DrawnValues) -> Retained<CardView> {
         Some(f64::from(AppKitTable.metric(Measure::CardRadius))),
     );
     card
+}
+
+#[test]
+fn option_reorders_with_native_arrow_flags_but_not_with_shift() {
+    use NSEventModifierFlags as Flags;
+    let arrow = Flags::Option | Flags::Function | Flags::NumericPad;
+    assert_eq!(reorder_arrow(126, arrow), Some(OrderArrow::Up));
+    assert_eq!(reorder_arrow(125, arrow), Some(OrderArrow::Down));
+    assert_eq!(reorder_arrow(125, arrow | Flags::Shift), None);
+    assert_eq!(reorder_arrow(123, arrow), None);
 }

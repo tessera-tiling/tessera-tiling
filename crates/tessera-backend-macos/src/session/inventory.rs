@@ -1,14 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use tessera_core::observed::WindowMembership;
-use tessera_core::ops::{IDLE_SNAPSHOT_INTERVAL, STALE_HOLD_LIMIT};
+use tessera_core::ops::IDLE_SNAPSHOT_INTERVAL;
 
-/// One finished read of the window list: whether it listed no other app at all, and the
-/// invalidation and membership generations it started at.
+/// What one read of the window list gave: the windows, whether it listed no other app at all,
+/// and every window the client knew then ([`AxClient::tracked_windows`]).
+type ReadWindows = (Arc<Vec<AxWindowSnapshot>>, bool, Option<Vec<WindowId>>);
+
+/// One finished read of the window list, and the invalidation and membership generations it
+/// started at.
 pub(super) struct InventoryRead {
     pub(super) generation: u64,
     pub(super) membership: u64,
-    pub(super) windows: Result<(Arc<Vec<AxWindowSnapshot>>, bool), BackendError>,
+    pub(super) windows: Result<ReadWindows, BackendError>,
+}
+
+impl InventoryRead {
+    /// The read that a session starts from.
+    pub(super) fn first(client: &impl AxClient, windows: Arc<Vec<AxWindowSnapshot>>) -> Self {
+        Self {
+            generation: 0,
+            membership: 0,
+            windows: Ok((
+                windows,
+                client.foreign_windows_unreadable(),
+                client.tracked_windows(),
+            )),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -84,6 +103,9 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
     std::thread::Builder::new()
         .name("tessera-ax-inventory".to_owned())
         .spawn(move || {
+            // The first list of a process takes 10 to 18 ms, later ones under 1 ms: pay it here,
+            // not on the tick that first resolves a hover.
+            client.screen_windows();
             loop {
                 {
                     let mut state = refresh.lock();
@@ -112,7 +134,13 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
                 }
                 let result = client
                     .windows()
-                    .map(|windows| (Arc::new(windows), client.foreign_windows_unreadable()))
+                    .map(|windows| {
+                        (
+                            Arc::new(windows),
+                            client.foreign_windows_unreadable(),
+                            client.tracked_windows(),
+                        )
+                    })
                     .map_err(|error| {
                         map_ax_error_to_backend_error(
                             error,
@@ -123,7 +151,7 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
                 // An empty list is never cached: it is cheap to re-read, and an app whose
                 // windows opened before its observer attached has not notified yet. A
                 // notification during the read must not make it the next caller's cache.
-                if let Ok((windows, _)) = &result
+                if let Ok((windows, ..)) = &result
                     && !windows.is_empty()
                 {
                     let mut state = write(&events);
@@ -153,40 +181,6 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
     Some(InventoryHandle(shared))
 }
 
-/// How long each window has been unreadable, and which ones the hold was already released for.
-#[derive(Default)]
-pub(crate) struct StaleWatch {
-    pub(super) since: HashMap<WindowId, Instant>,
-    pub(super) released: HashSet<WindowId>,
-}
-
-impl StaleWatch {
-    /// The windows of `stale` still worth holding at `now`. A window that stops being stale
-    /// (read recovered, or gone) forgets its count; one past the limit is released.
-    pub(super) fn held(&mut self, stale: HashSet<WindowId>, now: Instant) -> HashSet<WindowId> {
-        self.since.retain(|id, _| stale.contains(id));
-        self.released.retain(|id| stale.contains(id));
-        stale
-            .into_iter()
-            .filter(|id| {
-                let since = *self.since.entry(*id).or_insert(now);
-                let holds = now.saturating_duration_since(since) < STALE_HOLD_LIMIT;
-                if !holds {
-                    self.released.insert(*id);
-                }
-                holds
-            })
-            .collect()
-    }
-
-    /// The windows released and still unreadable, in id order.
-    pub(super) fn released(&self) -> Vec<WindowId> {
-        let mut released: Vec<WindowId> = self.released.iter().copied().collect();
-        released.sort_unstable();
-        released
-    }
-}
-
 /// Whether an inventory read may reuse a cached observed window list or must query AX directly.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum InventoryReuse {
@@ -197,6 +191,11 @@ pub(super) enum InventoryReuse {
 }
 
 impl<C: AxClient> MacOsAxSession<C> {
+    /// The stale windows still held at the clock's now; counts and releases as a side effect.
+    pub(super) fn held_stale(&self) -> HashSet<WindowId> {
+        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
+    }
+
     /// Blocks until a finished inventory read waits for the next tick, or `deadline` passes;
     /// whether one waits. Lets a test wait on the worker without sleeping.
     pub fn wait_inventory(&self, deadline: Instant) -> bool {
@@ -316,13 +315,19 @@ impl<C: AxClient> MacOsAxSession<C> {
             trusted && self.client.foreign_windows_unreadable(),
             Ordering::Relaxed,
         );
-        self.assemble_snapshot(displays, &windows)
+        // Only a read made now says which windows are gone: a remembered list is older than the
+        // newest window, and without the grant nothing is listed.
+        let tracked = (trusted && reuse == InventoryReuse::Fresh)
+            .then(|| self.client.tracked_windows())
+            .flatten();
+        self.assemble_snapshot(displays, &windows, tracked)
     }
 
     pub(super) fn assemble_snapshot(
         &self,
         displays: Vec<AxDisplaySnapshot>,
         windows: &[AxWindowSnapshot],
+        tracked: Option<Vec<WindowId>>,
     ) -> Result<Snapshot, BackendError> {
         let primary_display = displays
             .iter()
@@ -353,12 +358,9 @@ impl<C: AxClient> MacOsAxSession<C> {
                 state.last.entry(w.window_id).or_insert(w.frame);
             }
         }
-        // The inventory is the core's managed projection: a modal, child, fixed-size or system
-        // window stays observed (metadata, press hit-test) but is not listed.
-        for win in windows
-            .iter()
-            .filter(|win| win.kind.verdict(win.traits()).is_managed())
-        {
+        // The inventory lists every observed window, managed or not (a modal the core
+        // verdict leaves unmanaged is still listed); the verdict decides tiling, not listing.
+        for win in windows.iter() {
             if win.focused {
                 active_window = Some(win.window_id);
             }
@@ -370,7 +372,7 @@ impl<C: AxClient> MacOsAxSession<C> {
                 state: AxWindowState::from(win).into(),
                 membership: WindowMembership::One(default_workspace),
                 output: if win.fullscreen {
-                    full_screen_output_of(win.frame, &outputs)
+                    tessera_backend::fullscreen_output_for_frame(win.frame, &outputs)
                 } else {
                     tessera_backend::facets::assign_output(win.frame, &outputs, None)
                 },
@@ -378,16 +380,22 @@ impl<C: AxClient> MacOsAxSession<C> {
             window_infos.push(info);
         }
 
-        Ok(Snapshot {
+        let mut snapshot = Snapshot {
             screen,
             active_window,
             windows: window_infos,
             workspace: default_workspace,
             workspaces: vec![default_workspace],
             // No name of its own: tessera-ui picks the numbered label.
+            elsewhere: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs,
-        })
+        };
+        snapshot.set_elsewhere(tracked);
+        Ok(snapshot)
     }
 
     /// Bookkeeping of one complete inventory read: the pipeline's resync and the heartbeat clock.
@@ -409,6 +417,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             return BackendTick {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: Vec::new(),
             };
         }
@@ -429,11 +438,11 @@ impl<C: AxClient> MacOsAxSession<C> {
         let snapshot = finished
             .filter(|finished| finished.windows.is_err() || finished.membership == membership)
             .map(|finished| {
-                let (windows, unreadable) = finished.windows?;
+                let (windows, unreadable, tracked) = finished.windows?;
                 let displays = self.read_displays()?;
                 self.window_lists_unreadable
                     .store(unreadable, Ordering::Relaxed);
-                let snapshot = self.assemble_snapshot(displays, &windows)?;
+                let snapshot = self.assemble_snapshot(displays, &windows, tracked)?;
                 self.note_read();
                 Ok(snapshot)
             });
@@ -445,6 +454,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             None => BackendTick {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: Vec::new(),
             },
         }

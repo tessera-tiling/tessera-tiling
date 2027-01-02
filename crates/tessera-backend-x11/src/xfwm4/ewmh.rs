@@ -6,6 +6,8 @@
 //! fetch bytes and hand them to those decoders.
 
 mod atoms;
+mod background;
+pub use background::*;
 mod decode;
 mod frame;
 mod manage;

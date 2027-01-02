@@ -121,6 +121,7 @@ fn open(socket: &std::path::Path, log: &dyn Fn() -> String) {
 }
 
 #[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_iced_daemon_spawns_reuses_respawns_and_reaps_its_preferences_window() {
     if !common::test_env::require_profile("preferences_window_process_live", &["kwin-wayland"]) {
         return;
@@ -194,6 +195,7 @@ fn the_iced_daemon_spawns_reuses_respawns_and_reaps_its_preferences_window() {
         .env("XDG_CURRENT_DESKTOP", "KDE")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("XDG_CONFIG_HOME", &config_home)
+        .env("XDG_STATE_HOME", config_home.join("state"))
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("WAYLAND_DISPLAY", &wayland)
         .env("RUST_LOG", "debug")
@@ -249,7 +251,7 @@ fn the_iced_daemon_spawns_reuses_respawns_and_reaps_its_preferences_window() {
     // A second open activates the live window: the push reaches every subscriber.
     open(&socket, &logged);
     until("the activation push", &logged, || {
-        matches!(probe.next(), ServerMessage::Activate).then_some(())
+        matches!(probe.next(), ServerMessage::Activate(_)).then_some(())
     });
     // The probe is a subscriber: while it lives the daemon sees a window and would activate it
     // instead of respawning the killed one.

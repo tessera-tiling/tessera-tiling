@@ -161,7 +161,7 @@ mod native {
     /// 2x representations, not as a template, and VoiceOver reads the status.
     fn the_button_mark_is_sharp_coloured_and_named(backend: &Backend) {
         let name = "the_button_mark_is_sharp_coloured_and_named";
-        for icon in [TrayIcon::Enabled, TrayIcon::Disabled] {
+        for icon in [TrayIcon::Enabled, TrayIcon::Disabled, TrayIcon::Enabled] {
             backend
                 .publish(icon, &menu("Tessera: status", Vec::new()), &english())
                 .unwrap_or_else(|error| fail(name, &format!("publish: {error:?}")));
@@ -182,6 +182,48 @@ mod native {
                 || mark.template
             {
                 fail(name, &format!("{icon:?}: {mark:?}"));
+            }
+            let image = backend
+                .status_item()
+                .and_then(|item| item.button(MainThreadMarker::new().expect("main thread")))
+                .and_then(|button| button.image())
+                .unwrap_or_else(|| fail(name, "the live button has no image"));
+            for scale in [1, 2] {
+                use objc2_app_kit::NSBitmapImageRep;
+                use tessera_ui::preview::artwork::Playback;
+                let pixels = side * scale;
+                let rep = image
+                    .representations()
+                    .iter()
+                    .filter_map(|rep| rep.downcast::<NSBitmapImageRep>().ok())
+                    .find(|rep| rep.pixelsWide() == pixels && rep.pixelsHigh() == pixels)
+                    .unwrap_or_else(|| fail(name, "the live image lacks a scale representation"));
+                let mut rgba = Vec::with_capacity((pixels * pixels * 4) as usize);
+                for y in 0..pixels {
+                    for x in 0..pixels {
+                        let color = rep.colorAtX_y(x, y).expect("a bitmap pixel");
+                        rgba.extend(
+                            [
+                                color.redComponent(),
+                                color.greenComponent(),
+                                color.blueComponent(),
+                                color.alphaComponent(),
+                            ]
+                            .map(|channel| (channel * 255.0).round() as u8),
+                        );
+                    }
+                }
+                let actual = tessera_ui::thumbnail::Thumbnail {
+                    width: pixels as usize,
+                    height: pixels as usize,
+                    rgba,
+                };
+                let expected = icon
+                    .artwork(side as u32)
+                    .frame(false, None, None, Playback::Still)
+                    .and_then(|frame| frame.raster(pixels as u32, pixels as u32))
+                    .expect("the approved mark");
+                tessera_ui_test_support::conformance::assert_artwork_pixels(&actual, &expected);
             }
             if mark.description.as_deref() != Some("Tessera: status")
                 || mark.label.as_deref() != Some("Tessera: status")
@@ -241,9 +283,11 @@ mod native {
         let expected = [
             "Organização ativa · Principal à esquerda",
             "Organizar janelas",
+            "Parar de organizar e devolver as janelas",
             "Layout em Principal (DP-2)",
             "Reorganizar janelas agora",
             "---",
+            "Atalhos na tela",
             "Preferências…",
             "Ajuda",
             "---",
@@ -269,7 +313,7 @@ mod native {
                 "state line enabled, or toggle unchecked / without its key hint",
             );
         }
-        let help: Vec<String> = at(6)
+        let help: Vec<String> = at(8)
             .submenu()
             .unwrap_or_else(|| fail(name, "no help submenu"))
             .itemArray()
@@ -287,15 +331,17 @@ mod native {
             fail(name, &format!("help {help:?}, expected {expected_help:?}"));
         }
         // Activating a row goes through the same path as a click.
-        let layouts = at(2)
+        let layouts = at(3)
             .submenu()
             .unwrap_or_else(|| fail(name, "no layout submenu"));
         layouts.performActionForItemAtIndex(1);
-        menu.performActionForItemAtIndex(5);
-        at(6).submenu().unwrap().performActionForItemAtIndex(0);
+        menu.performActionForItemAtIndex(2);
+        menu.performActionForItemAtIndex(7);
+        at(8).submenu().unwrap().performActionForItemAtIndex(0);
         let got = fired.lock().unwrap().clone();
         let expected_actions = vec![
             TrayAction::SelectLayout(LayoutId::Wide),
+            TrayAction::RestoreWindowPositions,
             TrayAction::OpenPreferences,
             TrayAction::OpenPage(SectionId::About),
         ];
@@ -313,7 +359,7 @@ mod native {
 
     /// With organization on and off, and with each layout chosen, the attached menu holds
     /// exactly the core's rows (title, enabled, check, submenus) and every enabled row fires
-    /// the core's action. Organization off leaves "Reorganize windows now" usable.
+    /// the core's action. "Reorganize windows now" fires only while organization is on.
     fn menu_mirrors_the_core_tree_in_every_state(backend: &Backend, fired: &Fired) {
         use tessera_ui::toolkit::tray::{tray_items, tray_menu};
         use tessera_ui::tray::TrayMenuModel;
@@ -345,8 +391,8 @@ mod native {
                 if fired_now != core_actions(&items) {
                     fail(name, &format!("tiling {tiling}: fired {fired_now:?}"));
                 }
-                if !tiling && !fired_now.contains(&TrayAction::Reevaluate) {
-                    fail(name, "organization off must leave reorganize-now usable");
+                if fired_now.contains(&TrayAction::Reevaluate) != tiling {
+                    fail(name, "reorganize-now must follow organization");
                 }
             }
         }

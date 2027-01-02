@@ -15,15 +15,51 @@ tessera-core.workspace = true
 tessera-i18n.workspace = true
 tessera-settings.workspace = true
 tessera-ui.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
+tessera-ui-tables.workspace = true
 rstest.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+tempfile.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Pipes",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_Threading"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
+# `macos::notification_center` reads Notification Center: its answers come in a block, and what it
+# draws comes from the Accessibility API.
+block2.workspace = true
+objc2-application-services = { workspace = true, features = [
+  "std",
+  "libc",
+  "HIServices",
+  "AXError",
+  "AXUIElement",
+] }
+objc2-core-foundation = { workspace = true, features = [
+  "std",
+  "CFArray",
+  "CFCGTypes",
+  "CFString",
+] }
+objc2-user-notifications = { workspace = true, features = [
+  "std",
+  "UNNotification",
+  "UNNotificationRequest",
+  "UNUserNotificationCenter",
+  "block2",
+] }
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
   "NSAccessibilityProtocols",
+  "NSApplication",
   "NSBitmapImageRep",
   "NSButton",
   "NSCell",
@@ -34,12 +70,19 @@ objc2-app-kit = { workspace = true, features = [
   "NSImageRep",
   "NSMenu",
   "NSResponder",
+  "NSRunningApplication",
   "NSStatusBarButton",
   "NSStatusItem",
   "NSView",
   "NSWindow",
+  "objc2-core-foundation",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry"] }
+objc2-foundation = { workspace = true, features = [
+  "NSArray",
+  "NSEnumerator",
+  "NSGeometry",
+  "NSString",
+] }
 
 [lints]
 workspace = true

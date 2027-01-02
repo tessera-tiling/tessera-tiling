@@ -476,7 +476,7 @@ mod native_master_count {
             LayoutId::Tall,
             Rect::new(0, 0, 1000, 600).unwrap(),
             &windows,
-            &state.shared_layout().options,
+            &state.effective(None).options,
         )
         .unwrap()
     }
@@ -500,7 +500,7 @@ mod native_master_count {
             ]
         );
         apply_command(&mut state, Command::IncreaseMainPaneCount).unwrap();
-        assert_eq!(state.shared_layout().options.main_pane_count, 2);
+        assert_eq!(state.effective(None).options.main_pane_count, 2);
         assert_eq!(
             placements(&state),
             vec![
@@ -524,7 +524,7 @@ mod native_master_count {
             ]
         );
         apply_command(&mut state, Command::DecreaseMainPaneCount).unwrap();
-        assert_eq!(state.shared_layout().options.main_pane_count, 1);
+        assert_eq!(state.effective(None).options.main_pane_count, 1);
         assert_eq!(
             placements(&state),
             vec![
@@ -542,7 +542,7 @@ mod native_master_count {
             apply_command(&mut state, Command::DecreaseMainPaneCount),
             Err(CoreError::InvalidMainPaneCount)
         );
-        assert_eq!(state.shared_layout().options.main_pane_count, 1);
+        assert_eq!(state.effective(None).options.main_pane_count, 1);
         assert_eq!(
             placements(&state),
             vec![
@@ -559,7 +559,7 @@ mod native_master_count {
         for _ in 0..3 {
             apply_command(&mut state, Command::IncreaseMainPaneCount).unwrap();
         }
-        assert_eq!(state.shared_layout().options.main_pane_count, 4);
+        assert_eq!(state.effective(None).options.main_pane_count, 4);
         assert_eq!(
             placements(&state),
             vec![

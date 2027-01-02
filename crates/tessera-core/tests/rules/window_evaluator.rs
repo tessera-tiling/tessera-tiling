@@ -32,7 +32,7 @@ fn a_window_with_every_fact_known_false_and_no_parent_tiles() {
 fn a_sticky_window_takes_no_slot_and_keeps_the_user_floating_state() {
     let sticky = with(|w| {
         w.observed.membership = WindowMembership::All;
-        w.model.floating_by_user = Some(false);
+        w.model.set_user_float(false);
     });
     assert_eq!(
         sticky.placement(),
@@ -43,11 +43,11 @@ fn a_sticky_window_takes_no_slot_and_keeps_the_user_floating_state() {
         session.window_placement(&sticky),
         PlacementVerdict::Untiled(UntiledReason::Sticky)
     );
-    assert_eq!(sticky.model.floating_by_user, Some(false));
+    assert_eq!(sticky.model.user_float(), Some(false));
 
     let pinned_back = with(|w| {
         w.observed.membership = WindowMembership::One(WorkspaceId::new(0));
-        w.model.floating_by_user = sticky.model.floating_by_user;
+        w.model.carry_over(&sticky.model);
     });
     assert_eq!(pinned_back.placement(), PlacementVerdict::Tiled);
 }
@@ -226,7 +226,7 @@ fn a_fullscreen_window_is_classed_fullscreen_not_floating() {
     );
     let floated = with(|w| {
         w.observed.fullscreen = Observed::Known(true);
-        w.model.floating_by_user = Some(true);
+        w.model.set_user_float(true);
     });
     assert_eq!(floated.placement_class(), WindowPlacementClass::Fullscreen);
 }
@@ -234,17 +234,17 @@ fn a_fullscreen_window_is_classed_fullscreen_not_floating() {
 #[test]
 fn placement_class_of_a_floating_window_outranks_only_the_window_roles() {
     let floating = with(|w| {
-        w.model.floating_by_user = Some(true);
+        w.model.set_user_float(true);
         w.observed.modal = Observed::Known(true);
     });
     assert_eq!(floating.placement_class(), WindowPlacementClass::Floating);
     let minimized = with(|w| {
-        w.model.floating_by_user = Some(true);
+        w.model.set_user_float(true);
         w.observed.minimized = Observed::Known(true);
     });
     assert_eq!(minimized.placement_class(), WindowPlacementClass::Minimized);
     let elsewhere = with(|w| {
-        w.model.floating_by_user = Some(true);
+        w.model.set_user_float(true);
         w.observed.off_space = Observed::Known(true);
     });
     assert_eq!(

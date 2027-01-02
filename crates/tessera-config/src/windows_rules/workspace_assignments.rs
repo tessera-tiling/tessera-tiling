@@ -3,13 +3,22 @@
 //! [`WINDOW_WORKSPACES_KEY`] extension. This module owns the row grammar: the
 //! loader's validation and the typed reader decode a row the same way.
 
-use tessera_core::rules::WorkspaceRule;
+use std::collections::BTreeMap;
+
+use tessera_core::model::WorkspaceId;
+use tessera_core::rules::{
+    DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor, WorkspaceRule,
+};
 
 use crate::error::RowProblem;
 use crate::{
     AppConfig, ENABLED_FIELD, ID_FIELD, RawValue, ValueError, WINDOW_TITLES_FIELD,
     WINDOW_WORKSPACES_KEY, WORKSPACE_FIELD,
 };
+
+const MONITOR_FIELD: &str = "monitor";
+const MONITOR_KEY_FIELD: &str = "key";
+const MONITOR_NAME_FIELD: &str = "name";
 
 impl AppConfig {
     /// Valid workspace assignment rules stored in the extension map.
@@ -18,6 +27,15 @@ impl AppConfig {
             return Vec::new();
         };
         entries.iter().filter_map(workspace_rule_from_raw).collect()
+    }
+
+    /// Reads the saved monitor assignments without decoding workspace-only rows.
+    pub fn monitor_workspace_assignments(&self) -> impl Iterator<Item = WorkspaceRule> + '_ {
+        let entries = match self.extra.get(WINDOW_WORKSPACES_KEY) {
+            Some(RawValue::Sequence(entries)) => entries.as_slice(),
+            _ => &[],
+        };
+        entries.iter().filter(|entry| matches!(entry, RawValue::Mapping(fields) if fields.contains_key(MONITOR_FIELD))).filter_map(workspace_rule_from_raw)
     }
 
     /// Stores assignment rows while retaining each row's extension fields.
@@ -92,20 +110,49 @@ impl AppConfig {
                 })
                 .unwrap_or_default();
             fields.insert(ID_FIELD.into(), RawValue::String(rule.id.clone()));
-            fields.insert(
-                WINDOW_TITLES_FIELD.into(),
-                RawValue::Sequence(
-                    rule.window_titles
-                        .iter()
-                        .cloned()
-                        .map(RawValue::String)
-                        .collect(),
-                ),
-            );
-            fields.insert(
-                WORKSPACE_FIELD.into(),
-                RawValue::Integer(i64::from(rule.workspace)),
-            );
+            if !rule.window_titles.is_empty() || fields.contains_key(WINDOW_TITLES_FIELD) {
+                fields.insert(
+                    WINDOW_TITLES_FIELD.into(),
+                    RawValue::Sequence(
+                        rule.window_titles
+                            .iter()
+                            .cloned()
+                            .map(RawValue::String)
+                            .collect(),
+                    ),
+                );
+            }
+            match rule.destination.workspace {
+                DestinationWorkspace::Current => {
+                    fields.insert(WORKSPACE_FIELD.into(), RawValue::String("current".into()));
+                }
+                DestinationWorkspace::Named(workspace) => {
+                    fields.insert(
+                        WORKSPACE_FIELD.into(),
+                        RawValue::Integer(i64::from(workspace.raw())),
+                    );
+                }
+            }
+            match &rule.destination.monitor {
+                DestinationMonitor::Any => {
+                    fields.remove(MONITOR_FIELD);
+                }
+                DestinationMonitor::Stable(monitor) => {
+                    let mut monitor_fields = match fields.remove(MONITOR_FIELD) {
+                        Some(RawValue::Mapping(fields)) => fields,
+                        _ => BTreeMap::new(),
+                    };
+                    monitor_fields.insert(
+                        MONITOR_KEY_FIELD.into(),
+                        RawValue::String(monitor.key().to_owned()),
+                    );
+                    monitor_fields.insert(
+                        MONITOR_NAME_FIELD.into(),
+                        RawValue::String(monitor.name().to_owned()),
+                    );
+                    fields.insert(MONITOR_FIELD.into(), RawValue::Mapping(monitor_fields));
+                }
+            }
             // An enabled rule writes no field; an explicit `true` stays.
             if !rule.enabled {
                 fields.insert(ENABLED_FIELD.into(), RawValue::Bool(false));
@@ -139,12 +186,40 @@ fn decode_rule(entry: &RawValue) -> Result<WorkspaceRule, RowProblem> {
         Some(RawValue::String(id)) if !id.trim().is_empty() => id,
         _ => return Err(RowProblem::BadId),
     };
+    let monitor = match fields.get(MONITOR_FIELD) {
+        None => DestinationMonitor::Any,
+        Some(RawValue::Mapping(monitor_fields)) => {
+            let key = match monitor_fields.get(MONITOR_KEY_FIELD) {
+                Some(RawValue::String(key)) if !key.trim().is_empty() => key,
+                _ => return Err(RowProblem::BadMonitor),
+            };
+            let name = match monitor_fields.get(MONITOR_NAME_FIELD) {
+                Some(RawValue::String(name)) if !name.trim().is_empty() => name,
+                _ => return Err(RowProblem::BadMonitor),
+            };
+            let monitor =
+                StableMonitor::new(key.clone(), name.clone()).ok_or(RowProblem::BadMonitor)?;
+            DestinationMonitor::Stable(monitor)
+        }
+        Some(_) => return Err(RowProblem::BadMonitor),
+    };
     let workspace = match fields.get(WORKSPACE_FIELD) {
-        Some(RawValue::Integer(value)) => u32::try_from(*value).ok(),
-        Some(RawValue::Unsigned(value)) => u32::try_from(*value).ok(),
+        Some(RawValue::Integer(value)) => u32::try_from(*value)
+            .ok()
+            .map(WorkspaceId::new)
+            .map(DestinationWorkspace::Named),
+        Some(RawValue::Unsigned(value)) => u32::try_from(*value)
+            .ok()
+            .map(WorkspaceId::new)
+            .map(DestinationWorkspace::Named),
+        Some(RawValue::String(value)) if value == "current" => Some(DestinationWorkspace::Current),
+        None if matches!(&monitor, DestinationMonitor::Stable(_)) => {
+            Some(DestinationWorkspace::Current)
+        }
         _ => None,
     }
     .ok_or(RowProblem::BadWorkspace)?;
+    let destination = RuleDestination { workspace, monitor };
     let window_titles = match fields.get(WINDOW_TITLES_FIELD) {
         None => Vec::new(),
         Some(RawValue::Sequence(items)) => items
@@ -165,7 +240,7 @@ fn decode_rule(entry: &RawValue) -> Result<WorkspaceRule, RowProblem> {
     Ok(WorkspaceRule {
         id: id.clone(),
         window_titles,
-        workspace,
+        destination,
         scope: None,
         enabled,
     })
@@ -202,11 +277,23 @@ pub(crate) fn unsupported_fields(items: &[RawValue]) -> Vec<String> {
                 .filter(|key| {
                     !matches!(
                         key.as_str(),
-                        ID_FIELD | WORKSPACE_FIELD | WINDOW_TITLES_FIELD | ENABLED_FIELD
+                        ID_FIELD
+                            | WORKSPACE_FIELD
+                            | WINDOW_TITLES_FIELD
+                            | ENABLED_FIELD
+                            | MONITOR_FIELD
                     )
                 })
                 .map(|key| format!("{WINDOW_WORKSPACES_KEY}[{index}].{key}")),
         );
+        if let Some(RawValue::Mapping(monitor_fields)) = fields.get(MONITOR_FIELD) {
+            paths.extend(
+                monitor_fields
+                    .keys()
+                    .filter(|key| !matches!(key.as_str(), MONITOR_KEY_FIELD | MONITOR_NAME_FIELD))
+                    .map(|key| format!("{WINDOW_WORKSPACES_KEY}[{index}].{MONITOR_FIELD}.{key}")),
+            );
+        }
     }
     paths
 }
@@ -244,18 +331,18 @@ mod tests {
             ),
             (
                 row(std::slice::from_ref(&id)),
-                "requires a non-negative workspace index",
+                "workspace must be a non-negative index or 'current'; a monitor can omit it",
             ),
             (
                 row(&[id.clone(), ("workspace", RawValue::Integer(-1))]),
-                "requires a non-negative workspace index",
+                "workspace must be a non-negative index or 'current'; a monitor can omit it",
             ),
             (
                 row(&[
                     id.clone(),
                     ("workspace", RawValue::Unsigned(u64::from(u32::MAX) + 1)),
                 ]),
-                "requires a non-negative workspace index",
+                "workspace must be a non-negative index or 'current'; a monitor can omit it",
             ),
             (
                 row(&[
@@ -300,7 +387,7 @@ mod tests {
                 enabled: true,
                 id: "firefox".into(),
                 window_titles: vec!["Mail".into()],
-                workspace: u32::MAX,
+                destination: RuleDestination::named(WorkspaceId::new(u32::MAX)),
                 scope: None,
             })
         );

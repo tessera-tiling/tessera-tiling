@@ -78,6 +78,12 @@ impl LayoutId {
         self.meta().paned
     }
 
+    /// Whether the main-pane ratio sizes the main pane. The four-column layouts have main panes
+    /// and give every column its own weight, so the ratio moves nothing there.
+    pub const fn uses_main_pane_ratio(self) -> bool {
+        self.is_paned() && !matches!(self, Self::FourColumnLeft | Self::FourColumnRight)
+    }
+
     /// Decodes a layout key, returning `None` for unknown keys.
     pub fn from_key(key: &str) -> Option<Self> {
         LAYOUT_META

@@ -48,7 +48,9 @@ fn default_model() -> PreferencesModel {
 
 /// `model` with Pro licensed: the pages show the Pro features (custom layouts).
 fn licensed(mut model: PreferencesModel) -> PreferencesModel {
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 
@@ -173,8 +175,11 @@ impl Bare {
             section,
         );
         let controller = app.controller.borrow();
-        view.render_page(controller.page().expect("the controller holds the page"))
-            .expect("the page realizes");
+        view.render_page(
+            controller.page().expect("the controller holds the page"),
+            controller.finished_page().unwrap(),
+        )
+        .expect("the page realizes");
         drop(controller);
         Self { app, view }
     }
@@ -266,7 +271,7 @@ fn the_conflict_count_is_a_line_of_the_warnings_banner() {
             let shown = Shown::new(SectionId::About, model_of(model), accept_all());
             let count = crate::preferences::widgets::common::find_where(&shown.page(), &|w| {
                 w.downcast_ref::<gtk4::Label>()
-                    .is_some_and(|l| l.text().ends_with("shortcut conflict"))
+                    .is_some_and(|l| l.text() == "The system refused one shortcut.")
             })
             .expect("the warnings say how many shortcuts conflict");
             assert_eq!(count.accessible_role(), gtk4::AccessibleRole::Label);
@@ -405,7 +410,6 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
         || {
             let model = Rc::new(RefCell::new(PreferencesModel::new(&english())));
             model.borrow_mut().layouts.active_cycle = LayoutId::ALL[..11].to_vec();
-            let recorded = Rc::new(RefCell::new(Vec::<PreferencesChange>::new()));
             let services = PreferencesServices::new(
                 Rc::new({
                     let model = Rc::clone(&model);
@@ -413,12 +417,10 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
                 }),
                 Rc::new({
                     let model = Rc::clone(&model);
-                    let recorded = Rc::clone(&recorded);
                     move |change| {
                         if let PreferencesChange::SetLayoutCycle(cycle) = &change {
                             model.borrow_mut().layouts.active_cycle = cycle.clone();
                         }
-                        recorded.borrow_mut().push(change);
                         Ok(())
                     }
                 }),
@@ -439,11 +441,22 @@ fn add_to_cycle_sheet_adds_chosen_layout_and_returns_focus_to_cycle_row() {
                 .expect("add button")
                 .id
                 .clone();
+            let search_key = || {
+                super::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    gtk4::gdk::Key::k,
+                    0,
+                    gtk4::gdk::ModifierType::CONTROL_MASK,
+                )
+            };
+            assert!(search_key(), "Ctrl+K starts the search over the bare page");
             shown.input(&add, Edit::Press);
             assert!(shown.app.question_open.get());
 
             let sheet = crate::preferences::sheet::open_layer(window.upcast_ref())
                 .expect("AddToCycle sheet opened");
+            assert!(!search_key(), "Ctrl+K stays with the open question");
             let mut cards = Vec::new();
             fn collect_cards(root: &gtk4::Widget, out: &mut Vec<gtk4::Widget>) {
                 if root.has_css_class("tessera-catalog-card") {
@@ -588,7 +601,9 @@ fn cycle_gallery_scrolls_and_matches_detail_height() {
         let column = bare.view.native(&cycle).expect("the column of the cycle");
         let hint = bare
             .view
-            .native(&cycle.child("head").child("reorder-hint"))
+            .native(&tessera_ui::preferences::pages::layouts::reorder_hint_id(
+                &tree.root().id,
+            ))
             .expect("the hint beside the cycle heading");
         pump_until("the cycle fills its column", || {
             let (Some(list), Some(above)) = (
@@ -1154,5 +1169,273 @@ fn a_hidden_window_does_not_poll_the_snapshot() {
         pump_until("the page to read the session again", || {
             snapshots.get() > hidden
         });
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn pro_pages_follow_without_moving_the_open_page() {
+    // Another application comes forward only through a window manager.
+    if !tessera_ui_test_support::test_support::test_env::require_profile(
+        "pro_pages_follow_without_moving_the_open_page",
+        &["x11", "all", "xfce"],
+    ) {
+        return;
+    }
+    pro_pages("pro_pages_follow_without_moving_the_open_page", true);
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn every_page_stays_open_while_pro_pages_come_and_go() {
+    if !tessera_ui_test_support::test_support::test_env::require_profile(
+        "every_page_stays_open_while_pro_pages_come_and_go",
+        &["x11-bare", "x11", "gnome-wayland", "all"],
+    ) {
+        return;
+    }
+    pro_pages("every_page_stays_open_while_pro_pages_come_and_go", false);
+}
+
+/// Pro pages come and go: behind another application on the open Pro page, or in the compact window on
+/// each page.
+fn pro_pages(test: &'static str, behind_another_application: bool) {
+    live(test, move || {
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{
+            register, update,
+        };
+        let pages = register();
+        let mut model = PreferencesModel::new(&english());
+        let state = Rc::new(RefCell::new(model.clone()));
+        let snapshot = state.clone();
+        let services =
+            PreferencesServices::new(Rc::new(move || snapshot.borrow().clone()), accept_all())
+                .with_sections(pages);
+        let app = test_application();
+        let native = NativeWindow::new(&app, Rc::new(PlainLook), &services);
+        use tessera_ui::preferences::window_controller::WindowInput;
+        let activate = update(&mut model, false)[0].0;
+        state.replace(model.clone());
+        native.open(Some(activate.id()));
+        settle();
+        let window = native.window().unwrap();
+        if behind_another_application {
+            let sync = update(&mut model, true)[1].0;
+            state.replace(model.clone());
+            native.post(WindowInput::ModelChanged);
+            native.post(WindowInput::SectionPicked(sync));
+            settle();
+            assert_eq!(native.section(), Some(sync));
+            let other = tessera_ui_linux_test_support::gtk::OtherApplication::in_front(test);
+            assert!(tessera_ui_linux_test_support::gtk::wait_until(
+                || !window.is_active()
+            ));
+            tessera_ui_test_support::conformance::assert_pro_withdrawal_in_background(
+                activate,
+                sync,
+                || tessera_ui_test_support::conformance::BackgroundProjection {
+                    section: native.section(),
+                    focused: native.focused(),
+                    preferences_active: window.is_active(),
+                    other_active: other.is_active(),
+                },
+                || {
+                    update(&mut model, false);
+                    state.replace(model.clone());
+                    native.post(WindowInput::ModelChanged);
+                    // Long enough for the window manager to answer a window that asks to come
+                    // forward.
+                    tessera_ui_linux_test_support::gtk::settle_layout();
+                },
+            );
+            drop(other);
+            window.close();
+            return;
+        }
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        let width = i32::try_from(spec.compact_width() / 2).unwrap();
+        window.set_default_size(width, i32::try_from(spec.height()).unwrap());
+        crate::preferences::hold_width(&window, width);
+        window.present();
+        pump_until("compact selector is on screen", || {
+            widgets_under(window.upcast_ref())
+                .iter()
+                .any(|w| w.widget_name() == COMPACT_SELECTOR_NAME && w.is_mapped())
+        });
+        let selector = widgets_under(window.upcast_ref())
+            .into_iter()
+            .find(|widget| widget.widget_name() == COMPACT_SELECTOR_NAME)
+            .unwrap()
+            .downcast::<gtk4::DropDown>()
+            .unwrap();
+        for page in [
+            activate,
+            SectionId::Layouts,
+            SectionId::Spacing,
+            SectionId::Mouse,
+            SectionId::About,
+        ] {
+            for active in [true, false] {
+                native.post(WindowInput::SectionPicked(page));
+                settle();
+                assert_eq!(native.section(), Some(page));
+                let expected = update(&mut model, active);
+                state.replace(model.clone());
+                native.post(WindowInput::ModelChanged);
+                settle();
+                assert_eq!(native.section(), Some(page));
+                let order = native.sidebar_order();
+                for (id, offered) in expected {
+                    assert_eq!(order.contains(&id), offered);
+                }
+                assert_eq!(selector.model().unwrap().n_items() as usize, order.len());
+                assert_eq!(order[selector.selected() as usize], page);
+                for (index, id) in order.into_iter().enumerate() {
+                    selector.set_selected(u32::try_from(index).unwrap());
+                    settle();
+                    assert_eq!(native.section(), Some(id));
+                }
+            }
+        }
+        window.close();
+    });
+}
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn a_question_whose_button_maps_late_reaches_a_screen_reader() {
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let host = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        window.set_child(Some(&host));
+        window.present();
+        crate::preferences::pump_until("the window to be active", || window.is_active());
+        let cancel = gtk4::Button::with_label("Cancel");
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        content.append(&cancel);
+        content.set_child_visible(false);
+        super::question::present_dialog(|| host.append(&content), || {}, Some(cancel.upcast_ref()));
+        assert!(!cancel.is_mapped(), "the button waits for the animation");
+        content.set_child_visible(true);
+        crate::preferences::pump_until("the button to be mapped", || cancel.is_mapped());
+        assert!(cancel.has_focus());
+        assert!(
+            cancel.at_context().property::<bool>("realized"),
+            "GTK dropped the focus event of the button"
+        );
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn question_gives_cancel_the_focus_after_presentation_and_mount() {
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let cancel = gtk4::Button::with_label("Cancel");
+        window.set_child(Some(&cancel));
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let heard = Rc::clone(&events);
+        cancel.connect_has_focus_notify(move |_| heard.borrow_mut().push("focus"));
+        super::question::present_dialog(
+            || {
+                window.present();
+                events.borrow_mut().push("present");
+            },
+            || events.borrow_mut().push("mounted"),
+            Some(cancel.upcast_ref()),
+        );
+        crate::preferences::pump_until("the focus on Cancel", || cancel.has_focus());
+        assert_eq!(*events.borrow(), ["present", "mounted", "focus"]);
+        window.destroy();
+    });
+}
+
+/// The search key stays with a recording: the window asks the page whether a shortcut recorder
+/// records, so Ctrl+K keeps its chord with the recorder and the search never takes the focus.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn ctrl_k_while_a_shortcut_records_stays_with_the_recorder() {
+    live(
+        "ctrl_k_while_a_shortcut_records_stays_with_the_recorder",
+        || {
+            use tessera_ui::toolkit::component::NodeKind;
+            let shown = Shown::new(
+                SectionId::Shortcuts,
+                model_of(default_model()),
+                accept_all(),
+            );
+            let window = shown.window.clone();
+            let recorder = shown
+                .tree()
+                .nodes()
+                .find(|node| node.kind == NodeKind::ShortcutRecorder)
+                .expect("the shortcuts page has a recorder")
+                .id
+                .clone();
+            let search_key = || {
+                super::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    gtk4::gdk::Key::k,
+                    0,
+                    gtk4::gdk::ModifierType::CONTROL_MASK,
+                )
+            };
+            assert!(
+                search_key(),
+                "Ctrl+K starts the search before the recording"
+            );
+            shown.input(&recorder, Edit::Toggle(true));
+            assert!(!search_key(), "Ctrl+K stays with the recording");
+            shown.input(&recorder, Edit::Toggle(false));
+            assert!(search_key(), "Ctrl+K starts the search again after it");
+        },
+    );
+}
+
+/// A rule moves by the keys its page names, a layout by any arrow with Alt.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_rule_takes_only_the_keys_its_page_names() {
+    use gtk4::gdk::{Key, ModifierType};
+    live("a_rule_takes_only_the_keys_its_page_names", || {
+        let alt = ModifierType::ALT_MASK;
+        for (section, look, any_arrow) in [
+            (SectionId::Rules, Look::RuleRow, false),
+            (SectionId::Layouts, Look::CycleRow, true),
+        ] {
+            let model = tessera_ui_test_support::conformance::rapid_moves::model();
+            let bare = Bare::new(section, model);
+            let window = gtk4::Window::new();
+            window.set_child(Some(&bare.view.widget()));
+            window.present();
+            settle();
+            let tree = bare.tree();
+            let row = tree
+                .nodes()
+                .find(|node| node.look == look)
+                .and_then(|node| bare.view.native(&node.id))
+                .expect("a row to put in order");
+            assert!(
+                row.child_focus(gtk4::DirectionType::TabForward)
+                    || row.parent().is_some_and(|around| around.grab_focus()),
+                "the row takes the keyboard"
+            );
+            for (key, held, taken) in [
+                (Key::Left, alt, any_arrow),
+                (Key::Down, alt | ModifierType::CONTROL_MASK, any_arrow),
+                (Key::Down, alt | ModifierType::SHIFT_MASK, any_arrow),
+                (Key::Down, ModifierType::empty(), false),
+                (Key::Down, alt, true),
+            ] {
+                assert_eq!(
+                    bare.view.key(key, held),
+                    taken,
+                    "{section:?} {key:?} {held:?}"
+                );
+            }
+            window.destroy();
+        }
     });
 }

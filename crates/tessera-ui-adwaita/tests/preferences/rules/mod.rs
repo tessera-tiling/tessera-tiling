@@ -130,7 +130,7 @@ fn write(model: &mut PreferencesModel, change: &PreferencesChange) {
             *title_position,
             app,
             condition,
-            *effect,
+            effect.clone(),
             tessera_ui::preferences::RuleBehavior {
                 open_in_main: *open_in_main,
                 sticky: *sticky,
@@ -161,7 +161,9 @@ fn assignment(app: &str, titles: &[String], workspace: u32) -> WorkspaceAssignme
     WorkspaceAssignmentRow {
         id: app.into(),
         window_titles: titles.to_vec(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
         enabled: true,
     }
 }
@@ -243,17 +245,6 @@ fn named_like<T: IsA<gtk4::Widget>>(root: &gtk4::Widget, prefix: &str) -> Vec<T>
         .filter(|widget| name_of(widget).is_some_and(|name| name.starts_with(prefix)))
         .filter_map(|widget| widget.downcast::<T>().ok())
         .collect()
-}
-
-/// The start of the core's English name `id`, up to where its `app` argument goes.
-#[allow(dead_code)]
-pub(crate) fn name_prefix(id: &str) -> String {
-    const MARK: &str = "\u{1}";
-    let name = support::en_with(id, &[("app", MARK)]);
-    name.split_once(MARK)
-        .expect("the name carries the application")
-        .0
-        .to_string()
 }
 
 /// The list row of the rule whose sentence contains `part`, such as "Firefox" or "Inbox".

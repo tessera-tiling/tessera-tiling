@@ -28,6 +28,9 @@ fn window(id: u64, title: &str, class: &str, managed: bool, floating: bool) -> W
         } else {
             tessera_core::rules::WindowPlacementClass::Tiled
         },
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: None,
     }
 }
@@ -246,6 +249,7 @@ pub(super) fn report(include_apps: bool) -> DebugInfoReport {
         capabilities: tessera_backend::CapabilityReport::from_operations(
             tessera_backend::OperationSet::empty(),
         ),
+        reports_mouse_resize: false,
         backend_experimental: false,
         windows: vec![window(0x20, "<redacted>", "firefox", true, false)],
         apps: include_apps.then(apps),
@@ -879,4 +883,13 @@ fn debug_info_names_why_each_operation_is_unavailable() {
         }),
         "{text}"
     );
+}
+
+#[test]
+fn debug_info_names_mouse_resize_in_both_formats() {
+    let mut dump = report(false);
+    dump.reports_mouse_resize = true;
+    assert!(render_debug_info(&dump, false).contains("mouse_resize=native"));
+    let json: Value = serde_json::from_str(&render_debug_info(&dump, true)).unwrap();
+    assert_eq!(json["capabilities"]["mouse_resize"], "native");
 }

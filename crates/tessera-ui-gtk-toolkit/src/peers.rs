@@ -8,7 +8,9 @@
 //! No number of design lives here.
 
 pub(crate) mod factory;
-mod hud;
+pub(crate) mod hud;
+pub(crate) use inline_flow::INLINE_RUN;
+pub(crate) mod card_box;
 mod inline_flow;
 mod least_width;
 mod recorder;
@@ -19,6 +21,7 @@ use flow_widget::FlowWidget;
 pub use factory::{GroupFrame, GtkFactory, PeerRecord};
 pub use hud::GtkHudWindow;
 pub use recorder::GtkRecorder;
+pub(crate) use recorder::{mods_of, press_of};
 pub use tessera_ui_tables::gtk::XfceGreybird;
 
 use std::cell::{Cell, RefCell};
@@ -35,7 +38,8 @@ use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, Inset, LayoutSpec, Region, ShellFrame,
-    SizeRule, Span, TranslationTable, child_form, child_hints, container_form, stretches_across,
+    SizeRule, Span, TranslationTable, allocate_row, child_form, child_hints, container_form,
+    peer_cross_alignment, segments_share_line,
 };
 use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, ControlSize, Measure, Spacing, Text};
 use tessera_ui::toolkit::peers::{
@@ -70,7 +74,7 @@ const FLUSH_ROW_CLASS: &str = "tessera-flush-row";
 
 /// The class of the window while it is in the compact form: a framed group pads its rows only
 /// there, where the wide form's resolver expects the control to span the row.
-const COMPACT_CLASS: &str = "tessera-compact";
+pub const COMPACT_CLASS: &str = "tessera-compact";
 
 /// The class of the body of a banner, whose strip carries the padding.
 pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
@@ -78,8 +82,6 @@ pub(crate) const BANNER_BODY_CLASS: &str = "tessera-banner-body";
 /// Zero spacing on a `GtkBox` whose per-child margins carry the declared gaps.
 const NO_GAP: i32 = 0;
 
-/// The icon of a launcher whose own icon the theme does not have.
-const GENERIC_LAUNCHER_ICON: &str = "application-x-executable-symbolic";
 /// Speaks `text` from the window holding `widget` (falling back to `widget` when detached):
 /// newly inserted live widgets have an unrealized AT context that GTK would drop.
 pub(crate) fn announce(
@@ -173,6 +175,17 @@ pub struct GtkDiagram {
     size: fn(&DrawnValues) -> (i32, i32),
     /// What the area paints from its node; the HUD thumbnail paints its own.
     picture: Option<Picture>,
+    symbol_node: Option<Rc<RefCell<ResolvedNode>>>,
+}
+
+#[doc(hidden)]
+impl GtkDiagram {
+    /// Drives the neutral picture player at an explicit elapsed time in conformance tests.
+    pub fn set_picture_time_for_test(&self, now: u64) {
+        if let Some(picture) = &self.picture {
+            picture.set_test_time(now);
+        }
+    }
 }
 
 peer_through_core!(GtkWindow, GtkList, GtkBoard, GtkDialog, GtkSearch);
@@ -270,6 +283,9 @@ impl Peer for GtkToast {
 impl Peer for GtkDiagram {
     fn update(&mut self, node: &ResolvedNode) {
         self.core.update(node);
+        if let Some(current) = &self.symbol_node {
+            current.replace(node.clone());
+        }
         let (width, height) = (self.size)(&node.drawn);
         // A miniature fills the width of its card, so two cards share a line of a narrow window;
         // the drawn width is only the width a diagram asks for.
@@ -279,6 +295,7 @@ impl Peer for GtkDiagram {
         if let Some(picture) = &self.picture {
             picture.update(node);
         }
+        self.area.queue_draw();
     }
 
     fn move_to(&mut self, index: usize) {
@@ -371,10 +388,11 @@ fn lists(dropdown: &gtk4::DropDown, texts: &[&str]) -> bool {
 /// tree holds it as the draft of the row; the knob stays at the confirmed value.
 fn show_number(knob: Option<&gtk4::Adjustment>, box_: &gtk4::SpinButton, number: &NumberState) {
     let step = f64::from(number.step);
+    // The box holds a stored value that lies outside the track of the knob.
     box_.adjustment().configure(
         f64::from(number.value),
-        f64::from(number.low),
-        f64::from(u32::MAX),
+        f64::from(number.box_low()),
+        f64::from(NumberState::BOX_HIGH),
         step,
         step,
         0.0,

@@ -6,18 +6,18 @@ use std::rc::Rc;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBox, NSButton, NSScrollView, NSSearchField, NSSwitch,
-    NSTableView, NSTextField, NSView, NSWindow,
+    NSApplication, NSApplicationActivationPolicy, NSBox, NSButton, NSScrollView, NSSearchField,
+    NSSwitch, NSTableView, NSTextField, NSView, NSWindow,
 };
 
 use tessera_i18n::Localizer;
-use tessera_ui::{ChangeFailure, Design, PreferencesHost};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::sections::section_header_description_id;
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Measure, Spacing};
+use tessera_ui::{ChangeFailure, Design, PreferencesHost};
 use tessera_ui_macos::AppKitRuntimeAdapter;
 use tessera_ui_tables::macos::AppKitTable;
 

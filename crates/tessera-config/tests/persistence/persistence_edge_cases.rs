@@ -328,6 +328,7 @@ fn a_three_way_merge_keeps_both_sides_changes() {
         layout,
         main_pane_ratio: None,
         main_pane_count: None,
+        custom: None,
     };
     let mut base = AppConfig::default();
     base.set_workspace_layout_entry(0, entry(LayoutId::Tall))

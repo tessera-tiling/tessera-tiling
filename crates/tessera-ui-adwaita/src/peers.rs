@@ -32,10 +32,9 @@ use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::rows::is_popup_id;
-use tessera_ui::toolkit::component::{
-    GroupFrame, Level, Live, Look, NodeKind, NodeState, NumberState, Symbol,
-};
+use tessera_ui::toolkit::component::{Level, Live, Look, NodeKind, NodeState, NumberState, Symbol};
 use tessera_ui::toolkit::design_values::DesignValues;
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{ResolvedNode, ScreenReaderAnnouncer, ToolkitFactory};
 use tessera_ui::toolkit::id::NodeId;
@@ -109,7 +108,7 @@ pub struct AdwFactory {
     /// gave it its page, and the alert shows the page as the dialog of the look.
     alerts: HashMap<NodeId, Rc<AdwDialogHandle>>,
     /// The nodes whose children are the rows of a list: every list, and every group the core
-    /// declares [`GroupFrame::Framed`] (the libadwaita group draws its rows in a `GtkListBox`).
+    /// frames (the libadwaita group draws its rows in a `GtkListBox`).
     rows_of: HashSet<NodeId>,
     /// Segmented groups own one native toggle group, keyed by their node id.
     segments: HashSet<NodeId>,
@@ -146,6 +145,7 @@ impl AdwFactory {
         adw.init()?;
         Ok(Self {
             gtk: GtkFactory::new(app, localizer, Rc::clone(&sink))
+                .with_design(tessera_ui::Design::Gnome)
                 .with_group_frame(group_frame)
                 .with_table(tessera_ui_tables::adwaita::Libadwaita),
             adw,
@@ -163,14 +163,14 @@ impl AdwFactory {
         })
     }
 
-    /// Every peer this factory made, in the order it made them. The toast of a toast node is
-    /// an `AdwToast`, which GTK has no record of.
+    /// Every peer this factory made, in the order it made them. Only announced toasts
+    /// use an `AdwToast`, which GTK has no record of.
     pub fn inventory(&self) -> Vec<PeerRecord> {
         self.gtk
             .inventory()
             .iter()
             .map(|peer| match peer.kind {
-                NodeKind::Toast => PeerRecord {
+                NodeKind::Toast if self.notices.contains_key(&peer.id) => PeerRecord {
                     native: Some("AdwToast"),
                     ..peer.clone()
                 },
@@ -227,6 +227,9 @@ impl AdwFactory {
     /// control (`row:<id>`, the anchor the search jump and the accessibility tree find it by).
     fn row(node: &ResolvedNode, name: &str) -> gtk4::Widget {
         let row = Self::widget(name);
+        if row.find_property("use-markup").is_some() {
+            row.set_property("use-markup", false);
+        }
         // A title wraps instead of ending in an ellipsis beside the value of the row.
         if row.find_property("title-lines").is_some() {
             row.set_property("title-lines", 0i32);
@@ -314,6 +317,10 @@ impl ToolkitFactory for AdwFactory {
     type Hud = GtkHudWindow;
     type Tray = SniTrayBackend;
     type Notifier = SystemNotificationBackend;
+
+    fn realized(&self, tree: &tessera_ui::toolkit::component::Tree) {
+        self.gtk.realized(tree);
+    }
 
     inherit! {
         header -> Control,

@@ -3,8 +3,8 @@
 // A `Question` node of `tessera-ui`, realized as a Kirigami prompt. The node decides everything:
 // its text is the title, its `body` child the subtitle, and its buttons follow in the order the
 // node lists them, the default one being the button the node names (`defaultButton`: cancel, so
-// Enter never confirms). A question that carries `failure` is destructive: its last
-// button is drawn in the negative colour. Pressing a button emits `answered` with the button's
+// Enter never confirms). A question that carries `failure` names its destructive button.
+// Pressing a button emits `answered` with the button's
 // name; closing the prompt any other way (Escape, the close button) answers `dismissName`, the
 // name of the button the node declares for Escape (`dialog.escape`), and the icon of a button is the
 // symbol the node gives it, none when it gives none.
@@ -12,6 +12,7 @@
 // (`Ui.part`) and carries the answer back.
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
@@ -21,8 +22,8 @@ Kirigami.PromptDialog {
     background: Rectangle {
         objectName: "prompt-background"
         color: Kirigami.Theme.backgroundColor
-        radius: Translation.measureCardRadius
-        border.width: Translation.measureCardBorder
+        radius: Translation.values.measureCardRadius
+        border.width: Translation.values.measureCardBorder
         border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineSoft)
     }
 
@@ -50,13 +51,24 @@ Kirigami.PromptDialog {
     // Escape closes the question only when the node names a button for it (`dialog.escape`).
     closePolicy: question?.dialog?.escape ? QQC2.Popup.CloseOnEscape : QQC2.Popup.NoAutoClose
     title: Ui.text(question)
-    subtitle: Ui.text(Ui.part(question, "body"))
+    readonly property var bodyNode: Ui.part(question, "body")
+    subtitle: bodyNode?.scrolls ? "" : Ui.text(bodyNode)
+    QQC2.ScrollView {
+        objectName: "prompt-body"
+        // As wide as the core wraps the text: the view has no width of its own.
+        Layout.fillWidth: true
+        implicitWidth: prompt.wrapWidth
+        visible: !!prompt.bodyNode?.scrolls
+        implicitHeight: visible ? Math.min(contentHeight, prompt.bodyNode.maxHeight) : 0
+        contentWidth: availableWidth
+        QQC2.Label { textFormat: Text.PlainText; width: parent.width; wrapMode: Text.Wrap; text: Ui.text(prompt.bodyNode) }
+    }
     // The width the core wraps the body at (`wrapAt` of the body node, in characters): the body's
     // own width, so the dialog is that wide plus its padding. Zero when the node declares none.
-    readonly property real wrapWidth: Ui.measure(Ui.part(question, "body")?.wrapAt) * Translation.measureCharPx
+    readonly property real wrapWidth: Ui.measure(Ui.part(question, "body")?.wrapAt) * Translation.values.measureCharPx
     // Kirigami's prompt insets the body on each side.
     readonly property real boxWidth: prompt.wrapWidth + prompt.leftPadding + prompt.rightPadding + 2 * Translation.spacingPromptBodyInset
-    preferredWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : implicitWidth
+    preferredWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : -1
     maximumWidth: prompt.wrapWidth > 0 ? prompt.boxWidth : Number.POSITIVE_INFINITY
     standardButtons: Kirigami.Dialog.NoButton
 
@@ -67,11 +79,8 @@ Kirigami.PromptDialog {
             button.QQC2.DialogButtonBox.buttonBox.alignment = end;
     }
 
-    // The default button is the one the node names; a destructive question draws its last
-    // button in the negative colour. The highlight is applied before the cosmetic alignment
-    // and palette, each guarded: a button the box has not adopted yet must not keep the
-    // default from showing highlighted, and a dress that ran before the buttons existed
-    // retries until every action has one.
+    // A question names its default action. The style paints its default and focus states
+    // separately, and a destructive action uses the theme's negative text role.
     property int dressPasses: 0
     // Return and Enter activate the focused button, the default one until the focus moves:
     // Qt Quick buttons take only Space on most platform themes. Each button is wired once.
@@ -98,16 +107,18 @@ Kirigami.PromptDialog {
             }
             const isDefault = prompt.question && action.nodeId === prompt.question.defaultButton;
             button.objectName = action.objectName + "-button";
-            button.highlighted = isDefault;
+            button.Accessible.defaultButton = isDefault;
             if (isDefault)
                 button.forceActiveFocus();
             prompt.answerOnReturn(button, action);
             if (button.QQC2.DialogButtonBox.buttonBox)
                 prompt.lineUp(button);
-            if (button.palette)
-                button.palette.buttonText = prompt.question && prompt.question.failure && index === footerActions.count - 1 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor;
+            if (action.nodeId === prompt.question?.destructiveButton) {
+                button.palette.active.buttonText = Qt.binding(() => Translation.colorDanger);
+                button.palette.inactive.buttonText = Qt.binding(() => Translation.colorDanger);
+            }
         }
-        if (missing && prompt.dressPasses < 5) {
+        if (ShellActions.retryMissingFooter(missing, prompt.dressPasses)) {
             prompt.dressPasses++;
             Qt.callLater(prompt.dress);
         }
@@ -129,7 +140,10 @@ Kirigami.PromptDialog {
             readonly property string nodeId: modelData.id
             objectName: prompt.actionPrefix + "-" + modelData.name
             text: Ui.text(modelData)
-            icon.name: Ui.symbol(modelData.symbol)
+            icon.source: Ui.symbolSource(modelData.symbolArt, Ui.dark, Screen.devicePixelRatio)
+            icon.color: "transparent"
+            icon.width: Translation.iconSmall
+            icon.height: Translation.iconSmall
             onTriggered: prompt.answered(modelData.name)
         }
         onObjectAdded: prompt.rebuild()

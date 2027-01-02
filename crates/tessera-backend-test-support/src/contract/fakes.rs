@@ -58,7 +58,9 @@ pub fn required_operations() -> FacetDriver {
             }],
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         },
     )
@@ -274,6 +276,10 @@ impl SessionDriver for FacetDriver {
         Ok(self.pipeline.drain())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         // The session contract serves the inventory, the window geometry and the
         // window changes; it is one group, so it is exposed whole or not at all.
@@ -390,8 +396,11 @@ pub fn snapshot() -> Snapshot {
         }],
         workspace: STUB_WORKSPACE,
         workspaces: vec![STUB_WORKSPACE],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec!["Workspace 1".to_owned()],
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -482,6 +491,10 @@ impl SessionDriver for RemovableDriver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         OperationSet::empty()
     }
@@ -560,4 +573,27 @@ impl ReferenceInputs {
             }),
         }
     }
+}
+
+#[test]
+fn the_storage_key_follows_the_identity() {
+    let mut output = snapshot().outputs.remove(0);
+    let key = |output: &OutputInfo| {
+        let handle = tessera_backend::OutputHandle::of(output);
+        tessera_backend::output_storage_keys(&[(output, handle)])[0]
+            .key
+            .clone()
+    };
+    let without = key(&output);
+    output.identity = tessera_backend::parse_edid(&super::monitors::edid("DEL", 0xa0b1, 7));
+    assert_ne!(key(&output), without);
+    let with = key(&output);
+    output.connector = Some("another port".to_owned());
+    assert_eq!(key(&output), with);
+}
+#[test]
+fn elsewhere_never_includes_an_inventory_window() {
+    let mut snap = snapshot();
+    snap.set_elsewhere(Some(vec![STUB_WINDOW]));
+    assert_eq!(snap.elsewhere.known(), Some(&vec![]));
 }

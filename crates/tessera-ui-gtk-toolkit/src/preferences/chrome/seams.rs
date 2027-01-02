@@ -74,6 +74,11 @@ pub trait GtkLook {
     }
     /// The frame of the window, built once per window.
     fn chrome(&self) -> Rc<dyn WindowChrome>;
+    /// Dresses a window of this look: the marks and the sheets that its rules need. The window of
+    /// the first start and Preferences both take them, so both are drawn alike.
+    fn dress(&self, window: &gtk4::ApplicationWindow, _drawn: &DrawnValues) {
+        crate::preferences::style::mark_design(window, self.design());
+    }
     /// The design this look draws: its table gives the measures of the peers. GNOME by default.
     fn design(&self) -> Design {
         Design::Gnome
@@ -93,7 +98,9 @@ pub trait GtkLook {
         sink: EventSink,
     ) -> Box<dyn TreeRealizer> {
         Box::new(Realizer::new(
-            GtkFactory::new(app, localizer, sink).with_table(LookTable::for_design(self.design())),
+            GtkFactory::new(app, localizer, sink)
+                .with_design(self.design())
+                .with_table(LookTable::for_design(self.design())),
         ))
     }
 }
@@ -141,6 +148,7 @@ impl LookFactory for GtkFactory {
     }
     fn mounted(&mut self) {
         self.relate();
+        self.show_pending_grids();
     }
 }
 
@@ -180,6 +188,8 @@ pub trait TreeRealizer {
     ) -> bool;
     /// See [`LookFactory::show_miniatures`].
     fn show_miniatures(&self, tree: &Tree);
+    /// Re-measures the rooted peers after the desktop changes text or style.
+    fn remeasure(&self, _tree: &Tree) {}
     /// The page root was attached to its frame.
     fn mounted(&mut self) {}
 }
@@ -227,6 +237,10 @@ impl<F: LookFactory> TreeRealizer for Realizer<F> {
 
     fn show_miniatures(&self, tree: &Tree) {
         self.factory().show_miniatures(tree);
+    }
+    fn remeasure(&self, tree: &Tree) {
+        self.factory().realized(tree);
+        LookFactory::show_miniatures(self.factory(), tree);
     }
     fn mounted(&mut self) {
         self.factory_mut().mounted();

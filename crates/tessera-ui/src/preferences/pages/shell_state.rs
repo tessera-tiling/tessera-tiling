@@ -17,9 +17,7 @@ use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::WindowSpec;
 use crate::{PERMISSIONS_PAGE, SectionId};
 
-/// The page a new Preferences window opens on: Areas and windows, whatever row it is in the
-/// sidebar.
-pub const OPENING_PAGE: SectionId = SectionId::Session;
+pub use crate::preferences::navigation::OPENING_PAGE;
 
 /// Which page the window shows and how wide it is. One value per window: its readers share it.
 #[derive(Debug)]
@@ -44,16 +42,6 @@ impl Default for ShellState {
 }
 
 impl ShellState {
-    /// Prepares a new or rebuilt window, preferring an explicitly requested page.
-    pub fn prepare_opening(&self, permission_listed: bool, page: Option<&str>, new_window: bool) {
-        self.set_permission_listed(permission_listed);
-        if let Some(slug) = page {
-            self.open_page(slug);
-        } else if new_window && permission_listed {
-            self.open_page(PERMISSIONS_PAGE);
-        }
-    }
-
     /// The window the reader closed opens fresh: on [`OPENING_PAGE`], the permissions page
     /// closed. The width and whether the permissions page is listed are facts of the host and
     /// stay.

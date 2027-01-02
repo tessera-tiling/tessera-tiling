@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The AppKit factory realizes the rows of the reference trees: radios, number rows, refused values,
-//! pictures, text boxes, declared weights, selected rows, the list filter and the tag pill.
+//! pictures, text boxes, declared weights, the texts and the mark of a rule, selected rows, the list filter and the tag pill.
 //!
 #![doc = include_str!("harness.md")]
 #![allow(unsafe_code)]
@@ -222,6 +222,47 @@ mod native {
             (f64::from(grid.width), f64::from(grid.height)),
             "the picture is the core's grid"
         );
+        tessera_ui_macos::set_reduce_motion_for_test(Some(true));
+        let pro_tree = TreeNode::new(parent.child("compact-pro"), NodeKind::Diagram)
+            .with_diagram(tessera_ui::preferences::diagram::pro_tiles());
+        let mut pro = resolved(&pro_tree);
+        pro.compact = true;
+        let geometry = pro.diagram.as_ref().unwrap();
+        let size = (f64::from(geometry.width), f64::from(geometry.height));
+        let dark = tessera_ui_platform_macos::thumbnail::is_dark(
+            &objc2_app_kit::NSAppearance::currentDrawingAppearance(),
+        );
+        let expected = pro
+            .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                dark,
+                high_contrast: false,
+                size,
+                playback: tessera_ui::preview::artwork::Playback::Still,
+            })
+            .unwrap()
+            .raster(size.0 as u32, size.1 as u32)
+            .unwrap();
+        let _peer = factory.diagram(&pro);
+        let actual = tessera_ui_test_support::macos::thumbnail::pixels(&shown_image(&factory));
+        let mut compared = 0;
+        let mut matched = 0;
+        for (pixel, expected) in actual.iter().zip(expected.rgba.as_chunks::<4>().0.iter()) {
+            if expected[3] == 255 {
+                compared += 1;
+                if pixel
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.abs_diff(*b) <= 12)
+                {
+                    matched += 1;
+                }
+            }
+        }
+        assert!(
+            compared > 0 && matched * 10 >= compared * 8,
+            "compact Pro: {matched}/{compared} pixels match"
+        );
+        tessera_ui_macos::set_reduce_motion_for_test(None);
     }
 
     /// A valid value the session refuses goes back to the confirmed one when the realizer
@@ -440,11 +481,135 @@ mod native {
         );
     }
 
+    /// The Rules page of the core with an area rule and a floating rule written by hand.
+    fn rules_page() -> Tree {
+        use tessera_ui::preferences::pages::rules::RulesPageState;
+        use tessera_ui::preferences::{OpenWindows, RulesState, WorkspaceAssignmentRow};
+
+        let mut model = tessera_ui::view_model::UiModel::for_locale("en").preferences;
+        model.floating.applications = vec![tessera_settings::FloatingBundle {
+            bundle_id: "preview".to_owned(),
+            window_titles: vec!["^Doc.*s$".to_owned()],
+            enabled: true,
+            open_in_main: false,
+            sticky: false,
+            open_fullscreen: false,
+            float_placement: None,
+        }];
+        model.general.workspace_assignments_unsupported = None;
+        model.workspace_assignment_rows = vec![WorkspaceAssignmentRow {
+            enabled: true,
+            id: "slack".to_owned(),
+            window_titles: Vec::new(),
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
+        }];
+        let rules = RulesState::new(
+            model.clone(),
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+        );
+        let window = NodeId::root(Surface::Preferences).child("window");
+        RulesPageState::new(window, rules, Box::new(move || model.clone()))
+            .tree()
+            .clone()
+    }
+
+    /// The first node of `tree` whose id ends in `path`.
+    fn ending(tree: &Tree, path: &str) -> NodeId {
+        tree.nodes()
+            .find(|node| node.id.to_string().ends_with(path))
+            .unwrap_or_else(|| panic!("no node ends in {path}"))
+            .id
+            .clone()
+    }
+
+    /// The place, the application and the effect of a rule are drawn in the weight the
+    /// prototype gives each.
+    fn a_rule_row_draws_the_weight_of_its_texts(mtm: MainThreadMarker) {
+        use objc2_app_kit::{NSFont, NSFontAttributeName};
+        use tessera_ui::toolkit::layout::Weight;
+        use tessera_ui_tables::macos::font_weight_scale;
+
+        let tree = rules_page();
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree, "en");
+        for (path, weight) in [
+            ("/grip/place", Weight::Semibold),
+            ("/words/when/app", Weight::Semibold),
+            ("/words/effect", Weight::Medium),
+        ] {
+            let object = record(&realizer, &ending(&tree, path))
+                .object
+                .expect("a label");
+            let label = object.downcast_ref::<NSTextField>().expect("a text field");
+            let text = label.attributedStringValue();
+            assert!(text.length() > 0, "{path} has a text");
+            // SAFETY: the text is not empty and the range pointer may be null.
+            let attributes =
+                unsafe { text.attributesAtIndex_effectiveRange(0, std::ptr::null_mut()) };
+            // SAFETY: AppKit defines this key as the NSFont attribute.
+            let font = attributes
+                .objectForKey(unsafe { NSFontAttributeName })
+                .expect("a font");
+            let font = font.downcast_ref::<NSFont>().expect("an NSFont");
+            let face = |weight: Weight| {
+                NSFont::systemFontOfSize_weight(
+                    font.pointSize(),
+                    font_weight_scale(u32::from(weight.css())),
+                )
+                .fontName()
+                .to_string()
+            };
+            assert_ne!(face(weight), face(Weight::Regular), "the faces differ");
+            assert_eq!(font.fontName().to_string(), face(weight), "{path}");
+        }
+    }
+
+    /// The mark of a rule written by hand is the system's picture of a regular expression.
+    fn a_hand_written_rule_draws_the_regex_mark(mtm: MainThreadMarker) {
+        let tree = rules_page();
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree, "en");
+        let object = record(&realizer, &ending(&tree, "/words/tag"))
+            .object
+            .expect("a mark");
+        let stack = object.downcast_ref::<NSStackView>().expect("a stack");
+        let mark = stack
+            .arrangedSubviews()
+            .iter()
+            .find_map(|view| view.downcast::<NSImageView>().ok())
+            .expect("the mark is an image view");
+        let picture = |image: Retained<NSImage>| {
+            assert!(image.isTemplate(), "the control tints the mark");
+            image.TIFFRepresentation().expect("a picture").to_vec()
+        };
+        let system = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str("chevron.left.forwardslash.chevron.right"),
+            None,
+        )
+        .expect("the system has the mark");
+        assert!(
+            picture(mark.image().expect("the mark has a picture")) == picture(system),
+            "the mark is the picture of a regular expression"
+        );
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 10] = [
+        let cases: [Case; 12] = [
+            (
+                "a_rule_row_draws_the_weight_of_its_texts",
+                a_rule_row_draws_the_weight_of_its_texts,
+            ),
+            (
+                "a_hand_written_rule_draws_the_regex_mark",
+                a_hand_written_rule_draws_the_regex_mark,
+            ),
             (
                 "tag_keeps_its_text_inside_the_pill",
                 tag_keeps_its_text_inside_the_pill,

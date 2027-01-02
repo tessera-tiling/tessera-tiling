@@ -31,20 +31,17 @@ crate::support::qt_tests! {
                 tessera_ui::preferences::capture::reference(model);
             })
             .open();
-        for (section, wanted) in [
-            (SectionId::Layouts, &["foco-central.js", "grade-assimetrica.js", "Primary (DP-2)", "Vertical (DP-0)"][..]),
-        ] {
-            open.show(section);
-            let missing = || {
-                let texts = visible_texts(&open);
-                wanted
-                    .iter()
-                    .filter(|text| !texts.iter().any(|shown| shown == *text))
-                    .copied()
-                    .collect::<Vec<_>>()
-            };
-            support::until(|| missing().is_empty());
-            assert!(missing().is_empty(), "{section:?} draws no {:?}", missing());
-        }
+        let wanted = ["foco-central.js", "grade-assimetrica.js", "Primary (DP-2)", "Vertical (DP-0)"];
+        open.show(SectionId::Layouts);
+        let missing = || {
+            let texts = visible_texts(&open);
+            wanted
+                .iter()
+                .filter(|text| !texts.iter().any(|shown| shown == *text))
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        support::until(|| missing().is_empty());
+        assert!(missing().is_empty(), "Layouts draws no {:?}", missing());
     }
 }

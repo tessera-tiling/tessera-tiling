@@ -2,8 +2,9 @@
 //! The decorations facet.
 
 use tessera_core::layout::WindowId;
+use tessera_core::window::decoration_restore_needed;
 
-use crate::operation::OperationResult;
+use crate::operation::{DiagnosticCode, OperationResult};
 use crate::registry::BackendError;
 
 /// What a window-decorations request achieved.
@@ -45,6 +46,72 @@ impl DecorationOutcome {
     pub const fn is_executed(&self) -> bool {
         matches!(self, Self::Executed { .. })
     }
+
+    /// Judges the state a peer read back: `hidden` whether the window has no border, `ours`
+    /// whether Tessera removed it. A hide is reached once the border is gone, a restore once no
+    /// border Tessera removed is still hidden. `unchanged` says it was so before the request.
+    #[must_use]
+    pub const fn confirm(
+        window: WindowId,
+        decorations: Decorations,
+        hidden: bool,
+        ours: bool,
+        unchanged: bool,
+    ) -> Option<Self> {
+        let reached = decorations.reached(hidden, ours);
+        match (reached, unchanged) {
+            (false, _) => None,
+            (true, true) => Some(Self::NoOp {
+                window,
+                decorations,
+            }),
+            (true, false) => Some(Self::Executed {
+                window,
+                decorations,
+            }),
+        }
+    }
+
+    /// The answer to a request for `decorations` on `window`, from the peer's verdict: a
+    /// client-side window is refused either way, and a full-screen one is refused a hide, while
+    /// its restore stays unconfirmed: the border Tessera removed is still there, so it is asked
+    /// again once the window leaves full screen.
+    pub fn answer(
+        window: WindowId,
+        decorations: Decorations,
+        result: OperationResult<Self>,
+    ) -> Result<OperationResult<Self>, BackendError> {
+        let refused = |reason| Err(BackendError::DecorationsRefused { window, reason });
+        let OperationResult::Denied { reason } = result else {
+            return Ok(result);
+        };
+        match (reason, decorations) {
+            (DiagnosticCode::ClientSideDecoratedRefused, _) => {
+                refused(DecorationRefusal::ClientSide)
+            }
+            (DiagnosticCode::WindowFullscreen, Decorations::Hidden) => {
+                refused(DecorationRefusal::Fullscreen)
+            }
+            (DiagnosticCode::WindowFullscreen, Decorations::Restored) => {
+                Ok(OperationResult::unconfirmed())
+            }
+            _ => Ok(OperationResult::Denied { reason }),
+        }
+    }
+
+    /// Judges a settled decoration request: a hide never confirmed while the last state read
+    /// still showed the border (`border_kept`) is the client drawing its own title bar.
+    #[must_use]
+    pub fn settled(result: OperationResult<Self>, border_kept: bool) -> OperationResult<Self> {
+        match result {
+            OperationResult::Partial { observed: None, .. } if border_kept => {
+                OperationResult::Denied {
+                    reason: DiagnosticCode::ClientSideDecoratedRefused,
+                }
+            }
+            other => other,
+        }
+    }
 }
 
 impl std::fmt::Display for DecorationOutcome {
@@ -76,6 +143,50 @@ pub enum Decorations {
     /// frame ([`DecorationOutcome::NoOp`]). The set is the daemon's
     /// knowledge; a peer reports only whether a window is hidden.
     Restored,
+}
+impl Decorations {
+    /// Whether the observed border state already satisfies this request.
+    #[must_use]
+    pub const fn reached(self, hidden: bool, ours: bool) -> bool {
+        match self {
+            Self::Hidden => hidden,
+            Self::Restored => !decoration_restore_needed(hidden, ours),
+        }
+    }
+
+    /// Why this request cannot write the compositor's border state from its observed facts.
+    #[must_use]
+    pub const fn write_refusal(
+        self,
+        fullscreen: bool,
+        decorated: bool,
+    ) -> Option<DecorationRefusal> {
+        if fullscreen {
+            Some(DecorationRefusal::Fullscreen)
+        } else if matches!(self, Self::Hidden) && !decorated {
+            Some(DecorationRefusal::ClientSide)
+        } else {
+            None
+        }
+    }
+
+    /// Lookup table indexed by requested hidden state, observed hidden state and Tessera ownership.
+    #[must_use]
+    pub fn reached_by_state() -> [[[bool; 2]; 2]; 2] {
+        [Self::Restored, Self::Hidden].map(|request| {
+            [false, true].map(|hidden| [false, true].map(|ours| request.reached(hidden, ours)))
+        })
+    }
+
+    /// Lookup table indexed by requested hidden state, fullscreen state and decoration presence.
+    #[must_use]
+    pub fn write_refusal_by_state() -> [[[Option<DecorationRefusal>; 2]; 2]; 2] {
+        [Self::Restored, Self::Hidden].map(|request| {
+            [false, true].map(|fullscreen| {
+                [false, true].map(|decorated| request.write_refusal(fullscreen, decorated))
+            })
+        })
+    }
 }
 
 /// Why an adapter that has [`DecorationFacet`] refused one window.
@@ -175,5 +286,38 @@ pub trait DecorationFacet {
             .iter()
             .map(|window| self.set_decorations(*window, Decorations::Restored))
             .collect()
+    }
+}
+
+impl DecorationRefusal {
+    /// Check the reasons in the order Xfwm4 preserves a window's decorations.
+    pub fn xfwm_evidence<E>(
+        client_side: impl FnOnce() -> Result<bool, E>,
+        fullscreen: impl FnOnce() -> Result<bool, E>,
+        shaped: impl FnOnce() -> Result<bool, E>,
+        window_types: impl FnOnce() -> Result<Vec<super::WindowType>, E>,
+    ) -> Result<Option<Self>, E> {
+        if client_side()? {
+            return Ok(Some(Self::ClientSide));
+        }
+        if fullscreen()? {
+            return Ok(Some(Self::Fullscreen));
+        }
+        if shaped()? {
+            return Ok(Some(Self::Shaped));
+        }
+        Ok(Self::xfwm_never_decorated_type(&window_types()?).then_some(Self::WindowType))
+    }
+
+    /// The first non-tooltip type determines whether xfwm4 can draw decorations.
+    pub fn xfwm_never_decorated_type(types: &[super::WindowType]) -> bool {
+        let decisive = types
+            .iter()
+            .copied()
+            .find(|kind| *kind != super::WindowType::Tooltip);
+        matches!(
+            decisive,
+            Some(super::WindowType::Desktop | super::WindowType::Dock | super::WindowType::Splash)
+        )
     }
 }

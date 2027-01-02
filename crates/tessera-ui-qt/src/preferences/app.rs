@@ -13,17 +13,17 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use tessera_i18n::Localizer;
-use tessera_ui::integration::{
-    Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJob, error_text, outcome_text,
-};
+use tessera_ui::integration::{Confirmed, INTEGRATION_POLL_INTERVAL, IntegrationJob};
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::Segment;
 use tessera_ui::preferences::change_port::{ChangePort, Reply};
+use tessera_ui::preferences::navigation::{NavigationSearch, build_search_index};
 use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::driver::Follow;
 use tessera_ui::preferences::pages::driver::PageRenderer;
 use tessera_ui::preferences::pages::notices::state::NoticesState;
-use tessera_ui::preferences::pages::shell::nav_item_id;
+use tessera_ui::preferences::pages::shell::{SearchStatus, nav_item_id, search_status};
+use tessera_ui::preferences::sections::{page_description_id, section_header_title};
 use tessera_ui::preferences::window_controller::PageToastId;
 use tessera_ui::preferences::window_controller::{
     FolderChoice, FolderChoiceId, PageOpener, WindowCommand, WindowController, WindowHost,
@@ -42,7 +42,7 @@ use crate::peers::factory::{QtFactory, content, window};
 use crate::platform::bridge::{self, Announcement};
 use crate::preferences::QtHost;
 use crate::preferences::shell::{self, Hit};
-use crate::preferences::window::{RunAction, Services};
+use crate::preferences::window::Services;
 use crate::profile::QtProfile;
 use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
@@ -74,14 +74,12 @@ impl Platform {
     /// The Qt event loop and clipboard, with `opener` for the links.
     #[must_use]
     pub fn qt(opener: Rc<dyn Opener>) -> Self {
-        /// A clipboard offer is kept or cancelled within a round trip of the compositor.
-        const SETTLE: Duration = Duration::from_millis(150);
         Self {
             after: Rc::new(crate::platform::shim::once),
             copy: Rc::new(|text, kept| {
                 crate::platform::shim::clipboard_set(text);
                 crate::platform::shim::once(
-                    SETTLE,
+                    tessera_ui::application::CLIPBOARD_SETTLE,
                     Box::new(move || kept(crate::platform::shim::clipboard_owned())),
                 );
             }),
@@ -104,6 +102,8 @@ impl ChangePort for SessionPort {
 /// draws from.
 pub struct QtRenderer {
     realizer: Realizer<QtFactory>,
+    /// Counts what can change a peer, or the values it is drawn with.
+    changes: u64,
     drawn: DrawnValues,
     localizer: Rc<Localizer>,
 }
@@ -113,6 +113,7 @@ impl QtRenderer {
     pub fn new(factory: QtFactory, drawn: DrawnValues, localizer: Rc<Localizer>) -> Self {
         Self {
             realizer: Realizer::new(factory),
+            changes: 0,
             drawn,
             localizer,
         }
@@ -132,49 +133,89 @@ impl QtRenderer {
 
     /// The next render draws with `drawn`.
     pub fn set_drawn(&mut self, drawn: DrawnValues) {
+        self.changes += 1;
         self.drawn = drawn;
     }
 
     /// The window speaks `localizer` from the next render on.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) {
+        self.changes += 1;
         self.localizer = localizer;
     }
 
     /// Drops the peers: the next render makes them again (a closed sheet keeps no draft).
     pub fn reset(&mut self) {
+        self.changes += 1;
         self.realizer = Realizer::new(QtFactory::new(Rc::new(|_| {})));
     }
 }
 
 impl PageRenderer for QtRenderer {
     fn render(&mut self, tree: &Tree) -> Result<(), RealizeError> {
+        self.changes += 1;
         self.realizer
             .realize(tree, &self.drawn, &self.localizer, Placement::Containers)
     }
 
     fn refresh(&mut self, node: &NodeId) {
+        self.changes += 1;
         self.realizer.refresh(node);
     }
 }
 
 /// What the page said and where the focus went after the last input, as the controller
 /// commanded it; `seq` counts the inputs that said or moved something.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Heard {
     pub seq: u32,
     pub text: String,
     pub focus: String,
 }
 
-/// The notices of the window as the feedback band shows them.
+/// Everything a panel reads to draw the page. Two equal ones give the panel the same page.
+#[derive(Debug, PartialEq)]
+pub struct PageRead {
+    /// The page with the notices and the foot it has now.
+    pub tree: Tree,
+    pub heard: Heard,
+    question: Option<Tree>,
+    /// The state of the peers and of the published pictures, of the page and of the question.
+    peers: [(u64, u64); 2],
+}
+
+impl PageRead {
+    /// Takes note of the pictures that writing this page out has published.
+    pub fn published(&mut self, app: &QtApp) {
+        self.peers = app.peers();
+    }
+}
+
+/// One failure band of the window.
+#[derive(Clone, Debug, Default)]
+pub struct Band {
+    /// The lines of the band, one per line.
+    pub text: String,
+    /// Node id, text, heading, command style and weight, in reading order.
+    pub lines: Vec<(String, String, bool, bool, u16)>,
+    pub before_description: bool,
+    pub buttons: Vec<BandButton>,
+    pub symbol_art: Option<crate::symbols::SymbolArt>,
+}
+
+/// A button of a failure band.
+#[derive(Clone, Debug)]
+pub struct BandButton {
+    pub node: NodeId,
+    pub prominent: bool,
+    pub label: String,
+    pub enabled: bool,
+}
+
+/// The notices of the window as the failure bands show them.
 #[derive(Clone, Debug, Default)]
 pub struct Feedback {
-    /// The lines of the failure band, one per line; empty while the band is out.
-    pub text: String,
-    /// The text of the band's button.
-    pub action: String,
-    /// The band's button: its press tries the change again.
-    pub retry: Option<NodeId>,
+    /// The failure bands, in page order.
+    pub bands: Vec<Band>,
     /// Whether a look was saved under this window, so it applies from the next start.
     pub restart_pending: bool,
 }
@@ -192,8 +233,6 @@ pub struct QtApp {
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     /// The integration change that runs on a worker thread, if any.
     job: RefCell<Option<IntegrationJob>>,
-    /// What the last integration change said, and whether it failed.
-    integration: RefCell<Option<(String, bool)>>,
     /// Which tick of the follow loop is the live one; a new page or window ends the old loop.
     follow: Cell<u64>,
     queue: RefCell<VecDeque<WindowInput>>,
@@ -201,8 +240,6 @@ pub struct QtApp {
     busy: Cell<bool>,
     port: Rc<dyn ChangePort>,
     platform: Platform,
-    /// The recovery commands of the diagnostics page, run by name.
-    run_action: Option<RunAction>,
     localizer: RefCell<Rc<Localizer>>,
     me: Weak<Self>,
 }
@@ -220,7 +257,6 @@ pub struct AppParts {
     pub snapshot: Rc<dyn Fn() -> PreferencesModel>,
     pub pages: Option<Box<dyn PageOpener>>,
     pub platform: Platform,
-    pub run_action: Option<RunAction>,
 }
 
 impl QtApp {
@@ -235,7 +271,6 @@ impl QtApp {
             snapshot,
             pages,
             platform,
-            run_action,
         } = parts;
         Rc::new_cyclic(|me: &Weak<Self>| {
             let inbox = {
@@ -281,14 +316,12 @@ impl QtApp {
                 )),
                 snapshot,
                 job: RefCell::default(),
-                integration: RefCell::default(),
                 follow: Cell::new(0),
                 queue: RefCell::default(),
                 heard: RefCell::default(),
                 busy: Cell::new(false),
                 port: Rc::new(SessionPort(on_change)),
                 platform,
-                run_action,
                 localizer: RefCell::new(localizer),
                 me: me.clone(),
             }
@@ -330,7 +363,6 @@ impl QtApp {
             snapshot: Rc::clone(&services.snapshot),
             pages: Some(Box::new(pages)),
             platform: Platform::qt(Rc::clone(&services.opener)),
-            run_action: services.run_action.clone(),
         })
     }
 
@@ -352,11 +384,6 @@ impl QtApp {
     /// The peers of the sheet the page holds.
     pub fn dialog_factory(&self) -> QtFactory {
         self.dialog.borrow().factory().clone()
-    }
-
-    /// The peers of the open question.
-    pub fn question_factory(&self) -> QtFactory {
-        self.question.borrow().factory().clone()
     }
 
     /// Whether this window is the one of the session whose notices are `notices`.
@@ -391,16 +418,41 @@ impl QtApp {
         shell::search(&self.model(), &self.localizer.borrow(), query)
     }
 
-    /// Runs the recovery command `name` of the diagnostics page.
-    pub fn run_action(&self, name: &str) {
-        if let Some(action) = &self.run_action {
-            action(name);
-        }
+    /// What the core says of the answers to `query`; `None` while it is blank.
+    pub fn search_status(&self, query: &NavigationSearch) -> Option<SearchStatus> {
+        let words = self.localizer();
+        let index = build_search_index(&words).offered(&self.model());
+        search_status(query, &index, &words)
+    }
+
+    /// Whether a question stands over the page.
+    pub fn asks(&self) -> bool {
+        self.controller.borrow().asks()
     }
 
     /// The language the window speaks.
     pub fn localizer(&self) -> Rc<Localizer> {
         Rc::clone(&self.localizer.borrow())
+    }
+
+    /// The state of the peers and of the published pictures, of the page and of the question.
+    fn peers(&self) -> [(u64, u64); 2] {
+        [&self.renderer, &self.question].map(|renderer| {
+            let renderer = renderer.borrow();
+            let pictures = renderer.factory().picture_scope.borrow().revision();
+            (renderer.changes, pictures)
+        })
+    }
+
+    /// What a panel would read now; `None` without a page.
+    pub fn page_read(&self) -> Option<PageRead> {
+        let controller = self.controller.borrow();
+        Some(PageRead {
+            tree: controller.finished_page()?,
+            heard: self.heard(),
+            question: controller.question().cloned(),
+            peers: self.peers(),
+        })
     }
 
     /// What the page said and where the focus went after the last input.
@@ -415,6 +467,16 @@ impl QtApp {
 
     /// What the last integration change said, and whether it failed.
     pub fn integration_result(&self) -> Option<(String, bool)> {
-        self.integration.borrow().clone()
+        use tessera_ui::toolkit::component::{Level, NodeState};
+        let controller = self.controller();
+        let tree = controller.page()?.tree();
+        let node = tree.get(&tessera_ui::preferences::pages::integration::result_id(
+            &tree.root().id,
+        ))?;
+        let text = match &node.state {
+            NodeState::Text(value) => value.clone(),
+            _ => node.text.as_ref()?.resolve(&self.localizer()),
+        };
+        Some((text, node.level == Level::Failure))
     }
 }

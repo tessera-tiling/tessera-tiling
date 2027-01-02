@@ -79,6 +79,17 @@ impl GtkLook for AdwLook {
     fn chrome(&self) -> Rc<dyn WindowChrome> {
         Rc::new(AdwChrome::new(self.adw.clone()))
     }
+    fn dress(
+        &self,
+        window: &gtk4::ApplicationWindow,
+        drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    ) {
+        if self.adw.init().is_ok() {
+            crate::preferences::chrome::dress(&self.adw, window, drawn);
+        } else {
+            PlainLook.dress(window, drawn);
+        }
+    }
     /// The libadwaita header names the open section, so the page draws no title of its own.
     fn draws_page_title(&self) -> bool {
         false

@@ -186,7 +186,7 @@ pub fn paint_hud_card(
     painter.fill_rounded_rect(bounds, f64::from(card.radius), background);
 
     if card.border_width > 0 {
-        let border = Rgba::from_hud(card.tile_border.resolve_with(theme, scheme));
+        let border = Rgba::from_hud(card.text.resolve_with(theme, scheme));
         painter.stroke_rounded_rect(
             bounds,
             f64::from(card.radius),

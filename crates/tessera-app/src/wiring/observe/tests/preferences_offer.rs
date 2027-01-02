@@ -50,6 +50,7 @@ fn session_with(factory: &'static dyn BackendFactory, follow: bool) -> (App, tem
     let area = Rect::new(0, 0, 512, 768).unwrap();
     snapshot.outputs = (0..=2)
         .map(|raw| OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -138,7 +139,12 @@ fn the_monitor_move_takes_the_focus_along_only_when_following() {
     assert!(session.state().policy.follow_monitor_thrown_windows);
     apply_change(&mut session, move_to(1)).unwrap();
     assert_eq!(
-        session.state().intent.active_window.map(|i| i.value),
+        session
+            .state()
+            .intent
+            .active_window
+            .as_ref()
+            .map(|i| i.value),
         Some(Some(WindowId::new(7)))
     );
 }
@@ -166,7 +172,12 @@ fn the_follow_monitor_lock_tracks_the_alternative_monitor() {
     );
     apply_change(&mut session, move_to(1)).unwrap();
     assert_eq!(
-        session.state().intent.active_window.map(|i| i.value),
+        session
+            .state()
+            .intent
+            .active_window
+            .as_ref()
+            .map(|i| i.value),
         Some(Some(WindowId::new(7)))
     );
 
@@ -189,6 +200,7 @@ fn a_changed_monitor_set_marks_the_preferences_stale_and_a_resolution_change_doe
     std::fs::write(&path, "layouts:\n  - tall\n").unwrap();
     let mut session = scripted_session(path, &NO_WORKSPACE_MOVE_FACTORY);
     let output = |raw: u64, name: &str, width: u32| tessera_backend::OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),

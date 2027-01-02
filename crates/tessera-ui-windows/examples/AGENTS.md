@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/examples
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Preview binaries that produce real Windows UI for screen capture. They are fixtures for evidence, not part of the shipped application.
@@ -11,6 +11,7 @@ Preview binaries that produce real Windows UI for screen capture. They are fixtu
 |---|---|
 | `preferences_preview.rs` | Opens the real Preferences window on one page with sample data and accepts every edit; page comes from the first argument or `TESSERA_PREVIEW_PAGE`, language from `TESSERA_LANG` (default `pt-BR`). |
 | `notification_preview.rs` | Posts the layout notice through the notification-area icon and stays alive until the file named by `TESSERA_PREVIEW_DONE` appears. |
+| `tray_preview.rs` | Shows the real tray icon with its menu, or the real layout notice (`TESSERA_PREVIEW_STATE`), for the parity capture to read through UI Automation. |
 
 ## For AI Agents
 
@@ -24,7 +25,7 @@ Build check: `cargo check -p tessera-ui-windows --examples` (the examples are Wi
 ## Dependencies
 
 ### Internal
-`tessera-ui-windows`, `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`. Bodies are `#[cfg(windows)]`.
+`tessera-ui-windows`, `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-settings`, `tessera-ui-test-support`. Bodies are `#[cfg(windows)]`.
 
 ## Manual Notes
 

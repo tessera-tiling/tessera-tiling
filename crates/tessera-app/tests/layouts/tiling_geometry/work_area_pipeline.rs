@@ -43,7 +43,6 @@ fn held_frame(fx: &Fixture, window: u64) -> Rect {
 #[test]
 fn ignore_menu_bar_never_tiles_under_a_panel_strut_on_xfwm4() {
     let mut fx = fixture("layouts: [tall]\nignore-menu-bar: true\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     panel_work_areas(&fx);
     fx.shared
         .events
@@ -93,7 +92,6 @@ fn ignore_menu_bar_tiles_the_whole_frame_where_struts_are_not_enforced() {
 #[test]
 fn a_work_area_change_seen_without_an_outputs_event_retiles() {
     let mut fx = fixture("layouts: [tall]\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session.handle(Input::Tick).result.unwrap();
     panel_work_areas(&fx);
     fx.session.handle(Input::Tick).result.unwrap();
@@ -121,7 +119,6 @@ fn a_work_area_change_seen_without_an_outputs_event_retiles() {
 #[test]
 fn a_resolution_change_with_an_outputs_event_retiles_into_the_new_area() {
     let mut fx = fixture("layouts: [tall]\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session.handle(Input::Tick).result.unwrap();
     let before = held_frame(&fx, 1);
 
@@ -169,7 +166,6 @@ fn a_resolution_change_with_an_outputs_event_retiles_into_the_new_area() {
 #[test]
 fn a_frame_derived_area_change_without_an_outputs_event_owes_no_relayout() {
     let mut fx = fixture("layouts: [tall]\nignore-menu-bar: true\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     *fx.shared.work_area_source.lock().unwrap() = WorkAreaSource::TesseraComputedFromReservations;
     fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
@@ -199,7 +195,6 @@ fn a_frame_derived_area_change_without_an_outputs_event_owes_no_relayout() {
 #[test]
 fn a_screen_padding_edit_from_preferences_retiles() {
     let mut fx = fixture("layouts: [tall]\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.session.handle(Input::Tick).result.unwrap();
     apply_change(&mut fx.session, PreferencesChange::SetPadding(20)).unwrap();
     fx.session.handle(Input::Tick).result.unwrap();
@@ -227,14 +222,25 @@ fn a_screen_padding_edit_keeps_the_main_pane_ratio() {
     .unwrap();
     let a = output_id(&fx.session, "A");
     assert_eq!(
-        fx.session.state().output_options(a).main_pane_ratio,
+        fx.session
+            .state()
+            .effective(Some(a))
+            .options
+            .main_pane_ratio,
         0.7,
         "precondition: the ratio was set"
     );
 
     apply_change(&mut fx.session, PreferencesChange::SetPadding(0)).unwrap();
 
-    assert_eq!(fx.session.state().output_options(a).main_pane_ratio, 0.7);
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(a))
+            .options
+            .main_pane_ratio,
+        0.7
+    );
 }
 
 /// The screen padding is copied into every remembered LayoutOptions;
@@ -258,7 +264,8 @@ fn a_layout_restored_from_memory_uses_the_current_screen_padding() {
     assert_eq!(
         fx.session
             .state()
-            .output_options(output_id(&fx.session, "A"))
+            .effective(Some(output_id(&fx.session, "A")))
+            .options
             .margins,
         Insets {
             top: 20,

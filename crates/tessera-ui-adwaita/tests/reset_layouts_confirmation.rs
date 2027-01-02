@@ -119,6 +119,48 @@ fn the_provider_registers_the_tray_action() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
+fn tray_integration_install_action_opens_consent() {
+    use std::sync::atomic::Ordering;
+    use tessera_ui_test_support::test_support::FakeIntegration;
+
+    each_look(|style, look| {
+        let app = support::application(format!("app.tesseratiling.test.integrationTray.{style}"));
+        let fake = FakeIntegration::new(tessera_ui::IntegrationState::Absent);
+        let snapshot = {
+            let fake = fake.clone();
+            move || {
+                let mut model =
+                    PreferencesModel::from_config(Settings::default(), &support::en_localizer());
+                model.debug.integration = Some(tessera_ui::IntegrationHandle::new(fake.clone()));
+                model
+            }
+        };
+        support::configure_with_snapshot(&app, Rc::clone(look), snapshot(), snapshot, |_| Ok(()));
+        let session = Session {
+            app,
+            changes: Rc::default(),
+            plain: style == "gtk",
+        };
+        session
+            .app
+            .activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION, None);
+        settle();
+        assert!(dialog(&session).is_some());
+        assert_eq!(fake.applied.load(Ordering::SeqCst), 0);
+        answer(&session, "Cancel");
+        assert_eq!(fake.applied.load(Ordering::SeqCst), 0);
+        session
+            .app
+            .activate_action(tessera_ui::ASK_INTEGRATION_INSTALL_ACTION, None);
+        settle();
+        answer(&session, "Install");
+        assert!(wait_until(|| fake.applied.load(Ordering::SeqCst) == 1));
+        close_all(&session);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_tray_action_asks_over_the_about_page_and_resets_only_on_confirm() {
     each_look(|style, look| {
         let session = open(style, look, "tray");
@@ -162,6 +204,48 @@ fn the_tray_action_asks_over_the_about_page_and_resets_only_on_confirm() {
             vec![PreferencesChange::ResetLayouts],
             "{style}: the confirm button restores once"
         );
+        close_all(&session);
+    });
+}
+
+/// Read from the accessibility tree, as a screen reader does. The plain look is not described: a
+/// screen reader reads the texts of its window by itself.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_message_describes_the_confirmation_each_time_it_opens() {
+    use support::atspi::{RELATION_DESCRIBED_BY, registry_or_unrun, tree_when};
+
+    if !registry_or_unrun("the_message_describes_the_confirmation_each_time_it_opens") {
+        return;
+    }
+    let title = en("ui-reset-layouts-confirm-title");
+    each_look(move |style, look| {
+        let session = open(style, look, "described");
+        let expected = if session.plain {
+            Vec::new()
+        } else {
+            vec![en("ui-reset-layouts-confirm-body")]
+        };
+        for opening in ["first", "second"] {
+            session.app.activate_action(RESET_LAYOUTS_ACTION, None);
+            settle();
+            assert!(dialog(&session).is_some(), "the confirmation is open");
+            let tree = tree_when(std::time::Duration::from_secs(10), settle, |tree| {
+                tree.with_role("alert dialog")
+                    .iter()
+                    .any(|it| it.name == title)
+            })
+            .unwrap_or_else(|error| panic!("{style}, {opening} opening: {error}"));
+            let alerts = tree.with_role("alert dialog");
+            let alert = alerts.iter().find(|it| it.name == title).expect("found");
+            let texts: Vec<String> = alert
+                .related(RELATION_DESCRIBED_BY)
+                .into_iter()
+                .map(|(_, name)| name.clone())
+                .collect();
+            assert_eq!(texts, expected, "{style}, {opening} opening");
+            answer(&session, &en("ui-reset-layouts-cancel"));
+        }
         close_all(&session);
     });
 }

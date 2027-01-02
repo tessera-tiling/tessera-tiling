@@ -31,11 +31,26 @@ fn rules(workspace: u32) -> WindowRuleSet {
             enabled: true,
             id: "editor*".into(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             scope: None,
         }],
         ..WindowRuleSet::default()
     }
+}
+
+fn batch_movement(batch: &AssignmentBatch) -> Option<tessera_core::observed::WindowMove> {
+    batch
+        .intents(tessera_core::observed::ObsSeq::default())
+        .next()
+        .map(
+            |(window, intent)| tessera_core::observed::WindowMove::Workspace {
+                window,
+                workspace: intent.value,
+                operation: intent.operation,
+            },
+        )
 }
 
 fn corrections(conciliator: &mut LayoutConciliator, window: u64) -> Vec<Correction> {
@@ -57,12 +72,14 @@ fn a_rule_naming_another_workspace_orders_the_move() {
     let mut conciliator = LayoutConciliator::new(RetryPolicy::default());
     let mut batch = AssignmentBatch::default();
     batch.consider(&window(7, 0), &rules(2), "Editor", 4);
+    let movement = batch_movement(&batch);
     diagnostics.add_assignment_warnings(batch.commit(&mut conciliator));
     assert_eq!(
         corrections(&mut conciliator, 7),
         vec![Correction::MoveToWorkspace {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
+            movement: movement.clone(),
         }]
     );
     assert!(diagnostics.assignment_warnings().is_empty());
@@ -117,7 +134,9 @@ fn a_rule_refined_by_a_title_claims_only_the_windows_with_that_title() {
             enabled: true,
             id: "editor*".into(),
             window_titles: vec!["Inbox".into()],
-            workspace: 2,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            ),
             scope: None,
         }],
         ..WindowRuleSet::default()
@@ -127,12 +146,14 @@ fn a_rule_refined_by_a_title_claims_only_the_windows_with_that_title() {
     let mut batch = AssignmentBatch::default();
     batch.consider(&window(7, 0), &refined, "Inbox - Mail", 4);
     batch.consider(&window(8, 0), &refined, "Compose", 4);
+    let movement = batch_movement(&batch);
     diagnostics.add_assignment_warnings(batch.commit(&mut conciliator));
     assert_eq!(
         corrections(&mut conciliator, 7),
         vec![Correction::MoveToWorkspace {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
+            movement: movement.clone(),
         }],
         "the window whose title matches is claimed"
     );
@@ -193,7 +214,9 @@ fn a_rule_in_the_other_scopes_still_orders_the_move() {
             enabled: true,
             id: "editor*".into(),
             window_titles: vec!["Editor".into()],
-            workspace: 2,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(2),
+            ),
             scope,
         }],
         ..WindowRuleSet::default()
@@ -207,12 +230,14 @@ fn a_rule_in_the_other_scopes_still_orders_the_move() {
         let mut conciliator = LayoutConciliator::new(RetryPolicy::default());
         let mut batch = AssignmentBatch::default();
         batch.consider(&window(7, 0), &rules, "Editor", 4);
+        let movement = batch_movement(&batch);
         batch.commit(&mut conciliator);
         assert_eq!(
             corrections(&mut conciliator, 7),
             vec![Correction::MoveToWorkspace {
                 window: WindowId::new(7),
                 workspace: WorkspaceId::new(2),
+                movement: movement.clone(),
             }]
         );
     }
@@ -243,7 +268,9 @@ fn a_rule_without_an_id_claims_nothing_and_the_next_rule_decides() {
                 enabled: true,
                 id: String::new(),
                 window_titles: Vec::new(),
-                workspace: 1,
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(1),
+                ),
                 scope: None,
             },
             WorkspaceRule::scoped("editor*", 2, WorkspaceScope::Global),
@@ -253,12 +280,51 @@ fn a_rule_without_an_id_claims_nothing_and_the_next_rule_decides() {
     let mut conciliator = LayoutConciliator::new(RetryPolicy::default());
     let mut batch = AssignmentBatch::default();
     batch.consider(&window(7, 0), &rules, "Editor", 4);
+    let movement = batch_movement(&batch);
     batch.commit(&mut conciliator);
     assert_eq!(
         corrections(&mut conciliator, 7),
         vec![Correction::MoveToWorkspace {
             window: WindowId::new(7),
             workspace: WorkspaceId::new(2),
+            movement: movement.clone(),
         }]
+    );
+}
+#[test]
+fn a_stable_monitor_resolves_by_key_and_missing_monitor_falls_back_to_current() {
+    let current = OutputId::new(0);
+    let target = OutputId::new(1);
+    let keys = std::collections::BTreeMap::from([
+        (
+            current,
+            tessera_backend::OutputStorageKey {
+                key: "primary-key".into(),
+                names: vec!["HDMI-1".into()],
+                with_handle: None,
+            },
+        ),
+        (
+            target,
+            tessera_backend::OutputStorageKey {
+                key: "target-key".into(),
+                names: vec!["DP-2".into()],
+                with_handle: None,
+            },
+        ),
+    ]);
+    let selected = tessera_core::rules::RuleDestination::current_on(
+        tessera_core::rules::StableMonitor::new("target-key", "Display two").unwrap(),
+    );
+    assert_eq!(
+        tessera_backend::resolve_rule_monitor(&selected.monitor, &keys),
+        tessera_backend::RuleMonitorResolution::Connected(target)
+    );
+    let missing = tessera_core::rules::RuleDestination::current_on(
+        tessera_core::rules::StableMonitor::new("missing-key", "Disconnected display").unwrap(),
+    );
+    assert_eq!(
+        tessera_backend::resolve_rule_monitor(&missing.monitor, &keys),
+        tessera_backend::RuleMonitorResolution::Disconnected
     );
 }

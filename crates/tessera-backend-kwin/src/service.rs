@@ -11,13 +11,13 @@ use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
+use tessera_backend::EventGate;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::facets::{OutputId, WindowMetadata};
 use tessera_backend::operation::Clock;
 #[cfg(test)]
 use tessera_backend::operation::SystemClock;
 use tessera_backend::timing::{SCRIPT_POLL_WAIT, SESSION_LIVENESS, SNAPSHOT_WALK_LIMIT};
-use tessera_backend::{EventGate, EventQueue, Eviction};
 use tessera_backend_bridge::MAX_FRAME_BYTES;
 use tessera_core::layout::WindowId;
 
@@ -26,10 +26,12 @@ use crate::client::KWinOutputGeometry;
 #[cfg(test)]
 use crate::origin::UnverifiableOrigin;
 use crate::origin::{KWIN_NAME, PeerOrigin};
+#[cfg(test)]
+use crate::protocol::PROTOCOL_VERSION;
 use crate::protocol::{
-    CommandKind, HelloAck, HelloRequest, KWinCommand, KWinEvent, KWinInspectReply, KWinPush,
-    KWinReply, KWinResponse, KWinSnapshotPage, PROTOCOL_VERSION, PollRequest, REGISTER_HOTKEYS,
-    SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
+    ACCEPTED_PROTOCOL_VERSIONS, CommandKind, HelloAck, HelloRequest, KWinCommand, KWinEvent,
+    KWinInspectReply, KWinPush, KWinReply, KWinResponse, KWinSnapshotPage, PollRequest,
+    REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS,
 };
 
 mod peer;
@@ -73,18 +75,7 @@ fn announced_operations(commands: &[String]) -> OperationSet {
         .copied()
         .filter(|operation| implemented.contains(*operation))
         .fold(OperationSet::empty(), OperationSet::with);
-    // The snapshot page carries `workspaces_count`, `active_workspace` and pointer; announcing
-    // the page also announces workspace reads, inspection and pointer position.
-    if from_commands.contains(BackendOperation::WindowEnumerate) {
-        from_commands
-            .with(BackendOperation::WorkspaceEnumerate)
-            .with(BackendOperation::WorkspaceObserve)
-            .with(BackendOperation::WindowInspect)
-            .with(BackendOperation::PointerRead)
-            .with(BackendOperation::WindowSizeLimitsRead)
-    } else {
-        from_commands
-    }
+    tessera_backend::registry::kwin_script_operations(from_commands)
 }
 
 /// Timing budgets for the poll/command handshake and script liveness.
@@ -167,12 +158,26 @@ impl KWinService {
         Self { shared }
     }
 
+    /// Encodes the answer to a session call; a quit waits for the refusal of one.
+    fn answer(&self, reply: &KWinReply) -> String {
+        let mut state = self.shared.state();
+        if state.leaving && matches!(reply, KWinReply::Refused { .. }) {
+            state.dismissed = true;
+            self.shared.heard.notify_all();
+        }
+        drop(state);
+        encode(reply)
+    }
+
     fn open_session(&self, peer: Option<String>, answer: OwnerAnswer, frame: &str) -> KWinReply {
         let Some(peer) = peer else {
             return refused(UNAUTHORIZED_PEER);
         };
         let authorization = self.shared.authorize(&answer, &peer);
         let mut state = self.shared.state();
+        if state.leaving {
+            return refused("quitting");
+        }
         // A live session belongs to its opener until it goes silent past the liveness window:
         let live = state.last_seen.is_none_or(|seen| {
             self.shared.clock.now().saturating_duration_since(seen) <= self.shared.timeouts.liveness
@@ -209,6 +214,7 @@ impl KWinService {
             // unproven; any other bus peer is refused without touching the status.
             if from_owner {
                 state.last_refused_hello = Some(HelloRefusal::Unverified(full_reason.clone()));
+                self.shared.wake();
             }
             return refused(full_reason);
         }
@@ -222,10 +228,11 @@ impl KWinService {
                 self.shared
                     .notify_hello_refusal(&peer, HelloRefusal::Incompatible(reason.clone()));
                 state.last_refused_hello = Some(HelloRefusal::Incompatible(reason.clone()));
+                self.shared.wake();
                 return refused(reason);
             }
         };
-        if request.protocol_version != PROTOCOL_VERSION
+        if !ACCEPTED_PROTOCOL_VERSIONS.contains(&request.protocol_version)
             || request.script_plugin_id != SCRIPT_PLUGIN_ID
         {
             close_session(&mut state);
@@ -236,6 +243,7 @@ impl KWinService {
             self.shared
                 .notify_hello_refusal(&peer, HelloRefusal::Incompatible(detail.clone()));
             state.last_refused_hello = Some(HelloRefusal::Incompatible(detail.clone()));
+            self.shared.wake();
             return refused(format!("incompatible peer: {detail}"));
         }
         close_session(&mut state);
@@ -250,13 +258,18 @@ impl KWinService {
         // The script may have reloaded (its window ids restarted) or lost events while it had no
         // session: nothing mutates until a snapshot of this session was read.
         state.gate.restart(true);
-        state.events.clear();
+
+        state.reports_mouse_resize = request
+            .supported_operations
+            .iter()
+            .any(|name| name == tessera_backend_bridge::POINTER_RESIZE_EVENT);
         state.announced = announced_operations(&request.supported_operations);
         state.last_seen = Some(self.shared.clock.now());
         drop(state);
         self.shared.wake();
         KWinReply::HelloAck(HelloAck {
-            protocol_version: PROTOCOL_VERSION,
+            // The script compares this with its own version and refuses any other.
+            protocol_version: request.protocol_version,
             session_epoch: epoch,
         })
     }
@@ -347,7 +360,21 @@ impl KWinService {
         let Some(command) = next else {
             return KWinReply::Idle;
         };
-        self.shared.state().awaiting = true;
+        let mut state = self.shared.state();
+        if !state.owns(&session) {
+            return refused("superseded");
+        }
+        state.awaiting = Some(match command {
+            KWinCommand::MoveResizeWindow {
+                window_id,
+                operation_id,
+                ..
+            } => Awaiting::Frame {
+                window_id,
+                operation_id,
+            },
+            _ => Awaiting::Other,
+        });
         KWinReply::Command(command)
     }
 
@@ -360,7 +387,14 @@ impl KWinService {
         let (push, session, mut state) =
             match self.admit::<KWinPush>(peer.as_deref(), answer, frame) {
                 Ok(admitted) => admitted,
-                Err(reply) => return reply,
+                Err(reply) => {
+                    if let Ok(KWinPush::Event(KWinEvent::HotkeyTriggered { .. })) =
+                        serde_json::from_str(frame)
+                    {
+                        self.shared.state().woken.refused();
+                    }
+                    return reply;
+                }
             };
 
         match push {
@@ -372,19 +406,42 @@ impl KWinService {
                     ));
                 }
                 // A response with no outstanding command is late; accept and drop it.
-                if !std::mem::take(&mut state.awaiting) {
+                let Some(awaiting) = state.awaiting.take() else {
                     tessera_backend::trace::log_lost_integration(
                         crate::adapter::KWIN_WAYLAND_SLUG,
                         &format_args!("late KWin response dropped: no command outstanding"),
                     );
                     return KWinReply::Accepted;
+                };
+                let frame = match (&awaiting, &response) {
+                    (
+                        Awaiting::Frame {
+                            window_id,
+                            operation_id,
+                        },
+                        KWinResponse::OperationOutcome(crate::protocol::OperationReply::Applied {
+                            operation_id: answered,
+                            observed_frame: Some(frame),
+                            ..
+                        }),
+                    ) if operation_id == answered => {
+                        frame.to_rect().map(|frame| (*window_id, frame))
+                    }
+                    _ => None,
+                };
+                if session.response_tx.try_send(response).is_err() {
+                    return refused("response not accepted: channel full or closed");
                 }
-                match session.response_tx.try_send(response) {
-                    Ok(()) => KWinReply::Accepted,
-                    Err(_) => refused("response not accepted: channel full or closed"),
+                if let Some((window, frame)) = frame {
+                    state.gate.accept_frame_reply(window, frame);
                 }
+                KWinReply::Accepted
             }
             KWinPush::Event(event) => {
+                #[cfg(feature = "test-doubles")]
+                if let Some(sequence) = &mut state.wire_sequence {
+                    sequence.push((event.epoch(), event.seq()));
+                }
                 if event.epoch() != session.epoch {
                     return refused(format!(
                         "stale event epoch {} (active {})",
@@ -509,18 +566,11 @@ mod lifecycle_and_poison_tests {
         assert!(shared.is_poisoned());
 
         let state = shared.state();
-        assert!(!state.awaiting, "recovery closes the stale session");
+        assert!(
+            state.awaiting.is_none(),
+            "recovery closes the stale session"
+        );
         assert!(!shared.is_poisoned(), "recovery clears the poison");
-    }
-
-    #[test]
-    fn only_serving_makes_the_endpoint_count_as_served() {
-        let shared = Shared::with_pipe_factory(Timeouts::default(), default_pipe_factory());
-        // Asking must not create the pipe: a process that only dials the daemon never serves.
-        assert!(!shared.serves_endpoint());
-        assert!(!shared.serves_endpoint());
-        shared.ensure_wake_pipe().expect("a pipe");
-        assert!(shared.serves_endpoint());
     }
 
     #[test]
@@ -602,6 +652,11 @@ mod lifecycle_and_poison_tests {
                 }
             );
         });
+        shared.state().leaving = true;
+        assert!(matches!(
+            service.open_session(owner.clone(), answer(2), &hello),
+            KWinReply::Refused { .. }
+        ));
     }
 }
 
@@ -738,6 +793,10 @@ mod hello_sink_refusal_tests {
         let reply =
             service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
         assert!(matches!(reply, KWinReply::Refused { .. }));
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let fd = shared.wake_fd().unwrap();
+        let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+        assert_eq!(poll(&mut fds, Some(&Timespec::default())).unwrap(), 1);
         let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(
             matches!(
@@ -748,19 +807,52 @@ mod hello_sink_refusal_tests {
         );
     }
 
-    /// A script of protocol 5 sends no window parent and may omit state facts: it is refused,
-    /// never served with every window read as parentless.
+    /// Every release so far installed a script of protocol 7. It is answered in its own version,
+    /// because the script refuses any other, and it opens a session like the shipped one.
     #[test]
-    fn a_hello_of_the_protocol_before_window_parents_is_refused() {
-        let shared = Arc::new(Shared::with_origin(
-            Timeouts::default(),
-            Arc::new(AdmitOwner),
-        ));
-        let service = KWinService::new(Arc::clone(&shared));
-        let frame = hello_frame_with(5, vec![]);
-        let reply =
-            service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
-        assert!(matches!(reply, KWinReply::Refused { .. }), "{reply:?}");
+    fn a_script_of_every_accepted_protocol_opens_a_session_in_its_own_version() {
+        for version in [7, PROTOCOL_VERSION] {
+            let shared = Arc::new(Shared::with_origin(
+                Timeouts::default(),
+                Arc::new(AdmitOwner),
+            ));
+            let service = KWinService::new(Arc::clone(&shared));
+            let frame = hello_frame_with(version, vec!["move_resize_window".to_owned()]);
+            let reply =
+                service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
+            assert_eq!(
+                reply,
+                KWinReply::HelloAck(HelloAck {
+                    protocol_version: version,
+                    session_epoch: 1,
+                })
+            );
+            let state = shared.state();
+            assert!(state.session.is_some());
+            assert!(state.last_refused_hello.is_none());
+            assert!(
+                state
+                    .announced
+                    .contains(tessera_backend::capabilities::BackendOperation::WindowMove)
+            );
+        }
+    }
+
+    /// Protocol 6 may send a window without its size and sticky facts, and protocol 5 a window
+    /// without its parent: both are refused, never served with a guess.
+    #[test]
+    fn a_hello_of_a_protocol_that_leaves_facts_out_is_refused() {
+        for version in [5, 6] {
+            let shared = Arc::new(Shared::with_origin(
+                Timeouts::default(),
+                Arc::new(AdmitOwner),
+            ));
+            let service = KWinService::new(Arc::clone(&shared));
+            let frame = hello_frame_with(version, vec![]);
+            let reply =
+                service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
+            assert!(matches!(reply, KWinReply::Refused { .. }), "{reply:?}");
+        }
     }
 
     #[test]

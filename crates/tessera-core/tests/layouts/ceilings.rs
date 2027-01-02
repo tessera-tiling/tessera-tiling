@@ -48,6 +48,48 @@ fn compute(
 }
 
 #[test]
+fn uncapped_layout_preserves_reference_frames() {
+    let area = tessera_core::geometry::Rect::new(10, 20, 2000, 800).unwrap();
+    let tiles = [
+        WindowTile {
+            window: WindowId::new(0),
+        },
+        WindowTile {
+            window: WindowId::new(1),
+        },
+    ];
+    let options = options_for(1, 0.5);
+    let request = LayoutRequest::new(LayoutId::Column, area, &tiles, &options);
+    let expected = vec![
+        Placement {
+            window: tiles[0].window,
+            frame: tessera_core::geometry::Rect::new(10, 20, 1000, 800).unwrap(),
+        },
+        Placement {
+            window: tiles[1].window,
+            frame: tessera_core::geometry::Rect::new(1010, 20, 1000, 800).unwrap(),
+        },
+    ];
+    assert_eq!(
+        compute_layout_with_floors(request, &[], &[]).unwrap(),
+        expected
+    );
+    assert_eq!(
+        compute(LayoutId::Column, area, 1, 0.5, 0, &[UNLIMITED, UNLIMITED]).unwrap(),
+        expected
+    );
+    let capped = compute(LayoutId::Column, area, 1, 0.5, 0, &[FIXED_WIDTH, UNLIMITED]).unwrap();
+    assert_eq!(
+        capped[0].frame,
+        tessera_core::geometry::Rect::new(10, 20, 800, 800).unwrap()
+    );
+    assert_eq!(
+        capped[1].frame,
+        tessera_core::geometry::Rect::new(810, 20, 1200, 800).unwrap()
+    );
+}
+
+#[test]
 fn a_column_ceiling_caps_the_slot_and_gives_the_leftover_to_the_neighbour() {
     // Two columns on 2000px: the first window refuses to grow past 800, the
     // second is unlimited. Without a ceiling the first keeps a 1000px slot and
@@ -89,6 +131,29 @@ fn a_tall_ceiling_caps_the_main_column_and_widens_the_secondary() {
         placements[1].frame.x(),
         800,
         "no gap after the capped main column: {placements:?}"
+    );
+}
+
+#[test]
+fn two_pane_secondary_maximum_caps_the_shared_frame() {
+    let area = tessera_core::geometry::Rect::new(0, 0, 2000, 800).unwrap();
+    let placements = compute(
+        LayoutId::TwoPane,
+        area,
+        1,
+        0.5,
+        0,
+        &[UNLIMITED, (0, 400), UNLIMITED],
+    )
+    .unwrap();
+    assert_eq!(placements[1].frame.height(), 400, "{placements:?}");
+    assert_eq!(placements[2].frame.height(), 400, "{placements:?}");
+    assert_eq!(placements[1].frame.y(), area.y(), "{placements:?}");
+    assert!(
+        placements[1]
+            .frame
+            .intersection(placements[2].frame)
+            .is_some()
     );
 }
 
@@ -187,6 +252,7 @@ fn session_declared_maximum_applies_on_first_placement_and_clears_when_removed()
         workspaces: vec![],
         count_known: true,
         active_workspace: WorkspaceId::new(0),
+        outputs_on_every_workspace: Vec::new(),
         windows: vec![
             Window::new(w0, OutputId::new(1), WorkspaceId::new(0)),
             Window::new(w1, OutputId::new(1), WorkspaceId::new(0)),
@@ -357,6 +423,7 @@ fn two_window_session() -> (tessera_core::model::Session, WindowId, WindowId) {
         workspaces: vec![],
         count_known: true,
         active_workspace: WorkspaceId::new(0),
+        outputs_on_every_workspace: Vec::new(),
         windows: vec![
             Window::new(w0, OutputId::new(1), WorkspaceId::new(0)),
             Window::new(w1, OutputId::new(1), WorkspaceId::new(0)),
@@ -409,46 +476,74 @@ fn a_declared_ceiling_beats_a_learned_one_and_a_clamp_does_not_contradict_it() {
 fn two_clamps_to_one_size_teach_a_ceiling_where_nothing_is_declared() {
     let (mut session, w0, _) = two_window_session();
     assert!(!session.observe_clamp(w0, clamped_answer(w0, 640, 525)));
-    // The confirming request stands in as the ceiling until the clamp is judged.
-    assert_eq!(session.maximum_ceiling(w0).width, 525 + (640 - 525) / 2);
+    // A pending probe must not stand in as a binding ceiling.
+    assert_eq!(session.maximum_ceiling(w0).width, 0);
     assert!(session.observe_clamp(w0, clamped_answer(w0, 582, 525)));
     assert_eq!(session.maximum_ceiling(w0).width, 525);
 }
+#[test]
+fn fixed_width_window_does_not_learn_a_ceiling_from_an_accepted_height() {
+    use tessera_core::conciliation::{SettleOutcome, SettleStatus};
+    use tessera_core::geometry::Rect;
+
+    let (mut session, window, _) = two_window_session();
+    let accepted = Rect::new(0, 0, 740, 534).unwrap();
+    for width in [940, 840] {
+        session.observe_clamp(
+            window,
+            SettleOutcome {
+                window,
+                requested: Rect::new(0, 0, width, 534).unwrap(),
+                effective: accepted,
+                status: SettleStatus::Clamped,
+            },
+        );
+    }
+    let ceiling = session.maximum_ceiling(window);
+    assert_eq!((ceiling.width, ceiling.height), (740, 0));
+
+    let next = fixed_width_placement_after_acceptance(&mut session, window, accepted);
+    assert_eq!(next.width(), 740);
+    assert_eq!(next.height(), 1119, "accepted height became a ceiling");
+}
 
 #[test]
-fn forgetting_learned_limits_keeps_what_backends_declared() {
-    use tessera_core::overflow::{LearnedMaximum, LearnedMinimum};
-    let (mut session, w0, w1) = two_window_session();
-    session.set_declared_maximum(
-        w0,
-        LearnedMaximum {
-            width: 800,
-            height: 0,
-        },
-    );
-    session.set_declared_minimum(
-        w0,
-        LearnedMinimum {
-            width: 300,
-            height: 0,
-        },
-    );
-    session.record_learned_minimum(
-        w0,
-        LearnedMinimum {
-            width: 638,
-            height: 0,
-        },
-    );
+fn fixed_width_window_fills_its_tile_after_outgrowing_a_learned_height() {
+    use tessera_core::geometry::Rect;
+    use tessera_core::overflow::LearnedMaximum;
+
+    let (mut session, window, _) = two_window_session();
     session.record_learned_maximum(
-        w1,
+        window,
         LearnedMaximum {
-            width: 525,
-            height: 0,
+            width: 740,
+            height: 534,
         },
     );
-    session.forget_learned_limits();
-    assert_eq!(session.maximum_ceiling(w0).width, 800);
-    assert_eq!(session.minimum_floor(w0).width, 300);
-    assert_eq!(session.maximum_ceiling(w1).width, 0);
+
+    let accepted = Rect::new(0, 0, 740, 831).unwrap();
+    let next = fixed_width_placement_after_acceptance(&mut session, window, accepted);
+    assert_eq!(next.width(), 740);
+    assert_eq!(next.height(), 1119, "disproved height still caps the tile");
+}
+
+fn fixed_width_placement_after_acceptance(
+    session: &mut tessera_core::model::Session,
+    window: WindowId,
+    frame: tessera_core::geometry::Rect,
+) -> tessera_core::geometry::Rect {
+    use tessera_core::geometry::Rect;
+    session.disprove_learned_maximum(window, frame);
+    let ceiling = session.maximum_ceiling(window);
+    let area = Rect::new(0, 0, 1795, 1119).unwrap();
+    compute(
+        LayoutId::Column,
+        area,
+        1,
+        0.5,
+        0,
+        &[(ceiling.width, ceiling.height), UNLIMITED],
+    )
+    .unwrap()[0]
+        .frame
 }

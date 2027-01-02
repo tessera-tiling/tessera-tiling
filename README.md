@@ -5,13 +5,13 @@
   <br>
   Tessera
   <br>
-  <a href="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/ci.yml">
-    <img alt="CI" src="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/ci.yml/badge.svg">
+  <a href="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/release.yml">
+    <img alt="CI" src="https://github.com/tessera-tiling/tessera-tiling/actions/workflows/release.yml/badge.svg?branch=beta&event=push">
   </a>
   <a href="LICENSE">
     <img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg">
   </a>
-  <img alt="Rust 1.100+" src="https://img.shields.io/badge/rust-1.100%2B-orange.svg">
+  <img alt="Rust 1.101+" src="https://img.shields.io/badge/rust-1.101%2B-orange.svg">
   <img alt="Platform: Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-informational.svg">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-yellow.svg">
 </h1>
@@ -28,13 +28,12 @@ A tiling layout manager. It asks your window manager or compositor to arrange yo
 
 Tessera watches the windows of your session and tells the window manager where
 each one should go. It is **not** a window manager and never competes with yours:
-your panel, theme and window rules keep working. Pick one of 20 built-in layouts,
-write your own in JavaScript, and tune everything from a preferences window (GTK 4 or
-libadwaita, or Qt on KDE) or a YAML file.
+your panel, theme and window rules keep working. Pick one of 20 built-in layouts
+and tune everything from a preferences window (GTK 4 or libadwaita, or Qt on KDE) or a
+YAML file. With Tessera Pro you can also write your own layouts in JavaScript.
 
-The preferences window has nine pages, in this order: **Tessera** (Application, AI agents),
-**Organization** (Workspaces and windows, Layouts, Rules, Spacing), **Input** (Shortcuts,
-Mouse) and, last and without a group title, **About and diagnostics**.
+The [preferences guide](https://tesseratiling.app/en/docs/preferences/) describes each page
+of the window.
 
 > [!IMPORTANT]
 > Tessera is in development. The XFCE on X11 (Xfwm4), GNOME, KDE Plasma, macOS and
@@ -42,7 +41,7 @@ Mouse) and, last and without a group title, **About and diagnostics**.
 
 ## Install
 
-Prebuilt packages are published as releases at https://github.com/tessera-tiling/tessera-tiling/releases (see https://tesseratiling.app). To build from source you need Rust 1.100+ and, on
+Prebuilt packages are published as releases at https://github.com/tessera-tiling/tessera-tiling/releases (see https://tesseratiling.app). To build from source you need Rust 1.101+ and, on
 Linux, the GTK 4.18+ development files.
 
 ```sh
@@ -67,8 +66,8 @@ gh attestation verify SHA256SUMS -R tessera-tiling/tessera-tiling
 
 The attestation proves that `SHA256SUMS` was produced by this repository's release workflow.
 
-Run-time minimums: GTK 4.18 and libadwaita 1.5 for the GTK interface; Qt 6.11.2,
-KDE Frameworks 6.29 and Kirigami 6.29 for the Qt interface. The packages are tested
+Run-time minimums: GTK 4.18 and libadwaita 1.5 for the GTK interface; Qt 6.8,
+KDE Frameworks 6.13 and Kirigami 6.13 for the Qt interface. The packages are tested
 on Ubuntu 26.10. Ubuntu 24.04 ships GTK 4.14 and is not supported.
 
 Try it in a disposable session first, not over unsaved work. See the
@@ -96,4 +95,4 @@ Contributions are welcome. Ask questions and report bugs on the
 
 ## License
 
-Tessera is free software under the [GNU General Public License, version 3 or later](LICENSE), with the [additional permission](LICENSE-EXCEPTION.md) for the Microsoft Windows App SDK. Tessera Pro and the official binaries are covered by the Tessera End User License Agreement. Third-party components keep their own licenses, listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) and in the About window. The GNOME Shell extension and the KWin script are GPL-2.0-or-later.
+The core of Tessera is free software under the [GNU General Public License, version 3 or later](LICENSE), with the [additional permission](LICENSE-EXCEPTION.md) for the Microsoft Windows App SDK. The folder [crates/tessera-pro](crates/tessera-pro/README.md), Tessera Pro, is not under the GPL: its source is under the [Elastic License 2.0](crates/tessera-pro/LICENSE), which lets you read, use, change and pass it on, but not change or go around the license key functionality, or offer it as a hosted service. The official binaries are covered by the [Tessera End User License Agreement](crates/tessera-pro/EULA.txt); for the core inside them, the GPL prevails. Third-party components keep their own licenses, listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) and in the About window. The GNOME Shell extension and the KWin script are GPL-2.0-or-later.

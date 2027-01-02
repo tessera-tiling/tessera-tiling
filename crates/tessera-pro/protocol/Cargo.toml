@@ -1,0 +1,20 @@
+[package]
+name = "tessera-protocol"
+description = "Serialized request/response contract between Tessera and the layout worker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Elastic-2.0"
+publish = false
+autotests = false
+
+[[test]]
+name = "protocol"
+path = "tests/protocol.rs"
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tessera-frame = { workspace = true }

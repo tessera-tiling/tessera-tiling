@@ -89,7 +89,6 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     return Ok(refusal);
                 }
 
-                // The window that already owns focus is left alone and the request says so.
                 let map_err = |e| {
                     map_window_error(
                         window,
@@ -99,26 +98,60 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
-                if self.owns_keyboard_focus(&current).map_err(map_err)? {
+                let owns_focus =
+                    !current.minimized && self.owns_keyboard_focus(&current).map_err(map_err)?;
+                if owns_focus
+                    && (current.focused
+                        || self.client.app_focused_window_is(window).unwrap_or(false))
+                {
                     return Ok(OperationResult::applied(
                         FocusOutcome::NoOp { window },
                         self.clock.as_ref(),
                     ));
                 }
-
-                if self.settable(
+                let main_settable = self.settable(
                     window,
                     AxAttribute::Main,
                     BackendOperation::WindowFocusRequest,
                     "is_attribute_settable(AXMain)",
-                )? != Some(true)
-                {
-                    return Ok(OperationResult::Unsupported {
-                        reason: DiagnosticCode::OperationAbsent,
-                    });
+                )? == Some(true);
+                let before = (main_settable && owns_focus).then_some(window);
+                let plan = tessera_backend::facets::plan_focus(
+                    window,
+                    before,
+                    false,
+                    tessera_backend::facets::RestoreFailurePolicy::Unconfirmed,
+                );
+                if matches!(plan, tessera_backend::facets::FocusPlan::NoOp { .. }) {
+                    return Ok(plan.result(None, None, self.clock.as_ref()));
                 }
 
-                if let Err(e) = self.client.set_focused(window) {
+                // A hidden app can report cached minimized state for all its windows.
+                // Read the native attribute before deciding to restore this window.
+                let minimized =
+                    current.minimized && self.client.is_minimized(window).map_err(map_err)?;
+                let plan = tessera_backend::facets::plan_focus(
+                    window,
+                    before,
+                    minimized,
+                    tessera_backend::facets::RestoreFailurePolicy::Unconfirmed,
+                );
+                if matches!(
+                    plan,
+                    tessera_backend::facets::FocusPlan::RestoreThenFocus { .. }
+                ) {
+                    if let Err(e) = self.client.set_minimized(window, false) {
+                        return ax_write_failure(
+                            window,
+                            e,
+                            BackendOperation::WindowFocusRequest,
+                            "restore for focus",
+                        );
+                    }
+                    *lock(&self.last_snapshot) = None;
+                }
+
+                if let Err(e) = self.client.set_focused(window, !main_settable) {
                     return ax_write_failure(
                         window,
                         e,
@@ -137,20 +170,25 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                 let is_now_focused = self
                     .client
                     .window(window)
-                    .and_then(|w| self.owns_keyboard_focus(&w))
+                    .and_then(|w| {
+                        if main_settable {
+                            Ok(!w.minimized && self.owns_keyboard_focus(&w)?)
+                        } else {
+                            Ok(!w.minimized
+                                && self.client.app_focused_window_is(window)?
+                                && self.client.app_frontmost(window)?)
+                        }
+                    })
                     .unwrap_or(false);
 
-                if is_now_focused {
-                    Ok(OperationResult::applied(
-                        FocusOutcome::Executed { window },
-                        self.clock.as_ref(),
-                    ))
-                } else {
-                    Ok(OperationResult::Partial {
-                        observed: Some(FocusOutcome::NoOp { window }),
-                        detail: DiagnosticCode::IncompleteObservation,
-                    })
-                }
+                let restored = (is_now_focused && minimized)
+                    .then(|| self.client.is_minimized(window) == Ok(false));
+                Ok(plan.result_with_unconfirmed_noop(
+                    window,
+                    is_now_focused.then_some(window),
+                    restored,
+                    self.clock.as_ref(),
+                ))
             }),
             context,
             |result, _| Judgment::from(result),
@@ -173,12 +211,10 @@ impl<C: AxClient> WindowFocusRequest for MacOsAxSession<C> {
                     )
                 };
                 let current = self.client.window(window).map_err(map_err)?;
-                // As on X11: the pointer follows focus only for the window that owns it (`AXFocused` in
-                // an app that is frontmost, both already true right after an accepted focus request),
-                // and never while any pointer button is held.
+                // The pointer follows focus only for the window that owns keyboard focus.
                 let owns_focus = self.owns_keyboard_focus(&current).map_err(map_err)?;
                 let button_held = self.client.any_button_down();
-                if !owns_focus || button_held {
+                if !owns_focus || !tessera_backend::timing::pointer_warp_allowed(button_held) {
                     tessera_backend::trace::log_event_detail(
                         crate::adapter::MACOS_SLUG,
                         &format_args!(
@@ -442,24 +478,15 @@ impl<C: AxClient> MacOsAxSession<C> {
         } else {
             None
         };
-        if let Some(detail) = detail
-            && let Ok(observed) = self.reread_frame(window, "reread window")
-            && observed != previous
-        {
-            return Ok(
-                match GeometryOutcome::confirm(
-                    self.clock.as_ref(),
-                    window,
-                    target,
-                    observed,
-                    Some(previous),
-                ) {
-                    OperationResult::Partial { observed, .. } => {
-                        OperationResult::Partial { observed, detail }
-                    }
-                    result => result,
-                },
-            );
+        if let Some(result) = GeometryOutcome::after_refused_write(
+            self.clock.as_ref(),
+            window,
+            target,
+            previous,
+            detail,
+            || self.reread_frame(window, "reread window").ok(),
+        ) {
+            return Ok(result);
         }
         ax_write_failure(window, error, operation, "write_frame")
     }

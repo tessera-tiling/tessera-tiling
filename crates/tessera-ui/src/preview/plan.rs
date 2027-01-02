@@ -228,7 +228,7 @@ pub struct PictureClock {
 }
 
 /// The time between two pictures of an animated picture, in milliseconds: about 30 a second.
-const FRAME_MS: u32 = 33;
+pub(super) const FRAME_MS: u32 = 33;
 
 impl PictureClock {
     pub(crate) fn of(scene: &PreviewScene) -> Self {
@@ -244,6 +244,10 @@ impl PictureClock {
     #[must_use]
     pub const fn animates(self, reduced_motion: bool) -> bool {
         !reduced_motion && self.loop_ms > 0
+    }
+
+    pub fn frame_interval(self) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(self.frame_ms.max(1)))
     }
 
     /// The moment to draw: `elapsed_ms` since the picture started, wrapped into the loop, while

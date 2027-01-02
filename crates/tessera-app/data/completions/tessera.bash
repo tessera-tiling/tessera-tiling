@@ -485,12 +485,16 @@ _tessera() {
 
     case "${cmd}" in
         tessera)
-            opts="-h -V -v --help --version --preferences --autostart --preferences-window --debug-info --include-apps --log --verbose --json --tiling-enabled --tiling-disabled --window-margins --no-window-margins --window-max-count --window-margin-size service debug gnome-extension kwin-script layout config sync do profile session help"
+            opts="-h -V -v --help --version --preferences --autostart --preferences-window --page --debug-info --include-apps --log --verbose --json --tiling-enabled --tiling-disabled --window-margins --no-window-margins --window-max-count --window-margin-size service debug gnome-extension kwin-script layout config sync do profile session help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
+                --page)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
                 --window-max-count)
                     COMPREPLY=("${cur}")
                     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then

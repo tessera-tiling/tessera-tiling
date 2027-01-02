@@ -40,10 +40,12 @@ fn capture(cycle: impl FnOnce()) -> String {
     capture_logs("debug", cycle).1
 }
 
-/// Runs the cycle until the order is given up, under a debug-level capture.
+/// Runs the cycle of a loaded session until the order is given up, under a debug-level capture.
 fn captured_cycle() -> String {
+    let mut fx = fixture(CONFIG);
+    // Window 4 returns to its own frame after each request, so its order is given up.
+    fx.every_window_goes_back();
     capture(|| {
-        let mut fx = fixture(CONFIG);
         let clock = fx.manual_clock();
         window_four_stuck(&mut fx, rect(20, 20, 600, 600));
         let mut gave_up = false;

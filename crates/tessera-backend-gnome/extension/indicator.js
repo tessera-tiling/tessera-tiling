@@ -25,7 +25,6 @@ const MAX_INDICATOR_TEXT = POLICY.indicator.max_text; // characters of a label, 
 const INDICATOR_IMAGE_WIDTH = POLICY.indicator.image_width; // pixels of the panel icon and of a layout thumbnail
 const INDICATOR_IMAGE_HEIGHT = POLICY.indicator.image_height;
 const INDICATOR_IMAGE_BYTES = POLICY.indicator.image_bytes; // raw RGBA
-const INDICATOR_DIMMED_OPACITY = POLICY.indicator.dimmed_opacity; // the icon while windows are not organized
 const INDICATOR_KINDS = new Set(POLICY.indicator.kinds);
 
 // Raw straight-alpha RGBA, never an image file: the Shell's image loaders are not involved.
@@ -57,6 +56,7 @@ function validIndicatorItems(items, depth, counter) {
 function validIndicator(indicator) {
     return !!indicator && typeof indicator === 'object' && Number.isInteger(indicator.seq) && indicator.seq >= 0 &&
         validIndicatorText(indicator.tooltip) && validIndicatorText(indicator.button_name) && validIndicatorImage(indicator.icon_rgba) &&
+        (indicator.attention == null || validIndicatorText(indicator.attention)) &&
         typeof indicator.organizing === 'boolean' &&
         validIndicatorItems(indicator.items, 1, { n: 0 });
 }
@@ -118,6 +118,7 @@ export class PanelIndicator {
     destroy() {
         this._button?.destroy();
         this._button = null;
+        this._box = null;
         this._icon = null;
         this._owner = null;
     }
@@ -168,14 +169,21 @@ export class PanelIndicator {
             Main.panel.addToStatusArea(INDICATOR_ROLE, this._button);
         }
         // No pixels (a layout the thumbnail cannot draw): the theme's symbolic icon, never a blank one.
-        this._icon?.destroy();
+        this._box?.destroy();
         this._icon = indicator.icon_rgba.length
             ? indicatorImage(indicator.icon_rgba)
             : new St.Icon({ icon_name: POLICY.indicator.fallback_icon, style_class: 'system-status-icon' });
-        this._button.add_child(this._icon);
+        // A panel button lays out one child: the icon and its warning sign share a box.
+        this._box = new St.BoxLayout({ style_class: 'panel-status-indicators-box' });
+        this._box.add_child(this._icon);
+        const attentionIcon = POLICY.indicator.attention_icon[Boolean(indicator.attention)];
+        if (attentionIcon) {
+            this._box.add_child(new St.Icon({ icon_name: attentionIcon, style_class: 'system-status-icon' }));
+        }
+        this._button.add_child(this._box);
         this._icon.accessible_name = indicator.tooltip;
         this._button.accessible_name = indicator.button_name;
-        this._icon.opacity = indicator.organizing ? 255 : INDICATOR_DIMMED_OPACITY;
+        this._icon.opacity = POLICY.indicator.organizing_opacity[indicator.organizing];
         this._button.menu.removeAll();
         for (const item of indicator.items) this._add(this._button.menu, item, indicator.seq, onPick);
     }
@@ -203,12 +211,14 @@ export class PanelIndicator {
             entry.add_child(new St.Label({
                 text: item.shortcut,
                 style_class: 'tessera-indicator-hint',
-                style: `color: ${POLICY.indicator.hint_color}; padding-left: ${POLICY.indicator.hint_padding_px}px;`,
+                style: `padding-left: ${POLICY.indicator.hint_padding_px}px;`,
+                opacity: POLICY.indicator.hint_opacity,
                 y_align: Clutter.ActorAlign.CENTER,
             }));
         }
-        if (item.attention) {
-            entry.add_child(new St.Icon({ icon_name: 'dialog-warning-symbolic', style_class: 'popup-menu-icon' }));
+        const attentionIcon = POLICY.indicator.attention_icon[Boolean(item.attention)];
+        if (attentionIcon) {
+            entry.add_child(new St.Icon({ icon_name: attentionIcon, style_class: 'popup-menu-icon' }));
             if (item.accessible_name) entry.accessible_name = item.accessible_name;
         }
         menu.addMenuItem(entry);

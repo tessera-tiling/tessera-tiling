@@ -18,12 +18,10 @@ impl WindowPicker for OwnerPicker {
 }
 
 /// Immediate-mode [`PageRenderer`] for WinUI: stores the latest core page tree for the next
-/// `windows-reactor` `view()` pass and records single-control refresh requests.
+/// `windows-reactor` `view()` pass.
 #[derive(Default)]
 pub struct WinUiRenderer {
     pub(super) tree: Option<Tree>,
-    pub(super) refreshed: Vec<NodeId>,
-    pub(super) revision: u64,
 }
 
 impl WinUiRenderer {
@@ -33,35 +31,19 @@ impl WinUiRenderer {
         self.tree.as_ref()
     }
 
-    /// Monotonic counter incremented on every `render` or `refresh`.
-    #[must_use]
-    pub const fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    /// Nodes explicitly refreshed since the last call.
-    pub fn take_refreshed(&mut self) -> Vec<NodeId> {
-        std::mem::take(&mut self.refreshed)
-    }
-
     /// Clears the rendered tree (when the window closes).
     pub fn clear(&mut self) {
         self.tree = None;
-        self.refreshed.clear();
     }
 }
 
 impl PageRenderer for WinUiRenderer {
     fn render(&mut self, tree: &Tree) -> Result<(), RealizeError> {
         self.tree = Some(tree.clone());
-        self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
 
-    fn refresh(&mut self, node: &NodeId) {
-        self.refreshed.push(node.clone());
-        self.revision = self.revision.wrapping_add(1);
-    }
+    fn refresh(&mut self, _node: &NodeId) {}
 }
 
 /// Native command sink notified after [`WinUiHost`] records each [`WindowCommand`].
@@ -77,10 +59,10 @@ pub struct WinUiHost {
     pub(super) section: Option<SectionId>,
     pub(super) toast: bool,
     pub(super) toast_lifetime: Option<Duration>,
-    pub(super) question: bool,
     pub(super) question_gen: u64,
     pub(super) focused: Option<NodeId>,
     pub(super) focus_seq: u64,
+    pub(super) focus_landed: u64,
     pub(super) announced: Option<tessera_ui::toolkit::component::TextRef>,
     pub(super) announce_seq: u64,
     pub(super) armed: Vec<TimerId>,
@@ -119,11 +101,6 @@ impl WinUiHost {
     }
 
     #[must_use]
-    pub const fn question_open(&self) -> bool {
-        self.question
-    }
-
-    #[must_use]
     pub const fn question_gen(&self) -> u64 {
         self.question_gen
     }
@@ -136,6 +113,17 @@ impl WinUiHost {
     #[must_use]
     pub const fn focus_seq(&self) -> u64 {
         self.focus_seq
+    }
+
+    /// The window answered the focus generation `seq`: its control has the keyboard or refused it.
+    pub fn land_focus(&mut self, seq: u64) {
+        self.focus_landed = self.focus_landed.max(seq);
+    }
+
+    /// Whether the node the core focused last still waits for the keyboard.
+    #[must_use]
+    pub const fn focus_under_way(&self) -> bool {
+        self.focus_landed < self.focus_seq
     }
 
     /// The last text the core asked the screen reader to say.
@@ -168,7 +156,6 @@ impl WindowHost for WinUiHost {
             WindowCommand::Present => self.visible = true,
             WindowCommand::Close => {
                 self.visible = false;
-                self.question = false;
                 self.toast = false;
                 self.armed.clear();
             }
@@ -186,10 +173,8 @@ impl WindowHost for WinUiHost {
                 self.armed.push(*id);
             }
             WindowCommand::OpenQuestion(_) => {
-                self.question = true;
                 self.question_gen = self.question_gen.wrapping_add(1);
             }
-            WindowCommand::CloseQuestion => self.question = false,
             WindowCommand::Focus(node) => {
                 self.focused = Some(node.clone());
                 self.focus_seq = self.focus_seq.wrapping_add(1);
@@ -200,6 +185,8 @@ impl WindowHost for WinUiHost {
                 self.announce_seq = self.announce_seq.wrapping_add(1);
             }
             WindowCommand::Render
+            | WindowCommand::CloseQuestion
+            | WindowCommand::AskPermission
             | WindowCommand::Refresh(_)
             | WindowCommand::ClearSearch
             | WindowCommand::Retext

@@ -67,11 +67,13 @@ use std::sync::Arc;
 
 use crate::model::{ApplicationIdentity, RuleSelector, WindowRole};
 use crate::window_limit::SMALL_WINDOW_SIZE_DEFAULT;
+mod destination;
 mod evaluator;
 mod float;
 mod kind;
 mod pattern;
 mod workspace;
+pub use destination::{DestinationMonitor, DestinationWorkspace, RuleDestination, StableMonitor};
 pub use evaluator::{
     Eligibility, IneligibleReason, ManageabilityFacts, PlacementVerdict, TitleKnowledge,
     UntiledReason, WindowPlacementClass, managed_verdict, placement_verdict,
@@ -83,14 +85,17 @@ pub use float::{
 use float::{configured_float, named_rule_verdict};
 pub use kind::{
     AppWindowVerdict, ManagedVerdict, PickCandidate, UnmanagedReason, WindowKind, WindowTraits,
-    WindowType, WindowVerdict, effective_window_kind, is_app_window, never_decorated,
-    pick_candidate_eligible, transient_parent, window_kind_for_types,
+    WindowType, WindowVerdict, declared_parent, effective_window_kind, is_app_window,
+    is_desktop_part, never_decorated, pick_candidate_eligible, transient_parent,
+    window_kind_for_types,
 };
 use pattern::rule_decides;
 pub use pattern::{
     exact_title_pattern, literal_class_pattern, literal_title_pattern, literal_title_text,
 };
-pub use workspace::{WorkspaceRule, workspace_ref_for};
+pub use workspace::{
+    WorkspaceRule, workspace_destination_for, workspace_ref_for, workspace_rule_for,
+};
 
 /// Returns whether a known application id exactly matches the expected id.
 #[must_use]
@@ -416,7 +421,7 @@ impl WindowRuleSet {
                 .map(|rule| WorkspaceRule {
                     id: rule.id.to_ascii_lowercase(),
                     window_titles: rule.window_titles.clone(),
-                    workspace: rule.workspace,
+                    destination: rule.destination.clone(),
                     scope: rule.scope,
                     enabled: rule.enabled,
                 })

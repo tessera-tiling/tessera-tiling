@@ -121,7 +121,7 @@ mod native {
             .factory()
             .peers()
             .iter()
-            .find(|record| record.id == shell_window_id())
+            .find(|record| record.id == page.tree.root().id)
             .and_then(|record| record.object.as_ref())
             .and_then(|object| object.downcast_ref::<NSWindow>().map(Retained::from))
             .expect("the preferences window");
@@ -186,6 +186,11 @@ mod native {
                 layout_violations::<AppKitProfile>(&page.tree, &AppKitTable, &inventory)
                     .into_iter()
                     .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                    .chain(tessera_ui_test_support::conformance::drawn_violations(
+                        &page.tree,
+                        &AppKitTable,
+                        &inventory,
+                    ))
                     .chain(order_violations(&page.tree, &inventory))
                     .map(|violation| format!("{place}: {violation}")),
             );
@@ -491,22 +496,16 @@ mod native {
             let icon = unsafe { pages[row].imageView() }.expect("a page row has its symbol");
             icon.image().expect("the symbol is set")
         };
-        for section in SectionId::all().iter().copied() {
-            icon_of(section);
-        }
-        // The glyph names are the AppKit table's own (`nav_symbol`): the core names only the glyph,
-        // the SF Symbol is this backend's choice, so the test pins it.
-        for (section, name) in [
-            (SectionId::Session, "square.grid.2x2"),
-            (SectionId::Spacing, "viewfinder"),
-            (SectionId::Application, "sun.max"),
-        ] {
-            assert_eq!(
-                icon_of(section).TIFFRepresentation(),
-                symbol(name).TIFFRepresentation(),
-                "{section:?} is drawn as {name}"
-            );
-        }
+        // Each section draws its own picture, in the core's colours (never a tinted template).
+        let pictures: std::collections::HashSet<Vec<u8>> = SectionId::all()
+            .iter()
+            .map(|section| {
+                let image = icon_of(*section);
+                assert!(!image.isTemplate(), "{section:?} keeps its colours");
+                image.TIFFRepresentation().expect("a picture").to_vec()
+            })
+            .collect();
+        assert_eq!(pictures.len(), SectionId::all().len());
     }
 
     /// The height of a nav row and the width of its icon are the table's; the height of the
@@ -544,8 +543,8 @@ mod native {
         let second = arranged(&realizer, &page);
         assert_eq!(
             realizer.factory().peers().len(),
-            made,
-            "no peer is made again"
+            made - 1,
+            "the removed peer leaves the live records"
         );
         assert_eq!(second.len(), 2);
         assert_eq!(
@@ -627,7 +626,7 @@ mod native {
             .downcast_ref::<NSStackView>()
             .expect("monitor topology children");
         assert_eq!(child_stack.arrangedSubviews().len(), 2);
-        let first_image = picture.image().expect("rendered monitor topology");
+        let first_image = crate::common::paint_offscreen(picture);
         let first_pixels = tessera_ui_test_support::macos::thumbnail::pixels(&first_image);
 
         realize(
@@ -682,6 +681,11 @@ mod native {
             .downcast_ref::<NSStackView>()
             .expect("monitor topology children");
         assert_eq!(child_stack.arrangedSubviews().len(), 3);
+        crate::common::wait_until("changed proportional boundary is redrawn", || {
+            picture.image().is_some_and(|image| {
+                tessera_ui_test_support::macos::thumbnail::pixels(&image) != first_pixels
+            })
+        });
         let updated_image = picture.image().expect("updated monitor topology");
         let size = updated_image.size();
         assert_eq!(size.width, 1000.0);

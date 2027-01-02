@@ -34,9 +34,32 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 
 use crate::facets::{FrameExtents, GeometryOutcome};
-use crate::operation::Clock;
+use crate::operation::{Clock, OperationResult};
 use crate::registry::BackendError;
 use crate::timing::BackendTimings;
+
+impl GeometryOutcome {
+    /// A refused write can still have changed the frame. Preserve its detail on a partial result.
+    pub fn after_refused_write(
+        clock: &dyn crate::operation::Clock,
+        window: WindowId,
+        target: Rect,
+        previous: Rect,
+        refusal: Option<crate::DiagnosticCode>,
+        reread: impl FnOnce() -> Option<Rect>,
+    ) -> Option<OperationResult<Self>> {
+        let detail = refusal?;
+        let observed = reread().filter(|frame| *frame != previous)?;
+        Some(
+            match Self::confirm(clock, window, target, observed, Some(previous)) {
+                OperationResult::Partial { observed, .. } => {
+                    OperationResult::Partial { observed, detail }
+                }
+                result => result,
+            },
+        )
+    }
+}
 
 mod ledger;
 
@@ -55,7 +78,24 @@ pub struct ObservedFrame {
 pub trait FrameTransport {
     /// # Errors
     /// The platform call failed; nothing was sent.
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError>;
+    fn send(&self, window: WindowId, target: Rect) -> Result<FrameReply, BackendError>;
+}
+
+/// The transport's immediate answer to a frame write.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameReply {
+    Sent,
+    Accepted { frame: Option<Rect>, at: Instant },
+    Unanswered(crate::Unanswered),
+}
+
+/// The frames requested and sent after size limits, and any known baseline.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameRequest {
+    pub requested: Rect,
+    pub target: Rect,
+    pub before: Option<ObservedFrame>,
+    pub on_replace: OnReplace,
 }
 
 /// Reads the effective frame of a window.
@@ -83,6 +123,13 @@ pub struct Reread {
     pub interval: Duration,
 }
 
+impl Reread {
+    /// Read once on every observation pass.
+    pub const EVERY_PASS: Self = Self {
+        interval: Duration::ZERO,
+    };
+}
+
 impl Observation for Reread {
     fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant> {
         Some(last_look.unwrap_or(sent_at) + self.interval)
@@ -93,6 +140,12 @@ impl Observation for Reread {
     }
 }
 
+/// Whether observed frame extents match the requested visible or hidden state.
+/// Each side is client-controlled. Compare the extents directly because a `u32` sum can wrap.
+pub fn frame_extents_match(observed: Option<FrameExtents>, shown: bool) -> bool {
+    observed.is_some_and(|extents| (extents != FrameExtents::default()) == shown)
+}
+
 /// Reads only when the platform signals a change (GNOME, KWin, X11 `ConfigureNotify`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Signal;
@@ -100,25 +153,6 @@ pub struct Signal;
 impl Observation for Signal {
     fn next_look(&self, _sent_at: Instant, _last_look: Option<Instant>) -> Option<Instant> {
         None
-    }
-
-    fn accepts_signal(&self) -> bool {
-        true
-    }
-}
-
-/// A signal prompts a read at once, and a slow poll catches a signal that never came.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Hybrid {
-    pub interval: Duration,
-}
-
-impl Observation for Hybrid {
-    fn next_look(&self, sent_at: Instant, last_look: Option<Instant>) -> Option<Instant> {
-        Reread {
-            interval: self.interval,
-        }
-        .next_look(sent_at, last_look)
     }
 
     fn accepts_signal(&self) -> bool {
@@ -141,28 +175,68 @@ pub fn request_frame(
     on_replace: OnReplace,
     now: Instant,
 ) -> Result<Submission, BackendError> {
-    let submission = ledger.admit(window, target, seen, on_replace, now);
+    submit_frame(
+        ledger,
+        transport,
+        window,
+        FrameRequest {
+            requested: target,
+            target,
+            before: Some(seen),
+            on_replace,
+        },
+        now,
+    )
+}
+
+/// Tracks a frame request only after the transport accepts it.
+///
+/// # Errors
+/// The platform call failed. An earlier request remains in flight.
+pub fn submit_frame(
+    ledger: &mut FrameRequestLedger,
+    transport: &dyn FrameTransport,
+    window: WindowId,
+    request: FrameRequest,
+    now: Instant,
+) -> Result<Submission, BackendError> {
+    let submission = ledger.admit(window, request, now);
+    let mut first = None;
     let phase = match submission {
         Submission::Send => {
-            transport.send(window, target)?;
+            let sent_at = match transport.send(window, request.target)? {
+                FrameReply::Sent => now,
+                FrameReply::Accepted { frame, at } => {
+                    first = frame.map(|frame| (frame, at));
+                    at
+                }
+                FrameReply::Unanswered(why) => return Ok(Submission::Unanswered(why)),
+            };
             Phase::Sent {
-                sent_at: now,
+                sent_at,
                 last_look: None,
+                quiet_until: None,
             }
         }
         Submission::Held => Phase::Held { held_at: now },
-        Submission::Pending | Submission::Answered(_) => return Ok(submission),
+        _ => return Ok(submission),
     };
+    let before = request.before.map(|seen| seen.frame);
     ledger.track(
         window,
         Entry {
-            target,
-            before: seen.frame,
-            on_replace,
+            requested: request.requested,
+            target: request.target,
+            before,
+            on_replace: request.on_replace,
+            signalled_at: None,
             phase,
         },
-        seen.frame,
+        before,
     );
+    if let Some((frame, at)) = first {
+        ledger.observe_first_reply(window, frame, at);
+    }
     Ok(submission)
 }
 
@@ -186,7 +260,13 @@ pub fn settle_pending(
 ) -> Result<Vec<GeometryOutcome>, BackendError> {
     let mut failure = None;
     for window in ledger.looks(observation, signalled, now) {
-        if let Err(error) = ledger.apply(window, reader.read(window), transport, now) {
+        let signalled = observation.accepts_signal() && signalled.contains(&window);
+        let read = if ledger.should_read(window, signalled) {
+            reader.read(window)
+        } else {
+            Ok(None)
+        };
+        if let Err(error) = ledger.apply(window, read, transport, now) {
             failure.get_or_insert(error);
         }
     }
@@ -235,64 +315,24 @@ pub enum FirstRead {
     Provisional,
 }
 
-/// The frame a signalled request settled at.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SettledFrame {
-    pub frame: Rect,
-    /// Whether a frame signal arrived after the first read.
-    pub signalled: bool,
-}
-
-/// Settles a frame request whose peer answers with one read and then reports every frame change
-/// as a signal (GNOME Shell, KWin). `first` is the frame the peer read right after the write and
-/// `next(until)` waits for the window's next frame signal, `None` once `until` passed without one
-/// or the peer is gone. The deadline (`timings.frame_settle`) and the classification stay here:
-/// the peer never decides that a request settled. A frame that matches ends the wait unless it is
-/// provisional; a correction after a provisional match is waited on like any other frame.
-pub fn settle_signalled_frame(
+/// Judges a state command its peer answered with the state it read back: `first` confirms it, or
+/// a later signal does within `budget` (a signalled state changed after the request, so it is
+/// never "unchanged"). Applied only on a matching observation; otherwise unconfirmed.
+pub fn confirm_replied_state<O, T>(
     clock: &dyn Clock,
-    timings: &BackendTimings,
-    target: Rect,
-    previous: Option<Rect>,
-    first: Rect,
-    first_read: FirstRead,
-    mut next: impl FnMut(Instant) -> Option<Rect>,
-) -> SettledFrame {
-    let start = clock.now();
-    let deadline = start + timings.frame_settle;
-    let resize = previous.is_none_or(|previous| {
-        (previous.width(), previous.height()) != (target.width(), target.height())
-    });
-    let mut settled = SettledFrame {
-        frame: first,
-        signalled: false,
-    };
-    let mut quiet_until = None;
-    if first == target {
-        if first_read == FirstRead::Authoritative || !resize {
-            return settled;
-        }
-        quiet_until = Some(start + timings.settle);
-    }
-    loop {
-        let until = quiet_until.map_or(deadline, |quiet: Instant| quiet.min(deadline));
-        if clock.now() >= until {
-            return settled;
-        }
-        let Some(frame) = next(until) else {
-            return settled;
-        };
-        settled = SettledFrame {
-            frame,
-            signalled: true,
-        };
-        if frame != target {
-            // A correction: the provisional match is void, the request waits for the target.
-            quiet_until = None;
-        } else if quiet_until.is_none() {
-            return settled;
-        }
-    }
+    budget: Duration,
+    first: &O,
+    unchanged: bool,
+    next: impl FnMut(Instant) -> Option<O>,
+    mut confirm: impl FnMut(&O, bool) -> Option<T>,
+) -> OperationResult<T> {
+    let seen = confirm(first, unchanged);
+    settle_signalled(clock, budget, seen, next, |observed| {
+        confirm(&observed, false)
+    })
+    .map_or_else(OperationResult::unconfirmed, |outcome| {
+        OperationResult::applied(outcome, clock)
+    })
 }
 
 /// Settles a state request (focus, workspace, window state) whose peer answers with one read

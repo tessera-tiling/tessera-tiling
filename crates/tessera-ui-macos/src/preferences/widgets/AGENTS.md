@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/src/preferences/widgets
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The native `objc2-app-kit` controls and layout helpers of the Preferences and consent windows.
@@ -29,6 +29,7 @@ The native `objc2-app-kit` controls and layout helpers of the Preferences and co
 | Directory | Purpose |
 |---|---|
 | `window/` | Dialog content view, opening a dialog, the split view (see `window/AGENTS.md`) |
+| `controls/` | The parts of `controls.rs`, the controls wired to Rust closures |
 
 ## For AI Agents
 
@@ -36,7 +37,7 @@ The native `objc2-app-kit` controls and layout helpers of the Preferences and co
 Obey the crate charter (`crates/tessera-ui-macos/AGENTS.md`): AppKit work runs on the main thread, no private macOS APIs, no visual literals outside `tessera-ui` tokens, no `std::env`. Use the `rows.rs` split: keep AppKit types out of it.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui-macos` (cross-platform and golden tests). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter).
+`cargo nextest run --locked -p tessera-ui-macos` (tests that need no window). Native cases: `cargo test -p tessera-ui-macos --test native_views -- <case> --exact`; runs that need Accessibility trust use the `app.tesseratiling.Smoke` bundle under `/tmp/tessera-mac-ax.lock` (see the crate charter).
 
 ## Dependencies
 

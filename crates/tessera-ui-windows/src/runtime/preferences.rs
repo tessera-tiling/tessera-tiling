@@ -88,7 +88,9 @@ pub(super) fn open_with_fallback(
     }
     let url = match request.target {
         tessera_ui::OpenTarget::Url(url) => url,
-        tessera_ui::OpenTarget::Folder(path) => path.to_string_lossy().into_owned(),
+        tessera_ui::OpenTarget::File(path) | tessera_ui::OpenTarget::Folder(path) => {
+            path.to_string_lossy().into_owned()
+        }
         tessera_ui::OpenTarget::ThirdPartyLicenses => std::env::current_exe()
             .ok()
             .and_then(|exe| {
@@ -136,19 +138,19 @@ pub(super) fn open_preferences(
     snapshot: &dyn Fn() -> PreferencesModel,
     open_windows: &dyn Fn() -> OpenWindows,
     sections: &[std::sync::Arc<dyn tessera_ui::extension::SectionContribution>],
-    page: tessera_ui::SectionId,
+    page: Option<tessera_ui::SectionId>,
     requests: std::sync::mpsc::Sender<OwnerRequest>,
     trigger: tessera_ui::WakeTrigger,
+    alert: &dyn tessera_ui::FatalAlert,
 ) {
     let mut preferences = snapshot();
     // The diagrams and pictures read `model.drawn`, so the system accent reaches them here.
     preferences.drawn = preferences
         .drawn
-        .with_accent(tessera_ui_platform_windows::system_accent());
+        .with_accent(tessera_ui_platform_windows::preview_accent());
     let windows = open_windows();
     let localizer = tessera_i18n::Localizer::with_locale(preferences.locale);
     if let Err(error) = crate::platform::open(
-        &localizer,
         &preferences,
         windows,
         sections.to_vec(),
@@ -156,13 +158,19 @@ pub(super) fn open_preferences(
         requests,
         trigger,
     ) {
-        tracing::error!(
-            reason = error.reason(),
-            "the WinUI 3 Preferences window did not open"
-        );
-        let _ = tessera_ui_platform_windows::show_fatal_alert(
-            &localizer.text("ui-nav-brand"),
-            &error.text(&localizer),
-        );
+        report_open_failure(&error, &localizer, alert);
     }
+}
+
+/// Logs a start that failed and shows it through `alert`.
+pub(super) fn report_open_failure(
+    error: &tessera_ui_platform_windows::WinUiBootstrapError,
+    localizer: &tessera_i18n::Localizer,
+    alert: &dyn tessera_ui::FatalAlert,
+) {
+    tracing::error!(
+        reason = error.reason(),
+        "the WinUI 3 Preferences window did not open"
+    );
+    let _ = alert.show_fatal_alert(&localizer.text("ui-nav-brand"), &error.text(localizer));
 }

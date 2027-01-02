@@ -63,6 +63,7 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
             common::x11_session::map_titled_window(&display, title).expect("managed window")
         })
         .collect();
+    common::x11_session::assert_only_windows(&conn, root, windows.iter().map(|w| w.id()));
     let read = || -> Vec<Rect> {
         windows
             .iter()
@@ -82,37 +83,52 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
     )
     .unwrap();
     let log = std::fs::File::create(dir.path().join("tessera.log")).unwrap();
+    let notify = std::os::unix::net::UnixDatagram::bind(dir.path().join("notify.sock")).unwrap();
+    notify
+        .set_read_timeout(Some(Duration::from_secs(120)))
+        .unwrap();
     let _app = Daemon(
-        Command::new(env!("CARGO_BIN_EXE_tessera"))
-            .arg("--autostart")
-            .env(
-                "TESSERA_UI_PLUGIN_DIR",
-                ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
-            )
-            .env("HOME", dir.path())
-            .env("XDG_CONFIG_HOME", dir.path().join("config"))
-            .env("XDG_DATA_HOME", dir.path().join("data"))
-            .env("XDG_STATE_HOME", dir.path().join("state"))
-            .env("XDG_CACHE_HOME", dir.path().join("cache"))
-            .env("WAYLAND_DISPLAY", "")
-            .stdout(Stdio::from(log.try_clone().unwrap()))
-            .stderr(Stdio::from(log))
-            .spawn()
-            .unwrap(),
+        Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
+        .arg("--autostart")
+        .env("NOTIFY_SOCKET", dir.path().join("notify.sock"))
+        .env(
+            "TESSERA_UI_PLUGIN_DIR",
+            ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
+        )
+        .env("HOME", dir.path())
+        .env("XDG_CONFIG_HOME", dir.path().join("config"))
+        .env("XDG_DATA_HOME", dir.path().join("data"))
+        .env("XDG_STATE_HOME", dir.path().join("state"))
+        .env("XDG_CACHE_HOME", dir.path().join("cache"))
+        .env("WAYLAND_DISPLAY", "")
+        .stdout(Stdio::from(log.try_clone().unwrap()))
+        .stderr(Stdio::from(log))
+        .spawn()
+        .unwrap(),
     );
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let cells = loop {
-        let frames = read();
-        if frames[0].intersection(frames[1]).is_none() && frames != before {
-            break frames;
+    let mut ready = [0u8; 256];
+    loop {
+        let got = notify.recv(&mut ready).expect("READY=1 from the daemon");
+        if String::from_utf8_lossy(&ready[..got]).contains("READY=1") {
+            break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "tiling did not settle: {frames:?}; log {}",
-            std::fs::read_to_string(dir.path().join("tessera.log")).unwrap_or_default()
-        );
-        std::thread::sleep(Duration::from_millis(100));
-    };
+    }
+    let cells = common::x11_session::settle(
+        before.clone(),
+        true,
+        &read,
+        |frames| frames[0].intersection(frames[1]).is_none(),
+        |_, _| {},
+        || {},
+    );
+    assert!(
+        cells != before && cells[0].intersection(cells[1]).is_none(),
+        "tiling did not settle: {cells:?}"
+    );
     let title = |r: Rect| (r.x() + i32::try_from(r.width() / 2).unwrap(), r.y() + 10);
     let centre = |r: Rect| {
         (

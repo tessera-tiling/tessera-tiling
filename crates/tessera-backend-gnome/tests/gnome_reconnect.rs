@@ -12,15 +12,12 @@ use std::time::{Duration, Instant};
 
 use support::MockPeerVerifier;
 use support::tick::{tick_until, wait_for_work};
-use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendEvent, BackendFactory, ObservationStage};
 use tessera_backend::{SessionInvalidation, facets::Snapshot};
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::connector::{ConnectorState, GnomeConnector, Redialer};
 use tessera_backend_gnome::doubles::fake_shell::{Dir, FakeShell};
 use tessera_core::backoff::MAX_COOLDOWN;
-use tessera_core::geometry::Rect;
-use tessera_core::layout::WindowId;
 
 const UID: u32 = 1000;
 const VERIFIER: MockPeerVerifier = MockPeerVerifier { reported_uid: UID };
@@ -106,13 +103,7 @@ fn a_restarted_shell_suspends_the_driver_and_a_new_epoch_resumes_it_with_the_obs
         "{again:?}"
     );
 
-    // Every operation says unavailable: never an applied outcome of a gone Shell.
-    let geometry = driver.geometry_request().expect("geometry offered");
-    let outcome = geometry.request(WindowId::new(10), Rect::new(0, 0, 50, 50).unwrap());
-    assert!(
-        matches!(outcome, Ok(OperationResult::Unsupported { .. })),
-        "{outcome:?}"
-    );
+    assert!(driver.geometry_request().is_none());
     assert!(!adapter.probe().is_available());
 
     // A new Shell comes up under a new epoch with another window: the driver redials by itself.
@@ -132,6 +123,7 @@ fn a_restarted_shell_suspends_the_driver_and_a_new_epoch_resumes_it_with_the_obs
         "a new epoch"
     );
     assert!(adapter.probe().is_available());
+    assert!(driver.geometry_request().is_some());
     // The session is released for dispatching after the snapshot of the new epoch.
     let released = tick_until(&*driver, "the session release", SETTLE, POLL, |tick| {
         tick.events
@@ -269,51 +261,53 @@ fn the_backend_session_finds_an_extension_the_one_dial_could_not_reach() {
 /// still found.
 #[test]
 fn the_redial_backs_off_up_to_the_cap_and_never_gives_up() {
+    use tessera_backend::link::Redial;
     use tessera_backend_gnome::client::GnomeIpcClient;
-    use tessera_backend_gnome::connector::Redial;
 
     let dir = Dir::new("backoff");
     let redialer = Redialer::new(GnomeConnector::new(dir.socket(), UID), VERIFIER);
     let mut client = GnomeIpcClient::new();
     let ms = Duration::from_millis;
-    let retry_in = |redial: Redial| match redial {
+    let retry_in = |redial: Redial<u64>| match redial {
         Redial::Down { retry_in, .. } => retry_in,
-        Redial::Connected { .. } => panic!("no extension is listening"),
+        Redial::Connected(_) => panic!("no extension is listening"),
     };
-    let mut now = Instant::now();
+    let clock = tessera_backend_test_support::FakeClock::new();
     // The first failures pass free; the circuit opens on the threshold and paces every dial after.
-    assert_eq!(retry_in(redialer.redial(&mut client, now)), ms(0));
-    assert_eq!(retry_in(redialer.redial(&mut client, now)), ms(0));
+    assert_eq!(retry_in(redialer.redial(&mut client, &clock)), ms(0));
+    assert_eq!(retry_in(redialer.redial(&mut client, &clock)), ms(0));
     assert_eq!(
-        retry_in(redialer.redial(&mut client, now)),
+        retry_in(redialer.redial(&mut client, &clock)),
         tessera_core::backoff::BASE_COOLDOWN
     );
     // Too soon: nothing is dialed, the remaining wait is reported.
+    clock.advance(ms(50));
     assert_eq!(
-        retry_in(redialer.redial(&mut client, now + ms(50))),
+        retry_in(redialer.redial(&mut client, &clock)),
         tessera_core::backoff::BASE_COOLDOWN - ms(50)
     );
     let mut expected = tessera_core::backoff::BASE_COOLDOWN.saturating_mul(2);
     for _ in 0..tessera_core::backoff::FREE_FAILURES + 4 {
-        now += ms(10000);
-        assert_eq!(retry_in(redialer.redial(&mut client, now)), expected);
+        clock.advance(ms(10000));
+        assert_eq!(retry_in(redialer.redial(&mut client, &clock)), expected);
         expected = expected
             .saturating_mul(2)
             .min(tessera_core::backoff::MAX_COOLDOWN);
     }
 
     let shell = FakeShell::start(&dir, 30);
-    now += ms(10000);
+    clock.advance(ms(10000));
     assert_eq!(
-        redialer.redial(&mut client, now),
-        Redial::Connected {
-            epoch: client.epoch()
-        }
+        redialer.redial(&mut client, &clock),
+        Redial::Connected(client.epoch())
     );
     assert!(client.is_connected());
     drop(client);
     shell.crash();
 }
+
+#[path = "gnome_reconnect/dial_limits.rs"]
+mod dial_limits;
 
 /// While the extension is gone the session's deadline is the instant the dialer may try again, so
 /// the caller wakes at the backoff and not at its heartbeat; a live session has none.

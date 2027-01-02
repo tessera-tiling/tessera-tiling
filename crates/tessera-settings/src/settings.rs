@@ -17,6 +17,8 @@ pub enum UndecodableSection {
     Preferences,
     /// The shortcut bindings.
     Bindings,
+    /// A single shortcut could not be decoded.
+    Command,
 }
 
 /// Every setting the preferences window shows. Defaults match the shipped

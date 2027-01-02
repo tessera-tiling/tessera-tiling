@@ -104,6 +104,7 @@ fn toggle_on(window: HWND, label: &str) -> Option<bool> {
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn a_reload_redraws_the_open_page_from_the_new_model_keeping_scroll_and_focus() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let toggle_label = localizer.text("ui-label-new-windows-to-main");
     let entry_label = localizer.text("ui-label-window-resize-interval");

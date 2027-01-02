@@ -31,8 +31,7 @@ pub enum MenuEntry<'a> {
         id: usize,
         grayed: bool,
         checked: bool,
-        /// The text after the tab: the reason the entry needs the user when the tree gives one
-        /// (its shortcut would not act then), else the shortcut in words (`Ctrl+Alt+Shift+T`).
+        /// The planned text after the tab, with shortcut key names from Windows.
         shortcut: Option<String>,
         /// The layout the entry stands for: its thumbnail is the menu image.
         layout: Option<LayoutId>,
@@ -170,9 +169,9 @@ fn realize_level<'a>(
                 id: tag.map_or(0, |tag| first_id + tag as usize),
                 grayed: !enabled,
                 checked,
-                shortcut: attention
-                    .map(str::to_owned)
-                    .or_else(|| shortcut.map(|hint| hint.display_with(localizer, names))),
+                shortcut: plan::secondary_label(attention, shortcut, |hint| {
+                    hint.display_with(localizer, names)
+                }),
                 layout,
                 mark,
             },

@@ -22,3 +22,13 @@ mod output_arbitration;
 mod overflow_never_overlaps;
 #[path = "overflow/overflow_policy.rs"]
 mod overflow_policy;
+#[path = "overflow/swap_covers.rs"]
+mod swap_covers;
+#[path = "overflow/swap_outputs.rs"]
+mod swap_outputs;
+#[path = "overflow/swap_ranks.rs"]
+mod swap_ranks;
+#[path = "overflow/tall_stack.rs"]
+mod tall_stack;
+#[path = "overflow/two_window_tall.rs"]
+mod two_window_tall;

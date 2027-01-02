@@ -9,6 +9,7 @@ fn message_id_follows_moved_and_failed() {
             failed,
             destination: 0,
             app: None,
+            reason: None,
         }
         .message_id()
     };

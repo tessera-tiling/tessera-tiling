@@ -125,6 +125,8 @@ pub struct DebugInfoReport {
     pub environment: EnvironmentDebugInfo,
     /// Operations available in the inspected backend session.
     pub capabilities: tessera_backend::CapabilityReport,
+    /// Whether the adapter reports a mouse resize in a tiling session.
+    pub reports_mouse_resize: bool,
     /// The inspected backend is wired but experimental (not a supported profile).
     pub backend_experimental: bool,
     /// Managed windows, titles always redacted: the dump is meant to be
@@ -326,10 +328,10 @@ mod tests {
             state: None,
             runtime: None,
         };
-        let dirs = PlatformDirs::from_base(Some(tessera_ui::Platform::Linux), base, home, |name| {
+        let dirs = PlatformDirs::from_base(Some(tessera_ui::Platform::Linux), base, |name| {
             (name == "XDG_CONFIG_DIRS").then(|| system.clone().into_os_string())
         });
-        let native = dirs.config_file().unwrap();
+        let native = dirs.config_file();
 
         let (path, status, _, _, _) = classify_config(&native, &env(&[]));
 

@@ -14,6 +14,7 @@
 mod native {
     use std::rc::Rc;
 
+    use crate::common::cut_text::text_is_cut;
     use crate::common::settle;
     use crate::new_pages::*;
     use objc2::rc::Retained;

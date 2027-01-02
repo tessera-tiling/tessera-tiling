@@ -1,5 +1,6 @@
 use super::*;
 
+mod clear;
 pub(super) mod placement;
 
 /// Advanced native window handle.
@@ -25,6 +26,8 @@ pub(super) struct NativeWindowState {
     surface: native::Border,
     background_style: native::Style,
     title_bar: Cell<Option<(ObjectId, WindowTitleBarHeight)>>,
+    theme: Cell<WindowTheme>,
+    caption_buttons: Cell<Option<CaptionButtonColors>>,
     shown: Cell<bool>,
     closed: Cell<bool>,
     maximize_on_first_show: Cell<bool>,
@@ -37,6 +40,48 @@ pub(super) struct NativeWindowState {
 }
 
 impl NativeWindowState {
+    /// Gives the title bar its theme. One the content extends into keeps `Legacy`: with any other
+    /// theme the App SDK repaints it on a worker thread at each change of the system colours, and
+    /// that repaint crashes (microsoft/WindowsAppSDK#7084). Its button colours come from
+    /// [`WindowVisuals::caption_buttons`] instead.
+    fn apply_title_bar_theme(&self) -> windows_core::Result<()> {
+        self.window
+            .cast::<native::IWindow2>()?
+            .AppWindow()?
+            .TitleBar()?
+            .cast::<native::IAppWindowTitleBar3>()?
+            .SetPreferredTheme(match self.theme.get() {
+                _ if self.title_bar.get().is_some() => native::TitleBarTheme::Legacy,
+                WindowTheme::System => native::TitleBarTheme::UseDefaultAppMode,
+                WindowTheme::Light => native::TitleBarTheme::Light,
+                WindowTheme::Dark => native::TitleBarTheme::Dark,
+            })
+    }
+
+    /// Colours the caption buttons, on the UI thread. Only of an extended title bar: a colour
+    /// makes the App SDK draw the bar of any other window itself, with that same repaint.
+    fn apply_caption_buttons(&self) -> windows_core::Result<()> {
+        if self.title_bar.get().is_none() {
+            return Ok(());
+        }
+        let title_bar = self
+            .window
+            .cast::<native::IWindow2>()?
+            .AppWindow()?
+            .TitleBar()?;
+        let colors = self.caption_buttons.get();
+        let ink = colors.map(|colors| to_native_color(colors.ink));
+        let fill = colors.map(|colors| to_native_color(colors.active_fill));
+        title_bar.SetButtonForegroundColor(ink)?;
+        title_bar.SetButtonHoverForegroundColor(ink)?;
+        title_bar.SetButtonPressedForegroundColor(ink)?;
+        title_bar.SetButtonInactiveForegroundColor(
+            colors.map(|colors| to_native_color(colors.inactive_ink)),
+        )?;
+        title_bar.SetButtonHoverBackgroundColor(fill)?;
+        title_bar.SetButtonPressedBackgroundColor(fill)
+    }
+
     fn initialize_focus(&self) -> windows_core::Result<()> {
         if !self.shown.get()
             || self.closed.get()
@@ -271,6 +316,10 @@ impl NativeWindow {
                         native::DesktopAcrylicBackdrop::new()?.cast()?;
                     window_2.SetSystemBackdrop(&backdrop)?;
                 }
+                WindowBackdrop::Clear => {
+                    window_2.SetSystemBackdrop(None::<&native::SystemBackdrop>)?;
+                    clear::show_through(&self.state.window, window_handle()?.cast())?;
+                }
             }
             self.state
                 .surface
@@ -282,14 +331,8 @@ impl NativeWindow {
         }
 
         if changes.theme {
-            app_window
-                .TitleBar()?
-                .cast::<native::IAppWindowTitleBar3>()?
-                .SetPreferredTheme(match visuals.theme {
-                    WindowTheme::System => native::TitleBarTheme::UseDefaultAppMode,
-                    WindowTheme::Light => native::TitleBarTheme::Light,
-                    WindowTheme::Dark => native::TitleBarTheme::Dark,
-                })?;
+            self.state.theme.set(visuals.theme);
+            self.state.apply_title_bar_theme()?;
             self.state
                 .surface
                 .cast::<native::FrameworkElement>()?
@@ -298,6 +341,11 @@ impl NativeWindow {
                     WindowTheme::Light => native::ElementTheme::Light,
                     WindowTheme::Dark => native::ElementTheme::Dark,
                 })?;
+        }
+
+        if changes.caption_buttons {
+            self.state.caption_buttons.set(visuals.caption_buttons);
+            self.state.apply_caption_buttons()?;
         }
 
         if changes.icon {
@@ -392,6 +440,8 @@ impl NativeWindow {
             self.show_overlay(bounds)?;
         } else {
             self.state.window.Activate()?;
+            // WinUI activates within its thread; User32 decides whether it can foreground the window.
+            let _ = unsafe { native::SetForegroundWindow(self.raw_handle()?.cast()) };
         }
         self.state.shown.set(true);
         if self
@@ -512,6 +562,7 @@ pub(super) struct WindowVisualChanges {
     pub(super) constraints: bool,
     pub(super) icon: bool,
     pub(super) theme: bool,
+    pub(super) caption_buttons: bool,
     pub(super) always_on_top: bool,
     pub(super) minimizable: bool,
     pub(super) overlay: bool,
@@ -524,6 +575,7 @@ impl WindowVisualChanges {
             || self.constraints
             || self.icon
             || self.theme
+            || self.caption_buttons
             || self.always_on_top
             || self.minimizable
             || self.overlay
@@ -540,6 +592,7 @@ pub(super) fn window_visual_changes(
         constraints: previous.constraints != next.constraints,
         icon: previous.icon != next.icon,
         theme: previous.theme != next.theme,
+        caption_buttons: previous.caption_buttons != next.caption_buttons,
         always_on_top: previous.always_on_top != next.always_on_top,
         minimizable: previous.minimizable.unwrap_or(true) != next.minimizable.unwrap_or(true),
         overlay: previous.overlay != next.overlay,
@@ -591,6 +644,8 @@ impl WinUiAdapter {
             .SetStyle(&background_style)?;
         surface.SetChild(&root)?;
         window.SetContent(&surface)?;
+        #[cfg(feature = "test")]
+        inspection::show(surface.cast()?);
         let state = Rc::new(NativeWindowState {
             window,
             root: root_object,
@@ -598,6 +653,8 @@ impl WinUiAdapter {
             surface,
             background_style,
             title_bar: Cell::new(None),
+            theme: Cell::new(policy.theme),
+            caption_buttons: Cell::new(None),
             shown: Cell::new(false),
             closed: Cell::new(false),
             maximize_on_first_show: Cell::new(false),
@@ -622,7 +679,7 @@ impl WinUiAdapter {
         {
             self.apply_title_bar_to_window(&state, object, height)?;
         }
-        self.apply_window_policy(&state.window, &state.surface.cast()?, policy)?;
+        self.apply_window_policy(&state, policy)?;
         self.windows.borrow_mut().push(Rc::downgrade(&state));
         Ok(NativeWindow {
             state,
@@ -680,6 +737,9 @@ impl WinUiAdapter {
         element
             .cast::<native::ITitleBar2>()?
             .SetAutoRefreshDragRegions(true)?;
+        // Before the content extends into the bar, so no worker thread ever repaints it.
+        state.title_bar.set(Some((object, height)));
+        state.apply_title_bar_theme()?;
         state.window.SetExtendsContentIntoTitleBar(true)?;
         state.window.SetTitleBar(&element)?;
         state
@@ -693,7 +753,9 @@ impl WinUiAdapter {
                 WindowTitleBarHeight::Tall => native::TitleBarHeightOption::Tall,
                 WindowTitleBarHeight::Collapsed => native::TitleBarHeightOption::Collapsed,
             })?;
-        state.title_bar.set(Some((object, height)));
+        if state.caption_buttons.get().is_some() {
+            state.apply_caption_buttons()?;
+        }
         Ok(())
     }
 
@@ -717,6 +779,7 @@ impl WinUiAdapter {
             .SetPreferredHeightOption(native::TitleBarHeightOption::Standard)?;
         state.window.SetTitleBar(None::<&native::UIElement>)?;
         state.window.SetExtendsContentIntoTitleBar(false)?;
+        // shortcut: the frame keeps `Legacy`, restore the theme once a live window drops its bar.
         state.title_bar.set(None);
         Ok(())
     }
@@ -766,25 +829,20 @@ impl WinUiAdapter {
 
     fn apply_window_policy(
         &self,
-        window: &native::Window,
-        root: &native::UIElement,
+        state: &NativeWindowState,
         policy: &WindowPolicy,
     ) -> Result<(), WinUiError> {
+        let window = &state.window;
         if let Some(title) = &policy.title {
             window.SetTitle(title)?;
         }
 
         let window_2 = window.cast::<native::IWindow2>()?;
         let app_window = window_2.AppWindow()?;
-        let title_bar = app_window.TitleBar()?;
-        title_bar
-            .cast::<native::IAppWindowTitleBar3>()?
-            .SetPreferredTheme(match policy.theme {
-                WindowTheme::System => native::TitleBarTheme::UseDefaultAppMode,
-                WindowTheme::Light => native::TitleBarTheme::Light,
-                WindowTheme::Dark => native::TitleBarTheme::Dark,
-            })?;
-        root.cast::<native::FrameworkElement>()?
+        state.apply_title_bar_theme()?;
+        state
+            .surface
+            .cast::<native::FrameworkElement>()?
             .SetRequestedTheme(match policy.theme {
                 WindowTheme::System => native::ElementTheme::Default,
                 WindowTheme::Light => native::ElementTheme::Light,

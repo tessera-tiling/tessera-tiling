@@ -3,7 +3,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, shipped_locales};
 
 use super::super::*;
-use crate::toolkit::component::{NodeKind, Tree};
+use crate::toolkit::component::{Level, NodeKind, Symbol, Tree};
 
 /// A notice keeps the layout its message names, so the card thumbnail draws that layout.
 #[test]
@@ -33,7 +33,7 @@ fn a_notice_carries_the_layout_its_message_names() {
             "{message:?}"
         );
     }
-    assert_eq!(HudNotice::from("saved".to_owned()).layout, None);
+    assert_eq!(HudNotice::told(Level::Info, "saved").layout, None);
 }
 
 /// The card the tree tests read: a layout, the place it applies to and a window count.
@@ -46,6 +46,16 @@ fn read(tree: &Tree, localizer: &Localizer) -> std::collections::BTreeMap<String
     texts(tree, localizer)
         .map(|(node, text)| (node.id.to_string(), text))
         .collect()
+}
+
+/// What a reader hears of `notice`: who speaks, how bad it is, then the whole announcement.
+fn said(notice: &HudNotice, localizer: &Localizer) -> String {
+    let id = match notice.level {
+        Level::Warning => "hud-spoken-warning",
+        Level::Failure => "hud-spoken-error",
+        _ => return notice.text.clone(),
+    };
+    localizer.text_with_pairs(id, &[("text", notice.text.clone())])
 }
 
 /// The core builds the tree a HUD surface receives from the notice alone: the card, the
@@ -61,6 +71,7 @@ fn the_core_builds_the_card_tree_from_the_notice() {
         shown,
         [
             ("hud/hud".to_owned(), NodeKind::Hud),
+            ("hud/hud/mark".to_owned(), NodeKind::Diagram),
             ("hud/hud/preview:layout-grid".to_owned(), NodeKind::Preview),
             ("hud/hud/lines".to_owned(), NodeKind::Group),
             ("hud/hud/lines/title".to_owned(), NodeKind::Info),
@@ -69,10 +80,10 @@ fn the_core_builds_the_card_tree_from_the_notice() {
     );
 }
 
-/// The root of the tree carries the line a screen reader speaks, and it reads as the summary
-/// of the notice in each language the notice is built in.
+/// The root of the tree carries the line a screen reader speaks, in each language the notice
+/// is built in.
 #[test]
-fn the_root_text_is_the_summary_of_the_notice_in_both_languages() {
+fn the_root_text_is_what_the_notice_says_in_both_languages() {
     for locale in ["en", "pt-BR"] {
         let localizer = Localizer::with_locale(locale);
         let notices = [
@@ -82,17 +93,11 @@ fn the_root_text_is_the_summary_of_the_notice_in_both_languages() {
             HudNotice::layout_card(LayoutId::Tall, None, None, &localizer),
             HudNotice::new(HudMessage::ScopeChanged("Mail"), &localizer),
             HudNotice::new(HudMessage::PermissionRevoked, &localizer),
-            HudNotice::from("Could not save the rule".to_owned()),
+            HudNotice::told(Level::Info, "Could not save the rule"),
         ];
         for notice in notices {
-            let tree = Hud::tree(&notice);
-            assert_eq!(
-                texts(&tree, &localizer)
-                    .next()
-                    .map(|(node, text)| (node.id.to_string(), text)),
-                Some(("hud/hud".to_owned(), notice.text.clone())),
-                "{locale}: {notice:?}"
-            );
+            let shown = read(&Hud::tree(&notice), &localizer);
+            assert_eq!(shown["hud/hud"], said(&notice, &localizer), "{locale}");
         }
     }
 }
@@ -101,7 +106,7 @@ fn the_root_text_is_the_summary_of_the_notice_in_both_languages() {
 /// and as summary, carries it verbatim, and has no thumbnail.
 #[test]
 fn a_plain_notice_builds_a_tree_with_its_text_and_no_preview() {
-    let notice = HudNotice::from("Não foi possível salvar {a regra}".to_owned());
+    let notice = HudNotice::told(Level::Info, "Não foi possível salvar {a regra}");
     let tree = Hud::tree(&notice);
     let shown: Vec<(String, NodeKind)> = tree
         .nodes()
@@ -111,14 +116,16 @@ fn a_plain_notice_builds_a_tree_with_its_text_and_no_preview() {
         shown,
         [
             ("hud/hud".to_owned(), NodeKind::Hud),
+            ("hud/hud/mark".to_owned(), NodeKind::Diagram),
             ("hud/hud/lines".to_owned(), NodeKind::Group),
             ("hud/hud/lines/title".to_owned(), NodeKind::Info),
         ]
     );
     assert!(tree.nodes().all(|node| node.miniature.is_none()));
     for locale in shipped_locales() {
-        let shown = read(&tree, &Localizer::with_locale(locale));
-        assert_eq!(shown["hud/hud"], notice.text, "{locale}");
+        let localizer = Localizer::with_locale(locale);
+        let shown = read(&tree, &localizer);
+        assert_eq!(shown["hud/hud"], said(&notice, &localizer), "{locale}");
         assert_eq!(shown["hud/hud/lines/title"], notice.text, "{locale}");
     }
 }
@@ -146,7 +153,7 @@ fn the_same_tree_reads_in_the_language_of_the_moment() {
     );
 
     let native = card(&portuguese);
-    assert_eq!(in_portuguese["hud/hud"], native.text);
+    assert_eq!(in_portuguese["hud/hud"], said(&native, &portuguese));
     assert_eq!(
         in_portuguese["hud/hud/lines/title"],
         native.title.as_deref().unwrap()
@@ -166,7 +173,7 @@ fn every_text_of_the_tree_reads_in_every_shipped_locale() {
         for notice in [
             card(&localizer),
             HudNotice::new(HudMessage::PermissionGranted, &localizer),
-            HudNotice::from("Finished text".to_owned()),
+            HudNotice::told(Level::Info, "Finished text"),
         ] {
             let tree = Hud::tree(&notice);
             for (node, text) in texts(&tree, &localizer) {
@@ -196,6 +203,191 @@ fn the_lines_of_the_tree_read_as_what_the_notice_draws() {
             notice.detail.as_deref(),
             "{locale}"
         );
-        assert_eq!(shown["hud/hud"], notice.text, "{locale}");
+        assert_eq!(shown["hud/hud"], said(&notice, &localizer), "{locale}");
+    }
+}
+
+#[test]
+fn new_version_notice_offers_only_the_advertised_release() {
+    let localizer = Localizer::with_locale("en");
+    let notice = HudNotice::new(
+        HudMessage::NewVersion {
+            version: "2.0.0-alpha.10",
+            running: "2.0.0-alpha.7",
+        },
+        &localizer,
+    );
+    assert!(!notice.unasked);
+    assert!(notice.text.contains("2.0.0-alpha.10"));
+    assert!(notice.text.contains("2.0.0-alpha.7"));
+    let (button, None) = notice.actions.expect("release notes button") else {
+        panic!("unexpected second action");
+    };
+    assert_eq!(button.label.resolve(&localizer), "See what is new");
+    assert_eq!(
+        button.action,
+        crate::tray::TrayAction::NewVersionNotes("2.0.0-alpha.10".into())
+    );
+}
+
+/// The card and system notification say the actual severity, in the right place in each catalog.
+#[test]
+fn a_notice_says_how_bad_its_news_is_in_every_language() {
+    let cases = [
+        ("de", "Tessera, Warnung: ", "Tessera, Fehler: ", "Fehler: "),
+        ("en", "Tessera, warning: ", "Tessera, error: ", "Error: "),
+        ("es", "Tessera, aviso: ", "Tessera, error: ", "Error: "),
+        (
+            "fr",
+            "Tessera, avertissement : ",
+            "Tessera, erreur : ",
+            "Erreur : ",
+        ),
+        ("it", "Tessera, avviso: ", "Tessera, errore: ", "Errore: "),
+        ("ja", "Tessera、警告: ", "Tessera、エラー: ", "エラー: "),
+        ("ko", "Tessera, 경고: ", "Tessera, 오류: ", "오류: "),
+        ("pt-BR", "Tessera, aviso: ", "Tessera, erro: ", "Erro: "),
+        (
+            "ru",
+            "Tessera, предупреждение: ",
+            "Tessera, ошибка: ",
+            "Ошибка: ",
+        ),
+        ("zh-CN", "Tessera，警告：", "Tessera，错误：", "错误："),
+    ];
+    for locale in shipped_locales() {
+        let (_, warning, error, notified_error) =
+            cases.iter().find(|case| case.0 == locale).expect(locale);
+        let localizer = Localizer::with_locale(locale);
+        for (message, spoken_lead, notified_lead) in [
+            (HudMessage::IgnoredSettings(2), *warning, ""),
+            (HudMessage::SizesUnsaved, *error, *notified_error),
+        ] {
+            let notice = HudNotice::new(message, &localizer);
+            let text = plain(&notice.text);
+            assert_eq!(
+                plain(&spoken_text(&Hud::tree(&notice), &localizer)),
+                format!("{spoken_lead}{text}"),
+                "{locale} {message:?}"
+            );
+            let tree = crate::toolkit::tray::notification_of("Tessera", &notice);
+            let (_, body) = crate::toolkit::tray::notification_text(&tree, &localizer).unwrap();
+            assert_eq!(
+                plain(&body),
+                format!("{notified_lead}{text}"),
+                "{locale} {message:?}"
+            );
+        }
+    }
+}
+
+/// The answer to a shortcut comes with every press, and a text that names Tessera needs no name.
+#[test]
+fn an_answer_and_news_that_names_tessera_are_said_as_they_stand() {
+    let localizer = Localizer::with_locale("en");
+    let mut named = HudNotice::told(Level::Info, "Tessera is up to date");
+    named.unasked = true;
+    for notice in [card(&localizer), named] {
+        assert_eq!(spoken_text(&Hud::tree(&notice), &localizer), notice.text);
+    }
+}
+
+/// The card draws who speaks once: on the thumbnail, or beside the text when it has none.
+#[test]
+fn every_card_has_the_mark_of_tessera_once() {
+    let localizer = Localizer::with_locale("en");
+    for notice in [card(&localizer), HudNotice::told(Level::Info, "saved")] {
+        let marks = Hud::tree(&notice)
+            .nodes()
+            .filter(|node| node.symbol == Some(Symbol::BrandMark))
+            .count();
+        assert_eq!(marks, 1, "{notice:?}");
+    }
+}
+
+/// The text without the isolation marks that surround a value.
+fn plain(text: &str) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// A layout card, an answer to a command, each level nobody asked for, a question and the card of
+/// a window session.
+fn every_card(localizer: &Localizer) -> Vec<(bool, crate::toolkit::component::Tree)> {
+    use crate::hud::{Hud, NoticeAction};
+    let unasked = |message| {
+        let mut notice = HudNotice::new(message, localizer);
+        notice.unasked = true;
+        (true, Hud::tree(&notice))
+    };
+    let mut question = HudNotice::new(HudMessage::WindowCount(2), localizer);
+    question.actions = Some((
+        NoticeAction {
+            label: crate::toolkit::component::TextRef::verbatim("Open".to_owned()),
+            action: crate::tray::TrayAction::SessionCard(crate::working_set::CardEvent::Close),
+        },
+        None,
+    ));
+    let session = crate::working_set::Card {
+        title: "Work".into(),
+        placed: 1,
+        total: 2,
+        lines: vec!["Mail".into()],
+        action: Some("Cancel".into()),
+        close: None,
+        speak: true,
+    };
+    let layout = HudNotice::layout_card(LayoutId::Tall, Some("Desk"), Some(3), localizer);
+    vec![
+        (false, Hud::tree(&layout)),
+        (
+            false,
+            Hud::tree(&HudNotice::new(HudMessage::TilingSwitched(true), localizer)),
+        ),
+        unasked(HudMessage::WindowCount(3)),
+        unasked(HudMessage::IgnoredSettings(1)),
+        unasked(HudMessage::SizesUnsaved),
+        (true, Hud::tree(&question)),
+        (false, session.tree()),
+    ]
+}
+
+/// The badge says who speaks to the eye, so no line repeats the name; a reader still hears it
+/// first in a notice nobody asked for.
+#[test]
+fn no_line_of_a_card_is_only_the_name_and_an_unasked_notice_still_says_it() {
+    use crate::hud::{spoken_text, texts};
+    for locale in tessera_i18n::shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        for (named, tree) in every_card(&localizer) {
+            let lines: Vec<String> = texts(&tree, &localizer)
+                .filter(|(node, _)| node.id != tree.root().id)
+                .map(|(_, text)| plain(&text))
+                .collect();
+            assert!(!lines.is_empty(), "{locale}: the card has lines");
+            for line in &lines {
+                assert_ne!(line.trim(), crate::APP_NAME, "{locale}: {lines:?}");
+            }
+            let said = plain(&spoken_text(&tree, &localizer));
+            assert!(
+                !named || said.starts_with(crate::APP_NAME),
+                "{locale}: {said}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_card_has_one_brand_mark() {
+    use crate::toolkit::component::Symbol;
+    let localizer = Localizer::with_locale("en");
+    for (_, tree) in every_card(&localizer) {
+        let marks = tree
+            .nodes()
+            .filter(|node| node.symbol == Some(Symbol::BrandMark))
+            .map(|node| (node.id.to_string(), node.text.is_none()));
+        assert_eq!(
+            marks.collect::<Vec<_>>(),
+            [("hud/hud/mark".to_owned(), true)]
+        );
     }
 }

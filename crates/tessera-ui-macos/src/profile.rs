@@ -89,7 +89,7 @@ impl AppKitProfile {
 impl Profile for AppKitProfile {
     fn accent_uptake(part: AccentPart) -> AccentUptake {
         match part {
-            // The track fill of `NSSlider` and the bezel colour of a push button take the accent.
+            // The track fill of `NSSlider` and the face of a push button take the accent.
             AccentPart::Number | AccentPart::PrimaryButton => AccentUptake::Tinted,
             // AppKit offers these no public tint property a peer sets and reads back.
             AccentPart::Switch

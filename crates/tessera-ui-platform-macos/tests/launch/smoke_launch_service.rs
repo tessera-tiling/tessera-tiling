@@ -6,7 +6,12 @@
 //! assertion.
 
 #![cfg(target_os = "macos")]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+
+// The live cases of this crate share one test program.
+mod smoke_login_item;
+#[allow(unsafe_code)]
+mod smoke_notification;
 
 use std::path::PathBuf;
 use std::process::Command;

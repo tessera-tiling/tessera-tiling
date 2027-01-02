@@ -4,11 +4,9 @@
 use std::sync::Arc;
 use tessera_i18n::Localizer;
 
-#[cfg(test)]
-use super::memory::InMemoryTrayBackend;
 use super::memory::UnsupportedTrayBackend;
 use super::{
-    DrawnValues, TrayAction, TrayActionCallback, TrayAvailability, TrayError, TrayHandle, TrayIcon,
+    DrawnValues, TrayActionCallback, TrayAvailability, TrayError, TrayHandle, TrayIcon,
     TrayProvider, Tree,
 };
 
@@ -46,15 +44,9 @@ pub struct NativeTrayHandle {
     backend: Arc<dyn NativeTrayBackend + Send + Sync>,
     published: Arc<std::sync::Mutex<(TrayIcon, Tree)>>,
     localizer: Arc<std::sync::Mutex<Arc<Localizer>>>,
-    on_action: TrayActionCallback,
 }
 
 impl NativeTrayHandle {
-    /// Simulates firing an action from the native tray menu.
-    pub fn trigger_action(&self, action: TrayAction) {
-        (self.on_action)(action);
-    }
-
     fn push_update(&self) -> Result<(), TrayError> {
         let (icon, tree) = self
             .published
@@ -103,25 +95,6 @@ impl NativeTrayProvider {
     pub fn with_backend(backend: Arc<dyn NativeTrayBackend + Send + Sync>) -> Self {
         Self { backend }
     }
-
-    /// Creates an in-memory provider for tests.
-    #[cfg(test)]
-    pub fn in_memory() -> (Self, InMemoryTrayBackend) {
-        let backend = InMemoryTrayBackend::new();
-        let provider = Self::with_backend(Arc::new(backend.clone()));
-        (provider, backend)
-    }
-
-    /// Creates an explicitly unavailable provider for tests.
-    #[cfg(test)]
-    pub fn unavailable(reason: TrayError) -> Self {
-        Self::with_backend(Arc::new(InMemoryTrayBackend::unavailable(reason)))
-    }
-
-    /// Queries availability of the native tray service.
-    pub fn availability(&self) -> TrayAvailability {
-        self.backend.availability()
-    }
 }
 
 impl Default for NativeTrayProvider {
@@ -142,13 +115,12 @@ impl TrayProvider for NativeTrayProvider {
         if let TrayAvailability::Unavailable { reason } = self.backend.availability() {
             return Err(reason);
         }
-        self.backend.set_action_sink(Arc::clone(&on_action));
+        self.backend.set_action_sink(on_action);
         self.backend.publish(icon, tree, &localizer)?;
         Ok(Box::new(NativeTrayHandle {
             backend: Arc::clone(&self.backend),
             published: Arc::new(std::sync::Mutex::new((icon, tree.clone()))),
             localizer: Arc::new(std::sync::Mutex::new(localizer)),
-            on_action,
         }))
     }
 }

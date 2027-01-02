@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::peers::helpers::child;
+use tessera_ui::toolkit::emphasis::banner_title_ink;
 
 impl AppKitPeer {
     /// The look of the node: the toast pill, the banner band, the ink and font of its text, the card frame, the key equivalent and the boards that measure it again.
@@ -25,12 +26,24 @@ impl AppKitPeer {
             });
             crate::preferences::toast::draw_pill(outer, &node.drawn, node.level);
         }
-        // The band of a banner is framed as the drawn strip, in the colour of its level.
+        // The band of a banner is framed only for requests.
         if node.kind == NodeKind::Banner
             && let Native::Titled { outer, .. } = &self.native
             && let Some(band) = outer.downcast_ref::<super::super::band::BandStack>()
         {
-            band.draw(child(node).bar, node.level, &node.drawn);
+            band.draw(node.look == Look::StatusBanner, &node.drawn);
+        }
+        // The glyph that leads a notice or a status card follows the level the node has now.
+        if (node.kind == NodeKind::Banner
+            || (node.kind == NodeKind::Card && node.look == Look::StatusBanner))
+            && node.symbol.is_some()
+            && let Some(Slot::Stack(stack) | Slot::Titled(stack)) = self.slot()
+            && let Some(glyph) = stack
+                .subviews()
+                .iter()
+                .find_map(|view| view.downcast::<NSImageView>().ok())
+        {
+            crate::peers::containers::paint_glyph(&glyph, node);
         }
         // The action of a toast is drawn as the toast's own.
         if node.kind == NodeKind::Button
@@ -81,20 +94,18 @@ impl AppKitPeer {
                 u32::from(rules.form_heading_weight.css()),
             )));
         }
-        if node.look == Look::BannerTitle
+        let banner_ink = banner_title_ink(node.look);
+        if let Some(ink) = banner_ink
             && let Some(label) = &styled
         {
-            let color = match node.level {
-                Level::Failure => super::super::helpers::system_color(Color::Danger),
-                _ => super::super::accent_color(),
-            };
+            let color = super::super::helpers::system_color(ink);
             label.setTextColor(Some(&color));
         }
         if (node.kind == NodeKind::Toast
             || node.look.ink().is_some()
             || child(node).ink.is_some()
             || node.look == Look::FormHeading
-            || node.look == Look::BannerTitle)
+            || banner_ink.is_some())
             && let Some(label) = &styled
             && !label.isEditable()
             && let Some(text) = &node.text
@@ -124,21 +135,16 @@ impl AppKitPeer {
         {
             let values = &node.drawn.card;
             card.setCornerRadius(f64::from(values.radius));
-            if node.look == Look::RowList
+            if matches!(node.look, Look::RowList | Look::Boxed)
                 && let Some(layer) = card.layer()
             {
                 layer.setCornerRadius(f64::from(values.radius));
             }
-            let border_width =
-                if node.look == Look::AreaCard && node.state == NodeState::Checked(true) {
-                    node.drawn.areas.selected_border_width
-                } else {
-                    values.border_width
-                };
-            card.setBorderWidth(f64::from(border_width));
+            let selected = node.drawn.selected_area_border(node.look, &node.state);
+            card.setBorderWidth(f64::from(selected.unwrap_or(values.border_width)));
             // The card the page shows is outlined; only a chosen area card wears the accent (an
             // open fold is `Checked` too, and keeps the separator).
-            let border = if node.look == Look::AreaCard && node.state == NodeState::Checked(true) {
+            let border = if selected.is_some() {
                 super::super::accent_color()
             } else {
                 NSColor::separatorColor()

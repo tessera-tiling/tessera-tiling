@@ -98,16 +98,7 @@ impl AdwFactory {
     pub(super) fn realize_card(&mut self, node: &ResolvedNode) -> GtkCard {
         // a card is the drawn node of `tessera-ui`, never a boxed list or
         // an `AdwPreferencesGroup`.
-        let card = self.gtk.card(node);
-        if node.text.is_none()
-            && node.accessible_name.is_none()
-            && matches!(node.state, NodeState::None)
-            && let Some(widget) = self.gtk.native(&node.id)
-        {
-            widget.set_focusable(false);
-            widget.set_accessible_role(gtk4::AccessibleRole::Group);
-        }
-        card
+        self.gtk.card(node)
     }
 
     /// A group the core frames holds its children as the rows of its list; a bare one only
@@ -118,11 +109,12 @@ impl AdwFactory {
             .as_ref()
             .and_then(|parent| self.gtk.placement_of(parent))
             .is_some_and(|(kind, _)| kind == NodeKind::Card);
-        if node.frame == GroupFrame::Framed && container(node).axis == Axis::Vertical && !in_card {
+        if DrawnValues::frames_vertical_group(node.frame, container(node).axis, in_card) {
             self.rows_of.insert(node.id.clone());
         } else {
             self.rows_of.remove(&node.id);
         }
+        // Levels stay GTK toggles so the selected fill follows the shared style.
         if node.look == Look::Segmented {
             self.segments.insert(node.id.clone());
         } else {
@@ -145,12 +137,12 @@ impl AdwFactory {
         // such a group, and its name belongs on the line its pill trails.
         // shortcut: the label reads the name once; upgrade when an area can be renamed while
         // its card is on screen.
-        if node.heading.is_some()
-            && hint.axis == Axis::Horizontal
-            && let Some(text) = node.text.as_deref().filter(|text| !text.is_empty())
-            && node.parent.as_ref().is_some_and(|parent| {
-                matches!(self.gtk.placement_of(parent), Some((NodeKind::Card, _)))
-            })
+        let parent = node
+            .parent
+            .as_ref()
+            .and_then(|parent| self.gtk.placement_of(parent))
+            .map(|(kind, _)| kind);
+        if let Some(text) = tessera_ui::toolkit::realize::card_heading(node, hint.axis, parent)
             && let Some(line) = self
                 .gtk
                 .native(&node.id)
@@ -239,6 +231,11 @@ impl AdwFactory {
     }
 
     pub(super) fn realize_toast(&mut self, node: &ResolvedNode) -> AdwToastPeer {
+        // AdwToastOverlay announces every toast. When the band already speaks,
+        // show the GTK toast over the window without a second announcement.
+        if node.live.is_none() {
+            return AdwToastPeer(Box::new(self.gtk.toast(node)));
+        }
         let anchor = glib::WeakRef::new();
         if let Some(parent) = node
             .parent
@@ -254,7 +251,8 @@ impl AdwFactory {
         let notice = Rc::new(RefCell::new(Notice {
             anchor,
             title: node.text.clone().unwrap_or_default(),
-            urgent: node.level == Level::Failure,
+            failure: node.level == Level::Failure,
+            watch: None,
             action: None,
             live: true,
             pending: false,
@@ -264,10 +262,10 @@ impl AdwFactory {
         }));
         self.notices.insert(node.id.clone(), Rc::clone(&notice));
         queue(&notice, &self.adw);
-        AdwToastPeer {
+        AdwToastPeer(Box::new(OverlayToast {
             gtk: self.gtk.adopted_control(node, &place, false),
             notice,
             adw: self.adw.clone(),
-        }
+        }))
     }
 }

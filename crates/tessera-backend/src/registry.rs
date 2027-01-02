@@ -10,10 +10,12 @@
 //! role: it only reads what the session already exposes.
 
 use std::fmt;
+use std::sync::{Arc, Mutex};
 
 use crate::capabilities::{AvailabilityReason, BackendOperation, CapabilityReport, OperationSet};
 use crate::session::Facet;
 
+mod availability;
 mod backend_registry;
 
 pub use crate::error::{
@@ -23,6 +25,10 @@ pub use crate::error::{
 pub use crate::events::{BackendEvent, DropTarget};
 pub use crate::session::{
     BackendSession, BackendTick, ObservationFailure, ObservationStage, SessionDriver,
+};
+pub use availability::{
+    MACOS_PRIMARY_IDENTITY, MacOsFeatures, kwin_script_operations, macos_probe,
+    macos_supported_operations, remote_inventory_probe, x11_capability_probe,
 };
 pub use backend_registry::BackendRegistry;
 
@@ -49,6 +55,38 @@ impl fmt::Display for BackendSlug {
     }
 }
 
+/// Retains a value after a successful initialization and leaves failures retryable.
+pub struct SuccessfulCache<T> {
+    value: Mutex<Option<Arc<T>>>,
+}
+
+impl<T> Default for SuccessfulCache<T> {
+    fn default() -> Self {
+        Self {
+            value: Mutex::new(None),
+        }
+    }
+}
+
+impl<T> SuccessfulCache<T> {
+    /// Returns the cached value or runs `open`. A failed `open` is not retained.
+    pub fn get_or_try_init<E>(
+        &self,
+        open: impl FnOnce() -> Result<Arc<T>, E>,
+    ) -> Result<Arc<T>, E> {
+        let mut value = self
+            .value
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cached) = value.as_ref() {
+            return Ok(Arc::clone(cached));
+        }
+        let opened = open()?;
+        *value = Some(Arc::clone(&opened));
+        Ok(opened)
+    }
+}
+
 /// Result of asking a factory whether it can serve the current session.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Probe {
@@ -68,6 +106,19 @@ impl Probe {
             unavailable: Vec::new(),
             degraded: Vec::new(),
             conditions: Vec::new(),
+        }
+    }
+
+    /// Available through a connected component; `whole` is a reason that holds for the component
+    /// as a whole, such as an installed copy that drifted, and degrades every operation it serves.
+    #[must_use]
+    pub fn available_with(operations: OperationSet, whole: Option<DegradedReason>) -> Self {
+        match whole {
+            Some(reason) => Self::available_degraded(
+                operations,
+                operations.iter().map(|op| (op, reason.clone())),
+            ),
+            None => Self::available(operations),
         }
     }
 
@@ -212,6 +263,25 @@ impl<'a> SessionFacts<'a> {
         self.session_type.is_some_and(|kind| {
             kind.eq_ignore_ascii_case("macos") || kind.eq_ignore_ascii_case("darwin")
         }) || self.names_desktop("macos")
+    }
+
+    /// A macOS build with no desktop identity is an Aqua session.
+    pub fn serves_aqua(&self, macos_build: bool) -> bool {
+        self.is_macos() || (self.desktop.is_none() && macos_build)
+    }
+
+    /// An X11 session with absent, empty or Xfce desktop identity can use Xfwm4.
+    pub fn serves_xfwm(&self) -> bool {
+        (self.desktop.is_none_or(str::is_empty) || self.names_desktop("xfce")) && self.is_x11()
+    }
+
+    /// A KWin Wayland session must report KDE and Wayland explicitly.
+    #[must_use]
+    pub fn serves_kwin(&self) -> bool {
+        self.names_desktop("kde")
+            && self
+                .session_type
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("wayland"))
     }
 
     /// Whether the detected desktop environment names include `name`, ignoring ASCII case.
@@ -407,5 +477,69 @@ mod session_facts_tests {
         assert!(!facts.with_display(Some(":0")).is_macos());
         assert!(!facts.with_session_type(Some("x11")).is_macos());
         assert!(!facts.is_macos());
+    }
+
+    #[test]
+    fn kwin_serving_requires_a_kde_wayland_session() {
+        let kde = SessionFacts::default().with_desktop(Some("Ubuntu:KDE"));
+        let kde_wayland = kde.with_session_type(Some("WAYLAND"));
+        assert!(kde_wayland.serves_kwin());
+        assert!(!kde.with_display(Some(":0")).serves_kwin());
+        assert!(!kde.with_session_type(Some("X11")).serves_kwin());
+        assert!(!kde_wayland.with_desktop(Some("KDEX")).serves_kwin());
+        assert!(!kde_wayland.with_desktop(None).serves_kwin());
+    }
+
+    #[test]
+    fn aqua_and_xfwm_serving_vary_the_desktop_identity_and_the_display_independently() {
+        // A macOS build with no desktop identity is Aqua even when the neutral predicate
+        // is false; a named foreign desktop is not.
+        let bare = SessionFacts::default().with_session_type(Some("tty"));
+        assert!(!bare.is_macos());
+        assert!(bare.serves_aqua(true));
+        assert!(!bare.serves_aqua(false));
+        assert!(
+            !SessionFacts::default()
+                .with_desktop(Some("KDE"))
+                .serves_aqua(true)
+        );
+        assert!(
+            SessionFacts::default()
+                .with_desktop(Some("macOS"))
+                .serves_aqua(false)
+        );
+
+        // Xfwm4 needs an X11 session and an absent, empty or Xfce desktop identity.
+        let display = SessionFacts::default().with_display(Some(":0"));
+        assert!(display.serves_xfwm());
+        assert!(display.with_desktop(Some("")).serves_xfwm());
+        assert!(display.with_desktop(Some("xfce:ubuntu")).serves_xfwm());
+        assert!(!display.with_desktop(Some("KDE")).serves_xfwm());
+        assert!(
+            !SessionFacts::default()
+                .with_desktop(Some("XFCE"))
+                .serves_xfwm()
+        );
+    }
+}
+
+#[cfg(test)]
+mod drift_tests {
+    use super::*;
+
+    #[test]
+    fn a_drifted_component_degrades_the_operations_it_serves() {
+        let operations = OperationSet::default().with(BackendOperation::WindowMove);
+        let drifted = DegradedReason::IntegrationDrifted {
+            kind: crate::IntegrationKind::ShellExtension,
+        };
+        assert_eq!(
+            Probe::available_with(operations, Some(drifted.clone())),
+            Probe::available_degraded(operations, [(BackendOperation::WindowMove, drifted)])
+        );
+        assert_eq!(
+            Probe::available_with(operations, None),
+            Probe::available(operations)
+        );
     }
 }

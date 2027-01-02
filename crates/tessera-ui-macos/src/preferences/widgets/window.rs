@@ -17,7 +17,7 @@ use objc2_app_kit::{
     NSWindowCollectionBehavior, NSWindowDelegate, NSWindowLevel, NSWindowStyleMask,
     NSWindowToolbarStyle,
 };
-use objc2_core_foundation::{CGRect, CGSize};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSString};
 use tessera_ui::stacking::Stacking;
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -95,6 +95,7 @@ thread_local! {
     static FRONT_TAP: RefCell<Option<FrontTap>> = const { RefCell::new(None) };
     static SHOWN_POLICY: Cell<NSApplicationActivationPolicy> =
         const { Cell::new(NSApplicationActivationPolicy::Regular) };
+    static UNSEEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Tells `tap` what each window of this thread found when it was ordered front, or stops
@@ -111,12 +112,56 @@ pub fn set_shown_window_policy(policy: NSApplicationActivationPolicy) {
     SHOWN_POLICY.set(policy);
 }
 
+/// While on, a window of this thread is made transparent, click-through and off every screen
+/// before it is ordered in, takes no key and does not activate the app: for native tests on a
+/// Mac somebody is using.
+pub fn set_unseen_windows_for_test(unseen: bool) {
+    UNSEEN.set(unseen);
+}
+
+/// Orders the window in, as the key window unless it is to stay unseen.
+fn order_in(window: &NSWindow) {
+    if UNSEEN.get() {
+        window.setAlphaValue(0.0);
+        window.setIgnoresMouseEvents(true);
+        window.setFrameOrigin(CGPoint::new(-20_000.0, -20_000.0));
+        window.orderFrontRegardless();
+    } else {
+        window.makeKeyAndOrderFront(None);
+    }
+}
+
+/// Brings the window to the front for the user: the app becomes a regular one, the window
+/// is ordered front and made key, then the app activates.
+///
+/// AppKit needs this order. A menu-bar agent ignores the activation, a change of the policy
+/// after the window was ordered front lowers the window again, and the window server
+/// refuses to bring forward a regular app that shows no window yet.
+pub(crate) fn bring_to_front(window: &NSWindow) {
+    sync_activation_policy(window.mtm(), None, Some(window));
+    order_in(window);
+    // Still raise it if the system refuses the activation below.
+    window.orderFrontRegardless();
+    FRONT_TAP.with_borrow(|tap| {
+        if let Some(tap) = tap {
+            let app = NSApplication::sharedApplication(window.mtm());
+            tap(FrontOrdered {
+                policy: app.activationPolicy(),
+                on_screen: window.isVisible(),
+            });
+        }
+    });
+    if !UNSEEN.get() {
+        crate::platform::runloop::activate();
+    }
+}
+
 /// Makes the app a regular one (Dock icon, ⌘-Tab, app menu) while a titled window is on screen
 /// or in the Dock, and a menu-bar agent otherwise. `closing` is still visible while its
 /// `windowWillClose:` runs, so it is left out of the count. `showing` is the window that is
 /// about to be ordered front: it counts as on screen, so the policy changes before the window
 /// is ordered front.
-fn sync_activation_policy(
+pub(crate) fn sync_activation_policy(
     mtm: MainThreadMarker,
     closing: Option<&NSWindow>,
     showing: Option<&NSWindow>,
@@ -124,11 +169,13 @@ fn sync_activation_policy(
     let app = NSApplication::sharedApplication(mtm);
     let showing = showing.map(std::ptr::from_ref);
     let shown = app.windows().iter().any(|window| {
-        closing.is_none_or(|closing| *window != *closing)
-            && window.styleMask().contains(NSWindowStyleMask::Titled)
-            && (window.isVisible()
-                || window.isMiniaturized()
-                || showing.is_some_and(|showing| std::ptr::eq(showing, Retained::as_ptr(&window))))
+        tessera_ui::preferences::PreferencesWindowPolicy::titled_window_keeps_activation(
+            window.styleMask().contains(NSWindowStyleMask::Titled),
+            window.isVisible(),
+            window.isMiniaturized(),
+            showing.is_some_and(|showing| std::ptr::eq(showing, Retained::as_ptr(&window))),
+            closing.is_some_and(|closing| *window == *closing),
+        )
     });
     let policy = if shown {
         SHOWN_POLICY.get()
@@ -212,10 +259,6 @@ pub fn holds_focus(view: &NSView) -> bool {
 pub struct Window {
     window: Retained<NSWindow>,
     _delegate: Retained<WindowDelegate>,
-    /// The fixed width and the smallest height of a [`Window::split`] window, as declared:
-    /// [`Window::adopt_content_of`] takes them from here, never from the native window.
-    width: f64,
-    min_height: f64,
 }
 
 impl Window {
@@ -233,15 +276,7 @@ impl Window {
             | NSWindowStyleMask::Closable
             | NSWindowStyleMask::Miniaturizable
             | NSWindowStyleMask::Resizable;
-        let this = Self::make(
-            mtm,
-            title,
-            size,
-            min.map_or(0.0, |(_, height)| height),
-            style,
-            false,
-            on_close,
-        );
+        let this = Self::make(mtm, title, size, style, false, on_close);
         if let Some((width, height)) = min {
             this.window.setContentMinSize(CGSize::new(width, height));
         }
@@ -254,7 +289,6 @@ impl Window {
         mtm: MainThreadMarker,
         title: &str,
         size: (f64, f64),
-        min_height: f64,
         style: NSWindowStyleMask,
         locked: bool,
         on_close: impl Fn() + 'static,
@@ -289,8 +323,6 @@ impl Window {
         Self {
             window,
             _delegate: delegate,
-            width: size.0,
-            min_height,
         }
     }
 
@@ -315,6 +347,14 @@ impl Window {
         self.window.isVisible()
     }
 
+    /// Whether the window is open: on screen, in the Dock, or hidden with the app, whose windows
+    /// AppKit does not call visible.
+    pub fn is_open(&self) -> bool {
+        self.is_visible()
+            || self.is_miniaturized()
+            || NSApplication::sharedApplication(self.window.mtm()).isHidden()
+    }
+
     /// Whether the window sits in the Dock (`isVisible` is NO then).
     pub fn is_miniaturized(&self) -> bool {
         self.window.isMiniaturized()
@@ -328,81 +368,12 @@ impl Window {
 
     /// Brings the window to the front.
     pub fn show(&self) {
-        self.window.makeKeyAndOrderFront(None);
+        order_in(&self.window);
         sync_activation_policy(self.window.mtm(), None, None);
     }
 
-    /// Brings the window to the front for the user: the app becomes a regular one, the window
-    /// is ordered front and made key, then the app activates.
-    ///
-    /// AppKit needs this order. A menu-bar agent ignores the activation, a change of the policy
-    /// after the window was ordered front lowers the window again, and the window server
-    /// refuses to bring forward a regular app that shows no window yet.
     pub fn show_in_front(&self) {
-        sync_activation_policy(self.window.mtm(), None, Some(&self.window));
-        self.window.makeKeyAndOrderFront(None);
-        // Still raise it if the system refuses the activation below.
-        self.window.orderFrontRegardless();
-        FRONT_TAP.with_borrow(|tap| {
-            if let Some(tap) = tap {
-                let app = NSApplication::sharedApplication(self.window.mtm());
-                tap(FrontOrdered {
-                    policy: app.activationPolicy(),
-                    on_screen: self.window.isVisible(),
-                });
-            }
-        });
-        crate::platform::runloop::activate();
-    }
-
-    /// Ends the editing of a text box of the window, committing it.
-    pub fn end_editing(&self) {
-        self.window.makeFirstResponder(None);
-    }
-
-    /// Takes the content of `fresh`, a window [`Window::split`] made and never showed: its
-    /// page, title-bar accessories, title and size limits. This window stays the one on
-    /// screen, so a rebuild is never a second window: its place, level, key state and delegate
-    /// stay, and so does the height the user chose; the width is the one `fresh` has.
-    /// Neither activates the application nor raises the window above others.
-    pub fn adopt_content_of(&self, fresh: &Window) {
-        let frame = self.window.frame();
-        let width = fresh.width;
-        let min = CGSize::new(width, fresh.min_height);
-        let max = CGSize::new(width, f64::MAX);
-        let controller = fresh.window.contentViewController();
-        fresh.window.setContentViewController(None);
-        let accessories = fresh.window.titlebarAccessoryViewControllers();
-        for _ in 0..accessories.len() {
-            fresh.window.removeTitlebarAccessoryViewControllerAtIndex(0);
-        }
-        for _ in 0..self.window.titlebarAccessoryViewControllers().len() {
-            self.window.removeTitlebarAccessoryViewControllerAtIndex(0);
-        }
-        self.window.setContentViewController(controller.as_deref());
-        self.window.setContentMinSize(min);
-        self.window.setContentMaxSize(max);
-        for accessory in accessories {
-            self.window.addTitlebarAccessoryViewController(&accessory);
-        }
-        self.window.setTitle(&fresh.window.title());
-        let initial = fresh.window.initialFirstResponder();
-        self.window.setInitialFirstResponder(initial.as_deref());
-        // The new content may come without a responder chain, the window itself holding the
-        // keys: only a window becoming key names its first responder alone.
-        let window_ptr = Retained::as_ptr(&self.window).cast::<()>();
-        let lost = self.window.firstResponder().is_none_or(|responder| {
-            std::ptr::eq(Retained::as_ptr(&responder).cast::<()>(), window_ptr)
-        });
-        if lost && let Some(initial) = &initial {
-            self.window.makeFirstResponder(Some(&***initial));
-        }
-        // The controller sized the window to its view: the place and the height stay.
-        self.set_frame(CGRect::new(
-            frame.origin,
-            CGSize::new(width, frame.size.height),
-        ));
-        sync_activation_policy(self.window.mtm(), None, None);
+        bring_to_front(&self.window);
     }
 
     /// Sets the title of the window.

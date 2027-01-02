@@ -12,6 +12,7 @@ impl Opener for SystemOpener {
     fn open(&self, request: OpenRequest) -> Result<(), OpenError> {
         match request.target {
             OpenTarget::Url(url) => Ok(open::that_detached(url)?),
+            OpenTarget::File(path) => Ok(open::that_detached(path)?),
             OpenTarget::Folder(path) => {
                 if !std::fs::metadata(&path)?.is_dir() {
                     return Err(OpenError::NotDirectory);

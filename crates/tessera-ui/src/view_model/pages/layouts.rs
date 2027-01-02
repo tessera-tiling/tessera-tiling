@@ -8,32 +8,19 @@ pub(crate) use places::{
     AreaRow, area_title, areas, cell_layout, monitors, use_place, used_places,
 };
 
-use crate::layout_label;
 use crate::preferences::edit::ControlId;
 use crate::preferences::{
     ArrangementChoice, LAYOUT_ENTRIES, Margins, PreferencesModel, layout_entry, layout_message,
 };
 use crate::preview::{
-    LayoutSpacing, PreviewScene, SAMPLE_WINDOWS, SpacedWindow, SpacingStyle, build_scene_with,
-    render_spacing_windows_svg, render_svg, render_svg_with, spacing_windows,
+    LayoutSpacing, PreviewScene, SAMPLE_WINDOWS, build_scene_with, preview_palette,
+    scene_plan_settled, screen_frame_height, spacing_plan,
 };
-use crate::toolkit::component::{ChoiceOption, TextRef};
+use crate::toolkit::component::{ChoiceOption, PreviewSpacing, TextRef};
 use crate::toolkit::drawn::DrawnValues;
 use tessera_core::geometry::Insets;
 use tessera_core::layout::{LayoutId, LayoutOptions};
 use tessera_i18n::Localizer;
-
-/// `cycle` with `id` one place earlier or later; `None` when it is not in the cycle or
-/// already at that end.
-pub fn cycle_moved(cycle: &[LayoutId], id: LayoutId, earlier: bool) -> Option<Vec<LayoutId>> {
-    let at = cycle.iter().position(|member| *member == id)?;
-    let to = if earlier { at.checked_sub(1)? } else { at + 1 };
-    (to < cycle.len()).then(|| {
-        let mut moved = cycle.to_vec();
-        moved.swap(at, to);
-        moved
-    })
-}
 
 /// `cycle` without `id`, or with it appended when it was not there; `None` when removing
 /// would empty the cycle.
@@ -63,7 +50,6 @@ pub struct LayoutGalleryEntry {
 /// Helper to render layouts and spacing previews to deterministic SVG strings.
 pub struct LayoutsGallery {
     entries: Vec<LayoutGalleryEntry>,
-    cycle: Vec<LayoutId>,
     main_pane_count: usize,
     main_pane_ratio: f64,
     margin_size: u32,
@@ -97,7 +83,6 @@ impl LayoutsGallery {
 
         Self {
             entries,
-            cycle: model.layouts.cycle().to_vec(),
             main_pane_count: model.main_pane_count as usize,
             main_pane_ratio: crate::preview::main_pane_ratio_fraction(
                 model.main_pane_ratio_percent,
@@ -124,22 +109,18 @@ impl LayoutsGallery {
         &self.entries
     }
 
-    /// The cycle with `id` one place earlier or later; `None` when it is not in the cycle or
-    /// already at that end.
-    pub fn cycle_with_moved(&self, id: LayoutId, earlier: bool) -> Option<Vec<LayoutId>> {
-        cycle_moved(&self.cycle, id, earlier)
-    }
-
-    /// The cycle without `id`, or with it appended when it was not there; `None` when removing
-    /// would empty the cycle.
-    pub fn cycle_with_toggled(&self, id: LayoutId) -> Option<Vec<LayoutId>> {
-        cycle_toggled(&self.cycle, id)
-    }
-
-    /// Renders an animated/static SVG preview of `layout` with active pane ratios.
+    /// The gallery sample follows the reader's color scheme.
     pub fn render_preview(&self, layout: LayoutId) -> String {
         self.preview_scene(layout, SAMPLE_WINDOWS)
-            .map(|scene| render_svg(&scene, &self.drawn))
+            .and_then(|scene| {
+                scene_plan_settled(
+                    &scene,
+                    &self.drawn,
+                    f64::from(scene.area.width()),
+                    f64::from(scene.area.height()),
+                )
+            })
+            .map(|plan| plan.reader_svg(&self.drawn))
             .unwrap_or_default()
     }
 
@@ -177,14 +158,18 @@ impl LayoutsGallery {
         scene: Option<PreviewScene>,
         scheme: crate::preview::PreviewColorScheme,
     ) -> String {
+        let dark = scheme == crate::preview::PreviewColorScheme::Dark;
+        let area = self.drawn.preview.area;
         scene
-            .map(|scene| {
-                render_svg_with(
+            .and_then(|scene| {
+                scene_plan_settled(
                     &scene,
                     &self.drawn,
-                    scheme == crate::preview::PreviewColorScheme::Dark,
+                    f64::from(area.width()),
+                    f64::from(area.height()),
                 )
             })
+            .map(|plan| plan.artwork(preview_palette(&self.drawn, dark)).into_svg())
             .unwrap_or_default()
     }
 
@@ -199,20 +184,7 @@ impl LayoutsGallery {
 
     /// Renders a spacing preview with `screen_padding` from each screen edge.
     pub fn render_spacing_preview(&self) -> String {
-        let gap_px = self.margins_enabled.then_some(self.margin_size);
-        let style = SpacingStyle {
-            gap_px,
-            top: self.screen_padding.top,
-            right: self.screen_padding.right,
-            bottom: self.screen_padding.bottom,
-            left: self.screen_padding.left,
-            reserved_top: 0,
-        };
-        let options = LayoutOptions {
-            main_pane_count: self.main_pane_count,
-            main_pane_ratio: self.main_pane_ratio,
-            margins: Insets::default(),
-        };
+        let menu_bar = !self.ignore_menu_bar;
         let Some(layout) = self
             .entries
             .iter()
@@ -221,15 +193,20 @@ impl LayoutsGallery {
         else {
             return String::new();
         };
-        let Some(windows) =
-            spacing_windows(layout, self.drawn.preview.spacing_windows, &options, style)
-        else {
-            return String::new();
+        let spacing = PreviewSpacing {
+            layout,
+            menu_bar,
+            main_pane_count: self.main_pane_count as u32,
+            main_pane_ratio_percent: (self.main_pane_ratio * 100.).round() as u32,
+            gap: self.margins_enabled.then_some(self.margin_size),
+            margins: self.screen_padding,
+            highlight: None,
         };
-        let Ok(windows): Result<[SpacedWindow; 3], _> = windows.try_into() else {
-            return String::new();
-        };
-        render_spacing_windows_svg(&windows, !self.ignore_menu_bar, &self.drawn)
+        let width = self.drawn.screen.width;
+        let height = screen_frame_height(width, menu_bar, &self.drawn);
+        spacing_plan(&spacing, &self.drawn, width.into(), height.into())
+            .map(|plan| plan.reader_svg(&self.drawn))
+            .unwrap_or_default()
     }
 }
 
@@ -339,21 +316,6 @@ pub fn layout_use_in_text(localizer: &Localizer, place: &str) -> String {
     localizer.text_with_pairs("ui-layouts-use-in", &[("place", place.to_owned())])
 }
 
-/// The announcement after `layout` moved in the cycle; `position` counts from 1.
-pub fn layout_position_changed_text(
-    localizer: &Localizer,
-    layout: LayoutId,
-    position: usize,
-) -> String {
-    localizer.text_with_pairs(
-        "ui-layouts-position-changed",
-        &[
-            ("layout", layout_label(layout, localizer)),
-            ("position", position.to_string()),
-        ],
-    )
-}
-
 /// The note under the main pane controls when `layout` has no main pane for them to change.
 pub fn no_main_pane_note(localizer: &Localizer, layout: LayoutId) -> Option<String> {
     (!layout.is_paned()).then(|| localizer.text("ui-layouts-no-main-pane"))
@@ -392,17 +354,12 @@ mod tests {
     }
 
     #[test]
-    fn the_gallery_moves_and_toggles_layouts_of_the_cycle() {
-        let (model, localizer) = model();
-        let gallery = LayoutsGallery::new(&model, &localizer);
+    fn toggling_a_layout_removes_it_from_the_cycle() {
+        let (model, _) = model();
         let cycle = model.layouts.cycle().to_vec();
         assert!(cycle.len() >= 2, "the default cycle has several layouts");
 
-        let moved = gallery.cycle_with_moved(cycle[0], false).unwrap();
-        assert_eq!((moved[0], moved[1]), (cycle[1], cycle[0]));
-        assert_eq!(gallery.cycle_with_moved(cycle[0], true), None);
-
-        let without = gallery.cycle_with_toggled(cycle[0]).unwrap();
+        let without = cycle_toggled(&cycle, cycle[0]).unwrap();
         assert_eq!(without.len(), cycle.len() - 1);
         assert!(!without.contains(&cycle[0]));
     }

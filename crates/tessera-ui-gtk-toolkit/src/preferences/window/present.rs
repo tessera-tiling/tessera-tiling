@@ -23,6 +23,9 @@ pub struct PreferencesServices {
 }
 
 impl PreferencesServices {
+    pub(crate) fn current(&self) -> PreferencesModel {
+        (self.snapshot)()
+    }
     /// Services with the model `snapshot` taken on every presentation and the
     /// `on_change` sink every accepted edit is reported to.
     pub fn new(

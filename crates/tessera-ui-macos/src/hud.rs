@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Native `NSPanel` HUD behind [`crate::AppKitHudSurface`]: a borderless, non-activating,
 //! click-through floating panel whose content is the system's dark HUD material, rounded by
-//! its mask, with the window's own shadow.
+//! its mask, with the window's own shadow. The badge stands over it in a panel of its own.
 //!
 //! The card is the stack the factory realizes the HUD tree in: the thumbnail and the title
 //! over the smaller detail line are the peers of their nodes, padded and spaced by
@@ -33,6 +33,7 @@ use tessera_ui::toolkit::drawn::DrawnValues;
 pub struct AppKitHudSurface {
     #[cfg(target_os = "macos")]
     panel: Option<imp::Realized>,
+    input: tessera_ui::hud::HudInput,
     main_thread_only: std::marker::PhantomData<*const ()>,
 }
 
@@ -49,6 +50,7 @@ impl AppKitHudSurface {
         Self {
             #[cfg(target_os = "macos")]
             panel: imp::Realized::new(timeout, &localizer, drawn),
+            input: Default::default(),
             main_thread_only: std::marker::PhantomData,
         }
     }
@@ -56,16 +58,21 @@ impl AppKitHudSurface {
 
 impl HudSurface for AppKitHudSurface {
     /// Realizes `tree` in the card, then shows the panel and schedules its hiding.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         #[cfg(target_os = "macos")]
         if let Some(panel) = &self.panel {
-            panel.present(tree);
+            panel.present(tree, press);
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = tree;
+        let _ = (tree, press);
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         #[cfg(target_os = "macos")]
         if let Some(panel) = &self.panel {
             panel.hide();
@@ -96,7 +103,11 @@ impl HudSurface for AppKitHudSurface {
 }
 
 #[cfg(target_os = "macos")]
-pub use imp::{HudWindow, NativeHud};
+pub use imp::{ComparisonProbe, HudWindow, NativeHud, notice_title_for_test};
 
 #[cfg(target_os = "macos")]
+mod badge;
+#[cfg(target_os = "macos")]
 mod imp;
+#[cfg(target_os = "macos")]
+pub(crate) mod panel;

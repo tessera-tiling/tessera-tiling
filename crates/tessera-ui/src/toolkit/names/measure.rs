@@ -10,8 +10,12 @@ pub enum Measure {
     HeaderGap,
     /// The least height of a row.
     MinRowHeight,
+    /// The least height of a row that carries a description note under its title: the title's
+    /// line and the description's line, with the row's insets. The core measures such a row
+    /// from the content it resolved, so a note of more lines raises the row above this.
+    DescribedRowHeight,
     /// The least height of a row with no description under its title: one line of text, where
-    /// [`Self::MinRowHeight`] holds the title and the description.
+    /// [`Self::DescribedRowHeight`] holds the title and the description.
     SingleRowHeight,
     /// The side of the square tile that holds the icon of an application.
     AppTileSize,
@@ -49,6 +53,8 @@ pub enum Measure {
     FormDialogMinHeight,
     /// The width a wide sheet opens with.
     WideDialogWidth,
+    /// The width the layout gallery opens with.
+    GalleryDialogWidth,
     /// The inset of a compact layout.
     CompactInset,
     /// The corner radius of a card.
@@ -70,6 +76,8 @@ pub enum Measure {
     /// page: the step of the Help group of the spacing picture, 113 px of wrapped text at 430
     /// wide.
     LicenseSummaryMinHeight,
+    /// The minimum height of a feature row on Activate.
+    LicenseFeatureMinHeight,
     /// The height of the search box.
     SearchHeight,
     /// How much wider the list of search results is than the search box.
@@ -105,8 +113,11 @@ pub enum Measure {
     CharPx,
     /// The narrowest a card of the areas board may be.
     AreaCardMinWidth,
-    /// The narrowest the monitor name beside a cell of a compact table may be (64 px).
+    /// The narrowest the name that leads a line of a small table may be (64 px): a monitor beside
+    /// a cell of a compact table, a system beside its keys.
     MonitorNameMinWidth,
+    /// The narrowest a segment of a permission level may be (`.mcp-levels button`).
+    LevelMinWidth,
     /// The least a target the pointer or a finger presses may measure on a side (WCAG 2.5.8).
     MinTarget,
     /// The widest the column of a page grows in a wide window.
@@ -116,8 +127,8 @@ pub enum Measure {
     /// The widest a paragraph of a card (a note, an information line, a feedback line) grows: a
     /// longer text wraps, so the cards of a row of the gallery stay on one line.
     ParagraphMaxWidth,
-    /// The width of the bar at the edge of a banner.
-    BannerBar,
+    /// The width of the bar at the edge of a health card.
+    HealthBar,
     /// The width of the line that marks where a dragged row lands in a list.
     DropLine,
     /// The side of the square icon that stands beside a line of text (a banner, a tree row).
@@ -153,6 +164,9 @@ pub enum Measure {
     /// The least width of the search field of the Shortcuts page, before the tabs go on the next
     /// line (`.sc-filter input { min-width: 180px }`).
     FilterFieldMinWidth,
+    /// The least width of the help at the foot of a page, before the button that restores the page
+    /// goes on the next line.
+    FootHelpMinWidth,
     /// The width of a menu button drawn as a selector field, not a pill (the prototype
     /// «Mais…», ≈ 158 px).
     SelectorWidth,
@@ -173,6 +187,7 @@ impl Measure {
     pub const fn axis(self) -> Option<Axis> {
         match self {
             Self::MinRowHeight
+            | Self::DescribedRowHeight
             | Self::SingleRowHeight
             | Self::RuleRowMinHeight
             | Self::FooterHeight
@@ -183,6 +198,7 @@ impl Measure {
             | Self::RowHeight
             | Self::ControlHeight
             | Self::IdentityCardMinHeight
+            | Self::LicenseFeatureMinHeight
             | Self::LicenseSummaryMinHeight => Some(Axis::Vertical),
             Self::MinTextWidth
             | Self::SidebarWidth
@@ -195,14 +211,17 @@ impl Measure {
             | Self::PopupMaxWidth
             | Self::FormDialogWidth
             | Self::WideDialogWidth
+            | Self::GalleryDialogWidth
             | Self::CardMinWidth
             | Self::AreaCardMinWidth
+            | Self::LevelMinWidth
             | Self::MonitorNameMinWidth
             | Self::PageColumnMaxWidth
             | Self::ParagraphMaxWidth
             | Self::ToastMaxWidth
             | Self::EntryMinWidth
             | Self::FilterFieldMinWidth
+            | Self::FootHelpMinWidth
             | Self::SelectorWidth
             | Self::GalleryCardMinWidth
             | Self::AgentCommandMinWidth => Some(Axis::Horizontal),
@@ -229,7 +248,7 @@ impl Measure {
             | Self::CharPx
             | Self::MinTarget
             | Self::Hairline
-            | Self::BannerBar
+            | Self::HealthBar
             | Self::DropLine
             | Self::IconSide
             | Self::StatusItemSide
@@ -247,7 +266,7 @@ impl Measure {
     }
 
     /// The width of the preferences sidebar, in logical pixels.
-    pub const SIDEBAR_WIDTH: u32 = 220;
+    pub const SIDEBAR_WIDTH: u32 = 232;
     /// The minimum width of a wrapped combo-row value, in characters.
     pub const COMBO_VALUE_MIN_CHARS: i32 = 12;
 
@@ -310,7 +329,7 @@ impl Measure {
         Self::PageColumnMaxWidth,
         Self::Hairline,
         Self::ParagraphMaxWidth,
-        Self::BannerBar,
+        Self::HealthBar,
         Self::IconSide,
         Self::StatusItemSide,
         Self::ToastMaxWidth,
@@ -338,5 +357,10 @@ impl Measure {
         Self::SwatchWidth,
         Self::DropLine,
         Self::NumberBoxWidth,
+        Self::DescribedRowHeight,
+        Self::LicenseFeatureMinHeight,
+        Self::GalleryDialogWidth,
+        Self::FootHelpMinWidth,
+        Self::LevelMinWidth,
     ];
 }

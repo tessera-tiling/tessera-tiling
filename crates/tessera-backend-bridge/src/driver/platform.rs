@@ -44,6 +44,16 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
         Arc::new(SystemClock)
     }
 
+    /// Whether the connected peer announces pointer resize events.
+    fn reports_mouse_resize(&self) -> bool {
+        false
+    }
+
+    /// Whether the peer draws a menu for Tessera whose presses arrive over the connection.
+    fn carries_surface_presses(&self) -> bool {
+        false
+    }
+
     /// The windows a pointer drag holds right now.
     fn held_windows(&self) -> HashSet<WindowId>;
 
@@ -80,6 +90,11 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
     /// Scale of `output`.
     fn scale(&self, output: OutputId) -> Result<RationalScale, BackendError>;
 
+    /// Whether `output` shows the same windows on every workspace.
+    fn spans_workspaces(&self, _output: OutputId) -> bool {
+        false
+    }
+
     /// Rotation of `output`.
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError>;
 
@@ -107,13 +122,6 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
         &self,
         core: &BridgeSessionCore<Self::Client>,
     ) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError>;
-
-    /// The outcome of a grab made again on a new connection, once, if there is one.
-    fn poll_reregister_keymap(
-        &self,
-    ) -> Result<Option<OperationResult<HotkeyRegisterOutcome>>, BackendError> {
-        Ok(None)
-    }
 
     /// The window picker, when the compositor serves one.
     fn picker(&self) -> Option<&dyn PickerFacet> {

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The reference trees: one node of every [`NodeKind`], built with no provider. Peer tests
-//! and the conformance checks compare a realized surface with them.
+//! The reference trees: one node of every [`NodeKind`], built with no provider, and the symbols
+//! with approved artwork. Peer tests and the conformance checks compare a realized surface with
+//! them.
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
-use super::component::{HeadingLevel, NodeKind, NodeState, TextArg, TextRef, Tree, TreeNode};
+use super::app_glyph::AppGlyph;
+use super::component::{
+    HeadingLevel, Level, NodeKind, NodeState, Symbol, TextArg, TextRef, Tree, TreeNode,
+};
 use super::drawn::DrawnValues;
 use super::id::{NodeId, Surface};
 use super::layout::{LayoutSpec, ShellFrame, SizeRule};
 use crate::preferences::diagram::RowDiagram;
-use crate::preferences::navigation::SectionId;
+use crate::preferences::navigation::{SECTIONS, SectionId};
 use crate::preferences::pages::areas::{self, MonitorTabs};
 use crate::preferences::pages::nav::list_id;
 use crate::preferences::pages::previews::{layout_preview, row_diagram};
@@ -49,7 +53,7 @@ fn node(id: &NodeId, kind: NodeKind, text: tessera_i18n::Message) -> TreeNode {
 }
 
 fn tree(root: TreeNode) -> Tree {
-    Tree::new(root).expect("the reference ids are unique and nested")
+    Tree::of(root)
 }
 
 /// One tree per [`Surface`], each in display order.
@@ -62,6 +66,45 @@ pub fn reference_trees() -> Vec<Tree> {
         secondary(),
         colour(),
     ]
+}
+
+/// Every symbol with approved artwork; of the sections, those of the core.
+pub fn reference_symbols() -> impl Iterator<Item = Symbol> {
+    const SYMBOLS: &[Symbol] = &[
+        Symbol::Copy,
+        Symbol::StatusUnknown,
+        Symbol::StatusGranted,
+        Symbol::StatusDenied,
+        Symbol::StatusRevoked,
+        Symbol::Warning,
+        Symbol::Permission,
+        Symbol::Disclosure,
+        Symbol::Remove,
+        Symbol::Monitor,
+        Symbol::Plus,
+        Symbol::Edit,
+        Symbol::Target,
+        Symbol::Grip,
+        Symbol::MoveEarlier,
+        Symbol::MoveLater,
+        Symbol::Search,
+        Symbol::Clear,
+        Symbol::BrandMark,
+        Symbol::OwnApplication,
+        Symbol::Level(Level::Info),
+        Symbol::Level(Level::Success),
+        Symbol::Level(Level::Warning),
+        Symbol::Level(Level::Failure),
+        Symbol::Application(AppGlyph::Browser),
+        Symbol::Application(AppGlyph::Terminal),
+        Symbol::Application(AppGlyph::Editor),
+        Symbol::Application(AppGlyph::Calculator),
+        Symbol::Application(AppGlyph::Folder),
+        Symbol::Application(AppGlyph::Music),
+        Symbol::Application(AppGlyph::Window),
+    ];
+    let sections = SECTIONS.iter().map(|section| Symbol::Section(section.id));
+    SYMBOLS.iter().copied().chain(sections)
 }
 
 fn preferences() -> Tree {
@@ -302,10 +345,12 @@ fn preferences() -> Tree {
                 TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_BASES_TITLE),
                 [],
             ),
-            node(
-                &window.keyed("toast", "tiling-on"),
-                NodeKind::Toast,
-                tessera_i18n::ids::UI_TOAST_TILING_ON,
+            crate::preferences::pages::notices::toast(
+                &window,
+                "tiling-on",
+                super::component::Level::Info,
+                TextRef::new(tessera_i18n::ids::UI_TOAST_TILING_ON),
+                None,
             ),
         ]),
     )

@@ -8,13 +8,64 @@ pub(super) fn apply(
     session: &mut App,
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
-    let locale = session.localizer().locale();
     match change {
+        PreferencesChange::WelcomeShown => {
+            session.welcome_visible = session.welcome().is_some();
+            Ok(None)
+        }
+        PreferencesChange::SetWelcomeStartAtLogin(value) => {
+            if session.welcome().is_some() {
+                session.welcome_login = value;
+            }
+            Ok(None)
+        }
+        PreferencesChange::PressWelcome(press) => {
+            use tessera_ui::preferences::WelcomePress;
+            let Some(welcome) = session.welcome() else {
+                session.welcome_visible = false;
+                return Ok(None);
+            };
+            let arrange = press == WelcomePress::Arrange;
+            if arrange && !welcome.can_arrange {
+                return Ok(None);
+            }
+            if session.revisiting && !arrange {
+                session.revisiting = false;
+                session.welcome_visible = false;
+                return Ok(None);
+            }
+            let before = session.feedback.len();
+            if press != WelcomePress::Closed {
+                session.accept_login_choice();
+            }
+            session.welcome_visible = false;
+            dispatch(
+                session,
+                if arrange {
+                    Command::EnableTiling
+                } else {
+                    Command::DisableTiling
+                },
+            )?;
+            // The answer to the first question told a failed save.
+            session.store.unsaved = None;
+            if !arrange {
+                session.welcome_failures.clear();
+                let mut notice = session.welcome_notice(false);
+                for failure in session.feedback.drain(before..) {
+                    let level = notice.level.max(failure.level);
+                    notice = notice.with_line(&failure.text).with_level(level);
+                }
+                session.push_feedback(notice);
+            }
+            Ok(None)
+        }
         PreferencesChange::SetAutostart(val) => {
-            set_autostart(session, val, crate::platform::autostart_provider(locale)?)
+            let provider = session.autostart_provider()?;
+            set_autostart(session, val, provider)
         }
         PreferencesChange::OpenAutostartSettings => {
-            crate::platform::autostart_provider(locale)?.open_settings()?;
+            session.autostart_provider()?.open_settings()?;
             Ok(None)
         }
         _ => Err(misrouted()),
@@ -45,6 +96,82 @@ fn set_autostart(
         AutostartState::Unavailable { reason } => return Err(failed(reason)),
     }
     Ok(None)
+}
+
+impl App {
+    pub fn wait_for_welcome_at_login(&mut self) {
+        self.login_pending =
+            self.store.fault.is_none() && self.first_question && !self.accessibility_withheld();
+    }
+
+    /// Consume one request before dispatching it, so reentrant ticks cannot show it twice.
+    pub fn take_welcome_action(&mut self) -> Option<&'static str> {
+        self.take_welcome_at_login()
+            .then_some(tessera_ui::PREFERENCES_ACTION)
+    }
+
+    pub fn take_welcome_at_login(&mut self) -> bool {
+        if std::mem::take(&mut self.welcome_requested) {
+            return self.welcome().is_some();
+        }
+        if !self.login_pending || !self.welcome().is_some_and(|w| w.can_arrange) {
+            return false;
+        }
+        self.login_pending = false;
+        !self.welcome_visible
+    }
+
+    pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
+        if self.store.fault.is_some() {
+            return None;
+        }
+        (self.first_question || self.revisiting).then(|| tessera_ui::preferences::Welcome {
+            start_at_login: (!matches!(
+                self.host.autostart,
+                tessera_ui::autostart::AutostartState::Unavailable { .. }
+            ))
+            .then_some(self.welcome_login),
+            can_arrange: self.missing_tiling_operations().is_empty()
+                && !self.state.validity.resync_required(),
+            needs_permission: self.accessibility_withheld(),
+        })
+    }
+
+    /// A decision about the organization, whichever way it came, answers the first question.
+    pub(in crate::wiring) fn answer_first_question(&mut self, enabled: bool) {
+        if enabled && self.welcome_visible {
+            self.accept_login_choice();
+        }
+        self.welcome_visible = false;
+        self.first_question = false;
+        self.revisiting = false;
+        self.store.config.tiling_enabled = enabled;
+        let saved = self.save();
+        if saved.is_ok() {
+            crate::wiring::startup::first_start::answered(self.store.path());
+        } else if let Err(error) = &saved {
+            if let Err(reason) =
+                crate::wiring::startup::first_start::remember(self.store.path(), enabled)
+            {
+                tracing::warn!(%reason, "cannot record first tiling decision");
+            }
+            if enabled {
+                self.welcome_failures.push(error.render(&self.localizer));
+            }
+        }
+        self.report_failed_save(saved);
+    }
+
+    fn accept_login_choice(&mut self) {
+        if let Some(value) = self.welcome().and_then(|w| w.start_at_login)
+            && self.autostart_enabled() != value
+            && let Err(error) = apply(self, PreferencesChange::SetAutostart(value))
+        {
+            let reason = error.render(&self.localizer);
+            self.welcome_failures.push(reason);
+            self.push_feedback(error.notice(&self.localizer));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -132,6 +259,24 @@ mod tests {
 
         set_autostart(&mut session, false, Box::new(provider.clone())).unwrap();
         assert!(!provider.on() && !session.autostart_enabled());
+    }
+
+    #[test]
+    fn a_session_without_the_live_environment_leaves_the_computer_as_it_is() {
+        let (_dir, mut session) = session_with_config("");
+        let error = apply(&mut session, PreferencesChange::SetAutostart(true)).unwrap_err();
+        assert_eq!(error.detail(), Some(std::env::consts::OS));
+        assert!(!session.autostart_enabled());
+        for change in [
+            PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenCustomLayoutsFolder,
+            PreferencesChange::OpenNotificationSettings,
+        ] {
+            assert!(
+                super::super::apply_change_inner(&mut session, change.clone()).is_err(),
+                "{change:?}"
+            );
+        }
     }
 
     #[test]

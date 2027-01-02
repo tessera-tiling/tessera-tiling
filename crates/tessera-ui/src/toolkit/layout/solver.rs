@@ -3,8 +3,21 @@
 
 use super::*;
 
+mod allocation;
+pub use allocation::{
+    FlowMeasure, InlineMeasure, allocate_inline_line, allocate_measured_flow, segment_widths,
+};
+#[cfg(test)]
+mod allocation_contract;
+mod chords;
+pub use chords::{flow_frames_with_chord, kept_group_width};
 mod content;
 mod lines;
+mod native_flow;
+pub use native_flow::{
+    CompactWrap, TrackShare, WrapTrack, allocate_row, can_inline_sentence, desktop_text_scale,
+    layout_pass_allowed, peer_cross_alignment, text_scale_percent, text_scaled_length,
+};
 mod place;
 mod sizes;
 mod spacing;
@@ -39,6 +52,8 @@ pub(super) struct Flow {
     /// The buttons among the children end the line ([`LayoutSpec::buttons`] at [`Align::End`]):
     /// the run they make stands against its end, whatever the children before it leave free.
     pub(super) buttons_end: bool,
+    /// The children are equal parts of their line ([`segments_share_line`]).
+    pub(super) equal: bool,
 }
 
 impl Flow {
@@ -56,6 +71,7 @@ impl Flow {
             glyph: 0,
             full_lines: false,
             buttons_end: false,
+            equal: false,
         }
     }
 }
@@ -82,6 +98,9 @@ pub(super) struct Solver<'a, T, M> {
     pub(super) table: &'a T,
     pub(super) drawn: &'a DrawnValues,
     pub(super) measure: &'a M,
+    /// The last line a wrapping text node takes at a width, as the library breaks it: what a
+    /// child that runs on in it ([`LayoutSpec::inline_run`]) stands after. None where unknown.
+    pub(super) last_line: &'a dyn Fn(&TreeNode, u32) -> Option<Size>,
     pub(super) compact: bool,
     /// The one row turned vertical at its width ([`stack_width`]); only compared, never read.
     pub(super) turned: Option<*const TreeNode>,

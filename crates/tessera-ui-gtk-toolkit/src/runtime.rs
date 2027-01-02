@@ -60,8 +60,20 @@ impl GtkRuntimeAdapter {
     /// Provider-facing: a provider outside this crate opens its runtime here
     /// with its own look.
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
+        Self::with_application(look, crate::platform::new_gtk_application())
+    }
+
+    /// The runtime of a test fixture: an application of its own, never the desktop's name, so
+    /// a running Tessera daemon on the session bus cannot make the fixture remote and skip its
+    /// startup.
+    #[must_use]
+    pub fn new_isolated(look: Rc<dyn GtkLook>) -> Self {
+        Self::with_application(look, crate::platform::new_isolated_gtk_application())
+    }
+
+    fn with_application(look: Rc<dyn GtkLook>, app: gtk4::Application) -> Self {
         Self {
-            app: crate::platform::new_gtk_application(),
+            app,
             look,
             startup_failed: Rc::default(),
             opener: RefCell::new(Rc::new(UnsupportedOpener)),
@@ -90,10 +102,6 @@ impl GtkRuntimeAdapter {
         });
     }
 }
-
-/// How long a clipboard offer is watched before the copy counts as done: a
-/// compositor that refuses it answers within a round trip.
-const CLIPBOARD_SETTLE: Duration = Duration::from_millis(150);
 
 impl AppLifecycle for GtkRuntimeAdapter {
     fn application_id(&self) -> Option<String> {
@@ -181,7 +189,7 @@ pub(crate) fn copy_text(
     // window carries none) a round trip later, and another client may take
     // the clipboard: GDK then stops owning it, so confirm only what is still
     // ours after that.
-    gtk4::glib::timeout_add_local_once(CLIPBOARD_SETTLE, move || {
+    gtk4::glib::timeout_add_local_once(tessera_ui::application::CLIPBOARD_SETTLE, move || {
         done(if clipboard.is_local() {
             Ok(())
         } else {
@@ -292,6 +300,9 @@ impl Timers for GtkRuntimeAdapter {
 }
 
 impl HudHost for GtkRuntimeAdapter {
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new(&self.app)))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -326,8 +337,12 @@ impl TrayHost for GtkRuntimeAdapter {
         self.tray
             .create_tray(icon, tree, localizer, on_action, drawn)
     }
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
-        self.tray.create_notifier(drawn)
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
+        self.tray.create_notifier(drawn, callback)
     }
 }
 

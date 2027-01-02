@@ -28,6 +28,7 @@ fn ledger() -> FrameRequestLedger {
 struct Reader {
     frame: Cell<Rect>,
     extents: Cell<Option<FrameExtents>>,
+    reads: Cell<usize>,
 }
 
 impl Reader {
@@ -35,12 +36,14 @@ impl Reader {
         Self {
             frame: Cell::new(frame),
             extents: Cell::new(None),
+            reads: Cell::new(0),
         }
     }
 }
 
 impl FrameReader for Reader {
     fn read(&self, _: WindowId) -> Result<Option<ObservedFrame>, BackendError> {
+        self.reads.set(self.reads.get() + 1);
         Ok(Some(ObservedFrame {
             frame: self.frame.get(),
             extents: self.extents.get(),
@@ -52,9 +55,9 @@ impl FrameReader for Reader {
 struct Transport(RefCell<Vec<Rect>>);
 
 impl FrameTransport for Transport {
-    fn send(&self, _: WindowId, target: Rect) -> Result<(), BackendError> {
+    fn send(&self, _: WindowId, target: Rect) -> Result<FrameReply, BackendError> {
         self.0.borrow_mut().push(target);
-        Ok(())
+        Ok(FrameReply::Sent)
     }
 }
 
@@ -94,6 +97,44 @@ fn poll() -> Reread {
     }
 }
 
+#[test]
+fn every_pass_rereads_each_in_flight_frame_once_even_when_it_is_still_missing() {
+    let clock = TestClock::new();
+    let (mut ledger, transport) = (ledger(), Transport::default());
+    let reader = Reader::at(rect(0, 100));
+    send(
+        &mut ledger,
+        &transport,
+        rect(10, 100),
+        rect(0, 100),
+        clock.now(),
+    );
+
+    for expected_reads in 1..=2 {
+        assert!(
+            settle(
+                &mut ledger,
+                &transport,
+                &reader,
+                &Reread::EVERY_PASS,
+                &[],
+                clock.now(),
+            )
+            .is_empty()
+        );
+        assert_eq!(reader.reads.get(), expected_reads);
+        assert!(ledger.is_pending(WINDOW));
+    }
+}
+#[test]
+fn frame_extents_match_only_when_a_read_observes_the_requested_state() {
+    let zero = Some(FrameExtents::new(0, 0, 0, 0));
+    let huge = Some(FrameExtents::new(u32::MAX, 1, u32::MAX, 1));
+    assert!(!tessera_backend::confirm::frame_extents_match(None, true));
+    assert!(!tessera_backend::confirm::frame_extents_match(zero, true));
+    assert!(tessera_backend::confirm::frame_extents_match(huge, true));
+    assert!(tessera_backend::confirm::frame_extents_match(zero, false));
+}
 #[test]
 fn a_request_confirmed_by_the_reread_is_applied_and_leaves_the_ledger() {
     let clock = TestClock::new();
@@ -161,15 +202,12 @@ fn nothing_is_read_before_the_observation_says_so_and_a_signal_reads_at_once() {
         )
         .is_empty()
     );
-    let hybrid = Hybrid {
-        interval: BackendTimings::DEFAULT.reread_interval,
-    };
     assert_eq!(
         settle(
             &mut ledger,
             &transport,
             &reader,
-            &hybrid,
+            &Signal,
             &[WINDOW],
             clock.now()
         )
@@ -448,7 +486,7 @@ fn a_client_decorated_window_that_just_left_fullscreen_is_held_until_quiet_or_th
 fn a_failed_send_is_forgotten_and_never_reported_as_in_flight() {
     struct Failing;
     impl FrameTransport for Failing {
-        fn send(&self, _: WindowId, _: Rect) -> Result<(), BackendError> {
+        fn send(&self, _: WindowId, _: Rect) -> Result<FrameReply, BackendError> {
             Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowMove,
                 "refused",
@@ -586,10 +624,6 @@ const WINDOW: WindowId = WindowId::new(1);
 
 // ── Signalled settlement: the daemon owns the deadline, the peer only reports ──────────────
 
-fn resize_target() -> Rect {
-    rect(10, 800)
-}
-
 /// A peer that answers each wait with the next scripted signal, or with nothing once the
 /// script is spent; every wait that ends without a signal moves the clock to its `until`.
 fn signals<'a, S: Copy>(
@@ -605,139 +639,6 @@ fn signals<'a, S: Copy>(
         }
         next
     }
-}
-
-#[test]
-fn an_authoritative_first_read_at_the_target_settles_without_waiting() {
-    let clock = TestClock::new();
-    let settled = settle_signalled_frame(
-        &clock,
-        &BackendTimings::DEFAULT,
-        resize_target(),
-        Some(rect(0, 400)),
-        resize_target(),
-        FirstRead::Authoritative,
-        |_| panic!("no wait"),
-    );
-    assert_eq!(
-        settled,
-        SettledFrame {
-            frame: resize_target(),
-            signalled: false
-        }
-    );
-}
-
-/// A Wayland client commits a resize late: the first read is the old frame, the frame signal
-/// that follows is the answer.
-#[test]
-fn a_delayed_commit_settles_on_its_frame_signal() {
-    let clock = TestClock::new();
-    let script = [Some(resize_target())];
-    let settled = settle_signalled_frame(
-        &clock,
-        &BackendTimings::DEFAULT,
-        resize_target(),
-        Some(rect(0, 400)),
-        rect(0, 400),
-        FirstRead::Authoritative,
-        signals(&clock, &script),
-    );
-    assert_eq!(
-        settled,
-        SettledFrame {
-            frame: resize_target(),
-            signalled: true
-        }
-    );
-}
-
-/// A compositor that reports the requested frame before the client reacted: the client's
-/// correction during the quiet window is the effective frame, never the provisional match.
-#[test]
-fn a_correction_after_a_provisional_match_is_the_effective_frame() {
-    let clock = TestClock::new();
-    let corrected = rect(10, 900);
-    // The synchronous signal of the write itself matches; then the client corrects it.
-    let script = [Some(resize_target()), Some(corrected), None];
-    let settled = settle_signalled_frame(
-        &clock,
-        &BackendTimings::DEFAULT,
-        resize_target(),
-        Some(rect(0, 400)),
-        resize_target(),
-        FirstRead::Provisional,
-        signals(&clock, &script),
-    );
-    assert_eq!(
-        settled,
-        SettledFrame {
-            frame: corrected,
-            signalled: true
-        }
-    );
-}
-
-/// A provisional match nobody corrects is confirmed once the quiet window passes, well before
-/// the frame deadline.
-#[test]
-fn a_provisional_match_left_alone_settles_after_the_quiet_window() {
-    let clock = TestClock::new();
-    let start = clock.now();
-    let script = [None];
-    let settled = settle_signalled_frame(
-        &clock,
-        &BackendTimings::DEFAULT,
-        resize_target(),
-        Some(rect(0, 400)),
-        resize_target(),
-        FirstRead::Provisional,
-        signals(&clock, &script),
-    );
-    assert_eq!(settled.frame, resize_target());
-    assert_eq!(clock.now() - start, BackendTimings::DEFAULT.settle);
-}
-
-/// A move alone is applied at once even where a resize read is provisional.
-#[test]
-fn a_provisional_move_settles_without_waiting() {
-    let clock = TestClock::new();
-    let moved = rect(10, 400);
-    let settled = settle_signalled_frame(
-        &clock,
-        &BackendTimings::DEFAULT,
-        moved,
-        Some(rect(0, 400)),
-        moved,
-        FirstRead::Provisional,
-        |_| panic!("no wait"),
-    );
-    assert_eq!(settled.frame, moved);
-}
-
-/// No signal ever comes: the last frame read is judged at the frame deadline.
-#[test]
-fn an_unanswered_frame_is_judged_as_it_stands_at_the_deadline() {
-    let clock = TestClock::new();
-    let start = clock.now();
-    let script = [None];
-    let settled = settle_signalled_frame(
-        &clock,
-        &BackendTimings::DEFAULT,
-        resize_target(),
-        Some(rect(0, 400)),
-        rect(0, 400),
-        FirstRead::Authoritative,
-        signals(&clock, &script),
-    );
-    assert_eq!(
-        settled,
-        SettledFrame {
-            frame: rect(0, 400),
-            signalled: false
-        }
-    );
-    assert_eq!(clock.now() - start, BackendTimings::DEFAULT.frame_settle);
 }
 
 #[test]
@@ -782,4 +683,127 @@ fn a_state_without_a_confirming_signal_is_unconfirmed_at_the_deadline() {
     );
     assert_eq!(settled, None);
     assert_eq!(clock.now() - start, BackendTimings::DEFAULT.settle);
+}
+
+#[test]
+fn provisional_resize_waits_for_quiet_before_confirming_a_match() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(0, 200);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    ledger.observe_first_reply(WINDOW, target, clock.now());
+    assert!(
+        settle(
+            &mut ledger,
+            &transport,
+            &reader,
+            &Signal,
+            &[WINDOW],
+            clock.now()
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        ledger.next_deadline(clock.now()),
+        Some(clock.now() + timings.settle)
+    );
+    clock.advance(timings.settle);
+    let outcomes = settle(&mut ledger, &transport, &reader, &Signal, &[], clock.now());
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].status, GeometryStatus::Applied);
+}
+
+#[test]
+fn provisional_match_followed_by_correction_waits_for_frame_deadline() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(0, 200);
+    let corrected = rect(0, 180);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    ledger.observe_first_reply(WINDOW, target, clock.now());
+    assert!(
+        settle(
+            &mut ledger,
+            &transport,
+            &reader,
+            &Signal,
+            &[WINDOW],
+            clock.now()
+        )
+        .is_empty()
+    );
+    reader.frame.set(corrected);
+    assert!(
+        settle(
+            &mut ledger,
+            &transport,
+            &reader,
+            &Signal,
+            &[WINDOW],
+            clock.now()
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        ledger.next_deadline(clock.now()),
+        Some(clock.now() + timings.frame_settle)
+    );
+    clock.advance(timings.frame_settle);
+    let outcomes = settle(&mut ledger, &transport, &reader, &Signal, &[], clock.now());
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(
+        (outcomes[0].effective, outcomes[0].status),
+        (corrected, GeometryStatus::Clamped)
+    );
+}
+
+#[test]
+fn a_matching_signal_without_a_first_reply_settles_immediately() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(0, 200);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    let outcomes = settle(
+        &mut ledger,
+        &transport,
+        &reader,
+        &Signal,
+        &[WINDOW],
+        clock.now(),
+    );
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].status, GeometryStatus::Applied);
+}
+
+#[test]
+fn a_matching_first_reply_to_a_move_is_available_without_another_signal() {
+    let clock = TestClock::new();
+    let timings = BackendTimings::DEFAULT;
+    let mut ledger =
+        FrameRequestLedger::new(timings, timings.frame_settle).with_provisional_first_read();
+    let transport = Transport::default();
+    let target = rect(10, 100);
+    let reader = Reader::at(target);
+    send(&mut ledger, &transport, target, rect(0, 100), clock.now());
+    ledger.observe_first_reply(WINDOW, target, clock.now());
+    let outcomes = settle(&mut ledger, &transport, &reader, &Signal, &[], clock.now());
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].status, GeometryStatus::Applied);
+}
+
+#[test]
+fn x11_property_payload_limit_is_65536_bytes() {
+    assert_eq!(tessera_backend::limits::MAX_PROPERTY_PAYLOAD_BYTES, 65_536);
 }

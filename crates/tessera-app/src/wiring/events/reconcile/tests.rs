@@ -210,6 +210,9 @@ fn a_failed_resync_flush_keeps_the_relayout_owed() {
     session.effects.push(Effect::MoveWindowToOutput {
         window: WindowId::new(1),
         output: tessera_core::OutputId::new(u32::MAX),
+        operation: tessera_core::observed::MoveOperation::new(
+            tessera_core::observed::MoveOrigin::User,
+        ),
     });
 
     let paid = session.tile_after_tick(Some(RelayoutCause::WindowTopology), true, Instant::now());

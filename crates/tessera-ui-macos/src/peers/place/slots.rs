@@ -155,15 +155,20 @@ impl AppKitPeer {
                 line.addArrangedSubview(view);
                 return false;
             }
-            // The label of a row is the first view in its stack; its children follow.
-            let leading = usize::from(matches!(slot, Slot::Titled(_)));
+            let spaced = self
+                .parent
+                .as_ref()
+                .is_some_and(|parent| self.scene.borrow().footer_spacers.contains(parent));
+            // The label of a row is the first view in its stack; its children follow. A footer
+            // held at the foot stands past the view that keeps the room over it.
+            let leading = usize::from(spaced || matches!(slot, Slot::Titled(_)));
             // What the core stands before the title of its row (the picture of a Mouse
             // option) takes the start of the line, before the label.
             let at = if self.before_title {
                 0
             } else {
                 let before_spacer = self.parent.as_ref().is_some_and(|parent| {
-                    self.scene.borrow().footer_spacers.contains(parent)
+                    spaced
                         && tessera_ui::preferences::pages::dialogs::anchored_footer(parent).as_ref()
                             != Some(&self.id)
                 });

@@ -1,7 +1,7 @@
 # crates/tessera-ui-adwaita/src/platform
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The only part of the crate that reaches native code: the run-time loader of `libadwaita-1.so.0`, the ABI contract it must satisfy, and the system colour scheme under XFCE.
@@ -10,6 +10,9 @@ The only part of the crate that reaches native code: the run-time loader of `lib
 | File | Description |
 |---|---|
 | `color_scheme.rs` | `ColorSchemeSource`, `SystemSource`, `local_from`: light/dark from the portal or, failing that, the GTK theme, read before `adw_init` replaces it. |
+| `appearance.rs` | `AdwSystemAppearance`: the accent of `AdwStyleManager` (libadwaita 1.6 and later) over the GTK theme accent and settings. |
+| `loader.rs` | `LibraryLoader`, `SystemLoader`, `LoadError`, `VersionError`: finds libadwaita functions by name at run time. |
+| `tests.rs` | Probe tests: missing library, contract, minimum version, path override. |
 | `requirements.rs` | `ADW_CONTRACT` (required GTypes, properties, signals, C symbols), `MINIMUM_VERSION`, `MissingName`; checked before `adw_init`. |
 
 ## Subdirectories

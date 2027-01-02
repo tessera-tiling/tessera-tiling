@@ -27,10 +27,6 @@ impl DrawnValues {
                 margin: base.banner.margin,
                 ..card
             },
-            chip: SmallValues {
-                radius: RADIUS,
-                ..base.chip
-            },
             rules: RulesValues {
                 code: TagValues {
                     radius: RADIUS,
@@ -77,10 +73,22 @@ impl DrawnValues {
             },
             group_heading_weight: Weight::Heading,
             page_heading_weight: Weight::Heading,
+            // `--field` of the dark scheme: white at 0.08 over the card.
+            keycap: KeycapValues {
+                dark_face: Some(ColorSpec::role(Color::Text).alpha(8)),
+                ..base.keycap
+            },
             sidebar_caption_weight: Weight::Heading,
             choice_row_min_height: 32,
             button_min_height: 32,
             button_radius: 9,
+            nav_badge: NavBadgeValues {
+                failure_fill: [
+                    PreviewColor(0xc0, 0x1c, 0x28),
+                    PreviewColor(0xff, 0x7b, 0x63),
+                ],
+                ..base.nav_badge
+            },
             ..base
         }
     };

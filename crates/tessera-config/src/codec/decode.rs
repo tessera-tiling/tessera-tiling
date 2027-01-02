@@ -4,8 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::Serialize;
-use tessera_core::layout::LayoutId;
+use serde::{Serialize, de::DeserializeOwned};
 use tessera_core::rules::WindowRule;
 use tessera_settings::FloatingBundle;
 
@@ -13,19 +12,21 @@ use super::diagnostics::entry_diagnostics;
 use super::encode::{parse_document, parse_raw, validate_extensions};
 use super::retired::{migrate_retired, stored_layout};
 use super::wire::FloatingWire;
-use crate::error::InvalidReason;
+use crate::error::{GLOB_TITLE_ID, INVALID_TITLE_ID, InvalidReason, UNKNOWN_LAYOUT_ID};
+use crate::layouts::workspace_layouts::drop_strip_weights;
 use crate::persistence::WireConfig;
 use crate::schema::is_known_key;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, RawValue};
 
+/// The typed value the generic view `values` holds; an error when a part does not convert.
+fn convert<T: DeserializeOwned>(values: &BTreeMap<String, RawValue>) -> serde_json::Result<T> {
+    serde_json::from_value(serde_json::to_value(values)?)
+}
+
 /// The identity pattern a raw `floating` mapping names, decoded by the same
 /// wire the typed rules come from so both views always agree.
 pub(crate) fn identity_pattern(values: &BTreeMap<String, RawValue>) -> Option<String> {
-    let json = serde_json::to_value(values).ok()?;
-    serde_json::from_value::<FloatingWire>(json)
-        .ok()?
-        .into_parts()
-        .0
+    convert::<FloatingWire>(values).ok()?.into_parts().0
 }
 
 pub(crate) fn rules_for_entry(
@@ -114,14 +115,29 @@ macro_rules! document {
 }
 scalar_settings!(document);
 
+/// Reads the typed and the generic view of a document from one parse. The typed parse runs only
+/// when a value does not convert: it accepts text spelled like another type (`yes` as a layout
+/// name) and names the source line of a wrong value.
+fn parse_views(
+    text: &str,
+    path: &Path,
+) -> Result<(WireConfig, BTreeMap<String, RawValue>), ConfigError> {
+    let raw = parse_raw(text, path);
+    let wire = match raw.as_ref().ok().map(convert) {
+        Some(Ok(wire)) => wire,
+        _ => parse_document(text, path)?,
+    };
+    Ok((wire, raw?))
+}
+
 /// Decodes a document without touching the filesystem.
 pub fn decode_config(
     text: &str,
     path: &Path,
 ) -> Result<(AppConfig, Vec<ConfigDiagnostic>), ConfigError> {
-    let wire: WireConfig = parse_document(text, path)?;
-    let mut raw = parse_raw(text, path)?;
+    let (wire, mut raw) = parse_views(text, path)?;
     migrate_retired(&mut raw);
+    drop_strip_weights(&mut raw);
     reject_null_known_keys(&raw, path)?;
     validate_extensions(&raw, path)?;
 
@@ -144,6 +160,16 @@ pub fn decode_config(
         entry_diagnostics(&key, &value, &mut diagnostics);
         config.extra.insert(key, value);
     }
+    diagnostics.extend(config.unknown_layout_shortcuts().map(|key| {
+        ConfigDiagnostic {
+            code: tessera_i18n::ids::ERROR_CONFIG_UNKNOWN_LAYOUT_SHORTCUT
+                .as_str()
+                .to_owned(),
+            field: Some(key.to_owned()),
+            detail: key.to_owned(),
+            args: vec![("field", key.to_owned())],
+        }
+    }));
     diagnostics.extend(config.bindings()?.diagnostics());
 
     Ok((config, diagnostics))
@@ -172,34 +198,24 @@ pub(crate) fn apply_layouts(
     let mut layouts = Vec::with_capacity(keys.len());
     let mut unknown = Vec::new();
 
-    let mut retired = false;
-
     for key in keys {
         match stored_layout(&key) {
             Some(layout) => {
-                retired |= LayoutId::from_key(&key) != Some(layout);
-                layouts.push(layout);
+                // The cycle holds each layout once. A file can name one twice: by hand, or by a
+                // retired key of a layout it already lists. The first occurrence keeps its place.
+                if !layouts.contains(&layout) {
+                    layouts.push(layout);
+                }
             }
             None => {
                 diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-unknown-layout",
+                    UNKNOWN_LAYOUT_ID,
                     "layouts",
                     key.clone(),
                 ));
                 unknown.push(key);
             }
         }
-    }
-
-    if retired {
-        // A retired key reads as a layout the cycle may already list; the
-        // first occurrence keeps its place.
-        let mut seen = Vec::with_capacity(layouts.len());
-        layouts.retain(|layout| {
-            let first = !seen.contains(layout);
-            seen.push(*layout);
-            first
-        });
     }
 
     config.layouts = layouts;
@@ -221,14 +237,10 @@ fn floating_title_diagnostics(
         for (title_idx, title) in bundle.window_titles.iter().enumerate() {
             let field = format!("floating[{bundle_idx}].window-titles[{title_idx}]");
             if title.contains('*') {
-                diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-legacy-glob-window-title",
-                    field,
-                    title.clone(),
-                ));
+                diagnostics.push(ConfigDiagnostic::new(GLOB_TITLE_ID, field, title.clone()));
             } else if let Err(_err) = regex::Regex::new(title) {
                 diagnostics.push(ConfigDiagnostic::new(
-                    "error-config-invalid-regex",
+                    INVALID_TITLE_ID,
                     field,
                     title.clone(),
                 ));
@@ -250,4 +262,110 @@ fn apply_floating_template(
         config.extra.insert("floating".into(), template);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{WireConfig, parse_document, parse_raw, parse_views};
+
+    /// Reading both views from one parse gives what a typed parse and a generic parse of the
+    /// same text give, in the values and in the error, for every spelling YAML allows.
+    #[test]
+    fn one_parse_gives_the_views_of_two() {
+        const SPELLINGS: [&str; 45] = [
+            "",
+            "~",
+            "null",
+            "\"\"",
+            "yes",
+            "Yes",
+            "no",
+            "on",
+            "off",
+            "y",
+            "n",
+            "TRUE",
+            "\"yes\"",
+            "'off'",
+            "8",
+            "+8",
+            "-8",
+            "-0",
+            "8.0",
+            "8.5",
+            "1_0",
+            "1e1",
+            "010",
+            "0o10",
+            "0x10",
+            "\"8\"",
+            "'8'",
+            "4294967296",
+            "18446744073709551616",
+            ".nan",
+            ".inf",
+            "1e999",
+            "2026-12-29",
+            "tall",
+            "\"tall\"",
+            "!!str yes",
+            "!!bool \"yes\"",
+            "!!int \"8\"",
+            "!!float 8",
+            "!!binary dGFsbA==",
+            "! yes",
+            "!tall 8",
+            "&a yes",
+            "[]",
+            "{}",
+        ];
+        const PLACES: [&str; 17] = [
+            "window-margins: @\n",
+            "window-margin-size: @\n",
+            "small-window-size: @\n",
+            "layouts: @\n",
+            "layouts: [tall, @]\n",
+            "floating: @\n",
+            "floating: [@]\n",
+            "floating: [{id: @}]\n",
+            "floating: [{id: App, window-titles: @}]\n",
+            "floating: [{id: App, window-titles: [@]}]\n",
+            "floating: [{id: App, sticky: @, role: @}]\n",
+            "floating: [{id: App, float-placement: {x_percent: @, y_percent: 0, width_percent: 50, height_percent: 50}}]\n",
+            "toggle-float: {mod: mod1, key: @}\n",
+            "future: @\nwindow-margins: true\n",
+            "x-value: &v @\nwindow-margin-size: *v\nwindow-margins: *v\nlayouts: [*v]\n",
+            "x-base: &b {window-margins: @, window-margin-size: @}\n<<: *b\nwindow-margins: true\n",
+            "window-margin-size: @\nwindow-margin-size: @\n",
+        ];
+        const DOCUMENTS: [&str; 10] = [
+            "",
+            "# only a comment\n",
+            "~\n",
+            "[]\n",
+            "text\n",
+            "window-margins: ]\n",
+            "window-margins: true\n---\nwindow-margins: false\n",
+            "window-margin-size: bad\nfuture: 1\nfuture: 2\n",
+            "floating: [{id: App, open-in-main: yes, open_in_main: no}]\n",
+            "yes: 1\n8: 2\nwindow-margins: *missing\n",
+        ];
+
+        let path = Path::new("config.yml");
+        let spelled = PLACES
+            .iter()
+            .flat_map(|place| SPELLINGS.map(|spelling| place.replace('@', spelling)));
+        for yaml in spelled.chain(DOCUMENTS.map(str::to_owned)) {
+            let two_parses = parse_document::<WireConfig>(&yaml, path)
+                .and_then(|wire| Ok((wire, parse_raw(&yaml, path)?)));
+
+            assert_eq!(
+                format!("{:?}", parse_views(&yaml, path)),
+                format!("{two_parses:?}"),
+                "{yaml}"
+            );
+        }
+    }
 }

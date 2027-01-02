@@ -43,6 +43,10 @@ fn toggles_dispatch_the_change_the_linux_window_sends() {
         Some(Ok(PreferencesChange::SetPerWorkspaceLayouts(true)))
     );
     assert_eq!(
+        change("session.return-monitor", Edit::Toggle(false)),
+        Some(Ok(PreferencesChange::SetReturnMonitor(false)))
+    );
+    assert_eq!(
         change("workspaces.auto-back-and-forth", Edit::Toggle(true)),
         Some(Ok(PreferencesChange::SetWorkspaceAutoBackAndForth(true)))
     );
@@ -108,7 +112,9 @@ fn the_accent_rows_edit_follow_and_a_picked_hex_colour() {
     );
     assert_eq!(
         change("application.accent-color", Edit::Text("blue".into())),
-        None
+        Some(Err(FieldError::new(
+            tessera_i18n::ids::ERROR_UI_ACCENT_COLOR_INVALID
+        )))
     );
 }
 
@@ -163,13 +169,17 @@ fn assignments_round_trip_add_edit_and_remove_rows() {
             enabled: true,
             id: "Browser".into(),
             window_titles: vec!["Invoice *".into(), "Mail".into()],
-            workspace: 1,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(1),
+            ),
         },
         WorkspaceAssignmentRow {
             enabled: true,
             id: "Chat".into(),
             window_titles: vec![],
-            workspace: 3,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(3),
+            ),
         },
     ];
     let text = assignments_text(&rows);
@@ -195,7 +205,9 @@ fn assignments_round_trip_add_edit_and_remove_rows() {
                     enabled: true,
                     id: "Term".into(),
                     window_titles: vec![],
-                    workspace: 2,
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(2)
+                    ),
                 }]
             ]
             .concat()
@@ -229,7 +241,9 @@ fn separators_inside_titles_survive_the_edit_boxes() {
         enabled: true,
         id: "Browser".into(),
         window_titles: vec!["a;b".into(), "x|y".into(), "1,2".into(), r"C:\d".into()],
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
     }];
     let text = assignments_text(&rows);
     assert_eq!(
@@ -268,7 +282,10 @@ fn read_only_and_mismatched_inputs_change_nothing() {
     // No floating rule is selected in the default model: nothing to attach titles to.
     assert_eq!(change(TITLES, Edit::Text("x".into())), None);
     assert_eq!(change("tiling.gap", Edit::Toggle(true)), None);
-    assert_eq!(slider_bounds("session.main-pane-ratio"), Some((1, 99)));
+    assert_eq!(
+        slider_bounds("session.main-pane-ratio"),
+        Some(tessera_settings::limits::MAIN_PANE_RATIO_BOUNDS)
+    );
     assert_eq!(slider_bounds("application.language"), None);
 }
 

@@ -9,15 +9,13 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSLayoutAttribute, NSStackView, NSUserInterfaceLayoutOrientation};
-use tessera_ui::toolkit::component::Level;
+
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::names::Measure;
 
 /// What the band was last drawn from: drawn again from this when the appearance changes.
 #[derive(Clone, Copy)]
 struct Drawn {
-    bar: Option<Measure>,
-    level: Level,
+    boxed: bool,
     values: DrawnValues,
 }
 
@@ -47,7 +45,7 @@ define_class!(
 );
 
 impl BandStack {
-    /// A stack made as any other, whose fill and bar follow the appearance it is shown in.
+    /// A stack made as any other, whose fill and outline follow the appearance it is shown in.
     pub(super) fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(BandIvars {
             drawn: RefCell::new(None),
@@ -62,10 +60,9 @@ impl BandStack {
     }
 
     /// Draws the band from the values and keeps them for the next appearance.
-    pub(super) fn draw(&self, bar: Option<Measure>, level: Level, values: &DrawnValues) {
+    pub(super) fn draw(&self, boxed: bool, values: &DrawnValues) {
         *self.ivars().drawn.borrow_mut() = Some(Drawn {
-            bar,
-            level,
+            boxed,
             values: *values,
         });
         self.redraw();
@@ -73,8 +70,8 @@ impl BandStack {
 
     fn redraw(&self) {
         let drawn = *self.ivars().drawn.borrow();
-        if let Some(Drawn { bar, level, values }) = drawn {
-            crate::preferences::toast::draw_band(self, bar, level, &values);
+        if let Some(Drawn { boxed, values }) = drawn {
+            crate::preferences::toast::draw_band(self, boxed, &values);
         }
     }
 }

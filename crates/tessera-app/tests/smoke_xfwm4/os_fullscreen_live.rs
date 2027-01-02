@@ -301,7 +301,11 @@ impl Drop for App {
 }
 
 fn tessera(display: &str, home: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_tessera"));
+    let mut command = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    );
     ui_plugin::provide(&mut command, env!("CARGO_TARGET_TMPDIR"));
     command.arg("--autostart");
     command
@@ -473,6 +477,7 @@ fn start_with(test: &str, csd_secondary: bool, config: &str) -> Option<Run> {
         })
         .collect();
 
+    x11_session::assert_only_windows(&probe.conn, probe.root, clients.iter().map(Client::id));
     let home = tempfile::tempdir().expect("temp home");
     let config_dir = home.path().join("config/tessera");
     fs::create_dir_all(&config_dir).expect("config dir");

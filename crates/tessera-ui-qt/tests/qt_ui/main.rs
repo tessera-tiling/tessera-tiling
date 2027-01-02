@@ -18,11 +18,24 @@
 //! The binary is opt-in and exits 3 when a prerequisite is missing.
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod badge;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod components;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod escape;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod guide;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod hud;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud_button;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod hud_swap_playback;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod icon_probe;
+
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod icon_root;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod installed_probe;
@@ -33,9 +46,13 @@ mod pages;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod provider;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
+mod qml_diagnostics;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
 mod question_dialog;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod save_toast;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod settled_tree;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod shim_load;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
@@ -55,7 +72,12 @@ fn main() -> std::process::ExitCode {
     if !rerun::is_rerun() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let envs = [("QT_QPA_PLATFORMTHEME", "generic".as_ref())];
+        let envs = [
+            ("QT_QPA_PLATFORMTHEME", "generic".as_ref()),
+            // This program holds the Qt provider itself, and a session loads every installed UI
+            // plugin: a second copy of the provider in one process makes Qt abort.
+            ("TESSERA_UI_PLUGIN_DIR", "/nonexistent".as_ref()),
+        ];
         let status = rerun::rerun_with_env(&args, &envs, &[]);
         return status
             .code()
@@ -66,14 +88,21 @@ fn main() -> std::process::ExitCode {
             );
     }
     let all: Vec<(&str, fn())> = [
+        badge::TESTS.to_vec(),
         components::tests(),
         escape::TESTS.to_vec(),
+        guide::TESTS.to_vec(),
         hud::TESTS.to_vec(),
+        hud_button::TESTS.to_vec(),
+        hud_swap_playback::TESTS.to_vec(),
+        icon_probe::TESTS.to_vec(),
+        icon_root::TESTS.to_vec(),
         installed_probe::TESTS.to_vec(),
         pages::tests(),
         provider::tests(),
         question_dialog::TESTS.to_vec(),
         save_toast::saves::TESTS.to_vec(),
+        settled_tree::TESTS.to_vec(),
         shim_load::TESTS.to_vec(),
         window::tests(),
         window_contract::TESTS.to_vec(),
@@ -82,12 +111,18 @@ fn main() -> std::process::ExitCode {
         locale::TESTS.to_vec(),
     ]
     .concat();
-    support::run_binary("qt_ui", &all)
+    icon_root::register_extension_icons();
+    let skipped = support::take_missing_cases();
+    if skipped.is_empty() {
+        support::run_binary("qt_ui", &all)
+    } else {
+        support::run_binary_with_skips("qt_ui", &all, &skipped)
+    }
 }
 
 #[cfg(not(all(target_os = "linux", tessera_qt_available)))]
 fn main() -> std::process::ExitCode {
-    unrun::unrun(
+    unrun::unrun_without_qt(
         "qt_ui",
         "Qt is unavailable or the Qt tests are not supported on this platform",
     )

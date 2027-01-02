@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The fake window manager backend.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 #[cfg(unix)]
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::Arc;
@@ -11,16 +11,19 @@ use tessera_app::wiring::Clock;
 use tessera_backend::{
     BackendError, BackendEvent, BackendOperation, Facet, FocusOutcome, GeometryOutcome,
     GeometryRequest, GeometryStatus, GeometrySubmit, GlobalHotkeyRegister, GlobalHotkeyUnregister,
-    OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId, OutputInfo,
+    OperationId, OperationResult, OperationSet, OutputEnumeration, OutputGeometry, OutputId,
     PointerPosition, ScreenSpace, SessionDriver, Snapshot, WarpOutcome, WindowFocusRead,
     WindowFocusRequest, WindowId, WindowMaximize, WindowMinimize, WindowSticky,
-    WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome, WorkAreaSource,
-    WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
+    WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome, WorkspaceActivation,
+    WorkspaceActivationOutcome, WorkspaceEnumeration,
 };
 use tessera_core::WorkspaceId;
-use tessera_core::geometry::{Point, Rect};
+use tessera_core::geometry::Rect;
 
 mod hotkeys;
+mod outputs;
+#[cfg(test)]
+mod tests;
 
 use super::{READ_ONLY_OPERATIONS, Shared, answered_frame, snapshot};
 
@@ -42,7 +45,18 @@ impl Driver {
 }
 
 impl SessionDriver for Driver {
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
+    fn carries_surface_presses(&self) -> bool {
+        self.0.surface_press.get().is_some()
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
+        if *self.0.faults.no_inventory.lock().unwrap() {
+            return Err(BackendError::NoInventory);
+        }
         if *self.0.faults.fail_snapshot.lock().unwrap() {
             return Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowEnumerate,
@@ -71,8 +85,35 @@ impl SessionDriver for Driver {
         Ok(events)
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        if self.0.surface_press.get().is_some() {
+            self.0.log.lock().unwrap().push("fresh read".into());
+        }
+        self.tick()
+    }
+
+    fn trace_clock(&self) -> Arc<dyn tessera_backend::operation::Clock> {
+        match self.0.clock.lock().unwrap().clone() {
+            Some(clock) => Arc::new(clock),
+            None => Arc::new(tessera_backend::operation::SystemClock),
+        }
+    }
+
     fn builtin_output(&self) -> Option<OutputId> {
         *self.0.builtin_output.lock().unwrap()
+    }
+
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
+        self.0.handles.lock().unwrap().get(&output).cloned()
+    }
+
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        *self.0.restored_workspaces.lock().unwrap() = Some((known.clone(), next));
+        *self.0.names_workspaces.lock().unwrap()
     }
 
     fn screen_space(&self) -> ScreenSpace {
@@ -80,6 +121,9 @@ impl SessionDriver for Driver {
     }
     fn held_windows(&self) -> HashSet<WindowId> {
         self.0.held.lock().unwrap().clone()
+    }
+    fn lists_every_window(&self) -> bool {
+        *self.0.lists_every_window.lock().unwrap()
     }
 
     #[cfg(unix)]
@@ -243,6 +287,27 @@ impl GeometryRequest for Driver {
             target.width(),
             target.height()
         ));
+        if let Some(delay) = self
+            .0
+            .pending_confirmation
+            .lock()
+            .unwrap()
+            .get(&window)
+            .copied()
+        {
+            let now = self
+                .0
+                .clock
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(Clock::now)
+                .unwrap_or_else(Instant::now);
+            return Ok(OperationResult::PendingConfirmation {
+                operation_id: OperationId::FIRST,
+                deadline: now + delay,
+            });
+        }
         let status = self
             .0
             .geometry_answers
@@ -251,50 +316,58 @@ impl GeometryRequest for Driver {
             .get(&window)
             .copied()
             .unwrap_or(GeometryStatus::Applied);
-        let current = self
-            .snapshot()
-            .ok()
-            .and_then(|inventory| inventory.window(window).map(|info| info.frame));
+        let current = self.0.frame(window);
         let ceiling = self.0.max_widths.lock().unwrap().get(&window).copied();
-        let (status, effective) = match ceiling {
-            Some(ceiling) if target.width() > ceiling => (
+        let height_ceiling = self.0.max_heights.lock().unwrap().get(&window).copied();
+        let min_width = self.0.min_widths.lock().unwrap().get(&window).copied();
+        let min_height = self.0.min_heights.lock().unwrap().get(&window).copied();
+        let width = target.width().max(min_width.unwrap_or(0));
+        let width = ceiling.map_or(width, |max| width.min(max));
+        let height = target.height().max(min_height.unwrap_or(0));
+        let height = height_ceiling.map_or(height, |max| height.min(max));
+        let (status, effective) = if width != target.width() || height != target.height() {
+            (
                 GeometryStatus::Clamped,
-                Rect::new(target.x(), target.y(), ceiling, target.height()).unwrap(),
-            ),
-            _ => match self.0.min_widths.lock().unwrap().get(&window).copied() {
-                Some(minimum) if target.width() < minimum => (
-                    GeometryStatus::Clamped,
-                    Rect::new(target.x(), target.y(), minimum, target.height()).unwrap(),
-                ),
-                Some(_) => (GeometryStatus::Applied, target),
-                None => (status, answered_frame(status, target, current)),
-            },
-        };
-        if *self.0.apply_frames.lock().unwrap() {
-            let delay = self.0.apply_delay.lock().unwrap().get(&window).copied();
-            let now = self.0.clock.lock().unwrap().as_ref().map(Clock::now);
-            if let (Some(delay), Some(now)) = (delay, now) {
-                // A slow client: answered now, applied later, every request
-                // in its own turn (the late frames land in the order given).
                 self.0
-                    .late_frames
+                    .clamped_frames
                     .lock()
                     .unwrap()
-                    .push((now + delay, window, effective));
-            } else {
-                let mut inventory = self.0.inventory.lock().unwrap();
-                if let Some(info) = inventory
-                    .get_or_insert_with(snapshot)
-                    .windows
-                    .iter_mut()
-                    .find(|info| info.window == window)
-                {
-                    info.frame = effective;
-                    info.client = effective;
-                }
-            }
+                    .get(&window)
+                    .copied()
+                    .unwrap_or_else(|| Rect::new(target.x(), target.y(), width, height).unwrap()),
+            )
+        } else if min_width.is_some() || min_height.is_some() {
+            (GeometryStatus::Applied, target)
+        } else {
+            (status, answered_frame(status, target, current))
+        };
+        let goes_back = *self.0.windows_go_back.lock().unwrap();
+        let before = goes_back.then(|| self.0.inventory.lock().unwrap().clone());
+        let delay = self.0.apply_delay.lock().unwrap().get(&window).copied();
+        let now = self.0.clock.lock().unwrap().as_ref().map(Clock::now);
+        if let (Some(delay), Some(now), false) = (delay, now, goes_back) {
+            // A slow client: answered now, applied later, every request
+            // in its own turn (the late frames land in the order given).
+            self.0
+                .late_frames
+                .lock()
+                .unwrap()
+                .push((now + delay, window, effective));
+        } else {
+            Shared::apply_frame(&mut self.0.inventory.lock().unwrap(), window, effective);
         }
-        let observed = GeometryOutcome::new(window, target, effective, status);
+        let shown = self.0.frame(window).unwrap_or(effective);
+        if let Some(before) = before {
+            *self.0.inventory.lock().unwrap() = before;
+        }
+        let status = if shown == effective {
+            status
+        } else if Some(shown) == current {
+            GeometryStatus::Rejected
+        } else {
+            GeometryStatus::Clamped
+        };
+        let observed = GeometryOutcome::new(window, target, shown, status);
         Ok(match status {
             GeometryStatus::Applied => OperationResult::Applied {
                 observed,
@@ -455,6 +528,12 @@ impl WindowWorkspaceMove for Driver {
     ) -> Result<OperationResult<WindowWorkspaceMoveOutcome>, BackendError> {
         self.0
             .record(format!("workspace:{}:{}", window.raw(), workspace.raw()));
+        if *self.0.faults.fail_workspace_move.lock().unwrap() == Some(window) {
+            return Err(BackendError::protocol(
+                tessera_backend::BackendOperation::WindowWorkspaceMove,
+                "mock workspace move refused",
+            ));
+        }
         Ok(OperationResult::Applied {
             observed: WindowWorkspaceMoveOutcome::Executed { window, workspace },
             at: Instant::now(),
@@ -479,80 +558,5 @@ impl WindowSticky for Driver {
             observed: WindowStickyOutcome::Executed { window, sticky },
             at: Instant::now(),
         })
-    }
-}
-
-impl OutputEnumeration for Driver {
-    fn outputs(&self) -> Result<Vec<OutputInfo>, BackendError> {
-        Ok(self
-            .0
-            .inventory
-            .lock()
-            .unwrap()
-            .clone()
-            .unwrap_or_else(snapshot)
-            .outputs)
-    }
-}
-
-impl PointerPosition for Driver {
-    fn pointer(&self) -> Result<Point, BackendError> {
-        if *self.0.faults.fail_pointer_read.lock().unwrap() {
-            return Err(BackendError::protocol(
-                BackendOperation::PointerRead,
-                "mock pointer read refused",
-            ));
-        }
-        (*self.0.pointer.lock().unwrap()).ok_or_else(|| {
-            tessera_backend::unsupported_operation(
-                BackendOperation::PointerRead,
-                tessera_backend::UnsupportedReason::NotImplemented,
-            )
-        })
-    }
-}
-
-impl OutputGeometry for Driver {
-    fn work_area(&self, output: OutputId) -> Result<Rect, BackendError> {
-        if let Some(area) = self.0.work_areas.lock().unwrap().get(&output) {
-            return Ok(*area);
-        }
-        if let Some(area) = self.0.own_work_areas.lock().unwrap().get(&output) {
-            return Ok(*area);
-        }
-        let frame = OutputEnumeration::outputs(self)?
-            .iter()
-            .find(|info| info.output == output)
-            .and_then(|info| info.frame)
-            .ok_or_else(|| tessera_backend::unknown_output(output))?;
-        self.0.own_work_areas.lock().unwrap().insert(output, frame);
-        Ok(frame)
-    }
-
-    fn scale(
-        &self,
-        output: OutputId,
-    ) -> Result<tessera_core::geometry::RationalScale, BackendError> {
-        Ok(self
-            .0
-            .scales
-            .lock()
-            .unwrap()
-            .get(&output)
-            .copied()
-            .unwrap_or(tessera_core::geometry::RationalScale::ONE))
-    }
-
-    /// The fake reports an upright output: the default refuses an unreadable
-    /// rotation, and native placements refuse an unknown one.
-    fn rotation(
-        &self,
-        _output: OutputId,
-    ) -> Result<tessera_core::geometry::Rotation, BackendError> {
-        Ok(tessera_core::geometry::Rotation::Normal)
-    }
-
-    fn work_area_source(&self) -> WorkAreaSource {
-        *self.0.work_area_source.lock().unwrap()
     }
 }

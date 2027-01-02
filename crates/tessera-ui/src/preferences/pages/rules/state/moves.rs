@@ -2,6 +2,26 @@
 //! Moving, removing and restoring rules.
 
 use super::*;
+use crate::preferences::pages::rules::unmoved_reason;
+use crate::preferences::{OrderArrow, WorkspaceAssignmentRow};
+
+pub(super) struct AreaKey(WorkspaceAssignmentRow, usize);
+
+impl AreaKey {
+    fn at(rows: &[WorkspaceAssignmentRow], at: usize) -> Option<Self> {
+        let row = rows.get(at)?;
+        let before = rows[..at].iter().filter(|other| *other == row).count();
+        Some(Self(row.clone(), before))
+    }
+
+    fn rank(&self, rows: &[WorkspaceAssignmentRow]) -> Option<usize> {
+        rows.iter()
+            .enumerate()
+            .filter(|(_, row)| **row == self.0)
+            .nth(self.1)
+            .map(|(rank, _)| rank)
+    }
+}
 
 impl RulesPageState {
     /// The row that takes the focus once the rule at `place` of the list of `source` is gone:
@@ -12,10 +32,12 @@ impl RulesPageState {
         let page = page_id(&self.content());
         let same =
             |row: &RuleRow| std::mem::discriminant(&row.source) == std::mem::discriminant(&source);
-        let kept = (place..rows.len())
-            .find(|&at| same(&rows[at]))
-            .or_else(|| (0..rows.len()).rev().find(|&at| same(&rows[at])));
-        kept.map_or_else(|| self.new_button(), |at| row_node(&page, &rows, at))
+        crate::preferences::pages::driver::focus_after_removal(
+            place,
+            (0..rows.len()).filter(|&at| same(&rows[at])),
+            |at| row_node(&page, &rows, at),
+            || self.new_button(),
+        )
     }
 
     /// The undo brought the removed rule back: its pencil takes the focus, in the place it
@@ -40,15 +62,50 @@ impl RulesPageState {
         else {
             return;
         };
-        self.announcement = Some(
-            TextRef::new(tessera_i18n::ids::UI_RULES_ORDER_MOVED)
-                .arg("rule", TextArg::Data(self.state.row_sentence(&rows[place])))
-                .arg(
-                    "position",
-                    TextArg::Count(crate::preferences::labels::display_ordinal(to)),
-                ),
-        );
+        self.announcement = Some(self.state.moved_message(&rows[place], to));
         self.focus_return = Some(row_node(&page_id(&self.content()), &rows, place));
+    }
+
+    /// The place of the area rule whose row is `node` or holds it: a rule with several titles has
+    /// a row for each one, so the place of a row is not that of its rule.
+    fn rule_of(&self, node: &NodeId) -> Option<usize> {
+        let (rows, page) = (self.state.rows(), page_id(&self.content()));
+        let at = (0..rows.len()).find(|&at| {
+            let row = row_node(&page, &rows, at);
+            *node == row || node.is_under(&row)
+        })?;
+        self.state.area_index(&rows[at])
+    }
+
+    /// The move a drop of the row `node` onto the row `onto` asks for, as places of rules.
+    pub fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        Some((self.rule_of(node)?, self.rule_of(onto)?))
+    }
+
+    /// The move Alt and `arrow` ask for on the row `node` of an area rule or on a control in it,
+    /// as places of rules. A rule at that end keeps its place; an exception has no order.
+    pub fn reorder(&self, node: &NodeId, arrow: OrderArrow) -> Option<(usize, usize)> {
+        let from = self.rule_of(node)?;
+        let earlier = arrow.moves_earlier();
+        let to = match (self.state.can_move_area_rule(from, earlier), earlier) {
+            (false, _) => from,
+            (true, true) => from - 1,
+            (true, false) => from + 1,
+        };
+        Some((from, to))
+    }
+
+    /// The keys move the area rule at `from` one place. A rule that keeps its place says why, and
+    /// the focus stays where it is. While a move waits for its save, the edge is not known yet.
+    pub(crate) fn move_rule_by_key(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
+        self.announcement = None;
+        self.focus_return = None;
+        if from == to && !self.moves.is_waiting() {
+            self.announcement = unmoved_reason(&self.state, from, from == 0)
+                .map(|(_, reason)| TextRef::new(reason));
+            return Vec::new();
+        }
+        self.queue_move(from, MoveTo::step(from, to))
     }
 
     /// The reader dropped an area rule at `from` onto the place `to`: it moves one place at
@@ -57,47 +114,57 @@ impl RulesPageState {
     pub fn move_rule_to(&mut self, from: usize, to: usize) -> Vec<PageEffect> {
         self.announcement = None;
         self.focus_return = None;
-        let before = self.state.rows();
-        if !self
-            .state
-            .area_rows()
-            .iter()
-            .any(|row| self.state.area_index(row) == Some(from))
-        {
+        if from == to {
             return Vec::new();
         }
-        self.move_step(from, from, to, before)
+        let Some(other) = AreaKey::at(&self.state.area_order(), to) else {
+            return Vec::new();
+        };
+        self.queue_move(from, MoveTo::drop_onto(from, to, other))
+    }
+
+    pub(super) fn queue_move(&mut self, from: usize, target: MoveTo<AreaKey>) -> Vec<PageEffect> {
+        let Some(item) = AreaKey::at(&self.state.area_order(), from) else {
+            return Vec::new();
+        };
+        let first = self.moves.push(item, target);
+        self.next_move(first)
+    }
+
+    fn next_move(&mut self, next: Option<(AreaKey, MoveTo<AreaKey>)>) -> Vec<PageEffect> {
+        let positions = {
+            let rows = self.state.area_order();
+            self.moves
+                .resolve(next, rows.len(), |item| item.rank(&rows))
+        };
+        match positions {
+            Some((_, from, to)) => self.move_step(from, to, self.state.rows()),
+            None => Vec::new(),
+        }
     }
 
     /// One step of [`move_rule_to`](Self::move_rule_to): the rule now at `at` goes one place
     /// towards `to`. A refusal after some steps leaves the earlier steps moved: the page
     /// shows them.
-    pub(super) fn move_step(
-        &mut self,
-        start: usize,
-        at: usize,
-        to: usize,
-        before: Vec<RuleRow>,
-    ) -> Vec<PageEffect> {
+    fn move_step(&mut self, at: usize, to: usize, before: Vec<RuleRow>) -> Vec<PageEffect> {
         let earlier = to < at;
-        let ask = if at == to {
-            None
-        } else {
-            self.state.ask_move_area_rule(at, earlier)
-        };
+        let ask = (at != to)
+            .then(|| self.state.ask_move_area_rule(at, earlier))
+            .flatten();
         let Some(ask) = ask else {
-            if at == start {
-                return Vec::new();
-            }
             self.moved(at);
-            return self.finished(&before);
+            let mut effects = self.finished(&before);
+            let next = self.moves.next(true);
+            effects.extend(self.next_move(next));
+            return effects;
         };
         let next = if earlier { at - 1 } else { at + 1 };
         vec![self.awaiting.ask(ask.change.clone(), move |page, outcome| {
             if page.state.settle(ask, &outcome).is_err() {
+                page.moves.next(false);
                 return page.finished(&before);
             }
-            page.move_step(start, next, to, before)
+            page.move_step(next, to, before)
         })]
     }
 

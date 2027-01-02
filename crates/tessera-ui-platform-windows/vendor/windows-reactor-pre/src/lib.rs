@@ -37,7 +37,8 @@ use std::time::Duration;
 
 use application::ApplicationCommand;
 pub use application::{
-    Application, ApplicationContext, ApplicationView, ApplicationViewContext, NotifyIcon, RemoteSender,
+    Application, ApplicationContext, ApplicationView, ApplicationViewContext, NotifyIcon,
+    RemoteSender,
 };
 pub(crate) use sealed::Sealed;
 
@@ -59,7 +60,7 @@ pub use declaration::{
     FlyoutExt, FlyoutPlacement, FocusEventInfo, FontWeight, GridLength, Icon, ImageSource,
     InputModifiers, IntoPayloadCallback, IntoUnitCallback, IntoViews, Key, KeyAccelerator,
     KeyAccelerators, KeyEventInfo, KeyedView, Menu, MenuExt, MenuItem, NavigationViewDisplayMode,
-    PhysicalKeyStatus, PointerEventInfo, ResourceOverrides, ResourceValue, RichText,
+    PhysicalKeyStatus, PixelImage, PointerEventInfo, ResourceOverrides, ResourceValue, RichText,
     RichTextHyperlink, RichTextInline, RichTextParagraph, RichTextRun, RoutedCallback, ThemeBrush,
     ThemeTransition, Thickness, Tooltip, TooltipExt, TooltipPlacement, View, VirtualKey,
     VirtualSource, keyed,
@@ -83,12 +84,15 @@ pub use windows_time::{DateTime, TimeSpan};
 #[doc(hidden)]
 pub mod test {
     // Compatibility exports for Guinea's recording adapter.
-    pub use crate::declaration::{Property, SelectionChange};
-    pub use crate::reconcile::{Observation, RetainedGraph};
     pub use crate::adapter::RecordingAdapter;
-    pub use crate::component::{ComponentDrain, ComponentHost};
+    pub use crate::component::{
+        ComponentDrain, ComponentHost, ComponentServices, ComponentTimerRegistration,
+    };
     pub use crate::declaration::{EventCall, EventValue, PropertyValue};
+    pub use crate::declaration::{Property, SelectionChange};
     pub use crate::generated::{EventId, ObjectType, PropertyId, RelationId};
+    #[cfg(feature = "test")]
+    pub use crate::native::inspection;
     #[cfg(feature = "test")]
     pub use crate::native::{
         LiveRenderingSubscription, LiveTickSubscription, schedule_live_test_exit,
@@ -98,6 +102,7 @@ pub mod test {
         Adapter, EventDispatch, Mutation, ObjectId, RealizationRequest, RealizedContainer,
         RetainedMemory, Runtime,
     };
+    pub use crate::reconcile::{Observation, RetainedGraph};
     pub use crate::reference::ImperativeRequest;
     pub use crate::work::{UpdateWork, measure_work};
 }

@@ -2,7 +2,7 @@
 // AreasKeyboard.qml
 // The areas page for the keyboard test: the panel inside a window that floats notices like
 // `AreasToast.qml`, the way a reader moves and undoes windows with the keyboard only. `tabTo`
-// walks the same focus chain the reader walks, `keySpace`/`keyDown` press one key on whatever is
+// walks the same focus chain the reader walks, `keySpace`/`keyDown`/`keyReturn` press one key on whatever is
 // focused (QtTest sends to the window, so the focus chain sees them), and `focused` names the
 // control under the reader's fingers. The window pins dark like `PreferencesWindow` does
 // (`forceDark`), so one test captures its Undo toast in both themes.
@@ -26,7 +26,6 @@ QQC2.ApplicationWindow {
     Kirigami.Theme.backgroundColor: forceDark > 0 ? Ui.windowBackgroundDark : undefined
     Kirigami.Theme.alternateBackgroundColor: forceDark > 0 ? Ui.surfaceDark : undefined
     Kirigami.Theme.textColor: forceDark > 0 ? Ui.textDark : undefined
-    Kirigami.Theme.disabledTextColor: forceDark > 0 ? Ui.mutedDark : undefined
     Kirigami.Theme.highlightedTextColor: forceDark > 0 ? Ui.windowTextDark : undefined
     readonly property bool dark: forceDark > 0 || (Kirigami.Theme.backgroundColor.hslLightness < 0.5)
 
@@ -56,6 +55,10 @@ QQC2.ApplicationWindow {
     }
     function keyDown() {
         tester.keyClick(Qt.Key_Down);
+        return true;
+    }
+    function keyReturn() {
+        tester.keyClick(Qt.Key_Return);
         return true;
     }
 

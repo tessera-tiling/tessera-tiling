@@ -54,5 +54,7 @@ mod mcp_port_contract;
 mod multi_display_placements;
 #[path = "native_commands/multi_monitor.rs"]
 mod multi_monitor;
+#[path = "native_commands/paused_navigation.rs"]
+mod paused_navigation;
 #[path = "native_commands/strut_reservation.rs"]
 mod strut_reservation;

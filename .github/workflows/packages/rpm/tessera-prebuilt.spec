@@ -8,6 +8,8 @@
 %global build_mtime_policy clamp_to_source_date_epoch
 # The build host name is stamped in the header (the container id on CI): fix it.
 %global _buildhost reproducible
+# The release payload is stripped and has no sources for an automatic debug package.
+%global debug_package %{nil}
 Name:           tessera
 %{!?tessera_version:%global tessera_version 0.1.0}
 %{!?tessera_spdx:%global tessera_spdx GPL-3.0-or-later}

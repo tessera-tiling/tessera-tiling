@@ -24,10 +24,11 @@ use super::mouse;
 use super::previews;
 use super::rows::RowsError;
 use super::spacing;
-use super::state::{Drafts, Escape, EscapeError, Snapshot, place_typed};
+use super::state::{Drafts, Escape, EscapeError, Snapshot};
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::{self, Edit, action_of};
 use crate::preferences::navigation::SectionId;
-use crate::preferences::{ChangeFailure, PreferencesChange};
+use crate::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::fold::FoldState;
 use crate::toolkit::id::NodeId;
@@ -68,8 +69,8 @@ pub struct SettingsState<P: Profile> {
     look_saved: bool,
     /// The text of the refusal under the row of each control id.
     refusals: BTreeMap<String, TextRef>,
-    /// The text typed into each entry or number row and not confirmed yet, by row id.
-    typed: BTreeMap<String, String>,
+    /// The input the user gave each control and the session has not taken yet.
+    unsaved: UnsavedInputs,
     /// The controls that hold a draft, for Escape.
     drafts: Drafts,
     /// The change the state sent to the session and the answer of the session, for the window
@@ -108,7 +109,7 @@ impl<P: Profile> SettingsState<P> {
         let draft = snapshot();
         let sides = edit::sides_start_on(&draft.model.preferences);
         let state = Self {
-            tree: Tree::new(empty_page(&parent, section)).expect("one node is a tree"),
+            tree: Tree::of(empty_page(&parent, section)),
             parent,
             section,
             localizer,
@@ -119,7 +120,7 @@ impl<P: Profile> SettingsState<P> {
             folds: FoldState::default(),
             look_saved: false,
             refusals: BTreeMap::new(),
-            typed: BTreeMap::new(),
+            unsaved: UnsavedInputs::default(),
             drafts: Drafts::default(),
             sent: None,
             profile: PhantomData,
@@ -145,17 +146,27 @@ impl<P: Profile> SettingsState<P> {
     /// typed stays in the control) and asks the session nothing. A valid input asks the
     /// session, and the tree shows its confirmed model once it answers. A session that refuses
     /// the change keeps the failure under the row that asked for it, so the page shows it and
-    /// no library shows it a second time. A value the session could not write keeps the value
-    /// the reader typed, for the retry the window's band offers.
+    /// no library shows it a second time. A value the session could not write stays in its
+    /// control, for the retry the window's band offers.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Result<Vec<PageEffect>, RowsError> {
-        let asked = self.dispatch(node, input);
+        self.bound_event(node, input).map(Option::unwrap_or_default)
+    }
+    pub(super) fn bound_event(
+        &mut self,
+        node: &NodeId,
+        input: Edit,
+    ) -> Result<Option<Vec<PageEffect>>, RowsError> {
+        let Some(asked) = self.dispatch(node, input) else {
+            return Ok(None);
+        };
         self.settled(node)?;
         let mut effects = vec![PageEffect::Realize];
         effects.extend(asked);
-        Ok(effects)
+        Ok(Some(effects))
     }
 
-    /// The session answered a change this page asked for: the page shows what it came to.
+    /// The session answered a change: one this page asked for, or the retry of one it could not
+    /// write. The page shows what it came to.
     pub fn change_answered(
         &mut self,
         change: &PreferencesChange,
@@ -163,26 +174,37 @@ impl<P: Profile> SettingsState<P> {
     ) -> Vec<PageEffect> {
         match self.awaiting.answered(change) {
             Some(then) => then(self, outcome.clone()),
-            None => Vec::new(),
+            None => match self.unsaved.retried(change) {
+                Some(node) => self.settle(change, &node, outcome.clone()),
+                None => Vec::new(),
+            },
         }
     }
 
-    /// The session changed on its own: the tree follows its confirmed model.
+    /// The session changed on its own: the tree follows its confirmed model. A value the session
+    /// could not write gives way when its setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
-        self.draft = (self.snapshot)();
+        self.follow_session();
         self.rebuild()
     }
 
-    /// Speaks the new language: the tree is drawn again in `localizer`; the typed values, the
+    fn follow_session(&mut self) {
+        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        self.sides |= edit::sides_start_on(&self.draft.model.preferences);
+        let (before, now) = (&before.model.preferences, &self.draft.model.preferences);
+        self.unsaved.follow(before, now);
+    }
+
+    /// Speaks the new language: the tree is drawn again in `localizer`; the unsaved values, the
     /// refusals and the folds stay.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) -> Result<(), RowsError> {
         self.localizer = localizer;
         self.rebuild()
     }
 
-    fn dispatch(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         if let Some(effects) = self.sides_input(node, &input) {
-            return effects;
+            return Some(effects);
         }
         if input == Edit::Press
             && self
@@ -194,14 +216,21 @@ impl<P: Profile> SettingsState<P> {
                 target.state == crate::toolkit::component::NodeState::Checked(true)
             });
             self.folds.toggle(node, open);
-            return Vec::new();
+            return Some(Vec::new());
         }
         if let (Edit::Press, Some(section)) =
             (&input, self.tree.get(node).and_then(|target| target.opens))
         {
-            return vec![PageEffect::Settings(SettingsRequest::OpenSection(section))];
+            return Some(vec![PageEffect::Settings(SettingsRequest::OpenSection(
+                section,
+            ))]);
         }
         self.row_input(node, input)
+    }
+
+    /// What the user took back since the last call, for the band of the window.
+    pub(super) fn taken_back(&mut self) -> impl Iterator<Item = PageEffect> + use<P> {
+        self.unsaved.taken_back()
     }
 
     /// Escape on the control `node`: its draft and the reason under its row are dropped, and
@@ -211,7 +240,8 @@ impl<P: Profile> SettingsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.typed.remove(id).is_some() | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.take_back(node, &self.draft.model.preferences)
+            | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }
@@ -232,8 +262,8 @@ impl<P: Profile> SettingsState<P> {
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
-        let mut page = self
-            .draft
+        let shown = self.unsaved.over(&self.draft);
+        let mut page = shown
             .pages(&self.localizer)
             .into_iter()
             .find(|page| page.section == self.section);
@@ -241,19 +271,21 @@ impl<P: Profile> SettingsState<P> {
             application::offer_relaunch(page, &self.localizer);
         }
         let node = match page.as_ref() {
-            Some(page) => self.page(page)?,
+            Some(page) => self.page(page, &shown.model.preferences)?,
             None => empty_page(&self.parent, self.section),
         };
-        let mut node =
-            super::shell::headed(node, self.section, &self.draft.model.preferences, None);
-        place_typed(&mut node, &self.typed);
+        let mut node = super::shell::headed(node, self.section, &shown.model.preferences, None);
+        self.unsaved.place(&mut node);
         super::state::place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
-        self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
+        self.tree = Tree::of(node);
         Ok(())
     }
 
-    fn page(&self, page: &PreferencesPage) -> Result<TreeNode, RowsError> {
-        let model = &self.draft.model.preferences;
+    fn page(
+        &self,
+        page: &PreferencesPage,
+        model: &PreferencesModel,
+    ) -> Result<TreeNode, RowsError> {
         match self.section {
             SectionId::Application => application::page::<P>(&self.parent, page),
             SectionId::Spacing => spacing::page_with_folds::<P>(

@@ -56,16 +56,19 @@ impl ChangePort for PrefsHost {
 mod plan;
 
 #[cfg(target_os = "macos")]
-pub(crate) use plan::nav_symbol;
-#[cfg(target_os = "macos")]
 use plan::{Listing, listing_of_model, shell_tree};
 #[cfg(target_os = "macos")]
 use plan::{header_switch, organization_line};
 
 #[cfg(target_os = "macos")]
 pub use imp::harness::MacHarness;
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use imp::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
-pub(crate) use imp::{App, fixed_width, work_area_width};
+pub(crate) use imp::{
+    App, arrange_first, can_undo, fixed_width, follow_undo, history_input, order_key, undo_key,
+    work_area_width,
+};
 #[cfg(target_os = "macos")]
 pub use imp::{ShellFacts, mark_stale_for_test, shell_for_test};
 #[cfg(target_os = "macos")]

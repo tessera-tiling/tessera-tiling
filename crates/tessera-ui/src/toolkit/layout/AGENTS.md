@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/toolkit/layout
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The parts of the layout resolver (`../layout.rs`) and its unit tests.
@@ -15,10 +15,16 @@ The parts of the layout resolver (`../layout.rs`) and its unit tests.
 | `measure.rs`, `solver.rs`, `solver/` | Node measurement and `solve`; the `Solver` state and its handlers (`spacing.rs`, `titles.rs`, `content.rs`, `lines.rs`, `sizes.rs`, `place.rs`) |
 | `tests.rs` | Resolver tests over test tables of native values (flow, spacing, control size, text, measure) and `solve_tree` |
 
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `solver/` | Handlers of the `Solver` state (see `solver/AGENTS.md`) |
+| `snapshots/` | Generated `insta` snapshots of `tests.rs` |
+
 ## For AI Agents
 
 ### Working In This Directory
-Tests only; `../layout.rs` declares the module under `#[cfg(test)]`. Integration-level cases live in `tests/toolkit_layout/`.
+The resolver is pure: it reads no widget and no platform. `tests.rs` is compiled only for tests; integration cases live in `tests/toolkit_layout/`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-ui --lib toolkit::layout`.

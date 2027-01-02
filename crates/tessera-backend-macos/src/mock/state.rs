@@ -33,6 +33,9 @@ pub(super) struct MockAxState {
     pub(super) activation_refused: bool,
     /// The pid an accepted activation made frontmost (`AXFrontmost`), ahead of `NSWorkspace`.
     pub(super) activated_pid: Option<u32>,
+    pub(super) app_focused: HashMap<u32, WindowId>,
+    pub(super) focus_identity_fails: bool,
+    pub(super) main_query_fails: bool,
     pub(super) windows: HashMap<WindowId, AxWindowSnapshot>,
     pub(super) min_size: HashMap<WindowId, (u32, u32)>,
     pub(super) max_size: HashMap<WindowId, (u32, u32)>,
@@ -80,12 +83,15 @@ pub(super) struct MockAxState {
     /// Whether the client reports pointer reads: set by `set_pointer`, never by a warp, so the
     /// declared operations do not change while a session runs (the real client's support is fixed).
     pub(super) pointer_supported: bool,
+    pub(super) pointer_warp_calls: usize,
     /// Whether any pointer button is down, set by tests that need non-left buttons.
     pub(super) any_button_down: bool,
     /// The window server's front-to-back list, as `set_screen_windows` left it.
     pub(super) screen_windows: Option<Vec<ScreenWindow>>,
     /// Whether every other app's window list reads as failed; see `set_foreign_windows_unreadable`.
     pub(super) foreign_unreadable: bool,
+    /// Windows the client knows but could never read, so `windows` leaves them out.
+    pub(super) unlisted: HashSet<WindowId>,
     /// Windows whose read fails; see `set_window_read_failing`.
     pub(super) stale: HashSet<WindowId>,
     /// Trust readings handed out first, oldest first; see `set_trust_reads`.
@@ -108,6 +114,7 @@ impl Default for MockAxState {
                 scale: Ok(tessera_core::geometry::RationalScale::new(2, 1).expect("scale 2")),
                 builtin: true,
                 rotation: Ok(Rotation::Normal),
+                edid_numbers: tessera_backend::Redacted::default(),
                 uuid: Some("37D8832A-2D66-02CA-B9F7-8F30A301B230".to_owned()),
             }],
             displays_calls: 0,
@@ -117,6 +124,9 @@ impl Default for MockAxState {
             activation_lags: false,
             activation_refused: false,
             activated_pid: None,
+            app_focused: HashMap::new(),
+            focus_identity_fails: false,
+            main_query_fails: false,
             windows: HashMap::new(),
             min_size: HashMap::new(),
             max_size: HashMap::new(),
@@ -135,9 +145,11 @@ impl Default for MockAxState {
             sink: SinkSlot(None),
             pointer: (false, None),
             pointer_supported: false,
+            pointer_warp_calls: 0,
             any_button_down: false,
             screen_windows: None,
             foreign_unreadable: false,
+            unlisted: HashSet::new(),
             stale: HashSet::new(),
             trust_reads: std::collections::VecDeque::new(),
             windows_failing: false,

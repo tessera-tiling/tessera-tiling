@@ -8,6 +8,7 @@
 //! inside the private bus of the `all` live session (or `dbus`).
 
 use std::time::Duration;
+use tessera_backend::IpcFault;
 use tessera_backend_bridge::{
     submit_activate_workspace, submit_focus, submit_maximize, submit_minimize,
     submit_move_to_workspace, submit_sticky,
@@ -15,7 +16,6 @@ use tessera_backend_bridge::{
 use tessera_backend_kwin::fake_script::transport;
 
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};
-use tessera_backend_bridge::IpcFault;
 use tessera_core::WorkspaceId;
 use tessera_core::layout::WindowId;
 
@@ -130,7 +130,7 @@ fn every_state_operation_reports_a_refusal_as_failure_never_applied() {
         let Some(daemon) = Daemon::start(QUICK) else {
             return;
         };
-        let script = Script::connect();
+        let script = crate::fake_script::connect_script();
         let epoch = script.hello_announcing(&ANNOUNCED);
         resync(&daemon.client, &script, epoch);
 
@@ -186,7 +186,7 @@ fn every_state_operation_reports_a_timeout_as_an_unknown_outcome_never_applied()
         }) else {
             return;
         };
-        let script = Script::connect();
+        let script = crate::fake_script::connect_script();
         let epoch = script.hello_announcing(&ANNOUNCED);
         resync(&daemon.client, &script, epoch);
         // Nobody polls, so nobody answers: the script may still apply it, so the outcome is unknown.

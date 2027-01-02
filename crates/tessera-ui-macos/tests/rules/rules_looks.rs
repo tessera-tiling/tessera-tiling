@@ -23,9 +23,8 @@ mod native {
     use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
         NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
-        NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSBox, NSButton,
-        NSCellImagePosition, NSColor, NSColorSpace, NSImageView, NSStackView, NSTextField, NSView,
-        NSWindow,
+        NSApplication, NSApplicationActivationPolicy, NSBox, NSButton, NSCellImagePosition,
+        NSColor, NSColorSpace, NSImageView, NSStackView, NSTextField, NSView, NSWindow,
     };
     use objc2_foundation::NSSize;
     use tessera_settings::FloatingBundle;
@@ -34,7 +33,7 @@ mod native {
         OpenWindows, PreferencesChange, PreferencesModel, WorkspaceAssignmentRow,
     };
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use tessera_ui::toolkit::names::ColorSpec;
     use tessera_ui::{ActionBus, PreferencesHost};
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_macos::peers::spec_color;
@@ -73,7 +72,9 @@ mod native {
                 enabled,
                 id: id.to_owned(),
                 window_titles: Vec::new(),
-                workspace: 1,
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(1),
+                ),
             })
             .collect();
         model
@@ -301,9 +302,6 @@ mod native {
 
         // The verdict: an accent-soft box with no outline, rounded as a control, led by the symbol
         // of its target.
-        // SAFETY: a system appearance name.
-        let dark = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua })
-            .expect("the dark appearance");
         let soft_boxes: Vec<_> = views
             .iter()
             .filter_map(|view| view.downcast_ref::<NSBox>())
@@ -314,30 +312,14 @@ mod native {
                 let symbols = under
                     .iter()
                     .filter_map(|view| view.downcast_ref::<NSImageView>())
-                    .map(|image| {
-                        (
-                            image.image().is_some(),
-                            image
-                                .contentTintColor()
-                                .map(|color| (light_rgb(&color), rgb(&color, &dark))),
-                        )
-                    })
+                    .map(|image| image.image().is_some())
                     .collect::<Vec<_>>();
                 (surface.borderWidth(), surface.cornerRadius(), symbols)
             })
             .collect();
         let control_radius = f64::from(drawn.control_radius);
         let verdict = soft_boxes.iter().any(|(border, radius, symbols)| {
-            *border == 0.0
-                && *radius == control_radius
-                && symbols.iter().any(|(shown, tint)| {
-                    *shown
-                        && *tint
-                            == Some((
-                                bytes(ColorSpec::role(Color::Accent)),
-                                rgb(&spec_color(ColorSpec::role(Color::Accent)), &dark),
-                            ))
-                })
+            *border == 0.0 && *radius == control_radius && symbols.iter().any(|shown| *shown)
         });
         if !verdict {
             problems.push(format!(

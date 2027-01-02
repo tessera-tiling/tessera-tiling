@@ -274,10 +274,6 @@ fn with_two_monitors_layouts_has_the_per_monitor_switch_and_follow_lives_on_area
         // Scope and Output choices are gone.
         named::<gtk4::Widget>(&root, "session.arrangement");
         assert!(
-            find_widget(&root, &|widget| widget.widget_name() == "session.output").is_none(),
-            "Layouts no longer carries the single-output selector"
-        );
-        assert!(
             find_widget(&root, &|widget| widget.widget_name()
                 == "layouts.follow-space")
             .is_none(),

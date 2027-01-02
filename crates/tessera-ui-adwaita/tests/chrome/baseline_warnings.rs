@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Opening the libadwaita preferences window logs no `Gtk-WARNING` or
-//! `Gtk-CRITICAL` of Tessera's making: the warnings of the whole run, captured
+//! `Gtk-CRITICAL` of Tessera's making on any page: the warnings of the whole run, captured
 //! through GLib's log writer, are within the list below. A warning that is not
 //! in the list fails the test, so a new one cannot become the baseline unseen.
 //! Needs a display (the `x11` live session).
@@ -35,6 +35,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_settings::Settings;
 use tessera_ui::PreferencesModel;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui_gtk_toolkit::configure_application_with_look;
 use tessera_ui_gtk_toolkit::preferences::GtkLook;
 use tessera_ui_gtk_toolkit::preferences::PreferencesServices;
@@ -104,6 +105,11 @@ fn the_libadwaita_preferences_window_logs_only_the_expected_warnings() {
             "window content reaches its fixed width"
         );
         pump_for(std::time::Duration::from_millis(1500));
+        // A page builds its rows when it is first shown.
+        for section in SectionId::all() {
+            app.activate_action(&preferences_page_action(*section), None);
+            pump_for(std::time::Duration::from_millis(300));
+        }
         support::warnings::since(mark)
             .iter()
             .map(normalized)
@@ -121,4 +127,62 @@ fn the_libadwaita_preferences_window_logs_only_the_expected_warnings() {
         unexpected.is_empty(),
         "warnings of the libadwaita preferences window outside the library's own: {unexpected:#?}"
     );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn welcome_refresh_keeps_the_default_without_criticals() {
+    if !support::require_adwaita_display("welcome_refresh_keeps_the_default_without_criticals") {
+        return;
+    }
+    support::synced(|| {
+        let mark = support::warnings::mark();
+        let app = support::application("app.tesseratiling.AdwWelcomeRefresh");
+        let look = support::adwaita_look();
+        let mut model = PreferencesModel::from_config(
+            Settings::default(),
+            &tessera_i18n::Localizer::with_locale("en"),
+        );
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let snapshot = model.clone();
+        configure_application_with_look(
+            &app,
+            look,
+            model,
+            PreferencesServices::new(Rc::new(move || snapshot.clone()), Rc::new(|_| Ok(()))),
+        );
+        app.activate_action("preferences", None);
+        let window = app.windows().pop().expect("Welcome opened");
+        assert_eq!(
+            window.title().as_deref(),
+            Some(support::en("ui-welcome-title").as_str())
+        );
+        // Refresh before the first after-paint.
+        app.activate_action(tessera_ui::SESSION_CHANGED_ACTION, None);
+        support::settle();
+        let kept = window.default_widget().expect("a refresh keeps a default");
+        assert!(kept.is_ancestor(&window));
+        drop(kept);
+        app.activate_action("preferences", None);
+        assert!(wait_until(|| window.is_mapped()));
+
+        let old = window.default_widget().expect("Welcome has a default");
+        app.activate_action("preferences", None);
+        let current = window.default_widget().expect("Welcome keeps its default");
+        assert_eq!(current, old);
+        assert!(current.is_ancestor(&window));
+        window.destroy();
+        support::settle();
+        let criticals: Vec<_> = support::warnings::since_matching(mark, |level| {
+            level == gtk4::glib::LogLevel::Critical
+        })
+        .into_iter()
+        .filter(|entry| matches!(entry.domain.as_str(), "Gtk" | "GLib-GObject"))
+        .collect();
+        assert!(criticals.is_empty(), "Welcome logged {criticals:#?}");
+    });
 }

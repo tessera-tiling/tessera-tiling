@@ -24,17 +24,6 @@ impl qobject::TextCatalog {
         QString::from(text.as_str())
     }
 
-    /// The GTK accelerator a key sequence the recorder read (`Ctrl+Alt+K`) stands for;
-    /// empty when it is no combination to keep.
-    pub fn accelerator(&self, sequence: &QString) -> QString {
-        let tessera_ui::preferences::chord::RecordedChord::Chord(name) =
-            crate::peers::recorder::from_sequence(&String::from(sequence))
-        else {
-            return QString::default();
-        };
-        QString::from(name.as_str())
-    }
-
     /// The key sequence (`Ctrl+Alt+K`) of a GTK accelerator, for the recorder to show;
     /// empty for a disabled shortcut.
     pub fn sequence(&self, accelerator: &QString) -> QString {
@@ -70,30 +59,28 @@ impl qobject::TextCatalog {
         arg_text(&id, "page", &page)
     }
 
-    /// A form row's label with the punctuation its language closes it with (`ui-form-label`).
-    pub fn tr_form_label(&self, label: &QString) -> QString {
-        let label = String::from(label);
-        arg_text("ui-form-label", "label", &label)
-    }
-
-    /// How many answers a search found, as the catalog words it (`3 results`).
-    pub fn search_count_text(&self, count: i32) -> QString {
-        let text = app().map_or_default(|app| {
-            tessera_ui::preferences::navigation::navigation_result_count(
-                &app.localizer(),
-                usize::try_from(count).unwrap_or(0),
+    /// The text the core gives the label of a form row, or of a `title` that stands alone.
+    pub fn form_label(&self, label: &QString, title: bool) -> QString {
+        QString::from(
+            tessera_ui::preferences::page_composition::form_label(
+                &words(),
+                &String::from(label),
+                title,
             )
-        });
-        QString::from(text.as_str())
+            .as_str(),
+        )
     }
 }
 
-/// The text of `id` with one string argument: the open window's own, or the resolved
-/// language's while no window is open.
+/// The words of the open window, or of the resolved language while no window is open.
+fn words() -> Rc<tessera_i18n::Localizer> {
+    app().map_or_else(|| Rc::new(no_window_localizer()), |app| app.localizer())
+}
+
+/// The text of `id` with one string argument.
 fn arg_text(id: &str, name: &'static str, value: &str) -> QString {
-    let localizer = app().map_or_else(|| Rc::new(no_window_localizer()), |app| app.localizer());
     QString::from(
-        localizer
+        words()
             .text_with_pairs(id, &[(name, value.to_owned())])
             .as_str(),
     )

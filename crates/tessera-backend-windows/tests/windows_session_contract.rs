@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Windows User32, UIPI, DWM, and Desktop GUID contract tests.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -40,6 +41,7 @@ fn setup_test_session() -> (
 
     // Insert primary monitor
     client.insert_monitor(MonitorInfoRecord {
+        edid: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -284,6 +286,13 @@ fn registering_again_reports_failed_release_and_preserves_owned_grabs() {
     let (client, _clock, session) = setup_test_session();
     GlobalHotkeyRegister::register(&session, &[chord("j", ShortcutAction::FocusMain)])
         .expect("register A");
+    let old_id = *client
+        .hotkeys
+        .lock()
+        .unwrap()
+        .keys()
+        .next()
+        .expect("old id");
     client.unregister_fails.store(true, Ordering::Release);
     let result = GlobalHotkeyRegister::register(&session, &[chord("k", ShortcutAction::SwapMain)])
         .expect("partial result");
@@ -295,9 +304,41 @@ fn registering_again_reports_failed_release_and_preserves_owned_grabs() {
         }
     ));
     assert_eq!(client.hotkeys.lock().unwrap().len(), 1);
+    assert_eq!(
+        client
+            .hotkeys
+            .lock()
+            .unwrap()
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [old_id]
+    );
+    client.push_event(WinEvent::Hotkey(old_id));
+    client.push_event(WinEvent::Hotkey(old_id + 1));
+    assert_eq!(
+        session.events().expect("events"),
+        [BackendEvent::ShortcutTriggered(ShortcutAction::FocusMain)]
+    );
     client.unregister_fails.store(false, Ordering::Release);
     GlobalHotkeyUnregister::unregister(&session).expect("retry release");
     assert!(client.hotkeys.lock().unwrap().is_empty());
+}
+#[test]
+fn windows_suppresses_repeats_for_every_registered_action() {
+    let (client, _clock, session) = setup_test_session();
+    GlobalHotkeyRegister::register(
+        &session,
+        &[
+            chord("j", ShortcutAction::FocusMain),
+            chord("k", ShortcutAction::ShowShortcuts),
+        ],
+    )
+    .expect("register");
+
+    let repeat_flags = client.repeat_suppressed.lock().unwrap();
+    assert_eq!(repeat_flags.len(), 2);
+    assert!(repeat_flags.values().all(|suppress| *suppress));
 }
 
 #[test]
@@ -596,6 +637,49 @@ fn a_text_key_without_control_alt_or_super_is_refused_and_never_registered() {
 }
 
 #[test]
+fn focus_restores_the_previous_placement_even_if_foreground_already_matches() {
+    use tessera_backend::facets::FocusOutcome;
+
+    for maximized in [false, true] {
+        let (client, _, session) = setup_test_session();
+        let hwnd = Hwnd::new(600);
+        let id = hwnd.to_window_id();
+        client.insert_window(Win32WindowRecord {
+            is_maximized: maximized,
+            ..window(600, None)
+        });
+        client.show_window_minimize(hwnd).unwrap();
+        client.set_foreground(Some(hwnd));
+        assert!(client.windows.lock().unwrap()[&hwnd].is_minimized);
+
+        assert!(matches!(
+            session.focus(id).unwrap(),
+            OperationResult::Applied { observed: FocusOutcome::Executed { window }, .. } if window == id
+        ));
+        let windows = client.windows.lock().unwrap();
+        assert!(!windows[&hwnd].is_minimized);
+        assert_eq!(windows[&hwnd].is_maximized, maximized);
+    }
+}
+
+#[test]
+fn focus_refuses_an_ignored_restore_before_requesting_foreground() {
+    let (client, _, session) = setup_test_session();
+    client.insert_window(Win32WindowRecord {
+        is_minimized: true,
+        ..window(600, None)
+    });
+    client.ignore_show_window.store(true, Ordering::SeqCst);
+    assert_eq!(
+        session.focus(Hwnd::new(600).to_window_id()).unwrap(),
+        OperationResult::Denied {
+            reason: DiagnosticCode::RequestFailed,
+        }
+    );
+    assert_eq!(client.set_foreground_calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn a_show_state_change_counts_only_after_the_reread_confirms_it() {
     let (client, _clock, session) = setup_test_session();
     let hwnd = Hwnd::new(600);
@@ -783,6 +867,33 @@ fn the_discovered_desktops_are_listed_in_id_order_and_reported_by_the_environmen
 }
 
 #[test]
+fn reversing_desktop_enumeration_keeps_the_same_ids_and_labels() {
+    let [first, second, third] = [1, 2, 3].map(|n| DesktopGuid::new([n; 16]));
+    let read = |elsewhere| {
+        let (client, _clock, session) = setup_test_session();
+        client.insert_window(window(1, Some(second)));
+        client.set_foreground(Some(Hwnd::new(1)));
+        *client.cloaked_desktops.lock().unwrap() = elsewhere;
+
+        let snapshot = session.snapshot().expect("inventory with cloaked desktops");
+        let environment = session.inspection().unwrap().environment().unwrap();
+        assert_eq!(environment.desktop_names, snapshot.workspace_names);
+        // The foreground is registered first. The remaining IDs are allocated in GUID order.
+        assert_eq!(
+            snapshot.workspace_keys,
+            [second, first, third].map(|guid| guid.to_string())
+        );
+        assert_eq!(snapshot.workspace, snapshot.workspaces[0]);
+        (
+            snapshot.workspaces,
+            snapshot.workspace_keys,
+            snapshot.workspace_names,
+        )
+    };
+    assert_eq!(read(vec![first, third]), read(vec![third, first]));
+}
+
+#[test]
 fn a_closed_desktop_leaves_the_snapshot_and_the_others_keep_their_ids() {
     let (client, _clock, session) = setup_test_session();
     let guids: Vec<DesktopGuid> = (1..=3).map(|n| DesktopGuid::new([n; 16])).collect();
@@ -808,9 +919,65 @@ fn a_closed_desktop_leaves_the_snapshot_and_the_others_keep_their_ids() {
     assert_eq!(environment.desktop_count, 2);
     assert_eq!(environment.current_desktop, Some(0));
 
-    // A desktop that comes back gets a new id, never one handed out before.
-    let reopened = session.get_or_register_desktop(guids[1]);
-    assert!(ids.iter().all(|id| *id != reopened));
+    // A new desktop never gets an id handed out before; the one that comes back has its own.
+    let opened = session.get_or_register_desktop(DesktopGuid::new([4; 16]));
+    assert!(ids.iter().all(|id| *id != opened));
+    assert_eq!(session.get_or_register_desktop(guids[1]), ids[1]);
+}
+
+#[test]
+fn the_text_of_a_desktop_has_the_order_of_its_bytes_and_reads_back() {
+    let desktop = DesktopGuid::new(std::array::from_fn(|at| at as u8));
+    let text = "00010203-0405-0607-0809-0a0b0c0d0e0f";
+    assert_eq!(desktop.to_string(), text);
+    assert_eq!(DesktopGuid::from_text(text), Some(desktop));
+    for wrong in ["", "00010203", "zz010203-0405-0607-0809-0a0b0c0d0e0f"] {
+        assert_eq!(DesktopGuid::from_text(wrong), None, "{wrong}");
+    }
+}
+
+/// The next session starts while another desktop is in front: each desktop has its number again.
+#[test]
+fn a_desktop_has_the_same_id_after_a_restart_whatever_desktop_is_in_front() {
+    let guids = [DesktopGuid::new([1; 16]), DesktopGuid::new([2; 16])];
+    let read = |front: usize, known: &BTreeMap<String, WorkspaceId>, next| {
+        let (client, _clock, session) = setup_test_session();
+        assert!(session.restore_workspace_ids(known, next));
+        client.insert_window(window(1, Some(guids[front])));
+        client.set_foreground(Some(Hwnd::new(1)));
+        *client.cloaked_desktops.lock().unwrap() = vec![guids[1 - front]];
+        let snapshot = session.snapshot().expect("snapshot");
+        let keys = snapshot.workspace_keys.into_iter();
+        let ids: BTreeMap<_, _> = keys.zip(snapshot.workspaces).collect();
+        (ids, snapshot.workspace)
+    };
+    let (first, on_first) = read(0, &BTreeMap::new(), WorkspaceId::FIRST);
+    let (second, on_second) = read(1, &first, WorkspaceId::new(3));
+    assert_eq!(first, second);
+    assert_eq!(first[&guids[0].to_string()], on_first);
+    assert_eq!(first[&guids[1].to_string()], on_second);
+}
+
+/// The file is read only after the desktops were counted: its numbers take their place.
+#[test]
+fn numbers_restored_after_the_first_inventory_replace_the_counted_ones() {
+    let guids = [DesktopGuid::new([1; 16]), DesktopGuid::new([2; 16])];
+    let (client, _clock, session) = setup_test_session();
+    client.insert_window(window(1, Some(guids[0])));
+    client.set_foreground(Some(Hwnd::new(1)));
+    *client.cloaked_desktops.lock().unwrap() = vec![guids[1]];
+    let read = || {
+        let snapshot = session.snapshot().expect("snapshot");
+        let keys = snapshot.workspace_keys.into_iter();
+        let ids: Vec<_> = keys.zip(snapshot.workspaces).collect();
+        (ids, snapshot.workspace)
+    };
+    let [a, b] = guids.map(|guid| guid.to_string());
+    let [one, two] = [1, 2].map(WorkspaceId::new);
+    assert_eq!(read(), (vec![(a.clone(), one), (b.clone(), two)], one));
+    let stored = [(a.clone(), two), (b.clone(), one)].into();
+    assert!(session.restore_workspace_ids(&stored, WorkspaceId::new(3)));
+    assert_eq!(read(), (vec![(b, one), (a, two)], two));
 }
 
 #[test]
@@ -1068,6 +1235,7 @@ fn setup_144_dpi_session() -> (Arc<FakeWin32Client>, WindowsUser32Session<FakeWi
     let client = Arc::new(FakeWin32Client::new());
     let session = WindowsUser32Session::new(client.clone(), Arc::new(FakeClock::default()));
     client.insert_monitor(MonitorInfoRecord {
+        edid: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -1159,7 +1327,8 @@ fn frames_read_at_144_dpi_are_logical() {
     let snapshot = session.snapshot().expect("snapshot");
     let window = &snapshot.windows[0];
     assert_eq!(window.frame, Rect::new(200, 200, 800, 600).unwrap());
-    assert_eq!(window.client, Rect::new(192, 192, 816, 616).unwrap());
+    assert_eq!(window.client, window.frame);
+    assert_eq!(window.extents, None);
     assert_eq!(snapshot.screen, Rect::new(0, 0, 1920, 1080).unwrap());
 
     client.push_event(WinEvent::Moved(Hwnd::new(701)));
@@ -1212,6 +1381,7 @@ fn a_geometry_request_at_144_dpi_is_converted_to_physical_pixels_once() {
 
 fn dpi_monitor(id: u64, name: &str, rect: RawRect, dpi: u32, primary: bool) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        edid: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,
@@ -1318,6 +1488,24 @@ fn primary_100_and_secondary_150_to_the_right_share_one_logical_desktop() {
         Rect::new(100, 100, 400, 300).unwrap(),
     );
     assert_eq!(on_primary, RawRect::new(100, 100, 500, 400));
+}
+
+#[test]
+fn a_window_moves_from_100_percent_to_150_percent_with_the_target_frame() {
+    let (client, session) = session_with_monitors(vec![
+        dpi_monitor(1, "P", RawRect::new(0, 0, 1920, 1080), 96, true),
+        dpi_monitor(2, "S", RawRect::new(1920, 0, 4800, 1620), 144, false),
+    ]);
+    plain_window(&client, 803, 1, RawRect::new(100, 100, 500, 400));
+    assert_eq!(
+        request_and_read_physical(
+            &client,
+            &session,
+            803,
+            Rect::new(2000, 100, 400, 300).unwrap()
+        ),
+        RawRect::new(2040, 150, 2640, 600),
+    );
 }
 
 #[test]
@@ -1535,6 +1723,10 @@ mod adapter_semantics {
             ..window(41, None)
         });
 
+        assert_eq!(
+            session.snapshot().unwrap().elsewhere,
+            Known(vec![hwnd.to_window_id()])
+        );
         let found =
             unreadable_frame_violations(&session, session.inspection(), hwnd.to_window_id());
         assert!(found.is_empty(), "{found:#?}");
@@ -1831,6 +2023,22 @@ mod picking {
     }
 
     #[test]
+    fn an_expired_pick_then_explicit_cancel_still_reports_one_terminal_event() {
+        let (client, clock, session) = setup_test_session();
+        picker(&session).begin_pick().expect("begin");
+        assert!(client.pick_running.load(Ordering::SeqCst));
+
+        clock.advance(PICK_TIMEOUT + Duration::from_secs(1));
+        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
+        assert!(!client.pick_running.load(Ordering::SeqCst));
+
+        picker(&session)
+            .cancel_pick()
+            .expect("cancel after timeout");
+        assert!(picks(&session).is_empty());
+    }
+
+    #[test]
     fn a_click_before_the_deadline_wins_over_the_deadline() {
         let (client, clock, session) = setup_test_session();
         client.insert_window(window(9, None));
@@ -1863,33 +2071,30 @@ mod picking {
     }
 
     #[test]
-    fn a_dead_event_thread_ends_the_pick_that_waits_with_one_cancel() {
-        let (client, _clock, session) = setup_test_session();
-        picker(&session).begin_pick().expect("begin");
-        client.pick_cancel_fails.store(true, Ordering::SeqCst);
-        client.push_event(WinEvent::Lost);
-
-        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
-        assert!(picks(&session).is_empty());
-        // The pick is over for the session too: a new one can begin.
-        client.pick_cancel_fails.store(false, Ordering::SeqCst);
-        picker(&session).begin_pick().expect("begin again");
-    }
-
-    #[test]
-    fn an_expired_pick_whose_client_cannot_cancel_ends_with_one_cancel_and_no_lost() {
+    fn a_failed_cancel_does_not_report_a_terminal_event_while_capture_may_remain() {
         let (client, clock, session) = setup_test_session();
         picker(&session).begin_pick().expect("begin");
         client.pick_cancel_fails.store(true, Ordering::SeqCst);
+        clock.advance(PICK_TIMEOUT + Duration::from_secs(1));
 
-        clock.advance(PICK_TIMEOUT - Duration::from_secs(1));
-        assert!(picks(&session).is_empty(), "still waiting");
-        clock.advance(Duration::from_secs(2));
-        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
-        assert!(picks(&session).is_empty(), "one event per pick");
-        // The pick is over for the session too: a new one can begin.
+        assert!(session.events().is_err());
+        assert!(client.pick_running.load(Ordering::SeqCst));
+
         client.pick_cancel_fails.store(false, Ordering::SeqCst);
-        picker(&session).begin_pick().expect("begin again");
+        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
+        assert!(!client.pick_running.load(Ordering::SeqCst));
+        assert!(picks(&session).is_empty());
+    }
+
+    #[test]
+    fn a_lost_event_reports_cancellation_after_the_client_releases_capture() {
+        let (client, _clock, session) = setup_test_session();
+        picker(&session).begin_pick().expect("begin");
+        client.push_event(WinEvent::Lost);
+
+        assert_eq!(picks(&session), [BackendEvent::PickCancelled]);
+        assert!(!client.pick_running.load(Ordering::SeqCst));
+        assert!(picks(&session).is_empty());
     }
 
     #[test]
@@ -2282,6 +2487,7 @@ fn an_elevated_fullscreen_request_is_not_applied() {
 
 fn named_monitor(device: &str, friendly: Option<&str>) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        edid: None,
         friendly_name: friendly.map(str::to_owned),
         ..dpi_monitor(1, device, RawRect::new(0, 0, 1920, 1080), 96, true)
     }
@@ -2297,11 +2503,9 @@ fn an_output_is_named_by_its_display_and_stored_by_its_device() {
 
     assert_eq!(output.name, "DELL U2720Q");
     assert_eq!(output.output, OutputId::from_stable_key(r"\\.\DISPLAY1"));
-    let key = session
-        .output_storage_key(output.output)
-        .expect("a stored output keeps its device name");
-    assert_eq!(key.key, r"\\.\DISPLAY1");
-    assert!(key.legacy.is_empty());
+    let handle = session.output_handle(output.output).expect("a handle");
+    assert_eq!(handle.handle, r"\\.\DISPLAY1");
+    assert!(handle.older_keys.is_empty());
 }
 
 #[test]
@@ -2313,7 +2517,115 @@ fn an_output_without_a_display_name_is_named_by_its_device_alone() {
 
     assert_eq!(output.name, "DISPLAY2");
     assert_eq!(
-        session.output_storage_key(output.output).map(|key| key.key),
+        session
+            .output_handle(output.output)
+            .map(|handle| handle.handle),
         Some(r"\\.\DISPLAY2".to_owned())
     );
+}
+
+#[test]
+fn elsewhere_tracks_cloaked_destroyed_and_unknown_windows() {
+    let (client, _, session) = setup_test_session();
+    let handle = Hwnd::new(444);
+    let id = handle.to_window_id();
+    let desktop = DesktopGuid::new([2; 16]);
+    client.insert_window(window(1, Some(DesktopGuid::new([1; 16]))));
+    client.set_foreground(Some(Hwnd::new(1)));
+    client.insert_window(window(handle.raw(), Some(desktop)));
+    let visible = session.snapshot().unwrap();
+    let workspace = session.get_or_register_desktop(desktop);
+    assert!(visible.window(id).is_some());
+    assert_eq!(visible.elsewhere, Known(vec![]));
+
+    client
+        .windows
+        .lock()
+        .unwrap()
+        .get_mut(&handle)
+        .unwrap()
+        .is_visible = false;
+    let cloaked = session.snapshot().unwrap();
+    assert!(cloaked.window(id).is_none());
+    assert_eq!(cloaked.elsewhere, Known(vec![id]));
+    assert!(cloaked.workspaces.contains(&workspace));
+
+    client.windows.lock().unwrap().remove(&handle);
+    let destroyed = session.snapshot().unwrap();
+    assert!(destroyed.window(id).is_none());
+    assert_eq!(destroyed.elsewhere, Known(vec![]));
+    client.desktop_read_failed.store(true, Ordering::Relaxed);
+    assert_eq!(
+        session.snapshot().unwrap().elsewhere,
+        Unknown(Unobserved::Unread)
+    );
+}
+
+#[test]
+fn an_unread_desktop_does_not_erase_a_cloaked_windows_place() {
+    let (client, _, session) = setup_test_session();
+    client.insert_window(window(1, Some(DesktopGuid::new([1; 16]))));
+    let other = DesktopGuid::new([2; 16]);
+    let workspace = session.get_or_register_desktop(other);
+    client.insert_window(Win32WindowRecord {
+        is_visible: false,
+        desktop_id: Unknown(Unobserved::Unread),
+        ..window(2, None)
+    });
+    let snapshot = session.snapshot().unwrap();
+    assert_eq!(snapshot.elsewhere, Unknown(Unobserved::Unread));
+    assert!(snapshot.workspaces.contains(&workspace));
+}
+
+#[test]
+fn a_window_that_shows_again_during_the_read_stays_open() {
+    let (client, _, session) = setup_test_session();
+    let handle = Hwnd::new(444);
+    let id = handle.to_window_id();
+    client.hidden.lock().unwrap().push(handle);
+    session.snapshot().unwrap();
+
+    // It is in neither list of this read.
+    client.hidden.lock().unwrap().clear();
+    client.unlisted.lock().unwrap().push(handle);
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![id]));
+
+    client.unlisted.lock().unwrap().clear();
+    client.insert_window(Win32WindowRecord {
+        hwnd: handle,
+        ..window(0, None)
+    });
+    let shown = session.snapshot().unwrap();
+    assert!(shown.window(id).is_some());
+    assert_eq!(shown.elsewhere, Known(vec![]));
+
+    client.windows.lock().unwrap().clear();
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
+}
+
+/// `unread`: the system did not say in the read before which windows are on other desktops.
+#[test]
+fn a_shown_window_that_hides_and_shows_again_stays_open() {
+    for unread in [false, true] {
+        let (client, _, session) = setup_test_session();
+        let shown = Win32WindowRecord {
+            hwnd: Hwnd::new(444),
+            ..window(0, None)
+        };
+        let id = shown.hwnd.to_window_id();
+        client.insert_window(shown.clone());
+        client.desktop_read_failed.store(unread, Ordering::Relaxed);
+        assert!(session.snapshot().unwrap().window(id).is_some());
+
+        // It is in neither list, for one read or for as long as its program hides it.
+        client.desktop_read_failed.store(false, Ordering::Relaxed);
+        client.windows.lock().unwrap().remove(&shown.hwnd);
+        client.unlisted.lock().unwrap().push(shown.hwnd);
+        for _ in 0..2 {
+            assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![id]));
+        }
+
+        client.unlisted.lock().unwrap().clear();
+        assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
+    }
 }

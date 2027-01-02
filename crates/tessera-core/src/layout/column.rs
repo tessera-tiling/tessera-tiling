@@ -37,6 +37,7 @@ pub(super) fn column(input: SplitInput<'_>, weights: &[u16]) -> Result<Vec<Rect>
     restack(
         &mut columns,
         Strip {
+            axis: Some(super::SizeAxis::Width),
             start: area.x(),
             length: area.width(),
             floors,

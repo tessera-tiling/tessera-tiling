@@ -6,18 +6,21 @@
 //!
 //! Before this test the three panels were registered in the QML module and instantiated by no
 //! file: nothing in the window led to them. Each panel is asked for by the QML type it is
-//! drawn with (`Panel::component`), so a window that cannot reach a panel, or that reaches
+//! drawn with (`fixtures::component`), so a window that cannot reach a panel, or that reaches
 //! another one, fails here.
 
 use crate::support;
 use crate::support::fixtures::{
-    ABOUT_VIEW, BACK, KEY_DOWN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
+    ABOUT_VIEW, BACK, KEY_DOWN, KEY_RETURN, OPEN_PANEL, OpenWindow, PANEL, Probe, ScriptedPicker,
+    component, keep_both_schemes,
 };
 use tessera_ui::SectionId;
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui_qt::platform::{bridge, shim};
-use tessera_ui_qt::preferences::navigation::{Panel, panel_of};
 
 use super::navigation_common::{builder, open};
+
+pub(super) mod geometry;
 
 /// Every group caption is drawn by the first section of its group, above the title of that
 /// section, and the untitled last group has no caption at all.
@@ -65,6 +68,12 @@ crate::support::qt_tests! {
             "the window did not take the compact layout"
         );
         support::settle();
+        assert_eq!(
+            open.number("page-title", "lineHeight"),
+            tessera_ui::toolkit::design_values::DesignValues::qt_title_line_px(
+                tessera_ui::toolkit::design_values::DesignValues::QT_BODY_POINTS,
+            )
+        );
         let head = open.number("page-header", "y");
         let desc = open.number("page-description", "y");
         let pairs = [
@@ -158,7 +167,7 @@ crate::support::qt_tests! {
     fn the_rows_measure_the_page_column_width_the_core_names() {
         let open = open();
         // The window the prototype states: wide enough that the column is not shrunk.
-        assert!(open.root.set_text("preferences", "width", "1120"));
+        assert!(open.root.set_text("preferences", "fixedWidth", "1120"));
         crate::support::settle();
         assert!(open.root.invoke("collectFrames"));
         let table: serde_json::Value =
@@ -183,19 +192,34 @@ crate::support::qt_tests! {
         assert!(checked > 0, "no page was measured");
     }
 
-    /// Captions remain; native section highlighting replaces removed rules and custom borders.
+    /// Every caption has a rule, and the open row keeps the native highlight.
     fn groups_keep_captions_and_open_row_uses_native_highlight() {
         let open = open();
         let pages = open.state.pages();
         assert_captions_in_model_order(&open, "current sidebar contract");
-        for position in 0..pages.len() {
-            assert!(
-                open.root.type_of(&format!("group-rule-{position}")).is_none(),
-                "unexpected separator above row {position}"
-            );
+        for (position, page) in pages.iter().enumerate() {
+            let starts_group =
+                !page.group.is_empty() && (position == 0 || pages[position - 1].group != page.group);
+            let rule = format!("group-rule-{position}");
+            if starts_group {
+                assert_eq!(open.text(&rule, "visible"), "true", "missing caption rule above row {position}");
+                assert!(open.number(&rule, "width") > 0.0, "caption rule above row {position} has no width");
+            } else {
+                assert!(
+                    open.root.type_of(&rule).is_none(),
+                    "unexpected caption rule above row {position}"
+                );
+            }
         }
         let open_row = open.page_of(SectionId::Spacing);
         open.choose(SectionId::Spacing);
+        for row in 0..pages.len() {
+            assert_eq!(
+                open.root.accessible_selected(&format!("section-{row}")),
+                Some(row == open_row),
+                "selection of row {row}"
+            );
+        }
         let highlighted = || open.text(&format!("section-{open_row}"), "highlighted");
         assert_eq!(highlighted(), "true", "the open row has no native highlight");
         assert!(open.root.emit(&format!("section-{open_row}"), "pressed"));
@@ -226,8 +250,9 @@ crate::support::qt_tests! {
     /// is a deviation.
     fn the_open_row_is_the_prototype_accent_tint_with_an_outline() {
         let open = open();
-        open.choose(SectionId::Spacing);
         let row = format!("section-{}", open.page_of(SectionId::Spacing));
+        assert!(open.root.emit(&row, "pressed"));
+        open.choose(SectionId::Spacing);
         assert_eq!(open.number(&row, "background.border.width"), 1.0);
         let accent = open.text(&row, "background.border.color");
         let fill = open.text(&row, "background.color");
@@ -456,42 +481,26 @@ crate::support::qt_tests! {
         }
     }
 
-    fn only_the_sections_that_have_a_panel_offer_it() {
+    /// Each section opens the panel the core gives it as its page: no button opens it.
+    fn every_section_opens_the_panel_the_core_gives_it() {
         let open = open();
-        let mut offered = 0;
         for page in open.state.pages() {
             open.choose(page.section);
-            let expected = panel_of(page.section);
-            let visible = open.root.text_of(OPEN_PANEL, "visible");
-            match expected {
-                // An inline panel is the page's own cards: no button opens it.
-                Some(panel) if panel.inline() => {
-                    assert_ne!(visible.as_deref(), Some("true"));
-                    assert_eq!(open.panel().as_deref(), Some(panel.component()));
-                    offered += 1;
-                }
-                Some(panel) => {
-                    assert_eq!(
-                        visible.as_deref(),
-                        Some("true"),
-                        "the {:?} page does not offer its panel",
-                        page.section
-                    );
-                    // The label is the catalog's text for the panel, not its id.
-                    let label = open.text(OPEN_PANEL, "text");
-                    assert_eq!(label, open.state.text(panel.title_id()));
-                    assert_ne!(label, panel.title_id());
-                    offered += 1;
-                }
-                None => assert_ne!(
-                    visible.as_deref(),
-                    Some("true"),
-                    "the {:?} page offers a panel it does not have",
-                    page.section
-                ),
-            }
+            assert_ne!(
+                open.root.text_of(OPEN_PANEL, "visible").as_deref(),
+                Some("true"),
+                "the {:?} page offers a panel that is the page itself",
+                page.section
+            );
+            assert_eq!(
+                open.panel().as_deref(),
+                Some(component(SectionPanel::of(page.section))),
+                "{:?}",
+                page.section
+            );
+            assert_eq!(open.text(PANEL, "visible"), "true", "{:?}", page.section);
+            assert!(open.number(PANEL, "width") > 0.0, "{:?}", page.section);
         }
-        assert_eq!(offered, Panel::ALL.len(), "a panel was never offered");
     }
 
     /// Every sidebar icon, the pictograms the application ships and the standard ones, resolves
@@ -508,40 +517,31 @@ crate::support::qt_tests! {
         }
     }
 
-    fn every_rich_panel_opens_over_its_section_from_the_sidebar() {
-        for panel in Panel::ALL {
-            let open = open();
-            open.choose(panel.section());
-            if !panel.inline() {
-                assert_eq!(
-                    open.panel(),
-                    None,
-                    "{panel:?} is open before the reader asked for it"
-                );
-                open.open_panel(panel);
-            }
-            assert_eq!(
-                open.panel().as_deref(),
-                Some(panel.component()),
-                "the window did not reach {}",
-                panel.component()
-            );
-            assert_eq!(
-                open.text(PANEL, "visible"),
-                "true",
-                "{} is loaded but not shown",
-                panel.component()
-            );
-            let width: f64 = open.text(PANEL, "width").parse().unwrap();
-            assert!(width > 0.0, "{} has no width", panel.component());
-        }
+    /// A screen reader presses a row, or puts the focus on it and the person presses Return.
+    fn a_screen_reader_opens_a_row_by_a_press_and_by_focus_and_return() {
+        let open = open();
+        let row = |section| {
+            let sections = open.app().sections();
+            let at = sections.iter().position(|id| *id == section);
+            format!("section-{}", at.expect("the sidebar lists the section"))
+        };
+        assert!(open.root.accessible_press(&row(SectionId::Spacing)), "the row offers a press");
+        support::until(|| open.app().controller().shown() == SectionId::Spacing);
+        assert_eq!(open.app().controller().shown(), SectionId::Spacing);
+
+        assert!(open.root.emit(&row(SectionId::Mouse), "forceActiveFocus"));
+        support::settle();
+        assert_eq!(open.app().controller().shown(), SectionId::Spacing, "the focus opens nothing");
+        assert!(open.root.press_key("", KEY_RETURN, 0, "\r"));
+        support::until(|| open.app().controller().shown() == SectionId::Mouse);
+        assert_eq!(open.app().controller().shown(), SectionId::Mouse);
     }
 
     fn the_rules_page_is_its_panel_without_a_back_button() {
         let open = open();
         open.choose(SectionId::Rules);
         let page = open.page_of(SectionId::Rules);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Rules.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Rules)));
         // The panel is the page: no button opens it, none leaves it, the generic rows are gone.
         assert_ne!(
             open.root.text_of(OPEN_PANEL, "visible").as_deref(),
@@ -597,12 +597,12 @@ crate::support::qt_tests! {
     fn another_section_closes_the_open_panel() {
         let open = open();
         open.choose(SectionId::Rules);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Rules.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Rules)));
 
         open.choose(SectionId::Spacing);
         assert_eq!(
             open.panel().as_deref(),
-            Some(tessera_ui_qt::preferences::navigation::SETTINGS_COMPONENT),
+            Some(component(SectionPanel::Settings)),
             "the panel stayed over another section"
         );
         let page = open.page_of(SectionId::Spacing);
@@ -657,7 +657,7 @@ crate::support::qt_tests! {
     fn a_search_answer_leaves_the_panel_for_the_control_it_names() {
         let open = open();
         open.choose(SectionId::Rules);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Rules.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Rules)));
 
         // What the sidebar's search does: the section and the control to scroll to.
         let page = open.page_of(SectionId::About);
@@ -784,7 +784,8 @@ crate::support::qt_tests! {
             end()
         );
 
-        // The reader scrolls straight to the end of the page.
+        // The page is at rest when the reader scrolls straight to its end.
+        support::settle();
         let reached = end();
         assert!(
             open.root

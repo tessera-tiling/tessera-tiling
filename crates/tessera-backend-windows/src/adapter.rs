@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Windows User32 factory implementing `BackendFactory`.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use tessera_backend::operation::Clock;
+use tessera_backend::registry::SuccessfulCache;
 use tessera_backend::{
     BackendError, BackendFactory, BackendSlug, NativeSessionFacts, Probe, SessionDriver,
     UnavailableReason,
@@ -20,7 +21,7 @@ type Opener<C> = Box<dyn Fn() -> Result<Arc<C>, Win32CallError> + Send + Sync>;
 /// so the next probe retries.
 pub struct WindowsUser32Factory<C: Win32Client + 'static> {
     opener: Opener<C>,
-    client: Mutex<Option<Arc<C>>>,
+    client: SuccessfulCache<C>,
     clock: Arc<dyn Clock>,
 }
 
@@ -30,7 +31,7 @@ impl<C: Win32Client + 'static> WindowsUser32Factory<C> {
     pub fn new(client: Arc<C>, clock: Arc<dyn Clock>) -> Self {
         Self {
             opener: Box::new(move || Ok(Arc::clone(&client))),
-            client: Mutex::new(None),
+            client: SuccessfulCache::default(),
             clock,
         }
     }
@@ -43,22 +44,13 @@ impl<C: Win32Client + 'static> WindowsUser32Factory<C> {
     ) -> Self {
         Self {
             opener: Box::new(opener),
-            client: Mutex::new(None),
+            client: SuccessfulCache::default(),
             clock,
         }
     }
 
     fn client(&self) -> Result<Arc<C>, Win32CallError> {
-        let mut slot = self
-            .client
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(client) = slot.as_ref() {
-            return Ok(Arc::clone(client));
-        }
-        let client = (self.opener)()?;
-        *slot = Some(Arc::clone(&client));
-        Ok(client)
+        self.client.get_or_try_init(|| (self.opener)())
     }
 
     fn open_session(&self) -> Result<Box<dyn SessionDriver>, BackendError> {

@@ -138,6 +138,32 @@ struct Outcome {
     log: String,
 }
 
+fn resize_windows(display: &str, count: usize) -> (Display, Vec<x11_session::TitledWindow>) {
+    let x = Display::open(display);
+    let windows: Vec<_> = (0..count)
+        .map(|n| map_titled_window(display, &format!("resize-live-{n}")).expect("a window"))
+        .collect();
+    x11_session::assert_only_windows(&x.conn, x.root, windows.iter().map(|w| w.id()));
+    (x, windows)
+}
+
+#[test]
+#[ignore = "requires the private xfwm4 display"]
+fn resize_rejects_a_foreign_window_even_with_a_fixture_title() {
+    if !test_env::require_profile("mouse_resize_live", &["x11", "x11-dummy", "all"]) {
+        return;
+    }
+    let display = std::env::var("DISPLAY").expect("test display");
+    test_env::assert_not_user_display(&display);
+    let _serial = x11_session::display_turn();
+    let foreign = map_titled_window(&display, "resize-live-0").expect("foreign client");
+    let expected = format!("HARNESS: foreign X11 window {}", foreign.id());
+    let message = tessera_backend_test_support::expected_panic::expect_refusal(&expected, || {
+        let _windows = resize_windows(&display, 3);
+    });
+    assert_eq!(message, expected);
+}
+
 fn run(layout: &str, count: usize) -> Option<Outcome> {
     if !test_env::require_profile("mouse_resize_live", &["x11", "x11-dummy", "all"]) {
         return None;
@@ -146,10 +172,7 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     test_env::assert_not_user_display(&display);
     let _serial = x11_session::display_turn();
 
-    let x = Display::open(&display);
-    let windows: Vec<_> = (0..count)
-        .map(|n| map_titled_window(&display, &format!("resize-live-{n}")).expect("a window"))
-        .collect();
+    let (x, windows) = resize_windows(&display, count);
     let read = || -> Vec<Rect> { windows.iter().map(|w| x.frame(w.id())).collect() };
 
     let home = tempfile::tempdir().expect("temp home");
@@ -183,27 +206,29 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     // preferences window, whose GTK painting shares the controller's main loop
     // and starves its ticks: the drag below is then read in one batch after the
     // release and the resize reverts.
-    let app = App(Command::new(env!("CARGO_BIN_EXE_tessera"))
-        .env(
-            "TESSERA_UI_PLUGIN_DIR",
-            ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
-        )
-        .arg("--autostart")
-        .env("NOTIFY_SOCKET", home.path().join("notify.sock"))
-        .env("DISPLAY", &display)
-        .env("WAYLAND_DISPLAY", "")
-        .env("HOME", home.path())
-        .env("XDG_CONFIG_HOME", home.path().join("config"))
-        .env("XDG_DATA_HOME", home.path().join("data"))
-        .env("XDG_STATE_HOME", home.path().join("state"))
-        .env("XDG_CACHE_HOME", home.path().join("cache"))
-        .env("TESSERA_LANG", "en")
-        .env("RUST_LOG", "debug")
-        .stdin(Stdio::null())
-        .stdout(log.try_clone().expect("log handle"))
-        .stderr(log)
-        .spawn()
-        .expect("start tessera"));
+    let app = App(
+        Command::new(tessera_app_test_support::harness::cli::cli_test_binary())
+            .env(
+                "TESSERA_UI_PLUGIN_DIR",
+                ui_plugin::dir(env!("CARGO_TARGET_TMPDIR")),
+            )
+            .arg("--autostart")
+            .env("NOTIFY_SOCKET", home.path().join("notify.sock"))
+            .env("DISPLAY", &display)
+            .env("WAYLAND_DISPLAY", "")
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join("config"))
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .env("XDG_STATE_HOME", home.path().join("state"))
+            .env("XDG_CACHE_HOME", home.path().join("cache"))
+            .env("TESSERA_LANG", "en")
+            .env("RUST_LOG", "debug")
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().expect("log handle"))
+            .stderr(log)
+            .spawn()
+            .expect("start tessera"),
+    );
 
     let titles: Vec<String> = (0..count).map(|n| format!("resize-live-{n}")).collect();
     let settle_frames = |from: Vec<Rect>, require_move: bool| -> Vec<Rect> {
@@ -228,10 +253,20 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     }
     // The unit's TimeoutStartSec must leave room for startup.
     println!("TIME-TO-READY {} ms", spawned.elapsed().as_millis());
-    let before = settle_frames(placed, true);
+    let mut before = settle_frames(placed, true);
+    let target = if layout == "tall" {
+        before
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, frame)| frame.x())
+            .unwrap()
+            .0
+    } else {
+        0
+    };
 
-    // Grab the right border of window 0, drag it outwards in steps, release.
-    let frame = before[0];
+    // Grab the right border of the selected window, drag it outwards in steps, release.
+    let frame = before[target];
     let edge_x = frame.x() + i32::try_from(frame.width()).expect("fits") - 1;
     let mid_y = frame.y() + i32::try_from(frame.height() / 2).expect("fits");
     let (edge_x, mid_y) = (edge_x.to_string(), mid_y.to_string());
@@ -247,12 +282,12 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
     }
     // State wait: xfwm4 applies the steps when it gets CPU; the released frame is the full drag,
     // so sampling earlier would compare the settled frame against a mid-drag one.
-    let full = before[0].width() + DRAG.unsigned_abs();
+    let full = before[target].width() + DRAG.unsigned_abs();
     let widened = Instant::now() + DEADLINE;
-    let mut dragged = x.frame(windows[0].id());
+    let mut dragged = x.frame(windows[target].id());
     while dragged.width() + TOLERANCE < full && Instant::now() < widened {
         sleep(Duration::from_millis(50));
-        dragged = x.frame(windows[0].id());
+        dragged = x.frame(windows[target].id());
     }
     // State wait: the release must come after the daemon has read the drag under the held button.
     // xfwm4 grabs the pointer for the drag, so the daemon learns of it only from a drain that
@@ -271,7 +306,9 @@ fn run(layout: &str, count: usize) -> Option<Outcome> {
         sleep(Duration::from_millis(50));
     }
     button.release();
-    let settled = settle_frames(read(), false);
+    let mut settled = settle_frames(read(), false);
+    before.swap(0, target);
+    settled.swap(0, target);
     drop(app);
     let log = fs::read_to_string(&log_path).unwrap_or_default();
     Some(Outcome {
@@ -387,16 +424,17 @@ fn panic_after_mousedown_releases_button_1() {
         "HARNESS: button 1 was already held at the start"
     );
 
-    let scenario = std::panic::catch_unwind(|| {
-        let _button = x11_session::PointerButton::press(&display);
-        assert!(
-            button_1_down(&Display::open(&display)),
-            "mousedown not seen"
-        );
-        panic!("scenario failed while the button is held");
-    });
-
-    assert!(scenario.is_err(), "the scenario was meant to panic");
+    tessera_backend_test_support::expected_panic::expect_refusal(
+        "scenario failed while the button is held",
+        || {
+            let _button = x11_session::PointerButton::press(&display);
+            assert!(
+                button_1_down(&Display::open(&display)),
+                "mousedown not seen"
+            );
+            panic!("scenario failed while the button is held");
+        },
+    );
     assert!(!button_1_down(&x), "button 1 is still held after the panic");
     let mut again = x11_session::PointerButton::press(&display);
     again.release();

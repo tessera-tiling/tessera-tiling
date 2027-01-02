@@ -43,6 +43,7 @@ pub(super) fn row(input: SplitInput<'_>, weights: &[u16]) -> Result<Vec<Rect>, L
     restack(
         &mut rows,
         Strip {
+            axis: Some(super::SizeAxis::Height),
             start: area.y(),
             length: area.height(),
             floors: height_floors,

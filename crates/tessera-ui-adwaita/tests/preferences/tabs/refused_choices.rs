@@ -21,7 +21,9 @@ fn assignment(workspace: u32) -> WorkspaceAssignmentRow {
         enabled: true,
         id: "firefox".to_owned(),
         window_titles: Vec::new(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
     }
 }
 
@@ -30,7 +32,9 @@ fn assignment(workspace: u32) -> WorkspaceAssignmentRow {
 pub(super) fn model() -> PreferencesModel {
     let mut model =
         PreferencesModel::from_config(Settings::default(), &crate::support::en_localizer());
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
     model.scope = ScopeChoice::Output("DP-1".to_owned());
     model.per_workspace_layouts = true;

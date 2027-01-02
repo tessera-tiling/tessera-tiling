@@ -65,8 +65,10 @@ fn the_tray_icon_returns_after_explorer_restarts() {
     .is_none()
     {
         // explorer.exe is the session shell: it outlives the test, and waiting on it would block.
+        // It starts in the Windows directory, or it keeps the folder of the run locked.
         #[allow(clippy::zombie_processes)]
         Command::new("explorer.exe")
+            .current_dir(std::env::var_os("SystemRoot").expect("SystemRoot is set"))
             .spawn()
             .expect("Explorer starts");
     }

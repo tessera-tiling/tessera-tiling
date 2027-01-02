@@ -35,18 +35,24 @@ impl FakeContextProfiles {
 }
 
 impl ContextProfilePort for FakeContextProfiles {
+    fn replace_name(&mut self, old: &ProfileName, new: Option<&ProfileName>) {
+        self.state.replace_name(old, new);
+    }
+    fn facts(&self, session: ObservedContext) -> ContextFacts {
+        ContextFacts {
+            outputs: Fact::Known(session.outputs),
+            local_time: self.clock.now_local(),
+            focused_app: Fact::Known(session.focused_app),
+            network: Fact::Unknown(UnknownReason::Unsupported),
+        }
+    }
     fn follow(
         &mut self,
         rules: &[ProfileRule<'_>],
         session: ObservedContext,
         now: Instant,
     ) -> Option<ProfileName> {
-        let facts = ContextFacts {
-            outputs: Fact::Known(session.outputs),
-            local_time: self.clock.now_local(),
-            focused_app: Fact::Known(session.focused_app),
-            network: Fact::Unknown(UnknownReason::Unsupported),
-        };
+        let facts = self.facts(session);
         let selection = select(rules, &facts, &mut self.state, now);
         let conditions: Vec<_> = rules
             .iter()

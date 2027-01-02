@@ -11,6 +11,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 GridLayout {
+    readonly property string nodeId: strip?.id ?? ""
     id: healthStrip
     // The strip node of the tree and the values of the card.
     required property var strip
@@ -34,25 +35,26 @@ GridLayout {
         model: healthStrip.cards
 
         Item {
+            readonly property string nodeId: modelData?.id ?? ""
+            // Its labels wrap, so the core gives it the least width of a card, not of its words.
+            readonly property bool placesItself: true
             id: card
             required property var modelData
             readonly property var title: Ui.part(modelData, "title")
             readonly property var status: Ui.part(modelData, "status")
-            readonly property color levelColor: {
-                switch (modelData.level) {
-                case "success": return Translation.colorSuccess;
-                case "warning": return Translation.colorWarning;
-                case "failure": return Translation.colorDanger;
-                default: return Ui.mutedText;
-                }
-            }
+            readonly property color levelColor: ({
+                success: Translation.colorSuccess,
+                warning: Translation.colorWarning,
+                danger: Translation.colorDanger,
+                secondarytext: Ui.mutedText
+            })[modelData.healthColor]
 
             objectName: "diag-health-" + (modelData.key ?? "")
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             Layout.minimumWidth: Ui.measure(modelData.size)
             Layout.alignment: Qt.AlignTop
-            implicitWidth: body.implicitWidth + 2 * Translation.spacingRelated
+            implicitWidth: body.implicitWidth + 2 * Translation.values.spacingRelated
             implicitHeight: body.implicitHeight + 2 * Translation.spacingHealthCardV
             Accessible.role: Accessible.StaticText
             Accessible.name: Ui.text(title)
@@ -66,38 +68,39 @@ GridLayout {
             RowLayout {
                 id: body
                 anchors.fill: parent
-                anchors.leftMargin: Translation.spacingRelated
-                anchors.rightMargin: Translation.spacingRelated
+                anchors.leftMargin: Translation.values.spacingRelated
+                anchors.rightMargin: Translation.values.spacingRelated
                 anchors.topMargin: Translation.spacingHealthCardV
                 anchors.bottomMargin: Translation.spacingHealthCardV
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "diag-health-" + (card.modelData.key ?? "") + "-icon"
-                    source: Ui.symbol(card.modelData.symbol ?? "")
-                    isMask: true
-                    color: card.levelColor
-                    implicitWidth: Translation.iconRegular
-                    implicitHeight: Translation.iconRegular
                     Layout.alignment: Qt.AlignVCenter
                     Accessible.ignored: true
+                    art: card.modelData?.symbolArt ?? null
+                    symbol: card.modelData?.symbol ?? ""
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
+                        readonly property string nodeId: card.title?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.title)
                         font.pointSize: Translation.fontPointSizeHealthTitle
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(card.title)
                         wrapMode: Text.Wrap
                         Accessible.ignored: true
                     }
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
+                        readonly property string nodeId: card.status?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.status)
                         font.pointSize: Translation.fontPointSizeHealthStatus

@@ -2,7 +2,8 @@
 //! Tour of every preferences page on the live display: the daemon opens the window, then shows each
 //! section for 14 s and prints `TOUR <slug>` once the page has settled. With `TESSERA_TOUR_DIR` set,
 //! each page is captured by window at its opening width (`<slug>.png`) and narrowed to 430 px
-//! (`<slug>-430.png`). Same fixture as `preferences_live`. No harness: winit wants the main thread.
+//! (`<slug>-430.png`). `TESSERA_TOUR_PAGES=<id>,<id>` shows these, in this order.
+//! Same fixture as `preferences_live`. No harness: winit wants the main thread.
 
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -21,17 +22,48 @@ use tessera_ui_iced::runtime::IcedRenderer;
 /// How long the window stays up after it was asked for.
 const HOLD: Duration = Duration::from_secs(14 * 10 + 4);
 
+static REPORT: std::sync::Mutex<
+    Option<(tessera_ui_test_support::report::Report, std::time::Instant)>,
+> = std::sync::Mutex::new(None);
+
+fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
+    if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
+        report
+            .case("preferences_tour", outcome, started.elapsed())
+            .expect("write test report");
+    }
+}
 fn main() -> ExitCode {
+    tessera_ui_test_support::first_frame::print();
+    *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::preferences_tour",
+        &["preferences_tour"],
+    )
+    .expect("open test report")
+    .map(|report| (report, std::time::Instant::now()));
+    #[cfg(target_os = "macos")]
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "needs TESSERA_DISPOSABLE_DESKTOP=1",
+        ));
+    }
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("preferences_tour");
     // A session whose event loop never wakes would hang this check: the process kills itself.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(HOLD.as_secs() + 60));
+        finish_report(tessera_ui_test_support::report::Outcome::Failed(
+            "the daemon did not finish in time",
+        ));
         println!("FAIL preferences_tour: the daemon did not finish in time");
         std::process::exit(1);
     });
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     // Pro is sold here, so the sidebar draws the Pro group with its pages.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     // Three areas and four windows, so the Areas page has a board and a list to draw.
     model.per_workspace_layouts = true;
     model.workspace_layout_rows = [
@@ -75,6 +107,12 @@ fn main() -> ExitCode {
             height: 0,
         }),
     );
+    // Registered only for the isolated card: the default tour walks every registered section.
+    if std::env::var_os("TESSERA_PREVIEW_ISOLATED_CARD").is_some() {
+        let extension = tessera_ui_test_support::test_support::extension::PreviewExtension::fake();
+        (extension.reference)(&mut model);
+        runtime.set_sections(extension.sections);
+    }
     let snapshot_model = model.clone();
     runtime.configure_preferences(
         model,
@@ -84,7 +122,15 @@ fn main() -> ExitCode {
         Rc::new(|_| Ok(())),
     );
     let runtime = Rc::new(runtime);
-    for (at, section) in SectionId::all().iter().copied().enumerate() {
+    let sections: Vec<SectionId> = match std::env::var("TESSERA_TOUR_PAGES") {
+        Ok(pages) => pages
+            .split(',')
+            .map(|id| SectionId::from_id(id).expect("TESSERA_TOUR_PAGES names a page"))
+            .collect(),
+        Err(_) => SectionId::all().to_vec(),
+    };
+    let end = Duration::from_secs(4 + 14 * sections.len() as u64);
+    for (at, section) in sections.into_iter().enumerate() {
         let start = Duration::from_secs(2 + 14 * at as u64);
         let action = preferences_page_action(section);
         {
@@ -102,14 +148,20 @@ fn main() -> ExitCode {
         );
     }
     runtime.once_after(
-        Duration::from_secs(4 + 14 * SectionId::all().len() as u64),
+        end,
         Box::new(|| {
+            finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+                "capture tool, no assertion",
+            ));
             println!("PASS preferences_tour: every section was shown");
             std::process::exit(0);
         }),
     );
     println!("SHOWN preferences_tour");
     let code = runtime.run(&[]);
+    finish_report(tessera_ui_test_support::report::Outcome::Failed(
+        "the daemon exited before the capture finished",
+    ));
     println!("FAIL preferences_tour: the daemon exited ({code})");
     ExitCode::FAILURE
 }

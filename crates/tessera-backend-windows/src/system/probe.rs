@@ -16,7 +16,7 @@ use super::SystemWin32Client;
 use super::conv::*;
 use super::monitors::*;
 use super::pick_hooks::*;
-use crate::client::Win32Client;
+use crate::client::{Win32Client, WindowDesktop};
 use crate::error::Win32CallError;
 use crate::types::{
     DesktopGuid, Hwnd, MonitorInfoRecord, RawRect, ShowState, Win32WindowMetadata,
@@ -64,11 +64,15 @@ impl Win32Client for SystemWin32Client {
             .collect())
     }
 
+    fn executable_path(&self, pid: u32) -> Option<String> {
+        crate::system::executable_path(pid)
+    }
+
     fn window_metadata(&self, hwnd: Hwnd) -> Win32WindowMetadata {
         window_metadata(to_hwnd(hwnd))
     }
 
-    fn window_desktops(&self) -> Result<Vec<DesktopGuid>, Win32CallError> {
+    fn window_desktops(&self) -> Result<Vec<WindowDesktop>, Win32CallError> {
         // Not through the sink: the cloaked windows listed here are not ones Tessera announces.
         let handles = top_level_windows().map_err(|e| fail_without_window(&e))?;
         // SAFETY: `GetShellWindow` has no preconditions.
@@ -82,7 +86,8 @@ impl Win32Client for SystemWin32Client {
         Ok(self
             .desktop_ids(&placed)?
             .into_iter()
-            .filter_map(|desktop| desktop.known().copied().flatten())
+            .zip(placed)
+            .map(|(desktop, handle)| (from_hwnd(handle), desktop))
             .collect())
     }
 
@@ -112,6 +117,17 @@ impl Win32Client for SystemWin32Client {
     fn get_window_rect(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {
         let raw = to_hwnd(hwnd);
         window_rect_of(raw).map(raw_rect).map_err(|e| fail(raw, &e))
+    }
+
+    fn mouse_button_down(&self) -> bool {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
+        };
+        // SAFETY: both are documented physical button codes, including for swapped buttons.
+        unsafe {
+            GetAsyncKeyState(i32::from(VK_LBUTTON.0)) < 0
+                || GetAsyncKeyState(i32::from(VK_RBUTTON.0)) < 0
+        }
     }
 
     fn get_dwm_extended_frame_bounds(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {
@@ -224,10 +240,21 @@ impl Win32Client for SystemWin32Client {
         Ok(Point::new(at.x, at.y))
     }
 
-    fn register_hotkey(&self, id: i32, modifiers: u32, vk: u32) -> Result<(), Win32CallError> {
+    fn register_hotkey(
+        &self,
+        id: i32,
+        modifiers: u32,
+        vk: u32,
+        suppress_repeat: bool,
+    ) -> Result<(), Win32CallError> {
         self.on_pump(move |state| {
             crate::pump::ensure_hotkey_id_free(&state.hotkeys, id)?;
-            let mods = HOT_KEY_MODIFIERS(modifiers) | MOD_NOREPEAT;
+            let mods = HOT_KEY_MODIFIERS(modifiers)
+                | if suppress_repeat {
+                    MOD_NOREPEAT
+                } else {
+                    HOT_KEY_MODIFIERS(0)
+                };
             // SAFETY: a null window registers for this thread's queue, which is the hook thread.
             unsafe { RegisterHotKey(None, id, mods, vk) }.map_err(|e| fail_without_window(&e))?;
             state.hotkeys.push(id);

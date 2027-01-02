@@ -32,14 +32,10 @@ pub(super) fn frame_is(
     atoms: &Atoms,
     shown: bool,
 ) -> Result<bool, BackendError> {
-    Ok(ewmh::read_frame_extents(connection, raw, atoms)?
-        .is_some_and(|extents| has_frame(extents) == shown))
-}
-
-/// Whether any side of the frame is non-zero. Compared with the default, not
-/// summed: each side is client-controlled and the `u32` sum can wrap to zero.
-pub(super) fn has_frame(extents: tessera_backend::FrameExtents) -> bool {
-    extents != tessera_backend::FrameExtents::default()
+    Ok(tessera_backend::confirm::frame_extents_match(
+        ewmh::read_frame_extents(connection, raw, atoms)?,
+        shown,
+    ))
 }
 
 /// The memento of a window, `None` when Tessera never hid it.

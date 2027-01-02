@@ -4,10 +4,14 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::sync::OnceLock;
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_SUCCESS, GetLastError, HANDLE, HWND, LPARAM, POINT, RECT, SetLastError,
+    WPARAM,
+};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
+use windows::Win32::Graphics::Gdi::MapWindowPoints;
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -180,8 +184,12 @@ pub(super) fn window_metadata(hwnd: HWND) -> Win32WindowMetadata {
     let owner = unsafe { GetWindow(hwnd, GW_OWNER) }
         .ok()
         .filter(|owner| !owner.is_invalid());
+    let client_rect = client_bounds_of(hwnd);
+    let (minimum_size, maximum_size) =
+        client_rect.map_or((None, None), |client| track_limits(hwnd, client));
 
     Win32WindowMetadata {
+        client_rect,
         transient_for: owner.map(from_hwnd),
         window_type: Some(if extended_style & WS_EX_TOOLWINDOW.0 != 0 {
             tessera_backend::facets::WindowType::Utility
@@ -191,9 +199,31 @@ pub(super) fn window_metadata(hwnd: HWND) -> Win32WindowMetadata {
             tessera_backend::facets::WindowType::Normal
         }),
         accepts_input: Some(style & WS_DISABLED.0 == 0 && extended_style & WS_EX_NOACTIVATE.0 == 0),
-        minimum_size: track_limits(hwnd).0,
-        maximum_size: track_limits(hwnd).1,
+        minimum_size,
+        maximum_size,
     }
+}
+
+fn client_bounds_of(hwnd: HWND) -> Option<RawRect> {
+    let mut client = RECT::default();
+    // SAFETY: `client` is a live writable RECT.
+    unsafe { GetClientRect(hwnd, &mut client) }.ok()?;
+    let mut corners = [
+        POINT {
+            x: client.left,
+            y: client.top,
+        },
+        POINT {
+            x: client.right,
+            y: client.bottom,
+        },
+    ];
+    // SAFETY: both points are live and writable. Two points let Win32 map mirrored rectangles.
+    let mapped = unsafe {
+        SetLastError(ERROR_SUCCESS);
+        MapWindowPoints(Some(hwnd), None, &mut corners) != 0 || GetLastError() == ERROR_SUCCESS
+    };
+    mapped.then(|| RawRect::new(corners[0].x, corners[0].y, corners[1].x, corners[1].y))
 }
 
 /// Sends `message` to another thread's window within the shared read timeout; `None` when the
@@ -222,6 +252,7 @@ unsafe fn send_bounded(hwnd: HWND, message: u32, lparam: LPARAM) -> Option<usize
 /// The declared client-area limits, from one bounded `WM_GETMINMAXINFO` round trip.
 fn track_limits(
     hwnd: HWND,
+    client: RawRect,
 ) -> (
     Option<tessera_backend::facets::MinimumClientSize>,
     Option<tessera_backend::facets::MaximumClientSize>,
@@ -234,11 +265,6 @@ fn track_limits(
     let Ok(outer) = window_rect_of(hwnd) else {
         return (None, None);
     };
-    let mut client = RECT::default();
-    // SAFETY: `client` is a live `RECT` writable by `GetClientRect`.
-    if unsafe { GetClientRect(hwnd, &mut client) }.is_err() {
-        return (None, None);
-    }
     let frame_width = (i64::from(outer.right) - i64::from(outer.left))
         - (i64::from(client.right) - i64::from(client.left));
     let frame_height = (i64::from(outer.bottom) - i64::from(outer.top))
@@ -415,7 +441,9 @@ mod tests {
             0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab,
             0xcd, 0xef,
         ];
-        assert_eq!(desktop_guid(guid), Some(DesktopGuid(bytes)));
+        let desktop = desktop_guid(guid).unwrap();
+        assert_eq!(desktop, DesktopGuid(bytes));
+        assert_eq!(desktop.to_string(), "01234567-89ab-cdef-0123-456789abcdef");
     }
 
     #[test]

@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{Probe, QmlProbe};
-use tessera_ui::preferences::DiagnosticRow;
+use crate::support::fixtures::{Probe, QmlProbe, art_keys};
+use tessera_ui::preferences::{DiagnosticRow, PreferencesModel};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, ShortcutAction, ShortcutCollisionRow};
 use tessera_ui_qt::platform::{bridge, shim};
 
 use super::common::{ABOUT_URL, ACCESSIBLE_HEADING, Panel, a_summary, open_panel};
+
+#[derive(Default)]
+struct RecordingOpener(std::sync::Mutex<Vec<tessera_ui::OpenRequest>>);
+
+impl tessera_ui::Opener for RecordingOpener {
+    fn open(&self, request: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
+        self.0.lock().expect("opener lock").push(request);
+        Ok(())
+    }
+}
 
 /// The lines of the warnings card of the tree the page draws, in the order the core gives them.
 fn banner_lines(panel: &Panel) -> Vec<String> {
@@ -70,28 +80,131 @@ fn assert_button_beside_conflicts(panel: &Panel, at: &str) {
     );
 }
 
-fn open_about_in_window() -> (QmlProbe, Panel) {
+/// The About page over `model`, in the window that places its parts.
+pub(super) fn open_about(model: PreferencesModel) -> (QmlProbe, Panel) {
     let probe = QmlProbe::write_file(
         "AboutScroll.qml",
         "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
          QQC2.ApplicationWindow {\n objectName: \"wrapper\"\n width: 900\n height: 480\n \
-         visible: true\n property bool compact: false\n AboutPanel { anchors.fill: parent }\n}\n",
+         visible: true\n property bool compact: false\n AboutPanel { id: shown; anchors.fill: parent }\n \
+         PanelLayout { panel: shown; compact: false }\n}\n",
     );
-    let panel = open_panel(&probe.url, UiModel::for_locale("en").preferences);
+    let panel = open_panel(&probe.url, model);
+    (probe, panel)
+}
+
+fn open_about_in_window() -> (QmlProbe, Panel) {
+    let (probe, panel) = open_about(UiModel::for_locale("en").preferences);
     panel.change(|model| model.debug.diagnostic_summary = Some(a_summary(model, 3, Vec::new())));
     panel.refresh();
     (probe, panel)
 }
 
 crate::support::qt_tests! {
+    fn portal_contrast_changes_reach_the_open_window() {
+        if std::env::var_os("TESSERA_TEST_PORTAL_TRANSITIONS").is_none() {
+            support::unrun::Unrun::Profile("requires isolated KDE portal session".into())
+                .skip("portal_contrast_changes_reach_the_open_window");
+            return;
+        }
+        const SCHEMA: &str = "org.gnome.desktop.a11y.interface";
+        const KEY: &str = "high-contrast";
+        let get = std::process::Command::new("gsettings").args(["get", SCHEMA, KEY]).output().expect("read contrast");
+        assert!(get.status.success());
+        struct Restore(String);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                let _ = std::process::Command::new("gsettings").args(["set", SCHEMA, KEY, &self.0]).status();
+            }
+        }
+        let _restore = Restore(String::from_utf8(get.stdout).expect("contrast value").trim().to_owned());
+        let probe = QmlProbe::write_file("StateTextContrast.qml", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/StateTextContrast.qml")));
+        let open = crate::support::fixtures::OpenWindow::builder().open_at(&probe.url);
+        for value in ["false", "true", "false"] {
+            assert!(std::process::Command::new("gsettings").args(["set", SCHEMA, KEY, value]).status().expect("set contrast").success());
+            assert!(support::until(|| open.text("state-text-window", "moreContrast") == value), "portal contrast did not become {value}");
+        }
+    }
+
+    fn failure_text_reads_on_its_drawn_ground_in_both_schemes() {
+        use crate::support::fixtures::{OpenWindow, PinnedScheme};
+        use crate::support::colour::read_contrast;
+        let fixture = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/StateTextContrast.qml"));
+        for dark in [false, true] {
+            let _scheme = PinnedScheme::new(dark);
+            let probe = QmlProbe::write_file("StateTextContrast.qml", fixture);
+            crate::qml_diagnostics::without_window_diagnostics(&[("HelpFolds.qml:", "TypeError:")], || {
+                let open = OpenWindow::builder().open_at(&probe.url);
+                if std::env::var_os("TESSERA_REQUIRE_HIGH_CONTRAST").is_some() {
+                    assert!(support::until(|| open.text("state-text-window", "moreContrast") == "true"), "Qt did not observe high contrast");
+                }
+                for (label, ground, property) in [
+                    ("about-status", "state-text-window", "pageGround"),
+                    ("diag-problem-contrast", "diag-warnings-card", "fill"),
+                    ("settings-row-contrast-reason", "state-text-window", "pageGround"),
+                    ("tree-failure", "state-text-window", "pageGround"),
+                ] {
+                    assert!(support::until(|| open.root.text_of(label, "visible").as_deref() == Some("true")), "{label} is not drawn; dark={dark}");
+                    let ink = open.text(label, "color");
+                    let fill = open.text(ground, property);
+                    let ratio = read_contrast(&ink, &fill, [if dark { 30.0 } else { 252.0 }; 3]);
+                    eprintln!("Qt state caption {label} dark={dark}: {ratio:.2}:1");
+                    assert!(ratio >= 4.5, "{label}: {ink} on {fill} is {ratio:.2}:1; dark={dark}");
+                }
+            });
+        }
+    }
+
+    fn the_update_notice_opens_release_notes() {
+        use crate::support::fixtures::OpenWindow;
+        use std::rc::Rc;
+        let mut model = UiModel::for_locale("en").preferences;
+        model.general.updates.available = Some("1.1".into());
+        let opener = Rc::new(RecordingOpener::default());
+        let mut session = OpenWindow::builder().model(model).locale("en").session();
+        session.services.opener = opener.clone();
+        let state = session.state();
+        session.register(&state);
+        let root = support::load(ABOUT_URL).expect("About panel loads");
+        support::settle();
+        assert!(support::until(|| root.text_of("about-banner-new-version-action", "visible").as_deref() == Some("true")));
+        assert!(root.emit("about-banner-new-version-action", "clicked"));
+        support::settle();
+        assert_eq!(opener.0.lock().unwrap().as_slice(), &[tessera_ui::OpenRequest {
+            target: tessera_ui::OpenTarget::Url(tessera_ui::preferences::Updates::release_url("1.1").unwrap()),
+        }]);
+    }
+
+    fn an_available_update_appears_above_the_identity() {
+        let mut model = UiModel::for_locale("en").preferences;
+        model.general.updates.available = Some("1.1".into());
+        let (_probe, panel) = open_about(model);
+        assert!(support::until(|| panel.visible("about-banner-new-version")));
+        assert!(panel.text("about-banner-new-version", "text").contains("1.1"));
+        assert!(panel.visible("about-banner-new-version-action"));
+        let banner = panel.root.item_rect("about-banner-new-version").expect("banner");
+        let identity = panel.root.item_rect("about-identity").expect("identity");
+        assert!(banner[1] + banner[3] <= identity[1]);
+    }
+
     fn the_about_mark_is_the_real_tessera_icon_not_the_layouts_stand_in() {
         let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
-        assert_eq!(
-            panel.text("about-mark", "source"),
-            tessera_ui::APPLICATION_ID,
-            "the About mark names the application icon"
+        let key = panel.painted_symbol("about-mark");
+        let data = serde_json::from_str(&panel.text("about-controller", "data")).expect("the page data");
+        assert!(
+            art_keys(&data, "symbol", "ownapplication").contains(&key),
+            "the About mark draws the application's own symbol"
         );
         assert!(panel.visible("about-mark"));
+    }
+
+    /// Copy draws the symbol of its node.
+    fn the_copy_button_draws_the_symbol_of_its_node() {
+        let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        let key = panel.symbol("about-copy", "icon.source").0;
+        let data = serde_json::from_str(&panel.text("about-controller", "data")).expect("the page data");
+        let node = panel.text("about-copy", "nodeId");
+        assert!(art_keys(&data, "id", &node).contains(&key));
     }
 
     fn the_diagnostics_page_says_what_the_session_reports() {
@@ -172,7 +285,7 @@ crate::support::qt_tests! {
             "{lines:?}"
         );
         assert!(
-            lines[1].contains(&english("ui-shortcuts-conflict-system-uses")),
+            lines[1].contains(&english("hud-problem-held")),
             "{lines:?}"
         );
         assert!(lines[2].contains("disk full"), "{lines:?}");
@@ -189,7 +302,7 @@ crate::support::qt_tests! {
             panel.text("diag-open-shortcuts", "text"),
             english("ui-button-debug-open-shortcuts")
         );
-        assert_button_beside_conflicts(&panel, "680 px");
+        assert_button_beside_conflicts(&panel, "the page alone");
         // The session group names the layout in use and the monitors.
         assert!(panel.visible("diag-layout"));
         assert_eq!(
@@ -222,14 +335,16 @@ crate::support::qt_tests! {
     /// The About page with a conflict in a window of each width, kept as evidence when
     /// `TESSERA_QML_SCREENSHOT_DIR` is set: the warnings, the button in the conflicts row.
     fn the_conflicts_row_has_its_button_at_both_widths() {
-        for width in [430, 680] {
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        for width in [430, spec.compact_width() + 1] {
+            let compact = spec.is_compact(width);
             let probe = QmlProbe::write_file(
                 "AboutWide.qml",
                 &format!(
                     "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
                  QQC2.ApplicationWindow {{\n objectName: \"wrapper\"\n width: {width}\n height: 900\n \
-                 visible: true\n property bool compact: {}\n AboutPanel {{ anchors.fill: parent }}\n}}\n",
-                    width < 600
+                 visible: true\n property bool compact: {compact}\n AboutPanel {{ id: shown; anchors.fill: parent }}\n \
+                 PanelLayout {{ panel: shown; compact: {compact} }}\n}}\n"
                 ),
             );
             let panel = open_panel(&probe.url, UiModel::for_locale("en").preferences);
@@ -268,7 +383,7 @@ crate::support::qt_tests! {
             let gap = n(value, "x") - (n(label, "x") + n(label, "width"));
             assert!(gap >= 4.0, "{label} touches {value}: gap {gap} px");
             assert!(
-                (n(value, "x") + n(value, "width") - n("diag-session-grid", "width")).abs() < 0.5,
+                (n(value, "x") + n(value, "width") - n(&value.replace("diag-", "diag-row-"), "width")).abs() < 0.5,
                 "{value} ends at the card's right edge"
             );
         }
@@ -297,7 +412,11 @@ crate::support::qt_tests! {
         let (version, _) = font("about-version");
         let brand_em = f64::from(tessera_ui::toolkit::names::Text::Brand.em_permille()) / 1000.0;
         assert!((brand / version - brand_em).abs() < 0.01, "brand {brand} pt, body {version} pt");
-        assert_eq!(weight, 600, "the name is drawn at heading weight");
+        assert_eq!(
+            weight,
+            u32::from(tessera_ui::toolkit::layout::Weight::Heading.css()),
+            "the name is drawn at the weight of its node"
+        );
         let (chip, _) = font("about-interface");
         assert!(chip < version, "a chip is smaller than the body: {chip} pt");
     }
@@ -319,12 +438,12 @@ crate::support::qt_tests! {
         let (_probe, panel) = open_about_in_window();
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
         assert!(
-            n("diag-refresh", "y")
-                >= n("diag-session-heading", "y") + n("diag-session-heading", "height"),
+            panel.root.corner("diag-refresh")[1]
+                >= panel.root.corner("diag-session-heading")[1] + n("diag-session-heading", "height"),
             "the button is under the title, not on its line"
         );
         assert!(
-            n("diag-refresh", "y") + n("diag-refresh", "height") <= n("diag-session", "y"),
+            panel.root.corner("diag-refresh")[1] + n("diag-refresh", "height") <= panel.root.corner("diag-session")[1],
             "the button is above the card"
         );
     }
@@ -347,12 +466,14 @@ crate::support::qt_tests! {
     fn the_copy_button_is_centered_on_the_identity_row() {
         let (_probe, panel) = open_about_in_window();
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
-        let middle = n("about-copy", "y") + n("about-copy", "height") / 2.0;
+        let [left, top] = panel.root.corner("about-identity-grid");
+        let [x, y] = panel.root.corner("about-copy");
+        let middle = y - top + n("about-copy", "height") / 2.0;
         assert!(
             (middle - n("about-identity-grid", "height") / 2.0).abs() < 1.0,
             "the button is centered across the row, at {middle}"
         );
-        let end = n("about-copy", "x") + n("about-copy", "width");
+        let end = x - left + n("about-copy", "width");
         assert!((end - n("about-identity-grid", "width")).abs() < 1.0, "the button ends the row");
     }
 
@@ -406,7 +527,7 @@ crate::support::qt_tests! {
             .general
             .unavailable
             .insert("rules.click-picker".into(), "No picker".into());
-        let panel = open_panel(ABOUT_URL, model);
+        let (_probe, panel) = open_about(model);
         let group = panel.state.diagnostics().hidden_controls_group();
         assert_eq!(group.rows.len(), 2);
         assert_eq!(panel.text("diag-hidden-title", "title"), group.title);
@@ -421,13 +542,13 @@ crate::support::qt_tests! {
             Some(ACCESSIBLE_HEADING)
         );
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
-        let session = n("diag-session", "y") + n("diag-session", "height");
+        let session = panel.root.corner("diag-session")[1] + n("diag-session", "height");
         assert!(
-            n("diag-hidden-title", "y") >= session - 0.5
-                && n("diag-hidden-hint", "y")
-                    >= n("diag-hidden-title", "y") + n("diag-hidden-title", "height") - 0.5
-                && n("diag-hidden", "y")
-                    >= n("diag-hidden-hint", "y") + n("diag-hidden-hint", "height") - 0.5,
+            panel.root.corner("diag-hidden-title")[1] >= session - 0.5
+                && panel.root.corner("diag-hidden-hint")[1]
+                    >= panel.root.corner("diag-hidden-title")[1] + n("diag-hidden-title", "height") - 0.5
+                && panel.root.corner("diag-hidden")[1]
+                    >= panel.root.corner("diag-hidden-hint")[1] + n("diag-hidden-hint", "height") - 0.5,
             "the title and the hint stand between the session and the card, not in it"
         );
         assert_eq!(
@@ -458,7 +579,9 @@ crate::support::qt_tests! {
     }
 
     fn the_report_is_closed_until_asked_for_and_copy_puts_exactly_the_report_on_the_clipboard() {
-        let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        // In a real window so the client owns a surface and `Ui.host` exists: the clipboard
+        // offer then carries a real input serial instead of serial 0, which KWin refuses.
+        let (_probe, panel) = open_about_in_window();
         let report = panel.state.diagnostics().report();
         assert!(report.len() > 100, "{report}");
 
@@ -530,7 +653,7 @@ crate::support::qt_tests! {
         let n = |object: &str, property: &str| panel.text(object, property).parse::<f64>().unwrap();
         assert!(panel.visible("diag-copy"), "the open fold has its button");
         assert!(
-            n("diag-copy", "y") >= n("diag-report", "y") + n("diag-report", "height") - 0.5,
+            panel.root.corner("diag-copy")[1] >= panel.root.corner("diag-report")[1] + n("diag-report", "height") - 0.5,
             "the button is under the report"
         );
         assert_eq!(
@@ -545,7 +668,7 @@ crate::support::qt_tests! {
         let private_kwin = std::env::var("QT_QPA_PLATFORM").is_ok_and(|platform| platform == "wayland")
             && std::env::var("TESSERA_TEST_ENV")
                 .is_ok_and(|env| env.starts_with("kwin-wayland:"));
-        if private_kwin && !support::input::inject_serial() {
+        if private_kwin && !support::input::inject_serial_for(panel.root) {
             support::unrun::Unrun::Profile(
                 "ydotool does not send a key on this session, so the Wayland clipboard gets no input serial".into(),
             )

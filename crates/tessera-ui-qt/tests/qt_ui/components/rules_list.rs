@@ -4,7 +4,7 @@
 //! `tessera_ui` declares and driven through the controls that carry it.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, art_keys};
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, RuleSource};
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
@@ -14,7 +14,10 @@ fn band() -> String {
     bridge::app()
         .expect("the window has its controller")
         .feedback()
-        .text
+        .bands
+        .first()
+        .map(|band| band.text.clone())
+        .unwrap_or_default()
 }
 
 use super::common::{Session, firefox_session, floating_model, opening, plain, rules_page_on};
@@ -36,6 +39,10 @@ crate::support::qt_tests! {
     fn an_exception_row_has_a_tile_one_separator_and_a_neutral_bin() {
         let page = Session::with(&["org.mozilla.firefox"]).open();
         assert_eq!(page.text("rules-exceptions-tile-0", "visible"), "true");
+        let tile_width: f64 = page.text("rules-exceptions-tile-0", "width").parse().unwrap();
+        let icon_width: f64 = page.text("rules-exceptions-icon-0", "width").parse().unwrap();
+        assert!(tile_width > icon_width, "the icon has a visible tile around it");
+        assert_ne!(page.text("rules-exceptions-tile-0", "color"), "#00000000");
         let said = page.text("rules-exceptions-text-0", "text");
         assert!(!said.contains("· ·"), "no loose dots: {said}");
         assert_eq!(
@@ -50,13 +57,21 @@ crate::support::qt_tests! {
         let page = Session::with(&[])
             .assigned(&[("a", 0), ("b", 1)])
             .open();
-        assert_eq!(
-            page.text("rules-areas-grip-0", "source"),
-            "handle-sort-symbolic"
-        );
-        let alpha = |name: &str| page.text(name, "inkAlpha").parse::<f64>().expect("a number");
-        assert!(alpha("rules-areas-move-earlier-0") < alpha("rules-areas-move-later-0"));
-        assert!(alpha("rules-areas-move-later-1") < alpha("rules-areas-move-earlier-1"));
+        let grip = page.painted_symbol("rules-areas-grip-0");
+        assert!(art_keys(&page.data(), "symbol", "grip").contains(&grip));
+        // The core dims the edge buttons in the picture it paints for them.
+        for (edge, inner) in [
+            ("rules-areas-move-earlier-0", "rules-areas-move-earlier-1"),
+            ("rules-areas-move-later-1", "rules-areas-move-later-0"),
+        ] {
+            assert_eq!(page.text(edge, "enabled"), "false");
+            assert_eq!(page.text(inner, "enabled"), "true");
+            assert_ne!(
+                page.symbol(edge, "icon.source").1.rgba,
+                page.symbol(inner, "icon.source").1.rgba,
+                "{edge} is painted like {inner}"
+            );
+        }
     }
 
     /// The handle is drawn in an icon theme without the Breeze handle too: a name Qt cannot
@@ -65,10 +80,32 @@ crate::support::qt_tests! {
         let page = Session::with(&[]).assigned(&[("a", 0), ("b", 1)]).open();
         for index in 0..2 {
             let grip = format!("rules-areas-grip-{index}");
-            assert_eq!(page.text(&grip, "valid"), "true", "Qt cannot draw {grip}");
+            let key = page.painted_symbol(&grip);
+            assert!(art_keys(&page.data(), "symbol", "grip").contains(&key), "{grip}");
         }
     }
 
+    /// The place, the application and the effect of a rule take the weight of their nodes.
+    fn a_rule_row_draws_the_weight_of_its_nodes() {
+        let page = Session::with(&[]).assigned(&[("a", 0), ("b", 1)]).open();
+        for (object, node) in [
+            ("rules-areas-place-0", "/grip/place"),
+            ("rules-areas-app-0", "/words/when/app"),
+            ("rules-areas-effect-0-text", "/words/effect"),
+        ] {
+            let declared = page.node(node).expect("the row has the node")["weight"].to_string();
+            assert_ne!(declared, "400", "{object}: the core gives the node a weight of its own");
+            assert_eq!(page.text(object, "font.weight"), declared, "{object}");
+        }
+    }
+
+    /// New rule draws the symbol of its node.
+    fn the_new_rule_button_draws_the_symbol_of_its_node() {
+        let page = Session::with(&[]).open();
+        let key = page.symbol("rules-new", "icon.source").0;
+        let node = page.text("rules-new", "nodeId");
+        assert!(art_keys(&page.data(), "id", &node).contains(&key));
+    }
 
     /// The fields of the rule editor show their titles beside them: the tree's words name each
     /// field for everyone, not only as the placeholder that goes when the reader types in it.
@@ -123,6 +160,32 @@ crate::support::qt_tests! {
             page.state.text("ui-rules-empty-action"),
             "and offers the rule to add"
         );
+    }
+
+    /// The focus goes to the rule that takes the place, never to its button "Remove": a second
+    /// Enter would remove that rule too.
+    fn a_removed_rule_hands_the_focus_to_the_row_that_takes_its_place() {
+        for list in ["exceptions", "areas"] {
+            let page = Session::with(&["a.A", "b.B", "c.C"])
+                .assigned(&[("d.D", 0), ("e.E", 1), ("f.F", 2)])
+                .open();
+            // The middle rule, the last one, then the only one that is left.
+            for (removed, next) in [(1, Some(1)), (1, Some(0)), (0, None)] {
+                let button = format!("rules-{list}-remove-{removed}");
+                assert!(page.root.emit(&button, "forceActiveFocus"), "no {button}");
+                assert!(support::until(|| page.text(&button, "activeFocus") == "true"));
+                page.click(&button);
+                support::settle();
+                support::settle();
+                let target = next.map_or("rules-new".to_owned(), |at| format!("rules-{list}-row-{at}"));
+                let holder = ["row", "remove", "edit"]
+                    .iter()
+                    .flat_map(|part| (0..3).map(move |at| format!("rules-{list}-{part}-{at}")))
+                    .chain(["rules-new".to_owned()])
+                    .find(|name| page.exists(name) && page.text(name, "activeFocus") == "true");
+                assert_eq!(holder, Some(target), "after {button}");
+            }
+        }
     }
 
     fn the_undo_button_follows_the_state_of_the_removals() {

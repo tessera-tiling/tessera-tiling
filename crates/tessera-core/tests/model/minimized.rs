@@ -119,7 +119,7 @@ mod native_minimized {
 
         for expected in [LayoutId::Wide, LayoutId::Column, LayoutId::Tall] {
             apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-            assert_eq!(state.shared_layout().layout, expected);
+            assert_eq!(state.effective(None).layout(), expected);
             assert_eq!(
                 placements(&state)
                     .iter()

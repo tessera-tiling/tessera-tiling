@@ -6,15 +6,22 @@
 //!
 //! Needs Accessibility trust, and the Space switch is visible on the desktop it runs on, so it
 //! runs only inside the signed `app.tesseratiling.Smoke` bundle (see AGENTS.md) and only with
-//! `TESSERA_FULLSCREEN_LIVE=1`. `TESSERA_FULLSCREEN_CAPTURE_DIR` makes it write one
+//! `TESSERA_FULLSCREEN_LIVE=1` and `TESSERA_DISPOSABLE_DESKTOP=1`: every scenario takes the focus.
+//! `TESSERA_FULLSCREEN_CAPTURE_DIR` makes it write one
 //! `fullscreen-display-<n>.req` (the `screencapture` arguments) per display while the window
 //! is in the mode; the process that holds the Screen Recording grant answers each by writing
 //! `<name>.png` and removing the request. `TESSERA_FULLSCREEN_ON_DISPLAY=<n>` (0-based,
 //! `NSScreen.screens` order) opens the window on that display.
 //! `TESSERA_LIVE_SCENARIO=two_displays` opens one window per display (0 and 1) and puts both in
 //! the mode at once; `TESSERA_FULLSCREEN_HOLD_DIR` holds them there (see `drive_two_displays`).
+//! `TESSERA_LIVE_SCENARIO=fixed_width` opens a window whose width cannot change and gives it a
+//! taller and wider frame.
 //! `harness = false`: `NSWindow` is main-thread only, and libtest runs tests off the main thread.
 #![allow(unsafe_code)]
+
+#[cfg(target_os = "macos")]
+#[path = "macos_fullscreen_live/host.rs"]
+mod host;
 
 #[cfg(target_os = "macos")]
 mod native {
@@ -23,15 +30,12 @@ mod native {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::{Duration, Instant};
 
-    use objc2::MainThreadMarker;
-    use objc2_app_kit::{
-        NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEventMask,
-        NSScreen, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
-    };
-    use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
+    use super::host;
     use tessera_backend::registry::SessionDriver;
     use tessera_backend_macos::MacOsAxSession;
     use tessera_backend_macos::client::{AxAttribute, AxClient, AxWindowSnapshot, SystemAxClient};
+    use tessera_backend_test_support::live_session::{exit_unrun, needs_disposable_desktop};
+    use tessera_backend_test_support::runner::scenario;
     use tessera_core::geometry::Rect;
 
     const TITLE: &str = "tessera-fullscreen-live";
@@ -40,11 +44,6 @@ mod native {
     static HOST: AtomicU32 = AtomicU32::new(0);
     thread_local! {
         static HOST_STATE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
-    }
-
-    /// The window of this process the test opened, as the Accessibility API lists it.
-    fn ours(client: &SystemAxClient) -> Option<AxWindowSnapshot> {
-        hosted_by(client, HOST.load(Ordering::SeqCst))
     }
 
     /// The test window of the host process `me`.
@@ -173,6 +172,48 @@ mod native {
             home.output_id
         );
         assert_eq!(reported, Some(Some(home.output_id)));
+        // The inspection carries the OS fullscreen fact the Windows-list badge reads
+        // first: a live fullscreen window reports it, and never reports floating.
+        // The inspection serves the last inventory, so it can lag the entering
+        // Space by one refresh; poll until it carries the live AX fact.
+        let end = Instant::now() + STEP;
+        let inspected = loop {
+            let found = session
+                .inspection()
+                .expect("inspection")
+                .windows(
+                    tessera_backend::InspectionRequest {
+                        scope: tessera_backend::InspectionScope::All,
+                        titles: tessera_backend::TitleVisibility::Visible,
+                    },
+                    &tessera_core::rules::WindowRuleSet::default(),
+                )
+                .expect("windows")
+                .into_iter()
+                .find(|w| w.id == before.window_id.raw());
+            match found {
+                Some(w) if w.fullscreen == tessera_core::observed::Observed::Known(true) => {
+                    break w;
+                }
+                _ => {
+                    assert!(
+                        Instant::now() < end,
+                        "inspection never reported AXFullScreen true: {found:?}"
+                    );
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        };
+        assert_eq!(
+            inspected.fullscreen,
+            tessera_core::observed::Observed::Known(true),
+            "the inspection fact follows AXFullScreen"
+        );
+        assert_ne!(
+            inspected.placement,
+            tessera_core::rules::WindowPlacementClass::Floating,
+            "a fullscreen window is never floating"
+        );
         std::thread::sleep(Duration::from_secs(2));
         if let Some(dir) = &capture_dir {
             capture(dir, displays.len());
@@ -331,6 +372,33 @@ mod native {
         println!("macos_window_ops_live: ok");
     }
 
+    /// A window of fixed width takes the whole height of a tile that is wider than the window.
+    fn drive_fixed_width() {
+        let client = Arc::new(SystemAxClient::new());
+        assert!(client.is_process_trusted(), "needs Accessibility trust");
+        let session = MacOsAxSession::new(Arc::clone(&client));
+        let before = wait_for(&client, "the window to be listed", |_| true);
+        let displays = client.displays().expect("the displays read");
+        let work = displays
+            .iter()
+            .find(|d| contains(d.full_area, before.frame))
+            .and_then(|d| d.work_area.clone().ok())
+            .expect("the work area of the window");
+        let (x, y, width) = (before.frame.x(), work.y(), before.frame.width());
+        let tile = Rect::new(x, y, width + 200, work.height()).expect("a tile");
+        let answer = session
+            .geometry_request()
+            .expect("a trusted session moves windows")
+            .request(before.window_id, tile)
+            .expect("the request");
+        println!("fixed width: tile {tile:?}, answer {answer:?}");
+        let filled = Rect::new(x, y, width, work.height()).expect("the filled frame");
+        wait_for(&client, "the window to fill the height", |w| {
+            w.frame == filled
+        });
+        println!("macos_fixed_width_live: ok");
+    }
+
     fn contains(area: Rect, frame: Rect) -> bool {
         frame.x() >= area.x()
             && frame.y() >= area.y()
@@ -345,13 +413,28 @@ mod native {
             println!(
                 "macos_fullscreen_live: ignored (switches Spaces in the real session); set TESSERA_FULLSCREEN_LIVE=1"
             );
+            tessera_backend_test_support::live_session::mark_unrun(
+                "TESSERA_FULLSCREEN_LIVE is not set",
+            );
             return;
         }
         if let Some(state) = std::env::var_os("TESSERA_FULLSCREEN_HOST") {
-            host(&PathBuf::from(state));
+            host::run(&PathBuf::from(state), TITLE);
             return;
         }
-        let scenario = std::env::var("TESSERA_LIVE_SCENARIO").unwrap_or_default();
+        let scenario = scenario(
+            "TESSERA_LIVE_SCENARIO",
+            &["two_displays", "window_ops", "fixed_width"],
+        )
+        .unwrap_or_default();
+        needs_disposable_desktop("macos_fullscreen_live");
+        if !SystemAxClient::new().is_process_trusted() {
+            exit_unrun(
+                "macos_fullscreen_live",
+                "Accessibility permission",
+                "the permission is not granted; nothing was started",
+            );
+        }
         if scenario == "two_displays" {
             let hosts = [open_host(0), open_host(1)];
             let outcome = std::panic::catch_unwind(|| {
@@ -373,12 +456,10 @@ mod native {
         HOST.store(pid, Ordering::SeqCst);
         HOST_STATE.with_borrow_mut(|s| *s = Some(state.clone()));
         let capture_dir = std::env::var_os("TESSERA_FULLSCREEN_CAPTURE_DIR").map(PathBuf::from);
-        let outcome = std::panic::catch_unwind(|| {
-            if scenario == "window_ops" {
-                drive_window_ops();
-            } else {
-                drive(capture_dir);
-            }
+        let outcome = std::panic::catch_unwind(|| match scenario {
+            "window_ops" => drive_window_ops(),
+            "fixed_width" => drive_fixed_width(),
+            _ => drive(capture_dir),
         });
         close_host(&state);
         if outcome.is_err() {
@@ -406,10 +487,18 @@ mod native {
             .args(["-n", "--env", "TESSERA_FULLSCREEN_LIVE=1"])
             .args([
                 "--env",
+                &format!("TESSERA_FULLSCREEN_DRIVER={}", std::process::id()),
+                "--env",
                 &format!("TESSERA_FULLSCREEN_HOST={}", state.display()),
                 "--env",
                 &format!("TESSERA_FULLSCREEN_ON_DISPLAY={display}"),
             ])
+            .args(
+                std::env::var("TESSERA_LIVE_SCENARIO")
+                    .map(|name| ["--env".to_owned(), format!("TESSERA_LIVE_SCENARIO={name}")])
+                    .into_iter()
+                    .flatten(),
+            )
             .arg(&bundle)
             // The host instance runs this one case in its own process (the runner runs a single
             // selected case in place), so LaunchServices keeps owning it and no other live case starts.
@@ -443,77 +532,6 @@ mod native {
             std::thread::sleep(Duration::from_millis(100));
         }
         let _ = std::fs::remove_dir_all(state);
-    }
-
-    /// The host: one titled, fullscreen-capable window, until the stop file appears in `state`.
-    fn host(state: &Path) {
-        let mtm = MainThreadMarker::new().expect("runs on the main thread (harness = false)");
-        let app = NSApplication::sharedApplication(mtm);
-        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-        app.finishLaunching();
-        let screens = NSScreen::screens(mtm);
-        let index: usize = std::env::var("TESSERA_FULLSCREEN_ON_DISPLAY")
-            .ok()
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(0);
-        let visible = screens
-            .objectAtIndex(index.min(screens.count() - 1))
-            .visibleFrame();
-        let frame = NSRect::new(
-            NSPoint::new(visible.origin.x + 120.0, visible.origin.y + 120.0),
-            NSSize::new(640.0, 400.0),
-        );
-        // SAFETY: a fresh allocation on the main thread, with a valid frame, style and backing.
-        let window = unsafe {
-            NSWindow::initWithContentRect_styleMask_backing_defer(
-                mtm.alloc(),
-                frame,
-                NSWindowStyleMask::Titled
-                    | NSWindowStyleMask::Closable
-                    | NSWindowStyleMask::Miniaturizable
-                    | NSWindowStyleMask::Resizable,
-                NSBackingStoreType::Buffered,
-                false,
-            )
-        };
-        window.setTitle(&NSString::from_str(TITLE));
-        window.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenPrimary);
-        // A solid fill, so the window is unmistakable in a capture.
-        window.setBackgroundColor(Some(&NSColor::systemBlueColor()));
-        window.makeKeyAndOrderFront(None);
-        // Ordering front constrains the frame to the main display; move it back onto its own.
-        window.setFrameOrigin(frame.origin);
-        #[allow(deprecated, reason = "NSApp.activate needs macOS 14")]
-        app.activateIgnoringOtherApps(true);
-
-        std::fs::write(state.join("pid"), std::process::id().to_string()).expect("the pid file");
-        while !state.join("stop").exists() {
-            for (file, hide) in [("hide", true), ("unhide", false)] {
-                if std::fs::remove_file(state.join(file)).is_ok() {
-                    if hide {
-                        app.hide(None);
-                    } else {
-                        app.unhide(None);
-                    }
-                }
-            }
-            // Real AppKit events, so the window draws and the Space transition finishes.
-            let until = NSDate::dateWithTimeIntervalSinceNow(0.1);
-            // SAFETY: the default mode constant is immutable; the call runs on the main thread.
-            let event = unsafe {
-                app.nextEventMatchingMask_untilDate_inMode_dequeue(
-                    NSEventMask::Any,
-                    Some(&until),
-                    NSDefaultRunLoopMode,
-                    true,
-                )
-            };
-            if let Some(event) = event {
-                app.sendEvent(&event);
-            }
-        }
-        window.close();
-        let _ = std::fs::remove_file(state.join("pid"));
     }
 }
 

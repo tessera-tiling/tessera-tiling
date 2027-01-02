@@ -12,9 +12,10 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
 use tessera_ui::Design;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui::preferences::pages::shell::shell;
+use tessera_ui::preferences::pages::shell::{ShellOptions, shell_with};
 use tessera_ui::provider::{Desktop, Platform, UiProviderId};
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -129,10 +130,15 @@ impl WindowChrome for PlainChrome {
             .first()
             .map_or(SectionId::all()[0], |(section, _)| *section);
         let sections: Vec<SectionId> = rows.iter().map(|(section, _)| *section).collect();
-        let tree = shell(
+        let tree = shell_with(
             |section| rows.iter().any(|(offered, _)| *offered == section),
             shown,
             parts.tiling.as_ref().map(|tiling| tiling.enabled),
+            &ShellOptions {
+                pause_reason: parts.tiling.as_ref().and_then(|state| state.pause_reason),
+                integration_reason: parts.tiling.as_ref().and_then(|t| (t.integration_reason)()),
+                ..ShellOptions::default()
+            },
         );
         let nodes = ShellNodes::of(&tree);
 
@@ -145,6 +151,7 @@ impl WindowChrome for PlainChrome {
             .as_ref()
             .map_or_else(|| Rc::new(|_: UiEvent| {}) as EventSink, tiling_sink);
         let mut factory = GtkFactory::new(app, Rc::clone(&parts.localizer), sink)
+            .with_design(self.0)
             .with_table(LookTable::for_design(self.0));
         let selector = choice_dropdown(&[], tessera_ui::toolkit::layout::VALUE_TEXT_MIN_CHARS);
         selector.set_widget_name("compact-section-selector");
@@ -218,24 +225,25 @@ impl WindowChrome for PlainChrome {
         window.set_title(Some(&parts.title));
         // The XFCE look titles the frame of xfwm4 with the page and the application
         // ("Áreas e janelas — Tessera"); the other looks title their header bar with the page.
-        let xfce = self.0 == Design::Xfce;
+        let design = self.0;
+        let xfce = PreferencesWindowPolicy::plain_title_includes_brand(design);
         let localizer = Rc::clone(&parts.localizer);
         let bar_title = Rc::new(move |section: &str| {
-            if xfce {
-                let mut args = tessera_i18n::FluentArgs::new();
-                args.set("page", section.to_owned());
-                localizer.text_with("ui-preferences-window-title", &args)
-            } else {
-                section.to_owned()
-            }
+            PreferencesWindowPolicy::plain_title(design, &localizer, section)
         });
         if let Some(header_bar) = window.titlebar().and_downcast::<gtk4::HeaderBar>()
             && let Some(header_title) = header_bar.title_widget().and_downcast::<gtk4::Label>()
         {
             if xfce {
                 // GTK has no maximizable hint; its title bar offers close only.
-                header_bar.set_property("decoration-layout", ":close");
+                header_bar
+                    .set_property("decoration-layout", PreferencesWindowPolicy::GTK_CLOSE_ONLY);
             }
+            header_title.set_accessible_role(gtk4::AccessibleRole::Heading);
+            header_title.update_property(&[
+                gtk4::accessible::Property::Level(1),
+                gtk4::accessible::Property::Label(&parts.section_title.label()),
+            ]);
             header_title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             header_title.set_text(&bar_title(&parts.section_title.label()));
             let target = header_title.downgrade();
@@ -245,6 +253,7 @@ impl WindowChrome for PlainChrome {
                 let text = bar_title(&src.label());
                 if let Some(target) = target.upgrade() {
                     target.set_text(&text);
+                    target.update_property(&[gtk4::accessible::Property::Label(&src.label())]);
                 }
                 if xfce && let Some(window) = target_window.upgrade() {
                     window.set_title(Some(&text));
@@ -255,7 +264,7 @@ impl WindowChrome for PlainChrome {
             window.set_title(Some(&bar_title(&parts.section_title.label())));
         }
         window.set_modal(parts.modal);
-        if self.0 == Design::Xfce
+        if PreferencesWindowPolicy::plain_toolbar_below_title(design)
             && let Some((switch, _)) = &nodes.tiling
             && let Some(end) = native(switch).parent().and_downcast::<gtk4::Box>()
             && let Some(bar) = end
@@ -282,6 +291,24 @@ impl WindowChrome for PlainChrome {
             // header bar of our own would draw a second, client-side one over it.
             if under_xfwm4(&window) {
                 window.set_titlebar(None::<&gtk4::Widget>);
+                // The window manager owns the title now. Keep a mapped heading
+                // over the toolbar without drawing or measuring a second title.
+                let heading = gtk4::Label::builder()
+                    .accessible_role(gtk4::AccessibleRole::Heading)
+                    .opacity(0.0)
+                    .can_target(false)
+                    .build();
+                heading.update_property(&[gtk4::accessible::Property::Level(1)]);
+                parts
+                    .section_title
+                    .bind_property("label", &heading, "label")
+                    .sync_create()
+                    .build();
+                let layer = gtk4::Overlay::new();
+                frame.remove(&toolbar);
+                layer.set_child(Some(&toolbar));
+                layer.add_overlay(&heading);
+                frame.prepend(&layer);
             }
         }
         if xfce && let Some(content) = window.child() {
@@ -293,13 +320,7 @@ impl WindowChrome for PlainChrome {
             owner_surface.set_vexpand(true);
             window.set_child(Some(&owner_surface));
         }
-        if self.0 == Design::Xfce {
-            window.add_css_class(crate::preferences::style::XFCE_CLASS);
-        }
-        window.set_default_size(parts.size.0, parts.size.1);
-        hold_width(&window, parts.size.0);
-        present_window(&window, parts.forward);
-
+        crate::preferences::style::mark_design(&window, self.0);
         // The realization lives as long as the window: its stylesheet goes with it.
         let tiling_text = nodes.tiling.as_ref().and_then(|(_, state)| {
             realizer
@@ -314,12 +335,22 @@ impl WindowChrome for PlainChrome {
         {
             keep_state_text(label, tiling);
             let offered: Vec<SectionId> = sections.clone();
+            let reason = Rc::clone(&tiling.integration_reason);
             follow_tiling(
                 tiling,
                 &shell_realizer,
-                move |on| {
+                move |on, pause_reason| {
                     let offered = offered.clone();
-                    shell(move |section| offered.contains(&section), shown, Some(on))
+                    shell_with(
+                        move |section| offered.contains(&section),
+                        shown,
+                        Some(on),
+                        &ShellOptions {
+                            pause_reason,
+                            integration_reason: reason(),
+                            ..ShellOptions::default()
+                        },
+                    )
                 },
                 switch.clone(),
                 &parts.localizer,
@@ -386,7 +417,7 @@ impl WindowChrome for PlainChrome {
                 }
                 place_search(&search, &home, &band, is_narrow);
                 // The compact form holds the section selector alone.
-                search.set_visible(!is_narrow);
+                search.set_visible(PreferencesWindowPolicy::show_sidebar_search(is_narrow));
                 if !is_narrow && strip.parent().is_some() {
                     band.remove(&strip);
                 }
@@ -452,13 +483,17 @@ impl WindowChrome for PlainChrome {
             });
         }
 
-        // `present_window` already showed the window, but GTK sizes it in its first layout, from
-        // the minimum of the form built, and never shrinks it back: a width asked for after that
-        // (a test, a narrow monitor) puts the window in the form that fits it at once, so the
-        // wide form's minimum never sizes it.
+        // GTK sizes the window in its first layout, from the minimum of the form built, and never
+        // shrinks it back, so the width asked for puts the window in the form that fits it before
+        // that layout: `hold_width` then measures the form the width chose, and the wide form's
+        // minimum never sizes a window asked to be narrow.
         window.connect_default_width_notify(move |window| {
             apply_width(window.default_width() - default_chrome(window));
         });
+
+        window.set_default_size(parts.size.0, parts.size.1);
+        hold_width(&window, parts.size.0);
+        present_window(&window, parts.forward);
 
         let focus_navigation: Rc<dyn Fn() -> bool> = Rc::new(move || {
             let shown = strip.parent().is_some();

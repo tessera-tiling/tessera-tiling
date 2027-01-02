@@ -1,7 +1,7 @@
 # .github/workflows/containers/gnome-session
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Image recipe for a private headless GNOME Shell (Mutter, Wayland) with its own system bus (fake `org.freedesktop.login1` from python-dbusmock) and user bus. Used to exercise the GNOME adapter against a real compositor.
@@ -18,7 +18,7 @@ Image recipe for a private headless GNOME Shell (Mutter, Wayland) with its own s
 ## For AI Agents
 
 ### Working In This Directory
-- Scripts are POSIX `sh` (`#!/bin/sh`, `set -eu`) unless the extension says otherwise; entrypoints take the command to run as arguments and exit 2 without one.
+- Scripts are POSIX `sh` (`#!/bin/sh`, `set -eu`) unless the extension says otherwise; `entrypoint.sh` takes the command to run as arguments and does not check that one is given.
 - Nothing here may touch a host display, host bus or host session: the container supplies its own.
 
 ## Manual Notes

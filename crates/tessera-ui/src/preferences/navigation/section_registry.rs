@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The core section order and the extension section registry.
 
 use std::sync::OnceLock;
@@ -44,11 +45,13 @@ static CORE_SECTIONS: [SectionId; SECTIONS.len()] = {
 ///     id: SectionId::Contributed(ContributedSection::of(&EXTRA)),
 ///     slug: "extra",
 ///     title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+///     heading_id: None,
 ///     header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
 ///     icon_name: APPLICATION_ICON,
-///     glyph: "",
+///     glyph: None,
 ///     group: NavGroup::Contributed(tessera_i18n::ids::UI_NAV_LABEL_GENERAL),
 ///     anchors: SectionAnchors::Controls(&[]),
+///     requires: None,
 ///     offered: |_| true,
 /// };
 /// assert_eq!(EXTRA.id.id(), "extra");

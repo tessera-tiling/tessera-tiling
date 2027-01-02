@@ -12,7 +12,9 @@ use tessera_ui::preferences::{
     OpenWindows, PreferencesChange, PreferencesModel, RulesState, WorkspaceAssignmentRow,
 };
 
-use crate::support::fixtures::Probe;
+use crate::support;
+use crate::support::fixtures::{Probe, QmlProbe};
+use tessera_ui_qt::platform::bridge;
 
 use super::common::{Rules, Session};
 
@@ -36,7 +38,9 @@ fn rules() -> RulesState {
         .map(|(app, workspace)| WorkspaceAssignmentRow {
             id: (*app).to_owned(),
             window_titles: Vec::new(),
-            workspace,
+            destination: tessera_core::rules::RuleDestination::named(
+                tessera_core::model::WorkspaceId::new(workspace),
+            ),
             enabled: true,
         })
         .collect();
@@ -66,7 +70,72 @@ fn area_order(rules: &RulesState) -> Vec<String> {
     rules.area_rows().into_iter().map(|row| row.app).collect()
 }
 
+/// Checks `page`, whose area rules are for `a`, `b` and `a` again: the last one never applies
+/// while the first one is there, and its row says so, drawn and to a screen reader.
+fn warns_about_the_later_rule(page: &Rules) {
+    let warning = page.state.text("ui-rules-shadowed-warning");
+    let drawn = |index: usize| {
+        let note = format!("rules-areas-shadowed-{index}");
+        (page.exists(&note) && page.visible(&note)).then(|| page.text(&note, "text"))
+    };
+    let heard = |index: usize| {
+        page.root
+            .accessible_description(&format!("rules-areas-row-{index}"))
+            .unwrap_or_default()
+    };
+    assert_eq!(drawn(2).as_ref(), Some(&warning), "the later rule warns");
+    assert_eq!(heard(2), warning, "a screen reader says it with the rule");
+    for index in 0..2 {
+        assert_eq!(drawn(index), None, "rule {index} applies");
+        assert_eq!(heard(index), "", "rule {index} applies");
+    }
+    page.held.borrow_mut().workspace_assignment_rows.remove(0);
+    bridge::announce(bridge::Announcement::Refresh);
+    support::settle();
+    assert_eq!(area_keys(page).len(), 2);
+    assert_eq!(
+        drawn(1),
+        None,
+        "without the earlier rule the later one applies"
+    );
+    assert_eq!(heard(1), "");
+}
+
 crate::support::qt_tests! {
+    fn a_rule_that_never_applies_says_so_in_its_row() {
+        let page = Session::with(&[])
+            .assigned(&[("a", 0), ("b", 1), ("a", 2)])
+            .open();
+        warns_about_the_later_rule(&page);
+    }
+
+    fn a_rule_that_never_applies_says_so_in_the_compact_window() {
+        let probe = QmlProbe::write_file(
+            "RulesCompact.qml",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/qml/RulesCompact.qml"
+            )),
+        );
+        let page = Session::with(&[])
+            .assigned(&[("a", 0), ("b", 1), ("a", 2)])
+            .open_at(&probe.url);
+        warns_about_the_later_rule(&page);
+    }
+
+    fn a_rule_for_a_workspace_this_session_cannot_use_says_so_in_its_row() {
+        let page = Session::with(&[]).assigned(&[("a", 0)]).without_areas().open();
+        let reason = page.held.borrow().general.workspace_assignments_unsupported.clone();
+        let reason = reason.expect("the session gives a reason");
+        assert!(page.visible("rules-areas-idle-0"));
+        assert_eq!(page.text("rules-areas-idle-0", "text"), reason);
+        assert_eq!(
+            page.root.accessible_description("rules-areas-row-0"),
+            Some(reason),
+            "a screen reader says it with the rule"
+        );
+    }
+
     fn an_area_rule_row_has_move_controls_and_an_exception_has_none() {
         let page = Session::with(&[])
             .assigned(&[("a", 0), ("b", 1), ("c", 2)])
@@ -101,7 +170,9 @@ crate::support::qt_tests! {
         let rules = rules();
         let sent = Rc::<RefCell<Vec<PreferencesChange>>>::default();
         let row = rules.area_rows()[0].clone();
-        let announced = rules.moved_text(&row, 2);
+        let announced = rules
+            .moved_message(&row, 1)
+            .resolve(&tessera_i18n::Localizer::with_locale("en"));
         assert!(
             announced.contains('2') && announced.contains(&row.app),
             "a move is announced with the place the rule takes: {announced}"

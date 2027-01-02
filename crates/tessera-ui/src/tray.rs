@@ -6,36 +6,6 @@
 
 #![forbid(unsafe_code)]
 
-/// Delays between retries after a tray sync fails; also defines five attempts.
-pub const RECOVERY_RETRY_DELAYS: [std::time::Duration; 5] = [
-    std::time::Duration::from_secs(1),
-    std::time::Duration::from_secs(2),
-    std::time::Duration::from_secs(4),
-    std::time::Duration::from_secs(8),
-    std::time::Duration::from_secs(16),
-];
-
-#[cfg(test)]
-mod recovery_retry_tests {
-    use super::RECOVERY_RETRY_DELAYS;
-    use std::time::Duration;
-
-    #[test]
-    fn retry_schedule_is_bounded_and_backed_off() {
-        assert_eq!(
-            RECOVERY_RETRY_DELAYS,
-            [
-                Duration::from_secs(1),
-                Duration::from_secs(2),
-                Duration::from_secs(4),
-                Duration::from_secs(8),
-                Duration::from_secs(16),
-            ]
-        );
-        assert_eq!(RECOVERY_RETRY_DELAYS.len(), 5);
-    }
-}
-
 use std::sync::Arc;
 use tessera_i18n::Localizer;
 
@@ -50,17 +20,24 @@ mod plan;
 mod shell_channel;
 mod shortcut;
 
-#[cfg(test)]
-pub use memory::InMemoryTrayBackend;
 pub use memory::UnsupportedTrayBackend;
 pub use menu::{
-    TRAY_ACTIONS_MIN_COUNT, TrayAction, TrayIcon, TrayLayoutPlace, TrayMenuItem, TrayMenuModel,
-    TrayProfiles, layout_message,
+    IndicatorKind, TRAY_ACTIONS_MIN_COUNT, TrayAction, TrayIcon, TrayLayoutPlace, TrayMenuItem,
+    TrayMenuModel, TrayProfiles, layout_message,
 };
 pub use native::{NativeTrayBackend, NativeTrayHandle, NativeTrayProvider};
-pub use plan::{KeyEquivalent, Mark, MenuEntry, PlanKey, key_equivalent, plan_menu};
-pub use shell_channel::{ActivationSink, ShellChannelError, ShellIndicatorChannel};
+pub use plan::{
+    KeyEquivalent, Mark, MenuEntry, PlanKey, key_equivalent, plan_menu, secondary_label,
+    selected_radio,
+};
+pub use shell_channel::{
+    ActivationSink, IndicatorEntry, IndicatorExcess, IndicatorLimits, ShellChannelError,
+    ShellIndicatorChannel,
+};
 pub use shortcut::{ShortcutPart, TrayShortcut};
+
+/// A primary tray activation opens the menu.
+pub const MENU_ON_ACTIVATE: bool = true;
 
 /// Callback invoked on the tray service thread whenever a tray menu entry fires.
 pub type TrayActionCallback = Arc<dyn Fn(TrayAction) + Send + Sync>;
@@ -68,23 +45,29 @@ pub type TrayActionCallback = Arc<dyn Fn(TrayAction) + Send + Sync>;
 /// Edge lengths, in pixels, of the tray icon rasters ([`icon_rgba`]).
 pub const ICON_SIZES: [u32; 3] = [16, 24, 32];
 
-/// The straight alpha RGBA rasters of `icon`, one per [`ICON_SIZES`] entry
-/// (`size * size * 4` bytes each), pre-rendered by `scripts/render/tray-icons.sh`.
-///
-/// A host that draws pixels converts them to its own channel order.
-pub const fn icon_rgba(icon: TrayIcon) -> [&'static [u8]; 3] {
-    match icon {
-        TrayIcon::Enabled => [
-            include_bytes!("../assets/tray-rgba/tessera-tray-16.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-24.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-32.rgba"),
-        ],
-        TrayIcon::Disabled => [
-            include_bytes!("../assets/tray-rgba/tessera-tray-disabled-16.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-disabled-24.rgba"),
-            include_bytes!("../assets/tray-rgba/tessera-tray-disabled-32.rgba"),
-        ],
-    }
+/// Straight-alpha RGBA rasters at each optical size, shared by all tray hosts.
+pub fn icon_rgba(icon: TrayIcon) -> [&'static [u8]; 3] {
+    use crate::preview::artwork::Playback;
+    use std::sync::OnceLock;
+
+    static ENABLED: OnceLock<[Vec<u8>; 3]> = OnceLock::new();
+    static DISABLED: OnceLock<[Vec<u8>; 3]> = OnceLock::new();
+    let cache = match icon {
+        TrayIcon::Enabled => &ENABLED,
+        TrayIcon::Disabled => &DISABLED,
+    };
+    cache
+        .get_or_init(|| {
+            ICON_SIZES.map(|size| {
+                icon.artwork(size)
+                    .frame(false, None, None, Playback::Still)
+                    .and_then(|frame| frame.raster(size, size))
+                    .expect("bundled tray mark")
+                    .rgba
+            })
+        })
+        .each_ref()
+        .map(Vec::as_slice)
 }
 
 /// Availability of a platform system tray service.
@@ -259,6 +242,19 @@ impl TrayProvider for UnsupportedTrayProvider {
     }
 }
 
+/// Starts an offered tray only when available and declines on startup failure.
+pub fn spawn_when_available<T, E>(
+    available: bool,
+    platform: &'static str,
+    start: impl FnOnce() -> Result<T, E>,
+) -> Result<T, TrayError> {
+    if available {
+        start().map_err(|_| TrayError::Unsupported(platform))
+    } else {
+        Err(TrayError::Unsupported(platform))
+    }
+}
+
 /// Spawns the tray on `offered`, the provider the composition root handed over, and on `own`,
 /// the provider's native tray, when none was offered or the offered one declines with
 /// [`TrayError::Unsupported`]. Any other error of the offered provider is final: a second
@@ -309,7 +305,7 @@ mod layout_submenu_tests {
             )),
             &localizer,
         );
-        let children = items[2].children();
+        let children = items[3].children();
         assert_eq!(
             children
                 .iter()

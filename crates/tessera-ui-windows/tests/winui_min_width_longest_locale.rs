@@ -42,6 +42,181 @@ const APPEAR: Duration = Duration::from_secs(30);
 const TOLERANCE: i32 = 4;
 
 #[test]
+fn drag_modifier_keys_share_a_line_at_430_pixels() {
+    drag_modifier_keys_share_a_line("en");
+}
+
+#[test]
+fn german_drag_modifier_keys_share_a_line_at_430_pixels() {
+    drag_modifier_keys_share_a_line("de");
+}
+#[test]
+fn four_drag_modifier_keys_remain_visible_at_430_pixels() {
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let names = [
+        localizer.text(tessera_i18n::ids::UI_KEY_CTRL),
+        localizer.text(tessera_i18n::ids::UI_KEY_ALT),
+        localizer.text(tessera_i18n::ids::UI_KEY_SHIFT),
+        localizer.text(tessera_i18n::ids::UI_KEY_WIN),
+    ];
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Win;
+    model.shortcuts.modifier_groups[0] = Some(
+        ["control", "option", "shift", "command"]
+            .map(str::to_owned)
+            .into(),
+    );
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    size_window(window, 430);
+    let rects = wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: UI Automation reads this test's live window.
+            unsafe {
+                let mut rects = Vec::new();
+                for name in &names {
+                    let rect =
+                        largest_live_named(automation, root, name)?.CurrentBoundingRectangle()?;
+                    if rect.right <= rect.left {
+                        return Ok(None);
+                    }
+                    rects.push(rect);
+                }
+                Ok(Some(rects))
+            }
+        })
+        .flatten()
+    })
+    .expect("all four modifier keys are visible");
+    eprintln!("four modifier key bounds: {rects:?}");
+    assert!(
+        rects
+            .windows(2)
+            .all(|pair| pair[1].top + TOLERANCE >= pair[0].top)
+    );
+    // SAFETY: this asks the test's own window to close.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+}
+
+fn drag_modifier_keys_share_a_line(locale: &str) {
+    let _restore = common::work_area::narrow_work_area();
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale(locale);
+    let names = [
+        localizer.text(tessera_i18n::ids::UI_KEY_ALT),
+        "+".to_owned(),
+        localizer.text(tessera_i18n::ids::UI_KEY_SHIFT),
+    ];
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    size_window(window, 430);
+    wait_until(APPEAR, || {
+        let content = content_rect(window)?;
+        ((common::uia::dip(window, content.right - content.left) - 430.0).abs() <= 4.0)
+            .then_some(())
+    })
+    .expect("the window reaches 430 logical pixels");
+    let mut last = None;
+    let rects = wait_until(APPEAR, || {
+        let rects = with_uia(window, |automation, root| {
+            // SAFETY: these are reads of the live UI Automation tree.
+            unsafe {
+                Ok(names.each_ref().map(|name| {
+                    largest_live_named(automation, root, name)
+                        .and_then(|element| element.CurrentBoundingRectangle())
+                        .unwrap_or_default()
+                }))
+            }
+        })?;
+        let settled = last == Some(rects) && rects.iter().any(|r| r.right > r.left);
+        last = Some(rects);
+        settled.then_some(rects)
+    })
+    .unwrap_or_else(|| {
+        let names = with_uia(window, |automation, root| {
+            // SAFETY: read the live automation tree.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut names = Vec::new();
+                for index in 0..all.Length()? {
+                    let element = all.GetElement(index)?;
+                    names.push(String::from_utf16_lossy(&element.CurrentName()?));
+                }
+                Ok(names)
+            }
+        });
+        panic!("the drag modifier keys do not settle: {names:?}");
+    });
+    with_uia(window, |automation, root| {
+        // SAFETY: UI Automation only reads this test window's live elements.
+        unsafe {
+            let walker = automation.RawViewWalker()?;
+            for name in &names {
+                let mut element = largest_live_named(automation, root, name)?;
+                for depth in 0..4 {
+                    let rect = element.CurrentBoundingRectangle()?;
+                    eprintln!(
+                        "{locale} {name:?} depth={depth} class={:?} bounds={rect:?} width={}",
+                        element.CurrentClassName()?,
+                        rect.right - rect.left
+                    );
+                    match walker.GetParentElement(&element) {
+                        Ok(parent) => element = parent,
+                        Err(_) => break,
+                    }
+                }
+            }
+            Ok(())
+        }
+    })
+    .expect("read key cap ancestors");
+    // SAFETY: this asks the test's own window to close.
+    unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+        .expect("the close is posted");
+    eprintln!(
+        "key bounds: {rects:?}; widths: {:?}; gaps: {:?}",
+        rects.map(|r| r.right - r.left),
+        [
+            rects[1].left - rects[0].right,
+            rects[2].left - rects[1].right
+        ]
+    );
+    assert!(
+        rects.iter().all(|r| r.right > r.left),
+        "modifier keys clipped: {rects:?}"
+    );
+    assert!(
+        rects[1..]
+            .iter()
+            .all(|rect| (rects[0].top - rect.top).abs() <= TOLERANCE),
+        "modifier keys wrap: {rects:?}"
+    );
+}
+
+#[test]
 fn the_new_pages_fit_at_the_minimum_width_in_the_longest_locale() {
     fit(
         &["de", "ru"],
@@ -110,6 +285,101 @@ fn the_page_header_action_keeps_its_width_at_the_minimum_width_in_german() {
         tight.right,
         roomy.right - roomy.left,
         content.right
+    );
+}
+
+/// The first window in German: its visible frame stands inside the work area of its monitor, no
+/// label is cut, and the login choice and both buttons are whole in it. It holds on any work area;
+/// the printed line says on which one it was read.
+#[test]
+fn the_first_window_stands_in_its_work_area_in_german() {
+    use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("de");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    });
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(tessera_ui::PREFERENCES_ACTION);
+    let window = wait_until(APPEAR, process_window).expect("the first window appears");
+
+    let places = || {
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut frame = RECT::default();
+        // SAFETY: plain queries about the live window into valid out-structures of the sizes given.
+        unsafe {
+            GetMonitorInfoW(
+                MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                &mut info,
+            )
+            .ok()
+            .ok()?;
+            DwmGetWindowAttribute(
+                window,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            )
+            .ok()?;
+        }
+        Some((info.rcWork, frame))
+    };
+    let faults = || {
+        let Some((work, frame)) = places() else {
+            return vec!["the window has no frame or no monitor".to_owned()];
+        };
+        let mut faults = match page_faults(window) {
+            Some((labels, faults)) if labels > 0 => faults,
+            _ => vec!["the window showed no label in UI Automation".to_owned()],
+        };
+        let inside = |part: RECT, room: RECT| {
+            part.left >= room.left
+                && part.top >= room.top
+                && part.right <= room.right
+                && part.bottom <= room.bottom
+        };
+        if !inside(frame, work) {
+            faults.push(format!("{frame:?} stands outside the work area {work:?}"));
+        }
+        for key in ["ui-welcome-login", "ui-welcome-later", "ui-welcome-arrange"] {
+            let name = localizer.text(key);
+            let part = with_uia(window, |automation, root| {
+                // SAFETY: read the live control's screen bounds.
+                unsafe { largest_live_named(automation, root, &name)?.CurrentBoundingRectangle() }
+            });
+            if !part.is_some_and(|part| part.bottom > part.top && inside(part, frame)) {
+                faults.push(format!("{name:?} is not whole in {frame:?}: {part:?}"));
+            }
+        }
+        faults
+    };
+    if wait_until(APPEAR, || faults().is_empty().then_some(())).is_none() {
+        let faults = faults();
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+    let (work, frame) = places().expect("the window has a frame");
+    println!(
+        "first window de: work area {}x{}, frame {frame:?} in {work:?}",
+        work.right - work.left,
+        work.bottom - work.top
     );
 }
 
@@ -262,4 +532,51 @@ fn page_faults(window: HWND) -> Option<(usize, Vec<String>)> {
             Ok((labels, faults))
         }
     })
+}
+
+/// Navigation items fill the open pane, with the same native margins in both locales.
+/// Keep Layouts active so the Session name only identifies the navigation row.
+#[test]
+fn the_open_pane_grows_for_the_german_session_name() {
+    let row_width = |locale: &str| {
+        let adapter = Win32RuntimeAdapter::new();
+        let localizer = Localizer::with_locale(locale);
+        let mut model = PreferencesModel::new(&localizer);
+        model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+        let snapshot = model.clone();
+        adapter.configure_preferences(
+            model,
+            Rc::new(move || snapshot.clone()),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        adapter.activate_action(&preferences_page_action(SectionId::Layouts));
+        let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+        size_window(window, WIDTH);
+        let name = SectionId::Session.title(&localizer);
+        let mut last = None;
+        let width = wait_until(APPEAR, || {
+            let rect = with_uia(window, |automation, root| {
+                // SAFETY: read the live navigation item's screen bounds.
+                unsafe { largest_live_named(automation, root, &name)?.CurrentBoundingRectangle() }
+            })?;
+            let settled = last == Some(rect) && rect.right > rect.left;
+            last = Some(rect);
+            settled.then_some(rect.right - rect.left)
+        })
+        .expect("the Session navigation row settles");
+        // SAFETY: only close the test's own live window.
+        unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+            .expect("the close is posted");
+        wait_until(APPEAR, || (process_window() != Some(window)).then_some(()))
+            .expect("the closed preferences window goes away");
+        width
+    };
+    let english = row_width("en");
+    let german = row_width("de");
+    assert!(
+        german > english,
+        "Session row in pixels: de={german}, en={english}"
+    );
 }

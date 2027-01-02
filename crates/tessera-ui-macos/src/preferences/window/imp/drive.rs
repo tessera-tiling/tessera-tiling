@@ -11,6 +11,7 @@ impl App {
             WindowCommand::Present => self.present(),
             WindowCommand::Show(section) => self.show(Some(section)),
             WindowCommand::ShowPermissions => self.show(None),
+            WindowCommand::AskPermission => self.ask_permission(),
             WindowCommand::Render => self.render(),
             WindowCommand::Refresh(node) => {
                 self.with_prefs(|prefs| {
@@ -67,12 +68,11 @@ impl App {
                     change,
                     Box::new(move |outcome| {
                         if let Some(app) = me.upgrade() {
-                            let saved = outcome.is_ok();
-                            app.post(WindowInput::ChangeAnswered(sent, outcome));
-                            // The session holds the new value: the page reads its model again.
-                            if saved {
-                                app.post(WindowInput::ModelChanged);
-                            }
+                            tessera_ui::preferences::window_actions::report_change(
+                                sent,
+                                outcome,
+                                |input| app.post(input),
+                            );
                         }
                     }),
                 );
@@ -99,24 +99,22 @@ impl App {
         if self.busy.replace(true) {
             return;
         }
-        let mut after: Vec<NodeId> = Vec::new();
         loop {
             let Some(task) = self.queue.borrow_mut().pop_front() else {
                 break;
             };
             let mut commands: Vec<WindowCommand> = Vec::new();
-            // A box the reader flipped keeps what the tree says, whatever the page did
-            // with the input (a refused edit changes nothing in the tree).
-            if let Task::Input(WindowInput::Edit(node, Edit::Press | Edit::Toggle(_))) = &task {
-                after.push(node.clone());
-            }
+            let after = match &task {
+                Task::Input(input) => {
+                    tessera_ui::preferences::window_actions::control_to_refresh(input).cloned()
+                }
+                Task::Listed(_) => None,
+            };
             {
                 let mut controller = self.controller.borrow_mut();
                 match task {
-                    Task::Input(input) => controller.handle(input, &mut commands),
-                    Task::Listed(listed) => {
-                        controller.set_permission_listed(listed, &mut commands);
-                    }
+                    Task::Input(input) => controller.handle(*input, &mut commands),
+                    Task::Listed(listed) => controller.set_permission_listed(listed),
                 }
             }
             for command in commands {
@@ -126,7 +124,7 @@ impl App {
             if self.ctx.voice().is_some() {
                 self.with_prefs(|prefs| prefs.toast.refresh());
             }
-            for node in after.drain(..) {
+            if let Some(node) = after {
                 self.apply(WindowCommand::Refresh(node));
             }
         }
@@ -155,9 +153,7 @@ impl App {
                 self.open_target(tessera_ui::OpenTarget::ThirdPartyLicenses);
             }
             // The core omits the integration group where the session offers none (macOS).
-            _ => {
-                let _ = AboutState::new(model, self.ctx.spoken());
-            }
+            _ => {}
         }
     }
 
@@ -166,14 +162,22 @@ impl App {
     pub(super) fn form(&self, narrow: bool) {
         self.form.set(Some(narrow));
         let stale = self
-            .with_prefs(|prefs| prefs.window.is_visible() && prefs.compact != narrow)
+            .with_prefs(|prefs| prefs.window.is_open() && prefs.compact != narrow)
             .unwrap_or(false);
         if stale {
             let shown = self.with_prefs(|prefs| prefs.shown.get());
+            // The sheet of an open question belongs to the old window: the new one gets its own.
+            let asked = self.question_open.get();
+            if asked {
+                self.close_question();
+            }
             self.build_window(shown);
             self.with_prefs(|prefs| prefs.window.show());
             if let Some(shown) = shown {
                 self.show(shown);
+            }
+            if asked {
+                self.open_question();
             }
         }
     }

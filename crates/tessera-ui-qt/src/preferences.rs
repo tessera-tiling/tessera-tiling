@@ -7,13 +7,11 @@
 //! command to the native sink, which drives the QML window.
 
 pub mod app;
-pub mod navigation;
 pub mod pages {
     //! One module per page: what the Qt window reads of it, beside the bridge that exposes it.
 
     pub mod about;
     pub mod areas;
-    pub mod layouts;
     pub mod settings;
 }
 pub mod pictures;

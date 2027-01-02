@@ -1,0 +1,24 @@
+---
+source: crates/tessera-ui/tests/ui_c/pages_rows/page_goldens.rs
+expression: "outlined(&built(SectionId::Mouse))"
+---
+preferences/window/content/group:ui-section-mouse-focus Group ui-section-mouse-focus
+  preferences/window/content/group:ui-section-mouse-focus/card Card 
+    preferences/window/content/group:ui-section-mouse-focus/card/row:general.pointer-warp ListRow ui-label-mouse-follows-focus
+      preferences/window/content/group:ui-section-mouse-focus/card/row:general.pointer-warp/description Note ui-tooltip-mouse-follows-focus
+      preferences/window/content/group:ui-section-mouse-focus/card/row:general.pointer-warp/diagram Diagram ui-diagram-mouse-follows-focus
+      preferences/window/content/group:ui-section-mouse-focus/card/row:general.pointer-warp/control Switch ui-label-mouse-follows-focus = Checked(false)
+    preferences/window/content/group:ui-section-mouse-focus/card/row:general.focus-follows-mouse ListRow ui-label-focus-follows-mouse
+      preferences/window/content/group:ui-section-mouse-focus/card/row:general.focus-follows-mouse/description Note ui-tooltip-focus-follows-mouse
+      preferences/window/content/group:ui-section-mouse-focus/card/row:general.focus-follows-mouse/diagram Diagram ui-diagram-focus-follows-mouse
+      preferences/window/content/group:ui-section-mouse-focus/card/row:general.focus-follows-mouse/control Switch ui-label-focus-follows-mouse = Checked(false)
+preferences/window/content/group:ui-section-mouse-movement Group ui-section-mouse-movement
+  preferences/window/content/group:ui-section-mouse-movement/card Card 
+    preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.swaps-windows ListRow ui-label-mouse-swaps-windows
+      preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.swaps-windows/description Note ui-tooltip-mouse-swaps-windows
+      preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.swaps-windows/diagram Diagram ui-diagram-mouse-swaps-windows
+      preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.swaps-windows/control Switch ui-label-mouse-swaps-windows = Checked(true)
+    preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.resizes-windows ListRow ui-label-mouse-resizes-windows
+      preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.resizes-windows/description Note ui-tooltip-mouse-resizes-windows
+      preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.resizes-windows/diagram Diagram ui-diagram-mouse-resizes-windows
+      preferences/window/content/group:ui-section-mouse-movement/card/row:mouse.resizes-windows/control Switch ui-label-mouse-resizes-windows = Checked(true)

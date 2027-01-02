@@ -11,9 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use std::os::fd::OwnedFd;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use tessera_ui::application::{
-    InstanceClaim, SingleInstanceError, SingleInstanceGuard, SingleInstancePort,
-};
+use tessera_ui::application::SingleInstanceGuard;
 use zbus::OwnedVariant;
 
 use crate::platform::wake::{self, Drain, Waker};
@@ -88,39 +86,6 @@ pub struct Instance {
 impl SingleInstanceGuard for Instance {
     fn is_primary(&self) -> bool {
         true
-    }
-}
-
-/// [`SingleInstancePort`] claiming `org.freedesktop.Application` on the session bus.
-#[derive(Clone, Copy, Debug)]
-pub struct QtSingleInstancePort {
-    bus_name: &'static str,
-}
-
-impl QtSingleInstancePort {
-    /// Creates a port claiming `bus_name` on the session bus.
-    #[must_use]
-    pub const fn new(bus_name: &'static str) -> Self {
-        Self { bus_name }
-    }
-}
-
-impl Default for QtSingleInstancePort {
-    fn default() -> Self {
-        Self::new(tessera_ui::APPLICATION_ID)
-    }
-}
-
-impl SingleInstancePort for QtSingleInstancePort {
-    fn acquire(&self) -> Result<InstanceClaim, SingleInstanceError> {
-        match claim(self.bus_name) {
-            Ok(Claim::Primary(instance)) => Ok(InstanceClaim::Primary(Box::new(instance))),
-            Ok(Claim::Remote) => Ok(InstanceClaim::AlreadyRunning),
-            Err(InstanceError::Socket(error)) => Err(SingleInstanceError::Io(error)),
-            Err(InstanceError::Bus(error)) => {
-                Err(SingleInstanceError::Io(std::io::Error::other(error)))
-            }
-        }
     }
 }
 

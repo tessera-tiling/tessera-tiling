@@ -31,7 +31,7 @@ pub fn kind_of(widget: &gtk4::Widget) -> Option<Kind> {
         // A chip states a fact (`Role::Label`) in a toggle button: a read-only label, not a
         // pressable control.
         Some(Kind::Label)
-    } else if widget.is::<gtk4::Button>() {
+    } else if widget.is::<gtk4::Button>() || widget.is::<gtk4::ColorDialogButton>() {
         Some(Kind::Button)
     } else if widget.is::<gtk4::DropDown>() || is_type(widget, "AdwComboRow") {
         Some(Kind::Choice)

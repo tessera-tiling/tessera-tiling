@@ -1,7 +1,7 @@
 # crates/tessera-i18n/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 The localization API: `Localizer`, locale negotiation from injected sources, and the mapping of domain error codes to catalog message ids.
@@ -13,7 +13,7 @@ The localization API: `Localizer`, locale negotiation from injected sources, and
 | `message.rs` | `Message`, `MessageIdError`, `layout_error_id`; `Message::new` also accepts the ids of registered extension bundles |
 | `negotiation.rs` | `LocaleSources`, `LocaleEnv`, `LocaleChoice`, `resolve_locale`, `requested_locale_from`, `chosen_locale`, `shipped_locale_for`, `AUTO` per the charter. |
 | `bundle.rs` | `CatalogBundle`, `check_bundles`, `register_bundles`: extension catalogs registered once; a shared id is refused. |
-| `manifest.rs` | Catalog discovery and id parsing: `catalog_source`, `message_ids`, `catalog_ids`, `catalog_ids_with_prefix`, `validate_ids`. |
+| `manifest.rs` | Catalog discovery and id parsing: `catalog_source`, `message_ids`, `catalog_ids`, `catalog_ids_with_prefix`. |
 
 ## For AI Agents
 
@@ -34,7 +34,7 @@ Pure functions of injected inputs; `Localizer::with_locale` for tests.
 `tessera-core` (error types).
 
 ### External
-`fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`.
+`fluent`, `fluent-langneg`, `fluent-syntax`, `i18n-embed`, `rust-embed`, `serde`.
 
 ## Manual Notes
 

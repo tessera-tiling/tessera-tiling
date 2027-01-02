@@ -195,6 +195,7 @@ fn dump(
             monitors: vec![],
         },
         capabilities,
+        reports_mouse_resize: false,
         backend_experimental: false,
         windows: vec![],
         apps: None,
@@ -397,6 +398,8 @@ fn the_report_names_the_backend_and_its_capabilities_like_debug_info() {
         false,
     );
     let cli = line(&cli, "capabilities: ");
+    assert!(tab.contains("mouse_resize=native"), "{tab}");
+    assert!(cli.contains("mouse_resize=unavailable"), "{cli}");
     for operation in tessera_backend::BackendOperation::ALL {
         let code = dump_status(backend.capabilities().availability(operation));
         assert!(

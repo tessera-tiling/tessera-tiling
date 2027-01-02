@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Per-window read bookkeeping of the Accessibility client: the last state read from each
-//! window, standing in while a busy app's reads fail, and the bounded observer attach retries.
+//! Per-window read bookkeeping of the Accessibility client.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
-use std::hash::Hash;
-
+use tessera_backend::events::retention::{ReadRetention, failed_read};
 use tessera_backend::{ReadFailure, WindowId};
 
 /// What one inventory read of a tracked window settled on.
@@ -58,26 +56,17 @@ impl<S: Clone> LastKnown<S> {
                 Settled::Fresh(state)
             }
             Err(error) => {
-                match classify(&error) {
-                    ReadFailure::Gone => {
+                match failed_read(classify(&error), self.states.contains_key(&id), is_gone) {
+                    ReadRetention::Gone => {
                         self.forget(id);
-                        return Settled::Gone;
+                        Settled::Gone
                     }
-                    ReadFailure::Transient => {}
-                    ReadFailure::Other => {
-                        if is_gone() {
-                            self.forget(id);
-                            return Settled::Gone;
-                        }
-                    }
-                }
-                match self.states.get(&id) {
-                    Some(state) => {
+                    ReadRetention::Replay => {
                         tracing::debug!(window = ?id, ?error, "window read failed; keeping the last known state");
                         self.stale.insert(id);
-                        Settled::Stale(state.clone())
+                        Settled::Stale(self.states[&id].clone())
                     }
-                    None => {
+                    ReadRetention::Omit => {
                         tracing::warn!(window = ?id, ?error, "window read failed; window left out of the inventory");
                         Settled::Unread
                     }
@@ -120,45 +109,12 @@ impl<S: Clone> LastKnown<S> {
     }
 }
 
-/// Bounded retry budget per key (e.g. observer attach retries on permanent refusal).
-#[derive(Debug)]
-pub struct RetryBudget<K> {
-    max_attempts: u32,
-    attempts: HashMap<K, u32>,
-}
-
-impl<K: Eq + Hash> RetryBudget<K> {
-    /// A retry budget allowing up to `max_attempts` recorded failures per key.
-    #[must_use]
-    pub fn new(max_attempts: u32) -> Self {
-        Self {
-            max_attempts,
-            attempts: HashMap::new(),
-        }
-    }
-
-    /// Whether `key` has remaining retry budget.
-    #[must_use]
-    pub fn should_try(&self, key: &K) -> bool {
-        self.attempts
-            .get(key)
-            .is_none_or(|n| *n < self.max_attempts)
-    }
-
-    /// Records one failure against `key`'s budget.
-    pub fn record_failure(&mut self, key: K) {
-        *self.attempts.entry(key).or_default() += 1;
-    }
-
-    /// Keeps only the keys `keep` accepts (e.g. still-running pids).
-    pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
-        self.attempts.retain(|key, _| keep(key));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
+    use tessera_backend::timing::RetryBudget;
+    use tessera_core::ops::{ATTACH_RETRY_BASE, RESYNC_PERIOD};
 
     #[derive(Debug)]
     enum ErrKind {
@@ -182,15 +138,39 @@ mod tests {
     #[test]
     fn retry_budget_stops_after_max_attempts_and_resets_when_pruned() {
         let mut budget = RetryBudget::new(3);
+        let mut now = Instant::now();
         for _ in 0..3 {
-            assert!(budget.should_try(&7));
-            budget.record_failure(7);
+            assert!(budget.should_try(&7, now));
+            budget.record_failure(7, true, now);
+            assert!(
+                !budget.should_try(&7, now),
+                "a refusal waits for the resync"
+            );
+            now += RESYNC_PERIOD;
         }
-        assert!(!budget.should_try(&7));
-        assert!(budget.should_try(&8));
+        assert!(!budget.should_try(&7, now));
+        assert!(!budget.due(now), "a spent budget asks for no retry");
+        assert!(budget.should_try(&8, now));
 
         budget.retain(|&pid| pid != 7);
-        assert!(budget.should_try(&7));
+        assert!(budget.should_try(&7, now));
+    }
+
+    #[test]
+    fn an_app_that_is_not_ready_is_tried_again_after_a_short_doubling_delay() {
+        let mut budget = RetryBudget::new(3);
+        let mut now = Instant::now();
+        let mut delay = ATTACH_RETRY_BASE;
+        for _ in 0..8 {
+            budget.record_failure(7, false, now);
+            assert!(!budget.due(now + delay - std::time::Duration::from_millis(1)));
+            now += delay;
+            assert!(budget.due(now) && budget.should_try(&7, now));
+            delay = (delay * 2).min(RESYNC_PERIOD);
+        }
+        assert_eq!(delay, RESYNC_PERIOD, "no slower than the resync");
+        budget.record_success(&7);
+        assert!(!budget.due(now));
     }
 
     #[test]
@@ -253,4 +233,6 @@ mod tests {
             Settled::Unread
         );
     }
+
+    mod trace;
 }

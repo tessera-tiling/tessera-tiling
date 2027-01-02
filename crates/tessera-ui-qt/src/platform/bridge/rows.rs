@@ -7,11 +7,12 @@
 //! the tree names.
 
 use super::*;
+use crate::peers::json::tag_json;
 use crate::preferences::widgets::PageRow;
 use crate::preferences::widgets::*;
 use crate::profile::QtProfile;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::toolkit::component::{CardPosition, NodeKind, NodeState};
+use tessera_ui::toolkit::component::{CardPosition, Look, NodeKind, NodeState, TagTone};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::profile::Profile;
 
@@ -68,8 +69,8 @@ impl qobject::RowsModel {
         let node = self.node(row);
         let control = self.control(row);
         match role {
+            RowRole::NodeId => variant(&row.node.to_string()),
             RowRole::Kind => variant(QtProfile::role(row.kind).qml),
-            RowRole::Anchor => variant(row.anchor.as_deref().unwrap_or_default()),
             RowRole::DisabledReason => variant(
                 &control
                     .and_then(|control| control.disabled_reason.as_ref())
@@ -91,6 +92,14 @@ impl qobject::RowsModel {
                         .unwrap_or_default()
                 })
             }
+            RowRole::Swatch => variant(
+                control
+                    .and_then(|node| match &node.state {
+                        NodeState::Text(text) => tessera_ui::toolkit::component::color_swatch(text),
+                        _ => None,
+                    })
+                    .unwrap_or_default(),
+            ),
             RowRole::Options => {
                 let radios = radios_of(control);
                 let options: QStringList = if radios.is_empty() {
@@ -126,6 +135,22 @@ impl qobject::RowsModel {
                     .collect();
                 QVariant::from(&help)
             }
+            RowRole::Tag => variant(
+                &node
+                    .and_then(|node| {
+                        node.children
+                            .iter()
+                            .find(|child| matches!(child.look, Look::Tag(_)))
+                    })
+                    .map(|tag| {
+                        let mut pill = tag_json(&drawn);
+                        pill["muted"] = (tag.look == Look::Tag(TagTone::Muted)).into();
+                        pill["failure"] = (tag.look == Look::Tag(TagTone::Failure)).into();
+                        pill["text"] = text_of(Some(tag), &localizer).into();
+                        pill.to_string()
+                    })
+                    .unwrap_or_default(),
+            ),
             // The note under the pop-up exists only while the option it shows has help.
             RowRole::PopupHelp => variant(&text_of(
                 control.and_then(|control| {
@@ -155,9 +180,14 @@ impl qobject::RowsModel {
             RowRole::BoxWidth => variant(&self.box_width(row).unwrap_or_default()),
             RowRole::DiagramShapes => variant(
                 &node
-                    .and_then(|node| node.diagram.as_ref())
-                    .map(|geometry| {
-                        crate::preferences::pictures::diagram::shapes_json(&drawn, geometry)
+                    .and_then(|row| row.children.iter().find(|child| child.diagram.is_some()))
+                    .map(|picture| {
+                        let key = self.picture_scope.key(&picture.id.to_string());
+                        crate::preferences::pictures::diagram::shapes_json(
+                            &drawn,
+                            picture.diagram.as_ref().expect("diagram child"),
+                            Some(serde_json::to_value(key).expect("picture key")),
+                        )
                     })
                     .unwrap_or_default(),
             ),
@@ -229,14 +259,19 @@ impl qobject::RowsModel {
             };
             let control = self.control(row);
             let radios = radios_of(control);
-            if radios.is_empty() {
-                popup_of(control).map(|popup| (popup.id.clone(), Edit::Choice(index)))
-            } else {
+            let empty = radios.is_empty();
+            tessera_ui::toolkit::event::routing::option_edit(
+                !empty,
                 radios
                     .get(index)
                     .and_then(|option| radio_of(option))
-                    .map(|radio| (radio.id.clone(), Edit::Toggle(true)))
-            }
+                    .map(|node| &node.id),
+                empty
+                    .then(|| popup_of(control))
+                    .flatten()
+                    .map(|node| &node.id),
+                index,
+            )
         };
         if let Some((node, edit)) = target {
             self.send(node, edit);
@@ -257,10 +292,12 @@ impl qobject::RowsModel {
         true
     }
 
-    /// The button of the failure band: the controller sends the change again.
-    pub fn retry(self: Pin<&mut Self>) {
-        if let Some(app) = app() {
-            app.press_retry();
+    /// A button of a failure band: the controller sends what it asks for.
+    pub fn press_band(self: Pin<&mut Self>, band: i32, button: i32) {
+        if let (Some(app), Ok(band), Ok(button)) =
+            (app(), usize::try_from(band), usize::try_from(button))
+        {
+            app.press_band(band, button);
         }
         self.refresh_all();
     }
@@ -276,18 +313,10 @@ impl qobject::RowsModel {
 
     pub fn row_of_anchor(&self, anchor: &QString) -> i32 {
         let anchor = String::from(anchor);
-        let target: &str = match tessera_ui::preferences::navigation::control_of_key(&anchor) {
-            Some(id) => id.id(),
-            None => &anchor,
-        };
         self.tree
             .as_ref()
             .and_then(|tree| {
-                tree.nodes().find(|node| {
-                    node.anchor.as_deref() == Some(target)
-                        || node.id.key("row") == Some(target)
-                        || node.id.key("note") == Some(target)
-                })
+                tessera_ui::toolkit::component::settings::settings_anchor(tree, &anchor)
             })
             .and_then(|node| self.rows.iter().position(|row| row.node == node.id))
             .and_then(|row| i32::try_from(row).ok())
@@ -320,6 +349,25 @@ impl qobject::RowsModel {
     /// changed; another shape resets the model.
     fn refresh_all(mut self: Pin<&mut Self>) {
         let (tree, rows) = shown_rows();
+        let mut sources = std::collections::HashMap::new();
+        if let (Some(tree), Some(app)) = (&tree, app()) {
+            let localizer = app.localizer();
+            let drawn = Rc::new(app.drawn());
+            for row in &rows {
+                if let Some(node) = tree.get(&row.node) {
+                    for picture in std::iter::once(node).chain(&node.children) {
+                        if let Some(source) = crate::preferences::pictures::sources::source_for(
+                            picture,
+                            Rc::clone(&drawn),
+                            &localizer,
+                        ) {
+                            sources.insert(picture.id.to_string(), source);
+                        }
+                    }
+                }
+            }
+        }
+        self.as_mut().rust_mut().picture_scope.replace(sources);
         if rows.len() == self.rows.len()
             && rows
                 .iter()
@@ -360,17 +408,33 @@ impl qobject::RowsModel {
             return;
         };
         let drawn = crate::peers::json::drawn_json(&app.drawn());
-        let (title, description) = app.page_head();
+        let (title, description, window_title) = app.page_head();
         let feedback = app.feedback();
+        let bands: serde_json::Value = feedback
+            .bands
+            .iter()
+            .map(|band| {
+                let buttons = tessera_ui::preferences::page_composition::failure_actions(&band.buttons).iter().enumerate().map(|(index, button)| {
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled, "prominent": button.prominent, "visible": tessera_ui::preferences::page_composition::failure_action_visible(index, &button.label) })
+                });
+                serde_json::json!({
+                    "text": band.text,
+                    "lines": band.lines,
+                    "beforeDescription": band.before_description,
+                    "symbolArt": band.symbol_art,
+                    "buttons": buttons.collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        self.as_mut()
+            .set_bands(QString::from(bands.to_string().as_str()));
         self.as_mut().set_drawn(QString::from(drawn.to_string()));
         self.as_mut()
             .set_header_title(QString::from(title.as_str()));
         self.as_mut()
+            .set_window_title_name(QString::from(window_title.as_str()));
+        self.as_mut()
             .set_description(QString::from(description.as_str()));
-        self.as_mut()
-            .set_feedback(QString::from(feedback.text.as_str()));
-        self.as_mut()
-            .set_feedback_action(QString::from(feedback.action.as_str()));
         self.as_mut().set_restart_pending(feedback.restart_pending);
     }
 }

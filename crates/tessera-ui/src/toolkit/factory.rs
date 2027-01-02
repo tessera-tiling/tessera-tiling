@@ -57,6 +57,10 @@ pub trait ToolkitFactory {
     type Notifier: NativeNotificationBackend + Peer + 'static;
 
     fn window(&mut self, node: &ResolvedNode) -> Self::Window;
+    /// Called after each realization that changed a peer, with the tree the peers now show:
+    /// the library measures there what only the whole tree tells, such as the track of a grid.
+    /// Does nothing by default.
+    fn realized(&self, _tree: &crate::toolkit::component::Tree) {}
     fn header(&mut self, node: &ResolvedNode) -> Self::Control;
     fn footer(&mut self, node: &ResolvedNode) -> Self::Control;
     fn sidebar(&mut self, node: &ResolvedNode) -> Self::Control;

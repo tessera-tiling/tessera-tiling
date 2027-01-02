@@ -13,8 +13,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::codec::encode_config;
-use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides};
+use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MonitorNames};
 
+pub use super::config_text::{read_config_text, read_present_config_text};
 pub use super::merge_config;
 pub use crate::codec::decode_config;
 pub use crate::raw::RawValue;
@@ -35,6 +36,12 @@ macro_rules! wire_config {
     };
 }
 scalar_settings!(wire_config);
+
+/// Whether the accepted document explicitly sets tiling, even to its default.
+/// Inspect the same text that was decoded, including quoted and flow mapping keys.
+pub fn names_tiling_enabled(text: &str, path: &Path) -> bool {
+    crate::codec::parse_raw(text, path).is_ok_and(|keys| keys.contains_key("tiling-enabled"))
+}
 
 /// Loads the configuration at `path`.
 ///
@@ -63,29 +70,11 @@ fn read_source(path: &Path) -> Result<String, ConfigError> {
     }
 }
 
-/// The largest configuration file Tessera reads: 1 MiB.
-///
-/// A real file is a few kilobytes (the reference sample is under 10 KiB);
-/// the ceiling leaves two orders of magnitude of headroom while keeping a
-/// hostile or runaway file from being loaded whole into the daemon.
-const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
-
-/// Reads the configuration file at `path`, refusing one past
-/// `MAX_CONFIG_BYTES` (1 MiB) with [`ErrorKind::InvalidData`] after reading at most
-/// one byte beyond the ceiling.
-pub fn read_config_text(path: &Path) -> std::io::Result<String> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_CONFIG_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(std::io::Error::new(
-            ErrorKind::InvalidData,
-            format!("file exceeds the {MAX_CONFIG_BYTES}-byte configuration limit"),
-        ));
-    }
-    String::from_utf8(bytes).map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))
+/// Whether the configuration file, with this `text`, holds nothing the user wrote: it is gone
+/// (`None`) or blank, which a full disk leaves of a file that was being written.
+#[must_use]
+pub fn is_lost(text: Option<&str>) -> bool {
+    text.is_none_or(|text| text.trim().is_empty())
 }
 
 /// Writes `config` to `path` atomically and returns the text it wrote.
@@ -210,7 +199,7 @@ pub fn save_with(
         None => encoded,
     };
     let text = match existing {
-        Some(existing) => super::preserve::carry_over(path, existing, &encoded)?,
+        Some(existing) => super::preserve::carry_over(path, existing, &encoded, floating_source)?,
         None => encoded,
     };
     let verify = || {
@@ -247,6 +236,9 @@ pub struct SessionSave<'a> {
     pub file_text: Option<&'a str>,
     /// The command-line overrides: they govern the run and are never written.
     pub overrides: &'a ConfigOverrides,
+    /// The names of the connected monitors: an outside edit of an entry under an earlier name
+    /// reaches the entry under the key.
+    pub monitors: &'a [MonitorNames],
     /// Formatting source for a restored floating rule ([`SaveRequest`]).
     pub floating_source: Option<&'a str>,
     pub flush_directory: &'a dyn Fn(&Path) -> std::io::Result<()>,
@@ -303,6 +295,15 @@ impl SessionSave<'_> {
             let adopted = if on_disk.as_deref() == self.file_text {
                 None
             } else {
+                // A profile edit addresses an entry of one exact list. Never replay
+                // those positions on another snapshot, even on a retry.
+                if self.config.extra.get(crate::PROFILES_KEY)
+                    != self.file_config.extra.get(crate::PROFILES_KEY)
+                {
+                    return Err(ConfigError::ChangedDuringSave {
+                        path: self.path.to_path_buf(),
+                    });
+                }
                 Some(self.merge_external_edit(on_disk.as_deref())?)
             };
             let (config, file_config) = adopted
@@ -336,8 +337,9 @@ impl SessionSave<'_> {
         }
     }
 
-    /// The session's configuration merged over the file's current `text`
-    /// (none: the file was removed), and the file's configuration.
+    /// The session's configuration merged over the file's current `text`, and the
+    /// file's configuration. A file that [`is_lost`] is no edit: the save brings
+    /// back what the session last read or wrote.
     ///
     /// The merge runs on the configurations in effect, overrides applied on
     /// every side, so an overridden field the user did not touch follows the
@@ -346,12 +348,13 @@ impl SessionSave<'_> {
         &self,
         text: Option<&str>,
     ) -> Result<(AppConfig, AppConfig), ConfigError> {
-        let theirs = match text {
+        let theirs = match text.filter(|text| !is_lost(Some(text))) {
             Some(text) => decode_config(text, self.path)?.0,
-            None => AppConfig::default(),
+            None => self.file_config.clone(),
         };
         let in_effect = |config: &AppConfig| {
             let mut config = config.clone();
+            config.adopt_monitor_names(self.monitors);
             config.apply_overrides(self.overrides);
             config
         };
@@ -456,10 +459,12 @@ fn write_atomically(
     // The last point before the target changes: everything slow (write,
     // fsync, mode) is done, so the recheck sits as close to the rename as the
     // filesystem API allows. A refusal drops `temp`, which removes it.
-    verify_unchanged().map_err(WriteFailure::BeforeReplace)?;
-
-    temp.persist(path)
-        .map_err(|error| before(path, error.error))?;
+    crate::replace::replace_checked(
+        temp,
+        path,
+        &|| verify_unchanged().map_err(WriteFailure::BeforeReplace),
+        |source| before(path, source),
+    )?;
 
     // The rename lives in the directory: until the directory is flushed, a
     // crash can bring back the old file, or none at all for a new one. The

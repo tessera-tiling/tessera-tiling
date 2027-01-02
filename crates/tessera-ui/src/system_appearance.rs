@@ -3,7 +3,7 @@
 //!
 //! A provider supplies only the mechanism ([`SystemAppearanceSource`]): the accent the platform
 //! names now and a notification when it changes. The core owns the response: on every change it
-//! reports the new platform accent ([`crate::accent::report_system_accent`]), so the accent in
+//! reports the new platform accent and its shades ([`crate::accent::report_system_accent`]), so the accent in
 //! force is resolved again ([`crate::accent::accent_in_force`]), and asks every open surface to
 //! realize again through the same accent listeners a saved user accent runs
 //! ([`crate::plugin::connect_accent_changed`]). No provider decides when or what to repaint.
@@ -25,6 +25,11 @@ pub enum AppearanceWatch {
 pub trait SystemAppearanceSource {
     /// The accent the platform names now, as sRGB bytes; `None` when it names none.
     fn accent(&self) -> Option<[u8; 3]>;
+    /// The shades of [`Self::accent`] the platform fills a control with, light then dark; `None`
+    /// where it fills with the accent itself.
+    fn accent_shades(&self) -> Option<[[u8; 3]; 2]> {
+        None
+    }
     /// Starts calling `changed` on the UI thread each time the platform appearance changes,
     /// or answers [`AppearanceWatch::Unsupported`] and calls nothing.
     fn watch(&self, changed: Rc<dyn Fn()>) -> AppearanceWatch;
@@ -63,7 +68,7 @@ pub fn stop_following_system_appearance() {
 /// Reports the platform accent `source` names; one it does not name keeps the last.
 fn report(source: &dyn SystemAppearanceSource) {
     if let Some(accent) = source.accent() {
-        crate::accent::report_system_accent(accent);
+        crate::accent::report_system_shades(accent, source.accent_shades());
     }
 }
 

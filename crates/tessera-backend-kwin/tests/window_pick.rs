@@ -102,7 +102,7 @@ impl FakeKWin {
 }
 
 struct Pick {
-    _daemon: Daemon,
+    daemon: Daemon,
     _script: Script,
     driver: Box<dyn SessionDriver>,
     adapter: KWinWaylandAdapter,
@@ -116,7 +116,7 @@ fn session(
     serves_query: bool,
 ) -> Option<Pick> {
     let daemon = Daemon::start(QUICK)?;
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let (user, replies) = async_channel::unbounded();
     if serves_query {
         futures_lite::future::block_on(
@@ -139,7 +139,7 @@ fn session(
     driver.snapshot().expect("the inventory is read");
     reader.join().expect("the script thread ends");
     Some(Pick {
-        _daemon: daemon,
+        daemon,
         _script: script,
         driver,
         adapter,
@@ -215,6 +215,26 @@ fn a_click_yields_exactly_one_picked_event_with_the_snapshot_id() {
     facet.begin_pick().expect("the pick starts");
     // A second begin while one runs changes nothing.
     facet.begin_pick().expect("the pick is already running");
+    pick.user
+        .send_blocking(Some(Clicked::of(&two_windows()[1])))
+        .expect("the compositor is listening");
+    assert_eq!(
+        picks(pick.driver.as_ref(), PATIENCE),
+        [BackendEvent::WindowPicked {
+            window: WindowId::new(1002)
+        }]
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_pick_after_the_bus_dropped_its_connection_still_reaches_the_user() {
+    let Some(pick) = session(two_windows(), true) else {
+        return;
+    };
+    let facet = pick.driver.picker().expect("the facet");
+    pick.daemon.client.lose_pick_connection();
+    facet.begin_pick().expect("the pick opens a new connection");
     pick.user
         .send_blocking(Some(Clicked::of(&two_windows()[1])))
         .expect("the compositor is listening");

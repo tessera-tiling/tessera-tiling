@@ -2,12 +2,20 @@
 //! Cairo implementation of [`VectorPainter`] for GTK 4 drawing areas and HUD cards.
 
 use gtk4::cairo;
+#[cfg(test)]
 use tessera_ui::preview::PreviewRect;
+use tessera_ui::preview::artwork::SymbolPicture;
+#[cfg(test)]
 use tessera_ui::toolkit::drawn::DrawnValues;
+#[cfg(test)]
 use tessera_ui::toolkit::names::ColorSpec;
 
+#[cfg(test)]
 use super::style::hud_color;
+#[cfg(test)]
 use crate::preferences::pictures::draw_rounded_rect;
+#[cfg(test)]
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::Weight;
 use tessera_ui::toolkit::paint::{PointF, RectF, Rgba, VectorPainter};
 
@@ -179,14 +187,16 @@ impl VectorPainter for CairoVectorPainter<'_> {
         if text.is_empty() {
             return;
         }
-        let cairo_weight = if weight.css() >= 600 {
+        let cairo_weight = tessera_ui::preview::PictureWeights::SemiboldAndAbove.emphasized(weight);
+        let cairo_weight = if cairo_weight {
             cairo::FontWeight::Bold
         } else {
             cairo::FontWeight::Normal
         };
         self.cr
             .select_font_face("Sans", cairo::FontSlant::Normal, cairo_weight);
-        self.cr.set_font_size(size.max(1.0));
+        self.cr
+            .set_font_size(tessera_ui::preview::picture_text_size(size));
         if let Ok(extents) = self.cr.text_extents(text) {
             let x = rect.x + (rect.width - extents.width()) / 2.0 - extents.x_bearing();
             let y = rect.y + (rect.height - extents.height()) / 2.0 - extents.y_bearing();
@@ -202,6 +212,7 @@ impl VectorPainter for CairoVectorPainter<'_> {
 /// floating window is outlined with the card's dash. Every value is `drawn`'s; the tiles are
 /// in the coordinates of its preview area. A tile is its rectangle, whether it is a main
 /// window and whether it floats.
+#[cfg(test)]
 pub(crate) fn paint_thumbnail(
     cr: &gtk4::cairo::Context,
     width: f64,
@@ -230,9 +241,12 @@ pub(crate) fn paint_thumbnail(
     for (tile, main, floating) in tiles {
         let (x, y, w, h) = (tile.x * sx, tile.y * sy, tile.width * sx, tile.height * sy);
         draw_rounded_rect(cr, x, y, w, h, radius);
-        set_source(cr, if main { card.main_tile } else { card.tile_fill });
+        set_source(
+            cr,
+            tessera_ui::preview::hud_card_tile_fill(main, card.main_tile, card.tile_fill),
+        );
         let _ = cr.fill();
-        if !main && border > 0.0 {
+        if border > 0.0 {
             // A CSS border lies inside the box: stroke half a width in.
             let inset = border / 2.0;
             draw_rounded_rect(
@@ -253,6 +267,20 @@ pub(crate) fn paint_thumbnail(
     }
 }
 
+/// Paints the neutral sign in its allocated place.
+pub(crate) fn paint_sign(cr: &gtk4::cairo::Context, picture: &SymbolPicture, place: RectF) {
+    if let Some(image) = picture.raster()
+        && let Some(surface) =
+            crate::preferences::pictures::artwork_surface(image.width, image.height, image.rgba)
+    {
+        let _ = cr.save();
+        cr.translate(place.x, place.y);
+        crate::preferences::pictures::draw_artwork_surface(cr, &surface, place.width, place.height);
+        let _ = cr.restore();
+    }
+}
+
+#[cfg(test)]
 fn set_source(cr: &gtk4::cairo::Context, spec: ColorSpec) {
     let color = hud_color(spec);
     cr.set_source_rgba(
@@ -269,90 +297,4 @@ pub(super) fn device_px(logical: i32, scale: i32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cairo_vector_painter_paints_on_image_surface() {
-        let surface =
-            cairo::ImageSurface::create(cairo::Format::ARgb32, 64, 64).expect("image surface");
-        let cr = cairo::Context::new(&surface).expect("cairo context");
-        let mut painter = CairoVectorPainter::new(&cr);
-        painter.save();
-        assert_eq!(painter.save_depth(), 1);
-        painter.fill_rounded_rect(
-            RectF {
-                x: 4.0,
-                y: 4.0,
-                width: 24.0,
-                height: 16.0,
-            },
-            4.0,
-            Rgba {
-                red: 10,
-                green: 120,
-                blue: 200,
-                alpha: 1.0,
-            },
-        );
-        painter.restore();
-        assert_eq!(painter.save_depth(), 0);
-    }
-
-    /// One pixel of a Cairo image surface, which stores ARGB32 in BGRA byte order here.
-    fn painted_pixel(data: &[u8], stride: usize, x: usize, y: usize) -> [u8; 4] {
-        let at = y * stride + x * 4;
-        [data[at], data[at + 1], data[at + 2], data[at + 3]]
-    }
-
-    #[test]
-    fn gradient_runs_from_the_top_left_to_the_bottom_right_and_clips_the_corners() {
-        use tessera_ui::toolkit::paint::RectF as RoundedRect;
-
-        let mut surface =
-            cairo::ImageSurface::create(cairo::Format::ARgb32, 64, 64).expect("image surface");
-        let cr = cairo::Context::new(&surface).expect("cairo context");
-        let mut painter = CairoVectorPainter::new(&cr);
-        painter.fill_rounded_rect_gradient(
-            RoundedRect {
-                x: 8.0,
-                y: 8.0,
-                width: 48.0,
-                height: 48.0,
-            },
-            12.0,
-            Rgba {
-                red: 255,
-                green: 0,
-                blue: 0,
-                alpha: 1.0,
-            },
-            Rgba {
-                red: 0,
-                green: 0,
-                blue: 255,
-                alpha: 1.0,
-            },
-        );
-        drop(cr);
-        surface.flush();
-        let stride = surface.stride() as usize;
-        let data = surface.data().expect("the pixels");
-
-        let near_start = painted_pixel(&data, stride, 14, 14);
-        let near_end = painted_pixel(&data, stride, 50, 50);
-        assert!(
-            near_start[2] > near_end[2],
-            "the gradient starts red at the top-left: {near_start:?} vs {near_end:?}"
-        );
-        assert!(
-            near_end[0] > near_start[0],
-            "and ends blue at the bottom-right: {near_start:?} vs {near_end:?}"
-        );
-        let corner = painted_pixel(&data, stride, 8, 8);
-        assert_eq!(
-            corner[3], 0,
-            "the rounded corner stays outside the fill: {corner:?}"
-        );
-    }
-}
+mod tests;

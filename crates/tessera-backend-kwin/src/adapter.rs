@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `KWinWaylandAdapter`: the KWin Wayland `BackendFactory`, its probe and the sessions it opens.
 
-use crate::client::KWinIpcClient;
+use crate::client::{BusBuilder, KWinIpcClient};
 use crate::error::KWinIpcError;
 use crate::integrity::{inspect_installed, installed_main_js};
 use crate::session::KWinSessionDriver;
@@ -59,12 +59,33 @@ impl KWinWaylandAdapter {
         }
     }
 
-    /// Serves the script endpoint on the bus `builder` connects to; see [`KWinIpcClient::serve`].
-    pub fn serve(
+    /// Serves the script endpoint on `bus`; see [`KWinIpcClient::serve`].
+    pub fn serve(&self, bus: BusBuilder) -> Result<zbus::Connection, KWinIpcError> {
+        self.client.serve(bus)
+    }
+
+    /// See [`KWinIpcClient::serves_endpoint`].
+    pub fn serves_endpoint(&self) -> bool {
+        self.client.serves_endpoint()
+    }
+
+    /// See [`KWinIpcClient::follow_layout`].
+    pub fn follow_layout(&self, bus: zbus::Connection) {
+        self.client.follow_layout(bus);
+    }
+
+    /// See [`KWinIpcClient::wake_script`]; a process that serves no endpoint wakes nothing.
+    pub fn wake_script(
         &self,
-        builder: zbus::connection::Builder<'static>,
-    ) -> Result<zbus::Connection, KWinIpcError> {
-        self.client.serve(builder)
+        chord: &tessera_backend::facets::KeyChord,
+    ) -> Result<bool, zbus::Error> {
+        self.client
+            .served_connection()
+            .map_or(Ok(false), |bus| self.client.wake_script(&bus, chord))
+    }
+    /// Ends the script session and the service of [`Self::serve`]; see [`KWinIpcClient::leave`].
+    pub fn leave(&self) {
+        self.client.leave();
     }
 
     /// Borrows the read end of the wakeup pipe for polling.
@@ -73,6 +94,12 @@ impl KWinWaylandAdapter {
     }
 
     /// Drains the wakeup pipe.
+    pub fn reset_refusal(&self) {
+        self.client.reset_refusal();
+    }
+    pub fn hello_refused(&self) -> bool {
+        self.client.last_refused_hello().is_some()
+    }
     pub fn drain_wake(&self) {
         self.client.drain_wake();
     }
@@ -99,10 +126,7 @@ impl BackendFactory for KWinWaylandAdapter {
     }
 
     fn serves(&self, session: &SessionFacts<'_>) -> bool {
-        session.names_desktop("kde")
-            && session
-                .session_type
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("wayland"))
+        session.serves_kwin()
     }
 
     fn probe(&self) -> Probe {
@@ -136,13 +160,7 @@ impl BackendFactory for KWinWaylandAdapter {
         let drift = self.data_home.as_ref().and_then(|home| {
             inspect_installed(&installed_main_js(home), crate::package::main_js()).degraded_reason()
         });
-        match drift {
-            Some(reason) => Probe::available_degraded(
-                operations,
-                operations.iter().map(|op| (op, reason.clone())),
-            ),
-            None => Probe::available(operations),
-        }
+        Probe::available_with(operations, drift)
     }
 
     /// What the dump reports: this process's own script session when it has one, else what the
@@ -153,17 +171,11 @@ impl BackendFactory for KWinWaylandAdapter {
         if own.is_available() {
             return own;
         }
-        match self.inspection_client().inspected_operations() {
-            Some(Ok(operations)) if !operations.is_empty() => {
-                let operations = if operations.contains(BackendOperation::WindowEnumerate) {
-                    operations.with(BackendOperation::WindowInspect)
-                } else {
-                    operations
-                };
-                Probe::available(operations)
-            }
-            _ => own,
-        }
+        self.inspection_client()
+            .inspected_operations()
+            .and_then(Result::ok)
+            .and_then(tessera_backend::registry::remote_inventory_probe)
+            .unwrap_or(own)
     }
 
     fn open(&self, probe: &Probe) -> Result<Box<dyn SessionDriver>, BackendError> {
@@ -243,5 +255,27 @@ mod poison_tests {
             "a poisoned connection is reported unavailable"
         );
         assert!(!adapter.client.is_poisoned(), "recovery clears the poison");
+    }
+}
+
+#[cfg(test)]
+mod serve_tests {
+    use super::*;
+    use tessera_backend::{BackendFactory, SessionFacts};
+
+    #[test]
+    fn the_factory_serves_a_kde_wayland_session_and_no_other_desktop() {
+        let factory = KWinWaylandAdapter::new();
+        let kde = SessionFacts::default()
+            .with_desktop(Some("KDE"))
+            .with_session_type(Some("wayland"));
+        assert!(factory.serves(&kde));
+        assert!(factory.serves(&kde.with_desktop(Some("ubuntu:KDE"))));
+        assert!(!factory.serves(&kde.with_session_type(Some("x11"))));
+        assert!(!factory.serves(&kde.with_desktop(Some("GNOME"))));
+        assert!(
+            !factory.serves(&SessionFacts::default().with_session_type(Some("wayland"))),
+            "an unknown desktop does not claim a compositor script"
+        );
     }
 }

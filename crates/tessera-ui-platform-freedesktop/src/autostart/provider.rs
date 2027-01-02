@@ -84,18 +84,7 @@ impl<M: ServiceManager> XdgSystemdAutostart<M> {
             .map_err(|error| AutostartError::IoFailure((self.describe)(&error)))?;
         let observed = is_autostart_enabled_with(&self.manager)
             .map_err(|error| AutostartError::IoFailure((self.describe)(&error)))?;
-        if observed != enabled {
-            return Err(AutostartError::VerificationFailed(format!(
-                "{UNIT}: requested={}, is-enabled={}",
-                state_word(enabled),
-                state_word(observed),
-            )));
-        }
-        Ok(if observed {
-            AutostartState::Enabled
-        } else {
-            AutostartState::Disabled
-        })
+        AutostartState::verify_requested(UNIT, enabled, observed)
     }
 
     /// Whether the user's autostart entry exists and a session would skip it.
@@ -222,9 +211,11 @@ fn enable_autostart(
     } else {
         Ok(())
     };
+    // An entry this run did not write is not its own to take back.
+    let undo_entry = rewritten && written.is_ok();
     if let Err(error) = written.and_then(|()| manager.run(&["enable", UNIT])) {
         // Best effort: the failure that stopped the enable is the one reported.
-        if rewritten {
+        if undo_entry {
             let _ = match entry.current.as_deref() {
                 Some(previous) => write_atomically(&entry.path, previous, true),
                 None => std::fs::remove_file(&entry.path).map_err(ServiceError::from),
@@ -323,11 +314,6 @@ pub(super) fn launchable(executable: &Path) -> Result<&str, ServiceError> {
         .to_str()
         .filter(|path| executable.is_absolute() && !path.contains(['\n', '\r', '\0']))
         .ok_or_else(|| ServiceError::Path(executable.to_path_buf()))
-}
-
-/// The `is-enabled` word for a requested or observed state, for the readback detail.
-const fn state_word(enabled: bool) -> &'static str {
-    if enabled { "enabled" } else { "disabled" }
 }
 
 /// The XDG config directory a `<config>/systemd/user/<unit>` path lives under.

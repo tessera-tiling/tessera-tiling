@@ -13,6 +13,12 @@ use tessera_ui_test_support::conformance::{
 };
 use tessera_ui_windows::WinUiProfile;
 
+#[cfg(windows)]
+mod common;
+#[cfg(windows)]
+#[path = "winui_rows_conform/layout_command.rs"]
+mod layout_command;
+
 /// The provider's built controls: the anchors of the real control tree the WinUI profile
 /// builds for the model the tests drive.
 struct Built<'a> {
@@ -32,7 +38,9 @@ const WINDOW_EXEMPTS: &[(&str, &str)] = &[];
 #[test]
 fn winui_rows_conform_to_the_shared_table() {
     let mut prefs = UiModel::for_locale("en").preferences;
-    prefs.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    prefs.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     prefs.general.notification_style = tessera_settings::NotificationStyle::Hud;
     prefs.general.window_margins = true;
     let localizer = Rc::new(Localizer::with_locale("en"));

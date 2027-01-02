@@ -13,6 +13,31 @@
 mod native {
     include!("hud_card_native_support.rs");
 
+    fn same_colour(
+        actual: &NSColor,
+        expected: &NSColor,
+        appearance: &objc2_app_kit::NSAppearance,
+    ) -> bool {
+        let equal = std::cell::Cell::new(false);
+        appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+            let space = objc2_app_kit::NSColorSpace::sRGBColorSpace();
+            let components = |colour: &NSColor| {
+                let colour = colour.colorUsingColorSpace(&space).expect("an sRGB colour");
+                let (mut r, mut g, mut b, mut a) = (0.0, 0.0, 0.0, 0.0);
+                // SAFETY: the four out-pointers refer to live f64 values.
+                unsafe { colour.getRed_green_blue_alpha(&mut r, &mut g, &mut b, &mut a) };
+                [r, g, b, a]
+            };
+            equal.set(
+                components(actual)
+                    .into_iter()
+                    .zip(components(expected))
+                    .all(|(a, b)| (a - b).abs() < 0.001),
+            );
+        }));
+        equal.get()
+    }
+
     fn the_card_is_a_hud_card(app: &NSApplication) {
         let hud = surface();
         let en = Localizer::with_locale("en");
@@ -52,11 +77,16 @@ mod native {
             .iter()
             .map(|text| text.textColor().expect("a text colour"))
             .collect();
-        assert!(
-            colours.contains(&tessera_ui_macos::peers::spec_color(DRAWN.hud.text))
-                && colours.contains(&tessera_ui_macos::peers::spec_color(DRAWN.hud.detail)),
-            "the card text colours follow the core's HUD values: {colours:?}"
-        );
+        let resolved = material.effectiveAppearance();
+        for spec in [DRAWN.hud.text, DRAWN.hud.detail] {
+            let expected = tessera_ui_macos::peers::spec_color(spec);
+            assert!(
+                colours
+                    .iter()
+                    .any(|actual| same_colour(actual, &expected, &resolved)),
+                "the card text colours follow the core's HUD values: {colours:?}"
+            );
+        }
         let sizes: Vec<f64> = texts
             .iter()
             .map(|text| text.font().expect("a font").pointSize())
@@ -69,10 +99,10 @@ mod native {
             sizes.contains(&f64::from(DRAWN.hud.detail_font_size)),
             "{sizes:?}"
         );
-        let thumbnail = visible::<NSImageView>(&card);
-        assert_eq!(thumbnail.len(), 1, "the layout thumbnail shows");
+        let pictures = visible::<NSImageView>(&card);
+        assert_eq!(pictures.len(), 1, "the layout thumbnail");
         assert_eq!(
-            thumbnail[0].frame().size.width,
+            pictures[0].frame().size.width,
             f64::from(DRAWN.hud.thumbnail_width)
         );
 
@@ -99,7 +129,7 @@ mod native {
             &HudNotice::new(HudMessage::PermissionGranted, &en),
         );
         assert_eq!(visible::<NSTextField>(&card).len(), 1, "only the title");
-        assert!(visible::<NSImageView>(&card).is_empty(), "no thumbnail");
+        assert_eq!(visible::<NSImageView>(&card).len(), 0, "no thumbnail");
         hud.destroy();
     }
 
@@ -135,8 +165,11 @@ mod native {
                 .iter()
                 .filter_map(|text| text.textColor())
                 .collect();
+            let expected = tessera_ui_macos::peers::spec_color(DRAWN.hud.text);
             assert!(
-                titles.contains(&tessera_ui_macos::peers::spec_color(DRAWN.hud.text)),
+                titles
+                    .iter()
+                    .any(|title| same_colour(title, &expected, &realized)),
                 "the title is the HUD text colour in the {scheme} scheme: {titles:?}"
             );
             let background = card
@@ -165,6 +198,46 @@ mod native {
             hud.destroy();
         }
         app.setAppearance(None);
+    }
+
+    /// The stronger card covers the material and draws the outline of the core. The setting is the
+    /// person's, so the values are handed over as the card takes them with it on.
+    fn the_stronger_card_is_solid_with_an_outline(app: &NSApplication) {
+        let en = Localizer::with_locale("en");
+        let notice = HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en);
+        let mut drawn = DRAWN;
+        drawn.hud = drawn.hud.with_more_contrast();
+        let look = |drawn: DrawnValues| {
+            let hud = AppKitHudSurface::new(
+                HUD_TIMEOUT,
+                std::sync::Arc::new(Localizer::with_locale("en")),
+                drawn,
+            );
+            let (_, card) = shown(app, &hud, &notice);
+            let background = card
+                .subviews()
+                .iter()
+                .nth(1)
+                .expect("the card's background")
+                .downcast::<NSBox>()
+                .expect("the background is a box");
+            let seen = (
+                background.fillColor().alphaComponent(),
+                background.borderWidth(),
+                background.borderColor().alphaComponent(),
+                card.frame().size.width,
+            );
+            hud.destroy();
+            seen
+        };
+        let strong = look(drawn);
+        assert_eq!((strong.0, strong.1, strong.2), (1.0, 1.0, 1.0));
+        if !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast() {
+            let normal = look(DRAWN);
+            assert!(normal.0 < 1.0 && normal.2 < 1.0, "{normal:?}");
+            assert_eq!(normal.1, 0.5, "the hairline of the design");
+            assert_eq!(normal.3, strong.3, "the size does not change");
+        }
     }
 
     fn the_next_notice_updates_the_card_it_has(app: &NSApplication) {
@@ -245,16 +318,18 @@ mod native {
         for notice in [
             HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en),
             HudNotice::new(HudMessage::PermissionGranted, &en),
+            HudNotice::new(HudMessage::IgnoredSettings(2), &en),
+            HudNotice::new(HudMessage::SizesUnsaved, &en),
             HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en),
         ] {
             let tree = Hud::tree(&notice);
             let parts = HudParts::of(&tree).expect("the notice builds a HUD tree");
             let (panel, card) = shown(app, &hud, &notice);
-            let panels = app
-                .windows()
-                .into_iter()
-                .filter(|window| window.isVisible())
-                .count();
+            assert!(
+                panel.ignoresMouseEvents(),
+                "a card without an action takes the pointer"
+            );
+            let panels = crate::common::shown_cards(app.mtm()).len();
             assert_eq!(panels, 1, "one HUD panel, not one per notice");
             assert_eq!(
                 card.subviews().len(),
@@ -285,8 +360,8 @@ mod native {
             assert_eq!(shown_lines, model_lines, "the lines are the model's");
             assert_eq!(
                 visible::<NSImageView>(&card).len(),
-                usize::from(parts.thumbnail.is_some()),
-                "the thumbnail is the model's"
+                usize::from(parts.thumbnail.is_some()) + usize::from(parts.sign().is_some()),
+                "the thumbnail and the sign the model has"
             );
             hud.destroy();
         }
@@ -375,12 +450,11 @@ mod native {
         let notice = HudNotice::layout_card(LayoutId::Tall, Some("DP-2"), Some(6), &en);
         hud.place_within(secondary);
         hud.show(&Hud::tree(&notice));
-        let panel = app
-            .windows()
+        let panel = crate::common::shown_cards(app.mtm())
             .into_iter()
-            .find(|window| window.isVisible())
+            .next()
             .expect("the HUD panel is on screen");
-        panel.setAlphaValue(0.0);
+        crate::common::make_invisible(&panel);
         spin();
         let frame = panel.frame();
         let top_left_y = primary_height - frame.origin.y - frame.size.height;
@@ -407,7 +481,10 @@ mod native {
         let en = Localizer::with_locale("en");
         let long = "wide ".repeat(600);
         for (notice, thumbnail) in [
-            (HudNotice::from(long.clone()), false),
+            (
+                HudNotice::told(tessera_ui::toolkit::component::Level::Info, long.clone()),
+                false,
+            ),
             (
                 HudNotice::layout_card(LayoutId::Tall, Some(&long), Some(6), &en),
                 true,
@@ -517,8 +594,11 @@ mod native {
                 );
                 let (panel, _) = shown_in(app, &hud, notice, work);
                 let backdrop = wallpaper(mtm, panel.frame());
-                panel.setLevel(WALLPAPER_LEVEL + 1);
-                panel.setAlphaValue(1.0);
+                let over = badge(&panel).expect("the badge");
+                for window in [&panel, &over] {
+                    window.setLevel(WALLPAPER_LEVEL + 1);
+                    window.setAlphaValue(1.0);
+                }
                 for _ in 0..40 {
                     spin();
                 }
@@ -526,7 +606,7 @@ mod native {
                     std::path::Path::new(&dir).join(format!("macos-hud-{state}-{theme}.png"));
                 // A region of the screen, not the window: a window shot has nothing behind the
                 // material to blur and draws it washed out.
-                let frame = panel.frame();
+                let frame = over.frame();
                 let screen_top = NSScreen::mainScreen(mtm)
                     .expect("a screen")
                     .frame()
@@ -561,6 +641,8 @@ mod native {
         println!("test the_card_is_a_hud_card ... ok");
         the_card_is_dark_in_both_schemes(&app);
         println!("test the_card_is_dark_in_both_schemes ... ok");
+        the_stronger_card_is_solid_with_an_outline(&app);
+        println!("test the_stronger_card_is_solid_with_an_outline ... ok");
         the_next_notice_updates_the_card_it_has(&app);
         println!("test the_next_notice_updates_the_card_it_has ... ok");
         the_card_appears_without_animation_under_reduce_motion(&app);

@@ -16,8 +16,10 @@ pub(crate) enum RemoteEvent {
     Scheme(SchemeChoice),
     /// The core resolved the accent in force again: realize what is open.
     Accent,
+    /// The window's DPI changed: the symbol images are drawn again at the new scale.
+    Scale,
     Open {
-        page: SectionId,
+        page: Option<SectionId>,
         model: Box<PreferencesModel>,
         open_windows: OpenWindows,
         channel: OwnerChannel,
@@ -50,22 +52,40 @@ pub(crate) struct LiveBridge {
     pub(crate) pending_asks: Vec<(ConfirmDialog, Sender<NodeId>)>,
 }
 
-pub(crate) static LIVE: Mutex<LiveBridge> = Mutex::new(LiveBridge {
+static LIVE: Mutex<LiveBridge> = Mutex::new(LiveBridge {
     completion: None,
     pending_asks: Vec::new(),
 });
 
+static WELCOME: Mutex<LiveBridge> = Mutex::new(LiveBridge {
+    completion: None,
+    pending_asks: Vec::new(),
+});
+
+pub(crate) fn bridge_for(welcome: bool) -> &'static Mutex<LiveBridge> {
+    if welcome { &WELCOME } else { &LIVE }
+}
+
 /// Whether a preferences window component is currently mounted.
 pub(crate) fn is_live() -> bool {
-    LIVE.lock()
+    mounted(false)
+}
+
+pub(crate) fn mounted(welcome: bool) -> bool {
+    bridge_for(welcome)
+        .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .completion
         .is_some()
 }
 
 pub(crate) fn send_remote(event: RemoteEvent) {
+    send_to(false, event);
+}
+
+pub(crate) fn send_to(welcome: bool, event: RemoteEvent) {
     let completion = {
-        let mut bridge = LIVE
+        let mut bridge = bridge_for(welcome)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(completion) = bridge.completion.clone() {
@@ -91,6 +111,16 @@ pub(crate) fn request_reload(
     open_windows: OpenWindows,
     channel: OwnerChannel,
 ) {
+    if mounted(true) {
+        send_to(
+            true,
+            RemoteEvent::Reload {
+                model: Box::new(model.clone()),
+                open_windows: open_windows.clone(),
+                channel: channel.clone(),
+            },
+        );
+    }
     send_remote(RemoteEvent::Reload {
         model: Box::new(model),
         open_windows,
@@ -104,6 +134,16 @@ pub(crate) fn request_follow(
     open_windows: OpenWindows,
     channel: OwnerChannel,
 ) {
+    if mounted(true) {
+        send_to(
+            true,
+            RemoteEvent::Follow {
+                model: Box::new(model.clone()),
+                open_windows: open_windows.clone(),
+                channel: channel.clone(),
+            },
+        );
+    }
     send_remote(RemoteEvent::Follow {
         model: Box::new(model),
         open_windows,
@@ -113,11 +153,13 @@ pub(crate) fn request_follow(
 
 /// Tells the running window the colour scheme the core chose.
 pub(crate) fn request_scheme(choice: SchemeChoice) {
+    send_to(true, RemoteEvent::Scheme(choice));
     send_remote(RemoteEvent::Scheme(choice));
 }
 
 /// Tells the running window the core resolved the accent in force again.
 pub(crate) fn request_accent() {
+    send_to(true, RemoteEvent::Accent);
     send_remote(RemoteEvent::Accent);
 }
 
@@ -139,17 +181,20 @@ pub(crate) fn ask(question: ConfirmDialog) -> Receiver<NodeId> {
     answer
 }
 
-/// Asks the running window to reopen with a fresh model on `page`.
+/// Asks the running window to come to the front with a fresh model, on `page` when it names one.
 pub(crate) fn request_open(
-    page: SectionId,
+    page: Option<SectionId>,
     model: PreferencesModel,
     open_windows: OpenWindows,
     channel: OwnerChannel,
 ) {
-    send_remote(RemoteEvent::Open {
-        page,
-        model: Box::new(model),
-        open_windows,
-        channel,
-    });
+    send_to(
+        model.welcome.is_some(),
+        RemoteEvent::Open {
+            page,
+            model: Box::new(model),
+            open_windows,
+            channel,
+        },
+    );
 }

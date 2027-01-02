@@ -9,15 +9,12 @@
 //!
 //! Change handling and refusals are in `changes`.
 
-// The preferences flow runs through the composition wiring, which exists only
-// where the window-management backend does.
-#![cfg(target_os = "linux")]
-
 use std::path::PathBuf;
 
 mod changes;
 use tessera_app_test_support::harness as common;
 mod fresh_load;
+mod unsaved;
 
 use common::{Recorder, apply_change};
 use tessera_app::wiring::{Announcement, App, preferences_model};
@@ -64,6 +61,7 @@ fn headless_snapshot() -> Snapshot {
         vec![workspace],
         vec![
             OutputInfo {
+                identity: None,
                 output: BackendOutputId::new(1),
                 name: "left".into(),
                 frame: Some(left),
@@ -75,6 +73,7 @@ fn headless_snapshot() -> Snapshot {
                 connector: None,
             },
             OutputInfo {
+                identity: None,
                 output: BackendOutputId::new(2),
                 name: "right".into(),
                 frame: Some(right),
@@ -372,14 +371,16 @@ fn layout_hud_is_suppressed_when_disabled_in_preferences() {
 
     // The core does not even request the HUD.
     let mut state = session.state().clone();
-    let effects = tessera_core::apply_command(
+    let applied = tessera_core::apply_command(
         &mut state,
         tessera_core::Command::SelectLayout(LayoutId::Wide),
     )
     .unwrap();
     assert!(
-        !effects.contains(&tessera_core::Effect::ShowLayoutHud),
-        "the core must not request a layout HUD the user turned off: {effects:?}"
+        !applied
+            .effects
+            .contains(&tessera_core::Effect::ShowLayoutHud),
+        "the core must not request a layout HUD the user turned off: {applied:?}"
     );
 }
 
@@ -502,4 +503,38 @@ fn managed_window_count_ignores_windows_of_other_workspaces() {
 #[test]
 fn the_preferences_fakes_expose_exactly_what_they_declare() {
     common::assert_exposes_what_it_declares("HeadlessFactory", &HEADLESS_FACTORY);
+}
+
+#[test]
+fn a_profile_file_value_stays_on_the_page_and_out_of_the_shared_report() {
+    let directory = tempfile::tempdir().expect("a private configuration folder");
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "layouts: [tall]\nprofiles:\n  - name: desk\n    priority: secret-office-wifi\n    when: { outputs: { count-at-least: 1 } }\n    set: { window-margin-size: 4 }\n",
+    ).expect("the configuration fixture is written");
+    let (session, _) = load_headless_session(path, "en").expect("a headless session");
+    let model = preferences_model(&session);
+    assert!(
+        model
+            .debug
+            .file_warning_rows()
+            .iter()
+            .any(|row| row.contains("secret-office-wifi"))
+    );
+    let warning = model
+        .debug
+        .file_warnings
+        .iter()
+        .find(|warning| warning.row.contains("secret-office-wifi"))
+        .expect("the page explains the invalid priority");
+    assert!(!warning.report_row.contains("secret-office-wifi"));
+    assert!(warning.report_row.contains("priority"));
+    let report = tessera_ui::debug_summary(
+        &model,
+        &Localizer::with_locale("en"),
+        &tessera_ui::preferences::DebugRuntimeFacts::default(),
+    );
+    assert!(!report.contains("secret-office-wifi"), "{report}");
+    assert!(report.contains("priority"), "{report}");
 }

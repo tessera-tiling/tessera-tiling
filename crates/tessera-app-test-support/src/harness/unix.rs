@@ -7,6 +7,8 @@ pub mod ui_plugin;
 #[cfg(target_os = "linux")]
 pub mod gnome_live;
 #[cfg(target_os = "linux")]
+pub mod kwin_live;
+#[cfg(target_os = "linux")]
 pub mod preferences_control;
 #[cfg(target_os = "linux")]
 pub mod shell_control;
@@ -17,6 +19,8 @@ pub mod x11_session;
 
 #[cfg(target_os = "macos")]
 pub mod macos_ax;
+#[cfg(target_os = "macos")]
+pub mod macos_session;
 
 /// GTK and libadwaita support for the smoke tests that open the real windows.
 #[cfg(target_os = "linux")]

@@ -12,12 +12,14 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::tray::{tooltip_text, tray_items, tray_menu};
 use tessera_ui::tray::{
-    ActivationSink, ShellChannelError, ShellIndicatorChannel, TrayAction, TrayActionCallback,
-    TrayError, TrayHandle, TrayMenuModel, TrayProvider, TrayShortcut,
+    ActivationSink, IndicatorKind, IndicatorLimits, ShellChannelError, ShellIndicatorChannel,
+    TrayAction, TrayActionCallback, TrayError, TrayHandle, TrayMenuModel, TrayProvider,
+    TrayShortcut,
 };
 use tessera_ui_platform_freedesktop::gnome::{
-    GnomeIndicatorProvider, IndicatorItem, IndicatorKind, IndicatorPublish,
+    GnomeIndicatorProvider, IndicatorItem, IndicatorPublish,
 };
+use tessera_ui_test_support::assert_eq;
 
 #[derive(Default)]
 struct PanelLog {
@@ -50,6 +52,15 @@ impl FakePanel {
 impl ShellIndicatorChannel for FakePanel {
     fn available(&self) -> bool {
         self.available
+    }
+    fn limits(&self) -> IndicatorLimits {
+        IndicatorLimits {
+            max_items: 64,
+            max_depth: 2,
+            max_text: 256,
+            image_width: 30,
+            image_height: 19,
+        }
     }
     fn set_sink(&self, sink: ActivationSink) {
         self.log.lock().unwrap().sink = Some(sink);
@@ -152,6 +163,44 @@ fn a_refused_indicator_is_taken_off_the_panel_and_declines() {
 }
 
 #[test]
+fn a_failed_first_publication_starts_the_fallback_tray() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tessera_ui::toolkit::{component::Tree, drawn::DrawnValues};
+    use tessera_ui::tray::{NoopTrayHandle, spawn_offered_or};
+
+    struct Fallback(AtomicUsize);
+    impl TrayProvider for Fallback {
+        fn spawn(
+            &self,
+            _: tessera_ui::tray::TrayIcon,
+            _: &Tree,
+            _: &DrawnValues,
+            _: Arc<Localizer>,
+            _: TrayActionCallback,
+        ) -> Result<Box<dyn TrayHandle>, TrayError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(Box::new(NoopTrayHandle))
+        }
+    }
+    let fixture = fixture(true);
+    *fixture.panel.refuse.lock().unwrap() = true;
+    let fallback = Fallback(AtomicUsize::new(0));
+    let model = model();
+    let tray = spawn_offered_or(
+        Some(&fixture.provider),
+        &fallback,
+        model.icon(),
+        &tray_menu(&model),
+        &DrawnValues::DEFAULT,
+        localizer(),
+        Arc::clone(&fixture.on_action),
+    );
+    assert!(tray.is_ok(), "the fallback tray starts");
+    assert_eq!(fallback.0.load(Ordering::Relaxed), 1);
+    assert_eq!(fixture.panel.log.lock().unwrap().removals, 1);
+}
+
+#[test]
 fn the_indicator_renders_the_neutral_model_localized() {
     let f = fixture(true);
     let _handle = spawn(&f).unwrap();
@@ -161,16 +210,14 @@ fn the_indicator_renders_the_neutral_model_localized() {
     let model = model();
     assert_eq!(published.tooltip, tooltip_text(&tray_menu(&model), &l));
     assert!(published.organizing);
-    let thumbnail_len = tessera_ui::thumbnail::layout_thumbnail(
+    let thumbnail = tessera_ui::thumbnail::layout_thumbnail(
         LayoutId::Tall,
         &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     )
-    .unwrap()
-    .rgba
-    .len();
+    .unwrap();
+    let thumbnail_len = thumbnail.rgba.len();
     assert_eq!(
-        published.icon_rgba.len(),
-        thumbnail_len,
+        published.icon_rgba, thumbnail.rgba,
         "the panel icon is the layout thumbnail"
     );
 
@@ -195,12 +242,7 @@ fn the_indicator_renders_the_neutral_model_localized() {
         .find(|item| item.kind == IndicatorKind::Check)
         .expect("organize windows is a check entry");
     assert!(toggle.checked);
-    let hint = TrayShortcut::parse("<Super><Alt>t").unwrap().display(&l);
-    assert_eq!(
-        toggle.shortcut.as_deref(),
-        Some(hint.as_str()),
-        "the accelerator hint travels"
-    );
+    assert_eq!(toggle.shortcut.as_deref(), Some("Alt+Super+T"));
 
     let layouts = published
         .items
@@ -213,7 +255,12 @@ fn the_indicator_renders_the_neutral_model_localized() {
         .filter(|item| item.kind == IndicatorKind::Radio)
         .collect();
     assert_eq!(choices.len(), 3, "one choice per layout of the cycle");
-    assert_eq!(choices.iter().filter(|c| c.checked).count(), 1);
+    let selected: Vec<_> = choices
+        .iter()
+        .filter(|item| item.checked)
+        .map(|item| item.label.as_str())
+        .collect();
+    assert_eq!(selected, ["Main on left"]);
     assert!(
         choices
             .iter()
@@ -373,11 +420,32 @@ fn updates_republish_and_a_lost_extension_is_a_typed_error() {
         assert_eq!(log.published.len(), 2);
         assert_eq!(log.published[1].seq, log.published[0].seq + 1);
         assert!(!log.published[1].organizing);
+        assert_eq!(
+            log.published[1].icon_rgba, log.published[0].icon_rgba,
+            "pausing retains the whole layout thumbnail"
+        );
+    }
+    handle
+        .update(
+            model().icon(),
+            &tray_menu(&model()),
+            &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        )
+        .unwrap();
+    {
+        let log = f.panel.log.lock().unwrap();
+        assert_eq!(log.published.len(), 3);
+        assert_eq!(log.published[2].seq, log.published[1].seq + 1);
+        assert!(log.published[2].organizing);
+        assert_eq!(
+            log.published[2].icon_rgba, log.published[0].icon_rgba,
+            "resuming restores the same thumbnail"
+        );
     }
     handle
         .set_localizer(Arc::new(Localizer::with_locale("pt-BR")))
         .unwrap();
-    assert_eq!(f.panel.log.lock().unwrap().published.len(), 3);
+    assert_eq!(f.panel.log.lock().unwrap().published.len(), 4);
     *f.panel.refuse.lock().unwrap() = true;
     assert!(matches!(
         handle.update(

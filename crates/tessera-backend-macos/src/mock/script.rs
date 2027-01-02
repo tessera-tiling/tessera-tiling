@@ -41,6 +41,14 @@ impl MockAxClient {
     pub fn set_windows_failing(&self, failing: bool) {
         self.state().windows_failing = failing;
     }
+    /// Makes the application's focused-window read fail.
+    pub fn set_focus_identity_failing(&self, failing: bool) {
+        self.state().focus_identity_fails = failing;
+    }
+    /// Makes the `AXMain` settability read fail.
+    pub fn set_main_query_failing(&self, failing: bool) {
+        self.state().main_query_fails = failing;
+    }
 
     /// Sets whether Stage Manager reads as on.
     pub fn set_stage_manager(&self, on: bool) {
@@ -289,14 +297,26 @@ impl MockAxClient {
         }
     }
 
+    /// Makes the client know window `id` of an app that never answered: `windows` leaves it out.
+    pub fn track_unread_window(&self, id: WindowId) {
+        self.state().unlisted.insert(id);
+    }
+
     /// Adds or updates a window snapshot.
     pub fn add_window(&self, window: AxWindowSnapshot) {
-        self.state().windows.insert(window.window_id, window);
+        let mut state = self.state();
+        if window.focused
+            && let Some(pid) = window.pid
+        {
+            state.app_focused.insert(pid, window.window_id);
+        }
+        state.windows.insert(window.window_id, window);
     }
 
     /// Removes a window snapshot, as when the window closes; a closed window is no longer stale.
     pub fn remove_window(&self, window: WindowId) {
         let mut guard = self.state();
+        guard.app_focused.retain(|_, id| *id != window);
         guard.windows.remove(&window);
         guard.stale.remove(&window);
     }
@@ -321,6 +341,12 @@ impl MockAxClient {
     #[must_use]
     pub fn write_count(&self) -> usize {
         self.state().write_history.len()
+    }
+
+    /// Number of pointer warp attempts that reached the client.
+    #[must_use]
+    pub fn pointer_warp_calls(&self) -> usize {
+        self.state().pointer_warp_calls
     }
 
     /// Read-only snapshot of write history.

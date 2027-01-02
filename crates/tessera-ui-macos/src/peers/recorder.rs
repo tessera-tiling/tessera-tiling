@@ -58,6 +58,10 @@ pub(super) struct RecorderIvars {
     keycaps: RefCell<Vec<String>>,
     /// What the caps say while the shortcut is off.
     off_text: RefCell<Option<String>>,
+    /// What the button says in a row that shows the keys beside it.
+    action: RefCell<Option<String>>,
+    /// The drawn values of the push button an idle recorder with an action is.
+    face: RefCell<Option<Rc<DrawnValues>>>,
     /// What VoiceOver reads for the caps: the command and its combination.
     spoken: RefCell<Option<String>>,
     /// What the caps say while it records: the text of the node.
@@ -123,6 +127,13 @@ define_class!(
             CGSize::new(-1.0, -1.0)
         }
 
+        #[unsafe(method(viewDidChangeEffectiveAppearance))]
+        fn appearance_changed(&self) {
+            // SAFETY: `viewDidChangeEffectiveAppearance` is NSView's own method and takes no arguments.
+            let _: () = unsafe { msg_send![super(self), viewDidChangeEffectiveAppearance] };
+            self.paint();
+        }
+
         // A recording is a box with a dashed outline in the accent, around its prompt.
         #[unsafe(method(drawRect:))]
         fn draw_rect(&self, dirty: CGRect) {
@@ -149,10 +160,12 @@ define_class!(
             path.stroke();
         }
 
-        // Pressing the button records nothing: the row draws what its node declares, and the
-        // recording starts on the sheet its "Change" button opens.
         #[unsafe(method(record:))]
-        fn record(&self, _sender: &AnyObject) {}
+        fn record(&self, _sender: &AnyObject) {
+            if let Some(input) = ShortcutCaptureMachine::recorder_press(&self.ivars().id) {
+                self.report(input);
+            }
+        }
 
         // Command chords reach the views before the menu bar and the key view loop.
         #[unsafe(method(performKeyEquivalent:))]
@@ -216,6 +229,8 @@ impl Recorder {
             caps: caps.clone(),
             keycaps: RefCell::default(),
             off_text: RefCell::default(),
+            action: RefCell::default(),
+            face: RefCell::default(),
             spoken: RefCell::default(),
             prompt: RefCell::default(),
             chip: RefCell::new(chip),
@@ -254,6 +269,10 @@ impl Recorder {
         ];
         pins[2].setPriority(NSLayoutPriorityRequired - 1.0);
         widgets::activate(&pins);
+        // Caps that let go of the leading edge still keep the control as wide as they are.
+        widgets::activate(&[caps
+            .leadingAnchor()
+            .constraintGreaterThanOrEqualToAnchor(&this.leadingAnchor())]);
         *this.ivars().pins.borrow_mut() = pins;
         this
     }

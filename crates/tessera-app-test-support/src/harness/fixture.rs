@@ -8,8 +8,8 @@ use tessera_app::wiring::{Announcement, App, Input, Reply};
 use tessera_backend::{BackendEvent, BackendFactory, BackendRegistry, Snapshot};
 
 use super::{
-    CountingFactory, DriverCalls, Factory, ManualClock, SCREEN_A, SCREEN_B, Shared, output_id,
-    snapshot,
+    CountingFactory, DriverCalls, Factory, ManualClock, NoWorkspaces, SCREEN_A, SCREEN_B, Shared,
+    output_id, snapshot,
 };
 
 pub struct Fixture {
@@ -61,7 +61,7 @@ pub fn off_plan_frame() -> tessera_core::geometry::Rect {
     OFF_PLAN_FRAME
 }
 
-/// A fixture whose windows sit off every layout frame, so each placement is a
+/// A started fixture whose windows sit off every layout frame, so each placement is a
 /// real change the session has to request.
 pub fn fixture_off_plan(config_text: &str) -> Fixture {
     let mut inventory = snapshot();
@@ -69,7 +69,9 @@ pub fn fixture_off_plan(config_text: &str) -> Fixture {
         window.frame = off_plan_frame();
         window.client = window.frame;
     }
-    fixture_with(config_text, Some(inventory))
+    let fixture = fixture_with(config_text, Some(inventory));
+    fixture.windows_went_back();
+    fixture
 }
 
 /// Opens a second session over a configuration file that already exists, the
@@ -79,7 +81,7 @@ pub fn reopen(config: &std::path::Path, shared: &Arc<Shared>) -> App {
     // the documented shape of the compiled-in registry.
     let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(shared))));
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_licensed(config.to_path_buf(), "en", &registry);
+    let mut session = load_on(config.to_path_buf(), "en", &registry, None, pro());
     session.with_feature_access(pro());
     session
 }
@@ -98,14 +100,14 @@ pub fn execute_confirmed(
         .result
         .map(drop)
         .unwrap();
-    let intent = session.state().intent;
+    let intent = &session.state().intent;
     {
         let mut inventory = shared.inventory.lock().unwrap();
         let inventory = inventory.get_or_insert_with(snapshot);
         if let Some(workspace) = intent.workspace {
             inventory.workspace = workspace.value;
         }
-        if let Some(active) = intent.active_window {
+        if let Some(active) = &intent.active_window {
             inventory.active_window = active.value;
         }
     }
@@ -127,6 +129,16 @@ pub fn fixture_in(
     // Registries hold `'static` factories; leaking one tiny fake per test is
     // the documented shape of the compiled-in registry.
     let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    load_fixture_in(dir, config_text, inventory, shared, factory, "en")
+}
+
+/// [`fixture_with`] over a backend without workspaces, as macOS reports it.
+pub fn fixture_without_workspaces(config_text: &str, inventory: Option<Snapshot>) -> Fixture {
+    let shared = Arc::new(Shared::default());
+    // Registries hold `'static` factories; leaking one tiny fake per test is
+    // the documented shape of the compiled-in registry.
+    let factory = Box::leak(Box::new(NoWorkspaces(Factory(Arc::clone(&shared)))));
+    let dir = tempfile::tempdir().unwrap();
     load_fixture_in(dir, config_text, inventory, shared, factory, "en")
 }
 
@@ -162,12 +174,40 @@ pub fn load_fixture_in(
     factory: &'static dyn BackendFactory,
     locale: &str,
 ) -> Fixture {
+    build_fixture(dir, config_text, inventory, shared, factory, locale, None)
+}
+
+/// Exercise platform policy independently of the build host.
+pub fn fixture_on(platform: tessera_ui::Platform, config_text: &str) -> Fixture {
+    let shared = Arc::new(Shared::default());
+    let factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    build_fixture(
+        tempfile::tempdir().unwrap(),
+        config_text,
+        None,
+        shared,
+        factory,
+        "en",
+        Some(platform),
+    )
+}
+
+fn build_fixture(
+    dir: tempfile::TempDir,
+    config_text: &str,
+    inventory: Option<Snapshot>,
+    shared: Arc<Shared>,
+    factory: &'static dyn BackendFactory,
+    locale: &str,
+    platform: Option<tessera_ui::Platform>,
+) -> Fixture {
     let config = dir.path().join("tessera.yml");
     std::fs::write(&config, config_text).unwrap();
 
+    *shared.opening.lock().unwrap() = inventory.clone();
     *shared.inventory.lock().unwrap() = inventory;
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_licensed(config.clone(), locale, &registry);
+    let mut session = load_on(config.clone(), locale, &registry, platform, free());
     session.with_feature_access(pro());
     shared.take();
 
@@ -184,7 +224,7 @@ pub const CONFIG: &str = "layouts:\n  - tall\n  - wide\n";
 
 /// Access with an active licence: every Pro feature is available.
 pub fn pro() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Available)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Available)
 }
 
 /// Loads a session that starts without Pro, whose licence refuses what its access
@@ -195,21 +235,37 @@ pub(crate) fn load_licensed(
     locale: &str,
     registry: &BackendRegistry,
 ) -> App {
+    load_on(config, locale, registry, None, free())
+}
+
+fn load_on(
+    config: std::path::PathBuf,
+    locale: &str,
+    registry: &BackendRegistry,
+    platform: Option<tessera_ui::Platform>,
+    licence: tessera_app::LicenseState,
+) -> App {
+    let monitor_arrangements = Some(config.with_file_name("monitor-arrangements.json"));
+    let first_frames = Some(config.with_file_name("first-frames.json"));
+    let env = tessera_app::wiring::StartupEnv::hermetic();
     App::load_with_registry_and_env(
         config,
         locale,
         registry,
         Box::new(tessera_app::wiring::SystemClock),
         tessera_app::wiring::StartupEnv {
+            monitor_arrangements,
+            first_frames,
+            platform: platform.or(env.platform),
             extensions: tessera_app::Extensions::none()
-                .with_license(crate::extension::FakeLicense(free()))
+                .with_license(crate::extension::FakeLicense(licence))
                 .with_mcp_tools(["list_windows", "list_outputs"].map(|name| {
                     tessera_ui::preferences::McpToolRow {
                         name: name.to_owned(),
                         mutates: false,
                     }
                 })),
-            ..tessera_app::wiring::StartupEnv::hermetic()
+            ..env
         },
     )
     .expect("the configuration loads")
@@ -242,7 +298,7 @@ pub fn scaled_fixture() -> (Fixture, tessera_core::OutputId, tessera_core::Outpu
 
 /// Access without a licence where Pro is sold: every Pro feature is locked.
 pub fn free() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Locked)
 }
 
 impl Fixture {
@@ -251,12 +307,53 @@ impl Fixture {
         self.shared.events.lock().unwrap().push(event);
     }
 
+    /// Something else puts the windows back where they were when the session started.
+    pub fn windows_went_back(&self) {
+        let opening = self.shared.opening.lock().unwrap().clone();
+        *self.shared.inventory.lock().unwrap() = opening;
+    }
+
+    /// The windows are back where they were when the session started, and from now on each goes
+    /// back after every request (see [`Shared::windows_go_back`]).
+    pub fn every_window_goes_back(&self) {
+        self.windows_went_back();
+        *self.shared.windows_go_back.lock().unwrap() = true;
+    }
+
     /// Hands the session a [`ManualClock`] and returns it.
     pub fn manual_clock(&mut self) -> ManualClock {
         let clock = ManualClock::new();
         self.session.set_clock(Box::new(clock.clone()));
         *self.shared.clock.lock().unwrap() = Some(clock.clone());
         clock
+    }
+
+    /// Drives a Tall or Column client below its real width until the limit is confirmed.
+    pub fn confirm_width_floor(&mut self, id: tessera_core::layout::WindowId, width: u32) {
+        self.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .get_or_insert_with(snapshot);
+        self.shared.min_widths.lock().unwrap().insert(id, width);
+        let state = self.session.state();
+        let output = state.window(id).unwrap().output();
+        let first = state.tiled_window_ids(output).first() == Some(&id);
+        let clock = self.manual_clock();
+        self.handle(Input::Command(tessera_core::Command::OnOutput {
+            output,
+            command: Box::new(tessera_core::Command::SetMainPaneRatio(if first {
+                0.4
+            } else {
+                0.6
+            })),
+        }))
+        .unwrap();
+        for _ in 0..6 {
+            clock.advance(Duration::from_millis(500));
+            self.handle(Input::Tick).unwrap();
+        }
+        assert_eq!(self.session.state().minimum_floor(id).width, width);
     }
 
     /// Lets the save delay pass and runs one tick, so the layouts the session

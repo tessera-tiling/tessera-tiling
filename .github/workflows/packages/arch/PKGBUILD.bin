@@ -11,7 +11,7 @@
 # shellcheck disable=SC2034,SC2128,SC2154
 pkgbase=tessera-tiling-bin
 pkgname=(tessera-tiling-bin tessera-tiling-ui-gtk-bin tessera-tiling-ui-qt-bin)
-pkgver=0.1.0_alpha.4
+pkgver=1.0.0_beta.6
 pkgrel=1
 pkgdesc='Tiling application for Linux desktops, prebuilt binaries'
 arch=('x86_64' 'aarch64')
@@ -37,16 +37,16 @@ _payload() {
 }
 
 _license() {
-    install -Dm644 usr/share/licenses/tessera/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-    install -Dm644 usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt \
-        "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_LICENSES.txt"
+    # The portable payload already contains the complete set for this edition.
+    mkdir -p "$pkgdir/usr/share/licenses/$pkgname" || return
+    cp usr/share/licenses/tessera/* "$pkgdir/usr/share/licenses/$pkgname/"
 }
 
 package_tessera-tiling-bin() {
     # No UI provider and no window manager is required: each provider is its own package
     # the app finds at run time, and xfwm4 is the window manager of Xfce sessions
     # only, so a KDE or GNOME install does not pull it. pacman only lists them as optional.
-    depends=('gcc-libs' 'glibc' 'libdbus')
+    depends=('gcc-libs' 'glibc' 'libdbus' 'libxkbcommon')
     provides=("tessera-tiling=$pkgver")
     replaces=('tessera' 'tessera-tiling')
     conflicts=('tessera' 'tessera-tiling')

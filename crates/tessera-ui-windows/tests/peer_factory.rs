@@ -4,6 +4,7 @@
 //! realized reference trees conform to `WinUiProfile`, `WinUiTranslation`, and the
 //! `tessera-ui-windows` tolerance ceiling.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use tessera_i18n::Localizer;
@@ -25,6 +26,15 @@ use tessera_ui_test_support::conformance::{
 use tessera_ui_windows::{
     WinUiDialogPeer, WinUiPeer, WinUiProfile, WinUiToolkitFactory, WinUiTranslation,
 };
+
+#[cfg(windows)]
+#[path = "peer_factory/languages.rs"]
+mod languages;
+
+thread_local! {
+    /// The language a page is measured and realized in.
+    static WORDS: RefCell<Localizer> = RefCell::new(Localizer::with_locale("en"));
+}
 
 const VIEWPORT: Viewport = Viewport {
     size: Size {
@@ -219,7 +229,7 @@ impl PeerInventory for WinUiInventory<'_> {
     }
 
     fn localizer(&self) -> Localizer {
-        Localizer::with_locale("en")
+        Localizer::with_locale(WORDS.with_borrow(Localizer::locale))
     }
 }
 
@@ -389,6 +399,7 @@ fn drawn_peers_keep_the_node_name_and_enabled_state() {
     };
 
     let piece = MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x: 0.05,
             y: 0.1,
@@ -504,6 +515,7 @@ fn card_peer_realizes_miniature_and_updates_on_change() {
         )
     };
     let piece = |x, main| MiniaturePiece {
+        window: None,
         rect: PreviewRect {
             x,
             y: 0.1,
@@ -634,14 +646,19 @@ fn diagram_peer_realizes_drawn_value_with_system_accent_not_teal() {
     );
     let mut peer = factory.diagram(&resolved);
     peer.paint_with_accent(&resolved, PreviewColor(210, 60, 40));
-    let svg = peer.drawn_svg().expect("diagram SVG with accent");
+    let svg = peer
+        .drawn_svg()
+        .expect("diagram SVG with accent")
+        .to_owned();
     assert!(
         svg.contains("width=\"72\" height=\"48\""),
         "the diagram is drawn at the core size, 72 by 48: {svg}"
     );
-    assert!(
-        svg.contains("rgb(210,60,40)"),
-        "expected synthetic accent rgb(210,60,40) in SVG: {svg}"
+    peer.paint_with_accent(&resolved, PreviewColor(40, 100, 210));
+    assert_ne!(
+        svg,
+        peer.drawn_svg().expect("diagram with changed accent"),
+        "the diagram follows the accent"
     );
     assert!(
         !svg.contains("rgb(15,118,110)")
@@ -767,9 +784,6 @@ fn gdi_measure(node: &TreeNode, limit: u32) -> Size {
     use tessera_ui_platform_windows::render::text::text_width;
     use tessera_ui_tables::windows::Win32Translation;
 
-    thread_local! {
-        static ENGLISH: Localizer = Localizer::with_locale("en");
-    }
     let chrome = Win32Translation.chrome(node.kind);
     let room = limit.saturating_sub(chrome.width).max(1);
     let run = node
@@ -783,7 +797,7 @@ fn gdi_measure(node: &TreeNode, limit: u32) -> Size {
         })
         .map_or(0, |text| {
             text_width(
-                &ENGLISH.with(|english| text.resolve(english)),
+                &WORDS.with_borrow(|words| text.resolve(words)),
                 Win32Translation::FONT_PIXELS,
                 Weight::Regular.css().into(),
             )
@@ -828,6 +842,25 @@ fn gdi_measure(node: &TreeNode, limit: u32) -> Size {
     }
 }
 
+/// `tree` in the hands of the WinUI factory, with the frames the core solves for it.
+#[cfg(windows)]
+fn realized(tree: &Tree, viewport: Viewport, drawn: &DrawnValues) -> Realizer<RecordingFactory> {
+    let frames = solve(
+        tree,
+        &WinUiTranslation::default(),
+        viewport,
+        Direction::Ltr,
+        drawn,
+        gdi_measure,
+    );
+    let mut realizer = Realizer::new(RecordingFactory::default());
+    realizer.set_compact(viewport.compact);
+    WORDS
+        .with_borrow(|words| realizer.realize(tree, drawn, words, Placement::Frames(&frames)))
+        .expect("a page realizes with solved frames");
+    realizer
+}
+
 /// Every swept page, laid out with the Fluent table and the text GDI measures, reaches the WinUI
 /// factory with frames that keep the layout invariants and the reading order the tree declares.
 #[cfg(windows)]
@@ -838,23 +871,10 @@ fn every_swept_page_keeps_the_layout_invariants() {
     };
 
     let table = WinUiTranslation::default();
-    let localizer = Localizer::with_locale("en");
     let drawn = DrawnValues::for_design(tessera_ui::Design::Windows);
     let mut violations = Vec::new();
     for page in sweep::<WinUiProfile>(tessera_ui::Platform::Windows) {
-        let frames = solve(
-            &page.tree,
-            &table,
-            page.viewport,
-            Direction::Ltr,
-            &drawn,
-            gdi_measure,
-        );
-        let mut realizer = Realizer::new(RecordingFactory::default());
-        realizer.set_compact(page.viewport.compact);
-        realizer
-            .realize(&page.tree, &drawn, &localizer, Placement::Frames(&frames))
-            .expect("a swept page realizes with solved frames");
+        let realizer = realized(&page.tree, page.viewport, &drawn);
         let inventory = WinUiInventory {
             records: &realizer.factory().records,
             viewport: page.viewport,
@@ -869,6 +889,9 @@ fn every_swept_page_keeps_the_layout_invariants() {
             layout_violations::<WinUiProfile>(&page.tree, &table, &inventory)
                 .into_iter()
                 .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                .chain(tessera_ui_test_support::conformance::drawn_violations(
+                    &page.tree, &table, &inventory,
+                ))
                 .chain(order_violations(&page.tree, &inventory))
                 .map(|violation| format!("{place}: {violation}")),
         );

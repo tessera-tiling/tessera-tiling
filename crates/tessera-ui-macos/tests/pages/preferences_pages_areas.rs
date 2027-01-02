@@ -16,7 +16,7 @@ mod native {
 
     use crate::new_pages::*;
 
-    use objc2_app_kit::{NSAccessibility, NSSlider, NSStepper, NSTextField, NSView};
+    use objc2_app_kit::{NSAccessibility, NSButton, NSSlider, NSTextField, NSView};
 
     use tessera_ui::preferences::navigation::SectionId;
 
@@ -24,13 +24,19 @@ mod native {
     /// window list. It has no "When moving" group and no card of monitor or main-pane
     /// settings; the Layouts page has a size slider and no group title for them.
     fn the_areas_page_ends_at_the_window_list(adapter: &Session) {
-        use tessera_ui::preferences::sections::{main_pane_group_title, monitors_group_title};
+        use tessera_ui::preferences::sections::{
+            AdjustmentDestination, destination_group_title, monitors_group_title,
+        };
         adapter.switch_to("en");
         adapter.state.memory.set(true);
         adapter.state.monitors.set(true);
         let localizer = adapter.localizer();
         let titles = [
-            main_pane_group_title(&model(&adapter.state), &localizer),
+            destination_group_title(
+                &localizer.text("ui-section-main-pane"),
+                AdjustmentDestination::SavedInConfiguration,
+                &localizer,
+            ),
             monitors_group_title(&localizer),
         ];
         let gone = [localizer.text("ui-section-areas-on-move")];
@@ -86,38 +92,33 @@ mod native {
 
     /// The sample windows of the preview card change the picture and send
     /// nothing; the windows of the main pane send one change. A count is a number the core
-    /// declares a stepper: the box and the arrows, both named by the row.
+    /// declares a stepper: minus, the box and plus, each button with the name of the row as help.
     fn the_sample_windows_change_only_the_preview(adapter: &Session) {
         adapter.switch_to("en");
         let localizer = adapter.localizer();
         let window = present(adapter, SectionId::Layouts);
         settle(&window);
         let content = window.contentView().expect("the window has content");
-        let stepper = |name: String| {
-            let found = find(&content, &|view: &NSView| {
-                view.downcast_ref::<NSStepper>().is_some()
-                    && text_of(view.accessibilityLabel()) == name
+        let step_up = |name: String| {
+            let plus = find(&content, &|view: &NSView| {
+                view.downcast_ref::<NSButton>().is_some_and(|button| {
+                    button.title().to_string() == "+" && text_of(button.accessibilityHelp()) == name
+                })
             })
-            .unwrap_or_else(|| panic!("the Layouts card has no stepper named \"{name}\""));
-            found
-                .downcast::<NSStepper>()
-                .unwrap_or_else(|_| panic!("a stepper"))
-        };
-        let step = |stepper: &NSStepper, to: f64| {
-            stepper.setDoubleValue(to);
-            let action = stepper.action().expect("the stepper has an action");
-            // SAFETY: the action and target are the ones the page wired to this control.
-            assert!(unsafe { stepper.sendAction_to(Some(action), stepper.target().as_deref()) });
+            .and_then(|view| view.downcast::<NSButton>().ok())
+            .unwrap_or_else(|| panic!("the Layouts card has no plus of \"{name}\""));
+            // SAFETY: a button of the window, on the main thread; its action is the page's own.
+            unsafe { plus.performClick(None) };
             settle(&window);
         };
         let before = adapter.state.changes.get();
-        step(&stepper(localizer.text("ui-layouts-sample-windows")), 5.0);
+        step_up(localizer.text("ui-layouts-sample-windows"));
         assert_eq!(
             adapter.state.changes.get(),
             before,
             "the sample windows send no change"
         );
-        step(&stepper(localizer.text("ui-label-main-pane-count")), 2.0);
+        step_up(localizer.text("ui-label-main-pane-count"));
         assert_eq!(
             adapter.state.changes.get(),
             before + 1,

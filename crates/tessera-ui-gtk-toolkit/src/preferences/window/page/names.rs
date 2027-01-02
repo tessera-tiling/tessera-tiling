@@ -35,6 +35,10 @@ pub(super) fn name_areas(realizer: &dyn TreeRealizer, tree: &Tree) {
             "session.window-search",
             native(&page.child("head").child("search")),
         ),
+        (
+            action_anchor(IntegrationAction::Install),
+            native(&integration::action_id(&page, IntegrationAction::Install)),
+        ),
     ];
     for (anchor, widget) in found {
         if let Some(widget) = widget {
@@ -65,15 +69,7 @@ pub(super) fn name_shortcuts(realizer: &dyn TreeRealizer, tree: &Tree) {
         ),
         (BASES_ANCHOR.to_owned(), bases_toggle_id(&page)),
     ];
-    // The box of each modifier of each base combination, while the group is open.
-    let keys = (1..=4u8).flat_map(|number| {
-        ["control", "option", "shift", "command"].map(|key| {
-            (
-                base_key_anchor(number, key),
-                base_key_id(&page, number, key),
-            )
-        })
-    });
+    let keys = base_key_anchors(&page);
     for (anchor, id) in nodes.into_iter().chain(rows).chain(keys) {
         if let Some(widget) = realizer.control(&id) {
             register_anchor(&anchor, &widget);

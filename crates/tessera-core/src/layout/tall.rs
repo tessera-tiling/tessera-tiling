@@ -28,7 +28,15 @@ pub(super) fn tall(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     let mut widths = [main_width, secondary_width];
     let column_floors = two_column_floors(floors, main, count);
     let column_ceilings = two_column_ceilings(ceilings, main, count);
-    apply_floors(&mut widths, &column_floors)?;
+    apply_floors(&mut widths, &column_floors).map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Width,
+            0..count,
+            &column_floors,
+            area.width(),
+        )
+    })?;
     apply_ceilings(&mut widths, &column_floors, &column_ceilings)?;
     let (main_width, secondary_width) = (widths[0], widths[1]);
 
@@ -36,6 +44,7 @@ pub(super) fn tall(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     // the window it holds.
     let main_rows = divide_with_floors(
         Strip {
+            axis: Some(super::SizeAxis::Height),
             start: area.y(),
             length: area.height(),
             floors: height_floors,
@@ -47,6 +56,7 @@ pub(super) fn tall(input: SplitInput<'_>) -> Result<Vec<Rect>, LayoutError> {
     let secondary_rows = if secondary > 0 {
         divide_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,

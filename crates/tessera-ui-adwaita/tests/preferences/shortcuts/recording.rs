@@ -217,7 +217,9 @@ fn a_chord_is_one_change_to_the_command_of_the_row() {
 fn a_key_that_is_no_combination_is_refused_by_the_core_and_a_lone_modifier_goes_on() {
     crate::support::synced(|| {
         for (style, look) in looks() {
-            let reason = en("ui-shortcut-needs-modifier");
+            let reason =
+                tessera_ui::preferences::pages::recorder::modifier_hint(Default::default())
+                    .resolve(&tessera_i18n::Localizer::with_locale("en"));
             // The symbol that arrives, the key it sits on, the modifiers held: `<` is Shift+comma.
             for (key, base, state) in [
                 (Key::a, Key::a, ModifierType::SHIFT_MASK),

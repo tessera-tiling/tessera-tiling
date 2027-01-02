@@ -2,11 +2,41 @@
 //! One drain of the X11 event queue, folded into semantic events.
 
 use super::*;
-use tessera_backend::DragStep;
 use tessera_backend::events::drag::{hover_may_be_considered, hover_may_focus};
-use tessera_backend::events::drag::{moved_between, size_differs};
 
+mod drag;
 mod retention;
+
+/// X11 can auto-repeat as presses alone or a release/press at the same time.
+#[derive(Default)]
+pub(super) struct GuideKey {
+    down: Option<u8>,
+    released: Option<(u8, u32)>,
+}
+impl GuideKey {
+    fn press(&mut self, code: u8, time: u32) -> bool {
+        let repeat = self.down == Some(code) || self.released == Some((code, time));
+        self.down = Some(code);
+        self.released = None;
+        !repeat
+    }
+
+    fn press_action(
+        &mut self,
+        policy: Option<tessera_backend::HotkeyRepeatPolicy>,
+        action: tessera_backend::ShortcutAction,
+        code: u8,
+        time: u32,
+    ) -> bool {
+        policy.is_none_or(|policy| !policy.suppresses(action)) || self.press(code, time)
+    }
+    fn release(&mut self, code: u8, time: u32) {
+        if self.down == Some(code) {
+            self.down = None;
+            self.released = Some((code, time));
+        }
+    }
+}
 
 /// Tags a failed read with the observation stage it belongs to, so every
 /// decoder error carries its own stage.
@@ -134,6 +164,11 @@ impl Xfwm4Session {
             | X11Event::LeaveNotify(_)
             | X11Event::ButtonPress(_)
             | X11Event::ButtonRelease(_) => self.decode_pointer_event(&event, drain)?,
+            X11Event::KeyRelease(key) => self
+                .inner
+                .borrow_mut()
+                .guide_key
+                .release(key.detail, key.time),
             X11Event::KeyPress(_)
             | X11Event::MappingNotify(_)
             | X11Event::XkbMapNotify(_)
@@ -381,6 +416,14 @@ impl Xfwm4Session {
                     .find(|g| g.grab.keycode == key_press.detail && g.grab.modifiers == clean_mods)
                     .map(|g| g.grab.action);
                 if let Some(action) = action {
+                    if !self.inner.borrow_mut().guide_key.press_action(
+                        tessera_backend::hotkey_repeat_policy(crate::adapter::XFWM4_SLUG),
+                        action,
+                        key_press.detail,
+                        key_press.time,
+                    ) {
+                        return Ok(());
+                    }
                     drain.events.push(BackendEvent::ShortcutTriggered(action));
                 }
             }
@@ -401,36 +444,6 @@ impl Xfwm4Session {
             _ => {}
         }
         Ok(())
-    }
-
-    /// Surfaces the drop or the live resize once the last button is released.
-    fn finish_drag(
-        &self,
-        pointer: &x11rb::protocol::xproto::QueryPointerReply,
-        drain: &mut EventDrain,
-    ) {
-        let button_held = mouse_filter::buttons_pressed(drain.button_mask);
-        let mut inner = self.inner.borrow_mut();
-        let inner = &mut *inner;
-        let point = Some((i32::from(pointer.root_x), i32::from(pointer.root_y)));
-        let step = inner
-            .drag
-            .poll(button_held, || point, &inner.frames, self.clock.now());
-        match step {
-            Some(DragStep::Dropped { window, .. }) => {
-                drain.events.push(mouse_filter::dropped_at(window, pointer));
-                drain.refresh = true;
-            }
-            Some(DragStep::ResizeEnded { window, notified }) => {
-                drain.events.push(BackendEvent::WindowResizedByMouse {
-                    window,
-                    frame: notified,
-                });
-                drain.refresh = true;
-            }
-            Some(live) => push_live_drag(live, drain),
-            None => {}
-        }
     }
 
     /// Emits the hover focus event when the pointer rested long enough.
@@ -473,77 +486,46 @@ impl Xfwm4Session {
     }
 }
 
-impl Xfwm4Session {
-    #[doc(hidden)]
-    pub fn handle_configure_notify(
-        &self,
-        id: WindowId,
-        configure: &x11rb::protocol::xproto::ConfigureNotifyEvent,
-        drain: &mut EventDrain,
-    ) {
-        let is_managed = self.inner.borrow().observed.contains_key(&id);
-        if !is_managed {
-            return;
-        }
-        let is_frame_window = configure.window != (id.raw() as u32);
-        let frame = Rect::new(
-            i32::from(configure.x),
-            i32::from(configure.y),
-            u32::from(configure.width),
-            u32::from(configure.height),
-        );
-        let mut inner = self.inner.borrow_mut();
-        let inner = &mut *inner;
-        // The window manager answering a request of Tessera's while the
-        // button is down, even with a clamped frame, is not the user's drag:
-        // only a change no request explains moves the window under the pointer.
-        // The client window's configure carries the client area, never the
-        // frame, so only the frame window's event can be a drag.
-        let now = self.clock.now();
-        let own = !is_frame_window
-            || frame.is_some_and(|frame| inner.controller.is_own_change(id, frame, now));
-        let button_held = mouse_filter::buttons_pressed(drain.button_mask) && !own;
-        if !button_held {
-            drain.refresh = true;
-        }
-        let Some(frame) = frame.filter(|_| is_frame_window) else {
-            return;
-        };
-        let previous = inner.frames.insert(id, frame);
-        if !button_held {
-            return;
-        }
-        if previous.is_none_or(|before| moved_between(before, frame) || size_differs(before, frame))
-        {
-            inner.drag.external_change(id, previous, frame);
-        }
-        // The held window is decided now, so a request for it is suppressed from here on.
-        if let Some(step) = inner
-            .drag
-            .poll(true, || drain.pointer, &inner.frames, self.clock.now())
-        {
-            push_live_drag(step, drain);
-        }
+#[cfg(test)]
+mod guide_key_tests {
+    #[test]
+    fn shortcuts_panel_auto_repeat_is_not_a_second_press() {
+        let mut key = super::GuideKey::default();
+        assert!(key.press(61, 1));
+        assert!(!key.press(61, 2));
+        key.release(61, 3);
+        assert!(!key.press(61, 3));
+        key.release(61, 4);
+        assert!(key.press(61, 16));
     }
-}
+    #[test]
+    fn repeat_suppression_applies_only_to_the_shortcuts_guide() {
+        let policy = tessera_backend::hotkey_repeat_policy(crate::adapter::XFWM4_SLUG);
+        let mut key = super::GuideKey::default();
 
-/// A drag step reported while the button is down: the move previewed, the resize followed.
-fn push_live_drag(step: DragStep, drain: &mut EventDrain) {
-    match step {
-        DragStep::Moving { window, frame } => {
-            drain
-                .events
-                .push(BackendEvent::WindowDragged { window, frame });
-        }
-        DragStep::Resizing { window, frame } => {
-            tessera_backend::trace::log_event_detail(
-                crate::adapter::XFWM4_SLUG,
-                &format_args!("mouse resize in progress window={}", window.raw()),
-            );
-            drain
-                .events
-                .push(BackendEvent::WindowResizedByMouse { window, frame });
-        }
-        DragStep::Dropped { .. } | DragStep::ResizeEnded { .. } => {}
+        assert!(key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::ShowShortcuts,
+            61,
+            1,
+        ));
+        assert!(!key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::ShowShortcuts,
+            61,
+            2,
+        ));
+        assert!(key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::FocusClockwise,
+            61,
+            2,
+        ));
+        assert!(key.press_action(
+            policy,
+            tessera_backend::ShortcutAction::FocusClockwise,
+            61,
+            3,
+        ));
     }
 }

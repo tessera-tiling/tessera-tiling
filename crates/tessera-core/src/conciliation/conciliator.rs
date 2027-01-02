@@ -5,7 +5,7 @@ use std::time::Instant;
 use crate::geometry::Rect;
 use crate::layout::{Placement, WindowId};
 
-use super::frame_ledger::FrameLedger;
+use super::frame_ledger::{FrameLedger, FrameMeasurement};
 use super::gate::Gate;
 use super::ledger::{Ledger, Slot, Wait};
 use super::order::{ObservedWindow, Order, StateOrder};
@@ -13,6 +13,7 @@ use super::report::{Correction, Divergence, DivergenceKind, OrderView, OrderWait
 use super::settle::{RetryPolicy, SettleOutcome};
 use super::verdict::Verdict;
 
+mod moves;
 mod tick;
 use tick::Tick;
 
@@ -24,6 +25,7 @@ pub struct LayoutConciliator {
     policy: RetryPolicy,
     /// One entry per window and kind of order.
     orders: BTreeMap<(WindowId, Slot), Ledger>,
+    last_sent: HashMap<WindowId, Option<Rect>>,
     /// The last generation handed out; never reused (see
     /// [`Self::generation`]).
     issued: u64,
@@ -43,6 +45,7 @@ impl LayoutConciliator {
         Self {
             policy,
             orders: BTreeMap::new(),
+            last_sent: HashMap::new(),
             issued: 0,
             slow: HashSet::new(),
             retry_at: None,
@@ -118,10 +121,16 @@ impl LayoutConciliator {
     /// replacing the window's order of that kind.
     fn insert(&mut self, window: WindowId, order: Order) {
         let generation = self.next_generation();
-        self.orders.insert(
+        let replaced = self.orders.insert(
             (window, Slot::of(order)),
             Ledger::new(order, generation, self.policy.rearm_backoff()),
         );
+        if let Some(frame) = self.frame_ledger(window) {
+            frame.replaced = replaced
+                .as_ref()
+                .and_then(Ledger::as_frame)
+                .and_then(FrameLedger::may_land_at);
+        }
     }
 
     fn next_generation(&mut self) -> u64 {
@@ -162,8 +171,19 @@ impl LayoutConciliator {
         let Some(ledger) = self.orders.get(&(window, Slot::Frame)) else {
             return;
         };
-        let (order, one_off) = (ledger.order(), ledger.one_off());
+        let (order, one_off, movement) = (
+            ledger.order(),
+            ledger.one_off(),
+            ledger.core().movement.clone(),
+        );
         self.insert(window, order);
+        if let Some(movement) = movement {
+            self.orders
+                .get_mut(&(window, Slot::Frame))
+                .unwrap()
+                .core_mut()
+                .movement = Some(movement);
+        }
         if let Some(frame) = self.frame_ledger(window) {
             frame.one_off = one_off;
         }
@@ -172,23 +192,45 @@ impl LayoutConciliator {
     /// Drops the window's order of `order`'s kind, if it is `order`: Tessera
     /// no longer wants it, for example because its request could not be
     /// sent. Nothing is reported for it afterwards.
-    pub fn withdraw(&mut self, window: WindowId, order: Order) {
-        if self.current(window, &order).is_some() {
+    pub fn withdraw(&mut self, window: WindowId, order: Order) -> bool {
+        let pending = self.current(window, &order).is_some();
+        if pending {
             self.orders.remove(&(window, Slot::of(order)));
         }
+        pending
     }
 
-    /// Records the answer to a frame request and returns what it teaches
-    /// ([`Verdict`]). An outcome for a frame that is not the window's current
-    /// frame order arrived late and is not recorded, and so is one for an
-    /// order with no request out: never sent, or already satisfied by the
-    /// observation. An answer cannot explain a window nothing was asked of.
-    /// The verdict depends on the answer alone, recorded or not.
+    /// A replaced request cannot change the current order or its size evidence.
+    pub fn accepts_outcome(&self, outcome: SettleOutcome) -> bool {
+        self.orders
+            .get(&(outcome.window, Slot::Frame))
+            .is_some_and(|ledger| {
+                !matches!(ledger.wait(), Wait::Unsent)
+                    && ledger.requested_frame() == Some(outcome.requested)
+                    && self.last_sent.get(&outcome.window) == Some(&Some(outcome.requested))
+            })
+    }
+
+    /// Records a matching sent order; the verdict depends on the answer alone.
     pub fn settle(&mut self, outcome: SettleOutcome) -> Verdict {
+        if !self.accepts_outcome(outcome) {
+            return Verdict::Nothing;
+        }
         if let Some(frame) = self.frame_ledger(outcome.window) {
             frame.record_outcome(outcome);
         }
         Verdict::of(outcome)
+    }
+    /// Extends a sent frame order to the backend's pending-confirmation deadline.
+    ///
+    /// The deadline applies only to the matching current frame order. A stale
+    /// confirmation cannot extend a replacement order's wait.
+    pub fn hold_frame_until(&mut self, window: WindowId, requested: Rect, deadline: Instant) {
+        if let Some(frame) = self.frame_ledger(window)
+            && frame.requested_frame() == requested
+        {
+            frame.hold_until(deadline);
+        }
     }
 
     /// Reopens convergence for the frame order `requested` of `window` when its
@@ -202,6 +244,58 @@ impl LayoutConciliator {
         if let Some(frame) = self.frame_ledger(window) {
             frame.reopen(requested);
         }
+    }
+
+    /// Gives one settled measurement attempt without changing the layout plan.
+    pub fn measure_frame(
+        &mut self,
+        window: WindowId,
+        original: Rect,
+        target: Rect,
+        purpose: super::frame_ledger::MeasurementPurpose,
+    ) -> bool {
+        let budget = self.policy.max_attempts;
+        let last_sent = self.last_sent.get(&window).copied().flatten();
+        let Some(frame) = self.frame_ledger(window) else {
+            return false;
+        };
+        let active = frame.measurement.is_some_and(|measurement| {
+            !matches!(
+                measurement.purpose,
+                super::frame_ledger::MeasurementPurpose::RecheckHeight
+            ) || last_sent != Some(measurement.target)
+                || !matches!(frame.core.wait, Wait::Unsent | Wait::Over)
+        });
+        if budget == 0 || frame.target != original || frame.one_off || active {
+            return false;
+        }
+        frame.measurement = (target != original).then_some(FrameMeasurement { target, purpose });
+        frame.core.attempts = budget - 1;
+        frame.outcome = None;
+        frame.core.wait = Wait::Unsent;
+        true
+    }
+
+    /// Cancels a limit probe without changing the planned frame order.
+    pub fn cancel_limit_measurement(&mut self, window: WindowId) {
+        let Some(frame) = self.frame_ledger(window) else {
+            return;
+        };
+        let Some(FrameMeasurement {
+            purpose: super::frame_ledger::MeasurementPurpose::ConfirmLimit(first),
+            ..
+        }) = frame.measurement
+        else {
+            return;
+        };
+        frame.measurement = None;
+        frame.outcome = Some(first);
+        frame.core.wait = Wait::Over;
+    }
+
+    /// The planned frame that owns a current geometry measurement.
+    pub fn planned_frame(&self, window: WindowId) -> Option<Rect> {
+        self.orders.get(&(window, Slot::Frame))?.frame_target()
     }
 
     /// Compares every order with the observation and decides this tick's
@@ -268,12 +362,11 @@ impl LayoutConciliator {
                 }
                 continue;
             }
-            result.corrections.push(ledger.send(
-                window,
-                now,
-                policy.settle_timeout,
-                observed_frame,
-            ));
+            let correction = ledger.send(window, now, policy.settle_timeout, observed_frame);
+            if let Correction::RequestFrame { window, frame, .. } = &correction {
+                self.last_sent.insert(*window, Some(*frame));
+            }
+            result.corrections.push(correction);
             result.divergences.push(Divergence {
                 window,
                 kind: due.kind,
@@ -336,6 +429,8 @@ impl LayoutConciliator {
                     Wait::Over => OrderWait::Over,
                 },
                 outcome: ledger.outcome(),
+                asked_at: ledger.as_frame().and_then(FrameLedger::asked_at),
+                replaced: ledger.as_frame().and_then(|frame| frame.replaced),
                 given_up: ledger.is_given_up(),
                 slow: self.slow.contains(&window),
             })
@@ -346,7 +441,18 @@ impl LayoutConciliator {
     /// observes its destruction. A later window with the same id starts clean.
     pub fn forget(&mut self, window: WindowId) {
         self.orders.retain(|&(owner, _), _| owner != window);
+        self.last_sent.remove(&window);
         self.slow.remove(&window);
+    }
+
+    /// Invalidates sent-order identity when the backend session is replaced.
+    pub fn reset_sent(&mut self) {
+        self.last_sent.values_mut().for_each(|sent| *sent = None);
+    }
+    /// Invalidates a held window's old frame answers until a new request is sent.
+    pub fn forget_drag(&mut self, window: WindowId) {
+        self.forget(window);
+        self.last_sent.insert(window, None);
     }
 
     /// The generation of the window's current order, if it is `order`: a

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The detail of the layout chosen in the gallery: its options, split and monitors.
 
+use super::super::rows::{LINE_ROW, limit_line};
 use super::*;
 
 /// The card of the layout shown, as the `.detail`: its preview with the stepper of
@@ -9,9 +10,11 @@ use super::*;
 /// buttons that move it or take it out of the cycle. `step`, the card of the resize step,
 /// ends the controls of the main pane.
 pub(super) fn detail(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &CycleState,
     model: &PreferencesModel,
+    refused_count: Option<&TextRef>,
     step: Option<TreeNode>,
 ) -> TreeNode {
     let id = detail_id(page);
@@ -21,7 +24,16 @@ pub(super) fn detail(
     let length = state.cycle().len();
     // `.prev-bar` is a row of the card: its label at the start, the stepper at the end. The
     // row keeps the leading label from being read as the caption of a control inside a card.
-    let sample = TreeNode::new(sample_id(page), NodeKind::Number)
+    let samples = NumberState {
+        value: state.sample_windows(),
+        low: SAMPLE_WINDOWS_MIN,
+        high: SAMPLE_WINDOWS_MAX,
+        step: 1,
+        draft: None,
+    };
+    let limit = limit_line(id.child("sample-windows-limit"), &samples);
+    let sample = bindings
+        .control(sample_id(page), NodeKind::Number, Message::Sample)
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_SAMPLE_WINDOWS))
         .with_stepper()
         .with_look(Look::Muted)
@@ -31,13 +43,8 @@ pub(super) fn detail(
             size: SizeRule::Fill,
             ..LayoutSpec::of(NodeKind::Number)
         })
-        .with_state(NodeState::Number(NumberState {
-            value: state.sample_windows(),
-            low: SAMPLE_WINDOWS_MIN,
-            high: SAMPLE_WINDOWS_MAX,
-            step: 1,
-            draft: None,
-        }));
+        .with_state(NodeState::Number(samples))
+        .with_described_by(limit.as_ref().map(|line| line.id.clone()));
     let stepper = TreeNode::new(sample_row_id(page), NodeKind::Group)
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
@@ -89,7 +96,8 @@ pub(super) fn detail(
                 ..LayoutSpec::of(NodeKind::Group)
             })
             .with_child(
-                TreeNode::new(use_id(page), NodeKind::Button)
+                bindings
+                    .control(use_id(page), NodeKind::Button, Message::Use)
                     .with_text(
                         TextRef::new(tessera_i18n::ids::UI_LAYOUTS_USE_IN)
                             .arg("place", use_place(model)),
@@ -120,15 +128,23 @@ pub(super) fn detail(
             divider: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_children(main_pane(&knobs_id(page), layout, model))
+        .with_children(main_pane(
+            bindings,
+            &knobs_id(page),
+            layout,
+            model,
+            refused_count,
+        ))
         .with_children(step);
     // The button shows a short label; the sentence is what a reader speaks.
-    let button = |node: NodeId,
+    let button = |bindings: &mut Bindings,
+                  node: NodeId,
                   label: tessera_i18n::Message,
                   sentence: tessera_i18n::Message,
                   enabled: bool,
                   symbol| {
-        TreeNode::new(node, NodeKind::Button)
+        bindings
+            .control(node, NodeKind::Button, Message::Remove)
             .with_text(TextRef::new(label))
             .with_accessible_name(TextRef::new(sentence).arg("name", TextArg::Text(name.clone())))
             .with_symbol(symbol)
@@ -144,7 +160,7 @@ pub(super) fn detail(
             wrap: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(move_menu(page, &name, place, length));
+        .with_child(move_menu(bindings, page, &name, place, length));
     // The last layout of the cycle stays: a cycle with no layout steps through nothing.
     let actions = TreeNode::new(actions_id(page), NodeKind::Group)
         .with_look(Look::Actions)
@@ -160,6 +176,7 @@ pub(super) fn detail(
         })
         .with_child(tools)
         .with_child(button(
+            bindings,
             remove_id(page),
             tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
             tessera_i18n::ids::UI_LABEL_REMOVE_LAYOUT,
@@ -182,8 +199,10 @@ pub(super) fn detail(
             &model.drawn,
             Some(previews::layout_spacing_of(model)),
             state.sample_windows(),
+            Some(gallery::main_pane_of(layout, model).layout_options()),
         ))
         .with_child(stepper)
+        .with_children(limit)
         .with_child(head)
         .with_child(knobs)
         .with_child(actions)
@@ -193,9 +212,11 @@ pub(super) fn detail(
 /// side by side with the gap of a float and stacked, the card under the cycle, in the compact
 /// form. The columns are as tall as the taller of the two. `step` goes to the card.
 pub(super) fn split(
+    bindings: &mut Bindings,
     page: &NodeId,
     state: &CycleState,
     model: &PreferencesModel,
+    refused_count: Option<&TextRef>,
     step: Option<TreeNode>,
 ) -> TreeNode {
     TreeNode::new(split_id(page), NodeKind::Group)
@@ -208,8 +229,18 @@ pub(super) fn split(
             flush: true,
             ..LayoutSpec::of(NodeKind::Group)
         })
-        .with_child(cycle(page, state, model))
-        .with_child(detail(page, state, model, step))
+        .with_child(cycle(bindings, page, state, model))
+        .with_child(
+            TreeNode::new(shown_id(page), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    size: SizeRule::Fill,
+                    gap: Some(Spacing::Related),
+                    flush: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_child(reorder_hint(page, model))
+                .with_child(detail(bindings, page, state, model, refused_count, step)),
+        )
 }
 
 /// The card that holds the two switches of "Where to use", under the group `where`.
@@ -231,19 +262,12 @@ pub(super) fn switch_row(
         .with_text(title.clone())
         .with_layout(LayoutSpec {
             divider: true,
-            ..LayoutSpec::of(NodeKind::ListRow)
+            ..LINE_ROW
         })
         .with_child(
             TreeNode::new(row.child("description"), NodeKind::Note)
                 .with_text(TextRef::new(help))
-                .with_look(Look::Help)
-                // The second line of the row: in the narrow form its text starts under the
-                // switch's label.
-                .with_layout(LayoutSpec {
-                    pad: Some(Spacing::CompactIndent),
-                    compact: Compact::Indent,
-                    ..LayoutSpec::of(NodeKind::Note)
-                }),
+                .with_look(Look::Help),
         )
         .with_child(
             TreeNode::new(row.child("control"), NodeKind::Switch)
@@ -256,9 +280,16 @@ pub(super) fn switch_row(
 
 /// The menu that moves the layout shown to the start, one place earlier or later, or to the
 /// end of the cycle; it offers only the moves that change its place.
-fn move_menu(page: &NodeId, name: &TextRef, place: Option<usize>, length: usize) -> TreeNode {
+fn move_menu(
+    bindings: &mut Bindings,
+    page: &NodeId,
+    name: &TextRef,
+    place: Option<usize>,
+    length: usize,
+) -> TreeNode {
     let offered = place.map_or_else(Vec::new, |from| CycleMove::offered(from, length));
-    TreeNode::new(move_id(page), NodeKind::MenuButton)
+    bindings
+        .control(move_id(page), NodeKind::MenuButton, Message::Move)
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_MOVE))
         .with_accessible_name(
             TextRef::new(tessera_i18n::ids::UI_LABEL_MOVE_LAYOUT)
@@ -274,4 +305,20 @@ fn move_menu(page: &NodeId, name: &TextRef, place: Option<usize>, length: usize)
             }),
             None,
         )
+}
+
+#[test]
+fn switch_description_starts_at_the_title_edge() {
+    use crate::toolkit::{drawn::DrawnValues, id::Surface, layout::container_form};
+    let row = switch_row(
+        &NodeId::root(Surface::Preferences),
+        ControlId::Arrangement,
+        tessera_i18n::ids::UI_TOOLTIP_INDEPENDENT_PER_OUTPUT,
+        false,
+    );
+    let note = &row.children[0];
+    for compact in [true, false] {
+        let hint = container_form(&note.layout, note.look, compact, &DrawnValues::DEFAULT);
+        tessera_ui_test_support::assert_eq!(hint.pad, None);
+    }
 }

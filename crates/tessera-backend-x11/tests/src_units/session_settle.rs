@@ -8,6 +8,124 @@ use crate::scripted_x::*;
 use tessera_backend_x11::client::controller::XSession;
 
 #[test]
+fn a_held_button_does_not_send_an_x11_warp_request() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let script = Script {
+        pointer_mask: 1 << 8,
+        window_manager: true,
+        ..Script::default()
+    };
+    let (session, _, server, thread) = clocked_session(script);
+    let window = WindowId::new(0x0060_0005);
+    session.focus(window).expect("focus request");
+    session.warp_pointer(window).expect("warp request");
+    let server = server.lock().expect("server");
+    assert_eq!(
+        server.log.iter().filter(|&&op| op == X_SEND_EVENT).count(),
+        1
+    );
+    assert_eq!(
+        server
+            .log
+            .iter()
+            .filter(|&&op| op == X_WARP_POINTER)
+            .count(),
+        0
+    );
+    drop(server);
+    drop(session);
+    thread.join().expect("scripted server");
+}
+#[test]
+fn an_ewmh_property_read_requests_the_neutral_payload_limit() {
+    let (session, _, server, thread) = clocked_session(Script::default());
+    tessera_backend_x11::xfwm4::ewmh::read_property(
+        &session.connection,
+        ROOT,
+        session.atoms.net_wm_state,
+    )
+    .expect("property read");
+    assert_eq!(
+        server.lock().unwrap().property_lengths.last(),
+        Some(&u32::try_from(tessera_backend::limits::MAX_PROPERTY_PAYLOAD_BYTES / 4).unwrap())
+    );
+    drop(session);
+    thread.join().expect("scripted server");
+}
+#[test]
+fn a_decoration_restore_reads_frame_extents_once_and_keeps_missing_or_zero_frames_partial() {
+    use tessera_backend::{DecorationFacet, OperationResult};
+
+    let (session, _, server, thread) = clocked_session(Script::default());
+    let window = 0x0060_0005_u32;
+    let id = WindowId::new(u64::from(window));
+    let motif = session.atoms.motif_wm_hints;
+    {
+        let mut server = server.lock().unwrap();
+        server
+            .script
+            .properties
+            .insert((ROOT, "_NET_CLIENT_LIST".to_owned()), vec![window]);
+        server.script.properties.insert(
+            (window, "_TESSERA_SAVED_MOTIF_WM_HINTS".to_owned()),
+            vec![1, motif, 0, 0, 0, 0, 0],
+        );
+        server
+            .script
+            .properties
+            .insert((window, "_MOTIF_WM_HINTS".to_owned()), vec![2, 0, 0, 0, 0]);
+    }
+
+    for extents in [None, Some(vec![0, 0, 0, 0])] {
+        let mut guard = server.lock().unwrap();
+        if let Some(extents) = extents {
+            guard
+                .script
+                .properties
+                .insert((window, "_NET_FRAME_EXTENTS".to_owned()), extents);
+        } else {
+            guard
+                .script
+                .properties
+                .remove(&(window, "_NET_FRAME_EXTENTS".to_owned()));
+        }
+        guard.property_reads.clear();
+        drop(guard);
+
+        let results = session.restore_all(&[id]);
+        assert!(
+            matches!(
+                results.as_slice(),
+                [Ok(OperationResult::Partial { observed: None, .. })]
+            ),
+            "unexpected restore result: {results:?}"
+        );
+        let server = server.lock().unwrap();
+        assert_eq!(
+            server
+                .property_reads
+                .iter()
+                .filter(|&&(read_window, atom)| {
+                    read_window == window && atom == session.atoms.net_frame_extents
+                })
+                .count(),
+            1
+        );
+    }
+    drop(session);
+    thread.join().expect("scripted server");
+}
+
+#[test]
+fn the_x11_session_advertises_mouse_resize_events() {
+    let (session, _, _, thread) = clocked_session(Script::default());
+    assert!(session.reports_mouse_resize());
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
 fn a_window_gone_while_its_frame_settles_does_not_cost_the_others_their_outcome() {
     let (gone, kept) = (0x0060_0005_u32, 0x0060_0006_u32);
     let (session, clock, server, thread) = clocked_session(Script::default());
@@ -964,6 +1082,277 @@ fn user_drag_after_settle_deadline_is_still_held() {
     };
     session.handle_configure_notify(id, &dragged, &mut drain);
     assert_eq!(session.inner.borrow().drag.held_window(), Some(id));
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
+fn an_inventory_refresh_does_not_replace_the_held_resize_frame() {
+    use tessera_core::geometry::Rect;
+    use x11rb::protocol::xproto::ConfigureNotifyEvent;
+
+    let client = 0x0060_0011;
+    let id = WindowId::new(u64::from(client));
+    let mut script = Script::default();
+    script_desktops(&mut script, &[client]);
+    script.frames.insert(client, [10, 20, 400, 300]);
+    let (session, _, server, thread) = clocked_session(script);
+    let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
+    drain(&session, &server, refresh());
+    assert_eq!(
+        session.inner.borrow().frames[&id],
+        Rect::new(10, 20, 400, 300).unwrap()
+    );
+
+    server.lock().unwrap().script.pointer_mask = 1 << 8;
+    let frame = Rect::new(10, 20, 480, 300).unwrap();
+    let mut pressed = tessera_backend_x11::session_internals::EventDrain {
+        button_mask: 1 << 8,
+        ..Default::default()
+    };
+    session.handle_configure_notify(
+        id,
+        &ConfigureNotifyEvent {
+            response_type: 22,
+            event: ROOT,
+            window: client + 1,
+            x: 10,
+            y: 20,
+            width: 480,
+            height: 300,
+            ..Default::default()
+        },
+        &mut pressed,
+    );
+    assert_eq!(session.inner.borrow().drag.held_window(), Some(id));
+
+    // The inventory sees a newer size without a notification from the frame window.
+    let polled = Rect::new(10, 20, 520, 300).unwrap();
+    server
+        .lock()
+        .unwrap()
+        .script
+        .frames
+        .insert(client, [10, 20, 520, 300]);
+    // The client notification invalidates the read cache but does not carry the outer frame.
+    let mut updates = vec![EventSpec::Configure(client)];
+    updates.extend(refresh());
+    let during = drain(&session, &server, updates);
+    assert!(!during.iter().any(|event| matches!(event, BackendEvent::WindowFrameChanged { window, .. } if *window == id)), "{during:?}");
+    assert_eq!(session.inner.borrow().observed[&id].frame, polled);
+    assert_eq!(session.inner.borrow().frames[&id], frame);
+
+    server.lock().unwrap().script.pointer_mask = 0;
+    let released = drain(&session, &server, vec![]);
+    assert_eq!(
+        released
+            .into_iter()
+            .filter(|event| names_window(event, id))
+            .collect::<Vec<_>>(),
+        [BackendEvent::WindowResizedByMouse {
+            window: id,
+            frame: polled
+        }],
+    );
+    assert_eq!(session.inner.borrow().frames[&id], polled);
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
+fn a_resize_release_reports_the_frame_the_window_has_at_the_release() {
+    use tessera_core::geometry::Rect;
+    use x11rb::protocol::xproto::ConfigureNotifyEvent;
+
+    let client = 0x0060_0011;
+    let id = WindowId::new(u64::from(client));
+    let mut script = Script::default();
+    script_desktops(&mut script, &[client]);
+    script.frames.insert(client, [10, 20, 400, 300]);
+    let (session, _, server, thread) = clocked_session(script);
+    let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
+    drain(&session, &server, refresh());
+
+    server.lock().unwrap().script.pointer_mask = 1 << 8;
+    let mut pressed = tessera_backend_x11::session_internals::EventDrain {
+        button_mask: 1 << 8,
+        ..Default::default()
+    };
+    session.handle_configure_notify(
+        id,
+        &ConfigureNotifyEvent {
+            response_type: 22,
+            event: ROOT,
+            window: client + 1,
+            x: 10,
+            y: 20,
+            width: 480,
+            height: 300,
+            ..Default::default()
+        },
+        &mut pressed,
+    );
+
+    // The window is resized after the last notification: the read sees the newer frame.
+    let at_release = Rect::new(10, 20, 520, 300).unwrap();
+    server
+        .lock()
+        .unwrap()
+        .script
+        .frames
+        .insert(client, [10, 20, 520, 300]);
+
+    server.lock().unwrap().script.pointer_mask = 0;
+    let released = drain(&session, &server, vec![]);
+    assert_eq!(
+        released
+            .into_iter()
+            .filter(|event| names_window(event, id))
+            .collect::<Vec<_>>(),
+        [BackendEvent::WindowResizedByMouse {
+            window: id,
+            frame: at_release
+        }],
+    );
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
+fn a_resize_release_falls_back_to_the_notification_when_the_read_fails() {
+    use std::collections::HashMap;
+    use tessera_core::geometry::Rect;
+
+    // A window the tracker holds but the X server does not have: the release read cannot
+    // answer, so the release reports the notification.
+    let client = 0x0060_0011_u32;
+    let gone = 0x0060_0099_u32;
+    let id = WindowId::new(u64::from(gone));
+    let mut script = Script::default();
+    script_desktops(&mut script, &[client]);
+    // Destroyed on the server: GetGeometry answers BadDrawable, so the release read
+    // cannot answer and the release reports the notification.
+    script.gone.insert(gone);
+    let (session, clock, server, thread) = clocked_session(script);
+    let refresh = || vec![EventSpec::Property(ROOT, "_NET_CLIENT_LIST")];
+    drain(&session, &server, refresh());
+
+    let tracked = Rect::new(10, 20, 400, 300).unwrap();
+    session.inner.borrow_mut().frames.insert(id, tracked);
+
+    server.lock().unwrap().script.pointer_mask = 1 << 8;
+    let notified = Rect::new(10, 20, 480, 300).unwrap();
+    {
+        let mut inner = session.inner.borrow_mut();
+        let inner = &mut *inner;
+        // A resize starts on the border: an interior press with a size change is
+        // ignored as a zoom or self-resize, so the press sits on the resize band.
+        inner
+            .drag
+            .press(Some((407, 150)), &HashMap::from([(id, tracked)]));
+        inner.drag.external_change(id, Some(tracked), notified);
+        inner.frames.insert(id, notified);
+        let frames = std::mem::take(&mut inner.frames);
+        inner
+            .drag
+            .poll(true, || Some((50, 50)), &frames, clock.now());
+        inner.frames = frames;
+    }
+    assert_eq!(
+        session.inner.borrow().drag.held_window(),
+        Some(id),
+        "the tracker holds the window the read cannot answer for"
+    );
+
+    server.lock().unwrap().script.pointer_mask = 0;
+    // The mouse-up notification: a direct press pins the button down, so the
+    // release drain below would report live instead of ending the drag.
+    session.inner.borrow_mut().drag.release();
+
+    let released = drain(&session, &server, vec![]);
+    assert_eq!(
+        released
+            .iter()
+            .filter(|event| {
+                matches!(event, BackendEvent::WindowResizedByMouse { window: w, .. } if *w == id)
+            })
+            .copied()
+            .collect::<Vec<_>>(),
+        [BackendEvent::WindowResizedByMouse {
+            window: id,
+            frame: notified
+        }],
+        "a read that cannot answer reports the notification: {released:?}"
+    );
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
+fn a_frame_change_outside_the_press_target_requests_inventory_refresh() {
+    use std::collections::HashMap;
+    use x11rb::protocol::xproto::ConfigureNotifyEvent;
+
+    let first = 0x0060_0011_u32;
+    let second = 0x0060_0021_u32;
+    let mut script = Script::default();
+    script_desktops(&mut script, &[first, second]);
+    let (session, _clock, _server, thread) = clocked_session(script);
+    let (first_id, first_info) = observed(first);
+    let (second_id, second_info) = observed(second);
+    let first_frame = first_info.frame;
+    let second_frame = second_info.frame;
+    session
+        .inner
+        .borrow_mut()
+        .observed
+        .insert(first_id, first_info);
+    session
+        .inner
+        .borrow_mut()
+        .observed
+        .insert(second_id, second_info);
+    session
+        .inner
+        .borrow_mut()
+        .frames
+        .insert(first_id, first_frame);
+    session
+        .inner
+        .borrow_mut()
+        .frames
+        .insert(second_id, second_frame);
+    session.inner.borrow_mut().drag.press(
+        Some((first_frame.x() + 50, first_frame.y() + 50)),
+        &HashMap::from([(first_id, first_frame)]),
+    );
+    let changed = tessera_core::geometry::Rect::new(
+        second_frame.x() + 20,
+        second_frame.y(),
+        second_frame.width(),
+        second_frame.height(),
+    )
+    .unwrap();
+    let event = ConfigureNotifyEvent {
+        response_type: 22,
+        sequence: 0,
+        event: ROOT,
+        window: second + 1,
+        above_sibling: 0,
+        x: changed.x() as i16,
+        y: changed.y() as i16,
+        width: changed.width() as u16,
+        height: changed.height() as u16,
+        border_width: 0,
+        override_redirect: false,
+    };
+    let mut drain = tessera_backend_x11::session_internals::EventDrain {
+        button_mask: 1 << 8,
+        ..Default::default()
+    };
+    session.handle_configure_notify(second_id, &event, &mut drain);
+    assert!(drain.refresh);
+    assert_eq!(session.inner.borrow().drag.held_window(), None);
     drop(session);
     thread.join().expect("the scripted server");
 }

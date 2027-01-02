@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! A search field whose window is destroyed while its text is still held (as ibus-gtk4 holds
 //! it) leaves no input-method write behind: GTK logs no critical when the main loop runs on.
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

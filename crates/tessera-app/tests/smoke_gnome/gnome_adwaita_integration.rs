@@ -12,7 +12,7 @@ use std::sync::Arc;
 use gtk4::prelude::*;
 use shell_control::RecordingShell;
 use support::{adwaita_look, find_named, settle, settle_until, widgets_under};
-use tessera_app::platform::gnome::GnomeIntegration;
+use tessera_app::platform::gnome::DesktopIntegration;
 use tessera_backend_gnome::extension::extension_dir;
 use tessera_backend_gnome::integrity::{SHIPPED_EXTENSION_JS, SHIPPED_METADATA};
 use tessera_config::AppConfig;
@@ -51,7 +51,7 @@ fn answer(window: &gtk4::ApplicationWindow, label: &str) {
 fn real_gnome_integration_in_localized_adwaita_window() {
     if !test_env::require_profile(
         "real_gnome_integration_in_localized_adwaita_window",
-        &["x11-bare", "x11", "all"],
+        &["gnome-wayland", "x11-bare", "x11", "all"],
     ) {
         return;
     }
@@ -62,7 +62,7 @@ fn real_gnome_integration_in_localized_adwaita_window() {
         let home = tempfile::tempdir().unwrap();
         let dir = extension_dir(home.path());
         let shell = RecordingShell::default();
-        let provider = Arc::new(GnomeIntegration::new(
+        let provider = Arc::new(DesktopIntegration::new(
             Box::new(shell_control::extension(home.path(), &shell)),
             Box::new(|| false),
         ));
@@ -79,6 +79,7 @@ fn real_gnome_integration_in_localized_adwaita_window() {
                 &AppConfig::default(),
                 &Localizer::with_locale("pt-BR"),
             );
+            model.debug.backend = Some(tessera_ui::preferences::BackendFacts::default());
             model.debug.integration = Some(IntegrationHandle::new(provider.clone()));
             model
         };
@@ -103,6 +104,18 @@ fn real_gnome_integration_in_localized_adwaita_window() {
             .filter_map(|w| w.downcast::<gtk4::Stack>().ok())
             .find(|s| s.child_by_name("spacing").is_some())
             .expect("section stack");
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(SectionId::Session.id())
+        );
+        settle();
+        let first = stack.child_by_name(SectionId::Session.id()).unwrap();
+        button(&first, "debug.integration-install")
+            .expect("first-page offer")
+            .emit_clicked();
+        settle();
+        answer(&window, &localizer.text("ui-integration-cancel"));
+        assert!(!dir.exists() && shell.calls().is_empty());
         stack.set_visible_child_name(SectionId::About.id());
         settle();
         let page = stack.child_by_name(SectionId::About.id()).unwrap();
@@ -146,7 +159,12 @@ fn real_gnome_integration_in_localized_adwaita_window() {
         });
         assert!(!dir.exists());
         assert!(shell.calls().is_empty());
-        install.emit_clicked();
+        stack.set_visible_child_name(SectionId::Session.id());
+        settle();
+        let first = stack.child_by_name(SectionId::Session.id()).unwrap();
+        button(&first, "debug.integration-install")
+            .unwrap()
+            .emit_clicked();
         settle();
         answer(&window, &localizer.text("ui-integration-confirm-install"));
         settle_until("install result", || {
@@ -163,17 +181,21 @@ fn real_gnome_integration_in_localized_adwaita_window() {
             SHIPPED_METADATA
         );
         assert_eq!(shell.calls(), ["enable"]);
+        stack.set_visible_child_name(SectionId::About.id());
+        settle();
+        let page = stack.child_by_name(SectionId::About.id()).unwrap();
         button(&page, "debug.integration-remove")
             .unwrap()
             .emit_clicked();
         settle();
         answer(&window, &localizer.text("ui-integration-confirm-remove"));
         settle_until("absent state", || {
-            button(&page, "debug.integration-install").is_some()
+            !dir.exists()
+                && texts_of(&page).contains(&localizer.text("ui-integration-state-absent"))
         });
         assert!(!dir.exists(), "removal left extension files on disk");
         assert_eq!(shell.calls(), ["enable", "disable", "forget"]);
-        assert!(texts().contains(&localizer.text("ui-integration-state-absent")));
+        assert!(texts_of(&page).contains(&localizer.text("ui-integration-state-absent")));
         window.close();
     });
 }

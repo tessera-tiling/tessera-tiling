@@ -3,43 +3,19 @@
 
 use super::*;
 
-/// Re-reads the configuration (`SIGHUP`) and puts the language it now selects
-/// in force, as [`apply_configured_language`] does at startup.
-///
-/// After a successful [`Input::Reload`], [`crate::configured_locale`] answers
-/// again against the new file. When the answer is not the language in force,
-/// the session switches through [`Input::Language`] and the controller through
-/// `switch_language`, whose listeners follow it: the HUD, the running tray
-/// menu and an open preferences window. That switch happens after the session
-/// borrow is released, because those listeners borrow the session again. A
-/// refused reload keeps the running configuration and its language.
+/// Re-reads the configuration (`SIGHUP`) and puts the language it now selects in force
+/// ([`follow_configured_language`](super::language::follow_configured_language)). A refused
+/// reload keeps the running configuration and its language.
 pub fn reload_configuration(
     session: &Rc<RefCell<App>>,
-    hud: Option<&Rc<RefCell<Option<Hud>>>>,
     links: &tessera_i18n::LocaleEnv,
 ) -> Handled {
-    let (mut handled, switched) = {
-        let mut session = session.borrow_mut();
-        let handled = session.handle(Input::Reload);
-        let locale = handled
-            .result
-            .is_ok()
-            .then(|| crate::configured_locale(session.config(), links))
-            .filter(|locale| *locale != session.localizer().locale());
-        let switched = locale.map(|locale| {
-            let feedback = session.handle(Input::Language(locale.to_owned())).feedback;
-            (locale, feedback)
-        });
-        (handled, switched)
-    };
-    if handled.result.is_ok()
-        && let Some(hud_cell) = hud
-    {
-        super::language::apply_hud_timeout(session, hud_cell);
-    }
-    if let Some((locale, feedback)) = switched {
+    let mut handled = session.borrow_mut().handle(Input::Reload);
+    // Asked for once the file is in force, also when a later step of the reload fails.
+    let follows = session.borrow_mut().take_language_request();
+    if follows {
+        let feedback = super::language::follow_configured_language(session, links);
         handled.feedback.extend(feedback);
-        let _ = super::language::switch_language(locale);
     }
     handled
 }
@@ -133,30 +109,10 @@ fn change_failure(
         };
         return ChangeFailure::Rejected(reason.unwrap_or_else(|| error.render(localizer)));
     }
-    // `CONFIG_SAVE` carries the system error as its detail; the other write
-    // failures carry the reason in their id, so the report needs the rendered
-    // sentence (reason and detail, when there is one), not an empty detail.
-    let detail = if error.message_id() == message_ids::CONFIG_SAVE {
-        error.detail().unwrap_or_default().to_owned()
-    } else {
-        error.render(localizer)
-    };
-    session.borrow_mut().last_write_failure = Some(detail.clone());
-
+    let detail = session.borrow_mut().report_write_failure(error);
     ChangeFailure::NotSaved {
         message: localizer.text(message_ids::CHANGE_NOT_SAVED),
         detail,
-    }
-}
-
-/// Drops the kept system error of a failed save once a change really wrote the
-/// configuration since `saves_before`. A change that writes nothing (the
-/// session-only rows) answers `Ok` without saying anything about the file, so
-/// it leaves the failure for the diagnostic report.
-fn forget_write_failure_if_saved(session: &Rc<RefCell<App>>, saves_before: u64) {
-    let mut session = session.borrow_mut();
-    if session.store.successful_saves() != saves_before {
-        session.last_write_failure = None;
     }
 }
 
@@ -173,52 +129,45 @@ fn forget_write_failure_if_saved(session: &Rc<RefCell<App>>, saves_before: u64) 
 /// Errors render in `active_locale`, the language in force.
 pub fn preferences_on_change(
     session: Rc<RefCell<App>>,
+    hud: Rc<RefCell<Option<Hud>>>,
     notifier: Rc<RefCell<Notifier>>,
     active_locale: Rc<std::cell::Cell<&'static str>>,
     links: tessera_i18n::LocaleEnv,
 ) -> impl Fn(PreferencesChange) -> Result<(), ChangeFailure> + 'static {
     move |change: PreferencesChange| {
         let localizer = Localizer::with_locale(active_locale.get());
-        // A language choice saves first and then switches the running
+        // A language choice is saved first and then switches the running
         // language, outside the session borrow taken below.
         if let PreferencesChange::SetLanguage(choice) = change {
-            let saves_before = session.borrow().store.successful_saves();
             let Handled { result, feedback } = apply_language(&session, choice, &links);
             // The switch changed the language in force: its feedback speaks it.
             let switched = Localizer::with_locale(active_locale.get());
             show_feedback(&notifier.borrow(), &switched, feedback);
             return match result {
-                Ok(_) => {
-                    forget_write_failure_if_saved(&session, saves_before);
-                    Ok(())
-                }
+                Ok(_) => Ok(()),
                 Err(error) => {
-                    report(&localizer, &error);
-                    Err(change_failure(&session, &localizer, &error, false))
+                    if !error.is_config_save() {
+                        report(&localizer, &error);
+                    }
+                    let failure = change_failure(&session, &switched, &error, false);
+                    show_feedback(
+                        &notifier.borrow(),
+                        &switched,
+                        std::mem::take(&mut session.borrow_mut().feedback),
+                    );
+                    Err(failure)
                 }
             };
         }
         let mut active_session = session.borrow_mut();
-        let saves_before = active_session.store.successful_saves();
         let shortcut = matches!(
             change,
-            PreferencesChange::SetShortcut { .. }
+            PreferencesChange::SetBindings(_)
+                | PreferencesChange::SetShortcut { .. }
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );
-        let style = match &change {
-            PreferencesChange::SetNotificationStyle(style) => Some(*style),
-            _ => None,
-        };
-        let accent_changed = matches!(
-            change,
-            PreferencesChange::SetAccentFollow(_) | PreferencesChange::SetAccentColor(_)
-        );
-        let theme = match &change {
-            PreferencesChange::SetTheme(theme) => Some(*theme),
-            _ => None,
-        };
-        let Handled { result, feedback } = active_session.handle(Input::Preferences(change));
+        let Handled { result, feedback } = active_session.handle_window_change(change);
         drop(active_session);
 
         match result {
@@ -228,39 +177,37 @@ pub fn preferences_on_change(
                 &session.borrow(),
                 announcement,
             ),
-            // A new notification style already shows the queued messages.
-            Ok(_) => {
-                if let Some(style) = style {
-                    notifier.borrow_mut().set_style(style);
-                }
-            }
+            Ok(_) => {}
             Err(error) => {
-                report(&localizer, &error);
-                show_feedback(&notifier.borrow(), &localizer, feedback);
-                return Err(change_failure(&session, &localizer, &error, shortcut));
+                if !error.is_config_save() {
+                    report(&localizer, &error);
+                }
+                // The window displays the rejection. Give it the monitor-specific
+                // sentence instead of also sending that sentence to the notifier.
+                let mut messages = feedback;
+                let failure = if let Some(notice) = error.room_notice(&localizer) {
+                    match error.output_without_room() {
+                        Some(output) => ChangeFailure::NoRoom {
+                            message: notice.text,
+                            output: output.to_owned(),
+                        },
+                        None => ChangeFailure::Rejected(notice.text),
+                    }
+                } else {
+                    change_failure(&session, &localizer, &error, shortcut)
+                };
+                messages.append(&mut session.borrow_mut().feedback);
+                // A change whose save failed is in force too.
+                apply_live_settings(&session, &hud, &notifier);
+                show_feedback(&notifier.borrow(), &localizer, messages);
+                return Err(failure);
             }
         }
-        // A saved theme is the scheme in force now: plugins and in-process listeners follow it.
-        if let Some(theme) = theme {
-            publish_scheme(tessera_ui::color_scheme::SchemeChoice::from(theme));
-        }
-        // A saved accent is the accent in force now: providers and plugins repaint with it.
-        if accent_changed {
-            crate::platform::publish_accent(crate::platform::configured_accent(
-                &session.borrow().store.config,
-            ));
-        }
-        forget_write_failure_if_saved(&session, saves_before);
+        // A new notification style already shows the queued messages.
+        apply_live_settings(&session, &hud, &notifier);
         show_feedback(&notifier.borrow(), &localizer, feedback);
         Ok(())
     }
-}
-
-/// Puts the colour scheme in force in this binary's in-process listeners and in every UI plugin it loaded.
-fn publish_scheme(choice: tessera_ui::color_scheme::SchemeChoice) {
-    tessera_ui::plugin::notify_scheme(choice);
-    #[cfg(all(target_os = "linux", feature = "ui-plugins"))]
-    crate::platform::ui_plugin::broadcast_scheme(choice);
 }
 
 /// The startup log about the UI provider: the provider in use (`info`), and,
@@ -292,4 +239,76 @@ pub fn ui_provider_messages(
         localizer.text_with(message_ids::UI_PROVIDER_FALLBACK, &args)
     });
     (in_use, fallen)
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+    use tessera_core::layout::{LayoutId, WindowId};
+    use tessera_core::{Command, LearnedMinimum, OutputId, Window, WorkspaceId};
+    use tessera_ui::hud::HudNotice;
+    use tessera_ui::{NotificationError, NotificationStrategy};
+
+    #[derive(Default)]
+    struct Shown(RefCell<Vec<String>>);
+
+    impl NotificationStrategy for Shown {
+        fn try_deliver(&self, _: &str, content: &HudNotice) -> Result<(), NotificationError> {
+            self.0.borrow_mut().push(content.text.clone());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_refusal_in_presentation_mode_keeps_the_waiting_notice() {
+        let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
+        let output = OutputId::new(0);
+        app.state.set_work_area(
+            output,
+            tessera_core::geometry::Rect::new(0, 0, 1000, 800).unwrap(),
+        );
+        for id in 1..=3 {
+            let id = WindowId::new(id);
+            let window = Window::new(id, output, WorkspaceId::new(0));
+            tessera_core::apply_command(&mut app.state, Command::AddWindow(Box::new(window)))
+                .unwrap();
+            app.state.record_learned_minimum(
+                id,
+                LearnedMinimum {
+                    width: 400,
+                    height: 0,
+                },
+            );
+        }
+        app.push_feedback(tessera_ui::hud::HudNotice::told(
+            tessera_ui::toolkit::component::Level::Info,
+            "Earlier message",
+        ));
+        app.state.presentation_mode = true;
+        let shown = Rc::new(Shown::default());
+        let notifier = Notifier::with_strategies(
+            tessera_settings::NotificationStyle::Hud,
+            shown.clone(),
+            shown.clone(),
+        );
+        let change = preferences_on_change(
+            Rc::new(RefCell::new(app)),
+            Rc::default(),
+            Rc::new(RefCell::new(notifier)),
+            Rc::new(std::cell::Cell::new("en")),
+            tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+        );
+        let ChangeFailure::NoRoom {
+            message: reason, ..
+        } = change(PreferencesChange::OnOutput {
+            output: output.raw(),
+            change: Box::new(PreferencesChange::SelectLayout(LayoutId::Column)),
+        })
+        .unwrap_err()
+        else {
+            panic!("expected a refusal")
+        };
+        assert!(reason.contains("do not fit"), "{reason}");
+        assert_eq!(shown.0.take(), ["Earlier message"]);
+    }
 }

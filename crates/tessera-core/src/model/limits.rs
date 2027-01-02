@@ -20,7 +20,16 @@ impl Session {
         minimum: crate::overflow::LearnedMinimum,
     ) {
         if let Some(win) = self.window_mut(window) {
-            win.model.declared_minimum = (!minimum.is_unknown()).then_some(minimum);
+            let declared = (!minimum.is_unknown()).then_some(minimum);
+            if win.model.declared_minimum != declared
+                && matches!(
+                    win.model.limit_measurement,
+                    super::limit_measurement::LimitMeasurement::Healed(..)
+                )
+            {
+                win.model.limit_measurement = super::limit_measurement::LimitMeasurement::Idle;
+            }
+            win.model.declared_minimum = declared;
         }
     }
 
@@ -32,10 +41,86 @@ impl Session {
         };
         let declared = win.model.declared_minimum.unwrap_or_default();
         let learned = win.model.learned_minimum.unwrap_or_default();
+        let declared_max = win.model.declared_maximum.unwrap_or_default();
+        let merge = |declared: u32, learned: u32, ceiling: u32| {
+            if ceiling == 0 || learned <= ceiling {
+                declared.max(learned)
+            } else {
+                declared
+            }
+        };
         crate::overflow::LearnedMinimum {
-            width: declared.width.max(learned.width),
-            height: declared.height.max(learned.height),
+            width: merge(declared.width, learned.width, declared_max.width),
+            height: merge(declared.height, learned.height, declared_max.height),
         }
+    }
+
+    /// The same native layout without this window's learned height cap.
+    pub fn full_height_recheck(&self, window: WindowId) -> Option<crate::geometry::Rect> {
+        let snapshot = self.window(window)?;
+        let learned = snapshot.model.learned_maximum?;
+        if learned.height == 0
+            || snapshot
+                .model
+                .declared_maximum
+                .is_some_and(|max| max.height != 0)
+        {
+            return None;
+        }
+        let mut candidate = self.clone();
+        candidate.window_mut(window)?.model.learned_maximum =
+            Some(crate::overflow::LearnedMaximum {
+                width: learned.width,
+                height: 0,
+            });
+        let frame = candidate
+            .placements_for_output(snapshot.output())
+            .ok()?
+            .into_iter()
+            .find(|p| p.window == window)?
+            .frame;
+        (frame.height() > learned.height).then_some(frame)
+    }
+
+    /// A fresh size can disprove a learned bound without a geometry request.
+    pub fn disprove_observed_limits(&mut self, id: WindowId) -> Option<crate::OutputId> {
+        let window = self.window_mut(id)?;
+        let frame = window.observed.frame?;
+        if window.observed.fullscreen.is_known_true() || window.observed.maximized.is_known_true() {
+            return None;
+        }
+        let mut changed = false;
+        if let Some(mut limit) = window.model.learned_maximum {
+            if limit.width != 0 && frame.width() > limit.width {
+                limit.width = 0;
+                changed = true;
+            }
+            if limit.height != 0 && frame.height() > limit.height {
+                limit.height = 0;
+                changed = true;
+            }
+            window.model.learned_maximum = (!limit.is_unknown()).then_some(limit);
+        }
+        if let Some(mut limit) = window.model.learned_minimum {
+            if limit.width != 0 && frame.width() < limit.width {
+                limit.width = 0;
+                changed = true;
+            }
+            if limit.height != 0 && frame.height() < limit.height {
+                limit.height = 0;
+                changed = true;
+            }
+            window.model.learned_minimum = (!limit.is_unknown()).then_some(limit);
+        }
+        if changed
+            && let super::limit_measurement::LimitMeasurement::Measured(original, effective, probe) =
+                window.model.limit_measurement
+        {
+            window.model.limit_measurement = super::limit_measurement::LimitMeasurement::Healed(
+                original, effective, probe, None,
+            );
+        }
+        changed.then(|| window.output())
     }
 
     /// Records the minimum size learned for `window`.
@@ -71,6 +156,7 @@ impl Session {
         minimum: crate::overflow::LearnedMinimum,
     ) -> bool {
         use crate::conciliation::FloorJudgement::{Drop, Ignore, Teach};
+        let sequence = self.observed_seq;
         let Some(win) = self.window_mut(window) else {
             return false;
         };
@@ -81,7 +167,7 @@ impl Session {
             requested.height().max(minimum.height),
         );
         let (width, height) = win.model.floor_witness.observe(
-            (entry.width, entry.height),
+            sequence,
             (requested.width(), requested.height()),
             effective,
         );
@@ -130,7 +216,16 @@ impl Session {
         maximum: crate::overflow::LearnedMaximum,
     ) {
         if let Some(win) = self.window_mut(window) {
-            win.model.declared_maximum = (!maximum.is_unknown()).then_some(maximum);
+            let declared = (!maximum.is_unknown()).then_some(maximum);
+            if win.model.declared_maximum != declared
+                && matches!(
+                    win.model.limit_measurement,
+                    super::limit_measurement::LimitMeasurement::Healed(..)
+                )
+            {
+                win.model.limit_measurement = super::limit_measurement::LimitMeasurement::Idle;
+            }
+            win.model.declared_maximum = declared;
         }
     }
 
@@ -140,19 +235,12 @@ impl Session {
         let Some(win) = self.window(window) else {
             return crate::overflow::LearnedMaximum::default();
         };
-        // A declared ceiling is authoritative; a learned one only fills a gap,
-        // and a pending confirming request stands in until the clamp is judged.
-        let probe = win.model.ceiling_witness.probe();
-        let merge = |declared: u32, learned: u32, probe: u32| match (declared, learned) {
-            (0, 0) => probe,
-            (0, l) => l,
-            (d, _) => d,
-        };
+        let merge = |declared: u32, learned: u32| if declared == 0 { learned } else { declared };
         let declared = win.model.declared_maximum.unwrap_or_default();
         let learned = win.model.learned_maximum.unwrap_or_default();
         crate::overflow::LearnedMaximum {
-            width: merge(declared.width, learned.width, probe.width),
-            height: merge(declared.height, learned.height, probe.height),
+            width: merge(declared.width, learned.width),
+            height: merge(declared.height, learned.height),
         }
     }
 
@@ -183,17 +271,6 @@ impl Session {
         }
         self.record_learned_maximum(window, taught);
         true
-    }
-
-    /// Drops everything learned from clamps for every window (floors, ceilings
-    /// and pending confirmations); what backends declared stays.
-    pub fn forget_learned_limits(&mut self) {
-        for win in self.windows.values_mut() {
-            win.model.learned_minimum = None;
-            win.model.learned_maximum = None;
-            win.model.ceiling_witness = crate::conciliation::CeilingWitness::default();
-            win.model.floor_witness = crate::conciliation::FloorWitness::default();
-        }
     }
 
     /// Records the maximum size learned for `window`.
@@ -232,22 +309,18 @@ impl Session {
         win.model.learned_maximum = Some(entry);
     }
 
-    /// Raises the learned maximum of `window` to a frame it demonstrably accepted.
-    ///
-    /// A ceiling only tightens through [`Self::record_learned_maximum`]; a frame
-    /// the window manager applied wider (or taller) than the ceiling proves that
-    /// dimension of the ceiling wrong, so it is raised to the accepted size.
-    pub fn raise_learned_maximum(
-        &mut self,
-        window: WindowId,
-        accepted: crate::overflow::LearnedMaximum,
-    ) {
+    /// Drops only the learned ceiling axes that `accepted` exceeds.
+    pub fn disprove_learned_maximum(&mut self, window: WindowId, accepted: crate::geometry::Rect) {
         let Some(win) = self.window_mut(window) else {
             return;
         };
         if let Some(mut entry) = win.model.learned_maximum {
-            entry.width = entry.width.max(accepted.width);
-            entry.height = entry.height.max(accepted.height);
+            if accepted.width() > entry.width {
+                entry.width = 0;
+            }
+            if accepted.height() > entry.height {
+                entry.height = 0;
+            }
             win.model.learned_maximum = (!entry.is_unknown()).then_some(entry);
         }
     }

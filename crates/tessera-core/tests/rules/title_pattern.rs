@@ -12,7 +12,8 @@ use tessera_core::geometry::Rect;
 use tessera_core::model::WorkspaceId;
 use tessera_core::observed::Window;
 use tessera_core::rules::{
-    WindowRuleSet, WorkspaceRule, exact_title_pattern, literal_title_pattern, literal_title_text,
+    RuleDestination, WindowRuleSet, WorkspaceRule, exact_title_pattern, literal_title_pattern,
+    literal_title_text,
 };
 
 fn mail_window() -> Window {
@@ -30,7 +31,7 @@ fn assigns(pattern: &str, title: &str) -> bool {
             enabled: true,
             id: "Thunderbird".into(),
             window_titles: vec![pattern.to_owned()],
-            workspace: 2,
+            destination: RuleDestination::named(WorkspaceId::new(2)),
             scope: None,
         }],
         ..WindowRuleSet::default()

@@ -106,7 +106,12 @@ pub trait WindowStacking {
     /// [`StackingOutcome::Unsupported`].
     fn supports_above(&self) -> bool;
 
-    /// Asks that `window` stay above the others and reports what the session showed.
+    /// Sets any focus hints the manager needs before mapping a feedback window.
+    /// Sessions that need no preparation leave this empty. Only `apply` requests a layer.
+    fn prepare_no_focus(&self, _window: WindowId) {}
+
+    /// Asks that `window` stay above the others and reports what the session showed. The window
+    /// takes no focus from then on, not even on a press.
     ///
     /// `window` is the session's identifier, or `None` for a surface it cannot name.
     /// The mechanism only: callers use [`apply`](Self::apply).
@@ -142,6 +147,17 @@ pub enum BackgroundOutcome {
 /// Pattern: Strategy; the composition root injects the implementation, the provider calls it
 /// between creating the window and mapping it.
 pub trait WindowBackground {
+    /// Gives the server the finished card in tightly packed opaque BGRA pixels before map.
+    fn set_background_image(
+        &self,
+        _window: WindowId,
+        _width: u16,
+        _height: u16,
+        _pixels: &[u8],
+    ) -> BackgroundOutcome {
+        BackgroundOutcome::Unsupported
+    }
+
     /// Asks that `window` be filled with `rgb` (red, green, blue) until the toolkit paints it.
     ///
     /// `window` is the id the session's window-control backend names, or `None` when the

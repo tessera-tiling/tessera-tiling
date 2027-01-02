@@ -75,11 +75,11 @@ fn detach_output_evacuates_and_retiles_windows_on_remaining() {
     .map(drop)
     .unwrap();
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide
     );
     fx.session.handle(Input::Tick).result.unwrap();
@@ -98,6 +98,8 @@ fn detach_output_evacuates_and_retiles_windows_on_remaining() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     let sent = fx.shared.take();
 
@@ -121,7 +123,7 @@ fn detach_output_evacuates_and_retiles_windows_on_remaining() {
         "the removed output has no work area"
     );
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the remaining output keeps its own layout"
     );
@@ -222,6 +224,8 @@ fn reattach_output_restores_layout_identity_and_scope() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 
     assert_eq!(fx.session.state().work_areas().len(), 1);
@@ -238,16 +242,18 @@ fn reattach_output_restores_layout_identity_and_scope() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     assert_eq!(fx.session.state().work_areas().len(), 2);
 
     // B keeps its Wide layout under the same identity.
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "B restores its layout"
     );
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "A keeps its layout"
     );
@@ -331,6 +337,8 @@ fn hotplug_output_removal_emits_operation_trace_entries() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     let log = fx.shared.take();
 
     // Frame requests were dispatched for retiled windows.
@@ -412,6 +420,8 @@ fn evacuated_windows_have_valid_output_assignments_no_orphans() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     fx.shared.take();
 

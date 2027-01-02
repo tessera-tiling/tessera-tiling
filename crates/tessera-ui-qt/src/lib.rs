@@ -16,15 +16,16 @@
 
 extern crate self as tessera_ui_qt;
 
-pub mod announce;
 pub mod hud;
 pub mod palette;
+mod panel;
 pub mod peers;
 pub mod platform;
 pub mod preferences;
 pub mod profile;
 pub mod provider;
 pub mod runtime;
+pub mod symbols;
 pub use provider::QtProvider;
 pub use runtime::QtRuntime;
 

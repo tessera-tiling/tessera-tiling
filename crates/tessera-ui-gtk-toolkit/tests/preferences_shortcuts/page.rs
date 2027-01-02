@@ -373,6 +373,39 @@ fn a_recorded_chord_is_one_change_and_a_refused_one_shows_its_reason() {
     );
 }
 
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_search_key_stays_with_the_shortcut_recorder() {
+    gtk4::test_synced(|| {
+        let changes: Changes = Rc::default();
+        let (_app, window) = open("en", {
+            let changes = Rc::clone(&changes);
+            move |change| {
+                changes.borrow_mut().push(change);
+                Ok(())
+            }
+        });
+        let root = window.child().expect("the window has a root");
+        let first = &describe_shortcuts(&Localizer::with_locale("en"))[0];
+        let change = recorder(&root, first.key.trim_start_matches("shortcuts."));
+        let search: gtk4::SearchEntry = support::find_typed(&root).expect("the search field");
+        change.emit_clicked();
+        settle();
+        support::allow_shortcut_inhibition(&window);
+        support::KeyboardInput::new(&window).press_held(&["ctrl"], "k");
+
+        assert_eq!(
+            *changes.borrow(),
+            [PreferencesChange::SetShortcut {
+                shortcut: first.action,
+                accelerator: "<Control>k".to_owned(),
+            }]
+        );
+        assert!(!support::focus_is_inside(&window, &search));
+        window.destroy();
+    });
+}
+
 /// A bare key leaves as the text the core refuses, so no change reaches the session and the
 /// refusal is the core's node under the row; Escape ends a recording with nothing sent.
 /// Core: `pages_shortcuts_state.rs` the_recorder_sends_the_combination_and_an_empty_one_turns_the_command_off.
@@ -402,7 +435,10 @@ fn a_bare_key_is_refused_by_the_core_and_escape_ends_the_recording() {
         assert!(press(&change, Key::a, ModifierType::empty()) > 0);
         assert!(changes.borrow().is_empty(), "the session is not asked");
         assert!(
-            texts(&root).contains(&localizer.text("ui-shortcut-needs-modifier")),
+            texts(&root).contains(
+                &tessera_ui::preferences::pages::recorder::modifier_hint(Default::default())
+                    .resolve(&localizer)
+            ),
             "the core's refusal is shown under the row: {:?}",
             texts(&root)
         );
@@ -418,7 +454,10 @@ fn a_bare_key_is_refused_by_the_core_and_escape_ends_the_recording() {
             "Escape ends the recording with the confirmed combination"
         );
         assert!(
-            !texts(&root).contains(&localizer.text("ui-shortcut-needs-modifier")),
+            !texts(&root).contains(
+                &tessera_ui::preferences::pages::recorder::modifier_hint(Default::default())
+                    .resolve(&localizer)
+            ),
             "the core drops the refusal with the recording: {:?}",
             texts(&root)
         );

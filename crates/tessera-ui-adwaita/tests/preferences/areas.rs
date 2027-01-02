@@ -8,6 +8,8 @@
 //! The window needs a display: the `x11` live session runs `cargo test -p tessera-ui-adwaita
 //! --test preferences_areas_adwaita`.
 
+mod accent_focus;
+
 use crate::support::{OpenPreferences, adwaita_look, find_widget, wait_until};
 
 use gtk4::glib;

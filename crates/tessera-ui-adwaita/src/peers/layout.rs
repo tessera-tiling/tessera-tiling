@@ -2,6 +2,14 @@
 //! How a row is laid out: the entries a combo row lists, hidden chrome, filled cards and holders, prefixes, number fit and stacked combo rows.
 
 use super::*;
+use tessera_ui::toolkit::layout::{Axis, combo_row_form, fitted_row_axis};
+
+fn gtk_axis(axis: Axis) -> gtk4::Orientation {
+    match axis {
+        Axis::Vertical => gtk4::Orientation::Vertical,
+        Axis::Horizontal => gtk4::Orientation::Horizontal,
+    }
+}
 
 /// Shows `node` on its libadwaita row: the title, whether the user may act on it, the options
 /// of a choice and the value of the node.
@@ -31,19 +39,16 @@ pub(super) fn show(row: &gtk4::Widget, node: &ResolvedNode) -> usize {
         (NodeKind::Choice, _) => {
             // A combo row always has one entry selected: a choice with none chosen leads with
             // an entry that names the control, and picking that entry reports nothing.
-            let none = node.selected.is_none();
-            offset = usize::from(none);
+            let shown = tessera_ui::toolkit::realize::ChoiceDisplay::new(title, node.selected);
+            offset = shown.offset();
             let mut texts: Vec<&str> = Vec::with_capacity(node.options.len() + offset);
-            if none {
-                texts.push(title);
-            }
+            texts.extend(shown.placeholder);
             texts.extend(node.options.iter().map(|o| o.text.as_str()));
             // A new model closes the pop-up the reader has open: only new texts make one.
             if !lists(row, &texts) {
                 row.set_property("model", gtk4::StringList::new(&texts));
             }
-            let at = node.selected.map_or(0, |at| at + offset);
-            row.set_property("selected", u32::try_from(at).unwrap_or(0));
+            row.set_property("selected", u32::try_from(shown.selected).unwrap_or(0));
         }
         (NodeKind::Switch, NodeState::Checked(on)) => {
             row.set_property("active", *on);
@@ -105,7 +110,7 @@ pub(super) fn show(row: &gtk4::Widget, node: &ResolvedNode) -> usize {
             row.property::<gtk4::Adjustment>("adjustment").configure(
                 f64::from(*value),
                 f64::from(*low),
-                f64::from(u32::MAX),
+                f64::from(tessera_ui::toolkit::component::NumberState::BOX_HIGH),
                 step,
                 step,
                 0.0,
@@ -226,6 +231,7 @@ pub(super) fn hide_row_chrome(list_row: &gtk4::Widget, link: &Link) {
     else {
         return;
     };
+    link.line.set(Some(line_box.upcast_ref()));
     let content = line_box.last_child();
     let mut child = line_box.first_child();
     while let Some(node) = child {
@@ -414,19 +420,12 @@ pub(super) fn fit_number(row: &gtk4::Widget, fit: NumberFit, compact: bool) {
     let table = tessera_ui_tables::adwaita::Libadwaita;
     let px = |name| i32::try_from(table.metric(name)).unwrap_or(i32::MAX);
     if let Some(header) = row.first_child().and_downcast::<gtk4::Box>() {
-        header.set_orientation(if compact {
-            gtk4::Orientation::Vertical
-        } else {
-            gtk4::Orientation::Horizontal
-        });
+        header.set_orientation(gtk_axis(fitted_row_axis(compact)));
     }
     if let Some(knob) = crate::preferences::widgets::find::<gtk4::Scale>(row) {
         knob.set_width_request(px(if compact { fit.narrow } else { fit.wide }));
     }
 }
-
-/// The CSS class of a combo row whose value sits under its title.
-pub(super) const STACKED_CLASS: &str = "tessera-stacked";
 
 /// A libadwaita row that marks the drawn card around it as row-hosted.
 const CARD_ROW_CLASS: &str = "tessera-card-row";
@@ -452,25 +451,17 @@ pub(super) fn find_widget_where<T: IsA<gtk4::Widget>>(
 /// Stacks a combo row value under its title when `compact` is true, or places it beside the
 /// title when false.
 pub(super) fn stack_combo_row(row: &gtk4::Widget, compact: bool) {
+    let form = combo_row_form(compact);
     if let Some(header) = find_widget_where::<gtk4::Box>(row, &|b| b.has_css_class("header")) {
-        header.set_orientation(if compact {
-            gtk4::Orientation::Vertical
-        } else {
-            gtk4::Orientation::Horizontal
-        });
-    }
-    if compact {
-        row.add_css_class(STACKED_CLASS);
-    } else {
-        row.remove_css_class(STACKED_CLASS);
+        header.set_orientation(gtk_axis(form.axis));
     }
     if let Some(current) = crate::preferences::widgets::find::<gtk4::ListView>(row) {
-        current.set_hexpand(compact);
+        current.set_hexpand(form.expand_value);
     }
     if let Some(value) = find_widget_where::<gtk4::Label>(row, &|label| {
         label.has_css_class(crate::preferences::widgets::VALUE_CLASS)
     }) {
-        value.set_xalign(if compact { 0.0 } else { 1.0 });
-        value.set_hexpand(compact);
+        value.set_xalign(form.value_anchor);
+        value.set_hexpand(form.expand_value);
     }
 }

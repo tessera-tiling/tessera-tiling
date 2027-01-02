@@ -2,7 +2,8 @@
 //! Against the real compositor: the `tessera` daemon starts in the headless `kwin_wayland`
 //! session with the KWin script not enabled, is held there for five minutes and must still be
 //! running, with the degraded cause in its log; when the script is loaded again the daemon
-//! reports the operations it announces. The `kwin-wayland` live session runs `<this test
+//! reports the operations it announces. A second test restarts the daemon while the script is
+//! gone and looks at the windows once it is back. The `kwin-wayland` live session runs `<this test
 //! binary>`; outside that profile it reports UNRUN.
 
 use std::process::{Command, Stdio};
@@ -12,6 +13,8 @@ use tessera_backend_kwin::protocol::{BUS_NAME, OBJECT_PATH};
 
 #[allow(unused_imports)]
 use crate::common;
+use crate::integration_restart::{Desktop, Placed, exercise};
+use crate::kwin_drag_retile_live::{reload_kwin_script, xwayland_display};
 use crate::live_harness::{Controller, tessera};
 use common::test_env;
 
@@ -19,8 +22,17 @@ const SCRIPT: &str = "tessera-kwin-wayland";
 const HOLD: Duration = Duration::from_secs(300);
 
 /// One `gdbus call` to KWin; its stdout.
-fn kwin(path: &str, method: &str, args: &[&str]) -> String {
-    let out = Command::new("gdbus")
+pub(super) fn kwin(path: &str, method: &str, args: &[&str]) -> String {
+    let out = try_kwin(path, method, args).expect("gdbus runs");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+pub(super) fn try_kwin(
+    path: &str,
+    method: &str,
+    args: &[&str],
+) -> std::io::Result<std::process::Output> {
+    Command::new("gdbus")
         .args([
             "call",
             "--session",
@@ -32,13 +44,11 @@ fn kwin(path: &str, method: &str, args: &[&str]) -> String {
         .args(["--method", method])
         .args(args)
         .output()
-        .expect("gdbus runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 /// What the daemon says its connected script announces, through its read-only
 /// `InspectOperations`; `None` while no daemon serves the endpoint.
-fn announced(connection: &zbus::Connection) -> Option<Vec<String>> {
+pub(super) fn announced(connection: &zbus::Connection) -> Option<Vec<String>> {
     let reply = futures_lite::future::block_on(connection.call_method(
         Some(BUS_NAME),
         OBJECT_PATH,
@@ -61,11 +71,8 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     let config = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").expect("the profile"));
     // Not enabled in `kwinrc` any more (as for a user who never installed it), so KWin does not
     // load it again by itself; then removed from the running KWin.
-    std::fs::write(
-        config.join("kwinrc"),
-        format!("[Plugins]\n{SCRIPT}Enabled=false\n"),
-    )
-    .expect("kwinrc is writable");
+    let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
+    setting.set(false);
     kwin("/KWin", "org.kde.KWin.reconfigure", &[]);
     kwin(
         "/Scripting",
@@ -89,7 +96,9 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     let log = std::fs::File::create(&log_path).expect("the log file");
     let mut daemon = Controller(
         tessera(
-            env!("CARGO_BIN_EXE_tessera"),
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
             env!("CARGO_TARGET_TMPDIR"),
             &dir.path().join("config"),
         )
@@ -143,15 +152,27 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
     );
 
     // The script comes back: the daemon, still running, sees what it announces.
+    setting.set(true);
+    kwin("/KWin", "org.kde.KWin.reconfigure", &[]);
     let script = data
         .join("kwin/scripts")
         .join(SCRIPT)
         .join("contents/code/main.js");
-    kwin(
+    if !kwin(
         "/Scripting",
-        "org.kde.kwin.Scripting.loadScript",
-        &[script.to_str().expect("utf-8 path"), SCRIPT],
-    );
+        "org.kde.kwin.Scripting.isScriptLoaded",
+        &[SCRIPT],
+    )
+    .contains("true")
+    {
+        kwin(
+            "/Scripting",
+            "org.kde.kwin.Scripting.loadScript",
+            &[script.to_str().expect("utf-8 path"), SCRIPT],
+        );
+    } else {
+        eprintln!("KWin loaded the script on reconfigure");
+    }
     // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
     // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
     kwin("/Scripting", "org.kde.kwin.Scripting.start", &[]);
@@ -172,4 +193,87 @@ fn the_daemon_holds_without_the_kwin_script_and_reports_what_a_reloaded_script_a
         );
         std::thread::sleep(Duration::from_secs(1));
     }
+}
+
+/// The session with XWayland windows, whose frames can be read also while the script is gone.
+struct Plasma {
+    display: String,
+    conn: x11rb::rust_connection::RustConnection,
+    root: u32,
+    windows: Vec<common::x11_session::TitledWindow>,
+}
+
+impl Desktop for Plasma {
+    fn open(&mut self, title: &str) {
+        let window = common::x11_session::map_titled_window(&self.display, title);
+        self.windows
+            .push(window.expect("a managed XWayland window"));
+    }
+
+    fn windows(&mut self) -> Option<Vec<Placed>> {
+        let frame = |id| common::x11_session::read_visible_frame(&self.conn, self.root, id);
+        self.windows
+            .iter()
+            .map(|window| Some((window.id().into(), frame(window.id())?)))
+            .collect()
+    }
+
+    fn integration_off(&mut self) {
+        kwin(
+            "/Scripting",
+            "org.kde.kwin.Scripting.unloadScript",
+            &[SCRIPT],
+        );
+        let loaded = kwin(
+            "/Scripting",
+            "org.kde.kwin.Scripting.isScriptLoaded",
+            &[SCRIPT],
+        );
+        assert!(loaded.contains("false"), "KWin keeps the script: {loaded}");
+    }
+
+    fn integration_on(&mut self) {
+        reload_kwin_script();
+    }
+}
+
+impl Drop for Plasma {
+    fn drop(&mut self) {
+        reload_kwin_script();
+    }
+}
+
+/// Red when the restart is dropped while the script is gone, and when the restarted Tessera
+/// leaves the windows as they are.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tessera_restarted_without_the_script_arranges_the_windows_again() {
+    use x11rb::connection::Connection;
+    if !test_env::require_profile("kwin_script_absent_live", &["kwin-wayland"]) {
+        return;
+    }
+    let display = xwayland_display();
+    let (conn, screen) = x11rb::connect(Some(&display)).unwrap_or_else(|error| {
+        tessera_backend_test_support::live_session::exit_unrun(
+            "kwin_script_absent_live",
+            "XWayland",
+            &error.to_string(),
+        )
+    });
+    let root = conn.setup().roots[screen].root;
+    reload_kwin_script();
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let mut desktop = Plasma {
+        display,
+        conn,
+        root,
+        windows: Vec::new(),
+    };
+    exercise(&mut desktop, dir.path(), |config| {
+        let binary = common::cli::cli_test_binary();
+        let binary = binary.to_str().expect("UTF-8 executable path");
+        let mut command = tessera(binary, env!("CARGO_TARGET_TMPDIR"), config);
+        command.env("XDG_CURRENT_DESKTOP", "KDE");
+        command
+    });
 }

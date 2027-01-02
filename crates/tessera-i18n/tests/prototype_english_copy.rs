@@ -3,12 +3,20 @@
 //! Preferences copy, so an audit compares like with like.
 
 use rstest::rstest;
-use tessera_i18n::Localizer;
+use tessera_i18n::{FluentArgs, Localizer};
 
 #[rstest]
 #[case::about_description(
     "ui-header-desc-about",
     "Version, what this system supports, and what to do if something does not work."
+)]
+#[case::rules_description(
+    "ui-header-desc-rules",
+    "What to do with windows as they open. Nothing moves right now unless you ask."
+)]
+#[case::shortcuts_description(
+    "ui-header-desc-shortcuts",
+    "Every Tessera command can have a shortcut. Search by action or key; recording happens inline."
 )]
 #[case::focus_follows_mouse(
     "ui-tooltip-focus-follows-mouse",
@@ -44,6 +52,14 @@ use tessera_i18n::Localizer;
 #[case::tall_layout(
     "ui-layout-tall-description",
     "The main window stays on the left; remaining windows stack on the right."
+)]
+#[case::four_columns_left(
+    "ui-layout-four-column-left-description",
+    "Four columns, with the main window in the second one."
+)]
+#[case::four_columns_right(
+    "ui-layout-four-column-right-description",
+    "Four columns, with the main window in the third one."
 )]
 #[case::main_area_heading("ui-layouts-main-area", "Main pane")]
 #[case::layouts_move("ui-layouts-move", "Move…")]
@@ -93,7 +109,7 @@ use tessera_i18n::Localizer;
 )]
 #[case::small_windows(
     "ui-tooltip-float-small-windows",
-    "Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in Layouts → Minimum width."
+    "Applies to any application. Both width and height must be below the threshold. The minimum to arrange is in Layouts → Minimum width and height."
 )]
 #[case::open_in_workspace("ui-rules-area-title", "Open in workspace")]
 #[case::ui_style("ui-tooltip-ui-style", "The widget toolkit used in this window.")]
@@ -137,16 +153,136 @@ use tessera_i18n::Localizer;
     "ui-label-ignore-menu-bar-windows",
     "Use area reserved by Windows panels"
 )]
+#[case::panels_help(
+    "ui-tooltip-ignore-menu-bar",
+    "Windows may appear under system panels and bars."
+)]
+#[case::spacing_description(
+    "ui-header-desc-spacing",
+    "Spacing between windows, screen edges and titlebars."
+)]
+#[case::titlebars_keep("ui-window-decorations-keep", "Keep on all windows")]
+#[case::titlebars_hide("ui-window-decorations-hide-tiled", "Hide on arranged windows")]
+#[case::titlebars_hide_help(
+    "ui-window-decorations-hide-tiled-help",
+    "Arranged windows get the full space. Floating windows keep theirs."
+)]
 #[case::titlebars_group("ui-section-spacing-title-bars", "Titlebars")]
 #[case::titlebars_label("ui-label-window-decorations", "Titlebars and borders")]
 #[case::dragging_group("ui-section-mouse-movement", "Dragging")]
 #[case::others_title("ui-rules-others-title", "For all other windows")]
+#[case::follow_help(
+    "ui-tooltip-follow-space-thrown-windows",
+    "When off, you stay where you are and the window moves on its own."
+)]
 #[case::unmatched("ui-label-floating-is-blacklist", "Unmatched windows")]
 #[case::unsupported_title("ui-about-hidden-title", "What this system does not support")]
 #[case::monitors("ui-section-general-monitors", "Monitors")]
 #[case::arranged_windows("ui-debug-session-row-windows", "Arranged windows")]
+#[case::open_shortcuts("ui-button-debug-open-shortcuts", "View in Shortcuts")]
+#[case::hud_layout_hint(
+    "ui-tooltip-enables-layout-hud",
+    "Shows the name and diagram of the chosen layout."
+)]
+#[case::all_areas("ui-layouts-all-areas", "All workspaces")]
+#[case::all_areas_inline("ui-layouts-all-areas-inline", "all workspaces")]
+#[case::layouts_description(
+    "ui-header-desc-layouts",
+    "Your layout cycle and where each layout is used."
+)]
+#[case::shared_monitor_hint(
+    "ui-tooltip-independent-per-output",
+    "When off, all monitors share the same layout."
+)]
+#[case::mouse_description(
+    "ui-header-desc-mouse",
+    "Each option explains what happens. Gestures have keyboard equivalents."
+)]
+#[case::uniform_padding("ui-tooltip-padding", "Same value on all four sides.")]
+#[case::integration_gnome("ui-section-integration", "GNOME integration")]
+#[case::integration_kde("ui-section-integration-script", "KDE Plasma integration")]
+#[case::integration_on("ui-integration-state-connected", "Installed and on.")]
+#[case::verdict_edit("ui-rules-verdict-edit", "Edit")]
+#[case::about_fold_log_note("ui-about-fold-log-note", "for troubleshooting")]
+#[case::about_fold_recovery_note(
+    "ui-about-fold-recovery-note",
+    "restore layouts, restart, or quit"
+)]
+#[case::about_health_shortcuts_collision(
+    "ui-about-health-shortcuts-collision",
+    "Shortcut conflict"
+)]
+#[case::about_health_reconciliation_warn(
+    "ui-about-health-reconciliation-warn",
+    "Mismatches detected"
+)]
+#[case::debug_snapshot_collected(
+    "ui-debug-snapshot-collected",
+    "Snapshot collected from the running session."
+)]
+#[case::about_health_compositor("ui-about-health-compositor", "Window compositor")]
+#[case::rules_verdict_tile("ui-rules-verdict-tile", "Joins layout")]
+#[case::rule_editor_effect_area("ui-rule-editor-effect-area", "Open in workspace")]
+#[case::rules_cause_default("ui-rules-cause-default", "— default for other windows")]
+#[case::rule_editor_preview_pick_app(
+    "ui-rule-editor-preview-pick-app",
+    "Pick an application to see which windows the rule reaches."
+)]
+#[case::rules_dialog_pick("ui-rules-dialog-pick", "Pick an open window…")]
+#[case::rule_editor_app_help(
+    "ui-rule-editor-app-help",
+    "The window class. Picking an open window fills it in for you."
+)]
+#[case::rule_editor_needs_app(
+    "ui-rule-editor-needs-app",
+    "Specify which application the rule applies to."
+)]
+#[case::rule_editor_match_app("ui-rule-editor-match-app", "All from this app")]
+#[case::rule_editor_match_exact("ui-rule-editor-match-exact", "Title matches exactly")]
+#[case::rule_editor_effect_open_in_main("ui-rule-editor-effect-open-in-main", "Open in main pane")]
+#[case::rule_editor_effect_sticky("ui-rule-editor-effect-sticky", "Pin to all workspaces")]
+#[case::rule_editor_effect_open_fullscreen(
+    "ui-rule-editor-effect-open-fullscreen",
+    "Open fullscreen"
+)]
+#[case::rule_editor_effect_float_help(
+    "ui-rule-editor-effect-float-help",
+    "The window stays outside the layout."
+)]
+#[case::rule_editor_apply_hint(
+    "ui-rule-editor-apply-hint",
+    "When unchecked, the rule applies only to newly opened windows."
+)]
+#[case::mouse_native_tiling_warning(
+    "ui-mouse-native-tiling-warning",
+    "Turn off macOS built-in window arrangement (System Settings → Desktop & Dock → Windows: drag to screen edges, ⌥-drag, and Stage Manager). Otherwise macOS resizes dropped windows and Tessera moves them back."
+)]
+#[case::section_debug_details("ui-section-debug-details", "Report")]
+#[case::section_debug_advanced("ui-section-debug-advanced", "Advanced log")]
+#[case::restore_standard(
+    "ui-restore-standard",
+    "Everything on this page is already at the default."
+)]
 fn english_matches_the_prototype(#[case] id: &str, #[case] expected: &str) {
     assert_eq!(Localizer::with_locale("en").text(id), expected);
+}
+
+#[test]
+fn the_order_hint_reads_as_the_prototype_does() {
+    let en = Localizer::with_locale("en");
+    let keys = [
+        ("alt", "Alt".into()),
+        ("up", "↑".into()),
+        ("down", "↓".into()),
+    ];
+    assert_eq!(
+        format!(
+            "{} {}",
+            en.text("ui-rules-area-hint"),
+            en.text_with_pairs("ui-rules-order-hint", &keys)
+        ),
+        "The first matching rule chooses the workspace. To reorder, drag, use the buttons, or press Alt+↑ or ↓ while focused."
+    );
 }
 
 #[test]
@@ -156,4 +292,54 @@ fn the_exception_line_reads_as_the_prototype_does() {
         &[("effect", "Keep floating".into())],
     );
     assert_eq!(text, "Currently, the exception is “Keep floating”.");
+}
+
+#[rstest]
+#[case::one(1, "With this choice, 1 exception now reads “Keep floating”.")]
+#[case::other(2, "With this choice, 2 exceptions now read “Keep floating”.")]
+fn the_exceptions_preview_reads_as_the_prototype_does(
+    #[case] count: usize,
+    #[case] expected: &str,
+) {
+    let mut args = FluentArgs::new();
+    args.set("count", count);
+    args.set("effect", "Keep floating");
+    let text = Localizer::with_locale("en").text_with("ui-rules-default-flips", &args);
+    assert_eq!(text, expected);
+}
+
+#[rstest]
+#[case::area("ui-rules-verdict-area-open", "area", "Personal", "Opens in Personal")]
+#[case::workspace(
+    "ui-rules-effect-workspace",
+    "workspace",
+    "Development",
+    "Open in Development"
+)]
+#[case::monitor("ui-rules-verdict-monitor-open", "monitor", "DP-1", "Opens on DP-1")]
+fn a_destination_keeps_its_actual_name(
+    #[case] id: &str,
+    #[case] parameter: &str,
+    #[case] name: &str,
+    #[case] expected: &str,
+) {
+    let mut args = FluentArgs::new();
+    args.set(parameter, name);
+    assert_eq!(Localizer::with_locale("en").text_with(id, &args), expected);
+}
+
+#[rstest]
+#[case::one(1)]
+#[case::two(2)]
+#[case::three(3)]
+#[case::other(4)]
+#[case::later(21)]
+fn a_workspace_rule_names_its_actual_position(#[case] position: usize) {
+    let mut args = FluentArgs::new();
+    args.set("position", position);
+    args.set("rule", "Chat");
+    assert_eq!(
+        Localizer::with_locale("en").text_with("ui-rules-cause-area-rule", &args),
+        format!("— workspace rule #{position}: “Chat”")
+    );
 }

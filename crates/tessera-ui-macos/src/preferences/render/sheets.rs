@@ -84,15 +84,14 @@ impl PageView {
         );
     }
 
-    /// The Rules editor sheet follows the dialog the page holds: a sheet of the window, as wide
+    /// The editor sheet follows the dialog the page holds: a sheet of the window, as wide
     /// and no shorter than the node of the core declares. Realizing the tree closes it again.
     pub(super) fn follow_editor(&mut self, dialog: Option<&Tree>) {
-        let open = dialog.is_some();
-        if open == self.editor_open {
+        if dialog.map(|tree| &tree.root().id) == self.editor_id.as_ref() {
             return;
         }
+        self.editor_id = None;
         let Some(dialog) = dialog else {
-            self.editor_open = false;
             return;
         };
         let node = dialog.root();
@@ -111,7 +110,7 @@ impl PageView {
         };
         // A page not mounted yet has no window: the sheet opens with the next render.
         let Some(parent) = self.window() else { return };
-        self.editor_open = true;
+        self.editor_id = Some(id.clone());
         let attached = dialogs::behavior(node).is_some_and(|behavior| behavior.attached_to_owner);
         let layout = tessera_ui::toolkit::layout::sheet_layout(
             &node.layout,
@@ -126,7 +125,7 @@ impl PageView {
     /// The sheet follows the recording the core holds: one opens when it starts and ends when it
     /// stops.
     pub(super) fn settle_dialog(&mut self, tree: &Tree) {
-        let Some((cmd, name)) = recording_of(tree.root()) else {
+        let Some((target, name)) = RecordingSheet::target(tree.root()) else {
             self.close_dialog();
             self.recording.borrow_mut().take();
             return;
@@ -134,58 +133,28 @@ impl PageView {
         if self
             .sheet
             .as_ref()
-            .is_some_and(|sheet| sheet.cmd == cmd && sheet.window.isVisible())
+            .is_some_and(|sheet| sheet.target == target && sheet.window.isVisible())
         {
             return;
         }
         self.close_dialog();
-        self.open_dialog(cmd, name);
+        self.open_dialog(target, name);
     }
 
-    pub(super) fn open_dialog(&mut self, cmd: String, name: TextRef) {
+    pub(super) fn open_dialog(&mut self, target: NodeId, name: TextRef) {
         let Some(parent) = self.window() else {
             // Without a window the recording ends as if the reader had cancelled it.
-            self.cancel(&cmd);
+            (self.post)(RecordingSheet::cancel(&target));
             return;
         };
-        let question = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-        let recorder = question.child("recorder");
-        let cancel = question.child(dialogs::CANCEL_KEY);
-        let root = TreeNode::new(question, NodeKind::Question)
-            .with_text(name.clone())
-            .with_level(Level::Info)
-            .with_layout(LayoutSpec {
-                title_gap: LayoutSpec::of(NodeKind::Question).title_gap,
-                pad: LayoutSpec::of(NodeKind::Question).pad,
-                buttons: LayoutSpec::of(NodeKind::Question).buttons,
-                // A question uses the plain sheet width.
-                size: SizeRule::Metric(Measure::FormDialogWidth),
-                ..LayoutSpec::of(NodeKind::Dialog)
-            })
-            .with_child(
-                TreeNode::new(recorder.clone(), NodeKind::ShortcutRecorder)
-                    .with_text(TextRef::new(
-                        tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT,
-                    ))
-                    .with_accessible_name(
-                        TextRef::new(tessera_i18n::ids::UI_SHORTCUT_CHANGE_FOR)
-                            .arg("action", TextArg::Text(name.clone())),
-                    )
-                    .with_subject(name.clone())
-                    .with_recording(true),
-            )
-            .with_child(
-                TreeNode::new(cancel, NodeKind::Button)
-                    .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUT_CANCEL))
-                    .with_accessible_name(
-                        TextRef::new(tessera_i18n::ids::UI_SHORTCUT_CANCEL_FOR)
-                            .arg("action", TextArg::Text(name)),
-                    ),
-            );
+        let (root, recorder) = RecordingSheet::question(name);
         let mut window = TreeNode::new(dialogs::window_id(), NodeKind::Group);
         window.children.push(root.clone());
-        let tree = Tree::new(window).expect("the sheet is nested under the window");
-        *self.recording.borrow_mut() = Some(cmd.clone());
+        let Some(tree) = Tree::whole(window) else {
+            (self.post)(RecordingSheet::cancel(&target));
+            return;
+        };
+        *self.recording.borrow_mut() = Some(target.clone());
         let factory = AppKitFactory::new(
             self.mtm,
             Arc::new(tessera_ui::UnsupportedOpener),
@@ -200,12 +169,12 @@ impl PageView {
             .expect("the containers of AppKit need no frame");
         self.realizing.set(false);
         let Some(window) = sheet_of(&body) else {
-            self.cancel(&cmd);
+            (self.post)(RecordingSheet::cancel(&target));
             return;
         };
         let field = body.factory().view_of(&recorder);
         self.sheet = Some(Sheet {
-            cmd,
+            target,
             _body: body,
             window: window.clone(),
         });
@@ -219,16 +188,6 @@ impl PageView {
         }
     }
 
-    /// The row's own cancel, as a press of the reader would send it.
-    pub(super) fn cancel(&self, cmd: &str) {
-        (self.post)(WindowInput::Edit(
-            row_id(&shortcuts_page(&content_id()), cmd)
-                .child("controls")
-                .child("cancel"),
-            Edit::Press,
-        ));
-    }
-
     /// The sheet was closed or answered: its window ends, and a recording it still held is
     /// cancelled the way the row's own button would.
     pub(super) fn close_dialog(&mut self) {
@@ -236,13 +195,13 @@ impl PageView {
         if !sheet.window.isVisible() {
             return;
         }
-        let cmd = sheet.cmd.clone();
+        let target = sheet.target.clone();
         if let Some(parent) = sheet.window.sheetParent() {
             parent.endSheet(&sheet.window);
         }
         sheet.window.orderOut(None);
-        if self.recording.borrow().as_deref() == Some(&cmd) {
-            self.cancel(&cmd);
+        if self.recording.borrow().as_ref() == Some(&target) {
+            (self.post)(RecordingSheet::cancel(&target));
         }
     }
 

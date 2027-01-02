@@ -54,6 +54,12 @@ pub trait OutputGeometry {
     /// tiled as an upright one.
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError>;
 
+    /// Whether `output` shows the same windows on every workspace, so a workspace switch does not
+    /// concern it. Only a platform that can keep workspaces off an output overrides it.
+    fn spans_workspaces(&self, _output: OutputId) -> bool {
+        false
+    }
+
     /// Coordinate space for this output (origin, scale, rotation, bounds).
     ///
     /// A rotation the adapter cannot report stays unknown: the work area and scale

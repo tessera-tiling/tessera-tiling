@@ -12,11 +12,13 @@ use std::time::{Duration, Instant};
 pub mod accessible;
 #[allow(unused_imports)]
 pub use accessible::*;
+pub mod appearance;
 mod areas;
 #[allow(unused_imports)]
 pub use areas::*;
 pub mod atspi;
 pub mod audit;
+pub mod badge_contrast;
 pub mod behavior;
 pub mod conformance;
 pub mod contributed;
@@ -33,18 +35,28 @@ pub use fakes::*;
 mod input;
 #[allow(unused_imports)]
 pub use input::*;
+mod line_sizes;
 mod looks;
+pub mod swap_playback;
 #[allow(unused_imports)]
 pub use looks::*;
+mod notice_parts;
+mod other_application;
+#[allow(unused_imports)]
+pub use other_application::*;
 mod pages;
 #[allow(unused_imports)]
 pub use pages::*;
+mod restore_foot;
+#[allow(unused_imports)]
+pub use restore_foot::*;
 mod row_padding;
 #[allow(unused_imports)]
 pub use row_padding::*;
 mod search_field;
 #[allow(unused_imports)]
 pub use search_field::*;
+pub mod symbol_cases;
 mod tree;
 #[allow(unused_imports)]
 pub use tree::*;
@@ -133,6 +145,21 @@ pub fn exclusive() -> std::sync::MutexGuard<'static, ()> {
 /// otherwise paint every light-scheme expectation dark and move the page paddings. Call under [`exclusive`], before the window opens.
 pub fn light_theme() {
     light_theme_named("Adwaita");
+}
+
+/// The sRGB bytes of the GTK CSS colour `expr` (a named colour of the theme or a shade of one), as
+/// GTK resolves it for `widget`.
+#[allow(deprecated)]
+pub fn theme_color(widget: &impl IsA<gtk4::Widget>, expr: &str) -> [u8; 3] {
+    use gtk4::prelude::StyleContextExt;
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_string(&format!("@define-color tessera_test_color {expr};"));
+    let context = widget.style_context();
+    context.add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_USER);
+    let color = context.lookup_color("tessera_test_color");
+    context.remove_provider(&provider);
+    let color = color.unwrap_or_else(|| panic!("GTK resolves {expr}"));
+    [color.red(), color.green(), color.blue()].map(|v| (v * 255.0).round() as u8)
 }
 
 /// [`light_theme`] with the light variant of `theme` (`Greybird` for the Xfce look): an earlier
@@ -234,6 +261,7 @@ pub fn pump_frames(window: &impl IsA<gtk4::Window>, frames: usize) {
     if !timed_out.get() {
         timer.remove();
     }
+    assert!(!timed_out.get(), "frame wait timed out after 5 seconds");
     settle();
 }
 
@@ -271,6 +299,147 @@ pub fn surface_size(window: &impl IsA<gtk4::Window>) -> (i32, i32) {
         window.width() + 2 * shadow_x as i32,
         window.height() + 2 * shadow_y as i32,
     )
+}
+
+/// The pixels `area` paints at `width` x `height`, as premultiplied `[b, g, r, a]` bytes and
+/// the stride of one row, once a painted, non-transparent frame arrives within `timeout`: the
+/// bounded frame-readiness wait every picture read shares. `None` while the picture stays
+/// empty, which is how an empty picture fails readiness.
+pub fn painted_picture(
+    area: &gtk4::Widget,
+    width: i32,
+    height: i32,
+    timeout: Duration,
+) -> Option<(Vec<u8>, usize)> {
+    use gtk4::gdk::prelude::PaintableExt;
+    use gtk4::prelude::SnapshotExt;
+    let mut pixels = None;
+    let painted = wait_until_within(timeout, || {
+        let snapshot = gtk4::Snapshot::new();
+        gtk4::WidgetPaintable::new(Some(area)).snapshot(
+            &snapshot,
+            f64::from(width),
+            f64::from(height),
+        );
+        let Some(render) = snapshot.to_node() else {
+            return false;
+        };
+        let surface = gtk4::cairo::ImageSurface::create(gtk4::cairo::Format::ARgb32, width, height)
+            .expect("a surface");
+        let cr = gtk4::cairo::Context::new(&surface).expect("a context");
+        render.draw(&cr);
+        drop(cr);
+        let stride = usize::try_from(surface.stride()).expect("a stride");
+        let data = surface.take_data().expect("the pixels").to_vec();
+        if !data.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0) {
+            return false;
+        }
+        pixels = Some((data, stride));
+        true
+    });
+    painted.then_some(pixels).flatten()
+}
+
+/// The neutral picture `preview` declares, drawn at `width` x `height`: straight
+/// `[r, g, b, a]` bytes, what a provider paints.
+pub fn picture_raster(
+    preview: &tessera_ui::toolkit::component::PreviewFrame,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> Vec<u8> {
+    use tessera_ui::preview::artwork::Playback;
+    let (wide, tall) = (f64::from(width), f64::from(height));
+    preview
+        .artwork(drawn, dark, false, wide, tall, Playback::Still)
+        .and_then(|frame| frame.raster(width, height))
+        .expect("the neutral picture")
+        .rgba
+}
+
+/// What the small picture of `layout` declares, `width` wide.
+pub fn layout_thumbnail(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    width: u32,
+) -> tessera_ui::toolkit::component::PreviewFrame {
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    tessera_ui::preferences::pages::previews::thumbnail_preview(
+        &NodeId::root(Surface::Preferences),
+        "picture",
+        layout,
+        drawn,
+        f64::from(width),
+    )
+    .preview
+    .expect("a thumbnail declares a preview")
+}
+
+/// Whether `painted`, the premultiplied `[b, g, r, a]` bytes of a widget, is the picture
+/// `expected` (straight `[r, g, b, a]`) at every position: the same colours elsewhere are
+/// another picture.
+pub fn shows_picture(painted: &[u8], expected: &[u8]) -> bool {
+    painted.len() == expected.len()
+        && painted
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(expected.as_chunks::<4>().0)
+            .all(|(shown, &[red, green, blue, alpha])| {
+                let wanted = [blue, green, red]
+                    .map(|channel| ((u16::from(channel) * u16::from(alpha) + 127) / 255) as u8);
+                shown[3].abs_diff(alpha) <= 3
+                    && shown
+                        .iter()
+                        .zip(wanted)
+                        .all(|(&shown, wanted)| shown.abs_diff(wanted) <= 3)
+            })
+}
+
+/// The opaque colours of the neutral picture of `layout`'s thumbnail, gradients included.
+pub fn neutral_preview_colours(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    let thumbnail = layout_thumbnail(layout, drawn, width);
+    picture_raster(&thumbnail, drawn, dark, width, height)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] == 255)
+        .map(|&[red, green, blue, _]| [red, green, blue])
+        .collect()
+}
+
+/// The colours of that picture that only `accent` gives it: none of them shows under the
+/// opposite accent.
+pub fn neutral_accent_colours(
+    layout: tessera_core::layout::LayoutId,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    accent: [u8; 3],
+    dark: bool,
+    width: u32,
+    height: u32,
+) -> std::collections::BTreeSet<[u8; 3]> {
+    use tessera_ui::preview::PreviewColor;
+    let [red, green, blue] = accent;
+    let colours =
+        |accent| neutral_preview_colours(layout, &drawn.with_accent(accent), dark, width, height);
+    let other = colours(PreviewColor(255 - red, 255 - green, 255 - blue));
+    let mut own = colours(PreviewColor(red, green, blue));
+    own.retain(|&colour| !near_any(&other, colour));
+    own
+}
+
+/// Whether `colour` is one of `colours`, within the rounding of a native raster.
+pub fn near_any(colours: &std::collections::BTreeSet<[u8; 3]>, colour: [u8; 3]) -> bool {
+    colours
+        .iter()
+        .any(|wanted| wanted.iter().zip(colour).all(|(a, b)| a.abs_diff(b) <= 2))
 }
 
 /// Blocks in the main loop until `condition` holds, failing after five seconds.
@@ -393,3 +562,4 @@ mod tests {
         );
     }
 }
+pub mod guide;

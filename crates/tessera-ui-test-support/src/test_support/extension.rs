@@ -5,9 +5,7 @@
 
 use std::rc::Rc;
 
-use tessera_ui::extension::{
-    ContributedIcon, IconBundle, SectionContribution, TrayContribution, contributed_change,
-};
+use tessera_ui::extension::{ContributedIcon, IconBundle, SectionContribution, contributed_change};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{
     ContributedSection, NavGroup, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
@@ -18,16 +16,16 @@ use tessera_ui::preferences::pages::shell::headed;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{Level, Live, NodeKind, NodeState, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::tray::{TrayAction, TrayMenuModel};
 
 /// The row of the section the fake extension declares, in a group of its own.
 pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&FAKE_DESCRIPTOR)),
     slug: "fake-extension",
     title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
+    heading_id: None,
     header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
     icon_name: FAKE_ICON,
-    glyph: "",
+    glyph: None,
     group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
     anchors: SectionAnchors::Controls(&[
         SearchAnchor::control(FAKE_ANCHOR, tessera_i18n::ids::UI_SECTION_ACTIONS, &[]),
@@ -37,7 +35,8 @@ pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
             &[],
         ),
     ]),
-    offered: |_| true,
+    requires: Some(tessera_ui::extension::Feature("fake-extension")),
+    offered: |model| model.pages.contains_key(FAKE_SECTION.id()),
 };
 
 /// The sections the fake extension registers.
@@ -66,18 +65,16 @@ static CLASHING_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
 /// The key of the fake page's root, under the window's content.
 pub const FAKE_PAGE: &str = "fake-extension-page";
 
-/// The key of the fake tray entry, under the menu.
-pub const FAKE_TRAY_ENTRY: &str = "fake-extension-entry";
-
-/// The name of the fake extension's one icon, which its section shows.
-pub const FAKE_ICON: &str = "fake-extension-symbolic";
+/// The name of the fake extension's one icon, which its section shows. It begins as the name of the
+/// application icon does, as the names of the real ones do.
+pub const FAKE_ICON: &str = "app.tesseratiling.Tessera-fake-symbolic";
 
 /// The fake extension's icons.
 pub const FAKE_ICONS: IconBundle = IconBundle {
     icons: &[ContributedIcon {
         name: FAKE_ICON,
-        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
-        sf_symbol: "puzzlepiece",
+        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 A 24 24 0 0 1 0 24 Z\"/></svg>",
+        sf_symbol: None,
         glyph: "\u{E8F1}",
     }],
 };
@@ -110,6 +107,12 @@ pub fn fake_page_id(content: &NodeId) -> NodeId {
 #[must_use]
 pub fn fake_panel_id(page: &NodeId) -> NodeId {
     page.child("panel")
+}
+
+/// The button that opens the sheet of the fake page.
+#[must_use]
+pub fn fake_connect_id(page: &NodeId) -> NodeId {
+    page.child("connect")
 }
 
 /// The text field of the fake page.
@@ -166,9 +169,40 @@ pub fn fake_page(
     model: &PreferencesModel,
     text: &str,
     refusal: Option<&str>,
+    selected_level: &str,
 ) -> TreeNode {
+    use tessera_ui::toolkit::layout::LayoutSpec;
+    if isolated_card_wanted() {
+        return isolated_card_page(content, model);
+    }
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
+        .with_child(
+            TreeNode::new(fake_panel_id(&id).child("levels"), NodeKind::Group)
+                .with_look(tessera_ui::toolkit::component::Look::Levels)
+                .with_layout(LayoutSpec {
+                    axis: tessera_ui::toolkit::layout::Axis::Horizontal,
+                    wrap: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_children(
+                    [("none", "None"), ("selected", "See"), ("other", "Change")].map(
+                        |(key, title)| {
+                            let chip = TreeNode::new(
+                                fake_panel_id(&id).child("levels").keyed("level", key),
+                                NodeKind::Chip,
+                            )
+                            .with_text(TextRef::verbatim(title))
+                            .with_state(NodeState::Checked(key == selected_level));
+                            if key == selected_level {
+                                chip.with_prominent()
+                            } else {
+                                chip
+                            }
+                        },
+                    ),
+                ),
+        )
         .with_child(
             TreeNode::new(fake_entry_id(&id), NodeKind::TextField)
                 .with_accessible_name(TextRef::verbatim(FAKE_SUBMIT))
@@ -176,6 +210,11 @@ pub fn fake_page(
         )
         .with_child(
             TreeNode::new(fake_submit_id(&id), NodeKind::Button)
+                .with_look(tessera_ui::toolkit::component::Look::Borderless)
+                .with_layout(LayoutSpec {
+                    flush: true,
+                    ..LayoutSpec::of(NodeKind::Button)
+                })
                 .with_text(TextRef::verbatim(FAKE_SUBMIT))
                 .with_anchor(FAKE_ANCHOR),
         )
@@ -201,12 +240,66 @@ pub fn fake_page(
                         .with_live(Live::Polite)
                 }),
         );
+    let panel = if model.general.agent_revision > 0 {
+        panel.with_children((0..60).map(|i| {
+            TreeNode::new(
+                fake_panel_id(&id).keyed("event", i.to_string()),
+                NodeKind::Note,
+            )
+            .with_text(TextRef::verbatim(format!("Event {i}")))
+        }))
+    } else {
+        panel
+    };
     headed(
-        TreeNode::new(id, NodeKind::Group).with_child(panel),
+        TreeNode::new(id.clone(), NodeKind::Group)
+            .with_child(
+                TreeNode::new(fake_connect_id(&id), NodeKind::Button)
+                    .with_text(TextRef::verbatim(CONNECT))
+                    .with_anchor("fake.connect"),
+            )
+            .with_child(panel),
         FAKE_SECTION,
         model,
         None,
     )
+}
+
+/// `TESSERA_PREVIEW_ISOLATED_CARD=1`: the first-frame measurement shows one card alone.
+fn isolated_card_wanted() -> bool {
+    std::env::var_os("TESSERA_PREVIEW_ISOLATED_CARD").is_some()
+}
+
+/// The fake page holding one layout card, drawn with the inputs of the Layouts page. The card
+/// hangs under `page:isolated`, which the measurement summary reads.
+fn isolated_card_page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
+    let id = fake_page_id(content);
+    let page = id.keyed("page", "isolated");
+    let card = tessera_ui::preferences::pages::previews::layout_preview(
+        &page,
+        "tall",
+        tessera_core::layout::LayoutId::Tall,
+        &model.drawn,
+    );
+    headed(
+        TreeNode::new(id, NodeKind::Group)
+            .with_child(TreeNode::new(page, NodeKind::Group).with_child(card)),
+        FAKE_SECTION,
+        model,
+        None,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_isolated_card_page_is_one_tree() {
+        let content = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences).child("content");
+        let model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+        Tree::new(isolated_card_page(&content, &model)).expect("every child extends its parent");
+    }
 }
 
 /// What a preferences preview adds to the core window: the pages of the sections the
@@ -223,17 +316,24 @@ impl PreviewExtension {
     pub fn fake() -> Self {
         Self {
             sections: register_fake_extension(),
-            reference: |_| {},
+            reference: if isolated_card_wanted() {
+                offer_fake_page
+            } else {
+                |_| {}
+            },
         }
     }
 }
 
 /// The fake page of one window: the typed text and the last refusal.
 pub struct FakePage {
+    sheet: Option<Tree>,
+    back: bool,
     content: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     text: String,
     refusal: Option<String>,
+    selected_level: String,
     tree: Tree,
 }
 
@@ -241,13 +341,16 @@ impl FakePage {
     /// The page under `content`, reading the session through `snapshot`.
     #[must_use]
     pub fn new(content: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
-        let tree = Tree::new(fake_page(&content, &snapshot(), "", None))
+        let tree = Tree::new(fake_page(&content, &snapshot(), "", None, "selected"))
             .expect("the fake page ids are unique");
         Self {
             content,
             snapshot,
             text: String::new(),
+            sheet: None,
+            back: false,
             refusal: None,
+            selected_level: "selected".into(),
             tree,
         }
     }
@@ -258,29 +361,96 @@ impl FakePage {
             &(self.snapshot)(),
             &self.text,
             self.refusal.as_deref(),
+            &self.selected_level,
         ))
         .expect("the fake page ids are unique");
         vec![PageEffect::Realize]
     }
 }
 
+/// Supply both the page state and the grant required by the fake descriptor.
+pub fn offer_fake_page(model: &mut PreferencesModel) {
+    use tessera_ui::extension::Feature;
+    model.features = [Feature::CUSTOM_LAYOUTS, Feature("fake-extension")]
+        .into_iter()
+        .collect();
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+}
+
+pub const CONNECT: &str = "Connect an agent…";
+
+pub const DONE: &str = "Save selection";
+
+pub const CARDS: [&str; 4] = ["First", "Second", "Third", "<b>x</b>"];
+
+/// Shared native exercise for each contributed page host.
+pub fn check_connection_sheet(mut press: impl FnMut(&str), mut visible: impl FnMut(&str) -> bool) {
+    press(CONNECT);
+    for card in CARDS {
+        assert!(visible(card), "{card}");
+    }
+    press(DONE);
+    assert!(!visible(DONE));
+}
+
 impl PreferencesPage for FakePage {
+    fn dialog(&self) -> Option<&Tree> {
+        self.sheet.as_ref()
+    }
     fn section(&self) -> SectionId {
         FAKE_SECTION
     }
     fn tree(&self) -> &Tree {
         &self.tree
     }
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let page = fake_page_id(&self.content);
-        match input {
+        self.back = false;
+        Some(match input {
+            Edit::Press if *node == fake_connect_id(&page) => {
+                use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id};
+                let id = sheet_id(&page, "guide");
+                let mut cards = CARDS
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, text)| {
+                        TreeNode::new(id.keyed("card", i.to_string()), NodeKind::Radio)
+                            .with_state(NodeState::Checked(i == 0))
+                            .with_text(TextRef::verbatim(text))
+                    })
+                    .collect::<Vec<_>>();
+                cards.push(
+                    TreeNode::new(id.child("done"), NodeKind::Button)
+                        .with_text(TextRef::verbatim(DONE)),
+                );
+                self.sheet = Some(
+                    Tree::new(sheet(&page, "guide", TextRef::verbatim(CONNECT), cards)).unwrap(),
+                );
+                vec![PageEffect::Realize]
+            }
+            Edit::Press if self.sheet.is_some() && node.name() == Some("done") => {
+                self.text = CARDS[0].into();
+                self.sheet = None;
+                self.back = true;
+                let mut effects = self.rebuild();
+                effects.push(PageEffect::CloseDialog);
+                effects
+            }
+            Edit::Press if self.sheet.is_some() && node.key("card").is_some() => Vec::new(),
+            Edit::Press if self.sheet.is_some() => self.handle_escape(),
             Edit::Text(text) if *node == fake_entry_id(&page) => {
                 // The field keeps its own caret and text; the page keeps a copy to send.
                 self.text = text;
                 if self.refusal.take().is_some() {
-                    return self.rebuild();
+                    return Some(self.rebuild());
                 }
                 Vec::new()
+            }
+            Edit::Press if node.key("level").is_some() => {
+                self.selected_level = node.key("level").unwrap().to_owned();
+                self.rebuild()
             }
             Edit::Press if *node == fake_submit_id(&page) => {
                 vec![PageEffect::Submit(fake_text_change(&self.text))]
@@ -289,10 +459,14 @@ impl PreferencesPage for FakePage {
                 action: node.clone(),
                 initial: None,
             }],
-            _ => Vec::new(),
-        }
+            _ => return None,
+        })
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
+        if self.sheet.take().is_some() {
+            self.back = true;
+            return vec![PageEffect::Realize];
+        }
         vec![PageEffect::PassEscape]
     }
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -316,6 +490,9 @@ impl PreferencesPage for FakePage {
         self.rebuild()
     }
     fn focus_return(&self) -> Option<NodeId> {
+        if self.back {
+            return Some(fake_connect_id(&fake_page_id(&self.content)));
+        }
         self.refusal
             .is_some()
             .then(|| fake_entry_id(&fake_page_id(&self.content)))
@@ -342,14 +519,7 @@ impl SectionContribution for FakeSection {
     }
 }
 
-/// Contributes one tray entry that opens [`FAKE_SECTION`].
-pub struct FakeTrayEntry;
+pub mod navigation_fixture;
+mod page_checks;
 
-impl TrayContribution for FakeTrayEntry {
-    fn entries(&self, menu: &NodeId, _model: &TrayMenuModel) -> Vec<TreeNode> {
-        vec![
-            TreeNode::new(menu.child(FAKE_TRAY_ENTRY), NodeKind::MenuItem)
-                .with_action(TrayAction::OpenPage(FAKE_SECTION)),
-        ]
-    }
-}
+pub use page_checks::{assert_page_sheet, check_removal_focus};

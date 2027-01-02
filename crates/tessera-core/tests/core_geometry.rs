@@ -4,6 +4,7 @@
     reason = "each area suite owns its copy of the shared support fixtures"
 )]
 
+mod first_frame;
 #[path = "geometry.rs"]
 mod geometry;
 #[path = "geometry_policy.rs"]

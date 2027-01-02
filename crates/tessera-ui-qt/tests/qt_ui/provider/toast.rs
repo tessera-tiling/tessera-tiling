@@ -7,22 +7,14 @@
 //! tests; the QML reaches the same function through `Bus.toastStyle`, which `components::shell`
 //! exercises on the real engine.
 
-use serde_json::Value;
 use tessera_core::layout::LayoutId;
-use tessera_ui::preferences::pages::notices;
 use tessera_ui::preferences::{OpenWindowRow, OpenWindows, WindowPlacement, WorkspaceLayoutRow};
-use tessera_ui::toolkit::component::{Level, NodeKind};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ChangeFailure, SectionId};
-use tessera_ui_qt::palette;
 use tessera_ui_qt::platform::shim::{self, Politeness};
 
 use crate::support;
 use crate::support::fixtures::{KEY_TAB, OpenWindow, Probe};
-
-fn millis(duration: std::time::Duration) -> u64 {
-    u64::try_from(duration.as_millis()).expect("the lifetime of a toast fits in milliseconds")
-}
 
 crate::support::qt_tests! {
     /// The toast sits where the node the core declares for it says: centred across, against the
@@ -188,6 +180,13 @@ fn hear_the_toast(failure: bool) {
     };
     assert_eq!(
         heard,
-        vec![(politeness, open.text("toast-message", "text"))]
+        vec![(
+            politeness,
+            if failure {
+                open.text("feedback", "text").replace('\n', " ")
+            } else {
+                open.text("toast-message", "text")
+            }
+        )]
     );
 }

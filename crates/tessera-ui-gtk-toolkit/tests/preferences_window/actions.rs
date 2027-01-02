@@ -166,29 +166,25 @@ fn an_open_window_comes_forward_on_that_page() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn preferences_reopens_the_last_preference_page() {
+fn a_closed_window_opens_on_the_first_page_again() {
     gtk4::test_synced(|| {
         use gtk4::gio::prelude::*;
 
-        let app = application_for_pages("LastPage");
-        // First time: the page the window opens on.
+        let app = application_for_pages("FirstPage");
+        let first = tessera_ui::SectionId::Session.id();
         app.activate_action("preferences", None);
         support::settle();
-        assert_eq!(shown_page(&app), tessera_ui::SectionId::Session.id());
+        assert_eq!(shown_page(&app), first);
 
         navigate(&app, "mouse");
-        app.active_window().unwrap().set_visible(false);
         app.activate_action("preferences", None);
         support::settle();
-        assert_eq!(shown_page(&app), "mouse", "reopens where the reader left");
+        assert_eq!(shown_page(&app), "mouse", "an open window keeps its page");
 
-        // About does not count as the last preference page.
-        navigate(&app, "about");
-        assert_eq!(shown_page(&app), "about");
         app.active_window().unwrap().set_visible(false);
         app.activate_action("preferences", None);
         support::settle();
-        assert_eq!(shown_page(&app), "mouse");
+        assert_eq!(shown_page(&app), first, "a closed window keeps no page");
         for window in app.windows() {
             window.destroy();
         }

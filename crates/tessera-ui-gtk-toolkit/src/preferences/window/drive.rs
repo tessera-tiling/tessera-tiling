@@ -2,6 +2,7 @@
 //! How the window drives the controller: applying and submitting changes, integration jobs, announcements, timers and ticks, showing sections, and teardown.
 
 use super::*;
+use tessera_ui::toolkit::component::TextRef;
 
 impl App {
     /// Carries out one command of the controller with native widgets.
@@ -23,7 +24,7 @@ impl App {
             }
             WindowCommand::Show(section) => self.show(section),
             // A Linux session has no permission to ask for.
-            WindowCommand::ShowPermissions => {}
+            WindowCommand::ShowPermissions | WindowCommand::AskPermission => {}
             WindowCommand::Render | WindowCommand::SetScheme => self.render(),
             WindowCommand::Refresh(node) => {
                 if let Some(view) = self.ui().and_then(|ui| ui.shown_view().cloned()) {
@@ -128,12 +129,9 @@ impl App {
             change,
             Box::new(move |outcome| {
                 let Some(app) = me.upgrade() else { return };
-                let saved = outcome.is_ok();
-                app.post(WindowInput::ChangeAnswered(asked, outcome));
-                // The session holds the new value: the page reads its model again, in the
-                // language the session now speaks.
-                if saved {
-                    app.post(WindowInput::ModelChanged);
+                if tessera_ui::preferences::window_actions::report_change(asked, outcome, |input| {
+                    app.post(input)
+                }) {
                     app.follow_language();
                 }
             }),
@@ -181,14 +179,17 @@ impl App {
 
     /// Opens `target` in the system default handler; a failure is shown as an error toast.
     pub(super) fn open_target(&self, target: OpenTarget) {
-        if let Err(error) = self.session.opener.open(OpenRequest { target }) {
-            let text = self.session.spoken().text_with_pairs(
-                "error-ui-license-open-failed",
-                &[("reason", error.to_string())],
-            );
-            self.session.say(Level::Failure, TextRef::verbatim(text));
-            self.post(WindowInput::ModelChanged);
-        }
+        let outcome = self.session.opener.open(OpenRequest { target });
+        tessera_ui::preferences::window_actions::report_open_target(
+            outcome,
+            |level, text| {
+                self.session.say(
+                    level,
+                    TextRef::verbatim(text.resolve(&self.session.spoken())),
+                );
+            },
+            |input| self.post(input),
+        );
     }
 
     /// Starts the integration change the reader consented to on a worker thread and reads it
@@ -216,15 +217,19 @@ impl App {
         });
     }
 
-    /// What a screen reader hears of a retry's answer, once.
+    /// A new answer can have exactly the words of the previous answer.
     pub(super) fn hear(&self) {
-        let said = self.session.announcement();
-        if *self.heard.borrow() == said {
+        let voice = self.session.voice();
+        let id = voice.as_ref().map(|node| node.id.clone());
+        if *self.heard.borrow() == id {
             return;
         }
-        self.heard.replace(said.clone());
-        if let (Some(text), Some(toasts)) = (said, self.ui().and_then(|ui| ui.toasts.clone())) {
-            toasts.announce(&text);
+        self.heard.replace(id);
+        if let Some(voice) = voice
+            && let (Some(text), Some(live)) = (voice.accessible_name, voice.live)
+            && let Some(toasts) = self.ui().and_then(|ui| ui.toasts.clone())
+        {
+            toasts.announce(&text.resolve(&self.session.spoken()), live);
         }
     }
 
@@ -259,7 +264,6 @@ impl App {
     /// and the stack, the header and the navigation follow.
     pub(super) fn show(&self, section: SectionId) {
         let Some(ui) = self.ui() else { return };
-        self.memory.remember(section);
         let before = ui.shown.replace(Some(section));
         if let Some(before) = before
             && before != section
@@ -269,7 +273,13 @@ impl App {
         }
         if let Some(view) = ui.view(section) {
             if let Some(page) = self.controller.borrow().page() {
-                let _ = view.render_page(page);
+                let _ = view.render_page(
+                    page,
+                    self.controller
+                        .borrow()
+                        .finished_page()
+                        .expect("the page is open"),
+                );
             }
             view.set_compact(self.narrow.get());
         }
@@ -288,11 +298,7 @@ impl App {
         ui.shell.mark_active(section);
         if self.follows() == Follow::Listener {
             let general = (self.session.snapshot_provider)().general;
-            self.listener.set((
-                general.mcp_listener,
-                general.mcp_switch_on(),
-                general.mcp_mode,
-            ));
+            self.listener.set(ListenerFacts::read(&general));
         }
         self.follow_model(&ui);
     }
@@ -319,13 +325,16 @@ impl App {
             Follow::Session => self.post(WindowInput::ModelChanged),
             Follow::Listener => {
                 let general = (self.session.snapshot_provider)().general;
-                let now = (
-                    general.mcp_listener,
-                    general.mcp_switch_on(),
-                    general.mcp_mode,
-                );
-                if self.listener.replace(now) != now {
-                    if let Some(id) = now.0.status_message_id()
+                let now = ListenerFacts::read(&general);
+                let previous = self.listener.replace(now);
+                let refresh = now.refresh_from(previous, || {
+                    self.controller
+                        .borrow()
+                        .page()
+                        .is_some_and(|page| page.follow_due())
+                });
+                if let Some(refresh) = refresh {
+                    if let Some(id) = refresh.announcement
                         && let Some(window) = ui.window()
                     {
                         crate::platform::announce(&window, &id.text(&self.session.spoken()));

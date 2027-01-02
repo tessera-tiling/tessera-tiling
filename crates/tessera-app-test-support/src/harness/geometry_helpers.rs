@@ -101,7 +101,9 @@ pub fn requested_frame(fx: &Fixture, window: u64) -> Rect {
         .corrections
         .iter()
         .find_map(|correction| match correction {
-            Correction::RequestFrame { window: id, frame } if id.raw() == window => Some(*frame),
+            Correction::RequestFrame {
+                window: id, frame, ..
+            } if id.raw() == window => Some(*frame),
             _ => None,
         })
         .expect("the reconciliation requested a frame for the window")
@@ -146,7 +148,7 @@ pub fn per_output_layouts(
         .filter(|(slot, _)| slot.workspace == memory)
         .filter_map(|(slot, entry)| {
             let layout = tessera_core::OutputLayout {
-                layout: entry.layout,
+                layout: entry.layout(),
                 options: entry.options,
             };
             slot.output.map(|output| (output, layout))

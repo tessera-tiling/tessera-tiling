@@ -50,6 +50,18 @@ impl Drop for Mounted {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static REFITS: std::cell::RefCell<Vec<(f64, f64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Each change of width of a page column that had the page fitted again since the last call: the
+/// width before and after, oldest first.
+#[cfg(debug_assertions)]
+pub fn take_page_refits_for_test() -> Vec<(f64, f64)> {
+    REFITS.take()
+}
+
 /// Fits the mounted page again, after the layout pass, each time `column` changes width: a
 /// table whose cells stop fitting side by side, or fit again, changes form.
 fn follow_width(column: &NSView) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
@@ -59,9 +71,12 @@ fn follow_width(column: &NSView) -> Retained<ProtocolObject<dyn NSObjectProtocol
     let block = RcBlock::new(move |_notification: NonNull<NSNotification>| {
         let Some(column) = weak.load() else { return };
         let width = column.frame().size.width;
-        if (width - fitted_at.replace(width)).abs() < 0.5 {
+        let before = fitted_at.replace(width);
+        if !tessera_ui::preferences::PreferencesWindowPolicy::needs_refit(before, width) {
             return;
         }
+        #[cfg(debug_assertions)]
+        REFITS.with_borrow_mut(|refits| refits.push((before, width)));
         crate::platform::runloop::once_after(
             Duration::ZERO,
             Box::new(|| {
@@ -142,14 +157,14 @@ pub(super) fn mount(
     // The last body gives the document its height; the scroll area does the rest.
     close_column(&page, &line_top, f64::from(view.foot()));
     let scroller = scrollable(&page, mtm, *page_top);
-    if matches!(
-        section,
-        SectionId::Session | SectionId::Rules | SectionId::Shortcuts
-    ) {
-        view.float_over(&scroller);
-    }
     pin_below(&scroller, content, top, 0.0);
     let fit = view.page_view().map(|column| follow_width(&column));
+    // Pictures ask for a frame once they are in the window, and one can be shown from the next turn
+    // of the run loop on: the page takes its width now, and before the floating bar measures it.
+    content.layoutSubtreeIfNeeded();
+    if tessera_ui::preferences::page_composition::floating_scroller(section) {
+        view.float_over(&scroller);
+    }
     Mounted {
         scroller,
         view,
@@ -249,8 +264,14 @@ pub(super) fn build(
     // A failed save shows as a band under the description of the page shown and as a floating
     // notice; the window has no footer.
     let toast = Toast::new(mtm, &root, ctx);
-    let (strip, header_kept) =
-        organization_header(ctx, localizer, model, compact, &mut anchors, mtm);
+    let (strip, header_kept) = organization_header(
+        ctx,
+        localizer,
+        model,
+        (compact, permission.borrow().listed()),
+        &mut anchors,
+        mtm,
+    );
     let section_picker = compact_picker(mtm, compact);
     let margin = if compact {
         f64::from(AppKitTable.metric(tessera_ui::toolkit::names::Measure::CompactInset))
@@ -258,7 +279,7 @@ pub(super) fn build(
         f64::from(AppKitTable.spacing(tessera_ui::toolkit::names::Spacing::Page))
     };
     let (search, results, focus_search, search_index, search_state) =
-        search_bar(ctx, localizer, model, positions.clone(), mtm, &root);
+        search_bar(ctx, localizer, model, mtm, &root);
     let (head_title, top, picker_label) = place_head(
         &content,
         localizer,
@@ -282,8 +303,8 @@ pub(super) fn build(
     let mut heads: Vec<String> = sections.iter().map(|s| s.heading.clone()).collect();
     let mut titles: Vec<String> = sections.iter().map(|s| s.title.clone()).collect();
     let mut picker_titles: Vec<String> = sections.iter().map(|s| s.picker.clone()).collect();
-    let permission_index = sections.len();
-    let permission_title = localizer.text("ui-permissions-title");
+
+    let permission_title = localizer.text(tessera_ui::preferences::pages::permission::GROUP_TITLE);
     heads.push(permission_title.clone());
     titles.push(permission_title.clone());
     picker_titles.push(permission_title);
@@ -296,7 +317,7 @@ pub(super) fn build(
         &picker_titles,
         selected,
     );
-    let (sidebar, sidebar_width) = sidebar_of(mtm, localizer, &search, rows, selected);
+    let (sidebar, sidebar_width) = sidebar_of(mtm, localizer, &search, rows, selected, model.drawn);
     let window = window_of(
         localizer,
         &sidebar,
@@ -319,8 +340,7 @@ pub(super) fn build(
         titles: RefCell::new(titles),
         picker_titles: RefCell::new(picker_titles),
         head_title,
-        permission_index,
-        sections: positions,
+        sections: RefCell::new(positions),
         permission_page: permission_panel,
         permission_scroller,
         parts: Parts {

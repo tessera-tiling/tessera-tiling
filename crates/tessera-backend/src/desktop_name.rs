@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The localized name an application's `.desktop` file gives it.
 
-use std::sync::LazyLock;
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex};
 
 use freedesktop_desktop_entry::{
     DesktopEntry, desktop_entries, find_app_by_id, get_languages_from_env, unicase::Ascii,
@@ -14,11 +15,30 @@ static CATALOG: LazyLock<(Vec<String>, Vec<DesktopEntry>)> = LazyLock::new(|| {
     let entries = desktop_entries(&locales);
     (locales, entries)
 });
+static MISSING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
 /// Localized `Name=` matching `id` by StartupWMClass, file id, name or command.
 pub fn app_display_name(id: &str) -> Option<String> {
     let (locales, entries) = &*CATALOG;
-    resolve(entries, locales, id)
+    let mut missing = MISSING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    resolve_cached(id, &mut missing, |id| resolve(entries, locales, id))
+}
+
+fn resolve_cached(
+    id: &str,
+    missing: &mut HashSet<String>,
+    lookup: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    if missing.contains(id) {
+        return None;
+    }
+    let name = lookup(id);
+    if name.is_none() {
+        missing.insert(id.to_owned());
+    }
+    name
 }
 
 fn resolve(entries: &[DesktopEntry], locales: &[String], id: &str) -> Option<String> {
@@ -29,6 +49,23 @@ fn resolve(entries: &[DesktopEntry], locales: &[String], id: &str) -> Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn remembers_ids_without_an_entry() {
+        let mut missing = HashSet::new();
+        let calls = AtomicUsize::new(0);
+        for _ in 0..2 {
+            assert_eq!(
+                resolve_cached("org.example.absent", &mut missing, |_| {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    None
+                }),
+                None
+            );
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn names_application_in_user_locale() {

@@ -5,19 +5,21 @@
 //! with the daemon's own types.
 
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 use tessera_backend::{BackendOperation, OperationSet};
 use tessera_backend_bridge::{WireRect, WireScale};
 use tessera_backend_kwin::protocol::{
-    CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN, DENIED_UNKNOWN_WINDOW,
-    DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, HelloRequest, KWinCommand, KWinResponse,
-    Observation, OperationReply, PROTOCOL_VERSION, REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID,
-    UNREGISTER_HOTKEYS, WindowStateAction, WireHotkey, WirePoint,
+    ACCEPTED_PROTOCOL_VERSIONS, CommandKind, DENIED_CLIENT_SIDE, DENIED_FULLSCREEN,
+    DENIED_UNKNOWN_WINDOW, DENIED_UNKNOWN_WORKSPACE, DENIED_WINDOW_FIXED, HelloRequest,
+    KWinCommand, KWinPush, KWinResponse, Observation, OperationReply, PROTOCOL_VERSION,
+    REGISTER_HOTKEYS, SCRIPT_PLUGIN_ID, UNREGISTER_HOTKEYS, WindowStateAction, WireHotkey,
+    WirePoint,
 };
 use tessera_core::geometry::RationalScale;
+
+use tessera_backend_test_support::add_unknown_fields;
 
 use crate::node_script;
 
@@ -25,6 +27,7 @@ fn snapshot_command() -> KWinCommand {
     KWinCommand::RequestSnapshotPage {
         epoch: 7,
         page_index: 0,
+        include_workspace_keys: true,
     }
 }
 
@@ -61,9 +64,19 @@ struct Run {
 /// Runs main.js under `node` against a fake KWin: each scenario boots a fresh script, sends
 /// its commands in order and returns the responses it pushed. A missing `node` fails.
 fn run_script(scenarios: Vec<Scenario>) -> Vec<Run> {
-    let mut node = node_script::harness(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/js/contract.js"),
-    );
+    run_in(node_script::harness(&contract_js()), scenarios)
+}
+
+fn contract_js() -> std::path::PathBuf {
+    node_script::manifest_dir().join("tests/js/contract.js")
+}
+
+fn run_in(node: node_script::Harness, scenarios: Vec<Scenario>) -> Vec<Run> {
+    serde_json::from_value(raw_runs(node, scenarios))
+        .expect("main.js replies decode as daemon types")
+}
+
+fn raw_runs(mut node: node_script::Harness, scenarios: Vec<Scenario>) -> serde_json::Value {
     let mut child = node
         .command
         .stdin(Stdio::piped())
@@ -84,7 +97,7 @@ fn run_script(scenarios: Vec<Scenario>) -> Vec<Run> {
         "contract.js failed:\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    serde_json::from_slice(&output.stdout).expect("main.js replies decode as daemon types")
+    serde_json::from_slice(&output.stdout).expect("contract.js prints the runs")
 }
 
 /// The observation and `unchanged` flag of the `index`th response.
@@ -107,6 +120,7 @@ fn commands() -> Vec<KWinCommand> {
         KWinCommand::RequestSnapshotPage {
             epoch: 1,
             page_index: 0,
+            include_workspace_keys: true,
         },
         KWinCommand::MoveResizeWindow {
             epoch: 1,
@@ -276,8 +290,8 @@ fn the_handshake_list_is_every_command_and_main_js_dispatches_each() {
     let runs = run_script(vec![scenario("plain", commands())]);
     assert_eq!(
         runs[0].hello.supported_operations,
-        wire_ops(),
-        "OPERATIONS drifted from KWinCommand"
+        [wire_ops(), vec!["window_resize_started".to_owned()]].concat(),
+        "the script announces the commands and pointer resize events"
     );
     assert_eq!(
         runs[0].hello.protocol_version, PROTOCOL_VERSION,
@@ -290,6 +304,90 @@ fn the_handshake_list_is_every_command_and_main_js_dispatches_each() {
             !matches!(response, KWinResponse::Refused { .. }),
             "main.js announces {command:?} but does not dispatch it: {response:?}"
         );
+    }
+}
+
+/// The script that 1.0.0-alpha.1 to alpha.7 and 1.0.0-beta.1 install, byte for byte as
+/// `tessera-kwin-package` of beta.1 writes it. Those releases ship the same file.
+pub(crate) const RELEASED_MAIN_JS: &[u8] = include_bytes!("released/main-protocol-7.js");
+
+/// An update of Tessera leaves the script of the user in place. Every message of the released
+/// script still decodes, every command of this build is one it dispatches, and it names no monitor.
+#[test]
+fn the_script_of_the_released_versions_still_speaks_with_this_build() {
+    let node = node_script::harness_of(&contract_js(), RELEASED_MAIN_JS, 7);
+    let runs = run_in(node, vec![scenario("plain", commands())]);
+    assert_eq!(runs[0].hello.protocol_version, 7);
+    assert!(ACCEPTED_PROTOCOL_VERSIONS.contains(&runs[0].hello.protocol_version));
+    assert_eq!(runs[0].hello.script_plugin_id, SCRIPT_PLUGIN_ID);
+    assert_eq!(runs[0].hello.supported_operations, wire_ops());
+    assert_eq!(runs[0].responses.len(), commands().len());
+    for (command, response) in commands().iter().zip(&runs[0].responses) {
+        assert!(
+            !matches!(response, KWinResponse::Refused { .. }),
+            "the released script does not dispatch {command:?}: {response:?}"
+        );
+    }
+    let KWinResponse::SnapshotPage(page) = &runs[0].responses[0] else {
+        panic!(
+            "a snapshot page answers the request: {:?}",
+            runs[0].responses[0]
+        );
+    };
+    assert_eq!(page.windows.len(), 1);
+    assert_eq!(page.outputs.len(), 2);
+}
+
+/// KWin's first screen-order entry is primary; an absent order falls back to the first screen.
+#[test]
+fn primary_output_follows_screen_order_then_first_screen_fallback() {
+    let runs = run_script(vec![
+        scenario("one-screen", vec![snapshot_command()]),
+        scenario("screen-order", vec![snapshot_command()]),
+        scenario("no-screen-order", vec![snapshot_command()]),
+        scenario("empty-screen-order", vec![snapshot_command()]),
+        scenario("no-screens", vec![snapshot_command()]),
+    ]);
+    let outputs = |run: &Run| {
+        let KWinResponse::SnapshotPage(page) = &run.responses[0] else {
+            panic!("the snapshot page is the response");
+        };
+        page.outputs
+            .iter()
+            .map(|output| (output.name.clone(), output.primary))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(outputs(&runs[0]), [("A".to_owned(), true)]);
+    assert_eq!(
+        outputs(&runs[1]),
+        [("A".to_owned(), false), ("B".to_owned(), true)]
+    );
+    for run in &runs[2..4] {
+        assert_eq!(
+            outputs(run),
+            [("A".to_owned(), true), ("B".to_owned(), false)]
+        );
+    }
+    assert!(outputs(&runs[4]).is_empty());
+}
+/// A script of a later release may say more: what this build does not know is ignored.
+#[test]
+fn a_field_of_a_later_release_is_ignored() {
+    let runs = raw_runs(
+        node_script::harness(&contract_js()),
+        vec![scenario("plain", commands())],
+    );
+    let responses = runs[0]["responses"].as_array().expect("the responses");
+    let event = serde_json::json!({"kind": "event", "frame": {"event": "window_frame_changed", "payload": {
+        "seq": 1, "epoch": 7, "window_id": 1, "window_type": "normal", "frame": {"x": 0, "y": 0, "width": 1, "height": 1}}}});
+    let pushes = responses.iter().map(|response| {
+        serde_json::json!({"kind": "response", "frame": {"epoch": 7, "response": response}})
+    });
+    for push in pushes.chain([event]) {
+        let mut later = push.clone();
+        add_unknown_fields(&mut later);
+        let read = |frame| serde_json::from_value::<KWinPush>(frame).expect("a readable push");
+        assert_eq!(read(later), read(push));
     }
 }
 
@@ -352,6 +450,65 @@ fn the_unknown_target_denial_reasons_match_the_protocol_module() {
     assert_eq!(reasons(&runs[1]), [DENIED_UNKNOWN_WORKSPACE; 2]);
     assert_eq!(reasons(&runs[2]), [DENIED_WINDOW_FIXED]);
     assert_eq!(reasons(&runs[3]), [DENIED_FULLSCREEN]);
+}
+
+#[test]
+fn a_partial_maximize_is_removed_before_a_geometry_write() {
+    let target = WireRect::new(20, 30, 90, 80);
+    for world in ["maximized-horizontal", "maximized-vertical"] {
+        let run = run_script(vec![scenario(
+            world,
+            vec![KWinCommand::MoveResizeWindow {
+                epoch: 7,
+                operation_id: 1,
+                window_id: 1,
+                frame: target,
+            }],
+        )]);
+        let KWinResponse::OperationOutcome(OperationReply::Applied {
+            observed_frame: Some(observed),
+            ..
+        }) = &run[0].responses[0]
+        else {
+            panic!(
+                "{world}: expected frame observation: {:?}",
+                run[0].responses
+            );
+        };
+        assert_eq!(*observed, target, "{world}");
+    }
+}
+
+#[test]
+fn tiling_to_the_maximized_frame_does_not_keep_the_restore_size() {
+    assert_tiling_at_maximized_size(WireRect::new(0, 0, 100, 100));
+}
+
+#[test]
+fn tiling_at_the_maximized_size_on_another_output_keeps_the_requested_frame() {
+    assert_tiling_at_maximized_size(WireRect::new(100, 0, 100, 100));
+}
+
+fn assert_tiling_at_maximized_size(target: WireRect) {
+    let run = run_script(vec![scenario(
+        "maximized-full",
+        vec![KWinCommand::MoveResizeWindow {
+            epoch: 7,
+            operation_id: 1,
+            window_id: 1,
+            frame: target,
+        }],
+    )]);
+    let [
+        KWinResponse::OperationOutcome(OperationReply::Applied {
+            observed_frame: Some(observed),
+            ..
+        }),
+    ] = run[0].responses.as_slice()
+    else {
+        panic!("expected one observed frame: {:?}", run[0].responses);
+    };
+    assert_eq!(*observed, target);
 }
 
 /// Every window-state action is handled: none answers `unsupported`, and each reads back the
@@ -427,6 +584,7 @@ fn main_js_sends_the_raw_scale_and_no_scale_for_a_missing_ratio() {
         .map(|output| output.scale.and_then(WireScale::to_scale))
         .collect();
     assert_eq!(scales, [Some(RationalScale::new(5, 4).unwrap()), None]);
+    assert_eq!(page.workspace_keys, ["d1", "d2"]);
 }
 
 /// The first page carries `workspace.cursorPos` as the whole-pixel point the daemon decodes,
@@ -589,4 +747,24 @@ fn main_js_reads_the_border_back_after_a_decoration_request() {
     assert_eq!(reason, DENIED_FULLSCREEN);
     // Nothing to give back: the restore of a window never hidden answers, unchanged.
     assert_eq!(observed(3, 1), (decoration(false, false), true));
+}
+
+#[test]
+fn primary_output_follows_the_neutral_selector() {
+    let mut script = tessera_backend_kwin::package::main_js().to_vec();
+    script.extend_from_slice(
+        b"\nfunction selectPrimaryOutput(order, screens) { return screens[1]; }\n",
+    );
+    let node = node_script::harness_of(&contract_js(), &script, PROTOCOL_VERSION);
+    let runs = run_in(node, vec![scenario("plain", vec![snapshot_command()])]);
+    let KWinResponse::SnapshotPage(page) = &runs[0].responses[0] else {
+        panic!("the snapshot page is the response");
+    };
+    assert_eq!(
+        page.outputs
+            .iter()
+            .map(|output| output.primary)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
 }

@@ -102,19 +102,24 @@ fn start_daemon(dir: &Path, desktop: &str) -> (Controller, std::path::PathBuf) {
 
     let log_path = dir.join("tessera.log");
     let log = std::fs::File::create(&log_path).expect("create log file");
-    let child = Command::new(env!("CARGO_BIN_EXE_tessera"))
-        .arg("--autostart")
-        .env("NO_COLOR", "1")
-        .env("XDG_CONFIG_HOME", dir.join("config"))
-        .env("XDG_CURRENT_DESKTOP", desktop)
-        .env("XDG_SESSION_TYPE", "wayland")
-        .env("TESSERA_UI_PLUGIN_DIR", &plugins)
-        .env("TESSERA_LANG", "en")
-        .env("RUST_LOG", TRACE_FILTER)
-        .stdout(Stdio::from(log.try_clone().expect("clone log fd")))
-        .stderr(Stdio::from(log))
-        .spawn()
-        .expect("spawn tessera");
+    let child = Command::new(
+        tessera_app_test_support::harness::cli::cli_test_binary()
+            .to_str()
+            .expect("UTF-8 executable path"),
+    )
+    .arg("--autostart")
+    .env("NO_COLOR", "1")
+    .env("XDG_CONFIG_HOME", dir.join("config"))
+    .env("XDG_STATE_HOME", dir.join("state"))
+    .env("XDG_CURRENT_DESKTOP", desktop)
+    .env("XDG_SESSION_TYPE", "wayland")
+    .env("TESSERA_UI_PLUGIN_DIR", &plugins)
+    .env("TESSERA_LANG", "en")
+    .env("RUST_LOG", TRACE_FILTER)
+    .stdout(Stdio::from(log.try_clone().expect("clone log fd")))
+    .stderr(Stdio::from(log))
+    .spawn()
+    .expect("spawn tessera");
     (Controller(child), log_path)
 }
 
@@ -180,49 +185,6 @@ fn assert_no_debug_forms(log: &str) {
     }
 }
 
-/// Ensures the VM's KWin session loads the script shipped by this build.
-fn reload_kwin_script() {
-    use tessera_backend::package::CompositorPackage;
-    let home = std::env::var("HOME").expect("HOME");
-    let data = std::path::PathBuf::from(
-        std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share")),
-    );
-    tessera_backend_kwin::contracts::KwinCompositorPackage
-        .install(&data)
-        .expect("install kwin script");
-    let gdbus = |path: &str, method: &str, args: &[&str]| {
-        let out = Command::new("gdbus")
-            .args([
-                "call",
-                "--session",
-                "--dest",
-                "org.kde.KWin",
-                "--object-path",
-                path,
-                "--method",
-                method,
-            ])
-            .args(args)
-            .output()
-            .expect("gdbus");
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.unloadScript",
-        &["tessera-kwin-wayland"],
-    );
-    let main = data.join("kwin/scripts/tessera-kwin-wayland/contents/code/main.js");
-    gdbus(
-        "/Scripting",
-        "org.kde.kwin.Scripting.loadScript",
-        &[main.to_str().expect("utf8 path"), "tessera-kwin-wayland"],
-    );
-    // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
-    // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
-    gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
-}
-
 /// Temporarily syncs the GNOME Shell extension with this build (the VM image may hold an older
 /// copy) and restores the previous files on drop.
 struct GnomeExtensionGuard {
@@ -246,12 +208,17 @@ impl GnomeExtensionGuard {
             None
         };
         let guard = Self { installed, backup };
-        let out = Command::new(env!("CARGO_BIN_EXE_tessera"))
-            .args(["gnome-extension", "install", "--yes"])
-            .env("XDG_CONFIG_HOME", dir.join("config"))
-            .env("TESSERA_LANG", "en")
-            .output()
-            .expect("run tessera gnome-extension install");
+        let out = Command::new(
+            tessera_app_test_support::harness::cli::cli_test_binary()
+                .to_str()
+                .expect("UTF-8 executable path"),
+        )
+        .args(["gnome-extension", "install", "--yes"])
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_STATE_HOME", dir.join("state"))
+        .env("TESSERA_LANG", "en")
+        .output()
+        .expect("run tessera gnome-extension install");
         assert!(
             out.status.success(),
             "tessera gnome-extension install failed: {} {}",
@@ -302,7 +269,7 @@ fn kwin_wayland_maximized_reconcile_diagnostics() {
     if !test_env::require_profile("wayland_maximized_live::kde", &["kwin-wayland"]) {
         return;
     }
-    reload_kwin_script();
+    common::kwin_live::reload_kwin_script();
     let dir = tempfile::tempdir().expect("scratch dir");
     let (_daemon, log_path) = start_daemon(dir.path(), "KDE");
     std::thread::sleep(Duration::from_secs(2));

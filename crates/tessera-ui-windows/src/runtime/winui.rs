@@ -17,6 +17,11 @@ impl WinUiRuntimeAdapter {
     pub fn new() -> Self {
         Self::default()
     }
+
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        self.inner.picture_directory = directory;
+        self
+    }
 }
 
 impl AppLifecycle for WinUiRuntimeAdapter {
@@ -125,6 +130,10 @@ impl PreferencesHost for WinUiRuntimeAdapter {
 }
 
 impl HudHost for WinUiRuntimeAdapter {
+    #[cfg(windows)]
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -151,7 +160,8 @@ impl TrayHost for WinUiRuntimeAdapter {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
-        self.inner.create_notifier(drawn)
+        self.inner.create_notifier(drawn, callback)
     }
 }

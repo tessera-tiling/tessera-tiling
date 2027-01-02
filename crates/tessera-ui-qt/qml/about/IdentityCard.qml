@@ -11,6 +11,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: identity?.id ?? ""
     id: identityCard
     // The identity node of the tree, the values of the card, the compact form of the window
     // and the controller that carries the press back.
@@ -28,12 +29,6 @@ Item {
     implicitHeight: identityGrid.implicitHeight + 2 * padBlock
     Accessible.role: Accessible.Grouping
     Accessible.name: Ui.text(Ui.part(identityCard.texts, "title"))
-
-    // What a row of the tree states: the value its node carries, else the words of its node.
-    function stated(row) {
-        const value = Ui.part(row, "value");
-        return value ? (value.value ?? value.text ?? "") : "";
-    }
 
     // The child of `node` the tree calls `name` under `key`, `null` when it has none.
     function keyed(node, name, key) {
@@ -53,19 +48,21 @@ Item {
     // One fact of the environment as a pill; `kind` names the fact in the page's objectNames and
     // `fact` is what a reader hears before the value.
     component Chip: QQC2.Label {
+        textFormat: Text.PlainText
         property string kind: ""
         property string fact: ""
 
         objectName: "about-" + kind
+        color: Ui.mutedText
         font.pointSize: Translation.fontPointSizeTag
-        leftPadding: Translation.spacingRelated
-        rightPadding: Translation.spacingRelated
+        leftPadding: Translation.values.spacingRelated
+        rightPadding: Translation.values.spacingRelated
         topPadding: Translation.spacingHairline
         bottomPadding: Translation.spacingHairline
         background: Rectangle {
             radius: height / 2
             color: "transparent"
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityPillOutline)
         }
         Accessible.name: fact
@@ -94,38 +91,43 @@ Item {
         columnSpacing: Translation.spacingGutter
 
         RowLayout {
+            readonly property string nodeId: identityCard.head?.id ?? ""
             Layout.fillWidth: true
             spacing: Translation.spacingGutter
 
             // The real Tessera icon (colour tiles), never the Layouts stand-in glyph.
-            Kirigami.Icon {
+            SymbolIcon {
+                readonly property string nodeId: identityCard.mark?.id ?? ""
                 objectName: "about-mark"
                 visible: identityCard.mark !== null
                 Layout.alignment: Ui.alignment(identityCard.head, true)
-                Layout.preferredWidth: Ui.measure(identityCard.mark ? identityCard.mark.size : null)
-                Layout.preferredHeight: Ui.measure(identityCard.mark ? identityCard.mark.size : null)
-                source: Ui.symbol(identityCard.mark ? identityCard.mark.symbol : "")
-                isMask: false
                 Accessible.ignored: true
+                art: identityCard.mark?.symbolArt ?? null
+                symbol: identityCard.mark?.symbol ?? ""
             }
 
             ColumnLayout {
+                readonly property string nodeId: identityCard.texts?.id ?? ""
                 Layout.fillWidth: true
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
 
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
+                    readonly property string nodeId: Ui.part(identityCard.texts, "title")?.id ?? ""
                     objectName: "about-brand"
                     Layout.fillWidth: true
                     level: Ui.heading(Ui.part(identityCard.texts, "title"))
                     text: Ui.text(Ui.part(identityCard.texts, "title"))
                     font.pointSize: Translation.fontPointSizeBrand
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(Ui.part(identityCard.texts, "title"))
                     Accessible.name: text
                     // shortcut: no heading level before Qt 6.13; add `Accessible.levelAttribute: 1` when the floor reaches 6.13.
                     Accessible.role: Accessible.Heading
                 }
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
+                    readonly property string nodeId: identityCard.keyed(identityCard.texts, "line", "0")?.id ?? ""
                     objectName: "about-version"
                     Layout.fillWidth: true
                     text: Ui.text(identityCard.keyed(identityCard.texts, "line", "0"))
@@ -137,13 +139,15 @@ Item {
 
                 // What the session reports, one chip each; a chip is read with the name of its fact.
                 Flow {
+                    readonly property string nodeId: identityCard.chips?.id ?? ""
                     Layout.fillWidth: true
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     Repeater {
                         model: Ui.parts(identityCard.chips, "chip")
 
                         Chip {
+                            readonly property string nodeId: modelData?.id ?? ""
                             required property var modelData
                             kind: modelData.key
                             text: modelData.value ?? modelData.text ?? ""
@@ -154,15 +158,27 @@ Item {
             }
         }
 
-        OutlineButton {
-            objectName: "about-copy"
-            readonly property var node: identityCard.copyAction
-            Layout.alignment: identityCard.stacked ? Ui.alignment(identityCard.actions, false) : Ui.alignment(identityCard.identity, true)
-            icon.name: "edit-copy-symbolic"
-            icon.color: Kirigami.Theme.textColor
-            text: Ui.text(node)
-            Accessible.name: text
-            onClicked: if (node) identityCard.controller.press(node.id)
+        RowLayout {
+            readonly property string nodeId: identityCard.actions?.id ?? ""
+            Layout.fillWidth: true
+            Layout.row: identityCard.stacked ? 1 : 0
+            Layout.column: identityCard.stacked ? 0 : 1
+            Layout.leftMargin: -Translation.spacingHairline
+            Layout.alignment: Ui.alignment(identityCard.actions, false) | (identityCard.stacked ? 0 : Ui.alignment(identityCard.identity, true))
+            OutlineButton {
+                readonly property string nodeId: node?.id ?? ""
+                objectName: "about-copy"
+                readonly property var node: identityCard.copyAction
+                Layout.alignment: identityCard.stacked ? Ui.alignment(identityCard.actions, false) : Ui.alignment(identityCard.identity, true)
+                icon.source: Ui.symbolSource(node?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
+                text: Ui.text(node)
+                Accessible.name: text
+                onClicked: if (node) identityCard.controller.press(node.id)
+            }
         }
+
     }
 }

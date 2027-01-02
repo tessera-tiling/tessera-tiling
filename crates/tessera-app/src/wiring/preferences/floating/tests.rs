@@ -44,7 +44,9 @@ fn rule_refusals_are_localized_and_leave_configuration_unchanged() {
             PreferencesChange::ApplyRuleToOpenWindows {
                 app: "Gimp".into(),
                 condition: RuleCondition::App,
-                effect: RuleEffect::Both(0),
+                effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(0),
+                )),
             },
             "error-app-rule-unsupported",
         ),
@@ -290,6 +292,65 @@ fn editing_a_rule_into_float_only_changes_open_windows_when_applied_now() {
 }
 
 #[test]
+fn an_unsupported_saved_destination_can_be_edited_but_not_changed() {
+    use crate::wiring::session_helpers::NO_WORKSPACE_MOVE_FACTORY;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "workspace-assignments:\n  - id: editor\n    workspace: 2\n",
+    )
+    .unwrap();
+    let mut app = scripted_session(path, &NO_WORKSPACE_MOVE_FACTORY);
+    for (workspace, accepted) in [(2, true), (1, false)] {
+        let result = replace_rule(
+            &mut app,
+            RuleSource::Assignment { index: 0 },
+            0,
+            "renamed".into(),
+            RuleCondition::TitleContains("Draft".into()),
+            RuleEffect::Workspace(tessera_core::RuleDestination::named(WorkspaceId::new(
+                workspace,
+            ))),
+            Default::default(),
+        );
+        assert_eq!(result.is_ok(), accepted, "{result:?}");
+    }
+    let rules = app.config().window_workspaces();
+    assert_eq!(rules[0].id, "renamed");
+    assert_eq!(rules[0].named_workspace(), Some(WorkspaceId::new(2)));
+}
+
+/// The file may hold a rule for a workspace alone, so the monitor can go where no window is sent to
+/// a workspace.
+#[test]
+fn the_monitor_of_a_rule_with_an_unsupported_workspace_can_be_removed() {
+    use crate::wiring::session_helpers::NO_WORKSPACE_MOVE_FACTORY;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "workspace-assignments:\n  - id: editor\n    workspace: 2\n    monitor:\n      key: panel\n      name: Studio\n",
+    )
+    .unwrap();
+    let mut app = scripted_session(path, &NO_WORKSPACE_MOVE_FACTORY);
+    let workspace = tessera_core::RuleDestination::named(WorkspaceId::new(2));
+
+    let result = replace_rule(
+        &mut app,
+        RuleSource::Assignment { index: 0 },
+        0,
+        "editor".into(),
+        RuleCondition::App,
+        RuleEffect::Workspace(workspace.clone()),
+        Default::default(),
+    );
+
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(app.config().window_workspaces()[0].destination, workspace);
+}
+
+#[test]
 fn reload_replaces_deferred_floating_rules_and_polarity() {
     static SCRIPT: Script = Script::new();
     static FACTORY: NamedFactory = NamedFactory(MACOS_SLUG, &SCRIPT);
@@ -323,13 +384,13 @@ fn reload_replaces_deferred_floating_rules_and_polarity() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_user = Some(false);
+        .set_user_float(false);
     session
         .state
         .window_mut(WindowId::new(3))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     assert!(
         !session
             .state

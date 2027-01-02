@@ -165,6 +165,9 @@ fn every_swept_page_keeps_the_layout_invariants() {
             layout_violations::<Kinds>(&page.tree, &IcedTable, &inventory)
                 .into_iter()
                 .map(|violation| format!("{:?}: {}", violation.invariant, violation.message))
+                .chain(tessera_ui_test_support::conformance::drawn_violations(
+                    &page.tree, &IcedTable, &inventory,
+                ))
                 .chain(order_violations(&page.tree, &inventory))
                 .map(|violation| format!("{place}: {violation}")),
         );

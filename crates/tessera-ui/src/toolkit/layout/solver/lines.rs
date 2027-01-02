@@ -6,6 +6,7 @@ use super::*;
 impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
     /// The flow the children of `node` go in, in this form.
     pub(in crate::toolkit::layout) fn flow(&self, node: &TreeNode) -> Flow {
+        let gap = self.part_gap(node);
         Flow {
             axis: self.axis(node),
             // The gap of a status banner's look stands between its glyph, text and button along
@@ -13,16 +14,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             gap: if node.look == Look::StatusBanner && self.axis(node) == Axis::Vertical {
                 node.layout.gap.map_or(0, |name| self.table.spacing(name))
             } else {
-                self.gap(node)
+                gap
             },
             align: self.align(node),
             wrap: wraps(&node.layout, self.compact) && !self.is_turned(node),
-            line_gap: node
-                .layout
+            line_gap: container_hints(node, self.compact, self.drawn)
                 .line_gap
-                .map_or_else(|| self.gap(node), |name| self.table.spacing(name)),
-            // A row turned vertical at its width stacks its children like the compact form.
-            shares: shares_extent(&node.layout, self.compact) && !self.is_turned(node),
+                .map_or(gap, |line| line.resolve(self.table)),
+            // A row of a number that stands vertical, turned at its width or declared so, stacks
+            // its children like the compact form.
+            shares: shares_extent(&node.layout, self.compact)
+                && (self.axis(node) == Axis::Horizontal || stack_width(node, self.table).is_none()),
             grid: node.layout.grid,
             trail: node.text.is_some()
                 && row_form(self.axis(node), &node.layout, None, 0) == RowForm::Trailing,
@@ -38,6 +40,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             },
             full_lines: self.compact && self.child(node).compact == Compact::Wrap,
             buttons_end: node.layout.buttons == Some(Align::End),
+            equal: segments_share_line(&node.layout, node.look, self.compact),
         }
     }
 
@@ -55,23 +58,72 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         // `flex: 1 0 100%`: a child that spans the compact line takes one of its own. Only a
         // compact flow has full lines, and `flow_frames` runs the wide solver over cards whose
         // layout already says the form: the span is read as the compact one either way.
+        // A child that runs on in the last line of the text before it takes no room of the
+        // line: it stays on the text's line, inside the text.
+        let runs = self.runs(children, sizes, flow.gap);
         let widths: Vec<u32> = sizes
             .iter()
             .zip(children)
-            .map(|(size, child)| {
-                if flow.full_lines && child_form(&child.layout, true).own_line {
+            .zip(&runs)
+            .map(|((size, child), run)| {
+                if run.is_some() {
+                    0
+                } else if flow.full_lines && child_form(&child.layout, true).own_line {
                     width
                 } else {
                     size.width
                 }
             })
             .collect();
-        flow_lines(
+        flow_lines_with_breaks(
             &widths,
             width,
-            |index| self.lead(children[index], flow.gap),
-            |index| children[index].layout.keeps_with_previous,
+            |index| {
+                if runs[index].is_some() {
+                    0
+                } else {
+                    self.lead(children[index], flow.gap)
+                }
+            },
+            |index| runs[index].is_some() || children[index].layout.keeps_with_previous,
+            |index| !runs[index].is_some() && children[index].layout.can_break_before,
         )
+    }
+
+    /// Where the child at `index`, `child` big, runs on in the last line of the text before
+    /// it, `text` big ([`LayoutSpec::inline_run`]): its offset from the start of that text's
+    /// frame ([`inline_run`]). None when it flows as any other child.
+    pub(in crate::toolkit::layout) fn run_on(
+        &self,
+        children: &[&TreeNode],
+        index: usize,
+        text: Size,
+        child: Size,
+        gap: u32,
+    ) -> Option<(u32, u32)> {
+        let node = children[index];
+        let before = children[..index]
+            .last()
+            .filter(|_| node.layout.inline_run)?;
+        // Native flows carry layout alone. The measurement identifies a text.
+        let last = (self.last_line)(before, text.width)?;
+        inline_run(text, last, self.lead(node, gap), child)
+    }
+
+    /// [`Self::run_on`] of every child of a flow at the sizes it takes.
+    pub(in crate::toolkit::layout) fn runs(
+        &self,
+        children: &[&TreeNode],
+        sizes: &[Size],
+        gap: u32,
+    ) -> Vec<Option<(u32, u32)>> {
+        (0..children.len())
+            .map(|index| {
+                index.checked_sub(1).and_then(|before| {
+                    self.run_on(children, index, sizes[before], sizes[index], gap)
+                })
+            })
+            .collect()
     }
 
     /// The lines of a stacked flow: a child is a line of its own, unless it keeps with the
@@ -114,17 +166,24 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 width: 0,
                 height: 0,
             };
-            for (number, line) in self
-                .lines(children, &sizes, flow, width)
-                .into_iter()
-                .enumerate()
-            {
+            let runs = self.runs(children, &sizes, gap);
+            let lines = self.lines(children, &sizes, flow, width);
+            let mut shared = sizes.clone();
+            self.share_lines(children, &mut shared, &lines, flow, width);
+            for (number, line) in lines.into_iter().enumerate() {
+                let height = shared[line.clone()].iter().map(|size| size.height).max();
                 let run = &sizes[line.clone()];
-                let along = run.iter().map(|size| size.width).sum::<u32>()
-                    + self.gaps(&children[line], gap);
+                // A child that runs on in the text before it adds nothing along the line.
+                let inline = line
+                    .clone()
+                    .filter(|index| runs[*index].is_some())
+                    .map(|index| sizes[index].width + self.lead(children[index], gap))
+                    .sum::<u32>();
+                let along = (run.iter().map(|size| size.width).sum::<u32>()
+                    + self.gaps(&children[line], gap))
+                .saturating_sub(inline);
                 block.width = block.width.max(along);
-                block.height += run.iter().map(|size| size.height).max().unwrap_or(0)
-                    + if number > 0 { flow.line_gap } else { 0 };
+                block.height += height.unwrap_or(0) + if number > 0 { flow.line_gap } else { 0 };
             }
             return block;
         }
@@ -193,8 +252,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                         natural.width,
                         Some(width),
                     )
-                    // A `Fill` part offers no width of its own: reserve its content's floor so
-                    // the fit check cannot see it as free and hand it nothing.
+                    // A Fill part reserves its content floor until siblings take their widths.
                     .unwrap_or_else(|| self.min_content(child, width))
                 })
                 .collect();
@@ -213,7 +271,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     })
                     .max_by_key(|index| {
                         (
-                            children[*index].layout.give_way == GiveWay::Early,
+                            give_way_priority(children[*index].layout.give_way),
                             extents[*index],
                         )
                     })

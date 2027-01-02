@@ -17,6 +17,7 @@ const DECLINED: &str = "cli-gnome-ext-declined";
 const INSTALLED: &str = "cli-gnome-ext-installed";
 const ENABLED: &str = "cli-gnome-ext-enabled";
 const ENABLE_PENDING: &str = "cli-gnome-ext-enable-pending";
+const ALL_OFF: &str = "ui-integration-result-all-off";
 const REMOVED: &str = "cli-gnome-ext-removed";
 const NOT_INSTALLED: &str = "cli-gnome-ext-not-installed";
 const STATUS_CURRENT: &str = "cli-gnome-ext-status-current";
@@ -100,15 +101,18 @@ pub fn execute(
                 AppError::with_detail(message_ids::GNOME_EXTENSION_FAILED, error.to_string())
             })?;
             console.say(INSTALLED, &path)?;
-            match report.enable_failure {
-                None => console.say(ENABLED, &[]),
-                Some(detail) => console.say(
+            use tessera_backend::integration::InstallReport;
+            match report {
+                InstallReport::NextLogin => console.say("cli-gnome-ext-next-login", &[]),
+                InstallReport::Enabled => console.say(ENABLED, &[]),
+                InstallReport::NotEnabled(detail) => console.say(
                     ENABLE_PENDING,
                     &[
                         ("detail", detail),
                         ("uuid", extension.identifier().to_owned()),
                     ],
                 ),
+                InstallReport::AllOff => console.say(ALL_OFF, &[]),
             }
         }
         GnomeExtensionAction::Remove { yes } => {

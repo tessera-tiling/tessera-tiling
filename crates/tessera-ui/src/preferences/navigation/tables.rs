@@ -24,7 +24,6 @@ const TILING: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_TILIN
 const RULES: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_RULES;
 const MAIN_AREA: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_MAIN_AREA;
 const WORKSPACES: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_WORKSPACES;
-const SESSION: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_SESSION;
 
 // Each table opens with the search index for its page, in the
 // page order and with its labels, so a query lists those rows first; the other controls of the page follow under their own labels.
@@ -51,6 +50,18 @@ pub(super) const APPLICATION_ANCHORS: &[SearchAnchor] = &[
         &[],
     )
     .on_menu_bar(tessera_i18n::ids::UI_LABEL_SHOW_MENUBAR_ICON),
+    SearchAnchor::control(
+        crate::preferences::edit::ControlId::NotifyNewVersion.id(),
+        tessera_i18n::ids::UI_LABEL_NOTIFY_NEW_VERSION,
+        &[tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES],
+    )
+    .when_offered(),
+    SearchAnchor::control(
+        crate::preferences::edit::ControlId::CheckNewVersion.id(),
+        tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
+        &[tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES],
+    )
+    .when_offered(),
     SearchAnchor::control(
         crate::preferences::edit::ControlId::NotificationStyle.id(),
         tessera_i18n::ids::UI_SEARCH_ENTRY_NOTICES,
@@ -98,6 +109,16 @@ pub(super) const APPLICATION_ANCHORS: &[SearchAnchor] = &[
         &[],
     )
     .when_offered(),
+    SearchAnchor::control(
+        K::AccentFollow.id(),
+        tessera_i18n::ids::UI_LABEL_ACCENT_FOLLOW,
+        &[APPEARANCE],
+    ),
+    SearchAnchor::control(
+        K::AccentColor.id(),
+        tessera_i18n::ids::UI_LABEL_ACCENT_COLOR,
+        &[APPEARANCE],
+    ),
 ];
 
 pub(super) const SESSION_ANCHORS: &[SearchAnchor] = &[
@@ -127,6 +148,12 @@ pub(super) const SESSION_ANCHORS: &[SearchAnchor] = &[
     )
     .of(K::FollowThrown)
     .when_offered(),
+    SearchAnchor::control(
+        "session.return-monitor",
+        tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
+        &[],
+    )
+    .of(K::ReturnMonitor),
     SearchAnchor::control(
         "session.workspace-auto-back-and-forth",
         tessera_i18n::ids::UI_LABEL_WORKSPACE_AUTO_BACK_AND_FORTH,
@@ -207,6 +234,11 @@ pub(super) const SPACING_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_LABEL_DISABLE_PADDING_ON_BUILTIN_DISPLAY,
         &[PADDING],
     ),
+    SearchAnchor::control(
+        K::SmartGaps.id(),
+        tessera_i18n::ids::UI_LABEL_SMART_GAPS,
+        &[PADDING, SPACING],
+    ),
 ];
 
 pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
@@ -268,6 +300,8 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_SECTION_LAYOUTS_CUSTOM,
         &[LAYOUTS],
     )
+    .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
+    .when_offered()
     .focusing("layouts.custom-layouts-folder"),
     SearchAnchor::control(
         "layouts.available",
@@ -330,24 +364,14 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER,
         &[LAYOUTS],
     )
+    .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
+    .when_offered()
     .named(tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER),
     SearchAnchor::control(
         "layouts.table",
         tessera_i18n::ids::UI_LAYOUTS_WHERE_TITLE,
         &[LAYOUTS, WORKSPACES],
     ),
-    SearchAnchor::control(
-        crate::preferences::edit::ControlId::SessionScope.id(),
-        tessera_i18n::ids::UI_LABEL_SCOPE,
-        &[MONITORS, TILING, SESSION],
-    )
-    .when_offered(),
-    SearchAnchor::control(
-        crate::preferences::edit::ControlId::SessionOutput.id(),
-        tessera_i18n::ids::UI_LABEL_OUTPUT,
-        &[MONITORS],
-    )
-    .when_offered(),
 ];
 
 /// The rule rows, then the mode choices and the small-window threshold,

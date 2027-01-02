@@ -1,6 +1,6 @@
 # Print an optspec for argparse to handle cmd's options that are independent of any subcommand.
 function __fish_tessera_global_optspecs
-    string join \n h/help V/version preferences autostart preferences-window debug-info include-apps log v/verbose json tiling-enabled tiling-disabled window-margins no-window-margins window-max-count= window-margin-size=
+    string join \n h/help V/version preferences autostart preferences-window page= debug-info include-apps log v/verbose json tiling-enabled tiling-disabled window-margins no-window-margins window-max-count= window-margin-size=
 end
 
 function __fish_tessera_needs_command
@@ -24,6 +24,7 @@ function __fish_tessera_using_subcommand
     contains -- $cmd[1] $argv
 end
 
+complete -c tessera -n "__fish_tessera_needs_command" -l page -r
 complete -c tessera -n "__fish_tessera_needs_command" -l window-max-count -r -f
 complete -c tessera -n "__fish_tessera_needs_command" -l window-margin-size -r -f
 complete -c tessera -n "__fish_tessera_needs_command" -s h -l help

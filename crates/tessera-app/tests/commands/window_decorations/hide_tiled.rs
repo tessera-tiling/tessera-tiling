@@ -193,7 +193,8 @@ fn zero_extents_replan_the_tile_through_the_conciliator() {
             .corrections
             .contains(&Correction::RequestFrame {
                 window: id(1),
-                frame: tile
+                frame: tile,
+                movement: None,
             }),
         "the conciliator asks for the tile again: {:?}",
         fx.session.last_reconciliation()

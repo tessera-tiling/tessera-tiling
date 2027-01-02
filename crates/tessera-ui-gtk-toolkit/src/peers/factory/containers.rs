@@ -59,13 +59,27 @@ impl GtkFactory {
     pub(super) fn realize_nav_item(&mut self, node: &ResolvedNode) -> GtkControl {
         let send = Rc::new(self.reporter(node));
         let height = px(self.table.metric(Measure::NavRowHeight));
-        let built = self.adopted_or(node, move || {
+        let built = if let Some(built) = self.adopted(node) {
+            built
+        } else {
+            let symbol = self.symbol_widget(node);
+            let glyph = symbol
+                .as_ref()
+                .map(|(area, _)| area.clone().upcast())
+                .or_else(|| icon_glyph(node.symbol));
             let label = line();
             let row = gtk4::ListBoxRow::builder()
                 .activatable(true)
                 .height_request(height)
-                .child(&label)
                 .build();
+            if let Some(glyph) = glyph {
+                let content = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
+                content.append(&glyph);
+                content.append(&label);
+                row.set_child(Some(&content));
+            } else {
+                row.set_child(Some(&label));
+            }
             // The keys reach the row through its `activate` signal; a click reaches the list,
             // which activates the row without it, so the row hears the click itself.
             row.connect_activate({
@@ -75,21 +89,24 @@ impl GtkFactory {
             let click = gtk4::GestureClick::new();
             click.connect_released(move |_, _, _, _| send(Edit::Press));
             row.add_controller(click);
-            Built::new(&row, TextSink::Titled(label, row.clone().upcast()))
-        });
+            let mut built = Built::new(&row, TextSink::Titled(label, row.clone().upcast()));
+            built.symbol = symbol;
+            built
+        };
         self.control(node, built)
     }
 
     /// The line between rows of the sidebar's list: a `GtkSeparator` in a row the list never
-    /// selects, activates or focuses, out of the accessibility tree. The row is what the list
-    /// holds; the line is the control, the component the profile names, and the native widget
-    /// placed at the frame the core solves: centred in the row, which has no padding of its own
-    /// (`ROW_CLASS`), the list's gap around it.
+    /// selects, activates or focuses, out of the accessibility tree. The row is only as tall as
+    /// the line. The gap above it and the gap under it are the look's sidebar rule, written as
+    /// margins when the list lays the row out — not the list's own gap.
     pub(super) fn realize_separator(&mut self, node: &ResolvedNode) -> GtkControl {
-        let built = self.adopted_or(node, || {
+        let thickness = px(self.table.sidebar_separator().1);
+        let built = self.adopted_or(node, move || {
             let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
             line.set_accessible_role(gtk4::AccessibleRole::Presentation);
             line.set_valign(gtk4::Align::Center);
+            line.set_size_request(-1, thickness);
             let row = gtk4::ListBoxRow::builder()
                 .activatable(false)
                 .selectable(false)
@@ -139,14 +156,13 @@ impl GtkFactory {
             .as_ref()
             .and_then(|parent| self.placed.get(parent))
             .is_some_and(|(kind, _)| *kind == NodeKind::ListRow);
-        let in_list = node
+        let in_list_or_fold = node
             .parent
             .as_ref()
             .and_then(|parent| self.placed.get(parent))
-            .is_some_and(|(kind, _)| *kind == NodeKind::List);
-        let is_framed = node.frame == DeclaredFrame::Framed
-            && container(node).axis == Axis::Vertical
-            && !in_card;
+            .is_some_and(|(kind, _)| matches!(kind, NodeKind::List | NodeKind::Fold));
+        let is_framed =
+            DrawnValues::frames_vertical_group(node.frame, container(node).axis, in_card);
         let orientation = if container(node).axis == Axis::Horizontal {
             gtk4::Orientation::Horizontal
         } else {
@@ -175,7 +191,19 @@ impl GtkFactory {
                 .controlled_by(&rows)
                 .hosting(Slots::Rows(rows), None)
         } else if let Some((least, columns)) = container(node).grid {
-            grid_group(least, columns, titled.then_some(node.heading))
+            let (built, wrap, track) = grid_group(least, columns, titled.then_some(node.heading));
+            self.grids.borrow_mut().insert(
+                node.id.clone(),
+                Gridded {
+                    wrap: wrap.downgrade(),
+                    track,
+                    least,
+                    columns,
+                    drawn: Rc::clone(&node.drawn),
+                    compact: node.compact,
+                },
+            );
+            built
         } else if container(node).wrap && titled {
             let built = titled_wrapping_group(node.heading);
             if node.look == Look::FormHeading {
@@ -194,6 +222,9 @@ impl GtkFactory {
             && container(node).axis == Axis::Vertical
         {
             let built = titled_card_group(node.heading);
+            if let (Look::FormRow, TextSink::Label(title)) = (node.look, &built.text) {
+                title.add_css_class(ROW_TITLE_CLASS);
+            }
             if let (None, TextSink::Label(title)) = (node.heading, &built.text) {
                 // A plain title over its options, as a legend: it starts where they start,
                 // past the start pad of the group, and reads in the weight of a group heading.
@@ -210,7 +241,7 @@ impl GtkFactory {
             }
             built
         } else if container(node).axis == Axis::Horizontal
-            && (container(node).wrap && !in_row || in_row && child(node).compact == Compact::Stack)
+            && (container(node).wrap || in_row && child(node).compact == Compact::Stack)
         {
             // A row's controls that stack in the compact form flow instead: the key caps and
             // "Alterar" share a line and "Mais…" wraps under them at the start.
@@ -220,10 +251,11 @@ impl GtkFactory {
             }
             built
         } else {
+            // A name the core keeps on one line ends in an ellipsis: nothing drops under it.
             let built = bare_group_with_name(
                 node.heading,
                 node.text.as_deref(),
-                orientation == gtk4::Orientation::Horizontal,
+                orientation == gtk4::Orientation::Horizontal && child(node).lines.is_none(),
             );
             if let Some(content) = built.root.downcast_ref::<gtk4::Box>() {
                 content.set_orientation(orientation);
@@ -236,10 +268,10 @@ impl GtkFactory {
             }
             built
         };
-        // A list writes the gap before a row on the widget it holds, and a group whose widget
+        // A list or fold writes the gap before a row on the widget it holds, and a group whose widget
         // is its own flow leaves its top and start margins to that write: a group that pads
         // itself in a list (`.empty`) stands in a box of its own, so its pad keeps all four sides.
-        let built = if in_list && container(node).pad.is_some() {
+        let built = if in_list_or_fold && container(node).pad.is_some() {
             padded(built)
         } else {
             built
@@ -255,6 +287,9 @@ impl GtkFactory {
                     node.heading_weight(level as u8 + 1).css(),
                 )),
             );
+        }
+        if let TextSink::Label(heading) = &built.text {
+            limit_lines(heading, node);
         }
         if let Some(name) = node
             .accessible_name
@@ -272,15 +307,23 @@ impl GtkFactory {
             built.root.add_css_class("tessera-verdict");
             set_verdict_role_class(&built.root, node);
         }
-        // The rule above a group that sets itself apart (`.knobs`, `.detail .actions`).
-        if child(node).ruled {
-            built.root.add_css_class(if node.look == Look::Knobs {
-                "tessera-knobs-divided"
-            } else {
-                "tessera-actions-divided"
+        // The rule above a group. A look with a top of its own (`DrawnValues::look_top`) pads the
+        // room under it in the stylesheet, a row of a card pads itself (`.row.stack`), and any
+        // other group keeps the pad it declares.
+        let hint = child(node);
+        let pads = hint.ruled && node.drawn.look_top(node.look) == 0;
+        let built = match hint.divider_pad.filter(|_| pads) {
+            Some(pad) => under_rule(built, px(self.table.spacing(pad))),
+            None => built,
+        };
+        if hint.ruled {
+            built.root.add_css_class(match node.look {
+                Look::Knobs => "tessera-knobs-divided",
+                Look::Actions => "tessera-actions-divided",
+                _ => DIVIDED_CLASS,
             });
         }
-        if node.look == Look::Segmented {
+        if matches!(node.look, Look::Segmented | Look::Levels) {
             built
                 .root
                 .add_css_class(AREA_SEGMENT_STYLE.trim_start_matches('.'));
@@ -349,10 +392,12 @@ impl GtkFactory {
     }
 
     pub(super) fn realize_card(&mut self, node: &ResolvedNode) -> GtkCard {
-        let interactive = !(node.text.is_none()
-            && node.accessible_name.is_none()
-            && matches!(node.state, tessera_ui::toolkit::component::NodeState::None));
-        let built = card(interactive);
+        let interactive = node.look.pressable_card();
+        // A card that shows whether it is chosen is a toggle; the others are plain buttons.
+        let mut built = card(interactive.then_some(match node.state {
+            tessera_ui::toolkit::component::NodeState::None => gtk4::AccessibleRole::Button,
+            _ => gtk4::AccessibleRole::ToggleButton,
+        }));
         match node.look {
             tessera_ui::toolkit::component::Look::AreaCard => {
                 built.root.add_css_class("tessera-area-card")
@@ -385,25 +430,12 @@ impl GtkFactory {
                 if let Some(content) = built.root.first_child() {
                     content.set_valign(gtk4::Align::Center);
                 }
-                // Granted and denied lead a health card as a circled mark (`.health-card .ic`); the
-                // warning triangle and the unknown state only lead a health card, a banner keeps
-                // its own.
-                let glyph = match node.symbol {
-                    Some(Symbol::StatusGranted) => {
-                        Some(circled_glyph(&[&[(7.5, 12.5), (10.5, 15.5), (16.5, 9.0)]]).upcast())
-                    }
-                    Some(Symbol::StatusDenied) => Some(
-                        circled_glyph(&[&[(9.0, 9.0), (15.0, 15.0)], &[(15.0, 9.0), (9.0, 15.0)]])
-                            .upcast(),
-                    ),
-                    symbol => banner_glyph(symbol).or_else(|| match symbol {
-                        Some(Symbol::Warning) => Some(symbolic_icon("dialog-warning-symbolic")),
-                        Some(Symbol::StatusUnknown) => {
-                            Some(symbolic_icon("dialog-information-symbolic"))
-                        }
-                        _ => None,
-                    }),
-                };
+                let symbol = self.symbol_widget(node);
+                let glyph = symbol
+                    .as_ref()
+                    .map(|(area, _)| area.clone().upcast())
+                    .or_else(|| icon_glyph(node.symbol));
+                built.symbol = symbol;
                 if let (Some(glyph), Some(root)) = (glyph, built.root.downcast_ref::<gtk4::Box>()) {
                     glyph.set_valign(gtk4::Align::Center);
                     root.prepend(&glyph);
@@ -459,6 +491,10 @@ impl GtkFactory {
         if matches!(node.look, Look::RowList | Look::Carded) {
             built.root.add_css_class("tessera-window-list");
         }
+        // The fill of a row at an end of a card stays inside the round corners of the card.
+        if matches!(node.look, Look::Boxed | Look::RowList | Look::Carded) {
+            built.root.set_overflow(gtk4::Overflow::Hidden);
+        }
         let core = self.core(node, built);
         finished(GtkList { core }, node)
     }
@@ -495,6 +531,15 @@ impl GtkFactory {
         if node.look == tessera_ui::toolkit::component::Look::ShortcutRow {
             built.root.add_css_class("tessera-shortcut-row");
         }
+        // A row to read is never lower than the core says; its text and key caps can make it higher.
+        if node.look == Look::ReadRow
+            && let Some(least) = node
+                .drawn
+                .look_box(node.look)
+                .and_then(|boxed| boxed.min_height)
+        {
+            built.root.set_size_request(-1, px(least));
+        }
         // A row the core draws boxed (`rows::row_look`) is framed like a boxed list.
         if node.look == Look::Boxed {
             built.root.add_css_class("tessera-boxed");
@@ -528,4 +573,12 @@ fn padded(mut built: Built) -> Built {
         host.own_flow.set(false);
     }
     built
+}
+
+/// `built` across the whole width of a box of its own, `room` under the top edge that draws the
+/// rule.
+fn under_rule(built: Built, room: i32) -> Built {
+    built.root.set_halign(gtk4::Align::Fill);
+    built.root.set_margin_top(room);
+    padded(built)
 }

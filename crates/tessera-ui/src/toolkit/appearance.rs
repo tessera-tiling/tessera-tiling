@@ -1,8 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Host desktop appearance preferences and pure color-scheme classification.
 
+use crate::color_scheme::SchemeChoice;
 use crate::toolkit::names::ColorScheme;
 use crate::wcag::relative_luminance;
+use std::ffi::CStr;
+use std::time::Duration;
+
+/// Maximum wait for one desktop-settings portal query.
+pub const SETTINGS_PORTAL_READ_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// Interval between desktop-settings bus polls.
+pub const SETTINGS_PORTAL_POLL_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Whether the GNOME animation preference should be read after a portal response.
+/// Any numeric portal report is authoritative, even if it does not request reduced motion.
+#[must_use]
+pub const fn should_read_gnome_motion_fallback(portal_setting: Option<u32>) -> bool {
+    portal_setting.is_none()
+}
+
+/// Resolves portal and GNOME animation facts into the session motion preference.
+#[must_use]
+pub fn reduced_motion_from_sources(
+    portal_setting: Option<u32>,
+    gnome_animations_enabled: Option<bool>,
+) -> bool {
+    if should_read_gnome_motion_fallback(portal_setting) {
+        gnome_animations_enabled == Some(false)
+    } else {
+        portal_setting == Some(1)
+    }
+}
+
+/// Classifies a native long-animation duration as a reduced-motion preference.
+/// Kirigami reports zero or one millisecond when animations are disabled.
+#[must_use]
+pub const fn reduced_motion_for_long_duration(milliseconds: i32) -> bool {
+    milliseconds <= 1
+}
 
 /// Relative luminance threshold separating dark and light background colors.
 const DARK_LUMINANCE_THRESHOLD: f64 = 0.25;
@@ -51,6 +87,74 @@ pub fn classify_color_scheme(theme_name: Option<&str>, bg_rgb: Option<[f32; 3]>)
     }
 
     ColorScheme::Light
+}
+
+/// The portal wins; a dark name avoids probing a theme that has not activated yet.
+pub fn desktop_color_scheme(
+    portal: Option<ColorScheme>,
+    theme: impl FnOnce() -> String,
+    background: impl FnOnce() -> Option<[f32; 3]>,
+) -> ColorScheme {
+    portal.unwrap_or_else(|| {
+        let name = theme();
+        if classify_color_scheme(Some(&name), None) == ColorScheme::Dark {
+            ColorScheme::Dark
+        } else {
+            classify_color_scheme(Some(&name), background())
+        }
+    })
+}
+
+/// A portal-aware native theme follows its own setting. Force only the dark local fallback.
+pub fn adwaita_system_scheme(
+    portal: Option<ColorScheme>,
+    local: impl FnOnce() -> ColorScheme,
+) -> SchemeChoice {
+    if portal.is_none() && local() == ColorScheme::Dark {
+        SchemeChoice::Dark
+    } else {
+        SchemeChoice::System
+    }
+}
+
+pub fn composite_theme_background(
+    [red, green, blue, alpha]: [f32; 4],
+    window: Option<[f32; 3]>,
+) -> [f32; 3] {
+    let [wr, wg, wb] = window.unwrap_or([1.0; 3]);
+    [
+        red * alpha + wr * (1.0 - alpha),
+        green * alpha + wg * (1.0 - alpha),
+        blue * alpha + wb * (1.0 - alpha),
+    ]
+}
+
+pub fn gtk_preview_design(desktop: &str) -> crate::Design {
+    if crate::provider::is_xfce_desktop(desktop) {
+        crate::Design::Xfce
+    } else {
+        crate::Design::Gnome
+    }
+}
+
+pub const fn preferred_kde_schemes(dark: bool) -> &'static [&'static CStr] {
+    if dark {
+        &[c"BreezeDark", c"Breeze Dark"]
+    } else {
+        &[c"BreezeLight", c"Breeze Light", c"Breeze"]
+    }
+}
+
+pub fn palette_dark([red, green, blue]: [f64; 3]) -> bool {
+    0.299 * red + 0.587 * green + 0.114 * blue <= 0.5
+}
+
+pub fn keeps_native_palette(choice: SchemeChoice, dark: bool, high_contrast: bool) -> bool {
+    choice == SchemeChoice::System || high_contrast || (choice == SchemeChoice::Dark) == dark
+}
+
+pub const fn panel_dark(host_dark: bool, lightness: f64) -> bool {
+    host_dark || lightness < 0.5
 }
 
 /// The color scheme a preview appearance request names, or [`None`] when the host's stands.
@@ -137,40 +241,38 @@ mod tests {
         assert_eq!(preview_color_scheme(Some("")), None);
         assert_eq!(preview_color_scheme(Some("banana")), None);
     }
+
+    #[test]
+    fn motion_portal_query_and_poll_use_the_shared_deadlines() {
+        assert_eq!(SETTINGS_PORTAL_READ_TIMEOUT, Duration::from_secs(25));
+        assert_eq!(SETTINGS_PORTAL_POLL_INTERVAL, Duration::from_secs(1));
+    }
+
+    #[test]
+    fn motion_defaults_to_false_and_any_numeric_portal_answer_overrides_gnome() {
+        assert!(!reduced_motion_from_sources(None, None));
+        assert!(reduced_motion_from_sources(None, Some(false)));
+        assert!(!reduced_motion_from_sources(None, Some(true)));
+        assert!(!reduced_motion_from_sources(Some(0), Some(false)));
+        assert!(reduced_motion_from_sources(Some(1), Some(true)));
+        assert!(!reduced_motion_from_sources(Some(2), Some(false)));
+    }
+
+    #[test]
+    fn any_numeric_portal_value_suppresses_the_gnome_fallback_read() {
+        assert!(should_read_gnome_motion_fallback(None));
+        for value in [0, 1, 2] {
+            assert!(!should_read_gnome_motion_fallback(Some(value)));
+        }
+    }
+
+    #[test]
+    fn a_long_animation_duration_of_one_millisecond_or_less_means_reduced_motion() {
+        assert!(reduced_motion_for_long_duration(0));
+        assert!(reduced_motion_for_long_duration(1));
+        assert!(!reduced_motion_for_long_duration(2));
+    }
 }
 
-/// The colours of a dark native palette, as `(red, green, blue)`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct NativePalette {
-    /// Window background.
-    pub window: (u8, u8, u8),
-    /// Background of views and fields.
-    pub view: (u8, u8, u8),
-    /// Background of buttons and tooltips.
-    pub button: (u8, u8, u8),
-    /// Text.
-    pub text: (u8, u8, u8),
-    /// Secondary text.
-    pub muted: (u8, u8, u8),
-    /// Accent.
-    pub accent: (u8, u8, u8),
-    /// The middle tone of the base colours: what a toolkit paints between window and view.
-    pub mid: (u8, u8, u8),
-    /// The lighter tone of the base colours: what a toolkit paints as a raised surface.
-    pub light: (u8, u8, u8),
-    /// The brightest text tone: what a toolkit paints on a bright surface.
-    pub bright: (u8, u8, u8),
-}
-
-/// The dark palette a provider applies when the dark scheme is forced.
-pub const DARK_NATIVE_PALETTE: NativePalette = NativePalette {
-    window: (0x23, 0x26, 0x29),
-    view: (0x1b, 0x1e, 0x20),
-    button: (0x31, 0x36, 0x3b),
-    text: (0xef, 0xf0, 0xf1),
-    muted: (0xa1, 0xa9, 0xb1),
-    accent: (0x3d, 0xae, 0xe9),
-    mid: (0x3c, 0x42, 0x48),
-    light: (0x3c, 0x42, 0x48),
-    bright: (0xff, 0xff, 0xff),
-};
+#[cfg(test)]
+mod schemes;

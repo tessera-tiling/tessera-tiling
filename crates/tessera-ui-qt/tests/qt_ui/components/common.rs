@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
 use crate::support::fixtures::{
-    OpenWindow, Probe, QmlProbe, ScriptedPicker, Sent, State, diagnostic_summary,
+    OpenWindow, Probe, QmlProbe, ScriptedPicker, Sent, State, assert_paints, diagnostic_summary,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,6 +15,28 @@ use tessera_ui::view_model::UiModel;
 use tessera_ui_qt::platform::bridge;
 use tessera_ui_qt::platform::shim::Root;
 use tessera_ui_qt::preferences::window::Services;
+pub(super) fn assert_spacing_pixels(open: &OpenWindow) {
+    use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let image = "appearance-spacing-artwork";
+    assert!(open.root.set_text(image, "reducedMotion", "true"));
+    let drawn = open.app().drawn();
+    let node = spacing_preview(
+        &NodeId::root(Surface::Preferences),
+        spacing_of(&UiModel::for_locale("en").preferences),
+        &drawn,
+    );
+    let frame = node.preview.unwrap();
+    let (w, h) = tessera_ui::preview::extent(&frame, &drawn);
+    let plan = tessera_ui::preferences::pages::previews::picture_plan_settled(&frame, &drawn, w, h)
+        .expect("spacing plan");
+    assert_eq!(
+        plan.windows.len(),
+        3,
+        "the spacing picture contains three windows"
+    );
+    assert_paints(open, image, &frame, open.text(image, "dark") == "true");
+}
 
 /// An open window of `app`, not placed on any area.
 pub(super) fn opening(app: &str, instance: &str, title: Option<&str>) -> OpenWindowRow {
@@ -46,6 +68,8 @@ pub(super) struct Session {
     pub(super) title: Option<String>,
     /// The workspace rules the session holds, application and area.
     pub(super) assignments: &'static [(&'static str, u32)],
+    /// The window titles of the first workspace rule: it has one row for each.
+    pub(super) area_titles: &'static [&'static str],
     /// Whether the session cannot open windows on an area.
     pub(super) no_areas: bool,
 }
@@ -64,6 +88,7 @@ impl Session {
             picker: None,
             title: None,
             assignments: &[],
+            area_titles: &[],
             no_areas: false,
         }
     }
@@ -77,6 +102,12 @@ impl Session {
     /// The session also holds the workspace rules `rules`: application and area.
     pub(super) fn assigned(mut self, rules: &'static [(&'static str, u32)]) -> Self {
         self.assignments = rules;
+        self
+    }
+
+    /// The first workspace rule names the window titles `titles`.
+    pub(super) fn first_area_titles(mut self, titles: &'static [&'static str]) -> Self {
+        self.area_titles = titles;
         self
     }
 
@@ -142,6 +173,7 @@ impl Session {
         let windows = self.windows;
         let title = self.title;
         let assignments = self.assignments;
+        let area_titles = self.area_titles;
         let no_areas = self.no_areas;
         let until = self.until;
         let mut model = UiModel::for_locale(self.locale).preferences;
@@ -160,11 +192,21 @@ impl Session {
             .collect();
         model.workspace_assignment_rows = assignments
             .iter()
+            .enumerate()
             .map(
-                |(app, area)| tessera_ui::preferences::WorkspaceAssignmentRow {
+                |(index, (app, area))| tessera_ui::preferences::WorkspaceAssignmentRow {
                     id: (*app).to_owned(),
-                    window_titles: Vec::new(),
-                    workspace: *area,
+                    window_titles: if index == 0 {
+                        area_titles
+                            .iter()
+                            .map(|title| (*title).to_owned())
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                    destination: tessera_core::rules::RuleDestination::named(
+                        tessera_core::model::WorkspaceId::new(*area),
+                    ),
                     enabled: true,
                 },
             )
@@ -271,6 +313,30 @@ impl Rules {
         }
         let data = self.data();
         walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
+    }
+
+    /// The verdict's glyph is the picture of its node, in the brand ink the core declares for
+    /// it, and not the colour of the box.
+    pub(super) fn assert_verdict_glyph(&self) {
+        let key = self.painted_symbol("rules-verdict-glyph");
+        let node = self
+            .node("/test/verdict/glyph")
+            .expect("the verdict glyph node");
+        assert_eq!(node["symbolArt"]["key"].as_u64(), Some(key));
+        let dark = self.text("rules-verdict-glyph", "dark") == "true";
+        let brand = tessera_ui::brand::brand(dark).brand;
+        let art = self.symbol("rules-verdict-glyph", "source").1;
+        assert!(
+            art.rgba
+                .as_chunks::<4>()
+                .0
+                .contains(&[brand.0, brand.1, brand.2, 255]),
+            "the glyph is not painted in the brand ink"
+        );
+        assert_ne!(
+            self.text("rules-verdict-fill", "color").to_lowercase(),
+            brand.hex().to_lowercase()
+        );
     }
 
     /// The text of the node ending `suffix`, as the peer realized it.
@@ -401,24 +467,9 @@ pub(super) const GALLERY_URL: &str =
 
 pub(super) const ABOUT_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/AboutPanel.qml";
 
-/// `Image.Ready`, as the status property reads back as text.
-pub(super) const IMAGE_READY: &str = "Ready";
-
 /// `QAccessible::Heading` (https://doc.qt.io/qt-6/qaccessible.html#Role-enum), the role a
 /// reader announces as a heading.
 pub(super) const ACCESSIBLE_HEADING: i32 = 0x414;
-
-/// The SVG a preview `source` carries. Qt writes the URL back in its own spelling (it
-/// leaves some characters decoded), so the SVG is compared, not the spelling.
-pub(super) fn svg_of(source: &str) -> String {
-    let body = source
-        .strip_prefix("data:image/svg+xml;utf8,")
-        .unwrap_or_else(|| panic!("not an svg data uri: {source}"));
-    percent_encoding::percent_decode_str(body)
-        .decode_utf8()
-        .expect("utf-8")
-        .into_owned()
-}
 
 /// A rich panel loaded on its own over a snapshot the test can change, as the application's
 /// snapshot changes while the window is open.
@@ -481,7 +532,9 @@ pub(super) fn open_panel(url: &str, model: PreferencesModel) -> Panel {
 /// gallery has entries with each mark and with none.
 pub(super) fn gallery_model() -> PreferencesModel {
     let mut model = UiModel::for_locale("en").preferences;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let ids: Vec<_> = model.layouts.available().iter().map(|e| e.id).collect();
     model.selected_layout = ids[1];
     model.layouts.active_cycle = vec![ids[0], ids[1]];

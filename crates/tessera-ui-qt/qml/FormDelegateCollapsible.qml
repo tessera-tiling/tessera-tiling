@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FormDelegateCollapsible.qml
 // A section that opens and closes, as fold: its title,
-// a short summary of what is inside aligned right, and a chevron that points down while closed.
+// a short summary of what is inside aligned right, and the chevron of the fold node.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -12,10 +12,10 @@ import app.tesseratiling.tessera
 FormCard.AbstractFormDelegate {
     id: control
 
-    leftPadding: Translation.spacingControlPadH
-    rightPadding: Translation.spacingControlPadH
-    topPadding: Translation.spacingControlPadV
-    bottomPadding: Translation.spacingControlPadV
+    leftPadding: Translation.values.spacingControlPadH
+    rightPadding: Translation.values.spacingControlPadH
+    topPadding: Translation.values.spacingControlPadV
+    bottomPadding: Translation.values.spacingControlPadV
     implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureFoldMinHeight)
 
     property string label: ""
@@ -27,6 +27,8 @@ FormCard.AbstractFormDelegate {
     property string spokenNote: ""
     // What the section holds, in a few words beside the title; empty draws nothing.
     property string summary: ""
+    // The neutral raster of the fold node's chevron.
+    property var art: null
     property bool collapsed: true
     default property alias content: innerContent.data
 
@@ -89,23 +91,27 @@ FormCard.AbstractFormDelegate {
     }
 
     contentItem: ColumnLayout {
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: control.objectName + "-title"
                 text: control.label
+                // Let the summary wrap first, leaving room for a long title to wrap as well.
+                Layout.minimumWidth: ShellActions.collapsibleTitleWidth(implicitWidth, control.availableWidth)
                 Layout.fillWidth: true
                 font.pointSize: Translation.fontPointSizeBody
-                font.weight: Font.Medium
+                font.weight: Translation.values.weightFoldTitle
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: control.objectName + "-summary"
                 visible: control.summary !== ""
                 Layout.fillWidth: true
@@ -118,20 +124,16 @@ FormCard.AbstractFormDelegate {
                 Accessible.ignored: true
             }
 
-            Kirigami.Icon {
+            SymbolIcon {
                 objectName: control.objectName + "-chevron"
-                source: Ui.symbol("disclosure")
-                rotation: control.collapsed ? 0 : 180
-                isMask: true
-                color: Ui.textColor
+                art: control.art
                 Accessible.ignored: true
-                implicitWidth: Translation.iconSmall
-                implicitHeight: Translation.iconSmall
             }
         }
 
         // A long warning wraps under the header instead of running off the card.
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: control.statusMessage
             font.pointSize: Translation.fontPointSizeBody

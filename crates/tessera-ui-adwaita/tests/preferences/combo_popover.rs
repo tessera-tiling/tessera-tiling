@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! An open dropdown in libadwaita stays inside its row and pads its items, as the native menu
 //! of the prototype does (`.menu button { padding: 6px 10px }`): the popover ends at the
 //! dropdown's right edge, never past it toward the window edge, every item shows its whole

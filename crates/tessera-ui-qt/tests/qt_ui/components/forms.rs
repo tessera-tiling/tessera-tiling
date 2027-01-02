@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, screenshot_dir};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, art_keys, screenshot_dir};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, toolkit::layout::WindowSpec};
 
@@ -60,13 +60,107 @@ fn assert_switch_beside_text(open: &OpenWindow, row: &str) {
 }
 
 crate::support::qt_tests! {
+    fn qml_preserves_named_and_drawn_gap_values() {
+        let probe = QmlProbe::write_file("DrawnGapProbe.qml", r#"
+            import QtQuick
+            import QtQuick.Controls as QQC2
+            import app.tesseratiling.tessera
+            QQC2.ApplicationWindow {
+                objectName: "gap-probe"
+                width: 240; height: 120; visible: true
+                property real named: Ui.space("Tight")
+                property real expectedNamed: Translation.values.spacingTight
+                property real drawn: Ui.space(41)
+                property real zero: Ui.space(0)
+            }
+        "#);
+        let page = Session::with(&[]).open_at(&probe.url);
+        assert_eq!(at(&page, "gap-probe", "named"), at(&page, "gap-probe", "expectedNamed"));
+        assert_eq!(at(&page, "gap-probe", "drawn"), 41.0, "QML lost a drawn gap");
+        assert_eq!(at(&page, "gap-probe", "zero"), 0.0, "QML lost a zero gap");
+    }
+
+    fn compact_form_rows_take_their_stack_gap_from_the_core() {
+        use tessera_ui::{Design, toolkit::{drawn::DrawnValues, names::Spacing}};
+        let qml = "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+            QQC2.ApplicationWindow { width: 430; height: 600; visible: true; property bool compact: true\n\
+            Column { width: parent.width\n\
+            NumberRow { objectName: \"gap-help\"; width: parent.width; label: \"Margin\"; description: \"Between windows\"; from: 0; to: 40 }\n\
+            NumberRow { objectName: \"gap-bare\"; width: parent.width; label: \"Margin\"; from: 0; to: 40 }\n\
+            } }";
+        for (token, expected) in [(Spacing::Help, 4.0), (Spacing::Page, 22.0)] {
+            let probe = QmlProbe::write_file("FormGapProbe.qml", qml);
+            let mut model = UiModel::for_locale("en").preferences;
+            model.drawn = DrawnValues::for_design(Design::Kde);
+            model.drawn.form_rows_stack = Some(token);
+            let open = OpenWindow::builder().model(model).open_at(&probe.url);
+            support::settle();
+            for (row, text) in [("gap-help", "description"), ("gap-bare", "label")] {
+                let words = format!("{row}-{text}");
+                let controls = format!("{row}-controls");
+                assert!(support::until(|| open.root.item_rect(&controls).is_some()));
+                let [_, top, _, height] = open.root.item_rect(&words).expect("the form words have bounds");
+                let [_, next, _, _] = open.root.item_rect(&controls).expect("the form controls have bounds");
+                let gap = next - top - height;
+                assert!((gap - expected).abs() <= 1.0,
+                    "the form ignores the core stack gap: {row} {token:?}, expected {expected}, got {gap}");
+            }
+        }
+    }
+
+    fn the_where_table_draws_the_gap_its_core_look_declares() {
+        use tessera_ui::{Design, preferences::{ArrangementChoice, edit::ControlId}, toolkit::drawn::DrawnValues};
+        let qml = "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+            QQC2.ApplicationWindow { width: @WIDTH@; height: 900; visible: true; property bool compact: @COMPACT@\n\
+            LayoutGalleryPanel { id: shown; objectName: \"layouts-panel\"; anchors.fill: parent }\n\
+            PanelLayout { panel: shown; compact: @COMPACT@ } }";
+        for compact in [false, true] {
+            for (gap, expected) in [(None, 10), (Some(37), 37)] {
+                let width = if compact { 430 } else { 1120 };
+                let source = qml.replace("@WIDTH@", &width.to_string()).replace("@COMPACT@", &compact.to_string());
+                let probe = QmlProbe::write_file("MatrixGapProbe.qml", &source);
+                let mut model = UiModel::for_locale("en").preferences;
+                model.drawn = DrawnValues::for_design(Design::Kde);
+                if let Some(gap) = gap {
+                    model.drawn.layouts.matrix_column_gap = gap;
+                }
+                model.per_workspace_layouts = false;
+                model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
+                model.arrangement = ArrangementChoice::IndependentPerOutput;
+                let open = OpenWindow::builder().model(model).open_at(&probe.url);
+                support::settle();
+                let key = ControlId::TilingLayout.id();
+                let first = format!("layouts-where-cell-{key}-DP-1");
+                let second = format!("layouts-where-cell-{key}-DP-2");
+                let mut pairs = vec![
+                    (format!("layouts-where-area-{key}"), first.clone()),
+                    (first, second),
+                ];
+                if !compact {
+                    pairs.push(("layouts-where-column-DP-1".to_owned(), "layouts-where-column-DP-2".to_owned()));
+                    let [_, top, _, height] = open.root.item_rect("layouts-where-head").expect("the matrix head has bounds");
+                    let [_, next, _, _] = open.root.item_rect(&format!("layouts-where-row-{key}")).expect("the matrix row has bounds");
+                    assert!((next - top - height).abs() <= 1.0, "the matrix ignores its core gap: extra gap between table rows");
+                }
+                for (before, after) in pairs {
+                    assert!(support::until(|| open.root.item_rect(&after).is_some()));
+                    let [left, top, width, height] = open.root.item_rect(&before).expect("the preceding matrix part has bounds");
+                    let [next_left, next_top, _, _] = open.root.item_rect(&after).expect("the next matrix part has bounds");
+                    let gap = if compact { next_top - top - height } else { next_left - left - width };
+                    assert!((gap - f64::from(expected)).abs() <= 1.0,
+                        "the matrix ignores its core gap: {before} to {after}, expected {expected}, got {gap}");
+                }
+            }
+        }
+    }
+
     /// The groups follow the order of the plan: identity and environment, state, what the
     /// system does not offer, the notices, then the help (report, recovery, log, license),
     /// whose groups start folded.
     fn the_page_lists_identity_state_missing_notices_and_help_in_that_order() {
         let mut model = UiModel::for_locale("en").preferences;
         model.debug.diagnostic_summary = Some(a_summary(&model, 1, Vec::new()));
-        let panel = open_panel(ABOUT_URL, model);
+        let (_probe, panel) = super::about::open_about(model);
         let order = [
             "about-identity",
             "diag-session",
@@ -78,7 +172,7 @@ crate::support::qt_tests! {
         ];
         let y = |name: &str| -> f64 {
             assert!(panel.visible(name), "{name} is shown");
-            panel.text(name, "y").parse().unwrap()
+            panel.root.corner(name)[1]
         };
         for pair in order.windows(2) {
             // A card that became visible when the diagnostics were read is placed by the next
@@ -307,15 +401,14 @@ crate::support::qt_tests! {
         let _ = open.root.set_text("preferences", "width", "430");
         let _ = open.root.set_text("preferences", "height", "900");
         support::settle();
-        for (section, anchor) in [(SectionId::Application, "application.autostart")] {
-            open.show(section);
-            let row = open.row(anchor);
-            assert_eq!(open.text(&row, "card"), "false", "{anchor} is a card row");
-            assert_switch_beside_text(&open, &row);
-            if let Some(dir) = support::fixtures::kept_screenshot_dir() {
-                let path = dir.join(format!("{section:?}-430.png"));
-                assert!(open.root.grab_png(&path), "the window renders to {path:?}");
-            }
+        let (section, anchor) = (SectionId::Application, "application.autostart");
+        open.show(section);
+        let row = open.row(anchor);
+        assert_eq!(open.text(&row, "card"), "false", "{anchor} is a card row");
+        assert_switch_beside_text(&open, &row);
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join(format!("{section:?}-430.png"));
+            assert!(open.root.grab_png(&path), "the window renders to {path:?}");
         }
     }
     /// A list row pads its content once: the core's block padding above and below, its inline
@@ -382,8 +475,8 @@ crate::support::qt_tests! {
         assert_eq!(page.text("probe-radio-option-0", "checked"), "true");
     }
 
-    /// A fold shows the summary of what it holds beside its title and a chevron that points
-    /// down while closed and up while open.
+    /// A fold shows the summary of what it holds beside its title and the chevron of its node:
+    /// one picture while closed, another while open, neither turned by the window.
     fn a_fold_shows_its_summary_and_where_it_opens() {
         let (_probe, page) = form_probe();
         assert_eq!(
@@ -391,12 +484,37 @@ crate::support::qt_tests! {
             "10 px on every side"
         );
         assert!(page.visible("probe-fold-summary"));
-        let glyph = page.text("probe-fold-chevron", "source");
-        assert!(!glyph.is_empty(), "the look draws a glyph for the disclosure");
-        assert_eq!(page.text("probe-fold-chevron", "rotation"), "0");
         page.click("probe-fold");
         assert_eq!(page.text("probe-fold", "collapsed"), "false");
-        assert_eq!(page.text("probe-fold-chevron", "source"), glyph);
-        assert_eq!(page.text("probe-fold-chevron", "rotation"), "180");
+
+        // The chevron is the core's: one picture of the fold node while closed, another while
+        // open, neither turned by the window.
+        let about = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        let chevron = "diag-details-chevron";
+        let source = about.text(chevron, "source");
+        let drawn = |name: &str| {
+            let (key, art) = about.symbol(name, "source");
+            let data = serde_json::from_str(&about.text("about-controller", "data"))
+                .expect("the page data");
+            let keys = art_keys(&data, "symbol", "disclosure");
+            if !keys.is_empty() {
+                assert!(keys.contains(&key), "{name} draws another node's symbol");
+            }
+            assert_eq!(about.text(name, "rotation"), "0");
+            (key, art.rgba)
+        };
+        assert_eq!(about.text("diag-details", "collapsed"), "true");
+        let closed = drawn(chevron);
+        assert!(about.root.emit("diag-details", "clicked"), "no fold");
+        assert!(support::until(|| about.text("diag-details", "collapsed") == "false"));
+        assert!(
+            support::until(|| {
+                about.symbol(chevron, "source").1.rgba != closed.1
+                    && about.text(chevron, "source") != source
+            }),
+            "the open fold keeps the closed chevron"
+        );
+        let open = drawn(chevron);
+        assert_ne!(closed.0, open.0, "the open fold publishes the closed symbol");
     }
 }

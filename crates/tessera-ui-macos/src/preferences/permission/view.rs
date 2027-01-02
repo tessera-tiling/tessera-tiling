@@ -23,9 +23,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSDictionary;
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::permission::{
-    PermissionPageState, page_id as permission_page_id, request_id, settings_id,
+    PermissionPageState, PermissionWindowAction, page_id as permission_page_id,
+    permission_window_action,
 };
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -46,7 +46,7 @@ fn tree_of(page: &PermissionPageState) -> Tree {
     node.children.push(page.tree());
     let mut root = TreeNode::new(window_id(), NodeKind::Group);
     root.children.push(node);
-    Tree::new(root).expect("the nodes of the page are unique and nested under it")
+    Tree::of(root)
 }
 
 /// The permissions page and the peers [`PermissionPanel::render`] brings to a state.
@@ -105,17 +105,16 @@ pub fn permission_page(
     open_settings: impl Fn() + 'static,
 ) -> (Retained<NSView>, PermissionPanel) {
     let id = permission_page_id(&content_id());
-    let (request_id, settings_id) = (request_id(&content_id()), settings_id(&content_id()));
+    let content = content_id();
     let events = Rc::new(move |event: UiEvent| {
-        if let UiEvent::Control {
-            node,
-            input: Edit::Press,
-        } = event
-        {
-            if node == request_id {
-                request();
-            } else if node == settings_id {
-                open_settings();
+        if let UiEvent::Control { node, input } = event {
+            match permission_window_action(&content, &node, input) {
+                Some(PermissionWindowAction::Arrange) => {
+                    crate::preferences::window::arrange_first()
+                }
+                Some(PermissionWindowAction::Request) => request(),
+                Some(PermissionWindowAction::OpenSettings) => open_settings(),
+                None => {}
             }
         }
     });
@@ -131,7 +130,9 @@ pub fn permission_page(
     // The first draw is the state the page starts in.
     panel.render(&PermissionPageState::new(&content_id()));
     let page = page_view(mtm);
-    let group = panel.view(&id).expect("the page node has its peer");
+    let Some(group) = panel.view(&id) else {
+        return (page, panel);
+    };
     let mut below = page.topAnchor();
     let margin = tessera_ui_tables::macos::AppKitTable.page_margin();
     place_inset(&page, &group, &mut below, margin, (margin, margin));

@@ -105,7 +105,8 @@ impl FrameConciliation {
 /// Whether `window` takes a tiling slot on `workspace`, consulting pending
 /// intents: the core placement projection plus effective membership.
 fn tiled_on(state: &Session, window: &Window, workspace: WorkspaceId) -> bool {
-    state.window_placement(window).is_tiled()
+    !window.model.waiting_for_rule_destination
+        && state.window_placement(window).is_tiled()
         && state.effective_membership(window).contains(workspace)
 }
 

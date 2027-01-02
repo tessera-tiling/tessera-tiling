@@ -98,9 +98,10 @@ pub enum Role {
 
 /// What a node reports. A provider reads it to draw a failure apart from information, and a
 /// success or a warning apart from both; it is not an accessibility [`Role`], which says what
-/// the node is, not how it looks.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+/// the node is, not how it looks. The order is from good news to bad.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Level {
+    #[default]
     Info,
     /// What was asked is in place.
     Success,
@@ -204,6 +205,58 @@ impl NodeKind {
             | Self::Question
             | Self::Sheet
             | Self::TrayMenu
+            | Self::Separator => false,
+        }
+    }
+
+    /// Whether a control of this kind takes keyboard focus directly. A container passes the focus
+    /// to its first control that does; a disabled first control ends the search
+    /// ([`TreeNode::focus_target`](super::TreeNode::focus_target)).
+    pub(super) const fn takes_focus(self) -> bool {
+        match self {
+            Self::Search
+            | Self::NavItem
+            | Self::Switch
+            | Self::Choice
+            | Self::Radio
+            | Self::Entry
+            | Self::TextField
+            | Self::Number
+            | Self::Color
+            | Self::Button
+            | Self::Chip
+            | Self::FieldButton
+            | Self::MenuButton
+            | Self::Link
+            | Self::ShortcutRecorder
+            | Self::Fold
+            | Self::MenuItem => true,
+            Self::Window
+            | Self::Header
+            | Self::Footer
+            | Self::Sidebar
+            | Self::Page
+            | Self::Group
+            | Self::Card
+            | Self::List
+            | Self::ListRow
+            | Self::Diagram
+            | Self::Preview
+            | Self::Note
+            | Self::Feedback
+            | Self::Info
+            | Self::Notification
+            | Self::Banner
+            | Self::Table
+            | Self::Dialog
+            | Self::Question
+            | Self::Sheet
+            | Self::Toast
+            | Self::SecondarySurface
+            | Self::Hud
+            | Self::TrayMenu
+            | Self::AreaBoard
+            | Self::SearchPopup
             | Self::Separator => false,
         }
     }

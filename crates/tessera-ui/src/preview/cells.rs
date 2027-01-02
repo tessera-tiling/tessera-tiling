@@ -28,6 +28,7 @@ pub enum CellKind {
 /// application.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThumbnailCell {
+    pub window: Option<tessera_core::layout::WindowId>,
     /// Where the window sits on the scene.
     pub rect: PreviewRect,
     /// The letter of its application.
@@ -41,6 +42,7 @@ pub struct ThumbnailCell {
 /// them [`CellKind::Floating`] whatever their `main` says.
 pub fn miniature_cells(miniature: &Miniature) -> Vec<ThumbnailCell> {
     let cell = |piece: &MiniaturePiece, kind| ThumbnailCell {
+        window: piece.window,
         rect: piece.rect,
         letter: piece.letter.clone(),
         kind,
@@ -117,8 +119,9 @@ pub fn thumbnail_cells_with(
     let tiled = visible_windows(&windows)
         .into_iter()
         .map(|index| ThumbnailCell {
+            window: initials.tiled[index].window,
             rect: windows[index].rect,
-            letter: initials.tiled[index].clone(),
+            letter: initials.tiled[index].letter.clone(),
             kind: if windows[index].accent {
                 CellKind::Main
             } else {
@@ -136,6 +139,7 @@ pub fn thumbnail_cells_with(
         .map(|(index, letter)| {
             let step = index as f64;
             ThumbnailCell {
+                window: letter.window,
                 rect: PreviewRect {
                     x: scene_width
                         * (thumbnail.floating_start.0 - step * thumbnail.floating_step.0),
@@ -144,7 +148,7 @@ pub fn thumbnail_cells_with(
                     width: scene_width * thumbnail.floating_size.0,
                     height: scene_height * thumbnail.floating_size.1,
                 },
-                letter: letter.clone(),
+                letter: letter.letter.clone(),
                 kind: CellKind::Floating,
             }
         });
@@ -160,8 +164,7 @@ fn cell(
     let (thumbnail, small) = (&drawn.thumbnail, drawn.picture.small);
     let (fill, ink) = match thumbnail_cell.kind {
         CellKind::Main => (PaletteRole::AccentFill, PaletteRole::AccentDots),
-        CellKind::Tiled => (PaletteRole::WindowFill, PaletteRole::WindowStroke),
-        CellKind::Floating => (PaletteRole::WindowFill, PaletteRole::WindowStroke),
+        CellKind::Tiled | CellKind::Floating => (PaletteRole::WindowFill, PaletteRole::Ink),
     };
     let floating = thumbnail_cell.kind == CellKind::Floating;
     let (radius, border) = (small.radius * unit, small.border * unit);

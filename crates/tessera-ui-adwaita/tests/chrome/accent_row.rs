@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The Accent color and "Show notices in" rows of the Application page read as the rows beside
 //! them: their titles in the row title size, weight and inset, said once, and the colour swatch
 //! as wide as the core's swatch width. In the narrow and the wide window, light and dark.

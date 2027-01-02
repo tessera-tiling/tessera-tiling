@@ -76,6 +76,10 @@ pub struct TreeNode {
     /// line, a separator and a submenu that only opens. A library maps a click to it and keeps
     /// no table of ids.
     pub action: Option<crate::tray::TrayAction>,
+    /// A notification needing the longer reading time, including when it has no buttons.
+    pub notice_hold_longer: bool,
+    /// The still picture carried by a native notification.
+    pub notice_picture: Option<crate::notification::NoticePicture>,
     /// The children that are the options of a single choice, in order: exactly one is checked,
     /// or none when the value chosen is not among them, and choosing one replaces the earlier
     /// choice. Empty for a node whose children are no choice. The tree declares the members
@@ -112,6 +116,8 @@ pub struct TreeNode {
     /// Whether the node, a shortcut recorder, listens for a combination now: a fact the core
     /// holds. A library shows the prompt while it is set and keeps no copy of it.
     pub recording: bool,
+    /// The recorder's text is an action when idle. Ordinary command rows use it as a prompt.
+    pub shortcut_action: bool,
     /// Whether a [`NodeKind::Number`] shows its box alone, with no knob beside it: the plain
     /// number field drawn where the value has no travel to slide along. `false`
     /// for every number that has a knob and for every node that is no number.
@@ -120,6 +126,9 @@ pub struct TreeNode {
     /// goes back as a move of the row's place. `false` for every fixed list and every node
     /// that is no list.
     pub reorderable: bool,
+    /// Whether the control writes no setting (a copy, a search, a folder it opens): it stays on
+    /// while the configuration file is broken, when every other control is off.
+    pub read_only: bool,
     /// The part of the node's text that is a command the user types (`tessera --debug-info`),
     /// which a library sets in its fixed-width font (`<code>`). `None` for a text with none.
     pub code: Option<String>,
@@ -137,9 +146,57 @@ pub struct TreeNode {
     pub stepper: bool,
     /// The unit written after the value of a number (`%`); `None` when it has none.
     pub unit: Option<TextRef>,
+    /// What an assistive technology says as the value of a slider. `None` leaves the value to
+    /// what the library derives from the control.
+    pub value_text: Option<TextRef>,
 }
 
 impl TreeNode {
+    /// Index of the first mark in a window row's description group.
+    pub fn window_marks_start(&self) -> Option<usize> {
+        if self.look != Look::WindowRow {
+            return None;
+        }
+        let says = self
+            .children
+            .iter()
+            .find(|child| child.id.name() == Some("says"))?;
+        says.children
+            .iter()
+            .position(|child| child.id.name() == Some("mode"))
+            .map(|index| index + 1)
+    }
+
+    /// Resolve the design's switch-row sizing before the provider places the row.
+    pub fn resolve_switch_row_size(&mut self, drawn: &crate::toolkit::drawn::DrawnValues) {
+        use crate::toolkit::layout::SizeRule;
+        use crate::toolkit::names::Measure;
+
+        if self.kind == NodeKind::ListRow
+            && self.layout.size == SizeRule::AtLeast(Measure::MinRowHeight)
+            && self
+                .children
+                .iter()
+                .any(|child| child.kind == NodeKind::Switch)
+        {
+            self.layout.size = drawn.whole_list_row_size;
+        }
+    }
+
+    /// Use the size of a native control that measures the whole node itself.
+    pub fn measure_as_whole(&mut self, drawn: &crate::toolkit::drawn::DrawnValues) {
+        use crate::toolkit::layout::SizeRule;
+        use crate::toolkit::names::Measure;
+
+        self.children.clear();
+        if self.kind == NodeKind::ListRow
+            && self.layout.size == SizeRule::AtLeast(Measure::MinRowHeight)
+        {
+            self.layout.size = drawn.whole_list_row_size;
+        }
+        self.layout.min_height = None;
+    }
+
     pub fn new(id: NodeId, kind: NodeKind) -> Self {
         Self {
             id,
@@ -168,6 +225,8 @@ impl TreeNode {
             summary: None,
             selectable: false,
             action: None,
+            notice_hold_longer: false,
+            notice_picture: None,
             choices: Vec::new(),
             described_by: Vec::new(),
             description: None,
@@ -183,13 +242,16 @@ impl TreeNode {
             decorative: false,
             frame: GroupFrame::Bare,
             recording: false,
+            shortcut_action: false,
             box_only: false,
             reorderable: false,
+            read_only: false,
             code: None,
             subject: None,
             look: Look::Plain,
             stepper: false,
             unit: None,
+            value_text: None,
             live: None,
             children: Vec::new(),
         }
@@ -261,6 +323,12 @@ impl TreeNode {
     #[must_use]
     pub const fn with_reorderable(mut self, reorderable: bool) -> Self {
         self.reorderable = reorderable;
+        self
+    }
+
+    /// This control as one that writes no setting ([`Self::read_only`]).
+    pub const fn with_read_only(mut self) -> Self {
+        self.read_only = true;
         self
     }
 
@@ -339,6 +407,16 @@ impl TreeNode {
         self
     }
 
+    /// This node and every node under it, parents before children, siblings in display order.
+    pub fn nodes(&self) -> impl Iterator<Item = &Self> {
+        let mut pending = vec![self];
+        std::iter::from_fn(move || {
+            let node = pending.pop()?;
+            pending.extend(node.children.iter().rev());
+            Some(node)
+        })
+    }
+
     /// Declares `notes` as the explanation of this node.
     pub fn with_described_by(mut self, notes: impl IntoIterator<Item = NodeId>) -> Self {
         self.described_by.extend(notes);
@@ -365,6 +443,35 @@ impl TreeNode {
     pub fn with_summary(mut self, summary: TextRef) -> Self {
         self.summary = Some(summary);
         self
+    }
+
+    /// Give the idle recorder an action of its own, keeping the standard capture prompt.
+    #[must_use]
+    pub fn with_shortcut_action(mut self, action: TextRef) -> Self {
+        self.shortcut_action = true;
+        self.with_text(action)
+    }
+
+    /// Caption for a resting recorder without a key.
+    #[must_use]
+    pub fn shortcut_empty_text(&self, localizer: &Localizer) -> String {
+        match &self.text {
+            Some(action) if self.shortcut_action => action.resolve(localizer),
+            _ => localizer.text("ui-shortcut-disabled"),
+        }
+    }
+
+    /// Caption while listening, including any prompt supplied by the command page.
+    #[must_use]
+    pub fn shortcut_prompt(&self, localizer: &Localizer) -> String {
+        if self.shortcut_action {
+            localizer.text(tessera_i18n::ids::UI_SHORTCUTS_RECORDING_PROMPT)
+        } else {
+            self.text
+                .as_ref()
+                .map(|text| text.resolve(localizer))
+                .unwrap_or_default()
+        }
     }
 
     /// Whether this recorder listens for a combination now.
@@ -417,7 +524,8 @@ impl TreeNode {
         self
     }
 
-    /// This number is drawn as a stepper.
+    /// This number is drawn as a stepper: minus, the box and plus, in this order. A button is on
+    /// while [`NumberState::steps`](super::NumberState::steps) lets the number in the box go its way.
     pub const fn with_stepper(mut self) -> Self {
         self.stepper = true;
         self
@@ -429,10 +537,105 @@ impl TreeNode {
         self
     }
 
+    /// The value of this slider is spoken as `text`.
+    #[must_use]
+    pub fn with_value_text(mut self, text: TextRef) -> Self {
+        self.value_text = Some(text);
+        self
+    }
+
     /// The role an assistive technology reads in place of the one of its kind: a group that
     /// states a result is a [`Role::Status`].
     pub const fn with_role(mut self, role: Role) -> Self {
         self.role = role;
         self
+    }
+}
+
+#[cfg(test)]
+mod whole_measurement_tests {
+    use super::*;
+    use crate::provider::Design;
+    use crate::toolkit::drawn::DrawnValues;
+    use crate::toolkit::layout::SizeRule;
+    use crate::toolkit::names::Measure;
+
+    #[test]
+    fn window_marks_follow_the_mode_in_declared_order() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let says = id.child("says");
+        let row = TreeNode::new(id, NodeKind::ListRow)
+            .with_look(Look::WindowRow)
+            .with_child(
+                TreeNode::new(says.clone(), NodeKind::Group)
+                    .with_child(TreeNode::new(says.child("copy"), NodeKind::Group))
+                    .with_child(TreeNode::new(says.child("mode"), NodeKind::Info))
+                    .with_child(TreeNode::new(says.child("zoomed"), NodeKind::Info))
+                    .with_child(TreeNode::new(says.child("sticky"), NodeKind::Info)),
+            );
+        assert_eq!(row.window_marks_start(), Some(2));
+        let marks = &row.children[0].children[row.window_marks_start().unwrap()..];
+        assert_eq!(
+            marks
+                .iter()
+                .map(|mark| mark.id.name().unwrap())
+                .collect::<Vec<_>>(),
+            ["zoomed", "sticky"]
+        );
+        assert_eq!(
+            TreeNode::new(says, NodeKind::Group).window_marks_start(),
+            None
+        );
+    }
+
+    #[test]
+    fn whole_row_uses_its_design_size_and_preserves_explicit_rules() {
+        for design in Design::ALL {
+            let drawn = DrawnValues::for_design(*design);
+            let id = NodeId::root(crate::toolkit::id::Surface::Preferences);
+            let mut row = TreeNode::new(id.clone(), NodeKind::ListRow)
+                .with_child(TreeNode::new(id.child("switch"), NodeKind::Switch));
+            row.measure_as_whole(&drawn);
+            let expected = if *design == Design::Kde {
+                SizeRule::Intrinsic
+            } else {
+                SizeRule::AtLeast(Measure::MinRowHeight)
+            };
+            assert_eq!(row.layout.size, expected, "{design:?}");
+            assert!(row.children.is_empty());
+            assert_eq!(row.layout.min_height, None);
+
+            let mut explicit = TreeNode::new(id, NodeKind::ListRow);
+            explicit.layout.size = SizeRule::AtLeast(Measure::DescribedRowHeight);
+            explicit.measure_as_whole(&drawn);
+            assert_eq!(
+                explicit.layout.size,
+                SizeRule::AtLeast(Measure::DescribedRowHeight)
+            );
+        }
+    }
+    #[test]
+    fn non_whole_switch_rows_follow_their_design_without_changing_other_rows() {
+        for design in Design::ALL {
+            let drawn = DrawnValues::for_design(*design);
+            let id = NodeId::root(crate::toolkit::id::Surface::Preferences);
+            let mut row = TreeNode::new(id.clone(), NodeKind::ListRow)
+                .with_child(TreeNode::new(id.child("switch"), NodeKind::Switch));
+            row.resolve_switch_row_size(&drawn);
+            assert_eq!(
+                row.layout.size,
+                if *design == Design::Kde {
+                    SizeRule::Intrinsic
+                } else {
+                    SizeRule::AtLeast(Measure::MinRowHeight)
+                },
+                "{design:?}"
+            );
+            assert_eq!(row.children.len(), 1);
+            let mut choice = TreeNode::new(id.clone(), NodeKind::ListRow)
+                .with_child(TreeNode::new(id.child("choice"), NodeKind::Choice));
+            choice.resolve_switch_row_size(&drawn);
+            assert_eq!(choice.layout.size, SizeRule::AtLeast(Measure::MinRowHeight));
+        }
     }
 }

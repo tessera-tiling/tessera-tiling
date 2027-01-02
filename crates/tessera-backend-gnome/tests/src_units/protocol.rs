@@ -31,6 +31,8 @@ fn gnome_command_kind_maps_exhaustively() {
                 epoch: 1,
                 page_index: 0,
                 include_titles: false,
+                include_workspace_spans: false,
+                include_workspace_keys: true,
             },
             Some(CommandKind::RequestSnapshotPage),
         ),
@@ -94,6 +96,8 @@ fn a_frame_carries_the_token_beside_op_and_payload_and_reads_back() {
         epoch: 4,
         page_index: 1,
         include_titles: true,
+        include_workspace_spans: false,
+        include_workspace_keys: true,
     };
     let frame = command.to_frame(Some("abc")).unwrap();
     let wire: serde_json::Value = serde_json::from_slice(&frame).unwrap();

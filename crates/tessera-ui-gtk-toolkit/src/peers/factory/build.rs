@@ -2,12 +2,13 @@
 //! The widgets the factory builds beside the containers: chips, buttons, text lines, banners, owned and question windows, alignment, sheets, toasts and sizes.
 
 use super::*;
-
 pub(super) fn chip() -> Built {
     let chip = gtk4::ToggleButton::new();
     chip.add_css_class(CHIP_CLASS);
     Built::new(&chip, TextSink::Toggle(chip.clone()))
 }
+
+use tessera_ui::toolkit::realize::{DISCLOSURE_POINTS, button_wraps};
 
 pub(super) fn button(link: bool, disclosure: bool) -> Built {
     let button = gtk4::Button::new();
@@ -21,22 +22,27 @@ pub(super) fn button(link: bool, disclosure: bool) -> Built {
         let content = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
         content.append(&gtk4::Label::new(None));
         // Drawn: the XFCE icon themes ship `pan-end-symbolic` as a filled triangle, not a chevron.
-        content.append(&stroked_glyph(&[&[(9.0, 5.0), (16.0, 12.0), (9.0, 19.0)]]));
+        content.append(&stroked_glyph(&[&DISCLOSURE_POINTS]));
         button.set_child(Some(&content));
     } else {
         // The label GTK makes inside a button never wraps, so a long text sets the button's
-        // minimum width. Let it break at a word, or inside one when a word is too long.
+        // minimum width. Let a long one break at a word, or inside one when a word is too long.
+        // A short one keeps its line, and its row takes the room from the text beside it
+        // (`.btn { white-space: nowrap }`, `.ctl { flex: none }`).
         button.connect_notify_local(Some("label"), |button, _| {
             if let Some(label) = button.child().and_downcast::<gtk4::Label>() {
-                label.set_wrap(true);
+                label.set_wrap(button_wraps(label.text().as_str()));
                 label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+                // A row taller than one line asks for the width that fits its height: the label
+                // answers with its one line, so only a lack of room wraps it (`white-space: nowrap`).
+                label.set_natural_wrap_mode(gtk4::NaturalWrapMode::None);
             }
         });
     }
     Built::new(&button, TextSink::Button(button.clone()))
 }
 
-/// A text the core caps at one line stays on it and ends in an ellipsis, as a row title does.
+/// A text the core caps at one line stays on it and ends in an ellipsis.
 pub(super) fn limit_lines(label: &gtk4::Label, node: &ResolvedNode) {
     if child(node).lines.is_some_and(|lines| lines.get() == 1) {
         label.set_wrap(false);
@@ -61,27 +67,16 @@ pub(super) fn feedback_line() -> Built {
 
 /// A band that says what happened: its own text on top, and under it the lines and the action
 /// the tree gives it, in the order it lists them.
-pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
+pub(super) fn banner_strip(node: &ResolvedNode, glyph: Option<gtk4::Widget>) -> Built {
     let root = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
     root.add_css_class("tessera-banner");
-    if node.level == Level::Failure {
-        root.set_accessible_role(gtk4::AccessibleRole::Alert);
-        root.add_css_class(FAILURE_CLASS);
-    } else {
-        root.set_accessible_role(gtk4::AccessibleRole::Status);
-        root.add_css_class(match node.level {
-            Level::Info => "tessera-banner-info",
-            Level::Success => "tessera-banner-success",
-            Level::Warning => "tessera-banner-warning",
-            Level::Failure => unreachable!(),
-        });
-    }
-    if let Some(glyph) = banner_glyph(node.symbol) {
+    if let Some(glyph) = glyph.or_else(|| icon_glyph(node.symbol)) {
         glyph.set_valign(if container(node).axis == Axis::Horizontal {
             gtk4::Align::Center
         } else {
             gtk4::Align::Start
         });
+        glyph.add_css_class("tessera-notice-icon");
         root.append(&glyph);
     }
     let label = line();
@@ -93,6 +88,36 @@ pub(super) fn banner_strip(node: &ResolvedNode) -> Built {
     content.add_css_class(super::super::BANNER_BODY_CLASS);
     root.append(&body);
     Built::new(&root, TextSink::Label(label)).hosting(Slots::Flow(content), None)
+}
+
+/// The factory calls update on creation too. Keep the label, image and body in place.
+pub(in crate::peers) fn update_banner(root: &gtk4::Widget, node: &ResolvedNode) {
+    let role = if node.level == Level::Failure {
+        gtk4::AccessibleRole::Alert
+    } else {
+        gtk4::AccessibleRole::Status
+    };
+    if root.accessible_role() != role {
+        root.set_accessible_role(role);
+    }
+    if let Some(name) = node.accessible_name.as_deref() {
+        root.update_property(&[gtk4::accessible::Property::Label(name)]);
+    } else {
+        root.reset_property(gtk4::AccessibleProperty::Label);
+    }
+    for (class, active) in [
+        ("tessera-status-line", node.look == Look::StatusLine),
+        ("tessera-banner-info", node.level == Level::Info),
+        ("tessera-banner-success", node.level == Level::Success),
+        ("tessera-banner-warning", node.level == Level::Warning),
+        (FAILURE_CLASS, node.level == Level::Failure),
+    ] {
+        if active {
+            root.add_css_class(class);
+        } else {
+            root.remove_css_class(class);
+        }
+    }
 }
 
 /// A window the system keeps over its owner; the owner is the surface that holds the node.
@@ -321,14 +346,14 @@ pub(super) fn diagram_size(drawn: &DrawnValues) -> (i32, i32) {
     )
 }
 
-/// `tessera-window.svg` draws its artwork on 14 of its 16 grid units (1 unit of padding a side).
-pub(super) const WINDOW_ICON_ARTWORK_PERMILLE: i32 = 875;
-
-/// The pixel size at which the window icon's artwork fills the share of the `box_side` that the
-/// core declares (`Measure::BRAND_MARK_ARTWORK_PERMILLE`); the image sits centred in the box.
-pub(crate) fn icon_pixels_for_artwork(box_side: i32) -> i32 {
-    let wanted = box_side * Measure::BRAND_MARK_ARTWORK_PERMILLE as i32;
-    (wanted + WINDOW_ICON_ARTWORK_PERMILLE / 2) / WINDOW_ICON_ARTWORK_PERMILLE
+/// The role of the picture of `node`. A decorative one is `Presentation`, which GTK never shows
+/// to assistive technology; the `Hidden` state is no substitute, since GTK clears it on each map.
+pub(super) fn picture_role(node: &ResolvedNode) -> gtk4::AccessibleRole {
+    if node.decorative {
+        gtk4::AccessibleRole::Presentation
+    } else {
+        gtk4::AccessibleRole::Img
+    }
 }
 
 pub(super) fn brand_mark_size(_drawn: &DrawnValues) -> (i32, i32) {
@@ -349,25 +374,20 @@ pub(super) fn application_icon_size(_drawn: &DrawnValues) -> (i32, i32) {
     (side, side)
 }
 
-/// The icon of the application `app` (`org.mozilla.firefox`): the glyph the look's table names
-/// for its kind when the theme has it (every application is a glyph in an
-/// accent tile), else the theme's own icon under its id or its last name (`firefox`), else the
-/// generic executable mark. The tile it sits in is the style's (`.tessera-area-icon`); the
-/// application's name is the text of the row, never the icon's.
-pub(super) fn application_icon(app: &str, glyph: &str) -> gtk4::Image {
+/// The application's own icon, when the theme knows its id or its last name.
+pub(super) fn application_icon(app: &str) -> Option<gtk4::Image> {
     let image = gtk4::Image::builder()
         .pixel_size(APPLICATION_ICON_PIXEL)
         .accessible_role(gtk4::AccessibleRole::Presentation)
         .build();
-    image.add_css_class("tessera-area-icon");
     let theme = gtk4::IconTheme::for_display(&image.display());
-    let id = app.trim_end_matches(".desktop");
-    let last = id.rsplit('.').next().unwrap_or(id).to_lowercase();
-    let icon = [glyph, id, last.as_str()]
-        .into_iter()
-        .find(|name| !name.is_empty() && theme.has_icon(name));
-    image.set_icon_name(Some(icon.unwrap_or(super::super::GENERIC_LAUNCHER_ICON)));
-    image
+    let icon =
+        tessera_ui::toolkit::app_glyph::application_icon(app, "", "", |name| theme.has_icon(name));
+    if icon.is_empty() {
+        return None;
+    }
+    image.set_icon_name(Some(icon.as_ref()));
+    Some(image)
 }
 
 /// A native widget before it has a peer.
@@ -384,6 +404,7 @@ pub(super) struct Built {
     pub(super) placeholder: Option<Rc<Cell<usize>>>,
     /// What [`GtkFactory::native`] answers, where it is not `root`.
     pub(super) native: Option<gtk4::Widget>,
+    pub(super) symbol: Option<(gtk4::DrawingArea, Rc<RefCell<ResolvedNode>>)>,
 }
 
 impl Built {
@@ -397,6 +418,7 @@ impl Built {
             placed: true,
             placeholder: None,
             native: None,
+            symbol: None,
         }
     }
 

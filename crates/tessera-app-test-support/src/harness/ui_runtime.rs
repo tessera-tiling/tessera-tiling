@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tessera_ui::preferences::{OpenWindows, WindowPicker};
 use tessera_ui::{
@@ -85,7 +85,7 @@ pub struct Registrations {
     /// The callbacks `every` registered, to fire by hand.
     pub polls: Vec<Check>,
     pub readable: Vec<WakeSlot>,
-    pub timers: Vec<(Duration, Timer)>,
+    pub timers: Vec<(Duration, Instant, Timer)>,
     /// When set, `register_wake` refuses with this error once `accepted_watches`
     /// have been accepted, instead of watching.
     pub refuse_watch: Option<String>,
@@ -104,13 +104,27 @@ impl FakeRuntime {
         ApplicationHandle::from_runtime(self.clone())
     }
 
-    /// The delay of the timer armed last; earlier ones are superseded.
+    /// The remaining time of the last armed timer, saturating at zero.
     pub fn armed(&self) -> Duration {
+        self.armed_at(Instant::now())
+    }
+
+    pub fn armed_at(&self, now: Instant) -> Duration {
         self.0
             .borrow()
             .timers
             .last()
-            .map(|(delay, _)| *delay)
+            .map(|(_, due, _)| due.saturating_duration_since(now))
+            .expect("a timer is armed")
+    }
+
+    /// The delay originally requested for the last armed timer.
+    pub fn scheduled_delay(&self) -> Duration {
+        self.0
+            .borrow()
+            .timers
+            .last()
+            .map(|(delay, _, _)| *delay)
             .expect("a timer is armed")
     }
 
@@ -118,7 +132,7 @@ impl FakeRuntime {
     /// nothing.
     pub fn fire_timers(&self) {
         let timers = std::mem::take(&mut self.0.borrow_mut().timers);
-        for (_, timer) in timers {
+        for (_, _, timer) in timers {
             timer();
         }
     }
@@ -236,7 +250,10 @@ impl Timers for FakeRuntime {
         ))
     }
     fn once_after(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
-        self.0.borrow_mut().timers.push((delay, callback));
+        self.0
+            .borrow_mut()
+            .timers
+            .push((delay, Instant::now() + delay, callback));
     }
 }
 
@@ -265,6 +282,7 @@ impl TrayHost for FakeRuntime {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         Rc::new(tessera_ui::NativeNotificationProvider::default())
     }

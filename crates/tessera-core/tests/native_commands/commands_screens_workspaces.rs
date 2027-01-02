@@ -58,7 +58,11 @@ fn moving_windows_across_outputs_updates_both_placements_cleanly() {
 
     // Move window 2 from output A to output B.
     state
-        .move_window_to_output(WindowId::new(2), OUTPUT_B)
+        .move_window_to_output(
+            WindowId::new(2),
+            OUTPUT_B,
+            tessera_core::observed::MoveOrigin::User,
+        )
         .expect("move window to output");
 
     let updated_a = state.placements_for_output(OUTPUT_A).unwrap();
@@ -135,15 +139,21 @@ fn move_window_command_carries_its_own_transfer_effect() {
         window: WindowId::new(2),
         output: OUTPUT_B,
     };
-    let transfer = Effect::MoveWindowToOutput {
+    let transfer = |effects: &[Effect]| Effect::MoveWindowToOutput {
         window: WindowId::new(2),
         output: OUTPUT_B,
+        operation: super::commands_support::move_operation(effects, WindowId::new(2)),
     };
-    let count = |effects: &[Effect]| effects.iter().filter(|effect| **effect == transfer).count();
+    let count = |effects: &[Effect]| {
+        effects
+            .iter()
+            .filter(|effect| **effect == transfer(effects))
+            .count()
+    };
 
     let mut tiled = setup_two_outputs_state();
     let effects = apply_command(&mut tiled, command.clone()).unwrap();
-    assert_eq!(effects[0], transfer, "{effects:?}");
+    assert_eq!(effects[0], transfer(&effects), "{effects:?}");
     assert_eq!(count(&effects), 1, "{effects:?}");
 
     let mut floating = setup_two_outputs_state();
@@ -151,9 +161,9 @@ fn move_window_command_carries_its_own_transfer_effect() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     let effects = apply_command(&mut floating, command.clone()).unwrap();
-    assert_eq!(effects[0], transfer, "{effects:?}");
+    assert_eq!(effects[0], transfer(&effects), "{effects:?}");
     assert_eq!(count(&effects), 1, "{effects:?}");
 
     let mut untiled = setup_two_outputs_state();
@@ -173,7 +183,11 @@ fn changing_window_workspace_removes_it_from_current_workspace_tiling() {
 
     // Move window 2 to workspace 1.
     state
-        .move_window_to_workspace(WindowId::new(2), WorkspaceId::new(1))
+        .move_window_to_workspace(
+            WindowId::new(2),
+            WorkspaceId::new(1),
+            tessera_core::observed::MoveOrigin::User,
+        )
         .expect("move window to workspace");
 
     // Output A on workspace 0 now only tiles window 1.
@@ -218,7 +232,7 @@ fn focus_screen_selects_output_and_updates_active_window() {
     assert_eq!(state.active_window(), Some(WindowId::new(3)));
 
     // Focusing screen 1 again retains window 3.
-    assert_eq!(focus(&mut state, 1), vec![Effect::Noop]);
+    assert_eq!(focus(&mut state, 1), Vec::<Effect>::new());
     assert_eq!(state.active_window(), Some(WindowId::new(3)));
 
     // Focus screen 0 (OUTPUT_A).
@@ -230,7 +244,7 @@ fn focus_screen_selects_output_and_updates_active_window() {
     state
         .record_focus(Some(WindowId::new(2)))
         .expect("focus a known window");
-    assert_eq!(focus(&mut state, 0), vec![Effect::Noop]);
+    assert_eq!(focus(&mut state, 0), Vec::<Effect>::new());
     assert_eq!(state.active_window(), Some(WindowId::new(2)));
 }
 
@@ -239,7 +253,11 @@ fn focus_screen_with_empty_output_sets_active_window_none() {
     let mut state = setup_two_outputs_state();
     // Move window 3 away from output B.
     state
-        .move_window_to_output(WindowId::new(3), OUTPUT_A)
+        .move_window_to_output(
+            WindowId::new(3),
+            OUTPUT_A,
+            tessera_core::observed::MoveOrigin::User,
+        )
         .unwrap();
 
     let effects = apply_command(&mut state, Command::FocusScreen(ScreenTarget::Index(1)))
@@ -264,19 +282,31 @@ fn invalid_screen_and_window_operations_return_core_errors() {
         Err(CoreError::UnknownOutput(OutputId::new(99)))
     );
 
-    let unknown_win_ws = state.move_window_to_workspace(WindowId::new(999), WorkspaceId::new(1));
+    let unknown_win_ws = state.move_window_to_workspace(
+        WindowId::new(999),
+        WorkspaceId::new(1),
+        tessera_core::observed::MoveOrigin::User,
+    );
     assert_eq!(
         unknown_win_ws,
         Err(CoreError::UnknownWindow(WindowId::new(999)))
     );
 
-    let unknown_win_out = state.move_window_to_output(WindowId::new(999), OUTPUT_B);
+    let unknown_win_out = state.move_window_to_output(
+        WindowId::new(999),
+        OUTPUT_B,
+        tessera_core::observed::MoveOrigin::User,
+    );
     assert_eq!(
         unknown_win_out,
         Err(CoreError::UnknownWindow(WindowId::new(999)))
     );
 
-    let unknown_out = state.move_window_to_output(WindowId::new(1), OutputId::new(99));
+    let unknown_out = state.move_window_to_output(
+        WindowId::new(1),
+        OutputId::new(99),
+        tessera_core::observed::MoveOrigin::User,
+    );
     assert_eq!(
         unknown_out,
         Err(CoreError::UnknownOutput(OutputId::new(99)))

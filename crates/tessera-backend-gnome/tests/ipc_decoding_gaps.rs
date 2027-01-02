@@ -6,7 +6,8 @@
 //! desktop/session classification of the adapter.
 
 use crate::support;
-use tessera_backend_bridge::submit_geometry;
+use tessera_backend::IpcFault;
+use tessera_backend_bridge::submit_and_observe_geometry;
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use std::os::unix::net::UnixStream;
@@ -15,7 +16,7 @@ use std::thread::{self, JoinHandle};
 use support::MockPeerVerifier;
 use tessera_backend::operation::OperationId;
 use tessera_backend::registry::{BackendFactory, SessionFacts};
-use tessera_backend_bridge::{IpcFault, MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
+use tessera_backend_bridge::{MAX_SNAPSHOT_PAGES, MAX_WINDOWS_PER_PAGE};
 use tessera_backend_gnome::adapter::GnomeWaylandAdapter;
 use tessera_backend_gnome::client::GnomeIpcClient;
 use tessera_backend_gnome::doubles::dto::{output_dto, window_dto};
@@ -53,6 +54,7 @@ fn page(
         outputs: vec![output_dto("DP-1")],
         active_workspace: 1,
         workspaces_count: 3,
+        workspace_keys: Vec::new(),
         focused_window: None,
     }
 }
@@ -438,7 +440,7 @@ fn a_clean_snapshot_after_a_failed_one_lowers_the_mutation_gate() {
     client.fetch_snapshot().expect("a clean snapshot");
     let epoch = client.epoch();
     let result = submitted(&mut client, |t| {
-        submit_geometry(t, epoch, OperationId::FIRST, WindowId::new(7), target)
+        submit_and_observe_geometry(t, epoch, OperationId::FIRST, WindowId::new(7), target)
     })
     .expect("not gated after a clean snapshot");
     assert!(result.is_applied(), "{result:?}");

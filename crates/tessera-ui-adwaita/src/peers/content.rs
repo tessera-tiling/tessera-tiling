@@ -2,15 +2,17 @@
 //! Realizing the inline content: chips, info and feedback lines, notes, colour swatches, buttons and menu buttons.
 
 use super::*;
+use tessera_ui::toolkit::layout::SizeRule;
 
 impl AdwFactory {
     pub(super) fn realize_chip(&mut self, node: &ResolvedNode) -> AdwControl {
         self._style.apply_drawn(&node.drawn);
         let control = self.gtk.chip(node);
-        if let Some(parent) = node
+        let segment = node
             .parent
             .as_ref()
-            .filter(|parent| self.segments.contains(*parent))
+            .filter(|parent| self.segments.contains(*parent));
+        if let Some(parent) = segment
             && let Some(button) = self
                 .gtk
                 .native(&node.id)
@@ -28,8 +30,13 @@ impl AdwFactory {
             }
         }
         if let Some(widget) = self.gtk.native(&node.id) {
-            widget.set_hexpand(false);
-            widget.set_halign(gtk4::Align::Start);
+            let fill = segment.is_some() && matches!(child(node).size, SizeRule::Fill);
+            widget.set_hexpand(fill);
+            widget.set_halign(if fill {
+                gtk4::Align::Fill
+            } else {
+                gtk4::Align::Start
+            });
             widget.set_valign(gtk4::Align::Center);
         }
         control.into()
@@ -109,7 +116,7 @@ impl AdwFactory {
         match link {
             Some(link) => {
                 if let Some(widget) = self.gtk.native(&node.id) {
-                    *link.note_widget.borrow_mut() = Some(widget.downgrade());
+                    *link.note.borrow_mut() = Some((node.id.clone(), widget.downgrade()));
                 }
                 let control = Self::linked(gtk, Rc::clone(&link), Part::Subtitle, node);
                 // The row of the link is already in place (an option radio): it carries the
@@ -140,20 +147,22 @@ impl AdwFactory {
             .and_then(|parent| self.notices.get(parent))
         {
             let notice = Rc::clone(notice);
+            let mut control = AdwControl::from(self.gtk.button(node));
             notice.borrow_mut().action = Some((
                 node.text.clone().unwrap_or_default(),
                 Rc::new(self.gtk.reporter(node)),
+                self.gtk.native(&node.id),
             ));
             queue(&notice, &self.adw);
-            let mut control = AdwControl::from(self.gtk.button(node));
             control.notice = Some((notice, self.adw.clone()));
             return control;
         }
         // The header bar of an `AdwDialog` draws the close button of the dialog; the node the
         // core keeps for it only answers the Escape.
-        if node.parent.as_ref().is_some_and(|parent| {
-            node.id == parent.child(tessera_ui::preferences::pages::dialogs::CLOSE_KEY)
-        }) {
+        use tessera_ui::toolkit::realize::{
+            DISCLOSURE_GAP, DISCLOSURE_ICON, action_row_title, direct_dialog_close,
+        };
+        if direct_dialog_close(node) {
             let control = self.gtk.button(node);
             if let Some(widget) = self.gtk.native(&node.id) {
                 widget.set_visible(false);
@@ -187,9 +196,9 @@ impl AdwFactory {
         let button = gtk4::Button::new();
         button.set_valign(gtk4::Align::Center);
         if node.symbol == Some(Symbol::Disclosure) {
-            let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            let content = gtk4::Box::new(gtk4::Orientation::Horizontal, DISCLOSURE_GAP);
             content.append(&gtk4::Label::new(None));
-            content.append(&gtk4::Image::from_icon_name("go-next-symbolic"));
+            content.append(&gtk4::Image::from_icon_name(DISCLOSURE_ICON));
             button.set_child(Some(&content));
         }
         let send = self.gtk.reporter(node);
@@ -202,7 +211,8 @@ impl AdwFactory {
         // row title only repeats the button's words, the label the row draws for them goes.
         if let Some(Row { widget, .. }) = &control.row {
             let title = widget.property::<String>("title");
-            if !title.is_empty() && title != node.text.as_deref().unwrap_or_default() {
+            let title_at_start = action_row_title(&title, node.text.as_deref());
+            if title_at_start == Some(true) {
                 // A titled row keeps its title at the start and its button at the end.
                 if let Some(parent) = button.parent().and_downcast::<gtk4::Box>() {
                     parent.remove(&button);
@@ -214,7 +224,7 @@ impl AdwFactory {
                 }
                 fit_prefixes(widget);
             }
-            if !title.is_empty() && title == node.text.as_deref().unwrap_or_default() {
+            if title_at_start == Some(false) {
                 hide_drawn_title(widget);
                 // The note follows the button instead of filling the row to its far edge.
                 if let Some(text) =

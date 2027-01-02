@@ -13,10 +13,6 @@ pub const RESELECT_AFTER: Duration = Duration::from_secs(5);
 /// The pause between two polls of an asynchronous effect.
 pub const POLL_STEP: Duration = Duration::from_millis(10);
 
-/// How long the pointer must stay put before the window under it counts as
-/// entered: the settle gives the relayout path a stable window to classify.
-pub const HOVER_SETTLE: Duration = Duration::from_millis(60);
-
 /// Longest a drag's last move can trail the release in an adapter's
 /// notifications.
 pub const LATE_MOVE_GRACE: Duration = Duration::from_millis(250);
@@ -37,24 +33,15 @@ pub const RESYNC_PERIOD: Duration = Duration::from_secs(10);
 pub const OBSERVER_SLICE: Duration = Duration::from_millis(250);
 /// Pointer slack around a window frame that still counts as a grab.
 pub const GRAB_MARGIN: i32 = 8;
+/// How far inside a window frame, on both axes, a corner still resizes the window: deeper than
+/// an edge ([`GRAB_MARGIN`]), as the pointer grabs a rounded corner from inside.
+pub const RESIZE_CORNER: i32 = 16;
 
 /// Smallest per-axis size change from drag start that makes a resize.
 pub const RESIZE_MIN_DELTA: u32 = 8;
 
 /// Smallest per-axis position change that counts as a move.
 pub const MOVE_MIN_DELTA: u32 = 8;
-
-/// How long the pointer must rest on a window before it takes focus.
-pub const HOVER_FOCUS_DELAY: Duration = Duration::from_millis(150);
-
-/// Minimum time before pointer may focus another window after pointer-driven focus.
-pub const REFOCUS_COOLDOWN: Duration = Duration::ZERO;
-
-/// Ignore hover during this window after an adapter-driven pointer warp.
-pub const WARP_GUARD: Duration = Duration::from_millis(250);
-
-/// Refuse pointer warp during this window after pointer-driven focus.
-pub const FOCUS_GUARD: Duration = Duration::from_millis(500);
 
 /// Quiet time after map/unmap before lifecycle changes are believed.
 pub const LIFECYCLE_DEBOUNCE: Duration = Duration::from_millis(30);
@@ -79,6 +66,10 @@ pub const STALE_HOLD_LIMIT: Duration = Duration::from_secs(10);
 /// Attach attempts an observer gives an app whose notification registration is refused as
 /// unsupported, before it stops trying that app.
 pub const UNSUPPORTED_ATTACH_ATTEMPTS: u32 = 3;
+
+/// First delay before an observer attaches again to an app that was not ready; it doubles
+/// per further failure, up to [`RESYNC_PERIOD`].
+pub const ATTACH_RETRY_BASE: Duration = Duration::from_millis(250);
 
 #[cfg(test)]
 mod tests {

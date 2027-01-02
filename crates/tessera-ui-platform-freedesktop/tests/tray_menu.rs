@@ -23,7 +23,7 @@ fn map(items: &[TrayMenuItem]) -> Vec<MenuItem<Probe>> {
 }
 
 fn radio_group(submenu: TrayMenuItem) -> ksni::menu::RadioGroup<Probe> {
-    let MenuItem::SubMenu(submenu) = map(&[submenu]).remove(0) else {
+    let MenuItem::Submenu(submenu) = map(&[submenu]).remove(0) else {
         panic!("a single-choice group is a submenu");
     };
     match submenu.submenu.into_iter().next() {
@@ -49,7 +49,7 @@ fn a_greyed_submenu_keeps_the_entries_the_tree_gives_it() {
     let tree = tray_menu(&model);
     let menu = map(&tray_items(&tree, &localizer));
 
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::Submenu(layouts) = &menu[3] else {
         panic!("the layouts stay a submenu");
     };
     assert!(!layouts.enabled, "the tree greys the submenu");
@@ -68,7 +68,7 @@ fn the_layout_submenu_keeps_its_single_choice_mark() {
         &localizer,
     );
     let menu = map(&items);
-    let MenuItem::SubMenu(layouts) = &menu[2] else {
+    let MenuItem::Submenu(layouts) = &menu[3] else {
         panic!("layouts must be a submenu");
     };
     let MenuItem::RadioGroup(group) = &layouts.submenu[0] else {
@@ -103,6 +103,13 @@ fn a_single_choice_group_without_a_checked_option_selects_nothing() {
 }
 
 #[test]
+fn a_single_choice_group_prefers_the_first_checked_option() {
+    let mut submenu = TrayMenuItem::radio_submenu("Layout", layout_choices(), 0);
+    submenu.submenu[1].checked = true;
+    assert_eq!(radio_group(submenu).selected, 0);
+}
+
+#[test]
 fn a_disabled_option_of_a_single_choice_group_stays_disabled() {
     let mut layouts = TrayMenuItem::radio_submenu("Layout", layout_choices(), 0);
     layouts.submenu[1].enabled = false;
@@ -122,7 +129,7 @@ fn the_choices_group_where_the_tree_places_them() {
     for choice in &mut submenu.choices {
         *choice += 1;
     }
-    let MenuItem::SubMenu(mapped) = map(&[submenu]).remove(0) else {
+    let MenuItem::Submenu(mapped) = map(&[submenu]).remove(0) else {
         panic!("a submenu stays a submenu");
     };
 
@@ -142,61 +149,25 @@ fn an_entry_the_tree_marks_for_attention_is_a_warning() {
 
     assert!(matches!(&menu[1], MenuItem::Standard(organize)
         if organize.disposition == ksni::menu::Disposition::Warning));
-    assert!(matches!(&menu[3], MenuItem::Standard(reevaluate)
+    assert!(matches!(&menu[4], MenuItem::Standard(reevaluate)
         if reevaluate.disposition == ksni::menu::Disposition::Normal));
 }
 
-/// A locked custom layout keeps its place in the layout submenu, beside one ordinary entry that
-/// asks for the Pro page when it is activated.
 #[test]
-fn the_entry_that_opens_the_pro_page_is_activated_from_the_layout_submenu() {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-    use tessera_ui::extension::FeatureGate;
-    use tessera_ui::preferences::navigation::{
-        APPLICATION_ICON, ContributedSection, NavGroup, SectionAnchors, SectionDescriptor,
-        SectionId, register_sections,
+fn shortcut_encoding_depends_on_the_complete_drawn_values() {
+    let mut item = TrayMenuItem::action("Arrange", TrayAction::Reevaluate);
+    item.shortcut = tessera_ui::tray::TrayShortcut::parse("<Alt>slash");
+    let kde = DrawnValues::for_design(tessera_ui::Design::Kde);
+    let custom = DrawnValues {
+        tray_thumbnail: tessera_core::geometry::Rect::new(0, 0, 160, 160).unwrap(),
+        ..kde
     };
-
-    // The Pro page is contributed: the tray routes to whichever section holds the slug `pro`.
-    static PRO: SectionDescriptor = SectionDescriptor {
-        id: SectionId::Contributed(ContributedSection::of(&PRO)),
-        slug: "pro",
-        title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
-        header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
-        icon_name: APPLICATION_ICON,
-        glyph: "",
-        group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
-        anchors: SectionAnchors::Controls(&[]),
-        offered: |_| true,
-    };
-    static CONTRIBUTED: [&SectionDescriptor; 1] = [&PRO];
-    register_sections(&CONTRIBUTED).expect("the slug pro is free");
-
-    struct Record(Rc<RefCell<Vec<TrayAction>>>);
-    impl Activate for Record {
-        fn activate(&mut self, action: TrayAction) {
-            self.0.borrow_mut().push(action);
-        }
+    assert_ne!(custom, kde);
+    for (drawn, key) in [(kde, "/"), (custom, "slash")] {
+        let mapped = map_menu::<Probe>(&[item.clone()], &drawn);
+        let MenuItem::Standard(entry) = &mapped[0] else {
+            panic!("standard item")
+        };
+        assert_eq!(entry.shortcut, vec![vec!["Alt".to_owned(), key.to_owned()]]);
     }
-
-    let model = TrayMenuModel::new(true, LayoutId::Grid, [LayoutId::Tall, LayoutId::Grid])
-        .with_custom_layouts(vec!["spiral".to_owned()], None, FeatureGate::Locked);
-    let mut menu = map_menu::<Record>(
-        &tray_items(&tray_menu(&model), &Localizer::with_locale("en")),
-        &DrawnValues::DEFAULT,
-    );
-    let MenuItem::SubMenu(layouts) = &mut menu[2] else {
-        panic!("the layouts stay a submenu");
-    };
-    let mut route = layouts.submenu.iter_mut().filter_map(|item| match item {
-        MenuItem::Standard(item) if item.label.contains("Requires Pro") => Some(item),
-        _ => None,
-    });
-    let item = route.next().expect("the submenu holds the entry");
-    assert!(item.enabled, "the entry can be activated");
-    let seen = Rc::new(RefCell::new(Vec::new()));
-    (item.activate)(&mut Record(Rc::clone(&seen)));
-    assert!(route.next().is_none(), "the submenu holds one such entry");
-    assert_eq!(seen.take(), [TrayAction::OpenPage(PRO.id)]);
 }

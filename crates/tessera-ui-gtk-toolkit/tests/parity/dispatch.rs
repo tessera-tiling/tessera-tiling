@@ -104,6 +104,11 @@ fn switch_rows() -> Vec<SwitchRow> {
             reports: |change, on| *change == PreferencesChange::SetFollowSpaceThrownWindows(on),
         },
         SwitchRow {
+            section: SectionId::Session,
+            anchor: ControlId::ReturnMonitor.id(),
+            reports: |change, on| *change == PreferencesChange::SetReturnMonitor(on),
+        },
+        SwitchRow {
             section: SectionId::Spacing,
             anchor: ControlId::DisablePadding.id(),
             reports: |change, on| {

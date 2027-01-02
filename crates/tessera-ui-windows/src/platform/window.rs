@@ -18,15 +18,15 @@ use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_STYLE, GetClassNameW, GetClientRect, GetPropW, GetWindow,
-    GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, MINMAXINFO, RemovePropW,
-    SC_MAXIMIZE, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetPropW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_CLOSE, WM_DISPLAYCHANGE,
-    WM_DPICHANGED, WM_GETMINMAXINFO, WM_NCDESTROY, WM_SYSCOMMAND, WS_MAXIMIZEBOX,
+    EnumWindows, GW_OWNER, GWL_STYLE, GetClassNameW, GetPropW, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, MINMAXINFO, RemovePropW, SC_MAXIMIZE,
+    SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetPropW,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_NCDESTROY, WM_SYSCOMMAND, WS_MAXIMIZEBOX,
 };
 use windows::core::{BOOL, w};
 
-use crate::preferences::window::{RemoteEvent, send_remote};
+use crate::preferences::window::{RemoteEvent, send_remote, send_to};
 
 /// The titles of the windows the reactor makes for itself (notification icon, flyout host):
 /// none of them is the preferences window.
@@ -34,6 +34,7 @@ const INTERNAL_TITLES: [&str; 2] = ["windows-notifyicon", "TransientMenuHost"];
 
 /// The subclass id of the preferences window's own procedure.
 const PREFERENCES_SUBCLASS: usize = 0x5445_5342;
+const PICTURE_OBSERVER_ONLY: usize = 2;
 
 /// The window property that marks a handle whose subclass and frame are already set.
 const PREPARED_PROPERTY: windows::core::PCWSTR = w!("TesseraPreferencesWindow");
@@ -41,14 +42,31 @@ const PREPARED_PROPERTY: windows::core::PCWSTR = w!("TesseraPreferencesWindow");
 /// Gives the window its tray lifecycle and its core size: the close box hides it (`SW_HIDE`)
 /// instead of destroying it, and the frame keeps the fixed width. Runs on the UI thread after the
 /// native window exists.
-pub(crate) fn prepare_preferences_window() {
-    guarded_winui("winui window", (), attach_preferences_window)
+pub(crate) fn prepare_preferences_window(secondary: bool) {
+    guarded_winui("winui window", (), || attach_preferences_window(secondary))
+}
+
+pub(crate) fn observe_picture_window(hwnd: HWND, secondary: bool) -> bool {
+    // SAFETY: the handle names a live window of this process.
+    if !unsafe { GetPropW(hwnd, PREPARED_PROPERTY) }.0.is_null() {
+        return true;
+    }
+    // SAFETY: this installs the same subclass that the preferences window later prepares.
+    unsafe {
+        SetWindowSubclass(
+            hwnd,
+            Some(preferences_window_proc),
+            PREFERENCES_SUBCLASS,
+            PICTURE_OBSERVER_ONLY | usize::from(secondary),
+        )
+        .as_bool()
+    }
 }
 
 /// Subclasses the window once per handle, so a window recreated by a later start gets its own
 /// subclass and policy, and takes the maximize box away before the first frame offers it.
-fn attach_preferences_window() {
-    let Some(window) = preferences_window() else {
+fn attach_preferences_window(secondary: bool) {
+    let Some(window) = surface_window(secondary) else {
         return;
     };
     // SAFETY: plain query of this window's property list.
@@ -56,7 +74,11 @@ fn attach_preferences_window() {
         return;
     }
     // The value is an address-shaped token that is never dereferenced.
-    let marker = HANDLE(std::ptr::without_provenance_mut(1));
+    let marker = HANDLE(std::ptr::without_provenance_mut(if secondary {
+        2
+    } else {
+        1
+    }));
     // SAFETY: the marker lives on this window and `WM_NCDESTROY` removes it.
     let _ = unsafe { SetPropW(window, PREPARED_PROPERTY, Some(marker)) };
     // SAFETY: `window` is this process's live top-level window on this thread; `WM_NCDESTROY`
@@ -66,16 +88,78 @@ fn attach_preferences_window() {
             window,
             Some(preferences_window_proc),
             PREFERENCES_SUBCLASS,
-            0,
+            usize::from(secondary),
         )
     };
     remove_maximize_box(window);
-    apply_preferences_size(window, false);
+    if !secondary {
+        apply_preferences_size(window, None);
+    }
+    move_into_work_area(window);
 }
 
+/// Moves the window, and lowers one that is taller, so that its visible frame stands inside the
+/// work area of its monitor. Windows cascades a new window, and on a short screen its foot would
+/// open under the taskbar.
+fn move_into_work_area(hwnd: HWND) {
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut outer, mut frame) = (RECT::default(), RECT::default());
+    // SAFETY: plain queries about the live window into valid out-structures of the sizes given.
+    let read = unsafe {
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info).as_bool()
+            && GetWindowRect(hwnd, &mut outer).is_ok()
+            && DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            )
+            .is_ok()
+    };
+    if !read {
+        return;
+    }
+    let work = info.rcWork;
+    let by = (
+        PreferencesWindowPolicy::inward((frame.left, frame.right), (work.left, work.right)),
+        PreferencesWindowPolicy::inward((frame.top, frame.bottom), (work.top, work.bottom)),
+    );
+    let tall = frame.bottom - frame.top;
+    let over = tall - PreferencesWindowPolicy::within(tall, work.bottom - work.top);
+    if by == (0, 0) && over == 0 {
+        return;
+    }
+    // SAFETY: the flags keep the stacking and the activation of the live window.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            outer.left + by.0,
+            outer.top + by.1,
+            outer.right - outer.left,
+            outer.bottom - outer.top - over,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
+}
 /// The top-level window of this process: the preferences window the reactor just published.
 pub(crate) fn preferences_window() -> Option<HWND> {
-    let mut found: Option<HWND> = None;
+    surface_window(false)
+}
+
+struct Search {
+    secondary: bool,
+    found: Option<HWND>,
+}
+
+pub(crate) fn surface_window(secondary: bool) -> Option<HWND> {
+    let mut found = Search {
+        secondary,
+        found: None,
+    };
     // SAFETY: the callback only reads what `EnumWindows` passes and stores one handle.
     let _ = unsafe {
         EnumWindows(
@@ -83,12 +167,12 @@ pub(crate) fn preferences_window() -> Option<HWND> {
             LPARAM((&raw mut found) as isize),
         )
     };
-    found
+    found.found
 }
 
 unsafe extern "system" fn collect_process_window(hwnd: HWND, param: LPARAM) -> BOOL {
-    // SAFETY: `param` carries the `Option<HWND>` of `preferences_window`, which lives through this call.
-    let found = unsafe { &mut *(param.0 as *mut Option<HWND>) };
+    // SAFETY: `param` carries the `Search` of `surface_window`, which lives through this call.
+    let found = unsafe { &mut *(param.0 as *mut Search) };
     // SAFETY: plain queries about `hwnd`, the window being enumerated.
     let ours = unsafe {
         let mut process = 0u32;
@@ -108,7 +192,16 @@ unsafe extern "system" fn collect_process_window(hwnd: HWND, param: LPARAM) -> B
             && String::from_utf16_lossy(&class[..len]) != "TesseraRuntime"
     };
     if ours {
-        *found = Some(hwnd);
+        // SAFETY: read the role attached to this process window during its first layout.
+        let role = unsafe { GetPropW(hwnd, PREPARED_PROPERTY) }.0 as usize;
+        if role == 0 {
+            found.found.get_or_insert(hwnd);
+            return BOOL(1);
+        }
+        if (role == 2) != found.secondary {
+            return BOOL(1);
+        }
+        found.found = Some(hwnd);
         BOOL(0)
     } else {
         BOOL(1)
@@ -154,14 +247,6 @@ fn logical(pixels: i32, dpi: u32) -> u32 {
         .unwrap_or(0)
 }
 
-/// The window's client size in physical pixels.
-fn client_size(hwnd: HWND) -> Option<(i32, i32)> {
-    let mut client = RECT::default();
-    // SAFETY: `client` is a valid out-structure.
-    unsafe { GetClientRect(hwnd, &mut client) }.ok()?;
-    Some((client.right - client.left, client.bottom - client.top))
-}
-
 /// The window's visible frame in physical pixels: what the reader sees, without the drop shadow.
 fn visible_frame(hwnd: HWND) -> Option<(i32, i32)> {
     let mut frame = RECT::default();
@@ -186,18 +271,13 @@ fn outer_size(hwnd: HWND) -> Option<(i32, i32)> {
     Some((outer.right - outer.left, outer.bottom - outer.top))
 }
 
-/// The margins between the window's client, its visible frame and its outer rectangle, in physical
-/// pixels: `(client -> frame, frame -> outer)`.
-fn frame_margins(hwnd: HWND) -> ((i32, i32), (i32, i32)) {
-    let client = client_size(hwnd).unwrap_or_default();
+/// What the outer rectangle adds to the visible frame, in physical pixels.
+fn shadow_size(hwnd: HWND) -> (i32, i32) {
     let frame = visible_frame(hwnd)
         .or_else(|| outer_size(hwnd))
         .unwrap_or_default();
     let outer = outer_size(hwnd).unwrap_or(frame);
-    (
-        (frame.0 - client.0, frame.1 - client.1),
-        (outer.0 - frame.0, outer.1 - frame.1),
-    )
+    (outer.0 - frame.0, outer.1 - frame.1)
 }
 
 /// Takes the maximize box away: the title bar offers no maximize control, and the system keeps
@@ -222,20 +302,19 @@ fn remove_maximize_box(hwnd: HWND) {
 }
 
 /// Applies the core's size to the window's visible frame: the fixed width, and the fitted height
-/// or the one the reader kept when the monitor or its scale changed.
-pub(crate) fn apply_preferences_size(hwnd: HWND, kept_height: bool) {
+/// or what the core keeps of `outer_height`, the one the window has in physical pixels.
+fn apply_preferences_size(hwnd: HWND, outer_height: Option<i32>) {
     let dpi = window_dpi(hwnd);
     let work = work_area(hwnd, dpi);
     let policy = PreferencesWindowPolicy::for_work_area(work);
     let spec = WindowSpec::PREFERENCES;
-    let fitted = spec.fit(work);
-    let (client_border, shadow) = frame_margins(hwnd);
-    let height = if kept_height && let Some((_, client_height)) = client_size(hwnd) {
-        logical(client_height + client_border.1, dpi)
-            .clamp(spec.fit_min_height(work), fitted.height)
-    } else {
-        fitted.height
-    };
+    let shadow = shadow_size(hwnd);
+    let own = outer_height.map(|outer| logical(outer - shadow.1, dpi));
+    let height = own.map_or(spec.fit(work).height, |own| spec.keep_height(own, work));
+    // A height that stays keeps its pixels: logical ones would round it.
+    let outer_height = outer_height
+        .filter(|_| own == Some(height))
+        .unwrap_or_else(|| physical(height, dpi) + shadow.1);
     // SAFETY: `hwnd` is the live window; the flags keep its place and stacking.
     let _ = unsafe {
         SetWindowPos(
@@ -244,7 +323,7 @@ pub(crate) fn apply_preferences_size(hwnd: HWND, kept_height: bool) {
             0,
             0,
             physical(policy.fixed_width, dpi) + shadow.0,
-            physical(height, dpi) + shadow.1,
+            outer_height,
             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
         )
     };
@@ -260,10 +339,10 @@ fn confine_track_sizes(hwnd: HWND, lparam: LPARAM) {
     let work = work_area(hwnd, dpi);
     let policy = PreferencesWindowPolicy::for_work_area(work);
     let spec = WindowSpec::PREFERENCES;
-    let (_, shadow) = frame_margins(hwnd);
+    let shadow = shadow_size(hwnd);
     let width = physical(policy.fixed_width, dpi) + shadow.0;
     let least = physical(spec.fit_min_height(work), dpi) + shadow.1;
-    let most = physical(work.height, dpi).max(least);
+    let most = physical(work.height, dpi) + shadow.1;
     // SAFETY: `WM_GETMINMAXINFO` carries a live `MINMAXINFO` pointer in `lparam`.
     let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
     info.ptMinTrackSize.x = width;
@@ -282,11 +361,33 @@ unsafe extern "system" fn preferences_window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
     subclass: usize,
-    _data: usize,
+    data: usize,
 ) -> LRESULT {
+    crate::peers::tree::picture_window_message(hwnd, msg, wparam.0);
+    if msg == WM_DPICHANGED {
+        send_to(data & 1 != 0, RemoteEvent::Scale);
+    }
+    if data & PICTURE_OBSERVER_ONLY != 0 {
+        if msg == WM_NCDESTROY {
+            // SAFETY: this window is being destroyed and the subclass is still installed.
+            unsafe {
+                let _ = RemoveWindowSubclass(hwnd, Some(preferences_window_proc), subclass);
+            }
+        }
+        // SAFETY: the observation-only subclass does not change the window's behavior.
+        return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    }
+    if data != 0 && msg != WM_NCDESTROY {
+        if msg == WM_CLOSE {
+            send_to(true, RemoteEvent::Closed);
+            return LRESULT(0);
+        }
+        // SAFETY: the secondary surface uses its own client size and native resizing.
+        return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    }
     match msg {
         WM_CLOSE => match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
-            tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
+            tessera_ui::preferences::window_actions::WindowClose::Hide => {
                 // SAFETY: `hwnd` is the window this subclass is attached to; the hide keeps it
                 // alive behind the notification area.
                 let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
@@ -294,7 +395,7 @@ unsafe extern "system" fn preferences_window_proc(
                 LRESULT(0)
             }
             // SAFETY: forwards the window's own message unchanged; the reactor tray holds the run.
-            tessera_ui_platform_windows::shell::lifetime::Close::Destroy => unsafe {
+            tessera_ui::preferences::window_actions::WindowClose::Destroy => unsafe {
                 DefSubclassProc(hwnd, msg, wparam, lparam)
             },
         },
@@ -305,10 +406,22 @@ unsafe extern "system" fn preferences_window_proc(
             confine_track_sizes(hwnd, lparam);
             result
         }
-        WM_DPICHANGED | WM_DISPLAYCHANGE => {
+        // The end of a drag too: a monitor of the same scale sends neither of the others.
+        WM_DPICHANGED | WM_DISPLAYCHANGE | WM_EXITSIZEMOVE => {
+            let scaled = if msg == WM_DPICHANGED {
+                // SAFETY: this message carries the window's rectangle at the new scale in `lparam`.
+                unsafe { (lparam.0 as *const RECT).as_ref() }.map(|rect| rect.bottom - rect.top)
+            } else {
+                None
+            };
             // SAFETY: forwards the window's own message unchanged.
             let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
-            apply_preferences_size(hwnd, true);
+            // SAFETY: plain query about the live window.
+            let minimized = unsafe { IsIconic(hwnd) }.as_bool();
+            // A minimized window shows no height that it could keep.
+            if !minimized && let Some(height) = scaled.or_else(|| Some(outer_size(hwnd)?.1)) {
+                apply_preferences_size(hwnd, Some(height));
+            }
             result
         }
         WM_NCDESTROY => {
@@ -336,6 +449,73 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
+
+    #[test]
+    fn a_window_taller_than_the_work_area_is_lowered_into_it() {
+        use super::{
+            DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, GetMonitorInfoW, GetWindowRect,
+            MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, RECT,
+        };
+        use windows::Win32::UI::HiDpi::{
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CYSCREEN, WS_POPUP};
+
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let (mut outer, mut frame) = (RECT::default(), RECT::default());
+        // SAFETY: a plain top-level window that is never shown, made, read and destroyed on this
+        // thread; the out-structures are valid and of the sizes given.
+        unsafe {
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let window = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!("tall"),
+                WS_POPUP,
+                0,
+                0,
+                300,
+                GetSystemMetrics(SM_CYSCREEN) + 200,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("a window of this thread");
+            super::move_into_work_area(window);
+            let read = GetMonitorInfoW(
+                MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                &mut info,
+            )
+            .as_bool()
+                && GetWindowRect(window, &mut outer).is_ok();
+            let composed = DwmGetWindowAttribute(
+                window,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            );
+            let _ = DestroyWindow(window);
+            // The preferences window never opens in a session without a desktop.
+            if let Err(error) = composed {
+                tessera_ui_test_support::test_support::test_env::exit_unrun(
+                    "a_window_taller_than_the_work_area_is_lowered_into_it",
+                    "a logged-on desktop",
+                    &format!("Windows gives no visible frame: {error}"),
+                );
+            }
+            assert!(read, "the window and its monitor are read");
+        }
+        let work = info.rcWork;
+        assert!(
+            outer.top >= work.top && outer.bottom <= work.bottom,
+            "{outer:?} stands outside {work:?}"
+        );
+        assert_eq!(outer.right - outer.left, 300, "the width stays");
+    }
 
     #[test]
     fn finding_the_window_waits_on_no_thread_of_this_process() {

@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{
+    KEY_BACKTAB, KEY_DOWN, KEY_ESCAPE, OpenWindow, Probe, QmlProbe, SHIFT,
+};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 
 crate::support::qt_tests! {
+    fn a_form_note_fills_its_track_while_other_controls_keep_their_width() {
+        let qml = QmlProbe::write_file("FormTracks.qml", r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    objectName: "form-tracks"
+    width: 430; height: 300; visible: true
+    readonly property bool noteFills: ShellActions.formTrackFill(true)
+    readonly property bool controlFills: ShellActions.formTrackFill(false)
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&qml.url);
+        assert_eq!(open.text("form-tracks", "noteFills"), "true");
+        assert_eq!(open.text("form-tracks", "controlFills"), "false");
+    }
+
     /// The core sizes a switch compact; the page draws the switch of the row at that native
     /// size, and a row the core does not size so draws the regular one.
     fn a_switch_the_core_sizes_compact_is_drawn_compact() {
@@ -15,6 +32,25 @@ crate::support::qt_tests! {
         let size = open.number(row, "compactHeight");
         assert!(size > 0.0, "the compact size is a native measure");
         assert_eq!(open.number(&format!("{row}-switch"), "height"), size);
+    }
+
+    /// A switch row of a KDE form has no least height (`.list.form>.row { min-height: 0 }`):
+    /// one line of text and its padding, 39.5625 px in the design, within the 15% of the gate.
+    /// The row has a short help: a long one takes a second line in a font wider than Plasma's.
+    fn a_switch_row_of_one_line_is_as_high_as_its_line() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.general.notification_style = tessera_settings::NotificationStyle::Hud
+            })
+            .open();
+        let _ = open.root.set_text("preferences", "width", "1120");
+        open.show(SectionId::Application);
+        support::settle();
+        let height = open.number(&open.row("application.window-count-hud"), "height");
+        assert!(
+            (height - 39.5625).abs() <= 39.5625 * 0.15,
+            "the row is {height} px high"
+        );
     }
 
     fn every_mouse_switch_draws_its_diagram_with_the_catalog_sentence() {
@@ -45,17 +81,13 @@ crate::support::qt_tests! {
                 Some(expected.as_str()),
                 "{anchor}: the diagram is named by the catalog sentence"
             );
-            // The strokes are the accent of the theme, as the core strokes them.
-            let stroke = tessera_ui::preferences::diagram::stroke_color(&support::fixtures::themed_drawn(), false);
-            let accent = format!("rgba({},{},{},", stroke.0, stroke.1, stroke.2);
+            // The image is the neutral diagram, not the old QML stroke approximation.
             let model: serde_json::Value = serde_json::from_str(&open.text(&diagram, "shapes"))
                 .expect("the picture is JSON");
-            assert!(
-                model["light"].as_array().is_some_and(|ops| ops.iter().any(|op| {
-                    op["o"] == "stroke" && op["c"].as_str().is_some_and(|c| c.starts_with(&accent))
-                })),
-                "{anchor}: the diagram is drawn in the accent of the theme"
-            );
+            let image = format!("{diagram}-artwork");
+            assert!(support::until(|| open.text(&image, "ready") == "true"), "{anchor}: Qt must render the neutral artwork");
+            assert!(open.number(&image, "width") > 0.0, "{anchor}: image has visible extent");
+            assert!(model["artwork"].is_object(), "{anchor}: the diagram uses shared artwork");
         }
         // A switch of another page carries no picture.
         open.show(SectionId::Spacing);
@@ -183,12 +215,8 @@ crate::support::qt_tests! {
                 said,
                 "{anchor}: the picture is not named by the catalog sentence"
             );
-            let model: serde_json::Value = serde_json::from_str(&open.text(&picture, "shapes"))
-                .expect("the picture is JSON");
-            assert!(
-                model["light"].as_array().is_some_and(|ops| ops.len() >= diagram.shapes.len()),
-                "{anchor}: not every shape of the diagram was provided"
-            );
+            assert!(support::until(|| support::diagram::matches_shapes(open.root, &picture, diagram, &open.app().drawn())),
+                "{anchor}: the diagram's windows and gap must match the neutral artwork");
             assert_eq!(
                 open.root.accessible_name(&picture).as_deref(),
                 Some(said.as_str()),
@@ -215,15 +243,37 @@ crate::support::qt_tests! {
     }
 
     fn a_refused_number_edit_shows_its_reason_under_the_control() {
+        let refusing = std::rc::Rc::new(std::cell::Cell::new(true));
+        let refuses = std::rc::Rc::clone(&refusing);
         let open = OpenWindow::builder()
-            .refuse(Some("refused by the session"))
+            .judge(move |_, _| {
+                if !refuses.get() {
+                    return Ok(());
+                }
+                Err(tessera_ui::ChangeFailure::Rejected(
+                    "refused by the session".to_owned(),
+                ))
+            })
             .open();
         open.show(SectionId::Spacing);
         let row = open.row("tiling.padding");
         let name = row.clone();
         let field = format!("{name}-field");
+        let height = || open.item_bounds(&name)[3];
+        let spoken = || {
+            let names = open.root.accessible_names(&name).unwrap_or_default();
+            names.contains("refused by the session")
+        };
+        let resting = height();
+        assert!(!spoken(), "a row at rest has nothing to say");
+
         assert!(open.root.set_text(&field, "value", "25"));
         assert!(open.root.emit(&field, "valueModified"));
+        let message = format!("{name}-message");
+        assert!(
+            support::until(|| open.root.text_of(&message, "animating").as_deref() == Some("true")),
+            "the reason appears with its animation"
+        );
         support::settle();
         // The tree carries the refusal under the row, and the row draws it under its control.
         assert!(
@@ -231,6 +281,20 @@ crate::support::qt_tests! {
                 .contains("refused by the session"),
             "the row says why: {:?}",
             open.text(&name, "statusMessage")
+        );
+        assert!(spoken(), "a screen reader reaches the reason");
+        assert!(height() > resting, "the row makes room for the reason");
+
+        refusing.set(false);
+        assert!(open.root.set_text(&field, "value", "20"));
+        assert!(open.root.emit(&field, "valueModified"));
+        support::settle();
+        assert_eq!(open.text(&name, "statusMessage"), "");
+        assert!(!spoken(), "the reason leaves the accessibility tree");
+        assert!(
+            (height() - resting).abs() < 0.5,
+            "the row is as tall as before: {} and {resting}",
+            height()
         );
     }
 
@@ -332,23 +396,16 @@ crate::support::qt_tests! {
         assert_eq!(open.sent().last(), Some(&PreferencesChange::Relaunch));
     }
 
-    /// The Spacing page draws the margins on the layout in use under its rows, and the other
-    /// pages do not. The picture comes from the node: the windows stand where the core puts
-    /// them and the panel bar is over them.
+    /// The spacing page paints the neutral picture for the current margins.
     fn the_appearance_page_draws_the_spacing_preview_of_the_layout_in_use() {
         use tessera_ui::preferences::Margins;
-        use tessera_ui::preferences::pages::previews::{picture_plan_settled, spacing_of, spacing_preview};
-        use tessera_ui::toolkit::drawn::DrawnValues;
+        use tessera_ui::preferences::pages::previews::{spacing_of, spacing_preview};
+        use tessera_ui::preview::artwork::Playback;
         use tessera_ui::toolkit::id::{NodeId, Surface};
         use tessera_ui::view_model::UiModel;
 
         let mut model = UiModel::for_locale("en").preferences;
-        model.general.screen_padding = Margins {
-            top: 12,
-            right: 12,
-            bottom: 12,
-            left: 12,
-        };
+        model.general.screen_padding = Margins { top: 12, right: 12, bottom: 12, left: 12 };
         model.general.window_margins = true;
         model.general.window_margin_size = 8;
         let spacing = spacing_of(&model);
@@ -356,34 +413,27 @@ crate::support::qt_tests! {
         open.show(SectionId::About);
         assert_eq!(open.root.type_of("appearance-spacing-preview"), None);
         open.show(SectionId::Spacing);
-
-        // Where the core puts the windows of the picture of the margins: its settled plan of the
-        // node, scaled to the item.
-        let drawn = &DrawnValues::DEFAULT;
+        let image = "appearance-spacing-artwork";
+        assert!(open.root.set_text(image, "reducedMotion", "true"));
+        assert!(support::until(|| open.root.text_of(image, "ready").as_deref() == Some("true")));
+        let width = open.number(image, "width").round() as u32;
+        let height = open.number(image, "height").round() as u32;
+        let dark = open.text(image, "dark") == "true";
+        let drawn = &open.app().drawn();
         let node = spacing_preview(&NodeId::root(Surface::Preferences), spacing, drawn);
-        let frame = node.preview.expect("the node declares its picture");
-        let cap = frame.cap_width.expect("the picture is capped");
-        let plan = picture_plan_settled(&frame, drawn, cap, cap * frame.aspect)
-            .expect("the core plans the picture");
-        let screen = plan.screen.expect("the spacing picture has a frame");
-        let planned = open.number("appearance-spacing-canvas", "width") / screen.frame.rect.width;
-        for (index, window) in plan.windows.iter().enumerate() {
-            let name = format!("appearance-spacing-window-{index}");
-            let near = |got: f64, want: f64| {
-                assert!(
-                    (got - want).abs() < 0.5,
-                    "{name}: {got} is not where the core puts it ({want})"
-                );
-            };
-            let body = window.body.rect;
-            let fit = plan.fit;
-            near(open.number(&name, "x"), (fit.left + body.x * fit.scale) * planned);
-            near(open.number(&name, "y"), (fit.top + body.y * fit.scale) * planned);
-            near(open.number(&name, "width"), body.width * fit.scale * planned);
-            near(open.number(&name, "height"), body.height * fit.scale * planned);
+        let frame = node.preview.unwrap();
+        let (cap, tall) = tessera_ui::preview::extent(&frame, drawn);
+        let expected = frame.artwork(drawn, dark, false, cap, tall, Playback::Still)
+            .unwrap().raster(width, height).unwrap();
+        for (x, y) in [(0.25, 0.25), (0.5, 0.25), (0.75, 0.25), (0.25, 0.75), (0.5, 0.75), (0.75, 0.75)] {
+            let px = (x * f64::from(width)) as usize;
+            let py = (y * f64::from(height)) as usize;
+            let rgba = &expected.rgba[(py * expected.width + px) * 4..][..4];
+            let alpha = u16::from(rgba[3]);
+            let want = [rgba[3], (u16::from(rgba[0]) * alpha / 255) as u8, (u16::from(rgba[1]) * alpha / 255) as u8, (u16::from(rgba[2]) * alpha / 255) as u8];
+            let got = open.root.item_pixel(image, px as f64, py as f64).expect("spacing artwork paints");
+            assert!((0..4).all(|i| got[i].abs_diff(want[i]) <= 12), "({px}, {py}): {got:?} != {want:?}");
         }
-        // The panel bar is over the windows, as the node says.
-        assert_eq!(open.text("appearance-spacing-bar", "visible"), "true");
     }
 
     /// An adapter that cannot hide title bars leaves the section out (no note); with it, the
@@ -449,6 +499,67 @@ crate::support::qt_tests! {
         assert_eq!(open.text("probe-help", "visible"), "false");
     }
 
+    /// Red when a reader hears what a closed box is for and not which option it holds.
+    fn a_closed_box_says_its_chosen_option_to_a_reader() {
+        let probe = QmlProbe::write_file(
+            "ChoiceRead.qml",
+            "import QtQuick\nimport QtQuick.Controls as QQC2\nimport app.tesseratiling.tessera\n\
+             QQC2.ApplicationWindow {\n width: 700\n height: 300\n visible: true\n \
+             property bool compact: false\n ChoiceRow {\n objectName: \"probe\"\n width: 640\n \
+             label: \"Mode\"\n model: [\"One\", \"Two\", \"Three\"]\n selected: 0\n \
+             help: \"What it does.\"\n }\n}\n",
+        );
+        let open = OpenWindow::builder().open_at(&probe.url);
+        for (selected, said) in [
+            ("0", "One What it does."),
+            ("2", "Three What it does."),
+            ("-1", "What it does."),
+        ] {
+            assert!(open.root.set_text("probe", "selected", selected));
+            support::settle();
+            assert_eq!(open.root.accessible_name("probe-box").as_deref(), Some("Mode"));
+            assert_eq!(open.root.accessible_description("probe-box").as_deref(), Some(said));
+        }
+    }
+
+    /// Red when one key makes a reader hear the new option, the old one and the new one again.
+    fn a_closed_box_says_each_new_option_once() {
+        let probe = QmlProbe::write_file(
+            "ChoiceOnce.qml",
+            r#"import QtQuick
+import QtQuick.Controls as QQC2
+import app.tesseratiling.tessera
+QQC2.ApplicationWindow {
+    id: window
+    objectName: "wrapper"
+    width: 700; height: 300; visible: true
+    property bool translated: false
+    property int chosen: 0
+    property string said: ""
+    ChoiceBox {
+        objectName: "probe"
+        model: window.translated ? ["Um", "Dois"] : ["One", "Two"]
+        selected: window.chosen
+        onActivated: index => window.chosen = index
+        Accessible.onDescriptionChanged: window.said += Accessible.description + ";"
+    }
+}"#,
+        );
+        let open = OpenWindow::builder().open_at(&probe.url);
+        assert_eq!(open.root.accessible_description("probe").as_deref(), Some("One"));
+
+        assert!(open.root.set_text("wrapper", "said", ""));
+        assert!(open.root.press_key("probe", KEY_DOWN, 0, ""));
+        support::settle();
+        assert_eq!(open.text("wrapper", "chosen"), "1");
+        assert_eq!(open.text("wrapper", "said"), "Two;");
+
+        assert!(open.root.set_text("wrapper", "said", ""));
+        assert!(open.root.set_text("wrapper", "translated", "true"));
+        support::settle();
+        assert_eq!(open.text("wrapper", "said"), "Dois;");
+    }
+
     /// A colour that follows the system has a disabled entry and a swatch in the system accent.
     fn a_colour_that_follows_the_system_draws_the_system_accent() {
         let open = OpenWindow::open();
@@ -475,6 +586,78 @@ crate::support::qt_tests! {
         assert_eq!(open.text(field, "visible"), "true");
         assert_eq!(open.text(field, "enabled"), "true");
         assert_eq!(open.text(field, "text"), "#336699");
+        assert_eq!(open.text("color-swatch-fill", "color"), "#336699");
+    }
+
+    fn a_number_out_of_range_says_why_in_the_focused_field() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Spacing);
+        let row = open.row("tiling.padding");
+        let field = format!("{row}-field");
+        assert!(open.root.emit(&field, "forceActiveFocus"));
+        assert!(open.root.set_text(&format!("{field}-text"), "text", "99999"));
+        assert!(open.root.emit(&format!("{field}-text"), "editingFinished"));
+        support::settle();
+        let reason = open.text(&row, "statusMessage");
+        assert!(!reason.is_empty(), "the number was refused");
+        let said = open.root.accessible_description(&field).unwrap_or_default();
+        assert!(said.contains(&reason), "{said:?} does not say {reason:?}");
+    }
+
+    fn the_distance_from_one_side_says_its_unit() {
+        let open = OpenWindow::builder()
+            .edit(|model| model.general.screen_padding.top += 4)
+            .open();
+        open.show(SectionId::Spacing);
+        let field = "settings-row-spacing.padding-top-field";
+        let unit = open.state.text("ui-unit-pixels");
+        let said = [
+            open.root.accessible_name(field).unwrap_or_default(),
+            open.root.accessible_description(field).unwrap_or_default(),
+        ];
+        assert!(said.iter().any(|text| text.contains(&unit)), "{said:?} does not say {unit:?}");
+    }
+
+    fn a_refused_colour_says_why_and_escape_brings_the_saved_one_back() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.general.accent_follow = false;
+                model.general.accent_color = "#336699".into();
+            })
+            .open();
+        open.show(SectionId::Application);
+        let row = "settings-row-application.accent-color";
+        let field = format!("{row}-field");
+        assert!(open.root.emit(&field, "forceActiveFocus"));
+        assert!(open.root.set_text(&field, "text", "abc"));
+        assert!(open.root.emit(&field, "editingFinished"));
+        support::settle();
+        assert_eq!(open.text("color-swatch-fill", "color"), open.text("color-swatch", "palette.highlight"));
+        assert_eq!(open.sent(), [], "a text that is no colour is not sent");
+        let reason = open.text(row, "statusMessage");
+        assert!(!reason.is_empty(), "nothing on the screen says why");
+        let said = open.root.accessible_description(&field).unwrap_or_default();
+        assert!(said.contains(&reason), "{said:?} does not say {reason:?}");
+        assert!(open.root.press_key(&field, KEY_ESCAPE, 0, ""));
+        support::settle();
+        assert_eq!(open.text(&field, "text"), "#336699");
+        assert_eq!(open.text(row, "statusMessage"), "");
+    }
+
+    fn shift_tab_leaves_a_text_field() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.general.accent_follow = false;
+                model.general.accent_color = "#336699".into();
+            })
+            .open();
+        open.show(SectionId::Application);
+        let field = "settings-row-application.accent-color-field";
+        assert!(open.root.emit(field, "forceActiveFocus"));
+        assert!(support::until(|| open.text(field, "activeFocus") == "true"));
+        open.root.press_key("", KEY_BACKTAB, SHIFT, "");
+        support::settle();
+        assert_eq!(open.text(field, "activeFocus"), "false", "the row gives the focus back to its field");
     }
 
 }

@@ -12,10 +12,10 @@ use serde_json::json;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::recorder::{CaptureTransition, ShortcutCaptureMachine};
+use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
 use crate::peers::json::{drawn_of, node_json};
-use crate::peers::recorder::{QtKeyEvent, capture_qt_key};
+use crate::peers::recorder::{QtKeyEvent, record_key};
 use crate::platform::bridge;
 
 #[derive(Default)]
@@ -41,6 +41,17 @@ mod qobject {
         /// Reads the page again after the controller drew it.
         #[qinvokable]
         fn render(self: Pin<&mut ShortcutsController>);
+        #[qinvokable]
+        fn show_conflict(self: &ShortcutsController, recording: bool, has_conflict: bool) -> bool;
+        #[qinvokable]
+        fn show_change(self: &ShortcutsController, recording: bool) -> bool;
+        #[qinvokable]
+        fn change_enabled(
+            self: &ShortcutsController,
+            recorder_enabled: bool,
+            has_change: bool,
+            change_enabled: bool,
+        ) -> bool;
         /// A chip, the clear button or the toggle of the base combinations was pressed.
         #[qinvokable]
         fn press(self: Pin<&mut ShortcutsController>, id: &QString);
@@ -60,16 +71,17 @@ mod qobject {
         /// closes. Always `true`: the window closes itself.
         #[qinvokable]
         fn escape(self: Pin<&mut ShortcutsController>) -> bool;
-        /// A key press (`Qt::Key`, `Qt::KeyboardModifiers`) reached the recorder `id` while it
-        /// records. The answer is what the native recorder does next: `listen` (it keeps
-        /// recording), `stop` (it stops and keeps the focus) or `leave` (it stops and the focus
-        /// moves on).
+        /// A key press or release (`Qt::Key`, `Qt::KeyboardModifiers`, press flag) reached
+        /// the recorder `id` while it records. The answer is what the native recorder does
+        /// next: `listen` (it keeps recording), `stop` (it stops and keeps the focus) or
+        /// `leave` (it stops and the focus moves on).
         #[qinvokable]
         fn capture(
             self: Pin<&mut ShortcutsController>,
             id: &QString,
             key: i32,
             modifiers: i32,
+            pressed: bool,
         ) -> QString;
     }
 }
@@ -86,22 +98,46 @@ impl qobject::ShortcutsController {
         self.render();
     }
 
+    fn show_conflict(&self, recording: bool, has_conflict: bool) -> bool {
+        ShortcutCaptureMachine::shows_conflict(recording, has_conflict)
+    }
+
+    fn show_change(&self, recording: bool) -> bool {
+        ShortcutCaptureMachine::shows_change(recording)
+    }
+
+    fn change_enabled(
+        &self,
+        recorder_enabled: bool,
+        has_change: bool,
+        change_enabled: bool,
+    ) -> bool {
+        ShortcutCaptureMachine::change_enabled(
+            recorder_enabled,
+            has_change.then_some(change_enabled),
+        )
+    }
+
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::Shortcuts)
+        let Some(tree) = controller
+            .finished_page()
+            .filter(|_| controller.shown() == SectionId::Shortcuts)
         else {
             return;
         };
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, tree.root()),
             "drawn": drawn_of(&factory),
+            "changeText": ShortcutCaptureMachine::change_caption(&app.localizer()),
+            "headerActions": tessera_ui::preferences::pages::shortcuts::HEADER_ACTIONS,
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
+        // QML answers new data at once and can call back, for example when a recorder stops.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 
@@ -147,35 +183,22 @@ impl qobject::ShortcutsController {
         self.render();
     }
 
-    fn capture(mut self: Pin<&mut Self>, id: &QString, key: i32, modifiers: i32) -> QString {
+    fn capture(
+        mut self: Pin<&mut Self>,
+        id: &QString,
+        key: i32,
+        modifiers: i32,
+        pressed: bool,
+    ) -> QString {
         let event = QtKeyEvent {
             key_code: key,
             modifiers,
-            pressed: true,
+            pressed,
         };
-        let transition = {
-            let mut rust = self.as_mut().rust_mut();
-            if !rust.capture.is_active() {
-                rust.capture.begin();
-            }
-            capture_qt_key(&mut rust.capture, event)
-        };
-        let next = match transition {
-            CaptureTransition::Committed(accelerator) => {
-                self.act(id, Edit::Text(accelerator));
-                "stop"
-            }
-            // The empty text is the recorder's clear: the shortcut is off.
-            CaptureTransition::Cleared => {
-                self.act(id, Edit::Text(String::new()));
-                "stop"
-            }
-            CaptureTransition::Cancelled => "stop",
-            CaptureTransition::Left => "leave",
-            CaptureTransition::PreviewModifiers(_)
-            | CaptureTransition::RejectedNeedsModifier
-            | CaptureTransition::Ignored => "listen",
-        };
+        let (next, text) = record_key(&mut self.as_mut().rust_mut().capture, event);
+        if let Some(text) = text {
+            self.act(id, Edit::Text(text));
+        }
         QString::from(next)
     }
 

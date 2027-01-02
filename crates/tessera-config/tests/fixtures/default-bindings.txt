@@ -191,6 +191,7 @@
         "key": "t"
     },
     "enable-tiling": false,
+    "restore-window-positions": false,
     "disable-tiling": false,
     "display-current-layout": {
         "mod": "mod1",
@@ -199,6 +200,10 @@
     "reevaluate-windows": {
         "mod": "mod1",
         "key": "z"
+    },
+    "show-shortcuts": {
+        "mod": "mod1",
+        "key": "/"
     },
     "toggle-focus-follows-mouse": {
         "mod": "mod2",

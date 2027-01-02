@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `tessera sync` through the core binary, which has no folder sync.
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 use super::tessera_cmd;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 use predicates::prelude::*;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn every_sync_command_is_unavailable_in_the_core_build() {
     let home = tempfile::tempdir().expect("tempdir");

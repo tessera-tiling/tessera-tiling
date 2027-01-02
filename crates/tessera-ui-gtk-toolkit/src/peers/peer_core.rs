@@ -46,6 +46,13 @@ pub(super) struct Core {
     pub(super) placeholder: Option<Rc<Cell<usize>>>,
     /// The table of the look that draws the window.
     pub(super) table: LookTable,
+    /// Whether the control has a description this peer wrote, to take it away once the node has
+    /// none.
+    pub(super) described: Cell<bool>,
+    /// The widget the factory relates to the notes of the node.
+    pub(super) control: gtk4::Widget,
+    pub(super) symbol: Option<(gtk4::DrawingArea, Rc<RefCell<ResolvedNode>>)>,
+    pub(super) design: Design,
 }
 
 /// Sets the first `code` in the text of `label` in the fixed-width family at nine tenths of the
@@ -63,6 +70,10 @@ pub(super) fn set_code_run(label: &gtk4::Label, shown: &str, code: &str) {
     family.set_end_index(end);
     scale.set_start_index(start);
     scale.set_end_index(end);
+    let mut together = pango::AttrInt::new_allow_breaks(false);
+    together.set_start_index(start);
+    together.set_end_index(end);
+    attrs.insert(together);
     attrs.insert(family);
     attrs.insert(scale);
     label.set_attributes(Some(&attrs));
@@ -71,6 +82,25 @@ pub(super) fn set_code_run(label: &gtk4::Label, shown: &str, code: &str) {
 impl Core {
     pub(super) fn update(&mut self, node: &ResolvedNode) {
         self.style.sync(&node.drawn);
+        if let Some((area, current)) = &self.symbol {
+            let context = tessera_ui::preview::artwork::SymbolPictureContext::of(
+                node,
+                &crate::preferences::style::GtkThemePalette,
+                tessera_ui::toolkit::names::ColorScheme::Light,
+                false,
+                self.design,
+                false,
+                1.0,
+                &self.table,
+            );
+            area.set_content_width(context.artwork.size.0.round() as i32);
+            area.set_content_height(context.artwork.size.1.round() as i32);
+            current.replace(node.clone());
+            area.queue_draw();
+        }
+        if node.kind == NodeKind::Banner {
+            factory::update_banner(&self.widget, node);
+        }
         // The node's text is visible even when a label has a different accessible name.
         let shown = node.text.as_deref().unwrap_or_default();
         self.text.set(shown);
@@ -110,12 +140,12 @@ impl Core {
         }
         if let (TextSink::Label(label), Some(_)) = (&self.text, factory::pill_class(node.look)) {
             // The tag shows the fact (or "unknown"); the tooltip names what it states.
-            let name = match node.state {
-                NodeState::Text(_) => node.text.as_ref(),
-                _ => node.accessible_name.as_ref(),
-            };
-            label.set_tooltip_text(name.map(String::as_str));
-            if node.look == Look::Command {
+            let name = tessera_ui::toolkit::component::pill_tooltip(node);
+            label.set_tooltip_text(name);
+            if matches!(
+                tessera_ui::toolkit::component::pill_text_layout(node.look, false).0,
+                tessera_ui::toolkit::component::PillPlacement::Fill
+            ) {
                 // `.codeline code { flex: 1 }`: the command takes what the Copy button leaves.
                 label.set_hexpand(true);
             }
@@ -203,7 +233,7 @@ impl Core {
         {
             control.set_tooltip_text(Some(reason));
         }
-        mind_row_stop(&control);
+        watch_stops(&control);
         if let Some(dropdown) = control.downcast_ref::<gtk4::DropDown>() {
             // A drop-down cannot show "none chosen": its first entry then says what the
             // control does, and picking it reports nothing.
@@ -244,13 +274,21 @@ impl Core {
         if !titled && let Some(name) = &node.accessible_name {
             name_control(&control, name);
         }
-        // The description the core gives the control (a box's unit, then its notes); the
-        // `DescribedBy` relation to the notes stays beside it.
-        // shortcut: a description the core drops is not reset, as other writers may own it;
-        // reset it once one node loses its description while it lives.
+        // The description the core gives the control (a box's unit, then its notes). A control
+        // with no description of its own is also related to its notes (`DescribedBy`). When the
+        // node has none left, what this peer wrote goes; a description of another writer stays.
         if let Some(description) = &node.description {
-            control.update_property(&[gtk4::accessible::Property::Description(description)]);
+            for control in [&control, &self.control] {
+                control.update_property(&[gtk4::accessible::Property::Description(description)]);
+            }
+        } else if self.described.get() {
+            for control in [&control, &self.control] {
+                control.reset_property(gtk4::AccessibleProperty::Description);
+            }
+            self.control
+                .reset_relation(gtk4::AccessibleRelation::DescribedBy);
         }
+        self.described.set(node.description.is_some());
         if let Some(button) = control.downcast_ref::<gtk4::MenuButton>() {
             button.set_label(node.text.as_deref().unwrap_or_default());
             let menu = gtk4::gio::Menu::new();
@@ -304,12 +342,26 @@ impl Core {
                         &spin,
                         number,
                     );
+                    // The box of a stepper: also when the number in use did not change, as after
+                    // a refused text.
+                    if let Some(value_box) = spin
+                        .parent()
+                        .and_then(|stepper| stepper.first_child())
+                        .and_then(|minus| minus.next_sibling())
+                        .and_downcast::<gtk4::Entry>()
+                        && value_box.text() != number.shown_text()
+                    {
+                        value_box.set_text(&number.shown_text());
+                    }
                     // The slider and the box beside it carry the title of the row: the slider
                     // tells its travel, so a reader tells the two apart.
                     if let Some(scale) = scale {
                         scale.update_property(&[gtk4::accessible::Property::Description(
                             &format!("{}\u{2013}{}", number.low, number.high),
                         )]);
+                        if let Some(value) = &node.value_text {
+                            scale.update_property(&[gtk4::accessible::Property::ValueText(value)]);
+                        }
                     }
                 }
             }

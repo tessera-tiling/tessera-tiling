@@ -3,6 +3,12 @@
 #![allow(dead_code)]
 
 #[cfg(windows)]
+pub mod keys;
+#[cfg(windows)]
+pub mod scheme;
+#[cfg(windows)]
+pub mod spoken;
+#[cfg(windows)]
 pub mod uia;
 #[cfg(windows)]
 pub mod work_area;
@@ -55,6 +61,7 @@ pub fn monitor_dpi_by_handle() -> Vec<(u64, u32, u32)> {
         monitors.push(monitor);
         BOOL(1)
     }
+    work_area::declare_dpi_awareness();
     let mut monitors: Vec<HMONITOR> = Vec::new();
     // SAFETY: `collect` matches `MONITORENUMPROC` and only touches the Vec behind `lparam`.
     unsafe {

@@ -1,7 +1,7 @@
 # crates/tessera-backend/src/facets
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Protocol-neutral session inventory and atomic operation facets: plain data plus traits. No display-protocol, keyboard-map or window-manager type crosses this boundary.
@@ -10,11 +10,12 @@ Protocol-neutral session inventory and atomic operation facets: plain data plus 
 | File | Description |
 |---|---|
 | `../facets.rs` | `RequestStatus`, `next_hotkey_id`, re-exports |
-| `inventory.rs` | `OutputId`, `ScreenSpace`, `OutputInfo`, the session snapshot and scale constants, `ApplicationName`, `executable_name` |
+| `inventory.rs` | `OutputId`, `ScreenSpace`, `OutputInfo`, the session snapshot, `PRIMARY_OUTPUT_FALLBACK_INDEX`, `ApplicationName`, `executable_name` |
 | `geometry.rs` | `GeometryRequest`, `GeometrySubmit`, `WindowMinimize`, `GeometryOutcome`, `WindowStateOutcome` |
 | `focus.rs` | `WindowFocusRead`, `WindowFocusRequest`, `FocusOutcome`, `WarpOutcome`, `confirm_focus` |
 | `fullscreen.rs` | `WindowFullscreen`: real OS fullscreen gate |
 | `outputs.rs` | `OutputEnumeration`, `OutputGeometry`, `PointerPosition` |
+| `normalize.rs` | Validates raw output geometry and clips the work area to its output before layout sees it |
 | `workspace.rs` | `WorkspaceEnumeration`, `WorkspaceActivation`, `WindowWorkspaceMove`, sticky outcomes |
 | `shortcuts.rs` | `Modifiers`, `KeyChord`, `KeyBinding`, conflict detection and owners |
 | `shortcuts/plan.rs` | `plan_grabs`, `plan_shortcut_registration`, `ProtocolKeymap` |
@@ -25,6 +26,11 @@ Protocol-neutral session inventory and atomic operation facets: plain data plus 
 | `above.rs`, `background.rs` | `WindowAbove`, `WindowBackground` |
 | `size_limits.rs` | `WindowSizeLimits`, `WindowSizeLimitsRead` |
 | `refusal_memory.rs` | `RefusalMemory`: refused frame requests not to be re-sent |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `shortcuts/` | Grab planning, the inventory query and hotkey registration (see `shortcuts/AGENTS.md`) |
 
 ## For AI Agents
 

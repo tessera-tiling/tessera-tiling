@@ -19,6 +19,7 @@ fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
 
 fn output(frame: Option<Rect>) -> OutputInfo {
     OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),

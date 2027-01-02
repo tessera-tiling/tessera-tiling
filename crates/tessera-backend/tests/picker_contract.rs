@@ -36,6 +36,10 @@ impl SessionDriver for Driver {
         Ok(Vec::new())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn picker(&self) -> Option<&dyn PickerFacet> {
         self.picker.then_some(self as &dyn PickerFacet)
     }
@@ -68,6 +72,10 @@ impl SessionDriver for DefaultDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
@@ -162,7 +170,7 @@ fn a_backend_without_picker_reports_unsupported() {
 fn picker_is_optional_and_not_required() {
     assert!(BackendOperation::ALL.contains(&BackendOperation::WindowPick));
     assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::WindowPick));
-    assert!(!BackendOperation::WindowPick.is_required_for_tiling());
+    assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::WindowPick));
     assert_eq!(BackendOperation::WindowPick.as_str(), "window_pick");
     assert!(OperationSet::all().contains(BackendOperation::WindowPick));
 

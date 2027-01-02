@@ -68,6 +68,8 @@ pub enum Symbol {
     MoveLater,
     /// The magnifier at the start of a search field.
     Search,
+    /// The bell of the button that shows a test notice.
+    Notice,
     /// The mark that clears what a field holds.
     Clear,
     /// The glyph a banner of this level leads with: a shape per level, so the colour is not the
@@ -80,7 +82,19 @@ pub enum Symbol {
     OwnApplication,
 }
 
-/// The colour of a [`Look::Tag`]: the brand for what is in place, the muted ink for the rest.
+impl Symbol {
+    /// The symbol a library without icons of its own draws in place of this one: the design
+    /// marks a regular expression with the icon of an editor.
+    #[must_use]
+    pub const fn without_native_icons(self) -> Self {
+        match self {
+            Self::Regex => Self::Application(AppGlyph::Editor),
+            _ => self,
+        }
+    }
+}
+
+/// The colour of a [`Look::Tag`]: brand, muted, or failure.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum TagTone {
     /// The brand colour on its outline and its text (`.tag.brand`).
@@ -88,6 +102,43 @@ pub enum TagTone {
     Brand,
     /// The muted ink (`.tag`).
     Muted,
+    /// Danger ink on a tint of the danger colour (`.tag.err`).
+    Failure,
+}
+
+impl TagTone {
+    /// The fill of a failure tag: the danger colour at 16 %, over the surface under the tag.
+    pub const FAILURE_FILL: super::super::names::ColorSpec =
+        super::super::names::ColorSpec::role(Color::Danger).alpha(16);
+
+    /// The ink of a failure tag on the surfaces a row lies on: a card, the window and an inset.
+    #[must_use]
+    pub fn failure_ink(
+        palette: &dyn super::super::names::ThemePalette,
+        scheme: super::super::names::ColorScheme,
+    ) -> crate::hud::HudColor {
+        let rgb = |role| {
+            let color = palette.color(role, scheme);
+            [color.red, color.green, color.blue]
+        };
+        let grounds = [Color::Card, Color::WindowBackground, Color::Inset].map(rgb);
+        let [red, green, blue] = Self::failure_ink_on(rgb(Color::Danger), grounds);
+        crate::hud::HudColor {
+            red,
+            green,
+            blue,
+            alpha_percent: 100,
+        }
+    }
+
+    /// `danger`, moved toward black or white only as far as it needs to read on
+    /// [`Self::FAILURE_FILL`] over each of `surfaces`.
+    #[must_use]
+    pub fn failure_ink_on(danger: [u8; 3], surfaces: [[u8; 3]; 3]) -> [u8; 3] {
+        let share = f64::from(Self::FAILURE_FILL.alpha) / 100.0;
+        let grounds = surfaces.map(|under| crate::wcag::composite(danger, under, share));
+        crate::wcag::readable(Color::Danger, danger, &grounds, false)
+    }
 }
 
 /// How a node is drawn beyond what its kind says: the class of the part. The core
@@ -99,12 +150,18 @@ pub enum Look {
     /// What the kind draws, unchanged.
     #[default]
     Plain,
+    /// A centred decorative symbol on a square accent ground.
+    IconTile,
     /// A switch drawn as a check box (`input[type=checkbox]`).
     Checkbox,
     /// A switch drawn as a check box with its text beside it (`label > input[type=checkbox]`).
     CaptionedCheckbox,
     /// A text drawn in a pill that states a fact (`.tag`).
     Tag(TagTone),
+    /// A count or a flag at the end of a sidebar row, in a pill filled with the colour of its
+    /// level and its text in that colour, with no outline (`.nav-badge`), in the drawn values
+    /// of `DrawnValues::nav_badge`.
+    NavBadge(Level),
     /// A text drawn as the key cap of a key it names, not one to press (`kbd, .key`), in the
     /// drawn key cap values (`DrawnValues::keycap`).
     Keycap,
@@ -163,12 +220,16 @@ pub enum Look {
     /// A group of chips drawn as one segmented control: one segment per chip, in order, the
     /// chip that is on the segment chosen; at most one is on (`.segc`).
     Segmented,
+    /// A segmented choice with the selected level in the accent.
+    Levels,
     /// A line under the title of a banner, in the muted ink (`.banner p`).
     BannerDetail,
-    /// The title of a banner: bold, in the colour of its level (`.banner strong`).
+    /// The title of a banner: semibold, in the normal text colour (`.banner strong`).
     BannerTitle,
     /// A status banner with the banner insets.
     StatusBanner,
+    /// An unboxed state with an icon and optional navigation.
+    StatusLine,
     /// A list or a fold that stands in a card of its own, rows or header and body inside it
     /// (`.list`, `.fold` in a `.card`): the card is this node, not a parent the page declares.
     Carded,
@@ -181,6 +242,9 @@ pub enum Look {
     /// A row of the list of shortcuts (`.sc-row`): tighter than a row of settings, with a padding
     /// and a least height of its own.
     ShortcutRow,
+    /// A row of a short list that is read and never set (`.welcome-body .list .row`): the least
+    /// padding of a row, and no higher than a key cap asks for.
+    ReadRow,
     /// The card of the identity of the app on the About page (`.about`): a padding of its own,
     /// wider than a card of rows.
     Identity,
@@ -231,6 +295,24 @@ pub enum Look {
 }
 
 impl Look {
+    /// Whether the user presses a card of this look as a whole. Every other card only holds
+    /// what it shows, however it is named.
+    #[must_use]
+    pub const fn pressable_card(self) -> bool {
+        matches!(self, Self::AreaCard | Self::CatalogCard)
+    }
+}
+
+impl Look {
+    /// Whether a chip, a note or an info line with this look is drawn as a tag or a badge:
+    /// words, not a control.
+    pub const fn is_tag(self) -> bool {
+        matches!(
+            self,
+            Self::Tag(_) | Self::Here | Self::Effect | Self::NavBadge(_)
+        )
+    }
+
     /// Whether the library tints the surface of this look, so a text over it takes that tint
     /// and paints no ground of its own.
     pub const fn tints(self) -> bool {

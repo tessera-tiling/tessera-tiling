@@ -41,8 +41,21 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
 
         // Every desktop with a window, the cloaked ones of the other desktops included; when the
         // system cannot say, no desktop is dropped.
-        let live = self.client.window_desktops().ok().map(|other| {
-            let mut live: HashSet<DesktopGuid> = other.into_iter().collect();
+        let desktops = self
+            .client
+            .window_desktops()
+            .ok()
+            .filter(|rows| rows.iter().all(|(_, desktop)| desktop.known().is_some()));
+        let mut elsewhere = desktops.as_ref().map(|rows| {
+            rows.iter()
+                .map(|(h, _)| h.to_window_id())
+                .collect::<Vec<_>>()
+        });
+        let live = desktops.map(|other| {
+            let mut live: HashSet<DesktopGuid> = other
+                .into_iter()
+                .filter_map(|(_, d)| d.known().copied().flatten())
+                .collect();
             live.extend(
                 windows_raw
                     .iter()
@@ -64,19 +77,19 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             let placed = Self::placed_for(&layout, &win);
             // A window whose frame cannot be read is left out, never given a placeholder frame.
             let Some(rect) = Self::frame_of(placed, &win) else {
+                if let Some(ids) = &mut elsewhere {
+                    ids.push(window_id);
+                }
                 continue;
             };
-            let client_rect = placed
-                .and_then(|p| p.logical_rect(win.window_rect).ok())
-                .unwrap_or(rect);
-            // Both edges live on the same logical desktop, so the extents are plain differences.
-            let margins = Edges::from(client_rect).margins_beyond(Edges::from(rect));
-            let extents = Some(FrameExtents::new(
-                margins.left,
-                margins.right,
-                margins.top,
-                margins.bottom,
-            ));
+            let native = self.client.window_metadata(win.hwnd);
+            let client_rect = native
+                .client_rect
+                .and_then(|client| placed?.logical_rect(client).ok());
+            let extents = client_rect.map(|client| {
+                let margins = Edges::from(rect).margins_beyond(Edges::from(client));
+                FrameExtents::new(margins.left, margins.right, margins.top, margins.bottom)
+            });
             // A pinned window shows on every desktop: `All`, and `sticky`.
             let sticky = sticky_of(win.desktop_id);
             let listed = win
@@ -96,14 +109,14 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             let info = WindowInfo {
                 window: window_id,
                 frame: rect,
-                client: client_rect,
+                client: client_rect.unwrap_or(rect),
                 extents,
                 state,
                 membership,
                 output: monitor_id_map.get(&win.monitor_id).copied(),
             };
 
-            let meta = metadata_of(&win, self.client.window_metadata(win.hwnd));
+            let meta = metadata_of(&win, native);
 
             metadata_map.insert(window_id, meta);
             windows.push(info);
@@ -127,16 +140,42 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         }
         let workspaces = self.known_workspaces();
 
-        let snapshot = Snapshot {
+        let mut snapshot = Snapshot {
             screen: screen_rect,
             active_window,
             windows,
             workspace: active,
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Self::workspace_names(&workspaces),
+            workspace_keys: self.workspace_keys(),
             workspaces,
             outputs,
         };
 
+        // A window that hides or shows again between the two lists can be in neither of them, and
+        // one that a program hides is in none. The system has a rectangle for it until it closes.
+        let mut open = self.open.borrow_mut();
+        if let Some(ids) = &mut elsewhere {
+            for &id in open.iter() {
+                let already_accounted = snapshot.window(id).is_some() || ids.contains(&id);
+                let rectangle_readable = !already_accounted
+                    && self
+                        .client
+                        .get_window_rect(Hwnd::from_window_id(id))
+                        .is_ok();
+                if tessera_backend::events::retention::should_keep_open_window(
+                    already_accounted,
+                    rectangle_readable,
+                ) {
+                    ids.push(id);
+                }
+            }
+        }
+        snapshot.set_elsewhere(elsewhere);
+        if let Some(ids) = snapshot.elsewhere.known() {
+            *open = ids.iter().copied().collect();
+        }
+        open.extend(snapshot.windows.iter().map(|info| info.window));
         // The inventory is whole again: the app waits for this after an invalidation.
         self.pipeline.snapshot_read();
         Ok(snapshot)
@@ -222,6 +261,7 @@ mod tests {
         let metadata = metadata_of(
             &win,
             Win32WindowMetadata {
+                client_rect: None,
                 transient_for: Some(Hwnd::new(2)),
                 window_type: Some(WindowType::Dialog),
                 accepts_input: Some(false),

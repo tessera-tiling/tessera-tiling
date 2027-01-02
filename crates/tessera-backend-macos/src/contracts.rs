@@ -86,9 +86,7 @@ impl<C: AxClient> Mechanism for MacOsGeometryStrategy<'_, C> {
         // A fixed-size window (`AXSize` not settable) can still be moved: the
         // size is written only when it changes, and a request that needs a new
         // size on such a window is the one that is unsupported.
-        if !size_settable
-            && (previous.width(), previous.height()) != (self.target.width(), self.target.height())
-        {
+        if tessera_backend::facets::refuses_fixed_resize(!size_settable, previous, self.target) {
             tessera_backend::trace::log_event_detail(
                 crate::adapter::MACOS_SLUG,
                 &format_args!(
@@ -125,6 +123,9 @@ impl<C: AxClient> Mechanism for MacOsGeometryStrategy<'_, C> {
                 Ok(RequestDecision::ShortCircuit(result_to_judgment(
                     GeometryOutcome::confirm_with(self.session.clock.as_ref(), outcome),
                 )))
+            }
+            Ok(Submission::Unanswered(why)) => {
+                Ok(RequestDecision::ShortCircuit(why.into_result().into()))
             }
             Ok(Submission::Send | Submission::Held | Submission::Pending) => {
                 Ok(RequestDecision::Continue(previous))
@@ -171,7 +172,11 @@ impl<'a, C: AxClient> AxFrameWrite<'a, C> {
 }
 
 impl<C: AxClient> FrameTransport for AxFrameWrite<'_, C> {
-    fn send(&self, window: WindowId, target: Rect) -> Result<(), BackendError> {
+    fn send(
+        &self,
+        window: WindowId,
+        target: Rect,
+    ) -> Result<tessera_backend::confirm::FrameReply, BackendError> {
         let written = if self.size_settable {
             self.client.write_frame(window, target)
         } else {
@@ -179,11 +184,13 @@ impl<C: AxClient> FrameTransport for AxFrameWrite<'_, C> {
                 .write_origin(window, target.x(), target.y())
                 .map_err(|e| (e, BackendOperation::WindowMove))
         };
-        written.map_err(|(e, operation)| {
-            let error = map_window_error(window, e, operation, "write_frame");
-            self.refused.set(Some((e, operation)));
-            error
-        })
+        written
+            .map(|()| tessera_backend::confirm::FrameReply::Sent)
+            .map_err(|(e, operation)| {
+                let error = map_window_error(window, e, operation, "write_frame");
+                self.refused.set(Some((e, operation)));
+                error
+            })
     }
 }
 

@@ -4,6 +4,7 @@
 use super::*;
 use crate::client::bridge::GnomeBridgeClient;
 use crate::error::read_error;
+use tessera_backend::link::tick_across_loss;
 
 impl CompositorPlatform for GnomePlatform {
     type Client = GnomeBridgeClient;
@@ -33,6 +34,14 @@ impl CompositorPlatform for GnomePlatform {
 
     fn trace_clock(&self) -> Arc<dyn Clock> {
         Arc::new(crate::client::GnomeTraceClock)
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        lock_client(&self.client).reports_mouse_resize()
+    }
+
+    fn carries_surface_presses(&self) -> bool {
+        lock_client(&self.client).indicator_was_announced()
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {
@@ -69,44 +78,16 @@ impl CompositorPlatform for GnomePlatform {
         let Some(redial) = &self.redial else {
             return core.tick();
         };
-        let mut events = core.drain_events()?;
-        // The reader thread can notice the peer's EOF only after `events` ran: the snapshot read
-        // then finds the connection gone. That is the same loss, so it is handled in this tick
-        // (once) instead of surfacing as a snapshot failure of an inventory the app would count.
-        let mut lost_during_read = false;
-        loop {
-            match self.relink(redial, core, &mut events) {
-                Link::Down(failure) => {
-                    return Ok(BackendTick {
-                        events,
-                        snapshot: None,
-                        failures: vec![failure],
-                    });
-                }
-                Link::Reconnected => {
-                    // The new connection holds none of the old one's grabs.
-                    self.restore_hotkeys(core);
-                }
-                Link::Live => {}
-            }
-            let mut pending = Some(events);
-            let tick = core.snapshot_cache().tick_with(
-                || Ok(pending.take().unwrap_or_default()),
-                || {
-                    self.outputs_fresh.store(false, Ordering::Release);
-                    core.read_snapshot()
-                },
-            )?;
-            if tick.snapshot.is_none()
-                && !lost_during_read
-                && !lock_client(&self.client).is_connected()
-            {
-                lost_during_read = true;
-                events = tick.events;
-                continue;
-            }
-            return Ok(tick);
-        }
+        tick_across_loss(
+            core.snapshot_cache(),
+            core.drain_events()?,
+            |events| self.relink(redial, core, events),
+            || {
+                self.outputs_fresh.store(false, Ordering::Release);
+                core.read_snapshot()
+            },
+            || lock_client(&self.client).is_connected(),
+        )
     }
 
     fn window_metadata(&self, window: WindowId) -> Option<WindowMetadata> {
@@ -123,7 +104,7 @@ impl CompositorPlatform for GnomePlatform {
             .values()
             .map(|r| r.info.clone())
             .collect();
-        out.sort_by_key(|i| i.output);
+        tessera_backend::sort_outputs_by_id(&mut out);
         Ok(out)
     }
 
@@ -143,6 +124,15 @@ impl CompositorPlatform for GnomePlatform {
             .get(&output)
             .map(|r| r.scale)
             .ok_or_else(|| unknown_output(output))
+    }
+
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.fresh_outputs().is_ok_and(|client| {
+            client
+                .cached_outputs()
+                .get(&output)
+                .is_some_and(|record| record.spans_workspaces)
+        })
     }
 
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError> {
@@ -196,11 +186,5 @@ impl CompositorPlatform for GnomePlatform {
         core: &BridgeSessionCore<GnomeBridgeClient>,
     ) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError> {
         self.release(core)
-    }
-
-    fn poll_reregister_keymap(
-        &self,
-    ) -> Result<Option<OperationResult<HotkeyRegisterOutcome>>, BackendError> {
-        self.hotkeys.take_restored().transpose()
     }
 }

@@ -7,13 +7,15 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::common::uia::{process_window, wait_until};
+use crate::common::uia::{Printed, process_window, wait_until};
 use tessera_i18n::Localizer;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::preview::artwork::{Artwork, Playback};
 use tessera_ui::provider::{Platform, UiProviderFactory, UiSessionFacts};
 use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui_test_support::conformance::ARTWORK_CHANNEL_TOLERANCE;
 use tessera_ui_windows::{WinUiProviderFactory, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
@@ -197,12 +199,11 @@ fn find_about_rects(
 }
 
 /// The About card draws the application mark: an image of the core's mark size (48 px on
-/// Windows), not the empty group the page used to show in its place.
+/// Windows) that shows the colours of the approved picture.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_about_card_draws_the_application_mark() {
-    use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
-
+    const TOLERANCE: i32 = ARTWORK_CHANNEL_TOLERANCE as i32;
     let facts = UiSessionFacts::new(Platform::Windows).with_scheme(SchemeChoice::Dark);
     let _provider = WinUiProviderFactory::SYSTEM
         .open(&facts)
@@ -221,29 +222,83 @@ fn the_about_card_draws_the_application_mark() {
     );
     adapter.activate_action(&preferences_page_action(SectionId::About));
     let window = wait_until(APPEAR, process_window).expect("the About preferences window appears");
-    let found = crate::common::uia::on_mta(|| -> windows::core::Result<Option<i32>> {
-        // SAFETY: `window` is live and COM was initialized on this thread.
+    let (mark, slack) = (
+        crate::common::uia::px(window, 48),
+        crate::common::uia::px(window, 2),
+    );
+    let side = u32::try_from(mark).expect("a mark has a size");
+    let approved = Artwork::Brand {
+        size: 48,
+        active: true,
+    }
+    .frame(true, None, None, Playback::Still)
+    .and_then(|frame| frame.raster(side, side))
+    .expect("the approved mark");
+    let color = |x: i32, y: i32| {
+        let at = (y * mark + x) as usize * 4;
+        [0, 1, 2, 3].map(|part| i32::from(approved.rgba[at + part]))
+    };
+    // Only the flat parts: the window may place the picture a pixel beside the raster.
+    let flat: Vec<_> = (1..mark - 1)
+        .flat_map(|y| (1..mark - 1).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let own = color(x, y);
+            own[3] == 255 && (-1..=1).all(|v| (-1..=1).all(|u| color(x + u, y + v) == own))
+        })
+        .collect();
+    assert!(!flat.is_empty(), "the approved mark has flat parts");
+    let mut seen = Vec::new();
+    let drawn = wait_until(LAYOUT, || {
+        seen = images_of_side(window, mark, slack)?;
+        let shot = Printed::of(window);
+        seen.iter()
+            .any(|rect| {
+                rect.left >= shot.bounds.left
+                    && rect.top >= shot.bounds.top
+                    && rect.left + mark <= shot.bounds.right
+                    && rect.top + mark <= shot.bounds.bottom
+                    && flat.iter().all(|&(x, y)| {
+                        let painted = shot.at(rect.left + x, rect.top + y);
+                        painted
+                            .iter()
+                            .zip(color(x, y))
+                            .all(|(painted, want)| (painted - want).abs() <= TOLERANCE)
+                    })
+            })
+            .then_some(())
+    });
+    assert!(
+        drawn.is_some(),
+        "the About card draws the approved mark; images of 48 px: {seen:?}"
+    );
+}
+
+/// The images of `window` that are `side` wide and high, within `slack`, in screen pixels.
+fn images_of_side(window: HWND, side: i32, slack: i32) -> Option<Vec<RECT>> {
+    use windows::Win32::UI::Accessibility::UIA_ImageControlTypeId;
+    crate::common::uia::with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
         unsafe {
-            let automation: IUIAutomation =
-                CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-            let root = automation.ElementFromHandle(window)?;
-            let all = root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
-            for i in 0..all.Length()? {
-                let element = all.GetElement(i)?;
+            // The mark is decorative, so only the raw view has it.
+            let walker = automation.RawViewWalker()?;
+            let mut pending = vec![root.clone()];
+            let mut images = Vec::new();
+            while let Some(element) = pending.pop() {
+                let mut child = walker.GetFirstChildElement(&element);
+                while let Ok(next) = child {
+                    child = walker.GetNextSiblingElement(&next);
+                    pending.push(next);
+                }
                 if element.CurrentControlType()? == UIA_ImageControlTypeId {
                     let rect = element.CurrentBoundingRectangle()?;
-                    if (rect.right - rect.left - 48).abs() <= 2
-                        && (rect.bottom - rect.top - 48).abs() <= 2
+                    if (rect.right - rect.left - side).abs() <= slack
+                        && (rect.bottom - rect.top - side).abs() <= slack
                     {
-                        return Ok(Some(rect.right - rect.left));
+                        images.push(rect);
                     }
                 }
             }
-            Ok(None)
+            Ok(images)
         }
-    });
-    assert!(
-        matches!(found, Ok(Some(_))),
-        "the About card draws no 48 px mark image: {found:?}"
-    );
+    })
 }

@@ -248,7 +248,7 @@ mod native {
             let sheet = window
                 .attachedSheet()
                 .expect("the question is a sheet of the window");
-            sheet.setAlphaValue(0.0);
+            crate::common::make_invisible(&sheet);
             sheet
         };
         let answer = |sheet: &objc2::rc::Retained<NSWindow>, label: &str| {

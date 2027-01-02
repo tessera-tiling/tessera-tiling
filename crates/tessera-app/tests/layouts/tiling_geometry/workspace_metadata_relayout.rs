@@ -19,8 +19,6 @@ const CONFIG: &str = "layouts:\n  - tall\n";
 
 fn tiled_pair() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
-    // The fake window manager keeps the frames it applies, as a real one does.
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     for id in [1, 2] {
         assert!(
@@ -117,7 +115,6 @@ fn becoming_sticky_with_unchanged_frame_retiles_the_other_window_and_unsticking_
         requests_frame(&log, 2, expected_tall_frame(&[2], 2)),
         "window 2 must fill the area when window 1 becomes sticky and floats: {log:?}"
     );
-    fx.shared.take();
 
     change_window_1(&fx, |w| {
         w.state.sticky = tessera_core::observed::Observed::Known(false);

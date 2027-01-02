@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The model a preferences window renders, and the value types it carries.
 
+mod choices;
+mod fault;
+mod rows;
+
+pub use choices::{ArrangementChoice, ScopeChoice};
+pub use fault::ConfigurationFault;
+pub use rows::{
+    LayoutSuggestionRow, ProgramLicense, SwapOfferRow, SwapUndoRow, WorkspaceAssignmentRow,
+    WorkspaceLayoutRow,
+};
+
 use crate::preferences::{
     AboutPaneModel, ApplicationPaneModel, DebugPaneModel, DebugRuntimeFacts, DecorationsSupport,
     DiagnosticRow, FloatingPaneModel, GeneralPaneModel, HeldEntry, HudOptions, LAYOUT_ENTRIES,
     LayoutsPaneModel, McpListenerState, MousePaneModel, PreferencesChange, ReplacePlan,
     RuleBehavior, RuleCondition, RuleEffect, RuleSource, RulesPaneModel, SessionTerms,
-    ShortcutsPaneModel, edit, layout_display_names, navigation, scope_output_label,
+    ShortcutsPaneModel, edit, layout_display_names, navigation,
 };
 use crate::toolkit::drawn::DrawnValues;
 use std::collections::BTreeMap;
@@ -42,56 +53,6 @@ pub struct RuleFields {
     pub small_window_threshold: Option<u32>,
 }
 
-/// Which outputs participate in tiling.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ScopeChoice {
-    AllOutputs,
-    Output(String),
-}
-
-/// Shared or per-output layout selection.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ArrangementChoice {
-    Shared,
-    IndependentPerOutput,
-}
-
-impl ScopeChoice {
-    /// The untranslated code the copyable report prints.
-    pub fn code(&self) -> String {
-        match self {
-            Self::AllOutputs => "all-outputs".to_owned(),
-            Self::Output(name) => name.clone(),
-        }
-    }
-
-    /// The localized name the window and the HUD show.
-    pub fn label(&self, localizer: &Localizer) -> String {
-        match self {
-            Self::AllOutputs => localizer.text("ui-action-scope-all-outputs"),
-            Self::Output(name) => scope_output_label(localizer, name),
-        }
-    }
-}
-
-impl ArrangementChoice {
-    /// The untranslated code the copyable report prints.
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Shared => "shared",
-            Self::IndependentPerOutput => "independent-per-output",
-        }
-    }
-
-    /// The catalog id of the localized name.
-    pub const fn message_id(self) -> tessera_i18n::Message {
-        match self {
-            Self::Shared => tessera_i18n::ids::UI_ACTION_ARRANGEMENT_SHARED,
-            Self::IndependentPerOutput => tessera_i18n::ids::UI_ACTION_ARRANGEMENT_INDEPENDENT,
-        }
-    }
-}
-
 /// One of the preference panes of the preferences window.
 ///
 /// The model's tab and the navigation's section are one enum, declared once
@@ -101,17 +62,34 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    /// The file needs a correction before settings can be changed.
+    #[serde(default)]
+    pub configuration_fault: Option<ConfigurationFault>,
+    #[serde(default)]
+    pub stopped: bool,
+
+    #[serde(default)]
+    pub welcome: Option<super::Welcome>,
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
     pub shortcuts: ShortcutsPaneModel,
+    /// Only complete, readable tables may participate in restore and undo.
+    pub bindings: Option<tessera_settings::shortcuts::Bindings>,
+    /// Controls whose effective values come from outside the editable file.
+    pub overridden: Vec<String>,
+    /// An external writer changed the document since the last session snapshot.
+    pub pending_reload: bool,
     pub floating: FloatingPaneModel,
     pub mouse: MousePaneModel,
     pub debug: DebugPaneModel,
     pub about: AboutPaneModel,
-    /// Whether the reader's own layouts can be used; a model read without it offers none.
+    /// The program license shown on the About page.
     #[serde(default)]
-    pub custom_layouts: crate::extension::FeatureGate,
+    pub program_license: ProgramLicense,
+    /// Features granted when this snapshot was built.
+    #[serde(default)]
+    pub features: crate::extension::FeatureSet,
     /// State an extension writes and only its own pages read; the core carries it unread.
     #[serde(default)]
     pub extension: serde_json::Value,
@@ -124,6 +102,12 @@ pub struct PreferencesModel {
     /// user's choice (`general.language`, where `None` means automatic).
     #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
     pub locale: crate::preferences::wire::Static,
+    /// The reading direction that localizer was asked for in place of its locale's own, which
+    /// only a live test of a mirrored surface does. Not on the wire.
+    /// Public only because tests of other crates build a model from another one.
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub direction_override: Option<tessera_i18n::TextDirection>,
 
     /// Whether the session organizes windows, as the header switch shows it.
     pub tiling_enabled: bool,
@@ -150,6 +134,9 @@ pub struct PreferencesModel {
     pub monitor_connectors: BTreeMap<u32, Option<String>>,
     /// The output the session's focus is on: the monitor of the focused window.
     pub focused_output: Option<u32>,
+    /// The monitor whose layout and main pane `selected_layout`, `main_pane_count` and
+    /// `main_pane_ratio_percent` are, or `None` while every monitor shares them.
+    pub layout_output: Option<u32>,
     pub scope: ScopeChoice,
     pub arrangement: ArrangementChoice,
     pub main_pane_count: u32,
@@ -157,15 +144,29 @@ pub struct PreferencesModel {
     /// schema (`parse::NumericField::MainPaneRatio`), not in this field's prose.
     pub main_pane_ratio_percent: u32,
     pub per_workspace_layouts: bool,
+    /// Session identity by current workspace number, independent of display names.
+    #[serde(default)]
+    pub workspace_identities: std::collections::BTreeMap<u32, u64>,
     pub workspace_layout_rows: Vec<WorkspaceLayoutRow>,
     /// The saved layout of an area on a monitor: (area, output identifier, layout).
     pub workspace_output_layouts: Vec<(u32, String, LayoutId)>,
     /// The 0-based workspace the session is on; the Areas and windows page opens on it.
     pub active_workspace: u32,
     pub workspace_assignment_rows: Vec<WorkspaceAssignmentRow>,
+    /// Connected monitor identities available to rule destinations.
+    #[serde(default)]
+    pub rule_monitor_choices: Vec<tessera_core::rules::StableMonitor>,
+    #[serde(default)]
+    pub rule_monitor_aliases: std::collections::BTreeMap<String, Option<String>>,
     /// One row per connected output: its shape, its width and the layout suggested for it.
     #[serde(default)]
     pub layout_suggestions: Vec<LayoutSuggestionRow>,
+    /// A refused exchange awaiting an explicit decision.
+    #[serde(default)]
+    pub swap_offer: Option<SwapOfferRow>,
+    /// The most recent confirmed exchange whose inverse is still valid.
+    #[serde(default)]
+    pub swap_undo: Option<SwapUndoRow>,
     /// The drawn values the window realizes its previews, diagram and card with. The
     /// composition root sets the active ones; a model built from a configuration alone starts
     /// with the approved values.
@@ -174,44 +175,14 @@ pub struct PreferencesModel {
     pub drawn: DrawnValues,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceLayoutRow {
-    pub workspace: u32,
-    pub name: String,
-    pub layout: LayoutId,
-}
-
-/// An output as the layout suggestions see it.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LayoutSuggestionRow {
-    /// The output's storage key: what Apply and Dismiss act on.
-    pub output: String,
-    /// The output's display name: what the user reads.
-    pub name: String,
-    pub class: tessera_core::layout::OutputClass,
-    /// The width in millimetres: reported by the output when `measured`, else estimated.
-    pub width_mm: u32,
-    pub measured: bool,
-    /// The layout waiting for the user's answer; `None` when nothing is pending.
-    pub layout: Option<LayoutId>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceAssignmentRow {
-    pub id: String,
-    pub window_titles: Vec<String>,
-    pub workspace: u32,
-    /// Whether the assignment applies to new windows (absent in the file means enabled).
-    pub enabled: bool,
-}
-
 impl PreferencesModel {
-    /// A localizer for the language this model was built in.
-    ///
-    /// The model carries the locale tag, not the localizer, so a snapshot stays plain data;
-    /// the catalogs load on the first lookup of the returned value.
+    /// Rebuild the lazy localizer from the snapshot's locale and optional direction override.
     pub fn localizer(&self) -> Localizer {
-        Localizer::with_locale(self.locale)
+        let localizer = Localizer::with_locale(self.locale);
+        match self.direction_override {
+            Some(direction) => localizer.with_text_direction(direction),
+            None => localizer,
+        }
     }
 
     /// Whether the per-monitor switch of "Where to use" is drawn: only with several monitors
@@ -239,7 +210,11 @@ impl PreferencesModel {
     /// Every window rule as one list: the floating rules and the workspace
     /// assignments this model holds, read as they are now.
     pub fn rules(&self) -> RulesPaneModel {
-        RulesPaneModel::from_parts(&self.floating, &self.workspace_assignment_rows)
+        RulesPaneModel::from_parts(
+            &self.floating,
+            &self.workspace_assignment_rows,
+            &self.rule_monitor_choices,
+        )
     }
 
     /// What the model holds once [`PreferencesChange::ReplaceRule`] is saved:
@@ -263,7 +238,7 @@ impl PreferencesModel {
                         titles: bundle.window_titles.len(),
                         enabled: bundle.enabled,
                         app: bundle.bundle_id.clone(),
-                        workspace: None,
+                        destination: None,
                     })
             }
             RuleSource::Assignment { index } => {
@@ -273,14 +248,14 @@ impl PreferencesModel {
                         titles: row.window_titles.len(),
                         enabled: row.enabled,
                         app: row.id.clone(),
-                        workspace: Some(row.workspace),
+                        destination: Some(row.destination.clone()),
                     })
             }
         };
         let Some(held) = held else {
             return;
         };
-        match ReplacePlan::new(&held, source, app, condition, effect) {
+        match ReplacePlan::new(&held, source, app, condition, effect.clone()) {
             ReplacePlan::InPlace { sole, app, titles } => {
                 let first = titles.first().cloned().unwrap_or_default();
                 let (entry_app, entry_titles) = match source {
@@ -294,8 +269,8 @@ impl PreferencesModel {
                     }
                     RuleSource::Assignment { index } => {
                         let entry = &mut self.workspace_assignment_rows[index];
-                        if let RuleEffect::Workspace(workspace) = effect {
-                            entry.workspace = workspace;
+                        if let RuleEffect::Workspace(destination) = effect {
+                            entry.destination = destination;
                         }
                         (&mut entry.id, &mut entry.window_titles)
                     }
@@ -350,11 +325,11 @@ impl PreferencesModel {
                                 float_placement: behavior.float_placement,
                             })
                     }
-                    RuleEffect::Workspace(workspace) => {
+                    RuleEffect::Workspace(destination) => {
                         self.workspace_assignment_rows.push(WorkspaceAssignmentRow {
                             id: app,
                             window_titles: titles,
-                            workspace,
+                            destination,
                             enabled,
                         })
                     }
@@ -445,15 +420,10 @@ impl PreferencesModel {
             window_max_count: config.window_max_count,
             new_windows_to_main: prefs.new_windows_to_main,
             follow_space_thrown_windows: prefs.follow_space_thrown_windows,
+            return_windows_with_monitor: prefs.return_windows_with_monitor,
             workspace_auto_back_and_forth: prefs.workspace_auto_back_and_forth,
             disable_padding_on_builtin_display: prefs.disable_padding_on_builtin_display,
             restore_layouts_on_launch: prefs.restore_layouts_on_launch,
-            hud: HudOptions {
-                enables_layout_hud: prefs.enables_layout_hud,
-                enables_layout_hud_on_space_change: prefs.enables_layout_hud_on_space_change,
-                enables_window_count_hud: prefs.enables_window_count_hud,
-                duration_ms: prefs.hud_duration_ms,
-            },
             hide_menu_bar_icon: prefs.hide_menu_bar_icon,
             ignore_menu_bar: prefs.ignore_menu_bar,
             notification_style: prefs.notification_style,
@@ -463,6 +433,7 @@ impl PreferencesModel {
             accent_color: prefs.accent_color.clone(),
             overflow_policy: prefs.overflow_policy,
             overflow_hud_warning: prefs.overflow_hud_warning,
+            window_sessions_launch: prefs.window_sessions_launch,
             language: LanguagePreference::from_value(&prefs.language).locale(),
             window_decorations: prefs.window_decorations,
             smart_gaps: prefs.smart_gaps,
@@ -473,7 +444,7 @@ impl PreferencesModel {
             mcp_tools: Vec::new(),
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
-            mcp_undo_count: 0,
+            mcp_listener_failure: None,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,
@@ -483,6 +454,14 @@ impl PreferencesModel {
             layout_suggestions: prefs.layout_suggestions,
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
+            hud: HudOptions::from(prefs),
+            agent_undo: Default::default(),
+            agent_revision: 0,
+            agent_activity: Default::default(),
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
         };
 
         let layouts = LayoutsPaneModel {
@@ -537,44 +516,78 @@ impl PreferencesModel {
             integration: None,
             backend: None,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            file_warnings: Vec::new(),
+            first_arrangement_failure: None,
+            log_folder: None,
             runtime: DebugRuntimeFacts::default(),
         };
 
         Self {
             locale: localizer.locale(),
+            direction_override: localizer.direction_override(),
             application: ApplicationPaneModel::default(),
             general,
             layouts,
+            overridden: vec![],
+            pending_reload: false,
+            bindings: (!config.undecodable.iter().any(|x| {
+                matches!(
+                    x,
+                    UndecodableSection::Bindings | UndecodableSection::Command
+                )
+            }))
+            .then_some(config.bindings),
             shortcuts,
             floating,
             mouse,
             debug,
             about: AboutPaneModel::default(),
-            custom_layouts: crate::extension::FeatureGate::Unsupported,
+            program_license: ProgramLicense::default(),
+            features: Default::default(),
             extension: serde_json::Value::Null,
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
             tiling_enabled: config.tiling_enabled,
+            configuration_fault: None,
+            stopped: false,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),
-            selected_layout: config.layouts.first().copied().unwrap_or(LayoutId::DEFAULT),
+            selected_layout: config
+                .layouts
+                .iter()
+                .find(|layout| layout.key() == prefs.active_layout)
+                .or_else(|| config.layouts.first())
+                .copied()
+                .unwrap_or(LayoutId::DEFAULT),
             outputs: Vec::new(),
             monitor_move_targets: Vec::new(),
             monitors: Vec::new(),
             monitor_sizes: BTreeMap::new(),
             monitor_connectors: BTreeMap::new(),
             focused_output: None,
+            layout_output: None,
             scope: ScopeChoice::AllOutputs,
-            arrangement: ArrangementChoice::Shared,
+            arrangement: if prefs.independent_layouts_per_output {
+                ArrangementChoice::IndependentPerOutput
+            } else {
+                ArrangementChoice::Shared
+            },
             main_pane_count: 1,
             main_pane_ratio_percent: 50,
             per_workspace_layouts: prefs.per_workspace_layouts,
+            workspace_identities: Default::default(),
             workspace_layout_rows: Vec::new(),
             workspace_output_layouts: Vec::new(),
             active_workspace: 0,
             workspace_assignment_rows: Vec::new(),
+            rule_monitor_choices: Vec::new(),
+            rule_monitor_aliases: Default::default(),
             layout_suggestions: Vec::new(),
+            swap_offer: None,
+            swap_undo: None,
             drawn: DrawnValues::DEFAULT,
+            welcome: None,
         }
     }
 }
@@ -583,3 +596,6 @@ impl PreferencesModel {
 fn wire_drawn() -> DrawnValues {
     DrawnValues::DEFAULT
 }
+
+#[cfg(test)]
+mod tests;

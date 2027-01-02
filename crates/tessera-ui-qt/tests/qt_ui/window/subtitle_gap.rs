@@ -5,36 +5,32 @@
 use crate::support::fixtures::{OpenWindow, Probe};
 use tessera_ui::SectionId;
 
-/// The window-coordinate bounds `[x, y, width, height]` of the item named `object`.
-fn bounds(open: &OpenWindow, object: &str) -> [f64; 4] {
-    assert!(open.root.invoke_text("measureItem", object, 0));
-    let text = open.text("preferences", "itemBounds");
-    let parts: Vec<f64> = text
-        .split(',')
-        .map(|part| {
-            part.parse()
-                .unwrap_or_else(|_| panic!("no item `{object}` ({text:?})"))
-        })
-        .collect();
-    [parts[0], parts[1], parts[2], parts[3]]
-}
-
 /// What the subtitle of `section` takes at `width`: its line count, and the gap from its foot to
 /// the first block of the page.
 fn under_the_subtitle(open: &OpenWindow, section: SectionId, width: u32) -> (f64, f64) {
     assert!(
         open.root
-            .set_text("preferences", "width", &width.to_string())
+            .set_text("preferences", "fixedWidth", &width.to_string())
     );
     crate::support::settle();
     open.show(section);
     crate::support::settle();
-    let subtitle = bounds(open, "page-description");
-    let first = bounds(open, "settings-block-0");
-    (
-        open.number("page-description", "lineCount"),
-        first[1] - (subtitle[1] + subtitle[3]),
-    )
+    let subtitle = open.item_bounds("page-description");
+    assert!(open.root.invoke("collectFrames"));
+    let frames: serde_json::Value =
+        serde_json::from_str(&open.text("preferences", "frames")).unwrap();
+    let foot = subtitle[1] + subtitle[3];
+    // The parts of the page under its own node, the first of which stands highest.
+    let first = frames
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["id"].as_str().unwrap().contains("/content/page:"))
+        .filter(|item| item["id"].as_str().unwrap().matches('/').count() == 4)
+        .map(|item| item["y"].as_f64().unwrap())
+        .filter(|top| *top >= foot)
+        .fold(f64::MAX, f64::min);
+    (open.number("page-description", "lineCount"), first - foot)
 }
 
 crate::support::qt_tests! {

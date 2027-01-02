@@ -6,6 +6,7 @@ use std::time::Duration;
 use super::ForwardedCommand;
 use crate::layout::{Placement, WindowId};
 use crate::model::{OutputId, WorkspaceId};
+use crate::observed::{MoveOperation, WindowMove};
 
 /// An observable outcome the adapter must perform.
 ///
@@ -33,6 +34,11 @@ pub enum Effect {
     LeaveUntouched {
         output: OutputId,
     },
+    /// The change is stored, and the windows of the output keep their frames because they have no
+    /// room at any size: nothing moves until they fit.
+    KeepCrowded {
+        output: OutputId,
+    },
     /// Minimize a window that exceeds `window-max-count`.
     ///
     /// Emitted before the output's `ApplyFrames`, in the order
@@ -46,6 +52,11 @@ pub enum Effect {
     FocusWindow {
         window: WindowId,
     },
+    /// A follow-up owned by this move, withdrawn if that move is refused.
+    AfterMove {
+        movement: WindowMove,
+        effect: Box<Self>,
+    },
     /// Focus an empty output (the adapter decides how to focus its root surface).
     FocusOutput {
         output: OutputId,
@@ -54,10 +65,12 @@ pub enum Effect {
     MoveWindowToOutput {
         window: WindowId,
         output: OutputId,
+        operation: MoveOperation,
     },
     SetWindowWorkspace {
         window: WindowId,
         workspace: WorkspaceId,
+        operation: MoveOperation,
     },
     SetWindowSticky {
         window: WindowId,
@@ -89,7 +102,9 @@ pub enum Effect {
         enabled: bool,
     },
     Relaunch,
+    ShowShortcuts,
     ReevaluateWindows,
+    RestoreWindowPositions,
     /// Forward `command` to the active custom layout's `commands` table.
     ///
     /// Emitted for `command1`–`command4` and for the native main-pane commands
@@ -105,6 +120,73 @@ pub enum Effect {
     SaveFocusedWindowRule {
         window: WindowId,
     },
-    /// The command was accepted and nothing observable changes.
-    Noop,
+}
+
+impl Effect {
+    /// Drops the actually refused operations and their follow-ups, and recomputes stale frames.
+    pub fn after_refused_moves(
+        rest: impl IntoIterator<Item = Self>,
+        refused: &[WindowMove],
+    ) -> Vec<Self> {
+        rest.into_iter()
+            .filter_map(|effect| match effect {
+                Self::AfterMove { ref movement, .. }
+                    if refused
+                        .iter()
+                        .any(|refused| refused.operation() == movement.operation()) =>
+                {
+                    None
+                }
+                Self::MoveWindowToOutput { ref operation, .. }
+                | Self::SetWindowWorkspace { ref operation, .. }
+                    if refused
+                        .iter()
+                        .any(|refused| refused.operation() == operation) =>
+                {
+                    None
+                }
+                Self::ApplyFrames { output, .. } => Some(Self::Retile { output }),
+                other => Some(other),
+            })
+            .collect()
+    }
+
+    /// A delayed return remains a visit, including when owned by a move.
+    pub fn returns_to_workspace(&self) -> bool {
+        match self {
+            Self::ActivateWorkspaceAfter { .. } => true,
+            Self::AfterMove { effect, .. } => effect.returns_to_workspace(),
+            _ => false,
+        }
+    }
+
+    /// Whether carrying it out reads or moves a window, so it waits for a session that can.
+    /// Every other effect runs without the desktop.
+    pub fn needs_windows(&self) -> bool {
+        match self {
+            Self::ApplyFrames { .. }
+            | Self::Retile { .. }
+            | Self::MinimizeWindow { .. }
+            | Self::FocusWindow { .. }
+            | Self::AfterMove { .. }
+            | Self::FocusOutput { .. }
+            | Self::MoveWindowToOutput { .. }
+            | Self::SetWindowWorkspace { .. }
+            | Self::SetWindowSticky { .. }
+            | Self::ActivateWorkspace { .. }
+            | Self::ActivateWorkspaceAfter { .. }
+            | Self::ReevaluateWindows
+            | Self::RestoreWindowPositions
+            | Self::ForwardToCustomLayout { .. }
+            | Self::SaveFocusedWindowRule { .. } => true,
+            Self::LeaveUntouched { .. }
+            | Self::KeepCrowded { .. }
+            | Self::ShowLayoutHud
+            | Self::SetFocusFollowsMouse { .. }
+            | Self::SetTilingEnabled { .. }
+            | Self::SetNewWindowsToMain { .. }
+            | Self::ShowShortcuts
+            | Self::Relaunch => false,
+        }
+    }
 }

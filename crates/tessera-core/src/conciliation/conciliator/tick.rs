@@ -42,6 +42,14 @@ impl Tick<'_> {
         let window = key.0;
         let os_managed = matches!(ledger, Ledger::Frame(_)) && seen.is_some_and(|w| w.fullscreen);
         if held.contains(&window) || os_managed {
+            if held.contains(&window)
+                && let Ledger::Frame(frame) = &mut *ledger
+                && frame.measurement.take().is_some()
+            {
+                frame.outcome = None;
+                frame.core.attempts = 0;
+                frame.core.wait = super::super::ledger::Wait::Unsent;
+            }
             ledger.pause(self.now);
             return true;
         }
@@ -58,6 +66,9 @@ impl Tick<'_> {
             });
             return !ledger.one_off() || awaiting;
         };
+        if let Ledger::Frame(frame) = &mut *ledger {
+            frame.finish_measurement(seen.frame);
+        }
         match ledger.standing(seen, self.now) {
             Standing::Satisfied => {
                 ledger.park_rearm();
@@ -127,7 +138,7 @@ impl Tick<'_> {
             SettleStatus::Rejected | SettleStatus::Suppressed
         ) && self.within_hold(ledger)
         {
-            if let Some(target) = ledger.frame_target() {
+            if let Some(target) = ledger.requested_frame() {
                 self.targets.insert(window, target);
             }
             self.moving.insert(window);
@@ -149,10 +160,10 @@ impl Tick<'_> {
     }
 
     fn decide_waiting(&mut self, window: WindowId, ledger: &Ledger) -> bool {
+        self.note_unapplied(window, ledger);
         // Not applied long after the request: already a late client, before
         // it ever lands.
-        self.note_unapplied(window, ledger);
-        if let Some(target) = ledger.frame_target() {
+        if let Some(target) = ledger.requested_frame() {
             self.targets.insert(window, target);
             self.moving.insert(window);
         }
@@ -197,6 +208,7 @@ impl Tick<'_> {
             window: divergence.window,
             order,
             generation: ledger.generation(),
+            movement: ledger.core().movement.clone(),
             action,
             divergence,
         });
@@ -210,7 +222,7 @@ impl Tick<'_> {
         kind: DivergenceKind,
     ) -> bool {
         let window = key.0;
-        let frame_target = ledger.frame_target();
+        let frame_target = ledger.requested_frame();
         ledger.restart_measure_after_answer(
             self.now,
             self.policy.late_threshold(),

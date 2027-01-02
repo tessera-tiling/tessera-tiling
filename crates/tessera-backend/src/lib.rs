@@ -22,6 +22,13 @@
 #![forbid(unsafe_code)]
 
 pub mod capabilities;
+mod monitor_identity;
+pub use monitor_identity::PRIMARY_OUTPUT_SCRIPT;
+pub use monitor_identity::{
+    EdidIdentity, OutputHandle, Redacted, TESSERA_COMPUTED_WORK_AREA_SOURCE, X11_PIXEL_SCALE,
+    first_active_rotation, first_output_identity, fullscreen_output_for_frame, hide_serial_numbers,
+    output_id_from_identity, output_storage_keys, parse_edid,
+};
 mod classify;
 pub mod confirm;
 #[cfg(target_os = "linux")]
@@ -36,6 +43,7 @@ pub mod facets;
 pub mod inspection;
 pub mod integration;
 pub mod inventory;
+mod ipc_fault;
 pub mod ipc_trust;
 pub mod limits;
 pub mod link;
@@ -43,6 +51,7 @@ pub mod operation;
 pub mod package;
 pub mod pipeline;
 pub mod registry;
+mod rule_destination;
 mod session;
 pub mod snapshot_cache;
 pub mod timing;
@@ -75,27 +84,35 @@ pub use facets::DecorationRefusal;
 pub use facets::ScreenSpace;
 pub use facets::{
     BindingCollision, BindingOwner, DecorationFacet, DecorationOutcome, Decorations, FocusOutcome,
-    FrameExtents, GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit,
+    FocusPlan, FrameExtents, GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit,
     GlobalHotkeyRegister, GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyRegistrar,
-    HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord, MaximumClientSize,
-    MinimumClientSize, Modifiers, OutputEnumeration, OutputGeometry, OutputId, OutputInfo,
-    OutputStorageKey, PickerFacet, PlannedEntry, PlannedRegistration, PointerPosition,
-    ProtocolKeymap, ShortcutAction, Snapshot, UnresolvedReason, WarpOutcome, WindowAbove,
-    WindowAboveOutcome, WindowBackground, WindowBackgroundOutcome, WindowFacts, WindowFocusRead,
-    WindowFocusRequest, WindowInfo, WindowMaximize, WindowMetadata, WindowMinimize,
-    WindowSizeLimits, WindowSizeLimitsRead, WindowState, WindowSticky, WindowStickyOutcome,
-    WindowType, WindowWorkspaceMove, WindowWorkspaceMoveOutcome, WorkAreaSource,
-    WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration, confirm_focus,
-    plan_shortcut_registration, register_hotkeys, unregister_hotkeys,
+    HotkeyRepeatPolicy, HotkeyUnregisterOutcome, IndexedCollision, KeyBinding, KeyChord,
+    MaximumClientSize, MinimumClientSize, Modifiers, OutputEnumeration, OutputGeometry, OutputId,
+    OutputInfo, OutputStorageKey, PickerFacet, PlannedEntry, PlannedRegistration, PointerPosition,
+    ProtocolKeymap, RestoreFailurePolicy, ShortcutAction, Snapshot, UnresolvedReason, WarpOutcome,
+    WindowAbove, WindowAboveOutcome, WindowBackground, WindowBackgroundOutcome, WindowFacts,
+    WindowFocusRead, WindowFocusRequest, WindowInfo, WindowMaximize, WindowMetadata,
+    WindowMinimize, WindowSizeLimits, WindowSizeLimitsRead, WindowState, WindowSticky,
+    WindowStickyOutcome, WindowType, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
+    WorkAreaSource, WorkspaceActivation, WorkspaceActivationOutcome, WorkspaceEnumeration,
+    confirm_focus, hotkey_repeat_policy, plan_focus, plan_shortcut_registration, register_hotkeys,
+    unregister_hotkeys,
 };
 pub use inspection::{
     AppDebugInfo, EnvironmentDebugInfo, InspectionFacet, InspectionRequest, InspectionScope,
-    MonitorDebugInfo, REDACTED_TITLE, RawInspectedWindow, RawInspectionSource, TitleVisibility,
-    UNKNOWN_APP, WindowDebugInfo, evaluate_inspected_window,
+    MAX_DESKTOPS, MonitorDebugInfo, REDACTED_TITLE, RawInspectedWindow, RawInspectionSource,
+    TitleVisibility, UNKNOWN_APP, WindowDebugInfo, evaluate_inspected_window,
+    every_foreign_app_unlisted, inspected_window_kind, resolve_window_workspace,
+    resolved_application_name, select_client_list, skip_malformed_window, sort_outputs_by_id,
+    validated_desktop_count, window_is_resizable, window_membership_or_active,
 };
 pub use inventory::inventory_events;
+pub use ipc_fault::{IpcFault, fault_error};
 pub use ipc_trust::{PeerAttestor, PeerRefusal};
-pub use operation::{DiagnosticCode, OperationId, OperationResult, SettleBudgets, SettlePolicy};
+pub use operation::{
+    DiagnosticCode, OperationId, OperationRefusal, OperationResult, SettleBudgets, SettlePolicy,
+    Unanswered,
+};
 pub use package::{
     CompositorPackage, PackageDescriptor, PackageError, PackageInstallOutcome,
     PackageRemoveOutcome, PackageStatus,
@@ -108,9 +125,13 @@ pub use registry::{
     SupportTier, UnavailableReason, UnsupportedReason, unknown_output, unsupported_operation,
     validate_required_operations,
 };
+pub use rule_destination::{
+    RuleDestinationCapability, RuleDestinationPlan, RuleDestinationStep,
+    RuleDestinationUnavailable, RuleMonitorResolution, RuleWorkspaceReach, resolve_rule_monitor,
+};
 #[cfg(any(unix, windows))]
 pub use session::WakeDescriptor;
-pub use session::{FACET_OPERATIONS, Facet};
+pub use session::{FACET_OPERATIONS, Facet, WokenShortcut};
 pub use snapshot_cache::SnapshotCache;
 pub use tracker::{Heartbeat, TopLevelTracker};
 #[cfg(unix)]

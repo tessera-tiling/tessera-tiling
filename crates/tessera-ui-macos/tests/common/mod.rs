@@ -5,18 +5,58 @@
 pub const ESCAPE_KEY_CODE: u16 = 53;
 pub const RETURN_KEY_CODE: u16 = 36;
 
+pub fn with_system_accents(mtm: MainThreadMarker, mut run: impl FnMut([u8; 3])) {
+    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+    use tessera_ui::accent::{raw_accent_in_force, report_system_accent, user_accent};
+
+    struct Restore {
+        app: Retained<NSApplication>,
+        appearance: Option<Retained<NSAppearance>>,
+        accent: Option<[u8; 3]>,
+    }
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(accent) = self.accent {
+                report_system_accent(accent);
+            } else {
+                tessera_ui::system_appearance::stop_following_system_appearance();
+            }
+            self.app.setAppearance(self.appearance.as_deref());
+        }
+    }
+    assert!(user_accent().is_none(), "the cases follow the system");
+    let app = NSApplication::sharedApplication(mtm);
+    let _restore = Restore {
+        appearance: app.appearance(),
+        accent: raw_accent_in_force(false),
+        app: app.clone(),
+    };
+    // SAFETY: these are AppKit's named system appearances.
+    for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+        let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
+        app.setAppearance(Some(&appearance));
+        for accent in [[0, 122, 255], [175, 255, 0]] {
+            report_system_accent(accent);
+            run(accent);
+        }
+    }
+}
+
+pub mod cut_text;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
+use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2::rc::autoreleasepool;
 use objc2::{DowncastTarget, MainThreadMarker};
 use objc2::{MainThreadOnly, Message, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSBackingStoreType, NSColor, NSFont, NSImageView, NSMenuItem, NSTableView,
-    NSTextField, NSView, NSWindow, NSWindowStyleMask,
+    NSApplication, NSBackingStoreType, NSColor, NSFont, NSImage, NSImageView, NSMenuItem,
+    NSTableView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDate, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSSize};
 use tessera_i18n::Localizer;
@@ -34,13 +74,64 @@ use tessera_ui_macos::AppKitRuntimeAdapter;
 use tessera_ui_macos::profile::AppKitRole;
 use tessera_ui_test_support::conformance::{PeerFacts, PeerInventory};
 
+/// Check the same label ink in both drawing appearances without changing system settings.
+pub(super) fn assert_drawn_secondary_ink(ink: &NSColor, label: &str) {
+    use block2::StackBlock;
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColorSpace, NSWorkspace,
+    };
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui::wcag::{composite, readable};
+
+    let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+    // SAFETY: AppKit's appearance-name constants are valid for the process lifetime.
+    for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+        let colors = Cell::default();
+        NSAppearance::appearanceNamed(name)
+            .expect("a system appearance")
+            .performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                let space = NSColorSpace::sRGBColorSpace();
+                colors.set(
+                    [
+                        ink,
+                        &NSColor::secondaryLabelColor(),
+                        &NSColor::controlBackgroundColor(),
+                    ]
+                    .map(|color| color.colorUsingColorSpace(&space)),
+                );
+            }));
+        let [paint, native, ground] = colors.into_inner().map(|color| color.expect("sRGB ink"));
+        let rgb = |color: &NSColor| {
+            [
+                color.redComponent(),
+                color.greenComponent(),
+                color.blueComponent(),
+            ]
+            .map(|value| {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let byte = (value * 255.0).round() as u8;
+                byte
+            })
+        };
+        let ground = rgb(&ground);
+        let system_ink = composite(rgb(&native), ground, native.alphaComponent());
+        tessera_backend_test_support::assert_eq!(
+            composite(rgb(&paint), ground, paint.alphaComponent()),
+            readable(Color::SecondaryText, system_ink, &[ground], high),
+            "{label} in {name}"
+        );
+    }
+}
+
 /// The empty model of a Mac session, drawn with the macOS design as the application wires it.
 pub fn mac_model(localizer: &Localizer) -> PreferencesModel {
     let mut model = PreferencesModel::new(localizer);
     model.drawn = DrawnValues::for_design(Design::MacOs);
     model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Glyphs;
     // A licensed Mac session: every gated page is in the sidebar and unlocked.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 
@@ -88,14 +179,36 @@ pub fn grant(adapter: &AppKitRuntimeAdapter) {
     adapter.set_accessibility_probe_for_test(Rc::new(Granted));
 }
 
+/// A grant the test gives while the window is open. No case presses the request button.
+pub struct Given(pub Cell<bool>);
+
+impl PermissionProbe for Given {
+    fn is_trusted(&self) -> bool {
+        self.0.get()
+    }
+    fn is_trusted_prompting(&self) -> bool {
+        unreachable!("no case presses the request button")
+    }
+}
+
+/// Seconds that hold more than two reads of the grant.
+pub const TWO_READS: f64 = 2.5;
+
 /// Lets the run loop deliver what AppKit deferred (layout passes, table rows) for a moment.
 pub fn spin() {
     spin_for(0.05);
 }
 
-/// Runs the run loop for `seconds`.
+/// Runs the run loop for `seconds`. A window that nobody sees must not take the mouse of the
+/// logged-in person by then: [`the_person_kept_the_mac`] fails for one that does.
 pub fn spin_for(seconds: f64) {
+    let hidden = mouse_takers();
     NSRunLoop::currentRunLoop().runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(seconds));
+    // A card that fades in is invisible for its first frame only.
+    let still = mouse_takers()
+        .into_iter()
+        .filter(|window| hidden.contains(window));
+    MOUSE_TAKERS.with_borrow_mut(|takers| takers.extend(still));
 }
 
 /// Five autorelease-pooled turns of the run loop, for pages whose rebuild spans several turns.
@@ -112,12 +225,73 @@ pub fn run_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
     if passed {
         println!("test {name} ... ok");
     } else {
+        tessera_backend_test_support::live_session::mark_failure(name);
         println!("test {name} ... FAILED");
         for window in NSApplication::sharedApplication(mtm).windows() {
             window.close();
         }
     }
     passed
+}
+
+/// Whether nobody works on this desktop, so a case may show windows, cards and status items.
+pub fn disposable_desktop() -> bool {
+    std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1")
+}
+
+/// The cases, and sub-cases, audited to order only a window of their own that is transparent and
+/// takes no click: no key window, no setting, no permission and nothing of another program.
+const ASSISTED: &[&str] = &[
+    "chip_fill_appearance",
+    "layouts_detail_press",
+    "page_opens_at_its_width",
+    "areas_card_alignment",
+    "areas_floating_tag",
+    "areas_portrait_picture",
+    "areas_resolution_refresh",
+    "areas_live_refresh",
+    "chip_radius_and_tag_ink",
+    "chips_wrap",
+    "header_unreadable_refresh",
+    "mouse_diagram_color",
+    "preferences_about_parity",
+    "preferences_mouse_parity",
+    "preferences_pages_application",
+    "preferences_pages_areas",
+    "preferences_pages_mouse",
+    "preferences_pages_spacing",
+    "preferences_radio_slider_parity",
+    "preferences_rules_parity",
+    "preferences_search_list",
+    "preferences_shell_parity",
+    "preferences_shortcuts_parity",
+    "prefs_idle_layout",
+    "preview_accent",
+    "row_update",
+    "sidebar_language_switch",
+    "sidebar_separator_width",
+    "spacing_units_fit",
+    "ordering_window_out_stops_timer_and_showing_it_restarts",
+    "the_preview_view_stops_when_it_leaves_its_window",
+    "the_preview_view_stops_when_it_leaves_its_window_before_a_tick",
+];
+
+/// Whether the person at this desktop asked for the audited [`ASSISTED`] cases, and `name` is one.
+fn assisted(name: &str) -> bool {
+    std::env::var("TESSERA_ASSISTED_UI").as_deref() == Ok("1") && ASSISTED.contains(&name)
+}
+
+/// [`run_case`] for a sub-case that shows something: on the Mac of a person it is `UNRUN` and the
+/// rest of its case still runs.
+pub fn run_shown_case(mtm: MainThreadMarker, name: &str, run: impl FnOnce()) -> bool {
+    if disposable_desktop() || assisted(name) {
+        return run_case(mtm, name, run);
+    }
+    tessera_backend_test_support::live_session::skip(
+        name,
+        "a person can work on this desktop (needs TESSERA_DISPOSABLE_DESKTOP=1)",
+    );
+    true
 }
 
 /// Prints the closing line of a run of cases and exits with failure when one failed.
@@ -131,6 +305,82 @@ pub fn finish(results: &[bool]) {
     assert!(failed == 0, "{failed} case(s) failed");
 }
 
+/// Deliver both events directly to the hit view without entering the application event queue.
+fn press_notice_title(panel: &NSWindow, content: &NSView, label: &str) {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+
+    let title = find_text(content, label).expect("notice title");
+    let middle = title.bounds().mid();
+    // hitTest takes a point in the superview, while the events use window coordinates.
+    // SAFETY: the visible panel owns its content view and frame on the main thread.
+    let frame = unsafe { content.superview() }.expect("panel frame");
+    let hit = content
+        .hitTest(title.convertPoint_toView(middle, Some(&frame)))
+        .expect("a view under the notice title");
+    let location = title.convertPoint_toView(middle, None);
+    let event = |kind, pressure| {
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind, location, NSEventModifierFlags::empty(), 0.0, panel.windowNumber(), None, 0, 1, pressure,
+        )
+        .expect("notice mouse event")
+    };
+    hit.mouseDown(&event(NSEventType::LeftMouseDown, 1.0));
+    hit.mouseUp(&event(NSEventType::LeftMouseUp, 0.0));
+}
+
+/// Exercise the title and buttons of the caller's on-screen notice card.
+pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurface) {
+    use objc2_app_kit::NSPanel;
+    use tessera_ui::toolkit::layout::TranslationTable;
+    let least = tessera_ui_tables::macos::AppKitTable
+        .metric(tessera_ui::toolkit::names::Measure::MinTarget)
+        .into();
+    let panel = || {
+        shown_cards(mtm)
+            .into_iter()
+            .find(|window| window.downcast_ref::<NSPanel>().is_some())
+    };
+    let press = |label: &str, is_button: bool| {
+        let panel = panel().expect("card");
+        assert!(!panel.isKeyWindow());
+        assert!(!panel.canBecomeKeyWindow());
+        assert!(!panel.ignoresMouseEvents());
+        let content = panel.contentView().expect("card contents");
+        if !is_button {
+            press_notice_title(&panel, &content, label);
+            return;
+        }
+        let button = titled(&content, label).expect("native button");
+        // The panel is never key, so a click in it is always a first click.
+        assert!(
+            button.acceptsFirstMouse(None),
+            "AppKit gives the click on {label:?} to nobody"
+        );
+        let rect = button.convertRect_toView(button.bounds(), Some(&content));
+        let card = content.bounds();
+        assert!(
+            rect.min().x >= card.min().x
+                && rect.min().y >= card.min().y
+                && rect.max().x <= card.max().x
+                && rect.max().y <= card.max().y,
+            "button {label:?} at {rect:?} extends outside the card {card:?}"
+        );
+        let size = rect.size;
+        assert!(
+            size.width >= least && size.height >= least,
+            "the button {label:?} is smaller than a target may be: {size:?}"
+        );
+        // SAFETY: only the test panel's own button is invoked on the main thread.
+        unsafe { button.performClick(None) };
+    };
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
+        hud,
+        || spin_for(0.3),
+        press,
+        || panel().is_some(),
+    );
+}
+
 /// The windows of the application that are on screen.
 pub fn shown_windows(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
     NSApplication::sharedApplication(mtm)
@@ -138,6 +388,13 @@ pub fn shown_windows(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
         .into_iter()
         .filter(|window| window.isVisible())
         .collect()
+}
+
+/// The windows on screen without the badge that stands over a card.
+pub fn shown_cards(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
+    let mut windows = shown_windows(mtm);
+    windows.retain(|window| window.parentWindow().is_none());
+    windows
 }
 
 /// Closes every window on screen and lets the run loop turn.
@@ -221,6 +478,11 @@ impl PeerInventory for Inventory {
     }
 }
 
+/// The visible frame of the screen used to fit the Preferences window, in whole points.
+pub(super) fn visible_screen_height(mtm: MainThreadMarker) -> Option<f64> {
+    objc2_app_kit::NSScreen::mainScreen(mtm).map(|screen| screen.visibleFrame().size.height.floor())
+}
+
 /// Lays `window` out over and over, with a turn of the run loop between passes, until wrapping
 /// labels and redrawn boards have settled: three passes in a row leave every frame as it was
 /// (at most twelve passes).
@@ -295,13 +557,81 @@ pub fn find_text(view: &NSView, text: &str) -> Option<Retained<NSTextField>> {
     .and_then(|view| view.downcast::<NSTextField>().ok())
 }
 
+/// Makes `window` invisible and leaves the real mouse to the logged-in person: a click of theirs
+/// on it would reach the test and take the keyboard from them. Events of the test still arrive.
+pub fn make_invisible(window: &NSWindow) {
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    for child in window.childWindows().iter().flat_map(|all| all.iter()) {
+        make_invisible(&child);
+    }
+}
+
+/// Runs the run loop until `ready`, for at most ten seconds.
+pub fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !ready() {
+        assert!(std::time::Instant::now() < deadline, "{what}");
+        spin_for(0.01);
+    }
+}
+
+/// Whether `view` shows the frame the shared player prepared for its present size.
+pub fn painted(view: &NSView) -> bool {
+    view.downcast_ref::<NSImageView>().is_some_and(|picture| {
+        picture.image().is_some_and(|image| {
+            let wanted = picture.intrinsicContentSize();
+            wanted.width < 0.0 || image.size() == wanted
+        })
+    })
+}
+
+/// The painted image of a picture that is in no window: its visibility is forced, as the player
+/// prepares nothing for a view that nobody can see.
+pub fn paint_offscreen(view: &NSImageView) -> Retained<NSImage> {
+    #[cfg(debug_assertions)]
+    tessera_ui_macos::preferences::pictures::set_picture_visibility_for_native_test(
+        view, true, true,
+    );
+    wait_until("the picture was not painted", || painted(view));
+    view.image().expect("a painted picture")
+}
+
+/// Waits until no picture under `view` has a frame or a wake-up outstanding. With reduced motion
+/// that is when each one shows the picture of its latest input.
+pub fn wait_for_pictures(view: &NSView) {
+    wait_until("a picture was still being prepared", || {
+        find_any(view, &|view| {
+            view.downcast_ref::<NSImageView>().is_some_and(
+                tessera_ui_macos::preferences::pictures::picture_timer_is_scheduled_for_native_test,
+            )
+        })
+        .is_none()
+    });
+}
+
+/// Makes `window` key inside the program, for a case that drives the keyboard or a field editor.
+/// The program is never activated.
+pub fn take_focus(window: &NSWindow) {
+    window.makeKeyWindow();
+    spin_pooled();
+}
+
+/// Opens `section` in a window that is transparent and off every screen before it is ordered in,
+/// and leaves the program in the background.
+pub fn open_unseen(adapter: &AppKitRuntimeAdapter, section: SectionId) {
+    tessera_ui_macos::set_unseen_windows_for_test(true);
+    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    tessera_ui_macos::set_unseen_windows_for_test(false);
+}
+
 /// Opens `section` in an invisible, mouse-ignoring Preferences window.
 pub fn present_invisibly(
     adapter: &AppKitRuntimeAdapter,
     mtm: MainThreadMarker,
     section: SectionId,
 ) -> Retained<NSWindow> {
-    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    open_unseen(adapter, section);
     let failures = adapter.take_failures();
     assert!(failures.is_empty(), "the window did not open: {failures:?}");
     let window = NSApplication::sharedApplication(mtm)
@@ -309,8 +639,7 @@ pub fn present_invisibly(
         .into_iter()
         .find(|window| window.isVisible())
         .expect("the preferences window is on screen");
-    window.setAlphaValue(0.0);
-    window.setIgnoresMouseEvents(true);
+    make_invisible(&window);
     window
 }
 
@@ -355,8 +684,7 @@ pub fn other_key_window(mtm: MainThreadMarker) -> Retained<NSWindow> {
     };
     // SAFETY: the window is closed by the test, which keeps its own reference.
     unsafe { window.setReleasedWhenClosed(false) };
-    window.setAlphaValue(0.0);
-    window.setIgnoresMouseEvents(true);
+    make_invisible(&window);
     window.makeKeyAndOrderFront(None);
     spin_pooled();
     window
@@ -410,15 +738,14 @@ pub fn present(
     mtm: MainThreadMarker,
     section: SectionId,
 ) -> Retained<NSWindow> {
-    autoreleasepool(|_| adapter.activate_action(&preferences_page_action(section)));
+    open_unseen(adapter, section);
     let failures = adapter.take_failures();
     assert!(failures.is_empty(), "the window did not open: {failures:?}");
     let window = shown_windows(mtm)
         .into_iter()
         .next()
         .expect("the preferences window is on screen");
-    window.setAlphaValue(0.0);
-    window.setIgnoresMouseEvents(true);
+    make_invisible(&window);
     window
 }
 
@@ -597,6 +924,135 @@ thread_local! {
         posted
     };
     static FRONT: Cell<Option<tessera_ui_macos::FrontOrdered>> = const { Cell::new(None) };
+    static ACTIVATIONS: Cell<u32> = const { Cell::new(0) };
+    static TOOK_THE_KEYS: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static MOUSE_TAKERS: std::cell::RefCell<std::collections::BTreeSet<String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+
+/// Each window on screen that nobody sees and that still takes the real mouse.
+fn mouse_takers() -> Vec<String> {
+    let mtm = MainThreadMarker::new().expect("the run loop of the test turns on the main thread");
+    shown_windows(mtm)
+        .iter()
+        .filter(|window| window.alphaValue() == 0.0 && !window.ignoresMouseEvents())
+        .map(|window| format!("{window:?}"))
+        .collect()
+}
+
+/// Keeps the focus of the Mac with the person: the program asks to come forward, and only the
+/// request is counted. [`run_cases`] calls this before any case, and so does a program without it.
+///
+/// A panel that does not activate its program can still take the keyboard, and the program in front
+/// stays the same: [`the_person_kept_the_mac`] finds it.
+pub fn keep_the_focus() {
+    use objc2_app_kit::NSWindowDidBecomeKeyNotification;
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    tessera_ui_platform_macos::runloop::set_activation_tap(Some(Rc::new(|| {
+        ACTIVATIONS.set(ACTIVATIONS.get() + 1);
+    })));
+    let note = block2::RcBlock::new(|note: std::ptr::NonNull<NSNotification>| {
+        // SAFETY: AppKit passes a live notification, on the main thread that posts it.
+        let window = unsafe { note.as_ref() }.object();
+        let said = window.map_or_else(String::new, |window| format!("{window:?}"));
+        TOOK_THE_KEYS.with_borrow_mut(|took| took.push(said));
+    });
+    // SAFETY: the name is an AppKit constant, and the block touches only this thread's record.
+    let observer = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSWindowDidBecomeKeyNotification),
+            None,
+            None,
+            &note,
+        )
+    };
+    // The center keeps the observer until the program ends.
+    drop(observer);
+}
+
+/// Whether the mouse and the keyboard stayed with the logged-in person since [`keep_the_focus`];
+/// prints the windows that took one. On a disposable desktop nobody works, so a window may take the
+/// keyboard there. An invisible window that takes the mouse is refused everywhere, before the case
+/// runs on the Mac of a person: see [`make_invisible`].
+pub fn the_person_kept_the_mac() -> bool {
+    let takers = MOUSE_TAKERS.take();
+    if !takers.is_empty() {
+        eprintln!("an invisible window takes the real mouse: {takers:?}");
+        return false;
+    }
+    let took = TOOK_THE_KEYS.take();
+    if took.is_empty() || disposable_desktop() {
+        return true;
+    }
+    eprintln!("a window took the keyboard: {took:?}");
+    false
+}
+
+/// The cases of the program that need a desktop nobody works on: see [`run_cases`].
+static SHOWN: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+
+/// Stands in for a case that shows something: `UNRUN` before the case makes its first window.
+fn needs_a_free_desktop() {
+    let selection =
+        tessera_backend_test_support::runner::Selection::parse(std::env::args().skip(1));
+    let name = SHOWN
+        .get()
+        .and_then(|shown| shown.iter().find(|name| selection.selects(name)))
+        .expect("the runner selected a case that shows something");
+    tessera_backend_test_support::live_session::needs_disposable_desktop(name);
+}
+
+/// The shared runner for a program of native cases: it leaves the focus and the keyboard with the
+/// person, and a case whose window takes one of them fails.
+///
+/// On a desktop that is not disposable only the `windowless` cases run, those that put nothing on
+/// the screen, not even a transparent window. Every other case is `UNRUN` before it starts.
+/// `TESSERA_ASSISTED_UI=1` adds the audited [`ASSISTED`] cases and no other.
+pub fn run_cases(
+    binary: &str,
+    windowless: &[&str],
+    cases: &[tessera_backend_test_support::runner::Case],
+) -> std::process::ExitCode {
+    for name in windowless {
+        assert!(
+            cases.iter().any(|(case, _)| case == name),
+            "{name} is no case of {binary}"
+        );
+    }
+    let shows =
+        |name: &str| !disposable_desktop() && !windowless.contains(&name) && !assisted(name);
+    let _ = SHOWN.set(
+        cases
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| shows(name))
+            .collect(),
+    );
+    let cases: Vec<tessera_backend_test_support::runner::Case> = cases
+        .iter()
+        .map(|&(name, case)| {
+            let run: fn() = if shows(name) {
+                needs_a_free_desktop
+            } else {
+                case
+            };
+            (name, run)
+        })
+        .collect();
+    keep_the_focus();
+    let code = tessera_backend_test_support::runner::run_cases("tessera-ui-macos", binary, &cases);
+    // A nonzero process exit fails the gate leg even if every case record passed.
+    if the_person_kept_the_mac() {
+        code
+    } else {
+        std::process::ExitCode::FAILURE
+    }
+}
+
+/// How often the program asked to come forward since [`keep_the_focus`].
+pub fn activations() -> u32 {
+    ACTIVATIONS.get()
 }
 
 /// The texts posted to VoiceOver since the last call, oldest first. The first call on a thread

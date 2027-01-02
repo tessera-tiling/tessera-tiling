@@ -104,6 +104,10 @@ pub struct ResolvedNode {
     /// A library hands it to its accessibility technology and never reads a widget back for
     /// it. A change of it reaches the existing peer.
     pub description: Option<String>,
+    /// Whether `description` opens with the node's own text (a box's unit) before its notes'
+    /// text: a toolkit that reads a description relation in place of the description itself
+    /// relates no notes to the node, so a reader still hears that text.
+    pub own_description: bool,
     /// The drawn text style of the node's text, read from `drawn`; `None` for text in a role
     /// of the text scale.
     pub drawn_text: Option<DrawnText>,
@@ -161,6 +165,8 @@ pub struct ResolvedNode {
     /// Whether a shortcut recorder listens for a combination now, as the core holds it; the
     /// library shows the prompt while it is set and keeps no copy.
     pub recording: bool,
+    /// The idle recorder is an action button beside the current combination.
+    pub shortcut_action: bool,
     /// Whether a number shows its box alone, with no knob beside it, as the core declares it.
     pub box_only: bool,
     /// The part of the text that is a command, set in the fixed-width font, as the core
@@ -172,6 +178,8 @@ pub struct ResolvedNode {
     /// The unit written after the value of a number, resolved by the localizer of the moment;
     /// `None` for every other node and for a number with no unit.
     pub unit: Option<String>,
+    /// What an assistive technology says as the value of a slider with marks.
+    pub value_text: Option<String>,
     /// The key caps of the combination a recorder holds, one title per cap; empty for any
     /// other node and for a recorder with no combination. A library draws them and splits
     /// nothing.
@@ -179,9 +187,13 @@ pub struct ResolvedNode {
     /// The text a recorder shows while it holds no combination (and is not recording);
     /// `None` for any other node and while it holds one.
     pub off_text: Option<String>,
+    /// The recorder's listening prompt, independent of its resting caption.
+    pub shortcut_prompt: Option<String>,
     /// What a reader speaks for a recorder: the command and its combination as one element;
     /// `None` for any other node.
     pub spoken_label: Option<String>,
+    /// The same message with explicit separators for readers of button descriptions.
+    pub(super) spoken_combination: Option<String>,
     /// Whether the row that holds a switch, a number, a pop-up, a colour button or a text field
     /// draws its caption, however its group is framed: the control draws none of its own. `false` for any
     /// other node.
@@ -189,6 +201,18 @@ pub struct ResolvedNode {
     /// The surface under the node's own text. A library paints the text over it and never
     /// reads the page's brush for it.
     pub ground: Ground,
+    /// The role of the nearest painted surface under this node.
+    pub surface_color: crate::toolkit::names::ColorSpec,
+    /// Translucent fills over the base surface, in paint order.
+    pub surface_tints: Vec<crate::toolkit::names::Tint>,
+}
+
+impl ResolvedNode {
+    /// The ink of the node's words: the one of its look, else the one its layout names.
+    #[must_use]
+    pub fn ink(&self) -> Option<crate::toolkit::names::Color> {
+        self.look.ink().or(self.layout.ink)
+    }
 }
 
 /// The surface a text lies on.
@@ -202,18 +226,97 @@ pub enum Ground {
     Tinted,
 }
 
+/// Text exposed to an accessibility bridge for one control.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReaderText {
+    /// The control's accessible name or caption.
+    pub name: String,
+    /// The option chosen, the text of a field, or the binding of a button whose bridge passes it.
+    pub value: Option<String>,
+    /// Help and any value the reader needs to hear in the description.
+    pub description: Option<String>,
+}
+
 impl ResolvedNode {
-    /// The weight the platform draws the node's heading in: the one the node asks for, else the
-    /// page's own heading weight for the title of a page (`level` 1), else a group's. Every
-    /// heading of one level reads in one weight, whether a group or a line carries it.
+    /// The option chosen or the text of a field.
+    fn text_value(&self) -> Option<&str> {
+        if let Some(chosen) = self.selected.and_then(|at| self.options.get(at)) {
+            return Some(&chosen.text);
+        }
+        match (self.kind, &self.state) {
+            (
+                NodeKind::Entry | NodeKind::TextField | NodeKind::Search | NodeKind::Color,
+                NodeState::Text(text),
+            ) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// A session action speaks its subject with the binding. Every other text value
+    /// is in the description only when the bridge drops it.
+    /// A recorder without keys says so in the place of the binding, as it shows.
+    #[must_use]
+    pub fn reader_text(&self, passes_text_value: bool) -> ReaderText {
+        let mut read = ReaderText {
+            name: self
+                .accessible_name
+                .as_ref()
+                .or(self.text.as_ref())
+                .cloned()
+                .unwrap_or_default(),
+            value: None,
+            description: self.description.clone(),
+        };
+        if let Some(value) = self.text_value() {
+            if !passes_text_value && !value.is_empty() {
+                read.description = Some(match &self.description {
+                    Some(notes) => format!("{notes} {value}"),
+                    None => value.to_owned(),
+                });
+            }
+            read.value = Some(value.to_owned());
+            return read;
+        }
+        let keys = match &self.off_text {
+            _ if self.recording => return read,
+            // The caption of an action already names the button.
+            Some(off) if !self.shortcut_action => off.clone(),
+            _ if self.keycaps.is_empty() => return read,
+            _ => self.keycaps.join(crate::preferences::KEY_JOIN),
+        };
+        let line = if let Some(spoken) = &self.spoken_combination {
+            if let Some(caption) = &self.text {
+                read.name.clone_from(caption);
+            }
+            spoken
+        } else if passes_text_value {
+            read.description = read.description.filter(|notes| *notes != keys);
+            read.value = Some(keys);
+            return read;
+        } else {
+            &keys
+        };
+        read.description = Some(match self.description.as_deref() {
+            Some(help) if help != keys => {
+                let notes = help
+                    .strip_prefix(keys.as_str())
+                    .and_then(|rest| rest.strip_prefix(' '))
+                    .unwrap_or(help);
+                format!("{notes} {line}")
+            }
+            _ => line.clone(),
+        });
+        read
+    }
+}
+
+impl ResolvedNode {
+    /// The weight the platform draws the node's heading in ([`DrawnValues::heading_weight`]).
+    /// Every heading of one level reads in one weight, whether a group or a line carries it.
     #[must_use]
     pub fn heading_weight(&self, level: u8) -> crate::toolkit::layout::Weight {
-        use crate::toolkit::layout::Weight;
-        match self.layout.weight {
-            Weight::Regular if level == 1 => self.drawn.page_heading_weight,
-            Weight::Regular => self.drawn.group_heading_weight,
-            asked => asked,
-        }
+        self.drawn
+            .heading_weight(self.look, level, self.layout.weight)
     }
 
     /// The width of the plain number box of a row ([`crate::toolkit::layout::value_box_width`]);
@@ -249,32 +352,24 @@ impl ResolvedNode {
             .unwrap_or_default();
         let off_text = recorder_text
             .filter(|_| keycaps.is_empty())
-            .map(|_| localizer.text("ui-shortcut-disabled"));
-        let spoken_label = node
-            .subject
-            .as_ref()
-            .zip(recorder_text)
-            .map(|(subject, _)| {
+            .map(|_| node.shortcut_empty_text(localizer));
+        let spoken = |combination: String| {
+            node.subject.as_ref().map(|subject| {
                 localizer.text_with_pairs(
                     "ui-shortcut-row-spoken",
                     &[
                         ("action", subject.resolve(localizer)),
-                        (
-                            "combination",
-                            off_text.clone().unwrap_or_else(|| keycaps.concat()),
-                        ),
+                        ("combination", combination),
                     ],
                 )
-            });
+            })
+        };
+        let spoken_label = recorder_text
+            .and_then(|_| spoken(off_text.clone().unwrap_or_else(|| keycaps.concat())));
         // A fact that carries a value (a line, or a tag) draws the value; its own text then
         // names it. A note whose state is a raw text (a message the system gave) draws that
         // text and is named by it.
-        let value = match (&node.kind, &node.state) {
-            (NodeKind::Info | NodeKind::Note | NodeKind::Chip, NodeState::Text(value)) => {
-                Some(value.clone())
-            }
-            _ => None,
-        };
+        let value = crate::toolkit::component::fact_text(node.kind, &node.state).map(str::to_owned);
         let text = node.text.as_ref().map(|text| text.resolve(localizer));
         let accessible_name = node
             .accessible_name
@@ -282,6 +377,14 @@ impl ResolvedNode {
             .map(|name| name.resolve(localizer))
             .or_else(|| value.as_ref().and(text.clone()))
             .or_else(|| value.clone().filter(|_| node.kind == NodeKind::Note));
+        let held = if keycaps.is_empty() {
+            off_text.clone().filter(|_| !node.shortcut_action)
+        } else {
+            Some(keycaps.join(crate::preferences::KEY_JOIN))
+        };
+        let spoken_combination = held
+            .filter(|_| node.shortcut_action || text == accessible_name)
+            .and_then(spoken);
         ResolvedNode {
             id: node.id.clone(),
             parent,
@@ -348,6 +451,7 @@ impl ResolvedNode {
             choices: node.choices.clone(),
             described_by: node.described_by.clone(),
             description: None,
+            own_description: node.description.is_some(),
             drawn_text: node.drawn_text,
             control_size: node.control_size,
             decorative: node.decorative,
@@ -355,12 +459,7 @@ impl ResolvedNode {
             frame: node.frame,
             dialog: dialogs::behavior(node),
             default_button: dialogs::default_button(node),
-            destructive_button: node
-                .children
-                .iter()
-                .find(|child| child.prominent)
-                .filter(|_| node.kind == NodeKind::Question && node.level == Level::Failure)
-                .map(|child| child.id.clone()),
+            destructive_button: dialogs::destructive_button(node),
             prominent: node.prominent,
             dimmed: node.dimmed,
             margin: margin_of(node, &drawn),
@@ -380,15 +479,24 @@ impl ResolvedNode {
             radio_group: None,
             page_title: false,
             recording: node.recording,
+            shortcut_action: node.shortcut_action,
             box_only: node.box_only,
             code: node.code.clone(),
             stepper: node.stepper,
             unit: node.unit.as_ref().map(|unit| unit.resolve(localizer)),
+            value_text: node.value_text.as_ref().map(|text| text.resolve(localizer)),
             keycaps,
             off_text,
+            shortcut_prompt: (node.kind == NodeKind::ShortcutRecorder)
+                .then(|| node.shortcut_prompt(localizer)),
             spoken_label,
+            spoken_combination,
             row_captions: false,
             ground: Ground::Plain,
+            surface_color: crate::toolkit::names::ColorSpec::role(
+                crate::toolkit::names::Color::WindowBackground,
+            ),
+            surface_tints: Vec::new(),
         }
     }
 }
@@ -420,24 +528,50 @@ pub(super) fn automation_id_of(node: &TreeNode) -> Option<String> {
 
 /// The node's own description followed by the text of the notes `node` is described by,
 /// joined: a note is found by its id in `tree` wherever it stands, so a help line after its
-/// control is read as well as one before it. `None` when `node` has neither.
+/// control is read as well as one before it, then [`unwritten_reason`]. `None` when `node` has
+/// none of them.
 pub fn described_text(tree: &Tree, node: &TreeNode, localizer: &Localizer) -> Option<String> {
-    joined(node.description.iter().chain(notes(tree, node)), localizer)
+    described_in(tree.root(), node, localizer)
+}
+
+/// [`described_text`] for a provider that draws the part of a tree under `root`.
+pub fn described_in(root: &TreeNode, node: &TreeNode, localizer: &Localizer) -> Option<String> {
+    joined(
+        node.description
+            .iter()
+            .chain(notes(root, node))
+            .chain(unwritten_reason(root, node)),
+        localizer,
+    )
+}
+
+/// The reason `node` is off that none of its own texts says, so a reader hears it once, also
+/// where the page draws no line for it. A group says nothing: each control in it does.
+pub(crate) fn unwritten_reason<'a>(
+    root: &'a TreeNode,
+    node: &'a TreeNode,
+) -> Option<&'a crate::toolkit::component::TextRef> {
+    let reason = node.disabled_reason.as_ref()?;
+    let written = node.description.iter().chain(notes(root, node));
+    (!node.enabled
+        && node.kind != NodeKind::Group
+        && !written.into_iter().any(|text| text == reason))
+    .then_some(reason)
 }
 
 /// The text of the notes `node` is described by, joined, without the node's own description:
 /// what a provider draws as the help line under the control. `None` when there is no note.
 pub fn note_text(tree: &Tree, node: &TreeNode, localizer: &Localizer) -> Option<String> {
-    joined(notes(tree, node), localizer)
+    joined(notes(tree.root(), node), localizer)
 }
 
 fn notes<'a>(
-    tree: &'a Tree,
+    root: &'a TreeNode,
     node: &'a TreeNode,
 ) -> impl Iterator<Item = &'a crate::toolkit::component::TextRef> {
     node.described_by
         .iter()
-        .filter_map(|id| tree.get(id)?.text.as_ref())
+        .filter_map(|id| root.nodes().find(|note| note.id == *id)?.text.as_ref())
 }
 
 fn joined<'a>(
@@ -447,3 +581,6 @@ fn joined<'a>(
     let text: Vec<String> = texts.map(|text| text.resolve(localizer)).collect();
     (!text.is_empty()).then(|| text.join(" "))
 }
+
+#[cfg(test)]
+mod shortcut_reader;

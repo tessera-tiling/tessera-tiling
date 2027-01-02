@@ -107,17 +107,14 @@ pub fn describe_window(
     let mut info = WindowDebugInfo {
         id: u64::from(raw.id),
         title: raw.title.clone(),
-        app_name: if raw.class.is_empty() {
-            raw.instance.clone()
-        } else {
-            raw.class.clone()
-        },
+        app_name: tessera_backend::resolved_application_name(&raw.class, &raw.instance),
         application_instance: raw.instance.clone(),
         frame: raw.frame,
         frame_extents: raw.extents,
         is_managed,
         unmanaged_reason,
-        placement: placement_class_under_rules(&snapshot, rules, None),
+        placement: placement_class_under_rules(&snapshot, rules, Some(&raw.title)),
+        fullscreen: snapshot.observed.fullscreen,
         pid: raw.pid,
     };
     info.apply_redaction(redact_titles);
@@ -194,6 +191,11 @@ mod screen_index_tests {
 }
 
 impl SessionDriver for InspectionSession {
+    // Inspection describes the X11 tiling adapter even though this session is read-only.
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         Err(unsupported_operation(
             BackendOperation::WindowEnumerate,
@@ -203,6 +205,10 @@ impl SessionDriver for InspectionSession {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {

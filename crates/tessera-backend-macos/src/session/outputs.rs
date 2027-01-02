@@ -2,6 +2,7 @@
 use super::*;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::facets::normalize::physical_size_from_report;
+use tessera_backend::{EdidIdentity, Redacted};
 use tessera_core::{PhysicalSize, PhysicalUnknown};
 
 /// Center of a frame, in screen coordinates.
@@ -12,20 +13,10 @@ pub(super) fn frame_center(frame: Rect) -> (i32, i32) {
     )
 }
 
-/// The output of a window in native full screen: the display its Space shows on, the one
-/// under the centre of its frame. `None` when no display holds that centre, never the first
-/// display by fallback, so the app keeps the output it last knew.
-pub(super) fn full_screen_output_of(frame: Rect, outputs: &[OutputInfo]) -> Option<OutputId> {
-    let (x, y) = frame_center(frame);
-    let center = tessera_core::geometry::Point::new(x, y);
-    outputs
-        .iter()
-        .find(|output| output.frame.is_some_and(|area| area.contains_point(center)))
-        .map(|output| output.output)
-}
-
 pub(super) fn output_info(d: AxDisplaySnapshot) -> OutputInfo {
+    let Redacted([maker, product, serial]) = d.edid_numbers;
     OutputInfo {
+        identity: EdidIdentity::from_numbers(maker, product, serial),
         physical_size: match d.scale {
             Ok(scale) => physical_size_from_report(d.full_area, scale, d.size_mm.0, d.size_mm.1),
             // Without the backing scale the density cannot be checked.
@@ -119,36 +110,10 @@ impl<C: AxClient> MacOsAxSession<C> {
 mod tests {
     use super::*;
 
-    fn info(id: u64, x: i32) -> OutputInfo {
-        OutputInfo {
-            physical_size: tessera_core::PhysicalSize::Unknown(
-                tessera_core::PhysicalUnknown::Unsupported,
-            ),
-            output: OutputId::new(id),
-            name: format!("cg-{id}"),
-            frame: Rect::new(x, 0, 1920, 1080),
-            primary: id == 1,
-            connected: true,
-            connector: None,
-        }
-    }
-
-    #[test]
-    fn a_full_screen_window_belongs_to_the_display_of_its_space_or_to_none() {
-        let outputs = [info(1, 0), info(2, 1920)];
-        let covering_second = Rect::new(1920, 0, 1920, 1080).expect("rect");
-        assert_eq!(
-            full_screen_output_of(covering_second, &outputs),
-            Some(OutputId::new(2))
-        );
-        let far = Rect::new(9000, 9000, 100, 100).expect("rect");
-        assert_eq!(full_screen_output_of(far, &outputs), None);
-    }
-
     #[test]
     fn a_frame_center_rounds_down_and_saturates() {
-        let frame = Rect::new(-10, 5, 101, 40).expect("rect");
-        assert_eq!(frame_center(frame), (40, 25));
+        let rect = Rect::new(-10, 5, 101, 40).expect("rect");
+        assert_eq!(frame_center(rect), (40, 25));
         let edge = Rect::new(i32::MAX - 1, 0, 100, 2).expect("rect");
         assert_eq!(frame_center(edge).0, i32::MAX);
     }

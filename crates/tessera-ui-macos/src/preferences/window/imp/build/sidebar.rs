@@ -3,10 +3,7 @@
 
 use super::*;
 
-/// Weight of the face the source list wears on the name of the selected row (AppKit's
-/// semibold): the column is measured in it, or the longest name wraps and its row grows past
-/// `Measure::NavRowHeight` the moment the reader picks it.
-pub(super) const SELECTED_NAME_WEIGHT: layout::Weight = layout::Weight::Semibold;
+use tessera_ui::toolkit::design_values::DesignValues;
 
 /// Width of the sidebar: the core's rule over the widest page name and group header, each
 /// measured as one line.
@@ -19,7 +16,7 @@ pub(super) fn sidebar_width(mtm: MainThreadMarker, rows: &[SidebarRow]) -> f64 {
                 let name = line_label(mtm, title, body);
                 name.setFont(Some(&crate::preferences::widgets::weighted_font(
                     body,
-                    SELECTED_NAME_WEIGHT.css().into(),
+                    DesignValues::NAV_SELECTED_WEIGHT.css().into(),
                 )));
                 page = page.max(name.fittingSize().width.ceil());
             }
@@ -85,6 +82,7 @@ pub(super) fn sidebar_of(
     search: &SearchBox,
     rows: Vec<SidebarRow>,
     selected: usize,
+    drawn: DrawnValues,
 ) -> (Sidebar, f64) {
     let sidebar_width = sidebar_width(mtm, &rows);
     let sidebar = Sidebar::new(
@@ -93,6 +91,7 @@ pub(super) fn sidebar_of(
         Some(search.view()),
         rows,
         selected,
+        drawn,
         // A programmatic selection already moved what the window shows: only a click differs.
         super::super::pick,
     );

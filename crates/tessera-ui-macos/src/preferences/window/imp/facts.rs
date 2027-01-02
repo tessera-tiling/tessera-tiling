@@ -36,6 +36,17 @@ impl ShellFacts {
     pub fn permission_nav_row(&self) -> NodeId {
         Self::read(ShellState::permission_nav_row)
     }
+    /// The page the window shows now, with the dialog the page holds.
+    pub fn page_tree(&self) -> Option<Tree> {
+        Self::page(|page| page.tree().cloned())
+    }
+    /// The native view of the node `id` of the page.
+    pub fn page_view(&self, id: &NodeId) -> Option<Retained<NSView>> {
+        Self::page(|page| page.view(id))
+    }
+    fn page<R>(f: impl FnOnce(&PageView) -> Option<R>) -> Option<R> {
+        PREFS.with_borrow(|prefs| f(&prefs.as_ref()?.mounted.borrow().as_ref()?.view))
+    }
 }
 
 /// The core's state of the open window, for the native runner; `None` without a window.

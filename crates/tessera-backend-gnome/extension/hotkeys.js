@@ -18,6 +18,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
 import { POLICY } from './policy.js';
+import { gnomeRefusesTextKey } from './prelude.js';
 
 const MAX_HOTKEYS = POLICY.hotkeys.max_hotkeys; // accelerators one register_hotkeys may carry
 const MAX_GRABS = POLICY.hotkeys.max_grabs; // accelerators grabbed at once, all connections together: more are refused as `grabbed`
@@ -59,12 +60,7 @@ const HOTKEY_REFUSALS = POLICY.hotkeys.refusals;
 // True for a normalized accelerator (`mods|key`) that carries no Control, Alt or Super and whose key types text.
 // The F-keys up to POLICY.hotkeys.max_function_key and the media keys type nothing, and neither does anything in NON_TEXT_KEYS.
 export function isUnmodifiedTextKey(normalized) {
-    const [mods, key] = normalized.split('|');
-    if (mods.split('+').some(modifier => PROTECTED_MODIFIERS.has(modifier))) return false;
-    const functionKey = /^f([1-9][0-9]*)$/.exec(key);
-    return !(NON_TEXT_KEYS.has(key)
-        || (functionKey !== null && Number(functionKey[1]) <= POLICY.hotkeys.max_function_key)
-        || key.startsWith(POLICY.hotkeys.non_text_prefix));
+    return gnomeRefusesTextKey(normalized, POLICY.hotkeys, PROTECTED_MODIFIERS, NON_TEXT_KEYS);
 }
 
 // Accelerator -> the binding that owns it ('<schema> <key>'), from the Shell's keybinding settings.
@@ -143,7 +139,8 @@ export class HotkeyGrabs {
                 collisions.push({ id, reason: HOTKEY_REFUSALS.grabbed });
                 continue;
             }
-            const action = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
+            const flags = id === 'show-shortcuts' ? Meta.KeyBindingFlags.IGNORE_AUTOREPEAT : Meta.KeyBindingFlags.NONE;
+            const action = global.display.grab_accelerator(accelerator, flags);
             if (action === Meta.KeyBindingAction.NONE) {
                 collisions.push({ id, reason: HOTKEY_REFUSALS.grabbed });
                 continue;

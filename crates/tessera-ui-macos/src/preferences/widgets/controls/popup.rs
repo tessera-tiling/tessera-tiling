@@ -68,8 +68,6 @@ pub(super) const POPUP_WIDTH: &str = "popup-width";
 /// `max_width_name`) allows, held at the width of its widest option under that cap when it
 /// `keeps_widest`, its title on its `lines` lines. A title cut at the tail is whole in
 /// the tooltip.
-// shortcut: the core declares no hint for the tooltip of a cut title, so the library keeps the
-// rule; upgrade when the node names it.
 pub(crate) fn fit_popup(popup: &NSPopUpButton, hint: ChildHint) {
     for old in popup.constraints().iter() {
         if old
@@ -102,8 +100,8 @@ pub(crate) fn fit_popup(popup: &NSPopUpButton, hint: ChildHint) {
         constraint.setPriority(priority);
         constraint.setActive(true);
     };
-    // A cap above the widest title holds nothing back.
-    if let Some(cap) = cap.filter(|cap| widest > *cap) {
+    let clipped = tessera_ui::toolkit::realize::clipped_choice_width(cap, widest);
+    if let Some(cap) = clipped {
         held(cap, NSLayoutPriorityRequired, |popup, width| {
             popup
                 .widthAnchor()
@@ -123,11 +121,7 @@ pub(crate) fn fit_popup(popup: &NSPopUpButton, hint: ChildHint) {
             },
         );
     }
-    popup.setToolTip(
-        cap.filter(|cap| widest > *cap)
-            .and_then(|_| popup.titleOfSelectedItem())
-            .as_deref(),
-    );
+    popup.setToolTip(clipped.and_then(|_| popup.titleOfSelectedItem()).as_deref());
 }
 
 /// The index of the item the pop-up shows, or `None` when nothing is chosen.

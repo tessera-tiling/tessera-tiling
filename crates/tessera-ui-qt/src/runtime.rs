@@ -34,7 +34,10 @@ use tessera_ui::preferences::window_controller::WindowInput;
 
 mod preferences;
 mod services;
+mod welcome;
 pub use preferences::*;
+#[doc(hidden)]
+pub use welcome::open_first_start;
 
 /// The actions and activation listeners; shared with the closure that serves the bus.
 #[derive(Default)]
@@ -133,6 +136,7 @@ impl QtRuntime {
         bridge::set_no_window_locale(Some(localizer.locale()));
         let failures = Failures::default();
         let preferences = Rc::new(Preferences {
+            welcome: Rc::default(),
             services: RefCell::new(None),
             root: Cell::new(None),
             language_rebuild: Cell::new(false),

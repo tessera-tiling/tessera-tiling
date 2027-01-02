@@ -56,6 +56,15 @@ fn connect_socket(fx: &Fixture) -> UnixStream {
 
 /// Drives `session` on `runtime` the way the poller does, counting ticks.
 fn drive_session(runtime: &FakeRuntime, session: &Rc<RefCell<App>>) -> Rc<Cell<usize>> {
+    drive_session_then(runtime, session, || {})
+}
+
+/// [`drive_session`], with `after_tick` run at the end of every tick.
+fn drive_session_then(
+    runtime: &FakeRuntime,
+    session: &Rc<RefCell<App>>,
+    mut after_tick: impl FnMut() + 'static,
+) -> Rc<Cell<usize>> {
     let ticks = Rc::new(Cell::new(0));
     let wake_fd = session
         .borrow()
@@ -67,6 +76,7 @@ fn drive_session(runtime: &FakeRuntime, session: &Rc<RefCell<App>>) -> Rc<Cell<u
         move || {
             ticks.set(ticks.get() + 1);
             session.borrow_mut().handle(Input::Tick).result.unwrap();
+            after_tick();
             true
         }
     };
@@ -90,12 +100,25 @@ fn drive_session(runtime: &FakeRuntime, session: &Rc<RefCell<App>>) -> Rc<Cell<u
 /// two ticks leave the conciliator with nothing outstanding.
 fn converged_fixture() -> Fixture {
     let mut fx = fixture(CONFIG);
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     fx.tick();
     fx
 }
 
+#[test]
+fn fake_timer_remaining_distinguishes_future_and_expired() {
+    let runtime = FakeRuntime::default();
+    let now = Instant::now();
+    runtime
+        .handle()
+        .timers()
+        .once_after(POLL_INTERVAL, Box::new(|| {}));
+    assert!(runtime.armed_at(now) > Duration::ZERO);
+    assert_eq!(
+        runtime.armed_at(now + Duration::from_secs(20)),
+        Duration::ZERO
+    );
+}
 /// A tick whose flush waited for replies read the events that reached the
 /// socket meanwhile. They sit in the connection's buffer and the descriptor
 /// is no longer readable, so the loop must drain again at once instead of
@@ -151,7 +174,7 @@ fn events_read_during_a_flush_are_not_left_in_the_buffer() {
         "the immediate drain delivered the buffered event"
     );
     assert!(
-        runtime.armed() > Duration::ZERO,
+        runtime.scheduled_delay() > Duration::ZERO,
         "with the buffer empty the loop sleeps again"
     );
 }
@@ -168,14 +191,14 @@ fn a_debounce_deadline_wakes_the_loop_without_events() {
     let runtime = FakeRuntime::default();
     let ticks = drive_session(&runtime, &session);
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         POLL_INTERVAL,
         "the first tick runs one fixed poll after the start"
     );
 
     runtime.fire_timers();
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         HEARTBEAT,
         "with nothing due the loop sleeps until the heartbeat"
     );
@@ -184,7 +207,7 @@ fn a_debounce_deadline_wakes_the_loop_without_events() {
     *shared.next_deadline.lock().unwrap() = Some(Instant::now() + debounce);
     runtime.fire_timers();
     assert_eq!(ticks.get(), 2);
-    let armed = runtime.armed();
+    let armed = runtime.scheduled_delay();
     assert!(
         armed > Duration::ZERO && armed <= debounce,
         "the loop wakes at the debounce deadline, armed {armed:?}"
@@ -196,7 +219,7 @@ fn a_debounce_deadline_wakes_the_loop_without_events() {
     runtime.fire_timers();
     assert_eq!(ticks.get(), 3);
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         HEARTBEAT,
         "a deadline the tick already saw does not make the loop spin"
     );
@@ -243,17 +266,32 @@ fn an_earlier_deadline_arms_a_new_timer() {
     let shared = Arc::clone(&fx.shared);
     let session = Rc::new(RefCell::new(fx.session));
     let runtime = FakeRuntime::default();
-    drive_session(&runtime, &session);
+    let soon = Duration::from_millis(1);
+    let set_deadline = Rc::new(Cell::new(false));
+    // Set from inside the tick, the deadline is later than the tick's start on
+    // any machine, so the loop may not take it for one the tick already saw.
+    drive_session_then(&runtime, &session, {
+        let (shared, set_deadline) = (Arc::clone(&shared), Rc::clone(&set_deadline));
+        move || {
+            if set_deadline.get() {
+                *shared.next_deadline.lock().unwrap() = Some(Instant::now() + soon);
+            }
+        }
+    });
 
-    assert_eq!(runtime.armed(), POLL_INTERVAL, "the loop armed poll timer");
-    let deadline = Instant::now() + Duration::from_millis(2);
-    *shared.next_deadline.lock().unwrap() = Some(deadline);
+    runtime.fire_timers();
+    assert_eq!(
+        runtime.scheduled_delay(),
+        HEARTBEAT,
+        "the loop armed the heartbeat"
+    );
+    set_deadline.set(true);
     runtime.fire_readable();
 
     assert!(
-        runtime.armed() < POLL_INTERVAL,
+        runtime.scheduled_delay() <= soon,
         "the earlier deadline replaced the timer, armed {:?}",
-        runtime.armed()
+        runtime.scheduled_delay()
     );
     assert_eq!(
         runtime.0.borrow().timers.len(),
@@ -507,7 +545,6 @@ fn the_session_deadline_merges_backend_conciliator_and_workspace_return() {
 
     // A frame request is out: its answer is due one settle timeout later,
     // before the backend's deadline.
-    *fx.shared.apply_frames.lock().unwrap() = false;
     let stuck = rect(20, 20, 600, 600);
     let mut inventory = snapshot();
     inventory.windows.push(window(4, SCREEN_A, stuck));
@@ -531,7 +568,6 @@ fn the_session_deadline_merges_backend_conciliator_and_workspace_return() {
 
     // A throw schedules the return to the source space one second later.
     let mut fx = fixture("layouts: [tall]\nfollow-space-thrown-windows: false\n");
-    *fx.shared.apply_frames.lock().unwrap() = true;
     fx.tick();
     fx.tick();
     let clock = fx.manual_clock();
@@ -611,7 +647,7 @@ fn a_tray_activation_wakes_the_loop_well_before_the_heartbeat() {
     );
     runtime.fire_timers();
     assert_eq!(
-        runtime.armed(),
+        runtime.scheduled_delay(),
         HEARTBEAT,
         "precondition: idle, the loop sleeps until the heartbeat"
     );

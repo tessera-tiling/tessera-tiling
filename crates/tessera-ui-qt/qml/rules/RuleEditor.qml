@@ -37,13 +37,17 @@ FocusScope {
 
     visible: !!node
     Layout.fillWidth: true
-    implicitWidth: card.implicitWidth
-    implicitHeight: card.implicitHeight
+    readonly property real pad: Ui.space(node ? node.pad : null)
+    implicitWidth: card.implicitWidth + 2 * pad
+    implicitHeight: card.implicitHeight + 2 * pad
     Accessible.role: Accessible.Pane
     Accessible.name: title
-    // A new rule starts on the application, as the GTK editor does.
-    onNodeChanged: {
-        if (node)
+    // A rule starts on the application, as the GTK editor does. Each edit hands over a new `node`,
+    // so only the opening moves the focus; the page calls `start` for a rule opened over another.
+    readonly property bool open: !!node
+    onOpenChanged: start()
+    function start() {
+        if (open)
             Qt.callLater(() => appField.forceActiveFocus());
     }
     // Escape goes to the page as Escape: it closes the editor and drops the draft.
@@ -53,7 +57,7 @@ FocusScope {
     ColumnLayout {
         id: card
         anchors.fill: parent
-        anchors.margins: Ui.space(dialog.node ? dialog.node.pad : null)
+        anchors.margins: dialog.pad
         spacing: Ui.space(dialog.node ? dialog.node.gap : null)
 
         ColumnLayout {
@@ -66,9 +70,11 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: Ui.space(dialog.whenGroup ? dialog.whenGroup.gap : null)
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
+                    objectName: "rules-editor-when-title"
                     Layout.fillWidth: true
                     level: Ui.heading(dialog.whenGroup)
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(dialog.whenGroup)
                     wrapMode: Text.Wrap
                     text: Ui.text(dialog.whenGroup)
                 }
@@ -76,6 +82,7 @@ FocusScope {
                     Layout.fillWidth: true
                     spacing: Ui.space(dialog.appLine ? dialog.appLine.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-app-label"
                         visible: appField.entry !== null
                         // The tree's words name the field beside it, not only as a placeholder.
@@ -104,7 +111,6 @@ FocusScope {
                         displayText: Ui.text(choice)
                         Accessible.name: displayText
                         model: choice ? choice.options.map(option => option.text) : []
-                        currentIndex: -1
                         onActivated: index => dialog.controller.choose(choice.id, index)
                     }
                     QQC2.Button {
@@ -117,6 +123,7 @@ FocusScope {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "rules-windows-note"
                     Layout.fillWidth: true
                     visible: Ui.part(dialog.whenGroup, "windows-note") !== null
@@ -125,6 +132,7 @@ FocusScope {
                     text: Ui.text(Ui.part(dialog.whenGroup, "windows-note"))
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "rules-app-help"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -141,20 +149,23 @@ FocusScope {
                     visible: dialog.regex !== null
                     spacing: Ui.space(dialog.regex ? dialog.regex.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(dialog.regex)
                         text: Ui.text(dialog.regex)
                     }
                     readonly property var shown: Ui.part(dialog.regex, "shown")
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-regex-pattern"
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
-                        font.family: "monospace"
+                        font: Translation.fontFixedWidth
                         text: Ui.text(Ui.part(parent.shown, "pattern")) || Ui.text(Ui.part(dialog.regex, "pattern"))
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         color: Kirigami.Theme.disabledTextColor
@@ -171,9 +182,10 @@ FocusScope {
                     visible: dialog.matchGroup !== null
                     spacing: Ui.space(dialog.matchGroup ? dialog.matchGroup.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(dialog.matchGroup)
                         text: Ui.text(dialog.matchGroup)
                     }
                     Repeater {
@@ -203,6 +215,7 @@ FocusScope {
                         spacing: Ui.space(dialog.titleGroup ? dialog.titleGroup.gap : null)
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "rules-title-label"
                             visible: titleField.entry !== null
                             // The tree's words name the field beside it, not only as a placeholder.
@@ -224,6 +237,7 @@ FocusScope {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-title-help"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -239,9 +253,11 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: Ui.space(dialog.thenGroup ? dialog.thenGroup.gap : null)
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
+                    objectName: "rules-editor-then-title"
                     Layout.fillWidth: true
                     level: Ui.heading(dialog.thenGroup)
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(dialog.thenGroup)
                     wrapMode: Text.Wrap
                     text: Ui.text(dialog.thenGroup)
                 }
@@ -264,6 +280,7 @@ FocusScope {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-float-help"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -298,7 +315,7 @@ FocusScope {
                         enabled: choice ? choice.enabled : false
                         Accessible.name: Ui.text(choice)
                         model: choice ? choice.options.map(option => option.text) : []
-                        currentIndex: choice ? (choice.selected ?? -1) : -1
+                        selected: choice ? (choice.selected ?? -1) : -1
                         onActivated: index => dialog.controller.choose(choice.id, index)
                     }
                 }
@@ -336,6 +353,23 @@ FocusScope {
                         restoreMode: Binding.RestoreNone
                     }
                 }
+                QQC2.CheckBox {
+                    objectName: "rules-open-fullscreen"
+                    readonly property var control: Ui.part(dialog.thenGroup, "open-fullscreen")
+                    visible: control !== null
+                    enabled: control ? control.enabled !== false : false
+                    text: Ui.text(control)
+                    Accessible.name: text
+                    onCheckedChanged: {
+                        if (control && checked !== (control.checked === true))
+                            dialog.controller.toggle(control.id, checked);
+                        checked = Qt.binding(() => control && control.checked === true);
+                    }
+                    Binding on checked {
+                        value: Ui.part(dialog.thenGroup, "open-fullscreen") ? Ui.part(dialog.thenGroup, "open-fullscreen").checked === true : false
+                        restoreMode: Binding.RestoreNone
+                    }
+                }
             }
 
             // The windows the rule reaches now.
@@ -347,21 +381,23 @@ FocusScope {
                 background: Rectangle {
                     radius: Translation.measureControlRadius
                     color: "transparent"
-                    border.width: Translation.measureCardBorder
+                    border.width: Translation.values.measureCardBorder
                     border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
                 }
                 contentItem: ColumnLayout {
                     spacing: Ui.space(dialog.reach ? dialog.reach.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-reach-count"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(Ui.part(dialog.reach, "count"))
                         text: Ui.text(Ui.part(dialog.reach, "count"))
                     }
                     Repeater {
                         model: Ui.parts(dialog.reach, "window")
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             required property var modelData
                             objectName: "rules-reach-window-" + modelData.key
                             Layout.fillWidth: true
@@ -370,6 +406,7 @@ FocusScope {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-reach-hint"
                         Layout.fillWidth: true
                         visible: Ui.part(dialog.reach, "hint") !== null
@@ -401,6 +438,7 @@ FocusScope {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "rules-apply-help"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -425,9 +463,10 @@ FocusScope {
             objectName: "rules-editor-footer"
             spacing: Ui.space(dialog.footerNode ? dialog.footerNode.gap : null)
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "rules-needs"
                 Layout.fillWidth: true
-                Layout.margins: Translation.spacingRelated
+                Layout.margins: Translation.values.spacingRelated
                 wrapMode: Text.Wrap
                 color: Kirigami.Theme.disabledTextColor
                 text: Ui.text(Ui.part(dialog.footerNode, "reason"))
@@ -440,17 +479,15 @@ FocusScope {
                 Accessible.name: text
                 onClicked: dialog.controller.press(actionNode.id)
             }
-            QQC2.Button {
+            ActionButton {
                 id: saveButton
             objectName: "rules-save"
             KeyNavigation.tab: appField
                 readonly property var actionNode: Ui.part(dialog.footerNode, "save")
-                Layout.margins: Translation.spacingRelated
+                Layout.margins: Translation.values.spacingRelated
                 enabled: actionNode ? actionNode.enabled : false
                 // The button Enter presses is the one the core names for the editor.
-                readonly property bool isDefault: !!actionNode && actionNode.id === dialog.node.defaultButton
-                highlighted: isDefault
-                Accessible.defaultButton: isDefault
+                primary: !!actionNode && actionNode.id === dialog.node.defaultButton
                 text: Ui.text(actionNode)
                 Accessible.name: text
                 onClicked: dialog.controller.press(actionNode.id)

@@ -476,3 +476,39 @@ fn minimized_window_excludes_from_tiling_and_restores_on_unminimize() {
         "window 2 is tiled second"
     );
 }
+
+/// The configuration of the live macOS tests leaves every window of the user alone.
+#[test]
+fn a_live_test_session_moves_only_its_named_window_of_a_shared_application() {
+    for (own_title, foreign_title) in [
+        ("tessera-test-42-pane-a", "tessera-test-42-pane-a-foreign"),
+        ("tessera-test-42-pane.a", "tessera-test-42-paneXa"),
+    ] {
+        let fixture_id = "com.apple.osascript";
+        let config =
+            tessera_backend_test_support::own_windows::tiles_only_titles(fixture_id, &[own_title]);
+        let mut fx = fixture_off_plan(&config);
+        fx.shared.metadata.lock().unwrap().insert(
+            tessera_backend::WindowId::new(1),
+            app_metadata(fixture_id, fixture_id, own_title),
+        );
+        fx.shared.metadata.lock().unwrap().insert(
+            tessera_backend::WindowId::new(2),
+            app_metadata(fixture_id, fixture_id, foreign_title),
+        );
+        for _ in 0..3 {
+            fx.session.handle(Input::Tick).result.unwrap();
+        }
+        let moved: Vec<String> = fx
+            .shared
+            .take()
+            .into_iter()
+            .filter(|line| line.starts_with("geometry:"))
+            .collect();
+        assert!(!moved.is_empty(), "the window of the test is tiled");
+        assert!(
+            moved.iter().all(|line| line.starts_with("geometry:1:")),
+            "{moved:?}"
+        );
+    }
+}

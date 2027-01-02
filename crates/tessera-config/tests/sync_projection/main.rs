@@ -114,3 +114,66 @@ fn an_import_keeps_comments_unknown_and_local_keys_in_one_save() {
         config.extra.get("sync-local-keys")
     );
 }
+
+/// A setting without a sync key counts as unknown, so it would stay on this machine unnoticed.
+#[test]
+pub(super) fn every_user_setting_has_a_sync_key() {
+    let unclassified: Vec<&str> = tessera_config::schema::user_settings()
+        .map(|entry| entry.key)
+        .filter(|key| key.parse::<tessera_core::sync::ConfigKey>().is_err())
+        .collect();
+    assert_eq!(unclassified, [""; 0]);
+}
+
+/// A few nested anchors stand for a value of billions of parts. What Tessera writes has none,
+/// also for a text that looks like one.
+#[test]
+fn a_shared_file_with_an_anchor_is_refused_before_it_is_expanded() {
+    let path = std::path::Path::new("shared.yml");
+    let mut text = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
+    for at in 1..12 {
+        let before = format!("*a{}, ", at - 1).repeat(10);
+        text += &format!("a{at}: &a{at} [{before}]\n");
+    }
+    for refused in [text.as_str(), "theme: &t dark\n", "theme: *t\n"] {
+        assert!(decode_shared(refused, path).is_err(), "{refused}");
+    }
+    let keys = ["&t dark", "*t", "<<", "a &b *c"].map(|text| RawValue::String(text.to_owned()));
+    for value in keys {
+        let shared = std::collections::BTreeMap::from([("theme".to_owned(), value)]);
+        let written = encode_shared(&shared).unwrap();
+        assert_eq!(decode_shared(&written, path).unwrap(), shared, "{written}");
+    }
+}
+
+/// A shortcut names a layout in free text. One that no synced script can have stays on its computer,
+/// also when an earlier version took it.
+#[test]
+fn a_shortcut_for_a_name_with_a_path_in_it_is_not_shared() {
+    let shortcuts = |names: &[&str]| -> String {
+        let line = |name: &&str| format!("'select-{name}-layout': {{ mod: mod1, key: u }}\n");
+        names.iter().map(line).collect()
+    };
+    let [shared, kept_back] = [
+        &["grid", "wide", "a?b", "a:b", "Grade 2"][..],
+        &["x/../y", r"x\..\y", "..", ".hidden", "a/b"][..],
+    ];
+    let file = TempConfig::with(&(shortcuts(shared) + &shortcuts(kept_back)));
+    let (config, _) = file.load();
+    let ours = shared_keys(&file.path, &config).unwrap();
+    let theirs = decode_shared(&(shortcuts(shared) + &shortcuts(kept_back)), &file.path).unwrap();
+    for keys in [ours, theirs] {
+        for name in shared {
+            assert!(
+                keys.contains_key(&format!("select-{name}-layout")),
+                "{name}"
+            );
+        }
+        for name in kept_back {
+            assert!(
+                !keys.contains_key(&format!("select-{name}-layout")),
+                "{name}"
+            );
+        }
+    }
+}

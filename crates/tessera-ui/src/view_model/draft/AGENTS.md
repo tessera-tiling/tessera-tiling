@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/view_model/draft
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The `impl PreferencesDraft` blocks that answer the control descriptors of each page (`*_controls`), one file per page.
@@ -10,7 +10,6 @@ The `impl PreferencesDraft` blocks that answer the control descriptors of each p
 | File | Description |
 |---|---|
 | `about.rs` | Descriptors of the About page (diagnostics controls) |
-| `agents.rs` | Descriptors of the AI agents (MCP) section |
 | `application.rs` | Descriptors of the Application page |
 | `layouts.rs` | Descriptors of the Layouts page |
 | `mouse.rs` | Descriptors of the Mouse page |
@@ -26,7 +25,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - No import of `crate::preferences::pages`: the page builders read these descriptors, never the reverse (`module_organization_rules` layer check).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test descriptor_units --test exposed_rows`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^descriptor_units::/)) or (binary(=ui_c) and test(/^exposed_rows::/))'`.
 
 ## Dependencies
 

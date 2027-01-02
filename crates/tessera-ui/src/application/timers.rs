@@ -5,9 +5,103 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::lifecycle::UiRuntimeError;
+
+/// Polls the GTK welcome installation job.
+pub const GTK_WELCOME_POLL: Duration = Duration::from_millis(100);
+/// Polls the Qt welcome installation job while the surface is mounted.
+pub const QT_WELCOME_POLL: Duration = Duration::from_millis(80);
+/// Refreshes a preferences page that follows the session.
+pub const FOLLOW_REFRESH: Duration = Duration::from_secs(1);
+/// Gives the compositor time to accept or reject a clipboard offer.
+pub const CLIPBOARD_SETTLE: Duration = Duration::from_millis(150);
+/// Queues iced activation after the event loop starts.
+pub const ICED_ACTIVATION: Duration = Duration::from_millis(1);
+/// Between two frames of what moves in an iced window, and between two tries of what a window is
+/// not ready for yet.
+pub const ICED_FRAME: Duration = Duration::from_millis(30);
+/// Limits how long a modal question can wait unanswered.
+pub const MODAL_ANSWER_LIMIT: Duration = Duration::from_secs(300);
+/// Samples the shell for a failure while a modal question is pending.
+pub const MODAL_FAILURE_POLL: Duration = Duration::from_millis(250);
+
+/// A bounded wait for a shell mailbox. A ready result stops all further polling.
+#[derive(Clone, Copy)]
+pub struct MailboxWait {
+    probes: u32,
+    interval: Duration,
+}
+
+/// Wait used when opening a provider window.
+pub const SHELL_OPEN_WAIT: MailboxWait = MailboxWait {
+    probes: 100,
+    interval: Duration::from_millis(100),
+};
+/// Wait used when sending a HUD or shell exit request.
+pub const SHELL_READY_WAIT: MailboxWait = MailboxWait {
+    probes: 200,
+    interval: Duration::from_millis(50),
+};
+
+impl MailboxWait {
+    /// Probes immediately, then sleeps on each miss, including the last.
+    pub fn until<T>(
+        self,
+        mut probe: impl FnMut() -> Option<T>,
+        mut sleep: impl FnMut(Duration),
+    ) -> Option<T> {
+        for _ in 0..self.probes {
+            if let Some(result) = probe() {
+                return Some(result);
+            }
+            sleep(self.interval);
+        }
+        None
+    }
+}
+
+/// The one timer a [`WakeSchedule`] asks for. It stays the same value until the loop runs a turn,
+/// so a provider may tell by it whether the timer it armed still stands.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ArmedTimer {
+    /// When the next turn is due.
+    pub at: Instant,
+    turn: u64,
+}
+
+/// Decides when a loop without timers of its own runs its next turn. Without due work it arms
+/// nothing: such a loop sleeps until something is posted to it.
+#[derive(Debug, Default)]
+pub struct WakeSchedule {
+    frame: Option<Instant>,
+    turn: u64,
+}
+
+impl WakeSchedule {
+    /// The timer for the nearest of `deadlines` and, while something `moves`, of the next frame.
+    /// Input between two frames does not put the frame off.
+    pub fn arm(
+        &mut self,
+        now: Instant,
+        moves: bool,
+        deadlines: impl IntoIterator<Item = Instant>,
+    ) -> Option<ArmedTimer> {
+        self.frame = moves.then(|| self.frame.unwrap_or(now + ICED_FRAME));
+        let at = deadlines.into_iter().chain(self.frame).min()?;
+        Some(ArmedTimer {
+            at,
+            turn: self.turn,
+        })
+    }
+
+    /// The loop ran a turn: the timer armed before it is spent.
+    pub fn ran(&mut self) {
+        self.frame = None;
+        self.turn += 1;
+    }
+}
 
 /// UI-thread lifetime guard. Dropping it cancels queued and future wake-ups.
 pub struct WakeRegistration {
@@ -78,49 +172,4 @@ pub trait Timers {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::WakeRegistration;
-    use std::cell::Cell;
-    use std::rc::Rc;
-
-    #[test]
-    fn wake_trigger_only_queues_and_unregistering_discards_pending_work() {
-        let (send, receive) = std::sync::mpsc::channel();
-        let active = Rc::new(Cell::new(true));
-        let cancelled = Rc::clone(&active);
-        let (registration, trigger) = WakeRegistration::new(
-            move || {
-                let _ = send.send(());
-            },
-            move || cancelled.set(false),
-        );
-        let calls = Rc::new(Cell::new(0));
-        let seen = Rc::clone(&calls);
-        let ui_thread = std::thread::current().id();
-        let callback = move || {
-            assert_eq!(std::thread::current().id(), ui_thread);
-            seen.set(seen.get() + 1);
-        };
-        std::thread::spawn({
-            let trigger = trigger.clone();
-            move || trigger.trigger()
-        })
-        .join()
-        .unwrap();
-        assert_eq!(calls.get(), 0, "posting never calls inline");
-        receive.try_recv().unwrap();
-        if active.get() {
-            callback();
-        }
-        assert_eq!(calls.get(), 1);
-        trigger.trigger();
-        drop(registration);
-        receive.try_recv().unwrap();
-        if active.get() {
-            callback();
-        }
-        trigger.trigger();
-        assert!(receive.try_recv().is_err());
-        assert_eq!(calls.get(), 1);
-    }
-}
+mod tests;

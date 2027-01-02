@@ -81,17 +81,18 @@ fn a_workspace_order_not_observed_is_retried_then_reported() {
     let move_it = Correction::MoveToWorkspace {
         window: wid(1),
         workspace: ws(2),
+        movement: None,
     };
 
     let r = c.reconcile(&observed, &none(), t0);
-    assert_eq!(r.corrections, vec![move_it]);
+    assert_eq!(r.corrections, vec![move_it.clone()]);
     assert_eq!(r.divergences, vec![wrong(1)]);
     assert_eq!(
         c.reconcile(&observed, &none(), at(t0, 100)).pending,
         vec![wid(1)]
     );
     let r = c.reconcile(&observed, &none(), at(t0, 500));
-    assert_eq!(r.corrections, vec![move_it]);
+    assert_eq!(r.corrections, vec![move_it.clone()]);
     assert_eq!(r.divergences, vec![wrong(2)]);
 
     for millis in [1000, 3000] {
@@ -112,6 +113,7 @@ fn a_satisfied_workspace_order_lets_later_user_moves_stand() {
         vec![Correction::MoveToWorkspace {
             window: wid(1),
             workspace: ws(2),
+            movement: None,
         }]
     );
 

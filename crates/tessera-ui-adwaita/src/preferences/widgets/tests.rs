@@ -51,7 +51,9 @@ fn model_with_everything(localizer: &Localizer) -> PreferencesModel {
         enabled: true,
         id: "Browser".into(),
         window_titles: vec!["Invoice *".into()],
-        workspace: 1,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(1),
+        ),
     }];
     model.floating.add_application("org.example.App");
     model
@@ -188,6 +190,7 @@ fn the_adwaita_look_builds_every_tab_as_a_page() {
         for page in &pages {
             walk(page, &mut |widget| {
                 if is(widget, "AdwPreferencesRow") {
+                    assert!(!widget.property::<bool>("use-markup"));
                     assert!(
                         widget
                             .parent()
@@ -378,5 +381,204 @@ fn a_titled_group_shows_one_level_two_heading_that_labels_its_list() {
         }
         assert!(titled > 0, "the window has a titled group");
         window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    if !crate::test_env::require_profile(
+        "pro_pages_follow_the_license_in_an_open_window",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{
+            register, update,
+        };
+        let pages = register();
+        let words = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::PreferencesModel::new(&words);
+
+        let Some(look) = initialized() else { return };
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.AdwNavigation")
+            .build();
+        app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+        let state = Rc::new(std::cell::RefCell::new(model.clone()));
+        let snapshot = state.clone();
+        let services = PreferencesServices::new(
+            Rc::new(move || snapshot.borrow().clone()),
+            Rc::new(|_| Ok(())),
+        )
+        .with_sections(pages);
+        let window =
+            tessera_ui_gtk_toolkit::present_preferences_with_services(&app, &look, &services);
+        for active in [false, true, false, true] {
+            let expected = update(&mut model, active);
+            state.replace(model.clone());
+            assert!(tessera_ui_gtk_toolkit::preferences::show_section(
+                &window,
+                if active {
+                    SectionId::Layouts
+                } else {
+                    SectionId::Session
+                }
+            ));
+            settle();
+            let entry = named(window.upcast_ref(), "navigation-search")
+                .unwrap()
+                .downcast::<gtk4::SearchEntry>()
+                .unwrap();
+            let results = named(window.upcast_ref(), "search-results").unwrap();
+            for (section, visible) in expected {
+                entry.set_text(&section.title(&words));
+                entry.emit_by_name::<()>("search-changed", &[]);
+                assert_eq!(
+                    results
+                        .first_child()
+                        .and_then(|row| row.first_child())
+                        .is_some_and(|child| child.is::<gtk4::Button>()),
+                    visible
+                );
+                assert_eq!(named(window.upcast_ref(), section.id()).is_some(), visible);
+            }
+        }
+        window.close();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn pro_pages_follow_without_moving_the_open_page() {
+    if !crate::test_env::require_profile(
+        "pro_pages_follow_without_moving_the_open_page",
+        // Another application comes forward only through a window manager, and only X11 says so.
+        &["x11", "all", "xfce"],
+    ) {
+        return;
+    }
+    pro_pages("pro_pages_follow_without_moving_the_open_page", true);
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn every_page_stays_open_while_pro_pages_come_and_go() {
+    if !crate::test_env::require_profile(
+        "every_page_stays_open_while_pro_pages_come_and_go",
+        &["x11-bare", "x11", "gnome-wayland", "all"],
+    ) {
+        return;
+    }
+    pro_pages("every_page_stays_open_while_pro_pages_come_and_go", false);
+}
+
+/// Pro pages come and go: behind another application on the open Pro page, or in the compact window on
+/// each page.
+fn pro_pages(test: &'static str, behind_another_application: bool) {
+    gtk4::test_synced(move || {
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{
+            register, update,
+        };
+        let pages = register();
+        let words = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::PreferencesModel::new(&words);
+
+        let Some(look) = initialized() else { return };
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.AdwSelection")
+            .build();
+        app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+        let state = Rc::new(std::cell::RefCell::new(model.clone()));
+        let snapshot = state.clone();
+        let services = PreferencesServices::new(
+            Rc::new(move || snapshot.borrow().clone()),
+            Rc::new(|_| Ok(())),
+        )
+        .with_sections(pages);
+        let native =
+            tessera_ui_gtk_toolkit::preferences::NativeWindow::new(&app, Rc::new(look), &services);
+        use tessera_ui::preferences::window_controller::WindowInput;
+        let activate = update(&mut model, false)[0].0;
+        state.replace(model.clone());
+        native.open(Some(activate.id()));
+        settle();
+        let window = native.window().unwrap();
+        if behind_another_application {
+            let sync = update(&mut model, true)[1].0;
+            state.replace(model.clone());
+            native.post(WindowInput::ModelChanged);
+            native.post(WindowInput::SectionPicked(sync));
+            settle();
+            assert_eq!(native.section(), Some(sync));
+            let other = tessera_ui_linux_test_support::gtk::OtherApplication::in_front(test);
+            assert!(tessera_ui_linux_test_support::gtk::wait_until(
+                || !window.is_active()
+            ));
+            tessera_ui_test_support::conformance::assert_pro_withdrawal_in_background(
+                activate,
+                sync,
+                || tessera_ui_test_support::conformance::BackgroundProjection {
+                    section: native.section(),
+                    focused: native.focused(),
+                    preferences_active: window.is_active(),
+                    other_active: other.is_active(),
+                },
+                || {
+                    update(&mut model, false);
+                    state.replace(model.clone());
+                    native.post(WindowInput::ModelChanged);
+                    // Long enough for the window manager to answer a window that asks to come
+                    // forward.
+                    tessera_ui_linux_test_support::gtk::settle_layout();
+                },
+            );
+            drop(other);
+            window.close();
+            return;
+        }
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        let width = i32::try_from(spec.compact_width() / 2).unwrap();
+        window.set_default_size(width, i32::try_from(spec.height()).unwrap());
+        tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
+        window.present();
+        let selector = named(window.upcast_ref(), "compact-section-selector")
+            .unwrap()
+            .downcast::<gtk4::DropDown>()
+            .unwrap();
+        assert!(tessera_ui_linux_test_support::gtk::wait_until(
+            || selector.is_mapped()
+        ));
+        for page in [
+            activate,
+            SectionId::Layouts,
+            SectionId::Spacing,
+            SectionId::Mouse,
+            SectionId::About,
+        ] {
+            for active in [true, false] {
+                native.post(WindowInput::SectionPicked(page));
+                settle();
+                assert_eq!(native.section(), Some(page));
+                let expected = update(&mut model, active);
+                state.replace(model.clone());
+                native.post(WindowInput::ModelChanged);
+                settle();
+                assert_eq!(native.section(), Some(page));
+                let order = native.sidebar_order();
+                for (id, offered) in expected {
+                    assert_eq!(order.contains(&id), offered);
+                }
+                assert_eq!(selector.model().unwrap().n_items() as usize, order.len());
+                assert_eq!(order[selector.selected() as usize], page);
+                for (index, id) in order.into_iter().enumerate() {
+                    selector.set_selected(u32::try_from(index).unwrap());
+                    settle();
+                    assert_eq!(native.section(), Some(id));
+                }
+            }
+        }
+        window.close();
     });
 }

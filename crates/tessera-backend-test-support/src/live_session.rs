@@ -12,6 +12,28 @@ use std::io::Write;
 
 /// The exit code of a run that could not start for a missing precondition.
 pub const EXIT_UNRUN: i32 = 3;
+thread_local! {
+    static SKIP_REASON: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Records that the current native case, or a part of it, did not run: the case is then `UNRUN`.
+pub fn mark_unrun(reason: &str) {
+    SKIP_REASON.with_borrow_mut(|value| *value = Some(reason.to_owned()));
+}
+
+pub(crate) fn take_unrun() -> Option<String> {
+    SKIP_REASON.with_borrow_mut(Option::take)
+}
+
+/// Records the name of a failed inner case for its enclosing native case.
+pub fn mark_failure(name: &str) {
+    FAILURE.with_borrow_mut(|value| *value = Some(name.to_owned()));
+}
+
+pub(crate) fn take_failure() -> Option<String> {
+    FAILURE.with_borrow_mut(Option::take)
+}
 
 /// The line to print when a live test must not run, or `None` when `env` (the value of
 /// `TESSERA_TEST_ENV`, `<profile>:<pid>`) names one of the `profiles` the test accepts.
@@ -31,10 +53,17 @@ pub fn unrun_line(test: &str, profiles: &[&str], env: Option<&str>) -> Option<St
     ))
 }
 
+/// The line [`skip`] prints.
+#[must_use]
+pub fn skip_line(test: &str, reason: &str) -> String {
+    format!("UNRUN: {test}: {reason}")
+}
+
 /// Prints `UNRUN <test>: <reason>` through `io::stderr()`: libtest captures only the print macros,
 /// so this line stays visible for a passing test without `--nocapture`.
 pub fn skip(test: &str, reason: &str) {
-    let _ = writeln!(std::io::stderr(), "UNRUN: {test}: {reason}");
+    mark_unrun(reason);
+    let _ = writeln!(std::io::stderr(), "{}", skip_line(test, reason));
 }
 
 /// `true` when the Shell of the profile may be killed: only a throwaway container's, whose PID
@@ -66,9 +95,10 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
     match unrun_line(test, profiles, env.as_deref()) {
         None => true,
         Some(line) => {
+            mark_unrun(&line);
             let _ = writeln!(std::io::stderr(), "{line}");
             if env.is_none() {
-                std::process::exit(EXIT_UNRUN);
+                crate::runner::exit_case(Some(&line));
             }
             false
         }
@@ -77,8 +107,26 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
 
 /// A test that needs `tool` (or a service) the host lacks: prints the `UNRUN` line and exits 3, never returns.
 pub fn unrun(test: &str, tool: &str, reason: &str) {
-    skip(test, &format!("{reason} (needs {tool})"));
-    std::process::exit(EXIT_UNRUN);
+    exit_unrun(test, tool, reason);
+}
+
+/// A test that takes the focus or the keyboard, or puts a tile in the Dock: prints the `UNRUN` line and exits 3 before
+/// it opens anything, unless `TESSERA_DISPOSABLE_DESKTOP=1` says that nobody works on this desktop.
+pub fn needs_disposable_desktop(test: &str) {
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        exit_unrun(
+            test,
+            "TESSERA_DISPOSABLE_DESKTOP=1",
+            "a person can work on this desktop",
+        );
+    }
+}
+
+/// Like [`unrun`], usable in a match arm that must not return.
+pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
+    let reason = format!("{reason} (needs {tool})");
+    skip(test, &reason);
+    crate::runner::exit_case(Some(&reason));
 }
 
 /// Whether `list` (the value of `TESSERA_REQUIRE_TOOLS`: comma-separated tools, or `all`) names `tool`.
@@ -144,6 +192,66 @@ pub fn rerun_with_env(
         child.env_remove(key);
     }
     child.status().expect("the child run starts")
+}
+
+/// Start the exact Nextest case on its own bus before it opens any connections. It gets a runtime
+/// directory of its own as well: the bus starts services there, and in the directory of the desktop
+/// they would replace the accessibility bus of the person who is logged in.
+/// Re-entering avoids changing the environment of a multithreaded Rust process.
+/// The supervisor owns the daemon and stops it even when the case panics.
+#[cfg(target_os = "linux")]
+pub fn private_session_bus(test: &str) {
+    use std::os::unix::fs::{DirBuilderExt, symlink};
+    use std::{env, fs, path::Path, process};
+
+    const OUTER: &str = "TESSERA_OUTER_SESSION_BUS";
+    let address = env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    if let Some(outer) = env::var_os(OUTER) {
+        if address.is_empty() || address == outer {
+            unrun(test, "dbus-run-session", "no fresh bus address");
+        }
+        return;
+    }
+    if env::var_os("NEXTEST").is_none() || !env::args_os().any(|arg| arg == "--exact") {
+        unrun(test, "nextest", "private bus requires one exact test");
+    }
+    let own = env::temp_dir().join(format!("tessera-bus-{}", process::id()));
+    let status = fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&own)
+        .and_then(|()| {
+            // The compositor of the session is found by a name in the runtime directory.
+            if let (Some(runtime), Some(display)) = (
+                env::var_os("XDG_RUNTIME_DIR"),
+                env::var_os("WAYLAND_DISPLAY"),
+            ) && !Path::new(&display).is_absolute()
+            {
+                symlink(Path::new(&runtime).join(&display), own.join(&display))?;
+            }
+            process::Command::new("dbus-run-session")
+                .arg("--")
+                .arg(env::current_exe()?)
+                .args(env::args_os().skip(1))
+                .env(OUTER, address)
+                .env("XDG_RUNTIME_DIR", &own)
+                .env_remove("AT_SPI_BUS_ADDRESS")
+                .status()
+        });
+    // The services of the bus end a moment after it, and until then a file system of theirs is
+    // mounted in the directory.
+    for _ in 0..100 {
+        if fs::remove_dir_all(&own).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    match status {
+        Ok(status) if status.code() == Some(127) => {
+            unrun(test, "dbus-run-session", "session startup failed");
+        }
+        Ok(status) => process::exit(status.code().unwrap_or(1)),
+        Err(error) => unrun(test, "dbus-run-session", &error.to_string()),
+    }
 }
 
 #[cfg(test)]

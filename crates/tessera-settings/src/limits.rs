@@ -2,8 +2,9 @@
 //! Defaults, accepted ranges and stored spellings of the bounded settings.
 
 use tessera_core::{
+    model::RESIZE_STEP_PERCENT_BOUNDS,
     overflow::OverflowPolicy,
-    window_limit::{SMALL_WINDOW_SIZE_DEFAULT, SMALL_WINDOW_SIZE_MAX},
+    window_limit::{SMALL_WINDOW_SIZE_DEFAULT, SMALL_WINDOW_SIZE_MAX, SMALL_WINDOW_SIZE_MIN},
 };
 
 /// The stored key of the window resize step.
@@ -36,9 +37,9 @@ pub const OVERFLOW_POLICY_KEYS: [(OverflowPolicy, &str); 4] = [
 /// Default for `window-resize-step`: a percentage, not a ratio.
 pub const WINDOW_RESIZE_STEP_DEFAULT: f64 = 5.0;
 /// Smallest accepted `window-resize-step`.
-pub const WINDOW_RESIZE_STEP_MIN: f64 = 1.0;
+pub const WINDOW_RESIZE_STEP_MIN: f64 = RESIZE_STEP_PERCENT_BOUNDS.0;
 /// Largest accepted `window-resize-step`.
-pub const WINDOW_RESIZE_STEP_MAX: f64 = 100.0;
+pub const WINDOW_RESIZE_STEP_MAX: f64 = RESIZE_STEP_PERCENT_BOUNDS.1;
 
 /// Default for `hud-duration-ms`: how long the HUD stays on screen.
 ///
@@ -52,7 +53,7 @@ pub const HUD_DURATION_MS_MAX: u32 = 5000;
 /// Accepted bounds for the main-pane count layout option.
 pub const MAIN_PANE_COUNT_BOUNDS: (u32, u32) = (1, 32);
 /// Accepted bounds for the main-pane ratio layout option.
-pub const MAIN_PANE_RATIO_BOUNDS: (u32, u32) = (1, 99);
+pub const MAIN_PANE_RATIO_BOUNDS: (u32, u32) = tessera_core::commands::MAIN_RATIO_PERCENT_BOUNDS;
 
 /// Inclusive bounds of every unsigned setting but `hud-duration-ms`.
 pub const UNSIGNED_FULL_RANGE: (u32, u32) = (0, u32::MAX);
@@ -98,7 +99,7 @@ pub fn unsigned_bounds(key: &str) -> Option<(u32, u32)> {
         return Some(ADAPTIVE_COLUMN_MIN_WIDTH_MM_BOUNDS);
     }
     if key == "small-window-size" {
-        return Some((0, SMALL_WINDOW_SIZE_MAX));
+        return Some((SMALL_WINDOW_SIZE_MIN, SMALL_WINDOW_SIZE_MAX));
     }
     UNSIGNED_KEYS.contains(&key).then_some(UNSIGNED_FULL_RANGE)
 }

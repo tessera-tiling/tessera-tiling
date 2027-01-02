@@ -8,14 +8,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tessera_backend::capabilities::BackendOperation;
 use tessera_backend::facets::{
-    BindingCollision, ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome,
-    KeyBinding, OutputId, OutputInfo, PickerFacet, WindowMetadata,
+    ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, OutputId,
+    OutputInfo, PickerFacet, WindowMetadata,
 };
+use tessera_backend::link::suspend_for_loss;
 use tessera_backend::operation::{Clock, OperationResult, SystemClock};
 use tessera_backend::registry::{
     BackendError, BackendEvent, BackendTick, ObservationFailure, ObservationStage,
 };
-use tessera_backend_bridge::IpcFault;
 use tessera_backend_bridge::{
     BridgeEventRouter, BridgeSessionCore, BridgeSessionDriver, CompositorPlatform, gate,
 };
@@ -81,33 +81,30 @@ impl KwinPlatform {
         self.client.window_pid(window)
     }
 
-    fn suspend_tick(
+    fn suspend(
         &self,
         core: &BridgeSessionCore<KwinBridgeClient>,
-        mut events: Vec<BackendEvent>,
-    ) -> BackendTick {
-        let first_loss = !self.suspended.swap(true, Ordering::AcqRel);
+        events: &mut Vec<BackendEvent>,
+        unserved: Option<String>,
+    ) -> ObservationFailure {
+        let detail = unserved.unwrap_or_else(|| script_absent().to_string());
+        let first_loss = suspend_for_loss(
+            &self.suspended,
+            &mut self.held.lock().unwrap_or_else(PoisonError::into_inner),
+            core.snapshot_cache(),
+        );
         if first_loss {
-            // The drag-finished that would release a held window cannot come now.
-            self.held
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clear();
+            self.hotkeys.clear_hotkeys();
             tessera_backend::trace::log_lost_integration(
                 crate::adapter::KWIN_WAYLAND_SLUG,
-                &format_args!("the KWin script is gone; waiting for its Hello"),
+                &format_args!("the KWin script is gone; waiting for its Hello cause={detail}"),
             );
         }
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(session_epoch(self.client.epoch())));
-        core.snapshot_cache().clear();
-        BackendTick {
-            events,
-            snapshot: None,
-            failures: vec![ObservationFailure {
-                stage: ObservationStage::Integration,
-                detail: script_absent().to_string(),
-            }],
+        ObservationFailure {
+            stage: ObservationStage::Integration,
+            detail,
         }
     }
 
@@ -137,8 +134,3 @@ impl KwinPlatform {
 pub(crate) fn session_epoch(wire: u64) -> SessionEpoch {
     SessionEpoch::from_raw(wire).unwrap_or(SessionEpoch::initial())
 }
-
-/// KWin's work area already excludes panel struts, but KWin lets a frame placed over one
-/// stand, so Tessera keeps windows out of them.
-pub const KWIN_WORK_AREA_SOURCE: tessera_backend::facets::WorkAreaSource =
-    tessera_backend::facets::WorkAreaSource::TesseraComputedFromReservations;

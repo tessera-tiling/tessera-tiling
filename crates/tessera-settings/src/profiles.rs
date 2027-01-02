@@ -25,28 +25,43 @@ impl Profile {
     /// Checks what the types cannot: the priority range, at least one
     /// condition, no empty condition and a consistent overlay.
     pub fn validate(&self) -> Result<(), InvalidProfileKind> {
-        if self.priority > PROFILE_PRIORITY_MAX {
-            return Err(InvalidProfileKind::PriorityOutOfRange {
-                max: PROFILE_PRIORITY_MAX,
-            });
-        }
+        Self::checked_priority(self.priority.into())?;
         if self.when.is_empty() {
             return Err(InvalidProfileKind::NoCondition);
         }
-        if self.when.iter().any(is_empty) {
-            return Err(InvalidProfileKind::EmptyCondition);
+        if let Some(empty) = self.when.iter().find_map(empty) {
+            return Err(empty);
         }
         self.set.validate()
     }
+
+    /// `value` as a priority, or the error with the accepted range.
+    pub fn checked_priority(value: u64) -> Result<u8, InvalidProfileKind> {
+        u8::try_from(value)
+            .ok()
+            .filter(|priority| *priority <= PROFILE_PRIORITY_MAX)
+            .ok_or(InvalidProfileKind::NumberOutOfRange {
+                key: "priority",
+                min: 0,
+                max: PROFILE_PRIORITY_MAX.into(),
+                got: value,
+            })
+    }
 }
 
-fn is_empty(condition: &Condition) -> bool {
+/// Why `condition` can never hold.
+fn empty(condition: &Condition) -> Option<InvalidProfileKind> {
+    use OutputsCondition::{ConnectedAll, ConnectedAny};
     match condition {
-        Condition::Outputs(
-            OutputsCondition::ConnectedAll(outputs) | OutputsCondition::ConnectedAny(outputs),
-        ) => outputs.is_empty(),
-        Condition::Time(time) => time.days.is_empty() || time.from == time.to,
-        Condition::Outputs(_) | Condition::FocusedApp(_) | Condition::Network(_) => false,
+        Condition::Outputs(ConnectedAll(names)) if names.is_empty() => {
+            Some(InvalidProfileKind::Empty("connected-all"))
+        }
+        Condition::Outputs(ConnectedAny(names)) if names.is_empty() => {
+            Some(InvalidProfileKind::Empty("connected-any"))
+        }
+        Condition::Time(time) if time.days.is_empty() => Some(InvalidProfileKind::Empty("days")),
+        Condition::Time(time) if time.from == time.to => Some(InvalidProfileKind::SameTimes),
+        _ => None,
     }
 }
 
@@ -75,7 +90,7 @@ pub struct ProfileOverlay {
 impl ProfileOverlay {
     fn validate(&self) -> Result<(), InvalidProfileKind> {
         if self.layouts.as_ref().is_some_and(Vec::is_empty) {
-            return Err(InvalidProfileKind::EmptyLayouts);
+            return Err(InvalidProfileKind::Empty(OverlayKey::Layouts.as_str()));
         }
         match self
             .rules_enabled
@@ -120,35 +135,43 @@ impl OverlayKey {
     /// Checks a number against the bounds of the base key of the same name.
     pub fn unsigned(self, value: u64) -> Result<u32, InvalidProfileKind> {
         let key = self.as_str();
-        let (min, max) = unsigned_bounds(key).ok_or(InvalidProfileKind::NotANumber { key })?;
+        let (min, max) = unsigned_bounds(key).ok_or(InvalidProfileKind::NotANumber {
+            key,
+            got: value.to_string(),
+        })?;
         u32::try_from(value)
             .ok()
             .filter(|value| (min..=max).contains(value))
-            .ok_or(InvalidProfileKind::NumberOutOfRange { key, min, max })
+            .ok_or(InvalidProfileKind::NumberOutOfRange {
+                key,
+                min,
+                max,
+                got: value,
+            })
     }
 }
 
 /// Why a profile is invalid; an invalid profile never activates.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum InvalidProfileKind {
-    #[error("priority above {max}")]
-    PriorityOutOfRange { max: u8 },
     #[error("no condition")]
     NoCondition,
-    #[error("empty condition")]
-    EmptyCondition,
+    /// The list at this key has no entry.
+    #[error("{0}: empty")]
+    Empty(&'static str),
+    #[error("from and to are the same time")]
+    SameTimes,
     #[error("unknown overlay key {0}")]
     UnknownOverlayKey(String),
-    #[error("{key}: not a number")]
-    NotANumber { key: &'static str },
-    #[error("{key}: expected a number in {min}..={max}")]
+    #[error("{key}: expected a number, got {got}")]
+    NotANumber { key: &'static str, got: String },
+    #[error("{key}: expected a number in {min}..={max}, got {got}")]
     NumberOutOfRange {
         key: &'static str,
         min: u32,
         max: u32,
+        got: u64,
     },
-    #[error("empty layouts")]
-    EmptyLayouts,
     #[error("rule {0} both enabled and disabled")]
     RuleEnabledAndDisabled(String),
 }

@@ -14,7 +14,7 @@ QQC2.Switch {
     rightPadding: 0
     implicitWidth: Translation.measureSwitchWidth
     // The track is drawn at its size; the control around it is a full press target.
-    implicitHeight: Math.max(Translation.measureSwitchHeight, Translation.measureMinTarget)
+    implicitHeight: Math.max(Translation.measureSwitchHeight, Translation.values.measureMinTarget)
 
     indicator: Rectangle {
         implicitWidth: Translation.measureSwitchWidth
@@ -23,7 +23,7 @@ QQC2.Switch {
         y: parent.height / 2 - height / 2
         radius: height / 2
         color: root.checked ? Ui.accentColor : "transparent"
-        border.width: Translation.measureHairline
+        border.width: Translation.values.measureHairline
         border.color: root.checked ? Ui.accentColor : Ui.mutedText
 
         Rectangle {
@@ -33,7 +33,7 @@ QQC2.Switch {
             height: width
             radius: width / 2
             color: root.checked ? Translation.colorOnAccent : Ui.surfaceBackground
-            border.width: Translation.measureHairline
+            border.width: Translation.values.measureHairline
             border.color: Ui.mutedText
         }
     }

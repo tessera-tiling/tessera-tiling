@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What the page shows beside its rows: the page notice and head, the order hint, the feedback band and its button, and the question JSON.
+//! What the page shows beside its rows: the page notice and head, the order hint, the failure bands and their buttons, and the question JSON.
 
 use super::*;
 
@@ -35,14 +35,17 @@ impl QtApp {
     }
 
     /// How to reorder the area rules, as words and key caps.
-    pub fn order_hint_json(&self) -> serde_json::Value {
+    pub fn order_hint_json(&self) -> Option<serde_json::Value> {
         let hint = self.controller.borrow().order_hint();
-        hint.into_iter()
-            .map(|segment| match segment {
-                Segment::Text(text) => serde_json::json!({ "key": false, "text": text }),
-                Segment::Key(text) => serde_json::json!({ "key": true, "text": text }),
-            })
-            .collect()
+        let tail = tessera_ui::toolkit::event::reorder::order_keycap_tail(&hint)?;
+        Some(
+            tail.iter()
+                .map(|segment| match segment {
+                    Segment::Text(text) => serde_json::json!({ "key": false, "text": text }),
+                    Segment::Key(text) => serde_json::json!({ "key": true, "text": text }),
+                })
+                .collect(),
+        )
     }
 
     /// The Undo control of the page notice `toast` gained or lost the focus or the pointer; a
@@ -63,62 +66,103 @@ impl QtApp {
         crate::peers::json::node_json(self.question.borrow().factory(), tree.root())
     }
 
-    /// The title and the line under it that head the page shown, as the sidebar words them.
-    pub fn page_head(&self) -> (String, String) {
+    /// The heading and the line under it that head the page shown, and its name in the window title.
+    pub fn page_head(&self) -> (String, String, String) {
         let shown = self.controller.borrow().shown();
-        shell::nav(&self.model(), &self.localizer.borrow())
-            .into_iter()
-            .find(|entry| entry.section == shown)
-            .map(|entry| (entry.title, entry.description))
-            .unwrap_or_default()
+        let words = self.localizer.borrow();
+        (
+            section_header_title(shown, &words),
+            page_description_id(shown, &self.model()).text(&words),
+            shown.title(&words),
+        )
     }
 
-    /// Reads the pending layout suggestion the session holds into the band.
-    pub fn offer_layout_suggestion(&self) {
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&self.model().layout_suggestions);
-    }
-
-    /// What the notices of the window say now, as the controller holds them: the failure band
-    /// with the button that tries again and the look that waits for the next start.
+    /// What the notices of the window say now, as the controller holds them: the failure bands
+    /// with their buttons and the look that waits for the next start.
     pub fn feedback(&self) -> Feedback {
         let controller = self.controller.borrow();
         let notices = controller.notices();
         let words = self.localizer.borrow().clone();
-        let parent = content();
+        let tree = controller.finished_page();
+        let renderer = self.renderer.borrow();
+        let factory = renderer.factory();
         let said = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(&words));
-        let lines = |band: &TreeNode| -> Vec<String> {
-            band.children
+        let band = |band: &TreeNode, before_description| {
+            let lines: Vec<_> = band
+                .children
                 .iter()
                 .filter(|part| part.kind == NodeKind::Group)
                 .flat_map(|group| &group.children)
-                .filter(|line| line.kind == NodeKind::Note)
-                .filter_map(&said)
-                .collect()
+                .filter_map(|line| {
+                    Some((
+                        line.id.to_string(),
+                        said(line)?,
+                        line.heading.is_some(),
+                        line.look == tessera_ui::toolkit::component::Look::Command,
+                        tessera_ui::toolkit::layout::child_form(&line.layout, false)
+                            .weight
+                            .css(),
+                    ))
+                })
+                .collect();
+            Band {
+                text: lines
+                    .iter()
+                    .map(|(_, text, ..)| text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                lines,
+                before_description,
+                symbol_art: factory.record(&band.id).and_then(|peer| peer.symbol_art),
+                buttons: band
+                    .children
+                    .iter()
+                    .filter(|part| part.kind == NodeKind::Button)
+                    .map(|button| BandButton {
+                        node: button.id.clone(),
+                        prominent: button.prominent,
+                        label: said(button).unwrap_or_default(),
+                        enabled: button.enabled,
+                    })
+                    .collect(),
+            }
         };
-        let band = notices.band_under(&parent);
-        let button = band.as_ref().and_then(|band| {
-            band.children
-                .iter()
-                .find(|part| part.kind == NodeKind::Button)
-        });
+        let shown = notices.bands_under(&content());
+        let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+        let mut bands = Vec::new();
+        if let Some(tree) = &tree {
+            use tessera_ui::preferences::pages::shell::{page_head_id, page_head_line};
+
+            for page in tree.nodes() {
+                let id = page_head_id(&page.id);
+                let Some(head) = page.children.iter().find(|child| child.id == id) else {
+                    continue;
+                };
+                let line = page_head_line(&page.id);
+                let description = head.children.iter().position(|child| child.id == line);
+                for (index, node) in head.children.iter().enumerate() {
+                    if node.kind == NodeKind::Banner && keys.contains(&node.id.key("banner")) {
+                        bands.push(band(node, description.is_some_and(|at| index < at)));
+                    }
+                }
+                break;
+            }
+        }
         Feedback {
-            text: band
-                .as_ref()
-                .map(|band| lines(band).join("\n"))
-                .unwrap_or_default(),
-            action: button.and_then(said).unwrap_or_default(),
-            retry: button.map(|button| button.id.clone()),
+            bands,
             restart_pending: notices.restart_pending(),
         }
     }
 
-    /// The reader pressed the button of the failure band: the change is sent again, or the
-    /// permissions page opens.
-    pub fn press_retry(&self) {
-        if let Some(node) = self.feedback().retry {
-            self.post(WindowInput::Edit(node, Edit::Press));
+    /// The reader pressed the button `button` of the failure band `band`, by their places.
+    pub fn press_band(&self, band: usize, button: usize) {
+        let feedback = self.feedback();
+        let pressed = feedback
+            .bands
+            .get(band)
+            .and_then(|band| band.buttons.get(button));
+        if let Some(button) = pressed.filter(|button| button.enabled) {
+            self.post(WindowInput::Edit(button.node.clone(), Edit::Press));
         }
     }
 
@@ -130,11 +174,7 @@ impl QtApp {
         Option<tessera_ui::toolkit::component::Tree>,
         Vec<crate::preferences::widgets::PageRow>,
     ) {
-        let tree = self
-            .controller
-            .borrow()
-            .page()
-            .map(|page| page.tree().clone());
+        let tree = self.controller.borrow().finished_page();
         let rows = tree
             .as_ref()
             .map(|tree| crate::preferences::widgets::rows_of_tree(tree, &self.localizer()))

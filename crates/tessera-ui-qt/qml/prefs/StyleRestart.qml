@@ -16,10 +16,11 @@ RowLayout {
     objectName: "style-restart"
     Layout.fillWidth: true
     Layout.fillHeight: false
-    visible: !restart.panelOpen && restart.rows.restartPending
-    spacing: Translation.spacingTight
+    visible: ShellActions.panelShowsRestart(restart.panelOpen, restart.rows.restartPending)
+    spacing: Translation.values.spacingTight
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "style-restart-text"
         Layout.fillWidth: true
         text: Ui.tr("ui-style-next-start")

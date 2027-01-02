@@ -4,6 +4,38 @@
 use super::*;
 use crate::preferences::shell;
 use cxx_qt::CxxQtType;
+use tessera_ui::SectionId;
+use tessera_ui::toolkit::component::Symbol;
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::factory::ResolvedNode;
+use tessera_ui::toolkit::realize::{Placement, resolve_tree};
+
+/// The pill a badge of `level` is drawn in, as the JSON `Sidebar.qml` reads; empty for none.
+fn badge_look(
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    level: Option<tessera_ui::toolkit::component::Level>,
+    spoken: &str,
+) -> String {
+    level.map_or_else(String::new, |level| {
+        let mut look = crate::peers::json::nav_badge_json(drawn, level);
+        look["spoken"] = spoken.into();
+        look.to_string()
+    })
+}
+
+/// The nodes of the core's shell tree, which carry the marks of the sidebar.
+fn shell_marks(drawn: &DrawnValues, localizer: &tessera_i18n::Localizer) -> Vec<ResolvedNode> {
+    let tree = tessera_ui::preferences::pages::shell::shell(|_| true, SectionId::Application, None);
+    resolve_tree(&tree, drawn, localizer, Placement::Containers, false).unwrap_or_default()
+}
+
+/// The published raster of the node of `marks` that carries `symbol`, as JSON; empty for none.
+fn art_of(marks: &[ResolvedNode], symbol: Symbol) -> Option<crate::symbols::SymbolArt> {
+    marks
+        .iter()
+        .find(|node| node.symbol == Some(symbol))
+        .and_then(crate::symbols::publish)
+}
 
 impl qobject::SectionsModel {
     pub fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
@@ -17,16 +49,24 @@ impl qobject::SectionsModel {
             return QVariant::default();
         };
         match role {
-            SectionRole::Group => variant(&entry.group),
+            SectionRole::Caption => variant(&entry.caption),
+            SectionRole::Separator => QVariant::from(&entry.separator),
             SectionRole::Title => variant(&entry.title),
             SectionRole::Choice => variant(&entry.choice),
             SectionRole::Subtitle => variant(&entry.subtitle),
             SectionRole::Icon => variant(&entry.icon),
             SectionRole::Section => QVariant::from(&entry.section),
             SectionRole::Anchor => variant(&entry.anchor),
-            SectionRole::Panel => variant(&entry.panel),
             SectionRole::Description => variant(&entry.description),
             SectionRole::Badge => variant(&entry.badge),
+            SectionRole::BadgeLook => variant(&entry.badge_look),
+            SectionRole::SymbolArt => variant(
+                &entry
+                    .symbol_art
+                    .as_ref()
+                    .map(|art| serde_json::json!(art).to_string())
+                    .unwrap_or_default(),
+            ),
         }
     }
 
@@ -42,20 +82,24 @@ impl qobject::SectionsModel {
         let entries = app()
             .map(|app| {
                 let words = app.localizer();
+                let drawn = app.drawn();
+                let marks = shell_marks(&drawn, &words);
                 shell::nav(&app.model(), &words)
                     .into_iter()
                     .enumerate()
                     .map(|(position, page)| Entry {
-                        group: page.group,
+                        caption: page.caption,
+                        separator: page.separator,
                         title: page.title,
                         choice: page.choice,
                         subtitle: page.description,
                         icon: page.icon.to_owned(),
+                        symbol_art: art_of(&marks, Symbol::Section(page.section)),
                         section: i32::try_from(position).unwrap_or(0),
                         anchor: String::new(),
-                        panel: crate::preferences::navigation::panel_role(page.section).to_owned(),
                         description: String::new(),
                         badge: page.badge,
+                        badge_look: badge_look(&drawn, page.badge_level, &page.badge_spoken),
                     })
                     .collect()
             })
@@ -70,9 +114,12 @@ impl qobject::SectionsModel {
         if self.rust().search_has_query {
             return;
         }
-        let fresh = app()
-            .map(|app| shell::nav(&app.model(), &app.localizer()))
-            .unwrap_or_default();
+        let Some((fresh, drawn)) =
+            app().map(|app| (shell::nav(&app.model(), &app.localizer()), app.drawn()))
+        else {
+            self.as_mut().load();
+            return;
+        };
         if fresh.len() != self.rust().entries.len() {
             self.as_mut().load();
             return;
@@ -81,6 +128,7 @@ impl qobject::SectionsModel {
             let mut model = self.as_mut().rust_mut();
             for (entry, page) in model.entries.iter_mut().zip(fresh.iter()) {
                 entry.badge.clone_from(&page.badge);
+                entry.badge_look = badge_look(&drawn, page.badge_level, &page.badge_spoken);
                 entry.choice.clone_from(&page.choice);
             }
         }
@@ -91,6 +139,19 @@ impl qobject::SectionsModel {
             self.as_mut()
                 .data_changed(&first, &last, &cxx_qt_lib::QVector::<i32>::default());
         }
+    }
+
+    pub fn search_art(&self) -> QString {
+        let art = app().and_then(|app| {
+            let marks = shell_marks(&app.drawn(), &app.localizer());
+            art_of(&marks, Symbol::Search)
+        });
+        let json = art
+            .as_ref()
+            .map(|art| serde_json::json!(art).to_string())
+            .unwrap_or_default();
+        *self.search_art.borrow_mut() = art;
+        QString::from(&json)
     }
 
     pub fn search_label(&self) -> QString {
@@ -112,6 +173,11 @@ impl qobject::SectionsModel {
         let hint_visible = self.rust().search.hint_visible();
         self.as_mut().set_search_has_query(has_query);
         self.as_mut().set_search_hint_visible(hint_visible);
+        let said = app().and_then(|app| app.search_status(&self.rust().search));
+        let (text, under_answers) =
+            said.map_or_default(|said| (QString::from(&said.text), said.under_answers));
+        self.as_mut().set_search_status(text);
+        self.as_mut().set_search_leaves_out(under_answers);
 
         let entries = if self.rust().search.is_blank() {
             Vec::new()
@@ -119,7 +185,6 @@ impl qobject::SectionsModel {
             app()
                 .map(|app| {
                     let words = app.localizer();
-                    let sections = app.sections();
                     app.search(self.rust().search.query())
                         .into_iter()
                         .map(|hit| {
@@ -131,21 +196,18 @@ impl qobject::SectionsModel {
                                     hit.section,
                                 );
                             Entry {
-                                group: String::new(),
+                                caption: String::new(),
+                                separator: false,
                                 subtitle: hit.section_title,
                                 description,
                                 title: hit.label.clone(),
                                 choice: hit.label,
                                 icon: String::new(),
+                                symbol_art: None,
                                 section: i32::try_from(hit.page).unwrap_or(0),
                                 anchor: hit.anchor,
-                                panel: sections
-                                    .get(hit.page)
-                                    .map_or("", |section| {
-                                        crate::preferences::navigation::panel_role(*section)
-                                    })
-                                    .to_owned(),
                                 badge: String::new(),
+                                badge_look: String::new(),
                             }
                         })
                         .collect()
@@ -166,6 +228,20 @@ impl qobject::SectionsModel {
             self.replace(Vec::new());
         }
         cleared
+    }
+
+    pub fn answer_to_open(&self, marked: i32) -> i32 {
+        tessera_ui::preferences::navigation::result_index_to_open(
+            self.rust().entries.len(),
+            usize::try_from(marked).ok(),
+        )
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
+    }
+
+    pub fn step_answer(&self, marked: i32, forward: bool) -> i32 {
+        let count = i32::try_from(self.rust().entries.len()).unwrap_or(i32::MAX);
+        tessera_ui::preferences::navigation::SearchPresentation::step(marked, count, forward)
     }
 
     pub fn search_text(&self) -> QString {

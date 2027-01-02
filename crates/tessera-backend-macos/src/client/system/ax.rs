@@ -30,6 +30,11 @@ impl AxClient for SystemAxClient {
         lock(&self.last_known).stale()
     }
 
+    fn tracked_windows(&self) -> Option<Vec<WindowId>> {
+        let tracked = lock(&self.registry);
+        Some(tracked.entries().iter().map(|entry| entry.id).collect())
+    }
+
     fn supports_observation(&self) -> bool {
         true
     }
@@ -51,15 +56,27 @@ impl AxClient for SystemAxClient {
         if self.force_poll {
             return None;
         }
+        // The observer attaches to every regular app.
+        #[cfg(feature = "test-doubles")]
+        if self.owned.is_some() {
+            return None;
+        }
         observer::start(
-            self.registry.clone(),
+            observer::Shared {
+                registry: self.registry.clone(),
+                heard: self.heard.clone(),
+                only_app: self.only_app,
+                sink,
+            },
             self.inventory_ready.clone(),
             self.clock.0.clone(),
-            sink,
         )
     }
 
     fn left_button_down(&self) -> bool {
+        if self.only_app.is_some() {
+            return false;
+        }
         CGEventSource::button_state(
             CGEventSourceStateID::CombinedSessionState,
             CGMouseButton::Left,
@@ -67,6 +84,9 @@ impl AxClient for SystemAxClient {
     }
 
     fn any_button_down(&self) -> bool {
+        if self.only_app.is_some() {
+            return false;
+        }
         [
             CGMouseButton::Left,
             CGMouseButton::Right,
@@ -79,6 +99,10 @@ impl AxClient for SystemAxClient {
     }
 
     fn pointer_location(&self) -> Option<(i32, i32)> {
+        #[cfg(feature = "test-doubles")]
+        if self.only_app.is_some() {
+            return lock(&self.probe_target).map(|target| target.point);
+        }
         current_pointer()
     }
 
@@ -102,10 +126,21 @@ impl AxClient for SystemAxClient {
         // Geometry, layer and owner come without the Screen Recording grant (only titles
         // need it). Front to back; layer 0 is the normal window layer, so the menu bar,
         // Dock and overlays are skipped rather than hiding the window under them.
-        let list = CGWindowListCopyWindowInfo(
+        let query = (
             CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
             0,
-        )?;
+        );
+        #[cfg(feature = "test-doubles")]
+        let query = if self.only_app.is_some() {
+            // Even the inventory worker's warm-up must never enumerate the desktop.
+            let Some(target) = *lock(&self.probe_target) else {
+                return Some(Vec::new());
+            };
+            (CGWindowListOption::OptionIncludingWindow, target.number)
+        } else {
+            query
+        };
+        let list = CGWindowListCopyWindowInfo(query.0, query.1)?;
         // SAFETY: every entry is a dictionary of CFString keys to CFType values.
         let list =
             unsafe { CFRetained::cast_unchecked::<CFArray<CFDictionary<CFString, CFType>>>(list) };
@@ -152,6 +187,9 @@ impl AxClient for SystemAxClient {
     }
 
     fn warp_pointer(&self, x: i32, y: i32) -> Result<(), AxError> {
+        if self.restricted() {
+            return Err(AxError::ActionUnsupported);
+        }
         let point = CGPoint {
             x: f64::from(x),
             y: f64::from(y),
@@ -241,7 +279,11 @@ impl AxClient for SystemAxClient {
                 let screen = screen_info_of(id, area, &screens);
                 let uuid = display_uuid(id);
                 Ok(AxDisplaySnapshot {
-                    output_id: output_id_of(uuid.as_deref(), screen.map(|s| s.name.as_str()))?,
+                    output_id: tessera_backend::output_id_from_identity(
+                        uuid.as_deref(),
+                        screen.map(|s| s.name.as_str()),
+                    )
+                    .ok_or(DisplayReadError::IdentityUnknown)?,
                     // No screen: no name; tessera-ui labels the monitor from its id.
                     name: screen.map_or_else(String::new, |s| s.name.clone()),
                     full_area: area,
@@ -253,6 +295,11 @@ impl AxClient for SystemAxClient {
                     builtin: CGDisplayIsBuiltin(id),
                     rotation: rotation_of(CGDisplayRotation(id)),
                     uuid,
+                    edid_numbers: tessera_backend::Redacted([
+                        CGDisplayVendorNumber(id),
+                        CGDisplayModelNumber(id),
+                        CGDisplaySerialNumber(id),
+                    ]),
                     size_mm: {
                         let size = CGDisplayScreenSize(id);
                         (extent(size.width), extent(size.height))
@@ -291,6 +338,10 @@ impl AxClient for SystemAxClient {
                 .collect();
             (scanned_ids, unmatched, scanned)
         };
+        #[cfg(feature = "test-doubles")]
+        if let Some(owned) = &self.owned {
+            owned.register(&scanned);
+        }
         let off_list_ids: HashSet<WindowId> = scanned_ids
             .iter()
             .zip(&off_list)
@@ -308,8 +359,7 @@ impl AxClient for SystemAxClient {
                 windows.push(replayed(state, !list_failed));
             }
         }
-        for entry in &scanned {
-            let read = self.read_application(entry.pid, || snapshot(entry));
+        for (entry, read) in self.read_scanned(scanned) {
             match last.settle(
                 entry.id,
                 read,
@@ -378,9 +428,13 @@ impl AxClient for SystemAxClient {
         self.write(id, AxAttribute::Size, v.as_ref())
     }
 
-    fn set_focused(&self, id: WindowId) -> Result<(), AxError> {
+    fn set_focused(&self, id: WindowId, raise_first: bool) -> Result<(), AxError> {
         self.authorize_write()?;
         let (el, pid, _) = self.element(id)?;
+        if raise_first {
+            // SAFETY: valid element and CFString.
+            let _ = unsafe { el.perform_action(&CFString::from_str("AXRaise")) };
+        }
         // Keyboard focus follows the frontmost app: activate the owner first (best effort;
         // the session reads `AXFrontmost` back and reports a refusal).
         // SAFETY: a valid pid; the call has no other preconditions.
@@ -396,9 +450,10 @@ impl AxClient for SystemAxClient {
         // macOS 27.3 windows refuse `AXFocused` (not settable); `AXMain` plus the app's
         // `AXFrontmost` and `AXRaise` carry the focus, and the session rereads the result.
         let _ = self.write(id, AxAttribute::Focused, CFBoolean::new(true).as_ref());
-        // Raising is best effort; some apps only honour AXFocused.
-        // SAFETY: valid element and CFString.
-        let _ = unsafe { el.perform_action(&CFString::from_str("AXRaise")) };
+        if !raise_first {
+            // SAFETY: valid element and CFString.
+            let _ = unsafe { el.perform_action(&CFString::from_str("AXRaise")) };
+        }
         Ok(())
     }
 
@@ -407,6 +462,25 @@ impl AxClient for SystemAxClient {
         // SAFETY: a valid pid; the call has no other preconditions.
         let app = unsafe { AXUIElement::new_application(pid as i32) };
         Ok(read_bool(&app, AxAttribute::Custom("AXFrontmost")))
+    }
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError> {
+        let (window, pid, _) = self.element(id)?;
+        // SAFETY: a valid pid; the call has no other preconditions.
+        let app = unsafe { AXUIElement::new_application(pid as i32) };
+        let focused = copy(&app, AxAttribute::Custom("AXFocusedWindow"))?
+            .downcast::<AXUIElement>()
+            .map_err(|_| AxError::NoValue)?;
+        let (focused, window): (&CFType, &CFType) = (focused.as_ref(), window.as_ref());
+        Ok(focused == window)
+    }
+
+    fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {
+        let (element, _, _) = self.element(id)?;
+        // The inventory defaults an unreadable flag to false. That cannot confirm a restore.
+        copy(&element, AxAttribute::Minimized)?
+            .downcast_ref::<CFBoolean>()
+            .map(CFBoolean::as_bool)
+            .ok_or(AxError::NoValue)
     }
 
     fn set_minimized(&self, id: WindowId, minimized: bool) -> Result<(), AxError> {

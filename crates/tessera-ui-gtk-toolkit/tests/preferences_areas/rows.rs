@@ -142,10 +142,6 @@ fn the_where_to_use_table_lists_the_model_output_names() {
         let root = window.upcast_ref::<gtk4::Widget>();
         support::section_stack(root).set_visible_child_name("layouts");
         support::settle();
-        assert!(
-            support::find_present(root, "session.output").is_none(),
-            "the page has no monitor selector"
-        );
         let table = find_named(root, "layouts.table").expect("the where-to-use table");
         let heads = texts(&table);
         for output in ["DP-1", "HDMI-1"] {

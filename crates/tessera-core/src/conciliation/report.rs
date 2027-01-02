@@ -4,7 +4,7 @@ use std::time::Duration;
 use crate::geometry::Rect;
 use crate::layout::WindowId;
 use crate::model::WorkspaceId;
-use crate::observed::WindowIntentKind;
+use crate::observed::{WindowIntentKind, WindowMove};
 
 use super::order::Order;
 use super::settle::SettleOutcome;
@@ -14,11 +14,12 @@ use super::settle::SettleOutcome;
 /// The conciliator decides the request; the app executes it as an `Effect`.
 /// That executor is the only place that asks the
 /// backend for geometry.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Correction {
     RequestFrame {
         window: WindowId,
         frame: Rect,
+        movement: Option<WindowMove>,
     },
     Iconify {
         window: WindowId,
@@ -26,17 +27,27 @@ pub enum Correction {
     MoveToWorkspace {
         window: WindowId,
         workspace: WorkspaceId,
+        movement: Option<WindowMove>,
     },
 }
 
 impl Correction {
+    pub fn movement(&self) -> Option<&WindowMove> {
+        match self {
+            Self::RequestFrame { movement, .. } | Self::MoveToWorkspace { movement, .. } => {
+                movement.as_ref()
+            }
+            Self::Iconify { .. } => None,
+        }
+    }
+
     /// The window the correction is for.
     #[must_use]
     pub fn window(&self) -> WindowId {
-        match *self {
+        match self {
             Self::RequestFrame { window, .. }
             | Self::Iconify { window }
-            | Self::MoveToWorkspace { window, .. } => window,
+            | Self::MoveToWorkspace { window, .. } => *window,
         }
     }
 }
@@ -103,11 +114,12 @@ pub enum GiveUpAction {
 /// An order the conciliator gave up on, reported once per generation of the
 /// order (see `LayoutConciliator::generation`): the divergence itself stays
 /// in [`Reconciliation::divergences`] on every tick.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GiveUp {
     pub window: WindowId,
     pub order: Order,
     pub generation: u64,
+    pub movement: Option<WindowMove>,
     pub action: GiveUpAction,
     /// The exhausted divergence the give-up reports, for the log.
     pub divergence: Divergence,
@@ -156,8 +168,31 @@ pub struct OrderView {
     pub wait: OrderWait,
     /// The window manager's answer to the latest frame request.
     pub outcome: Option<SettleOutcome>,
+    /// Where the window was when the frame request went out.
+    pub asked_at: Option<Rect>,
+    /// The frame of an order this one replaced before the window applied it.
+    pub replaced: Option<Rect>,
     /// Whether the give-up of this generation was reported.
     pub given_up: bool,
     /// Whether the window is a late client, which holds the space it occupies.
     pub slow: bool,
+}
+
+impl OrderView {
+    /// Whether `frame` can be the work of this frame order while its request is out: the window
+    /// has not left the place it was asked at, it stands on the ordered frame in another size, or
+    /// the request of a replaced order landed late. Any other frame comes from outside Tessera.
+    #[must_use]
+    pub fn may_show(&self, frame: Rect) -> bool {
+        let Order::Frame(target) = self.order else {
+            return false;
+        };
+        let Some(asked_at) = self.asked_at else {
+            return true;
+        };
+        [Some(target), Some(asked_at), self.replaced]
+            .into_iter()
+            .flatten()
+            .any(|own| own.intersection(frame).is_some())
+    }
 }

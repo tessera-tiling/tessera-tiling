@@ -7,13 +7,39 @@ mod host;
 
 pub use host::*;
 
+pub mod badge;
 pub mod colour;
+pub mod diagram;
 pub mod fixtures;
 pub mod input;
+pub mod picture;
 #[path = "rerun.rs"]
 pub mod rerun;
 
 use tessera_ui_qt::platform::shim::Root;
+thread_local! {
+    static MISSING_CASES: std::cell::RefCell<Vec<(&'static str, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn take_missing_cases() -> Vec<(&'static str, String)> {
+    MISSING_CASES.with_borrow_mut(std::mem::take)
+}
+
+pub fn show_card(
+    root: Root,
+    content: &tessera_ui_qt::hud::CardContent,
+    drawn: &tessera_ui::toolkit::drawn::DrawnValues,
+    direction: tessera_i18n::TextDirection,
+    area: Option<tessera_core::geometry::Rect>,
+    milliseconds: i32,
+) {
+    thread_local! {
+        static WORKER: tessera_ui_qt::hud::ComparisonWorker = Default::default();
+    }
+    WORKER.with(|worker| {
+        tessera_ui_qt::hud::show_card(worker, root, content, drawn, direction, area, milliseconds)
+    });
+}
 
 /// Loads the QML file `url` as a window of the running test.
 pub fn load(url: &str) -> Option<Root> {
@@ -42,6 +68,15 @@ pub fn activated(root: Root) {
 pub fn needing(module: &str, tests: &[(&'static str, fn())]) -> Vec<(&'static str, fn())> {
     if module_installed(module) {
         return tests.to_vec();
+    }
+    if std::env::var_os("TESSERA_TEST_REPORT").is_some() {
+        MISSING_CASES.with_borrow_mut(|missing| {
+            missing.extend(
+                tests
+                    .iter()
+                    .map(|(name, _)| (*name, format!("the QML module {module} is not installed"))),
+            );
+        });
     }
     skip_test(module, &format!("the QML module {module} is not installed"));
     Vec::new()

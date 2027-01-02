@@ -48,7 +48,7 @@ impl WinUiPeer {
             drawn_svg: None,
             drawn_monitors: Vec::new(),
         };
-        peer.apply_node(node, tessera_ui_platform_windows::system_accent());
+        peer.apply_node(node, tessera_ui_platform_windows::preview_accent());
         peer
     }
 
@@ -88,9 +88,6 @@ impl WinUiPeer {
         &self.drawn_monitors
     }
 
-    pub const fn is_sheet(&self) -> bool {
-        false
-    }
     pub fn paint_with_accent(
         &mut self,
         node: &ResolvedNode,
@@ -102,18 +99,22 @@ impl WinUiPeer {
         let drawn = (*node.drawn).with_accent(accent);
         let scheme =
             tessera_ui_platform_windows::WindowsEnvironmentAppearance::default().color_scheme();
-        self.drawn_svg = if let Some(miniature) = &node.miniature {
-            let width = match node.position {
-                tessera_ui::toolkit::factory::Position::Frame(rect) if rect.width > 0 => {
-                    f64::from(rect.width)
-                }
-                _ => f64::from(WinUiTranslation::default().metric(Measure::AreaCardMinWidth)),
-            };
-            let height = node
-                .preview
-                .as_ref()
-                .map_or(width * 10.0 / 16.0, |frame| width * frame.aspect);
-            crate::preferences::svg::miniature_svg(miniature, &drawn, scheme, width, height)
+        self.drawn_svg = if node.miniature.is_some() {
+            let (width, height) = tessera_ui::preview::window_miniature_size(
+                node.position,
+                node.preview.as_ref(),
+                &WinUiTranslation::default(),
+            );
+            let mut resolved = node.clone();
+            resolved.drawn = std::rc::Rc::new(drawn);
+            resolved
+                .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: scheme == tessera_ui::toolkit::names::ColorScheme::Dark,
+                    high_contrast: false,
+                    size: (width, height),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .map(|frame| frame.into_svg())
         } else if let Some(frame) = &node.preview {
             let width = frame.cap_width.unwrap_or_else(|| {
                 f64::from(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth))
@@ -123,9 +124,16 @@ impl WinUiPeer {
         } else if let Some(geometry) = &node.diagram {
             let width = f64::from(DiagramGeometry::ROW_COLUMN_WIDTH);
             let height = width * f64::from(geometry.height) / f64::from(geometry.width);
-            Some(crate::preferences::svg::diagram_svg(
-                geometry, &drawn, scheme, width, height,
-            ))
+            let mut resolved = node.clone();
+            resolved.drawn = std::rc::Rc::new(drawn);
+            resolved
+                .picture_artwork(tessera_ui::preview::artwork::PictureContext {
+                    dark: scheme == tessera_ui::toolkit::names::ColorScheme::Dark,
+                    high_contrast: false,
+                    size: (width, height),
+                    playback: tessera_ui::preview::artwork::Playback::Still,
+                })
+                .map(|frame| frame.into_svg())
         } else {
             None
         };
@@ -145,7 +153,7 @@ impl WinUiPeer {
 
 impl Peer for WinUiPeer {
     fn update(&mut self, node: &ResolvedNode) {
-        self.apply_node(node, tessera_ui_platform_windows::system_accent());
+        self.apply_node(node, tessera_ui_platform_windows::preview_accent());
     }
 
     fn move_to(&mut self, _index: usize) {}
@@ -301,3 +309,35 @@ impl tessera_ui::toolkit::factory::ResponsiveFactory for WinUiToolkitFactory {
 mod tests;
 #[cfg(windows)]
 pub(crate) mod tree;
+
+#[test]
+fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
+    use tessera_ui::toolkit::design_values::DesignValues;
+    let tree = tessera_ui_test_support::conformance::broken_configuration_tree();
+    let lines = &tree.root().children[0].children;
+    assert_eq!(
+        lines
+            .iter()
+            .filter_map(|n| DesignValues::windows_banner_font(n.look))
+            .collect::<Vec<_>>(),
+        ["Consolas"]
+    );
+    assert_eq!(
+        DesignValues::windows_banner_font(lines[3].look),
+        Some("Consolas")
+    );
+}
+
+/// Preserve the button role. A preset chip outside a segment remains a press button.
+fn toggle_state(
+    kind: NodeKind,
+    segmented: bool,
+    state: &tessera_ui::toolkit::component::NodeState,
+) -> Option<bool> {
+    use tessera_ui::toolkit::component::NodeState;
+    match (kind, state) {
+        (NodeKind::Fold, NodeState::Checked(open)) => Some(*open),
+        (NodeKind::Chip, NodeState::Checked(active)) if segmented => Some(*active),
+        _ => None,
+    }
+}

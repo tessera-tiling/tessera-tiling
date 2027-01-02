@@ -7,7 +7,7 @@ use tessera_core::geometry::{
     CoordinateSpace, LayoutMonitor, MonitorBounds, Point, RationalScale, Rect, Rotation,
     place_layout,
 };
-use tessera_ui::hud::{HudCard, fit_card};
+use tessera_ui::hud::{HudCard, fit_card, screen_holds_work_area};
 
 use crate::util::{BASE_DPI, scale_dpi, to_logical};
 
@@ -68,15 +68,11 @@ impl Stage {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        let centre = Point::new(
-            area.x().saturating_add_unsigned(area.width() / 2),
-            area.y().saturating_add_unsigned(area.height() / 2),
-        );
         for placed in place_layout(&facts).ok()? {
             let (monitor, fact) = (&monitors[placed.index], &facts[placed.index]);
             let space = CoordinateSpace::new(placed.origin, fact.scale, Rotation::Normal);
             let own = Rect::new(0, 0, monitor.screen.width(), monitor.screen.height())?;
-            if !space.to_global_rect(own).ok()?.contains_point(centre) {
+            if !screen_holds_work_area(space.to_global_rect(own).ok()?, area) {
                 continue;
             }
             let local = space.to_local_rect(area).ok()?;
@@ -101,12 +97,44 @@ impl Stage {
         None
     }
 
+    /// The top-left corner in device pixels of a window whose `frame` stands in 96-dpi lengths
+    /// on the work area at the origin.
+    fn corner(&self, frame: Rect) -> Point {
+        // The clear room of a window may start before the work area.
+        let device = |at: i32| at.signum() * scale_dpi(at.unsigned_abs(), self.dpi);
+        Point::new(
+            self.work.x() + device(frame.x()),
+            self.work.y() + device(frame.y()),
+        )
+    }
+
+    /// Where a window of a toolkit stands: `fit` answers its frame for the work area at the
+    /// origin in 96-dpi lengths, and the corner is in device pixels.
+    pub(crate) fn window(&self, fit: impl FnOnce(Rect) -> Option<Rect>) -> Option<(Point, Rect)> {
+        let frame = fit(self.logical)?;
+        Some((self.corner(frame), frame))
+    }
+
     /// The widest a text line may get, device pixels: what the core leaves the text.
     pub(crate) fn text_room(&self, card: &HudCard, thumbnail: bool) -> i32 {
         scale_dpi(
             fit_card(card, self.logical, thumbnail, None).text_room,
             self.dpi,
         )
+    }
+    pub(crate) fn swap_text_room(&self, card: &HudCard) -> u32 {
+        tessera_ui::hud::fit_swap_card(card, self.logical, None).text_room
+    }
+
+    pub(crate) fn swap_card(&self, card: &HudCard, height: u32) -> Option<Frame> {
+        let (corner, fitted) =
+            self.window(|work| tessera_ui::hud::fit_swap_card(card, work, Some(height)).card)?;
+        Some(Frame {
+            left: corner.x,
+            top: corner.y,
+            right: corner.x + scale_dpi(fitted.width(), self.dpi),
+            bottom: corner.y + scale_dpi(fitted.height(), self.dpi),
+        })
     }
 
     /// Where the core puts the card, device pixels on the desktop, for a text block of
@@ -242,6 +270,16 @@ mod tests {
             (big.right - big.left, big.bottom - big.top),
             (2 * core.width() as i32, 2 * core.height() as i32)
         );
+    }
+
+    #[test]
+    fn a_window_whose_clear_room_starts_before_the_work_area_keeps_its_offset() {
+        let stage = Stage::within(rect(0, 0, 960, 540), &[monitor(0, 0, 1920, 1080, 192)])
+            .expect("a monitor");
+        let (corner, _) = stage
+            .window(|_| Some(rect(4, -7, 100, 100)))
+            .expect("a frame");
+        assert_eq!(corner, Point::new(8, -14));
     }
 
     #[test]

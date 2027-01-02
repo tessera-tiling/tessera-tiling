@@ -39,16 +39,10 @@ fn raw_window(
         active,
     );
     let kind = match window.window_type.core_role() {
-        Some(_) if window.window_type.window_type().is_tileable() => {
-            if parent.is_transient() {
-                WindowKind::Dialog
-            } else {
-                WindowKind::Standard
-            }
-        }
-        Some(role) if role.is_floating() => WindowKind::Dialog,
-        Some(role) if role.is_system_surface() => WindowKind::SystemSurface,
-        Some(_) | None => WindowKind::SystemSurface,
+        Some(_) if window.window_type.window_type().is_tileable() => Some(WindowKind::Standard),
+        Some(role) if role.is_floating() => Some(WindowKind::Dialog),
+        Some(role) if role.is_system_surface() => Some(WindowKind::SystemSurface),
+        Some(_) | None => None,
     };
     let traits = WindowTraits {
         modal: state.modal.is_known_true(),
@@ -78,11 +72,7 @@ fn raw_window(
     Some(RawInspectedWindow {
         id,
         title: window.title.clone().unwrap_or_default(),
-        app_name: if class.is_empty() {
-            instance.clone()
-        } else {
-            class
-        },
+        application_class: class,
         application_instance: instance,
         frame,
         frame_extents: None,
@@ -135,7 +125,7 @@ fn describe_environment(read: &InspectionRead) -> EnvironmentDebugInfo {
             .iter()
             .filter_map(|output| {
                 Some(MonitorDebugInfo {
-                    name: output.name.clone(),
+                    name: output.connector.clone()?,
                     primary: output.primary,
                     frame: output.frame?,
                 })

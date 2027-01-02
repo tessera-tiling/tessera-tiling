@@ -23,9 +23,13 @@ impl GtkFactory {
     /// A button that reports `Edit::Press` when the user activates it.
     pub(super) fn pressable(&self, node: &ResolvedNode, link: bool) -> Built {
         let disclosure = link && node.symbol == Some(Symbol::Disclosure);
-        let built = button(link, disclosure);
+        let mut built = button(link, disclosure);
         if node.kind == NodeKind::Button {
             built.root.add_css_class("tessera-plain-button");
+            if node.id.surface() == TreeSurface::Hud {
+                let least = px(self.table.metric(Measure::MinTarget));
+                built.root.set_size_request(least, least);
+            }
         }
         if node.look == Look::AddRow {
             built.root.add_css_class("tessera-add-row");
@@ -36,10 +40,30 @@ impl GtkFactory {
         // No bezel, with a text as with a glyph alone (`.btn.ghost`).
         if node.look == Look::Borderless {
             built.root.add_css_class("flat");
+            if container(node).flush {
+                built.root.add_css_class("tessera-flush-button");
+            }
         }
-        // A button with no text draws the glyph of its symbol alone, with no bezel
-        // (`.btn.icon.flat`).
-        if node.text.as_deref().is_none_or(str::is_empty)
+        if (!link || disclosure)
+            && let Some((area, current)) = self.symbol_widget(node)
+            && let Some(button) = built.root.downcast_ref::<gtk4::Button>()
+        {
+            if disclosure {
+                if let Some(content) = button.child().and_downcast::<gtk4::Box>() {
+                    if let Some(arrow) = content.last_child() {
+                        content.remove(&arrow);
+                    }
+                    content.append(&area);
+                }
+            } else if !link && node.text.as_deref().is_none_or(str::is_empty) {
+                button.set_child(Some(&area));
+                button.set_size_request(ICON_BUTTON_SIDE, ICON_BUTTON_SIDE);
+                built.root.add_css_class("tessera-icon-button");
+            } else if !link {
+                attach_button_glyph(button, area.upcast_ref(), node.look == Look::AddRow);
+            }
+            built.symbol = Some((area, current));
+        } else if node.text.as_deref().is_none_or(str::is_empty)
             && let Some(glyph) = icon_glyph(node.symbol)
             && let Some(button) = built.root.downcast_ref::<gtk4::Button>()
         {
@@ -112,6 +136,10 @@ impl GtkFactory {
             guard: self.guard(node),
             placeholder: built.placeholder,
             table: self.table.clone(),
+            described: Cell::new(false),
+            control: built.control,
+            symbol: built.symbol,
+            design: self.design,
         }
     }
 
@@ -183,7 +211,10 @@ impl GtkFactory {
         {
             name_control(&built.control, name);
         }
-        if !node.described_by.is_empty() {
+        // GTK reads a `DescribedBy` relation in place of the `Description` property: a control
+        // with a description of its own (a box's unit, then its notes) is described by the
+        // property alone, which `Core::update` sets.
+        if !node.described_by.is_empty() && !node.own_description {
             // The notes may stand after the control in the tree: the relation is made as soon as
             // their widgets exist ([`Self::relate`]), never from what a widget shows.
             self.described
@@ -287,6 +318,7 @@ impl GtkFactory {
         picture: Option<Picture>,
     ) -> GtkDiagram {
         if let Some(paint) = paint {
+            area.connect_scale_factor_notify(|area| area.queue_draw());
             let shown: Rc<RefCell<Option<Miniature>>> = Rc::default();
             self.miniatures
                 .borrow_mut()
@@ -323,6 +355,7 @@ impl GtkFactory {
                 area,
                 size,
                 picture,
+                symbol_node: None,
             },
             node,
         )
@@ -379,14 +412,19 @@ impl GtkFactory {
         let (sink, quiet, guard, id) = (
             Rc::clone(&self.sink),
             Rc::clone(&self.quiet),
-            self.guard(node),
+            (node.kind != NodeKind::MenuButton).then(|| self.guard(node)),
             node.id.clone(),
         );
         move |input| {
-            if quiet.get() || guard.is_shown(&input) {
+            if quiet.get() {
                 return;
             }
-            guard.remember(&input);
+            if let Some(guard) = &guard {
+                if guard.is_shown(&input) {
+                    return;
+                }
+                guard.remember(&input);
+            }
             sink(UiEvent::Control {
                 node: id.clone(),
                 input,

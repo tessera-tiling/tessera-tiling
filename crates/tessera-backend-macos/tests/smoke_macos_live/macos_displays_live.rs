@@ -4,7 +4,7 @@
 //!
 //! Needs no TCC grant (no Accessibility, no Screen Recording), but talks to the real window
 //! server, so it only runs with `--ignored`:
-//! `cargo test -p tessera-backend-macos --test macos_displays_live -- --ignored --nocapture`.
+//! `cargo test -p tessera-backend-macos --test macos_live -- macos_displays_live --ignored`.
 //! `harness = false`: `NSScreen` is main-thread only, and libtest runs tests off the main
 //! thread, where `displays()` correctly answers `OffMainThread`. It does not change the
 //! resolution or the monitor set; hotplug and several monitors stay a host smoke.
@@ -17,7 +17,8 @@ mod native {
     use objc2_app_kit::NSScreen;
     use objc2_core_graphics::{CGDisplayIsBuiltin, CGMainDisplayID};
     use objc2_foundation::{NSNumber, NSString};
-    use tessera_backend_macos::client::{AxClient, SystemAxClient, output_id_of};
+    use tessera_backend::output_id_from_identity;
+    use tessera_backend_macos::client::{AxClient, SystemAxClient};
     use tessera_core::geometry::RationalScale;
 
     use crate::common::top_left;
@@ -26,6 +27,9 @@ mod native {
         if !std::env::args().any(|a| a == "--ignored") {
             println!(
                 "macos_displays_live: ignored (talks to the real window server); pass --ignored"
+            );
+            tessera_backend_test_support::live_session::mark_unrun(
+                "pass --ignored to access the window server",
             );
             return;
         }
@@ -80,7 +84,8 @@ mod native {
             let uuid = d.uuid.as_deref().expect("a display UUID");
             assert_eq!(
                 d.output_id,
-                output_id_of(Some(uuid), Some(d.name.as_str())).expect("display identity"),
+                output_id_from_identity(Some(uuid), Some(d.name.as_str()))
+                    .expect("display identity"),
                 "id of {id}"
             );
             let work = d.work_area.expect("work area");

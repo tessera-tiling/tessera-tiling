@@ -119,15 +119,14 @@ fn a_hung_app_is_not_read_again_until_backoff_expires_and_then_can_recover() {
 #[cfg(target_os = "macos")]
 #[test]
 fn an_answer_clears_the_backoff_so_the_next_read_is_allowed_at_once() {
-    use tessera_backend_macos::client::AX_APP_READ_POLICY;
     use tessera_backend_macos::error::AxError;
 
     let (client, clock) = client();
     let hung = || -> Result<(), AxError> { Err(AxError::CannotComplete) };
     let _ = client.read_application(3, hung);
-    clock.advance(AX_APP_READ_POLICY.base);
+    clock.advance(Duration::from_secs(5));
     let _ = client.read_application(3, hung); // second failure: the window doubles
-    clock.advance(AX_APP_READ_POLICY.base * 2);
+    clock.advance(Duration::from_secs(10));
     assert_eq!(client.read_application(3, || Ok(1)), Ok(1));
     // Count is zero: no deadline remains, even at the same instant.
     assert_eq!(client.read_application(3, || Ok(2)), Ok(2));
@@ -136,7 +135,7 @@ fn an_answer_clears_the_backoff_so_the_next_read_is_allowed_at_once() {
 #[cfg(target_os = "macos")]
 #[test]
 fn repeated_timeouts_back_off_for_longer_and_a_new_pid_starts_over() {
-    use tessera_backend_macos::client::{AX_APP_READ_POLICY, SystemAxClient};
+    use tessera_backend_macos::client::SystemAxClient;
     use tessera_backend_macos::error::AxError;
 
     let (client, clock) = client();
@@ -151,7 +150,7 @@ fn repeated_timeouts_back_off_for_longer_and_a_new_pid_starts_over() {
         queried
     };
 
-    let (base, step) = (AX_APP_READ_POLICY.base, Duration::from_secs(1));
+    let (base, step) = (Duration::from_secs(5), Duration::from_secs(1));
     // First timeout: one base. Second timeout, right after the first retry: twice that.
     let _ = client.read_application(7, hung);
     clock.advance(base);
@@ -168,7 +167,7 @@ fn repeated_timeouts_back_off_for_longer_and_a_new_pid_starts_over() {
         clock.advance(Duration::from_secs(3600));
         let _ = client.read_application(7, hung);
     }
-    clock.advance(AX_APP_READ_POLICY.max + step);
+    clock.advance(Duration::from_secs(60) + step);
     assert!(probe(&client, 7), "backoff is capped at the policy's max");
 
     // A relaunched app has a new pid and is queried at once.

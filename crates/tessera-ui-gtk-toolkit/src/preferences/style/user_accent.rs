@@ -6,11 +6,13 @@
 
 use std::cell::RefCell;
 
-use tessera_ui::accent::{legible_user_accent, on_accent, to_hex};
+use tessera_ui::EnvironmentAppearance;
+use tessera_ui::accent::{to_hex, user_accent};
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_tables::gtk::chrome::{OUTLINE_WIDTH, RING_OUTLINE};
 
-use super::{WASH, WINDOW_CLASS};
+use super::WINDOW_CLASS;
+use super::legible_accent::{label_rules, preference_paint, preference_rules};
 
 thread_local! {
     /// The provider holding the rules, and whether this thread listens for accent changes.
@@ -18,38 +20,51 @@ thread_local! {
 }
 
 /// The rules of one scheme: `scope` is empty for light, the dark class for dark.
-fn scheme_rules(scope: &str, accent: [u8; 3]) -> String {
-    let (a, on) = (to_hex(accent), to_hex(on_accent(accent)));
+fn scheme_rules(scope: &str, raw: [u8; 3], dark: bool) -> String {
+    let paint = preference_paint(raw, dark);
+    let accent = paint.control_mark();
+    let a = to_hex(accent);
+    let focus_color = tessera_ui::toolkit::focus_ring::color(dark);
+    let focus = to_hex(focus_color);
+    let width = tessera_ui::toolkit::focus_ring::WIDTH;
+    let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
+    let on = to_hex(paint.symbol());
     let w = format!("window.{WINDOW_CLASS}{scope}");
-    format!(
-        "\
-{w} {{ --accent-color: {a}; --accent-bg-color: {a}; --accent-fg-color: {on}; }}
-{w} .tessera-sidebar .navigation-sidebar row:focus-visible, \
-{w} .tessera-sidebar .navigation-results button:focus-visible \
-{{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}
-{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}
-{w} switch:checked {{ background-color: {a}; }}
-{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; border-color: {a}; }}
-{w} button.tessera-add-row, {w} button.tessera-add-row label, {w} button.tessera-add-row image \
-{{ color: {a}; }}
-{w} .tessera-pill-effect, {w} .tessera-tag-brand {{ background-color: alpha({a}, {WASH}); }}
-{w} .tessera-pill-effect, {w} .tessera-pill-brand, {w} .tessera-pill-here, {w} .tessera-tag-brand \
-{{ color: {a}; border-color: {a}; }}
-"
+    let labels = label_rules(&w, accent, paint) + &preference_rules(&w, paint, dark);
+    let beta = format!(
+        "{labels}\n{w} .tessera-sidebar .navigation-sidebar row:focus-visible, {w} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}\n{w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}\n{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}\n{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}\n{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}\n"
+    );
+    beta + &tessera_ui_tables::gtk::accent_focus_selection_rules(
+        &w,
+        super::SYSTEM_ACCENT_CLASS,
+        focus_color,
+        accent,
+    ) + &tessera_ui_tables::gtk::accent_sidebar_focus_rules(
+        &format!("{w}:not(.{})", super::SYSTEM_ACCENT_CLASS),
+        focus_color,
+    ) + &tessera_ui_tables::gtk::accent_rules::control_rules(
+        &w,
+        super::SYSTEM_ACCENT_CLASS,
+        paint,
+        true,
+        dark,
     )
 }
 
 /// The stylesheet of the user accent in force; empty while the system accent is.
 pub(crate) fn rules() -> String {
-    let (Some(light), Some(dark)) = (legible_user_accent(false), legible_user_accent(true)) else {
+    if super::GtkEnvironmentAppearance.prefers_high_contrast() {
+        return String::new();
+    }
+    let Some(raw) = user_accent() else {
         return String::new();
     };
     // The dark scope comes last, so its extra class wins where both apply.
-    scheme_rules("", light) + &scheme_rules(&format!(".{DARK_CLASS}"), dark)
+    scheme_rules("", raw, false) + &scheme_rules(&format!(".{DARK_CLASS}"), raw, true)
 }
 
 /// Loads the rules of the accent in force into the display's provider, made on first use.
-fn sync() {
+pub(super) fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
@@ -94,14 +109,62 @@ mod tests {
         let css = rules();
         assert_eq!(
             css.matches("--accent-bg-color: #336699").count(),
-            1,
-            "light keeps the pick"
+            2,
+            "both schemes keep the raw pick for the face"
+        );
+        assert!(
+            css.contains("switch:checked { background-color: #336699; background-image: none;"),
+            "the checked switch track is a solid light accent, covering a theme image"
         );
         assert!(
             css.contains(&format!(".{DARK_CLASS} {{ --accent-color")),
             "dark scope"
         );
         assert!(css.find("--accent-bg-color").unwrap() < css.rfind(DARK_CLASS).unwrap());
+        tessera_ui::plugin::notify_accent(None);
+    }
+
+    #[test]
+    fn adwaita_matching_rules_equal_beta_exactly() {
+        fn adw_rules(css: &str) -> Vec<&str> {
+            css.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .filter(|l| {
+                    let sels = l.split_once('{').map(|(s, _)| s).unwrap_or(l);
+                    sels.split(',').any(|s| !s.contains(":not(.tessera-adw)"))
+                })
+                .collect()
+        }
+        tessera_ui::plugin::notify_accent(Some([0x33, 0x66, 0x99]));
+        let css = rules();
+        let actual = adw_rules(&css);
+        let expected: Vec<String> = [("", false), (&format!(".{DARK_CLASS}"), true)]
+            .into_iter()
+            .flat_map(|(scope, dark)| {
+                let paint = preference_paint([0x33, 0x66, 0x99], dark);
+                let accent = paint.control_mark();
+                let a = to_hex(accent);
+                let focus = to_hex(tessera_ui::toolkit::focus_ring::color(dark));
+                let width = tessera_ui::toolkit::focus_ring::WIDTH;
+                let offset = tessera_ui::toolkit::focus_ring::Ringed::ListRow.outset() - width;
+                let on = to_hex(paint.symbol());
+                let w = format!("window.{WINDOW_CLASS}{scope}");
+                let labels = label_rules(&w, accent, paint) + &preference_rules(&w, paint, dark);
+                let beta = format!(
+                    "{labels}\n{w} .tessera-sidebar .navigation-sidebar row:focus-visible, {w} .tessera-sidebar .navigation-results button:focus-visible {{ outline: {OUTLINE_WIDTH} solid {a}; outline-offset: -{OUTLINE_WIDTH}; }}\n{w} row.tessera-cycle-row:focus-visible, {w} button.tessera-add-row:focus-visible {{ outline: {width}px solid {focus}; outline-offset: {offset}px; }}\n{w} .tessera-area-current:not(.tessera-cycle-row) {{ box-shadow: {RING_OUTLINE} {a}; }}\n{w} switch:checked {{ background-color: {a}; background-image: none; border-color: {a}; }}\n{w} switch:checked > slider {{ background-color: {on}; background-image: none; }}\n{w} scale > trough > highlight, {w} scale > trough > slider {{ background-color: {a}; background-image: none; border-color: {a}; }}\n"
+                );
+                beta.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            expected.iter().map(String::as_str).collect::<Vec<_>>()
+        );
         tessera_ui::plugin::notify_accent(None);
     }
 }

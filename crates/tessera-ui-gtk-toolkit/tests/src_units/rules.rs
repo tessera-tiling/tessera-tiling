@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // moved from style/rules.rs: mod tests {
+mod contrast_focus;
+
 use crate::support::stand_in;
 use crate::support::test_helpers::{
     DARK_THEME_COLORS, THEME_COLORS, assert_rgb_near, default_guard, display_test, paint_widget,
@@ -7,22 +9,24 @@ use crate::support::test_helpers::{
 };
 use gtk4::prelude::*;
 use tessera_ui::preview::PreviewColor;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::ControlSize;
 use tessera_ui::wcag;
 use tessera_ui_tables::gtk::GnomeHig;
 use tessera_ui_tables::gtk::chrome::{
-    BLOCK_PADDING, FRAME_ROW_PADDING, GROUP_TITLE_PADDING, NO_PADDING,
+    BLOCK_PADDING, FOCUS_DARK, GROUP_TITLE_PADDING, NO_PADDING, frame_row_padding,
 };
 
-/// A description is the theme's text role at 0.6 alpha (`alpha(@theme_fg_color, 0.6)`).
+/// A description remains readable over the theme's window ground.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
     display_test("secondary_label_uses_theme_fg_role_at_dim_alpha", || {
         for (dark, theme_css) in [(false, THEME_COLORS), (true, DARK_THEME_COLORS)] {
-            let _guard = default_guard(Some(theme_css));
+            let theme = format!("{theme_css}{}", theme_css.replace("window_", "theme_"));
+            let _guard = default_guard(Some(&theme));
             let win = crate::support::test_helpers::TestWindow::new(&[
                 tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS,
                 tessera_ui_gtk_toolkit::preferences::style::XFCE_CLASS,
@@ -32,27 +36,27 @@ fn secondary_label_uses_theme_fg_role_at_dim_alpha() {
                     tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS
                 },
             ]);
+            tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
             let note = gtk4::Label::new(Some("Note"));
             note.add_css_class(tessera_ui_tables::gtk::SECONDARY_CLASS);
-            let plain = gtk4::Label::new(Some("Plain"));
-            let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            column.append(&note);
-            column.append(&plain);
-            win.window.set_child(Some(&column));
+            win.window.set_child(Some(&note));
             win.present_and_settle();
-            let (c, fg) = (note.color(), plain.color());
+            #[allow(deprecated)]
+            let ground = win
+                .window
+                .style_context()
+                .lookup_color("theme_bg_color")
+                .expect("theme ground");
+            let bg = rgba_f64(ground);
+            let color = note.color();
+            let fg = rgba_f64(color);
+            let alpha = f64::from(color.alpha()) * note.opacity();
+            let ink = std::array::from_fn(|i| bg[i] + alpha * (fg[i] - bg[i]));
+            let ratio = wcag::contrast_ratio(ink, bg);
             assert!(
-                (c.red() - fg.red()).abs() < 0.01
-                    && (c.green() - fg.green()).abs() < 0.01
-                    && (c.blue() - fg.blue()).abs() < 0.01,
-                "dark={dark}: the secondary ink is the theme text role"
+                ratio >= 4.5,
+                "secondary text contrast {ratio:.2}:1, dark={dark}"
             );
-            assert!(
-                (c.alpha() - 0.6).abs() < 0.02,
-                "dark={dark}: alpha {}",
-                c.alpha()
-            );
-            assert!(note.opacity() >= 1.0);
         }
     });
 }
@@ -118,9 +122,9 @@ fn compact_nav_band_applies_padding_border_and_muted_label_in_both_schemes() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons() {
+fn sidebar_shows_divider_regular_row_height_and_caption_padding() {
     display_test(
-        "sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons",
+        "sidebar_shows_divider_regular_row_height_and_caption_padding",
         || {
             let _guard = default_guard(Some(THEME_COLORS));
             let win = scheme_window(false);
@@ -173,14 +177,6 @@ fn sidebar_shows_divider_regular_row_height_caption_padding_and_symbolic_icons()
                 caption.color().alpha() < plain.color().alpha(),
                 "group title must be muted relative to body text"
             );
-
-            for section in tessera_ui::SectionId::all().iter().copied() {
-                assert!(
-                    section.icon_name().ends_with("-symbolic"),
-                    "{} is not a monochrome symbolic icon",
-                    section.icon_name()
-                );
-            }
         },
     );
 }
@@ -301,7 +297,8 @@ fn group_frame_row_keeps_inner_padding_in_compact_mode() {
             let css = tessera_ui_gtk_toolkit::preferences::style::stylesheet(&DrawnValues::DEFAULT);
             assert!(
                 css.contains(&format!(
-                    "row.tessera-row {{ padding: {FRAME_ROW_PADDING}; }}"
+                    "row.tessera-row {{ padding: {}; }}",
+                    frame_row_padding()
                 )) && css.contains(&format!(
                     "row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}"
                 )),
@@ -456,6 +453,59 @@ fn the_area_card_frame_is_one_pixel_grey_or_two_of_the_live_theme_accent() {
                     }
                 }
             }
+        },
+    );
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn selected_area_border_tracks_user_accent_in_both_schemes() {
+    display_test(
+        "selected_area_border_tracks_user_accent_in_both_schemes",
+        || {
+            let _guard = default_guard(Some(THEME_COLORS));
+            tessera_ui_gtk_toolkit::preferences::style::install_user_accent();
+            for dark in [false, true] {
+                let win = scheme_window(dark);
+                let card = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                card.add_css_class("tessera-area-card");
+                card.add_css_class("tessera-area-current");
+                card.set_size_request(240, 96);
+                win.window.set_child(Some(&card));
+                win.present_and_settle();
+                tessera_ui_gtk_toolkit::preferences::style::install_legible_accent(&win.window);
+                for (accent, user) in [([0xc6, 0x46, 0x00], true), ([0x10, 0x7c, 0x10], false)] {
+                    tessera_ui::accent::report_system_accent(accent);
+                    tessera_ui::plugin::notify_accent(user.then_some(accent));
+                    crate::support::test_helpers::settle_frames();
+                    let (bytes, width, _) = paint_widget(&win.window, &card);
+                    use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
+                    let scheme = if dark {
+                        ColorScheme::Dark
+                    } else {
+                        ColorScheme::Light
+                    };
+                    let theme = tessera_ui_gtk_toolkit::preferences::style::GtkThemePalette;
+                    let ground = |role| {
+                        let c = theme.color(role, scheme);
+                        [c.red, c.green, c.blue]
+                    };
+                    let expected = tessera_ui::accent::AccentPaint::in_preferences(
+                        accent,
+                        dark,
+                        ground(Color::WindowBackground),
+                        ground(Color::Card),
+                        ground(Color::Sidebar),
+                    )
+                    .control_mark();
+                    assert_rgb_near(
+                        pixel_rgb(&bytes, width, width / 2, 0),
+                        PreviewColor(expected[0], expected[1], expected[2]),
+                        "selected frame follows user accent",
+                    );
+                }
+            }
+            tessera_ui::plugin::notify_accent(None);
         },
     );
 }

@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/src/client/batch
 
-**Parent context:** `../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Batched X11 reads of one tick: pipelined cookie bursts, a tick-scoped property read cache, and the transport abstraction that lets a fake stand in for the live connection.
@@ -30,7 +30,7 @@ Keep round-trips per tick constant; anything that reads a property goes through 
 ## Dependencies
 
 ### Internal
-Sibling `../ewmh` decoders, `tessera-backend`, `tessera-core`.
+The `src/xfwm4/ewmh` decoders, `tessera-backend`, `tessera-core`.
 
 ### External
 `x11rb`.

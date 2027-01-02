@@ -25,6 +25,7 @@ mod announce;
 mod appearance;
 mod x11;
 pub use announce::*;
+pub(crate) use appearance::theme_accent_of;
 pub use appearance::*;
 pub(crate) use x11::*;
 
@@ -33,6 +34,20 @@ pub(crate) use x11::*;
 pub(crate) fn new_gtk_application() -> gtk4::Application {
     let app = gtk4::Application::builder()
         .application_id(APPLICATION_ID)
+        .build();
+
+    app.connect_startup(|_| ensure_icon_resources());
+
+    app
+}
+
+/// Creates the isolated application of a test fixture: its own name and no unique-name claim,
+/// so a Tessera daemon on the same session bus cannot make the fixture remote and skip its
+/// startup.
+pub(crate) fn new_isolated_gtk_application() -> gtk4::Application {
+    let app = gtk4::Application::builder()
+        .application_id("app.tesseratiling.test.isolated")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
         .build();
 
     app.connect_startup(|_| ensure_icon_resources());

@@ -6,6 +6,8 @@
 //! The list itself stays in `AppConfig::extra`, so a save writes it back as
 //! the user wrote it; an invalid entry is reported and ignored, never removed.
 
+mod editor;
+pub use editor::{ProfileEdit, UnknownField, profile_yaml, take_unknown};
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
@@ -14,18 +16,13 @@ use tessera_core::profiles::{
     Condition, InvalidProfileName, LocalMinute, NetworkCondition, OutputsCondition, ProfileName,
     TimeCondition, Weekday,
 };
-use tessera_settings::{
-    InvalidProfileKind, OverlayKey, PROFILE_PRIORITY_MAX, Profile, ProfileOverlay,
-};
+use tessera_settings::{InvalidProfileKind, OverlayKey, Profile, ProfileOverlay};
 
 use crate::{AppConfig, ConfigDiagnostic, OUTPUT_LAYOUTS_KEY, PROFILES_KEY, RawValue};
 
-const INVALID_ID: &str = "error-profile-invalid";
-const OVERLAY_KEY_ID: &str = "error-profile-overlay-key";
-
 /// Why one `profiles` entry is ignored.
 #[derive(Debug, thiserror::Error)]
-enum ProfileError {
+pub enum ProfileError {
     #[error("name {0}")]
     Name(#[from] InvalidProfileName),
     #[error("duplicate name")]
@@ -34,6 +31,12 @@ enum ProfileError {
     Invalid(#[from] InvalidProfileKind),
     #[error("{0}: malformed")]
     Malformed(&'static str),
+    #[error("{key}: expected a time, got {got}")]
+    NotATime { key: &'static str, got: String },
+    #[error("time has no {0}")]
+    MissingTime(&'static str),
+    #[error("days: expected a weekday, got {0}")]
+    NotADay(String),
     #[error("unknown field {0}")]
     UnknownField(String),
 }
@@ -243,24 +246,79 @@ fn diagnostic(index: usize, entry: &Value, error: &ProfileError) -> ConfigDiagno
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    let place = format!("{PROFILES_KEY}[{index}]");
+    let (code, args) = told(error);
     let mut diagnostic = match error {
         ProfileError::Invalid(InvalidProfileKind::UnknownOverlayKey(key)) => {
-            let mut diagnostic = ConfigDiagnostic::new(
-                OVERLAY_KEY_ID,
-                format!("{PROFILES_KEY}[{index}].set.{key}"),
-                key.clone(),
-            );
-            diagnostic.args.push(("key", key.clone()));
-            diagnostic
+            ConfigDiagnostic::new(code, format!("{place}.set.{key}"), key.clone())
         }
-        other => ConfigDiagnostic::new(
-            INVALID_ID,
-            format!("{PROFILES_KEY}[{index}]"),
-            other.to_string(),
-        ),
+        other => ConfigDiagnostic::new(code, place, other.to_string()),
     };
-    diagnostic.args.insert(0, ("name", name));
+    diagnostic.args.push(("name", name));
+    diagnostic.args.extend(args);
     diagnostic
+}
+
+/// The message that tells `error` and its arguments. A value of the file is `got`, which a log
+/// line leaves out.
+fn told(error: &ProfileError) -> (&'static str, Vec<(&'static str, String)>) {
+    use InvalidProfileKind as Kind;
+    let key = |key: &str| ("key", key.to_owned());
+    match error {
+        ProfileError::Name(InvalidProfileName::Empty) => ("error-profile-name-empty", vec![]),
+        ProfileError::Name(InvalidProfileName::TooLong { max }) => {
+            ("error-profile-name-long", vec![("max", max.to_string())])
+        }
+        ProfileError::Name(InvalidProfileName::Character(got)) => (
+            "error-profile-name-character",
+            vec![("got", got.to_string())],
+        ),
+        ProfileError::DuplicateName => ("error-profile-name-taken", vec![]),
+        ProfileError::Malformed(field) => ("error-profile-malformed", vec![key(field)]),
+        ProfileError::UnknownField(field) => ("error-profile-unknown-field", vec![key(field)]),
+        ProfileError::NotATime { key: field, got } => {
+            ("error-profile-time", vec![key(field), ("got", got.clone())])
+        }
+        ProfileError::MissingTime(field) => ("error-profile-time-missing", vec![key(field)]),
+        ProfileError::NotADay(got) => ("error-profile-day", vec![("got", got.clone())]),
+        ProfileError::Invalid(kind) => match kind {
+            Kind::NoCondition => ("error-profile-no-condition", vec![]),
+            Kind::Empty(field) => ("error-profile-empty", vec![key(field)]),
+            Kind::SameTimes => ("error-profile-same-times", vec![]),
+            Kind::UnknownOverlayKey(field) => ("error-profile-overlay-key", vec![key(field)]),
+            Kind::NotANumber { key: field, got } => (
+                "error-profile-number",
+                vec![key(field), ("got", got.clone())],
+            ),
+            Kind::NumberOutOfRange {
+                key: field,
+                min,
+                max,
+                got,
+            } => (
+                "error-profile-range",
+                vec![
+                    key(field),
+                    ("min", min.to_string()),
+                    ("max", max.to_string()),
+                    ("got", got.to_string()),
+                ],
+            ),
+            Kind::RuleEnabledAndDisabled(rule) => {
+                ("error-profile-rule-twice", vec![("rule", rule.clone())])
+            }
+        },
+    }
+}
+
+/// `value` as the file writes it. A list or a map stays out: it has no one value to correct.
+fn written(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Array(_) => "[…]".to_owned(),
+        Value::Object(_) => "{…}".to_owned(),
+        other => other.to_string(),
+    }
 }
 
 fn decode_profile(entry: &Value) -> Result<Profile, ProfileError> {
@@ -271,20 +329,14 @@ fn decode_profile(entry: &Value) -> Result<Profile, ProfileError> {
     {
         return Err(ProfileError::UnknownField(unknown.clone()));
     }
-    let name = ProfileName::parse(
-        fields
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default(),
-    )?;
+    let name = match fields.get("name") {
+        Some(value) => text(value, "name")?,
+        None => String::new(),
+    };
+    let name = ProfileName::parse(&name)?;
     let priority = match fields.get("priority") {
         None => 0,
-        Some(value) => {
-            let number = value.as_u64().ok_or(ProfileError::Malformed("priority"))?;
-            u8::try_from(number).map_err(|_| InvalidProfileKind::PriorityOutOfRange {
-                max: PROFILE_PRIORITY_MAX,
-            })?
-        }
+        Some(value) => Profile::checked_priority(whole_number(value, "priority")?)?,
     };
     let when = match fields.get("when") {
         Some(when) => conditions(object(when, "when")?)?,
@@ -312,13 +364,17 @@ fn conditions(when: &Map<String, Value>) -> Result<Vec<Condition>, ProfileError>
                 for (test, value) in object(value, "outputs")? {
                     conditions.push(Condition::Outputs(match test.as_str() {
                         "connected-all" => {
-                            OutputsCondition::ConnectedAll(strings(value, "outputs")?)
+                            OutputsCondition::ConnectedAll(strings(value, "connected-all")?)
                         }
                         "connected-any" => {
-                            OutputsCondition::ConnectedAny(strings(value, "outputs")?)
+                            OutputsCondition::ConnectedAny(strings(value, "connected-any")?)
                         }
-                        "count-at-least" => OutputsCondition::CountAtLeast(count(value)?),
-                        "count-at-most" => OutputsCondition::CountAtMost(count(value)?),
+                        "count-at-least" => {
+                            OutputsCondition::CountAtLeast(count(value, "count-at-least")?)
+                        }
+                        "count-at-most" => {
+                            OutputsCondition::CountAtMost(count(value, "count-at-most")?)
+                        }
                         _ => return Err(ProfileError::UnknownField(test.clone())),
                     }));
                 }
@@ -330,10 +386,9 @@ fn conditions(when: &Map<String, Value>) -> Result<Vec<Condition>, ProfileError>
             )?)?)),
             "network" => {
                 for (test, value) in object(value, "network")? {
-                    let pattern = text(value, "network")?;
                     conditions.push(Condition::Network(match test.as_str() {
-                        "ssid" => NetworkCondition::Ssid(pattern),
-                        "interface" => NetworkCondition::Interface(pattern),
+                        "ssid" => NetworkCondition::Ssid(text(value, "ssid")?),
+                        "interface" => NetworkCondition::Interface(text(value, "interface")?),
                         _ => return Err(ProfileError::UnknownField(test.clone())),
                     }));
                 }
@@ -346,20 +401,22 @@ fn conditions(when: &Map<String, Value>) -> Result<Vec<Condition>, ProfileError>
 
 fn time(fields: &Map<String, Value>) -> Result<TimeCondition, ProfileError> {
     let days = match fields.get("days") {
-        Some(days) => strings(days, "time")?
-            .iter()
-            .map(|day| day.parse::<Weekday>())
-            .collect::<Result<BTreeSet<_>, _>>()
-            .map_err(|_| ProfileError::Malformed("time"))?,
+        Some(days) => strings(days, "days")?
+            .into_iter()
+            .map(|day| day.parse().map_err(|_| ProfileError::NotADay(day)))
+            .collect::<Result<BTreeSet<Weekday>, _>>()?,
         None => BTreeSet::new(),
     };
-    let minute = |field: &str| {
-        fields
-            .get(field)
-            .and_then(Value::as_str)
+    let minute = |key: &'static str| {
+        let value = fields.get(key).ok_or(ProfileError::MissingTime(key))?;
+        value
+            .as_str()
             .and_then(|hm| hm.split_once(':'))
             .and_then(|(h, m)| LocalMinute::from_hm(h.parse().ok()?, m.parse().ok()?))
-            .ok_or(ProfileError::Malformed("time"))
+            .ok_or_else(|| ProfileError::NotATime {
+                key,
+                got: written(value),
+            })
     };
     Ok(TimeCondition {
         days,
@@ -395,12 +452,8 @@ fn overlay(set: &Map<String, Value>) -> Result<ProfileOverlay, ProfileError> {
     for (key, value) in set {
         let key = OverlayKey::parse(key)?;
         let field = key.as_str();
-        let number = || -> Result<u32, ProfileError> {
-            let number = value
-                .as_u64()
-                .ok_or(InvalidProfileKind::NotANumber { key: field })?;
-            Ok(key.unsigned(number)?)
-        };
+        let number =
+            || -> Result<u32, ProfileError> { Ok(key.unsigned(whole_number(value, field)?)?) };
         let flag = || value.as_bool().ok_or(ProfileError::Malformed(field));
         match key {
             OverlayKey::Layouts => overlay.layouts = Some(strings(value, field)?),
@@ -449,9 +502,22 @@ fn strings(value: &Value, field: &'static str) -> Result<Vec<String>, ProfileErr
         .collect()
 }
 
-fn count(value: &Value) -> Result<u32, ProfileError> {
+fn whole_number(value: &Value, key: &'static str) -> Result<u64, InvalidProfileKind> {
     value
         .as_u64()
-        .and_then(|number| u32::try_from(number).ok())
-        .ok_or(ProfileError::Malformed("outputs"))
+        .ok_or_else(|| InvalidProfileKind::NotANumber {
+            key,
+            got: written(value),
+        })
+}
+
+fn count(value: &Value, key: &'static str) -> Result<u32, ProfileError> {
+    let number = whole_number(value, key)?;
+    let count = u32::try_from(number).map_err(|_| InvalidProfileKind::NumberOutOfRange {
+        key,
+        min: 0,
+        max: u32::MAX,
+        got: number,
+    })?;
+    Ok(count)
 }

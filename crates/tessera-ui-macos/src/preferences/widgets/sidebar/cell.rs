@@ -2,6 +2,9 @@
 //! The cell of a sidebar row: decorative rows, the header font, width and caption height.
 
 use super::*;
+use objc2_app_kit::{
+    NSAccessibility, NSTableRowView, NSUserInterfaceItemIdentification, NSWindowOrderingMode,
+};
 
 /// Keeps a decorative image out of the accessibility tree. `NSImageView` serves its image
 /// through its cell, so hiding the view alone leaves VoiceOver reading the symbol's English
@@ -43,11 +46,96 @@ pub(super) fn caption_box_height() -> f64 {
     .ceil()
 }
 
-/// The line that sets the untitled last group of the source list apart: the system separator
-/// box, out of the accessibility tree, across the row inset the captions keep. The row is the
-/// line alone: the gap of the list stands it apart, as the core places it.
-pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
-    let cell = NSTableCellView::new(mtm);
+fn separator_metrics(spacing: f64) -> (f64, f64, f64) {
+    let sep = DrawnValues::for_design(Design::MacOs).sidebar_separator;
+    let above = (f64::from(sep.gap_above) - spacing).max(0.0);
+    let below = (f64::from(sep.gap_below) - spacing).max(0.0);
+    let thickness = f64::from(sep.thickness);
+    (above, thickness, below)
+}
+
+/// The identifier of the outline of a badge, which its row view shows while it is selected.
+const BADGE_OUTLINE: &str = "TesseraBadgeOutline";
+
+/// The hidden outline of a badge of `level` and its width, where the core declares one.
+fn badge_outline(
+    mtm: MainThreadMarker,
+    level: Level,
+    drawn: &DrawnValues,
+) -> Option<(Retained<NSBox>, f64)> {
+    let width = f64::from(drawn.nav_badge.outline(level)?);
+    let radius = f64::from(drawn.nav_badge.pill.radius) + width;
+    let outline = crate::peers::pill_surface(mtm, radius);
+    crate::preferences::widgets::style_surface(
+        &outline,
+        Some(&crate::peers::system_color(drawn.badge_outline_ink(false))),
+        None,
+        Some(radius),
+    );
+    outline.setIdentifier(Some(&NSString::from_str(BADGE_OUTLINE)));
+    outline.setHidden(true);
+    outline.setAccessibilityElement(false);
+    outline.setWantsLayer(true);
+    if let Some(layer) = outline.layer() {
+        layer.setZPosition(1.0);
+    }
+    outline.setTranslatesAutoresizingMaskIntoConstraints(false);
+    Some((outline, width))
+}
+
+pub(super) fn outline_selected(row: &NSTableRowView, role: Color) {
+    for cell in row.subviews().iter() {
+        for view in cell.subviews().iter() {
+            let ours = view
+                .identifier()
+                .is_some_and(|id| id.to_string() == BADGE_OUTLINE);
+            if !ours {
+                continue;
+            }
+            view.setHidden(!row.isSelected());
+            if let Ok(outline) = view.downcast::<NSBox>() {
+                outline.setFillColor(&crate::peers::system_color(role));
+            }
+        }
+    }
+}
+
+define_class!(
+    // SAFETY: NSTableCellView supports subclassing. This class adds no stored state.
+    #[unsafe(super(NSTableCellView, NSView, NSResponder, NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TesseraSidebarSeparatorCell"]
+    struct SeparatorCell;
+
+    impl SeparatorCell {
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: The superclass layout method takes and returns nothing.
+            let () = unsafe { msg_send![super(self), layout] };
+            // SAFETY: AppKit owns the hierarchy throughout this main-thread callback.
+            let Some(row) = (unsafe { self.superview() }) else {
+                return;
+            };
+            let Some(line) = self.subviews().firstObject() else {
+                return;
+            };
+            let inset = f64::from(DrawnValues::for_design(Design::MacOs).sidebar_separator.inset);
+            let room = self.convertRect_fromView(row.bounds(), Some(&row));
+            let mut alignment = line.alignmentRectForFrame(line.frame());
+            alignment.origin.x = room.origin.x + inset;
+            alignment.size.width = (room.size.width - 2.0 * inset).max(0.0);
+            line.setFrame(line.frameForAlignmentRect(alignment));
+        }
+    }
+);
+
+/// The final group divider extends beyond the indented cell to the row's margins.
+pub(crate) fn separator_cell(mtm: MainThreadMarker, spacing: f64) -> Retained<NSTableCellView> {
+    let (above, thickness, below) = separator_metrics(spacing);
+    // SAFETY: The subclass inherits NSTableCellView's designated initialization.
+    let cell: Retained<SeparatorCell> = unsafe { msg_send![SeparatorCell::alloc(mtm), init] };
+    let cell = Retained::into_super(cell);
+    cell.setClipsToBounds(false);
     cell.setAccessibilityElement(false);
     let line = NSBox::new(mtm);
     line.setBoxType(NSBoxType::Separator);
@@ -55,22 +143,22 @@ pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView>
     line.setTranslatesAutoresizingMaskIntoConstraints(false);
     cell.addSubview(&line);
     activate(&[
-        line.leadingAnchor()
-            .constraintEqualToAnchor_constant(&cell.leadingAnchor(), heading_indent()),
-        line.trailingAnchor()
-            .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
-        line.topAnchor().constraintEqualToAnchor(&cell.topAnchor()),
-        line.bottomAnchor()
-            .constraintEqualToAnchor(&cell.bottomAnchor()),
+        line.topAnchor()
+            .constraintEqualToAnchor_constant(&cell.topAnchor(), above),
+        line.heightAnchor().constraintEqualToConstant(thickness),
+        cell.heightAnchor()
+            .constraintEqualToConstant(above + thickness + below),
     ]);
     cell
 }
 
-/// A cell of the source list: the SF Symbol (pages only) and the name.
+/// A cell of the source list: the symbol of `page` (pages only), the name and the badge (pages
+/// only). A section an extension contributed keeps the icon its bundle registered.
 pub(crate) fn sidebar_cell(
     mtm: MainThreadMarker,
     title: &str,
-    symbol: Option<&str>,
+    page: Option<&tessera_ui::toolkit::factory::ResolvedNode>,
+    badge: Option<(&str, Level, &DrawnValues)>,
     accessible: Option<&str>,
 ) -> Retained<NSTableCellView> {
     let cell = NSTableCellView::new(mtm);
@@ -95,7 +183,7 @@ pub(crate) fn sidebar_cell(
     cell.addSubview(&name);
     // SAFETY: `name` is a subview of the cell, as `textField` requires.
     unsafe { cell.setTextField(Some(&name)) };
-    let Some(symbol) = symbol else {
+    let Some(node) = page else {
         // A group header: small and secondary, like the headings of System Settings.
         name.setFont(Some(&sidebar_header_font()));
         name.setTextColor(Some(&NSColor::secondaryLabelColor()));
@@ -120,13 +208,13 @@ pub(crate) fn sidebar_cell(
         return cell;
     };
     let icon = NSImageView::new(mtm);
-    icon.setImage(
-        NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            &NSString::from_str(symbol),
-            None,
+    let image = crate::peers::symbol::image(node, &icon).or_else(|| {
+        let symbol = node.symbol.and_then(crate::translation::SfSymbol::of);
+        crate::preferences::widgets::system_symbol(
+            symbol.unwrap_or(crate::translation::SfSymbol::SECTION),
         )
-        .as_deref(),
-    );
+    });
+    icon.setImage(image.as_deref());
     icon.setTranslatesAutoresizingMaskIntoConstraints(false);
     // A decoration: the page name beside it says the same.
     decorative(&icon);
@@ -157,5 +245,49 @@ pub(crate) fn sidebar_cell(
         name.bottomAnchor()
             .constraintLessThanOrEqualToAnchor_constant(&cell.bottomAnchor(), -tight),
     ]);
+    if let Some((text, level, drawn)) = badge {
+        // `.nav-badge { margin-left: auto }`: the pill ends the row, the name gives way to it.
+        let pill = crate::peers::nav_badge(mtm, drawn, level, text);
+        pill.setTranslatesAutoresizingMaskIntoConstraints(false);
+        pill.setWantsLayer(true);
+        if let Some(layer) = pill.layer() {
+            layer.setZPosition(1.0);
+        }
+        cell.addSubview(&pill);
+        if let Some(outline) = badge_outline(mtm, level, drawn) {
+            let (view, width) = outline;
+            cell.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(&pill));
+            activate(&[
+                view.topAnchor()
+                    .constraintEqualToAnchor_constant(&pill.topAnchor(), -width),
+                view.bottomAnchor()
+                    .constraintEqualToAnchor_constant(&pill.bottomAnchor(), width),
+                view.leadingAnchor()
+                    .constraintEqualToAnchor_constant(&pill.leadingAnchor(), -width),
+                view.trailingAnchor()
+                    .constraintEqualToAnchor_constant(&pill.trailingAnchor(), width),
+            ]);
+        }
+        activate(&[
+            pill.trailingAnchor()
+                .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
+            pill.centerYAnchor()
+                .constraintEqualToAnchor(&cell.centerYAnchor()),
+            name.trailingAnchor()
+                .constraintLessThanOrEqualToAnchor_constant(&pill.leadingAnchor(), -tight),
+        ]);
+    }
     cell
+}
+
+#[test]
+fn separator_spacing_is_counted_once() {
+    let spacing = f64::from(AppKitTable.spacing(Spacing::Tight));
+    for gap in [0.0, spacing] {
+        let (above, thickness, below) = separator_metrics(gap);
+        tessera_ui_test_support::assert_eq!(
+            (gap + above, thickness, gap + below),
+            (10.0, 1.0, 4.0)
+        );
+    }
 }

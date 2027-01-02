@@ -6,6 +6,8 @@
 pub const XFCE_BODY_FONT: &str = "13.33px";
 /// The font of a caption and of the title of a group.
 pub const XFCE_CAPTION_FONT: &str = "10.4px";
+/// The font of the title of a detail card: the body text at 1.15 em (`.detail h3`).
+pub const XFCE_CARD_TITLE_FONT: &str = "15.33px";
 /// The font of the label of the toolbar.
 pub const XFCE_TOOLBAR_FONT: &str = "11px";
 /// The padding of the search bar.
@@ -18,6 +20,8 @@ pub const XFCE_BUTTON_PADDING: &str = "0 10px";
 pub const XFCE_DROPDOWN_PADDING: &str = "1px 8px";
 /// The side of the arrow of a dropdown.
 pub const XFCE_ARROW_SIZE: &str = "10px";
+/// The room between the chosen text of a dropdown and its arrow.
+pub const XFCE_DROPDOWN_GAP: &str = "8px";
 /// The width of a switch.
 pub const XFCE_SWITCH_WIDTH: &str = "40px";
 /// The height of a switch.
@@ -33,7 +37,8 @@ pub const XFCE_KNOB_MARGIN: &str = "-5px";
 /// The height of a scale.
 pub const XFCE_SCALE_HEIGHT: &str = "16px";
 /// The block margin of the pad of a row.
-pub const XFCE_ROW_PAD_BLOCK: u32 = 10;
+pub const XFCE_ROW_PAD_BLOCK: u32 =
+    tessera_ui::toolkit::design_values::DesignValues::LIST_ROW_PAD_BLOCK;
 /// The block margin of the pad of a compact rule line.
 pub const XFCE_COMPACT_ROW_PAD_BLOCK: u32 = 3;
 /// The height of the toolbar.

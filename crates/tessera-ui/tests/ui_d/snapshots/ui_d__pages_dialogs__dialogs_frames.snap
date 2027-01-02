@@ -1,0 +1,40 @@
+---
+source: crates/tessera-ui/tests/ui_d/pages_dialogs.rs
+expression: "framed(&all(), REGULAR, false)"
+---
+# reset
+preferences/window/question:reset-layouts 0,0 700x500
+preferences/window/question:reset-layouts/body 28,28 644x20
+preferences/window/question:reset-layouts/cancel 28,60 160x20
+preferences/window/question:reset-layouts/confirm 28,92 160x20
+# consent install
+preferences/window/question:consent 0,0 700x500
+preferences/window/question:consent/body 28,28 644x20
+preferences/window/question:consent/cancel 28,60 160x20
+preferences/window/question:consent/confirm 28,92 160x20
+# consent remove
+preferences/window/question:consent 0,0 700x500
+preferences/window/question:consent/body 28,28 644x20
+preferences/window/question:consent/cancel 28,60 160x20
+preferences/window/question:consent/confirm 28,92 160x20
+# add, two outside
+preferences/window/sheet:add-to-cycle 0,0 700x500
+preferences/window/sheet:add-to-cycle/close 12,12 160x20
+preferences/window/sheet:add-to-cycle/catalog 12,44 676x286
+preferences/window/sheet:add-to-cycle/catalog/family:grid-columns 12,44 676x132
+preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/heading 12,44 676x22
+preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards 12,72 676x104
+preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards/card:layout-grid 12,72 217x104
+preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards/card:layout-grid/preview:grid 22,82 160x54
+preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards/card:layout-grid/name 22,144 197x22
+preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow 12,198 676x132
+preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/heading 12,198 676x22
+preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards 12,226 676x104
+preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards/card:layout-bsp 12,226 217x104
+preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards/card:layout-bsp/preview:bsp 22,236 160x54
+preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards/card:layout-bsp/name 22,298 197x22
+preferences/window/sheet:add-to-cycle/count 12,342 676x20
+# add, none outside
+preferences/window/sheet:add-to-cycle 0,0 700x500
+preferences/window/sheet:add-to-cycle/close 12,12 160x20
+preferences/window/sheet:add-to-cycle/none 12,44 676x20

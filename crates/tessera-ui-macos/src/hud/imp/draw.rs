@@ -2,6 +2,12 @@
 //! Drawing the HUD card: realizing its tree, painting its picture and miniature, and laying out and masking its text.
 
 use super::*;
+use objc2::AnyThread;
+use objc2_app_kit::{
+    NSAttributedStringNSStringDrawing, NSBitmapImageRep, NSDeviceRGBColorSpace, NSImageScaling,
+    NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSUserInterfaceItemIdentification,
+};
+use objc2_foundation::NSMutableAttributedString;
 
 pub(super) fn realize(
     realizer: &mut Realizer<AppKitFactory>,
@@ -13,20 +19,28 @@ pub(super) fn realize(
     realizer
         .realize(tree, drawn, localizer, Placement::Containers)
         .expect("a container places every node of the HUD tree");
-    paint(realizer.factory(), tree, drawn, mtm);
+    paint(realizer.factory(), tree, drawn, localizer, mtm);
 }
 
-/// Gives the parts of the realized card what the generic peers do not: the lines their
-/// drawn text (size, weight, colour) and the thumbnail its picture.
+/// Applies the HUD card's text styling and status sign.
 pub(super) fn paint(
     factory: &AppKitFactory,
     tree: &Tree,
     drawn: &DrawnValues,
+    localizer: &Localizer,
     mtm: MainThreadMarker,
 ) {
     let Some(parts) = HudParts::of(tree) else {
         return;
     };
+    let resolved = tessera_ui::toolkit::realize::resolve_tree(
+        tree,
+        drawn,
+        localizer,
+        Placement::Containers,
+        false,
+    )
+    .expect("the HUD tree resolves");
     for line in std::iter::once(parts.title).chain(parts.detail) {
         let (Some(style), Some(view)) = (line.drawn_text, factory.view_of(&line.id)) else {
             continue;
@@ -38,28 +52,82 @@ pub(super) fn paint(
                 text.weight.css().into(),
             )));
             label.setTextColor(Some(&thumbnail::color(text.color)));
+            if line.id == parts.title.id {
+                show_sign(
+                    label,
+                    parts.sign(),
+                    resolved.iter().find(|node| node.id == line.id),
+                    &drawn.hud,
+                    mtm,
+                );
+            }
         }
     }
-    let Some(node) = parts.thumbnail else {
-        return;
-    };
-    let (Some(miniature), Some(view)) = (&node.miniature, factory.view_of(&node.id)) else {
-        return;
-    };
-    if let Some(holder) = view.downcast_ref::<NSStackView>() {
-        // The title names the layout: the picture is decoration, and so is its holder.
-        view.setAccessibilityElement(false);
-        let picture = holder
-            .arrangedSubviews()
-            .iter()
-            .find_map(|view| view.downcast::<NSImageView>().ok())
-            .unwrap_or_else(|| {
-                let picture = picture(mtm);
-                holder.addArrangedSubview(&picture);
-                picture
-            });
-        picture.setImage(miniature_image(miniature, drawn).as_deref());
+}
+
+fn fix_size(view: &NSView, side: u32) {
+    view.setTranslatesAutoresizingMaskIntoConstraints(false);
+    for anchor in [view.widthAnchor(), view.heightAnchor()] {
+        anchor
+            .constraintEqualToConstant(f64::from(side))
+            .setActive(true);
     }
+}
+
+/// Puts the square `image` into `parent`, `(x, y)` from the top left corner of `of`.
+fn pin_over(image: &NSImageView, parent: &NSView, of: &NSView, (x, y): (f64, f64), side: u32) {
+    image.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+    parent.addSubview(image);
+    fix_size(image, side);
+    image
+        .leftAnchor()
+        .constraintEqualToAnchor_constant(&of.leftAnchor(), x)
+        .setActive(true);
+    image
+        .topAnchor()
+        .constraintEqualToAnchor_constant(&of.topAnchor(), y)
+        .setActive(true);
+}
+
+/// Draws the sign of `level` before the first word of the title: a shape for each level, so the
+/// colour is not the only cue. The text itself stays as it is; only its first line moves aside.
+fn show_sign(
+    title: &NSTextField,
+    level: Option<Level>,
+    node: Option<&ResolvedNode>,
+    card: &HudCard,
+    mtm: MainThreadMarker,
+) {
+    for old in title.subviews().iter() {
+        if old.downcast_ref::<NSImageView>().is_some() {
+            old.removeFromSuperview();
+        }
+    }
+    let Some(level) = level else { return };
+    let (card, side) = (*card, f64::from(card.sign));
+    let sign = picture(mtm);
+    sign.setImage(
+        node.and_then(|node| crate::peers::symbol::image(node, &sign))
+            .as_deref(),
+    );
+    sign.setIdentifier(Some(&NSString::from_str(&format!("{level:?}"))));
+    let line = title.font().map_or(side, |font| {
+        font.ascender() - font.descender() + font.leading()
+    });
+    pin_over(&sign, title, title, (0.0, card.sign_top(line)), card.sign);
+
+    let shown = NSMutableAttributedString::initWithAttributedString(
+        NSMutableAttributedString::alloc(),
+        &title.attributedStringValue(),
+    );
+    let aside = NSMutableParagraphStyle::new();
+    aside.setFirstLineHeadIndent(f64::from(card.sign + card.sign_gap));
+    let whole = NSRange::new(0, shown.length());
+    // SAFETY: the attribute takes an `NSParagraphStyle`; the range is the whole string.
+    unsafe {
+        shown.addAttribute_value_range(NSParagraphStyleAttributeName, &aside, whole);
+    }
+    title.setAttributedStringValue(&shown);
 }
 
 /// The decorative picture the thumbnail of the card is drawn on; it keeps its size under
@@ -76,14 +144,62 @@ pub(super) fn picture(mtm: MainThreadMarker) -> Retained<NSImageView> {
     picture
 }
 
-/// The notice's thumbnail of `miniature` as the core plans it for `drawn`; none when the
-/// miniature has no window.
-pub(super) fn miniature_image(
-    miniature: &Miniature,
-    drawn: &DrawnValues,
+/// Converts one prepared straight-alpha frame into a retained native bitmap.
+pub(super) fn prepared_image(
+    frame: tessera_ui::thumbnail::Thumbnail,
+    scale: f64,
 ) -> Option<Retained<NSImage>> {
-    let plan = tessera_ui::preview::tiles::hud_thumbnail_plan(miniature, drawn)?;
-    Some(thumbnail::notice(&plan))
+    let width = isize::try_from(frame.width).ok()?;
+    let height = isize::try_from(frame.height).ok()?;
+    // SAFETY: null planes request an AppKit-owned RGBA buffer; the color space is an immutable AppKit constant.
+    let bitmap = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(), std::ptr::null_mut(), width, height, 8, 4, true, false, NSDeviceRGBColorSpace, 0, 0,
+        )
+    }?;
+    let stride = usize::try_from(bitmap.bytesPerRow()).ok()?;
+    let byte_count = stride.checked_mul(frame.height)?;
+    let destination = bitmap.bitmapData();
+    if destination.is_null() {
+        return None;
+    }
+    // SAFETY: AppKit owns at least bytesPerRow * height writable bytes for the lifetime of bitmap.
+    let rows = unsafe { std::slice::from_raw_parts_mut(destination, byte_count) };
+    for (source, target) in frame
+        .rgba
+        .chunks_exact(frame.width * 4)
+        .zip(rows.chunks_exact_mut(stride))
+    {
+        for (pixel, out) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(target.as_chunks_mut::<4>().0.iter_mut())
+        {
+            let alpha = u16::from(pixel[3]);
+            out[0] = ((u16::from(pixel[0]) * alpha + 127) / 255) as u8;
+            out[1] = ((u16::from(pixel[1]) * alpha + 127) / 255) as u8;
+            out[2] = ((u16::from(pixel[2]) * alpha + 127) / 255) as u8;
+            out[3] = pixel[3];
+        }
+    }
+    let logical = NSSize::new(width as f64 / scale, height as f64 / scale);
+    bitmap.setSize(logical);
+    let image = NSImage::initWithSize(NSImage::alloc(), logical);
+    image.addRepresentation(&bitmap);
+    Some(image)
+}
+
+pub(super) fn comparison_view(
+    factory: &AppKitFactory,
+    node: &tessera_ui::toolkit::component::TreeNode,
+) -> Option<Retained<NSImageView>> {
+    let view = factory.view_of(&node.id)?;
+    let holder = view.downcast_ref::<NSStackView>()?;
+    holder
+        .arrangedSubviews()
+        .iter()
+        .find_map(|view| view.downcast::<NSImageView>().ok())
 }
 
 /// Bounds the wrapping text of `view` at `width` points; zero leaves it unbounded.
@@ -96,6 +212,61 @@ pub(super) fn wrap_text_at(view: &NSView, width: f64) {
     }
 }
 
+const SIGNED_TITLE: &str = "tessera-signed-title";
+
+/// Sizes the title beside a sign: AppKit leaves the first-line indent out of a label's own
+/// size, so the label would be too narrow and lose the last words.
+pub(super) fn size_signed_title(view: &NSView, indent: f64, room: f64) {
+    for child in view.subviews().iter() {
+        let Some(label) = child.downcast_ref::<NSTextField>() else {
+            size_signed_title(&child, indent, room);
+            continue;
+        };
+        // A reused label drops the size of the notice before.
+        for old in label.constraints().iter() {
+            if old
+                .identifier()
+                .is_some_and(|id| id.to_string() == SIGNED_TITLE)
+            {
+                old.setActive(false);
+            }
+        }
+        let signed = label
+            .subviews()
+            .iter()
+            .any(|sign| sign.downcast_ref::<NSImageView>().is_some());
+        let Some(cell) = label.cell().filter(|_| signed) else {
+            continue;
+        };
+        // Alignment rects: the label's frame keeps 2 points on each side of them.
+        let mut width = (label.attributedStringValue().size().width + indent).ceil();
+        if room > 0.0 {
+            width = width.min(room);
+        }
+        let bounds = NSRect::new(NSPoint::ZERO, NSSize::new(width + 4.0, f64::MAX));
+        let height = cell.cellSizeForBounds(bounds).height;
+        for constraint in [
+            label.widthAnchor().constraintEqualToConstant(width),
+            label.heightAnchor().constraintEqualToConstant(height),
+        ] {
+            constraint.setIdentifier(Some(&NSString::from_str(SIGNED_TITLE)));
+            constraint.setActive(true);
+        }
+    }
+}
+
+/// Draws the buttons under `view` as the action of a toast: the system bezel loses its label in
+/// the material of the card.
+pub(super) fn draw_buttons(view: &NSView, drawn: &DrawnValues) {
+    for child in view.subviews().iter() {
+        if let Some(button) = child.downcast_ref::<objc2_app_kit::NSButton>() {
+            crate::preferences::toast::draw_action(button, drawn);
+        } else {
+            draw_buttons(&child, drawn);
+        }
+    }
+}
+
 /// The design draws the title and its detail as one block centered in the card's room.
 /// The stack that arranges them packs them at its top, so they move into its center
 /// gravity, where the stack stands the block the way the design draws it.
@@ -103,11 +274,13 @@ pub(super) fn center_text_block(view: &NSView) {
     if let Some(stack) = view.downcast_ref::<NSStackView>() {
         let mut fields: Vec<Retained<NSView>> = Vec::new();
         for child in stack.arrangedSubviews().iter() {
-            if child.downcast_ref::<NSTextField>().is_some() {
+            if child.downcast_ref::<NSTextField>().is_some()
+                || child.downcast_ref::<objc2_app_kit::NSButton>().is_some()
+            {
                 fields.push(child.clone());
             }
         }
-        if fields.len() > 1 {
+        if tessera_ui::hud::center_hud_fields(fields.len()) {
             for field in &fields {
                 stack.addView_inGravity(field, NSStackViewGravity::Center);
             }
@@ -132,6 +305,9 @@ pub(super) fn text_block(view: &NSView) -> (f64, f64) {
                 // The stack lays a line out by its alignment rect, not its frame.
                 let own = label.alignmentRectForFrame(label.bounds());
                 found.push(label.convertRect_toView(own, Some(root)));
+            }
+            if child.downcast_ref::<objc2_app_kit::NSButton>().is_some() {
+                found.push(child.convertRect_toView(child.bounds(), Some(root)));
             }
             lines(root, &child, found);
         }

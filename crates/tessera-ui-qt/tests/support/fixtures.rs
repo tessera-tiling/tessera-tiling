@@ -5,8 +5,10 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::toolkit::drawn::DrawnValues;
 
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui::preferences::pages::settings_state::sections;
 use tessera_ui::preferences::pages::shortcuts::command_anchor;
 use tessera_ui::preferences::sections::describe_command_shortcuts;
@@ -15,14 +17,15 @@ use tessera_ui::preferences::{
     ClickPickOutcome, DiagnosticSummary, OpenWindows, PreferencesChange, PreferencesModel,
     WindowPicker,
 };
+use tessera_ui::preview::artwork::Playback;
 use tessera_ui::toolkit::component::NodeKind as ShellKind;
+use tessera_ui::toolkit::component::PreviewFrame;
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_qt::platform::bridge;
 use tessera_ui_qt::platform::shim::{self, Root};
 use tessera_ui_qt::preferences::app::QtApp;
-use tessera_ui_qt::preferences::navigation::Panel;
 use tessera_ui_qt::preferences::pictures::{AboutState, DiagnosticsState, LayoutsGallery};
 use tessera_ui_qt::preferences::shell::{self, NavEntry};
 use tessera_ui_qt::preferences::widgets::{PageRow, rows_of_tree};
@@ -40,6 +43,7 @@ pub const KEYPAD: i32 = 0x2000_0000;
 pub const KEY_ESCAPE: i32 = 0x0100_0000;
 pub const KEY_TAB: i32 = 0x0100_0001;
 pub const KEY_BACKTAB: i32 = 0x0100_0002;
+pub const KEY_BACKSPACE: i32 = 0x0100_0003;
 pub const KEY_RETURN: i32 = 0x0100_0004;
 pub const KEY_UP: i32 = 0x0100_0013;
 pub const KEY_DOWN: i32 = 0x0100_0015;
@@ -48,6 +52,8 @@ pub const KEY_CONTROL: i32 = 0x0100_0021;
 pub const KEY_F5: i32 = 0x0100_0034;
 pub const KEY_SPACE: i32 = 0x20;
 pub const KEY_A: i32 = 0x41;
+pub const KEY_K: i32 = 0x4b;
+pub const KEY_U: i32 = 0x55;
 
 /// The control of a section page that opens the panel of the section.
 pub const OPEN_PANEL: &str = "open-panel";
@@ -55,6 +61,34 @@ pub const OPEN_PANEL: &str = "open-panel";
 pub const BACK: &str = "panel-back";
 /// The name the window gives the panel it shows.
 pub const PANEL: &str = "panel";
+
+/// The QML type the window loads for `panel`.
+pub const fn component(panel: SectionPanel) -> &'static str {
+    match panel {
+        SectionPanel::Rules => "RulesPagePanel",
+        SectionPanel::Layouts => "LayoutGalleryPanel",
+        SectionPanel::About => "AboutPanel",
+        SectionPanel::Areas => "AreasPanel",
+        SectionPanel::Shortcuts => "ShortcutsPanel",
+        SectionPanel::Settings => "SettingsPanel",
+    }
+}
+
+/// Waits until nothing in the window moves: the page draws its parts at the places of their QML
+/// containers first, and `PanelLayout.qml` moves them a moment later. A test that reads a place
+/// too early reads the first one. A window that never stands still is read after three seconds, so
+/// a fault on every page of a sweep is reported before the test runs out of time.
+pub fn wait_until_still(root: shim::Root) {
+    let mut last = None;
+    for _ in 0..20 {
+        super::settle();
+        let now = root.tree_dump();
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+}
 /// The view the About page scrolls in (the ScrollView's own Flickable).
 pub const ABOUT_VIEW: &str = "about-view";
 
@@ -80,6 +114,46 @@ impl OpenWindow {
     }
 }
 
+/// The runtime rebuilds the window state in `locale` over the session's `model`, as it does
+/// after the language changed, and announces the language before the refresh.
+pub fn change_language(services: &Services, model: &PreferencesModel, locale: &str) {
+    bridge::open_window(
+        services,
+        &tessera_i18n::Localizer::with_locale(locale),
+        model,
+    );
+    // The window controller speaks the new language first, as `set_localizer` of the runtime does.
+    if let Some(app) = bridge::app() {
+        app.post(
+            tessera_ui::preferences::window_controller::WindowInput::LanguageChanged(
+                std::rc::Rc::new(tessera_i18n::Localizer::with_locale(locale)),
+            ),
+        );
+    }
+    bridge::announce(bridge::Announcement::Language);
+    bridge::announce(bridge::Announcement::Refresh);
+    super::settle();
+}
+
+/// The keys of the neutral symbols the nodes of `data` whose `field` is `value` carry.
+pub fn art_keys(data: &serde_json::Value, field: &str, value: &str) -> Vec<u64> {
+    let mut keys = Vec::new();
+    let mut pending = vec![data];
+    while let Some(node) = pending.pop() {
+        match node {
+            serde_json::Value::Object(map) => {
+                if map.get(field).and_then(|found| found.as_str()) == Some(value) {
+                    keys.extend(node["symbolArt"]["key"].as_u64());
+                }
+                pending.extend(map.values());
+            }
+            serde_json::Value::Array(items) => pending.extend(items),
+            _ => {}
+        }
+    }
+    keys
+}
+
 /// A window the test reads QML properties of: one definition of the waiting read, shared.
 pub trait Probe {
     fn root(&self) -> &Root;
@@ -91,11 +165,75 @@ pub trait Probe {
         })
     }
 
+    /// The neutral symbol `object` draws through `property`: its key and the raster the core
+    /// paints for it. A theme name has neither.
+    fn symbol(&self, object: &str, property: &str) -> (u64, tessera_ui::thumbnail::Thumbnail) {
+        let source = self.text(object, property);
+        let id = source
+            .strip_prefix("image://tessera-symbol/")
+            .unwrap_or_else(|| panic!("{object}.{property} is no neutral symbol: {source:?}"));
+        let art = tessera_ui_qt::symbols::raster(id)
+            .filter(|art| {
+                art.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] != 0)
+            })
+            .unwrap_or_else(|| panic!("the core paints nothing for {object}"));
+        let key = id.split('/').next().and_then(|key| key.parse().ok());
+        (key.expect("a symbol key"), art)
+    }
+
+    /// The key of the symbol the `SymbolIcon` `object` shows: Qt loaded its picture.
+    fn painted_symbol(&self, object: &str) -> u64 {
+        let raster = format!("{object}-raster");
+        assert!(
+            super::until(|| self.root().text_of(&raster, "status").as_deref() == Some("Ready")),
+            "Qt cannot draw {object}"
+        );
+        self.symbol(object, "source").0
+    }
+
     /// A numeric property of `object`: its position, its size.
     fn number(&self, object: &str, property: &str) -> f64 {
         self.text(object, property)
             .parse()
             .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
+    }
+
+    /// The colours (`rrggbb`) of the densest pixels `object` draws, once it draws one: the ink
+    /// of a symbol raster, which has no `color` property.
+    fn inks(&self, object: &str) -> std::collections::BTreeSet<String> {
+        super::wait_for(&format!("the pixels of {object}"), || {
+            let width = self.number(object, "width").round() as u32;
+            let height = self.number(object, "height").round() as u32;
+            let pixels = self.root().item_rgba(object, width, height)?;
+            // A thin glyph has no fully opaque pixel: the ink is that of its densest ones.
+            let densest = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|pixel| pixel[3])
+                .max()?;
+            let inks: std::collections::BTreeSet<String> = pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|pixel| densest > 0 && pixel[3] == densest)
+                .map(|pixel| format!("{:02x}{:02x}{:02x}", pixel[0], pixel[1], pixel[2]))
+                .collect();
+            (!inks.is_empty()).then_some(inks)
+        })
+    }
+
+    /// The corner of `object` in the window: comparable between items of different groups, whose
+    /// own `x` and `y` count from their group.
+    fn corner(&self, object: &str) -> [f64; 2] {
+        let [x, y, ..] = super::wait_for(&format!("{object} in the window"), || {
+            self.root().item_rect(object)
+        });
+        [x, y]
     }
 }
 
@@ -108,6 +246,36 @@ impl Probe for Root {
 impl Probe for OpenWindow {
     fn root(&self) -> &Root {
         &self.root
+    }
+}
+
+/// Compares what `object` paints with the settled picture the core gives for `frame`.
+pub fn paints(
+    open: &OpenWindow,
+    object: &str,
+    frame: &PreviewFrame,
+    dark: bool,
+) -> Result<(), String> {
+    let (width, height) = (open.number(object, "width"), open.number(object, "height"));
+    let expected = frame
+        .artwork(
+            &open.app().drawn(),
+            dark,
+            false,
+            width,
+            height,
+            Playback::Still,
+        )
+        .and_then(|picture| picture.raster(width.round() as u32, height.round() as u32))
+        .ok_or("the core draws no picture of this size")?;
+    super::picture::paints(open.root, object, &expected)
+}
+
+/// Waits until `object` paints the settled picture of `frame`; the failure says how it differs.
+pub fn assert_paints(open: &OpenWindow, object: &str, frame: &PreviewFrame, dark: bool) {
+    super::until(|| paints(open, object, frame, dark).is_ok());
+    if let Err(difference) = paints(open, object, frame, dark) {
+        panic!("{object} does not paint its picture: {difference}");
     }
 }
 
@@ -266,21 +434,24 @@ impl OpenWindow {
         self.root.type_of(PANEL)
     }
 
-    /// Where the top of `item` sits on the About page: its own place, plus the help card's when
-    /// it is one of the card's folds.
+    /// The window-coordinate bounds `[x, y, width, height]` of the item named `object`.
+    pub fn item_bounds(&self, object: &str) -> [f64; 4] {
+        assert!(self.root.invoke_text("measureItem", object, 0));
+        let text = self.text("preferences", "itemBounds");
+        let parts: Vec<f64> = text
+            .split(',')
+            .map(|part| {
+                part.parse()
+                    .unwrap_or_else(|_| panic!("no item `{object}` ({text:?})"))
+            })
+            .collect();
+        [parts[0], parts[1], parts[2], parts[3]]
+    }
+
+    /// Top of a card or fold in the scrolling About content.
     pub fn about_top(&self, item: &str) -> f64 {
-        let fold = [
-            "diag-details",
-            "diag-recovery",
-            "diag-log",
-            "about-license-toggle",
-        ];
-        self.number(item, "y")
-            + if fold.contains(&item) {
-                self.number("diag-help-card", "y")
-            } else {
-                0.0
-            }
+        self.item_bounds(item)[1] - self.item_bounds(ABOUT_VIEW)[1]
+            + self.number(ABOUT_VIEW, "contentY")
     }
 
     /// Where the top of `card` (a card or a fold) sits in the About page's view, and the view's
@@ -290,19 +461,6 @@ impl OpenWindow {
             self.about_top(card) - self.number(ABOUT_VIEW, "contentY"),
             self.number(ABOUT_VIEW, "height"),
         )
-    }
-
-    /// The reader chooses `panel`'s section and opens the panel.
-    pub fn open_panel(&self, panel: Panel) {
-        self.choose(panel.section());
-        self.click(
-            OPEN_PANEL,
-            &format!(
-                "the {:?} page offers no way to {}",
-                panel.section(),
-                panel.component()
-            ),
-        );
     }
 }
 
@@ -383,12 +541,14 @@ impl Shortcut {
         self.open.text(&object, property)
     }
 
-    /// What the key sequence control reports after a recording: it holds `sequence`, then says
-    /// so.
-    pub fn record(&self, sequence: &str) {
+    /// Records the press of `key` with `modifiers`, as a person does.
+    pub fn record(&self, key: i32, modifiers: i32) {
         let recorder = self.part("recorder");
-        assert!(self.open.root.set_text(&recorder, "keySequence", sequence));
-        assert!(self.open.root.emit(&recorder, "keySequenceModified"));
+        assert!(self.open.root.emit(&recorder, "startCapturing"));
+        assert!(super::until(
+            || self.open.text(&recorder, "recording") == "true"
+        ));
+        self.open.root.press_key("", key, modifiers, "");
         super::settle();
     }
 }
@@ -696,7 +856,9 @@ impl OpenWindowBuilder {
         // free or locked state sets its own access.
         let mut model = self.model.unwrap_or_else(|| {
             let mut model = UiModel::for_locale(locale).preferences;
-            model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+            model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect();
             model
         });
         if let Some(edit) = self.edit {
@@ -921,6 +1083,44 @@ impl Drop for PinnedScheme {
     }
 }
 
+/// The appearance a person chose, in force for as long as the guard lives: unlike in
+/// [`PinnedScheme`], the window and the cards on it have surfaces of their own.
+pub struct AppliedScheme(PinnedScheme);
+
+impl AppliedScheme {
+    pub fn new(dark: bool) -> Self {
+        // From the other appearance, so the scheme is read again.
+        let pinned = PinnedScheme::new(!dark);
+        shim::apply_scheme(if dark {
+            SchemeChoice::Dark
+        } else {
+            SchemeChoice::Light
+        });
+        super::settle();
+        Self(pinned)
+    }
+}
+
+impl Drop for AppliedScheme {
+    fn drop(&mut self) {
+        shim::apply_scheme(SchemeChoice::System);
+    }
+}
+
+/// The colour (`#rrggbb`) `name` paints inside its upper edge, clear of its outline and its text.
+pub fn painted(open: &OpenWindow, name: &str) -> String {
+    let [_, _, width, _] = open
+        .root
+        .item_rect(name)
+        .unwrap_or_else(|| panic!("{name} is not drawn"));
+    let [alpha, red, green, blue] = open
+        .root
+        .item_pixel(name, width / 2.0, 4.0)
+        .unwrap_or_else(|| panic!("{name} paints nothing"));
+    assert_eq!(alpha, 255, "{name} is opaque");
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
+
 /// `TESSERA_QML_SCREENSHOT_DIR` when set: where the window's pictures are kept as evidence.
 pub fn kept_screenshot_dir() -> Option<PathBuf> {
     let dir = PathBuf::from(std::env::var_os("TESSERA_QML_SCREENSHOT_DIR")?);
@@ -938,6 +1138,21 @@ pub fn screenshot_dir() -> (PathBuf, Option<tempfile::TempDir>) {
     (scratch.path().to_path_buf(), Some(scratch))
 }
 
+/// With `TESSERA_QML_SCREENSHOT_DIR` set, keeps the picture of `root` in both appearances:
+/// `<name>-light.png` and `<name>-dark.png`.
+pub fn keep_both_schemes(root: Root, name: &str) {
+    let Some(dir) = kept_screenshot_dir() else {
+        return;
+    };
+    for (dark, scheme) in [(false, "light"), (true, "dark")] {
+        let _pinned = PinnedScheme::new(dark);
+        // An inline message fades in: the picture is taken after it ends.
+        shim::process_events(std::time::Duration::from_millis(600));
+        let path = dir.join(format!("{name}-{scheme}.png"));
+        assert!(root.grab_png(&path), "the window renders to {path:?}");
+    }
+}
+
 unsafe extern "C" {
     fn dup(fd: i32) -> i32;
     fn dup2(from: i32, to: i32) -> i32;
@@ -946,6 +1161,14 @@ unsafe extern "C" {
 
 /// Runs `run` and returns what it wrote to stderr (where Qt logs its warnings) with its result.
 pub fn logged_on_stderr<T>(run: impl FnOnce() -> T) -> (T, String) {
+    capture_stderr(|| {
+        let result = run();
+        crate::support::settle();
+        result
+    })
+}
+
+pub(crate) fn capture_stderr<T>(run: impl FnOnce() -> T) -> (T, String) {
     use std::os::fd::AsRawFd;
     let file = tempfile::tempfile().expect("a temporary file");
     // SAFETY: fd 2 is put back before the file is read; the saved copy is closed after.
@@ -953,7 +1176,6 @@ pub fn logged_on_stderr<T>(run: impl FnOnce() -> T) -> (T, String) {
     // SAFETY: `file` is open for the whole call; fd 2 is restored below.
     assert!(saved >= 0 && unsafe { dup2(file.as_raw_fd(), 2) } == 2);
     let result = run();
-    crate::support::settle();
     // SAFETY: `saved` is the copy of fd 2 taken above, still open.
     assert!(unsafe { dup2(saved, 2) } == 2);
     // SAFETY: `saved` is owned here and not used again.

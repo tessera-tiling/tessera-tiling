@@ -74,7 +74,13 @@ impl ConfirmDialog {
     ) -> ContentDialog {
         ContentDialog::new()
             .title(self.heading.clone())
-            .content(TextBlock::new().text(self.body.clone()))
+            .content(
+                windows_reactor::ScrollViewer::new().content(
+                    TextBlock::new()
+                        .text(self.body.clone())
+                        .text_wrapping(windows_reactor::TextWrapping::Wrap),
+                ),
+            )
             .primary_button_text(self.confirm.1.clone())
             .close_button_text(self.cancel.1.clone())
             .default_button(ContentDialogButton::Close)

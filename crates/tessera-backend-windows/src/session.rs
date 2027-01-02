@@ -20,7 +20,7 @@ pub(crate) use wake::WindowsWake;
 pub(crate) mod version_resource;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 #[cfg(windows)]
@@ -85,10 +85,14 @@ pub struct WindowsUser32Session<C: Win32Client> {
     pub(crate) clock: Arc<dyn Clock>,
     /// The desktop GUIDs windows named, with the workspace ids the core gave them.
     desktops: RefCell<WorkspaceRegistry<DesktopGuid>>,
+    /// The desktops that have a window, and the one the user is on.
+    live_desktops: RefCell<BTreeMap<WorkspaceId, DesktopGuid>>,
     /// Workspace of the virtual desktop the user is on, as the last snapshot that could tell.
     active_workspace: Cell<WorkspaceId>,
     /// Window metadata cache.
     metadata_cache: RefCell<HashMap<WindowId, WindowMetadata>>,
+    /// The windows that were open at the last inventory, shown or not.
+    open: RefCell<BTreeSet<WindowId>>,
     /// Ordering, backlog, loss and epoch of the events the session reports.
     pipeline: EventPipeline,
     /// Hotkey ids Tessera registered, with the action each triggers.
@@ -96,7 +100,7 @@ pub struct WindowsUser32Session<C: Win32Client> {
     /// Cached monitor records, invalidated on `WinEvent::DisplayChanged` or `WinEvent::Lost`.
     monitors_cache: RefCell<Option<Vec<MonitorInfoRecord>>>,
     /// Windows the user's pointer holds in a move or resize loop (`DragStarted` to `DragEnded`).
-    held: RefCell<tessera_backend::HeldDrags>,
+    held: RefCell<tessera_backend::HeldDrags<tessera_backend::events::move_size::MoveSize>>,
     /// Saved styles of windows Tessera placed in the real fullscreen mode.
     pub(crate) fullscreen_styles: RefCell<fullscreen::FullscreenStyles>,
     /// When the running pick by click gives up; `None` while none runs.
@@ -129,8 +133,10 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             client,
             clock,
             desktops: RefCell::new(WorkspaceRegistry::starting_at(WorkspaceId::FIRST)),
+            live_desktops: RefCell::default(),
             active_workspace: Cell::new(WorkspaceId::FIRST),
             metadata_cache: RefCell::new(HashMap::new()),
+            open: RefCell::default(),
             pipeline: EventPipeline::new(),
             hotkeys: RefCell::new(Vec::new()),
             monitors_cache: RefCell::new(None),
@@ -166,9 +172,13 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                     crate::adapter::WINDOWS_SLUG,
                     &"operation refused: the target window outranks Tessera (UIPI)",
                 );
-                Ok(OperationResult::permission_required())
+                Ok(OperationResult::from_refusal(
+                    tessera_backend::OperationRefusal::PermissionRequired,
+                ))
             }
-            Win32CallError::Unresponsive(_) => Ok(OperationResult::refused()),
+            Win32CallError::Unresponsive(_) => Ok(OperationResult::from_refusal(
+                tessera_backend::OperationRefusal::Unresponsive,
+            )),
             err @ (Win32CallError::WindowGone(_) | Win32CallError::ApiError { .. }) => {
                 Err(err.backend_error(BackendOperation::WindowObserve))
             }
@@ -181,17 +191,16 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
         Some(self)
     }
 
-    /// The device name (`\\.\DISPLAY1`): the output's name now shows the display's own
-    /// name, and saved choices stay keyed by the device.
-    fn output_storage_key(
+    /// The device name (`\\.\DISPLAY1`), which every earlier build wrote as the key.
+    fn output_handle(
         &self,
         output: tessera_backend::facets::OutputId,
-    ) -> Option<tessera_backend::OutputStorageKey> {
+    ) -> Option<tessera_backend::OutputHandle> {
         let layout = self.desktop_layout().ok()?;
         let placed = layout.placed().iter().find(|p| p.output == output)?;
-        Some(tessera_backend::OutputStorageKey {
-            key: placed.monitor.name.clone(),
-            legacy: Vec::new(),
+        Some(tessera_backend::OutputHandle {
+            handle: placed.monitor.name.clone(),
+            older_keys: Vec::new(),
         })
     }
 
@@ -229,6 +238,19 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
             .as_ref()
             .map(|wake| WakeDescriptor::borrow(wake.as_ref()))
     }
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.restore_desktops(known, next);
+        true
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn held_windows(&self) -> HashSet<WindowId> {
         self.held.borrow().windows()
     }
@@ -262,7 +284,13 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
             .borrow()
             .get(&window)
             .cloned()
-            .map(|metadata| metadata.with_own_process(own_pid, executable_of)))
+            .map(|metadata| {
+                metadata.with_own_process(own_pid, |pid| {
+                    self.client
+                        .executable_path(pid)
+                        .map(std::path::PathBuf::from)
+                })
+            }))
     }
 
     fn geometry_request(&self) -> Option<&dyn GeometryRequest> {
@@ -333,40 +361,20 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
 impl<C: Win32Client> ApplicationName for WindowsUser32Session<C> {
     fn application_name(&self, pid: Option<u32>, _app_id: &str) -> Option<String> {
         let pid = pid?;
+        let path = self.client.executable_path(pid)?;
         #[cfg(windows)]
         {
-            crate::system::executable_display_name(pid)
+            version_resource::name(&path)
         }
         #[cfg(not(windows))]
         {
-            let _ = pid;
+            let _ = path;
             None
         }
     }
 
     fn executable_name(&self, pid: u32) -> Option<String> {
-        #[cfg(windows)]
-        {
-            let path = crate::system::executable_path(pid)?;
-            tessera_backend::facets::executable_name(&path)
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = pid;
-            None
-        }
-    }
-}
-
-/// The executable of `pid`, for telling Tessera's own windows from other applications'.
-fn executable_of(pid: u32) -> Option<std::path::PathBuf> {
-    #[cfg(windows)]
-    {
-        crate::system::executable_path(pid).map(std::path::PathBuf::from)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pid;
-        None
+        let path = self.client.executable_path(pid)?;
+        tessera_backend::facets::executable_name(&path)
     }
 }

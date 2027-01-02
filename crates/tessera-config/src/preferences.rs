@@ -96,8 +96,8 @@ const UNKNOWN_CHOICE_ID: &str = "error-config-unknown-preference-value";
 /// verbatim, and read as the default. The type and variants come from the
 /// key's `CONFIG_KEYS` entry.
 ///
-/// A whole-number preference (`hud-duration-ms`, `centered-max-width-percent`,
-/// `adaptive-column-min-width-mm`) joins the lenient ones on a number outside
+/// A number preference (`hud-duration-ms`, `centered-max-width-percent`,
+/// `adaptive-column-min-width-mm`, `window-resize-step`) joins the lenient ones on a number outside
 /// its accepted range, so a value that would flash away, linger or squeeze a
 /// layout is reported instead of failing the load and taking every other
 /// preference down with it. A value
@@ -138,7 +138,22 @@ fn is_unknown_choice(key: &str, value: &RawValue) -> bool {
                 !(min.unwrap_or(0)..=max.unwrap_or(u64::MAX)).contains(&u64::from(ms))
             })
         }
+        (Some(crate::schema::ValueType::Float { min, max }), _) => {
+            raw_f64(value).is_some_and(|number| {
+                !(min.unwrap_or(f64::MIN)..=max.unwrap_or(f64::MAX)).contains(&number)
+            })
+        }
         _ => false,
+    }
+}
+
+/// The stored number of a fractional preference value, when there is one.
+fn raw_f64(value: &RawValue) -> Option<f64> {
+    match value {
+        RawValue::Float(number) => Some(*number),
+        RawValue::Integer(number) => Some(*number as f64),
+        RawValue::Unsigned(number) => Some(*number as f64),
+        _ => None,
     }
 }
 

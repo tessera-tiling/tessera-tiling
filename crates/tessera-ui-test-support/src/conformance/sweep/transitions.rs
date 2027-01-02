@@ -15,7 +15,7 @@ use crate::toolkit::names::ColorScheme;
 use crate::toolkit::profile::Profile;
 
 use super::{
-    PeerInventory, SWEPT_WIDTHS, SessionState, SweptPage, floating_rule, session_in, viewport,
+    PeerInventory, SWEPT_WIDTHS, SessionState, SweptPage, floating_rule, swept_session, viewport,
     window_tree,
 };
 
@@ -34,7 +34,7 @@ pub fn transitions<P: Profile>() -> Vec<Transition> {
     let [narrow, wide] = SWEPT_WIDTHS;
     let page = |section, state, width, edit: &dyn Fn(&mut PreferencesModel)| {
         // Each change is about patching, not wording: the session that offers every control.
-        let (mut model, windows) = session_in(state, crate::Platform::Linux);
+        let (mut model, windows) = swept_session(state, crate::Platform::Linux);
         edit(&mut model);
         SweptPage {
             section,

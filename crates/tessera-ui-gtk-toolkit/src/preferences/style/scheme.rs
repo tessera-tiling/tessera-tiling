@@ -2,7 +2,7 @@
 //! The dark scheme of the window: the GTK settings it follows, the provider override and the
 //! install of the stylesheet.
 
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use gtk4::prelude::*;
@@ -21,17 +21,68 @@ pub static FORCED_DARK: AtomicBool = AtomicBool::new(false);
 /// The scheme the user chose, as [`SchemeChoice::code`]; `System` until a window installs one.
 pub static CHOICE: AtomicU8 = AtomicU8::new(0);
 
-/// Fallback colour aliases for plain GTK4 themes (such as Greybird on XFCE, and the bare
-/// themes of the VMs that host this library's integration tests) that define `@theme_*`
-/// colours instead of libadwaita's `@window_*` and `@view_*` names. The aliases carry the
-/// light scheme of the core's palette, read here: the core owns the value, this crate names
-/// it. A name this provider leaves out is dropped whole where the theme cannot define it,
-/// and the UI loses the property (a fill, a border) that used it.
+thread_local! {
+    // The factory and the window share the default display and its application-wide choice.
+    static FALLBACK: OnceCell<gtk4::CssProvider> = const { OnceCell::new() };
+    static FALLBACK_DARK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A new peer factory must not shadow a window's dark colours with another light provider.
+pub(crate) fn install_fallback(display: &gtk4::gdk::Display) {
+    FALLBACK.with(|slot| {
+        slot.get_or_init(|| {
+            let provider = gtk4::CssProvider::new();
+            provider.load_from_string(&fallback_theme_colors());
+            gtk4::style_context_add_provider_for_display(
+                display,
+                &provider,
+                gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
+            );
+            provider
+        });
+    });
+}
+
+/// GTK resolves named colours through the provider, outside the window's class selectors.
+/// Keep the aliases below the theme so that native names always win.
+fn sync_fallback(dark: bool) {
+    if FALLBACK_DARK.replace(dark) != dark {
+        reload_fallback();
+    }
+}
+
+fn reload_fallback() {
+    FALLBACK.with(|slot| {
+        if let Some(provider) = slot.get() {
+            provider.load_from_string(&fallback_theme_colors());
+        }
+    });
+}
+
+fn fallback_action(dark: bool) -> ([u8; 3], [u8; 3]) {
+    tessera_ui::accent::AccentPaint::new(Color::Accent.srgb(dark), dark, Color::Card.srgb(dark))
+        .action(true)
+}
+
+/// What the fallback defines for an accent name: a lookup that answers this found no theme colour.
+pub(crate) fn fallback_accent(name: &str) -> Option<[u8; 3]> {
+    let dark = FALLBACK_DARK.get();
+    match name {
+        "accent_bg_color" => Some(fallback_action(dark).0),
+        "accent_color" => Some(Color::Focus.srgb(dark)),
+        _ => None,
+    }
+}
+
+/// The missing names of plain GTK themes, in the resolved scheme of the preferences window. A theme
+/// against that scheme keeps its own surfaces.
 pub fn fallback_theme_colors() -> String {
-    let hex = |role: Color| {
-        let [red, green, blue] = role.srgb(false);
-        format!("#{red:02x}{green:02x}{blue:02x}")
-    };
+    let dark = FALLBACK_DARK.get();
+    let (fill, ink) = fallback_action(dark);
+    let hex = |role: Color| tessera_ui::accent::to_hex(role.srgb(dark));
+    let window = super::legible_accent::theme(Color::WindowBackground, dark);
+    let [window_bg, view_bg, card_bg] =
+        tessera_ui_tables::gtk::accent_rules::fallback_surfaces(window, dark);
     format!(
         "\
 @define-color window_fg_color @theme_fg_color;
@@ -48,18 +99,15 @@ pub fn fallback_theme_colors() -> String {
 @define-color destructive_fg_color {destructive_fg};
 @define-color theme_selected_fg_color {on_selection};
 ",
-        window_bg = hex(Color::WindowBackground),
-        view_bg = hex(Color::Field),
         sidebar_bg = hex(Color::Sidebar),
-        card_bg = hex(Color::Card),
-        accent_bg = hex(Color::Accent),
-        accent_fg = hex(Color::OnAccent),
+        accent_bg = tessera_ui::accent::to_hex(fill),
+        accent_fg = tessera_ui::accent::to_hex(ink),
         accent = hex(Color::Focus),
         error = hex(Color::Danger),
         warning = hex(Color::Warning),
         success = hex(Color::Success),
         destructive_fg = hex(Color::OnDanger),
-        on_selection = hex(Color::OnSelection),
+        on_selection = tessera_ui::accent::to_hex(ink),
     )
 }
 
@@ -105,10 +153,12 @@ pub fn scheme_from_gtk_value(value: i32) -> Option<EffectiveScheme> {
 /// the settings carry, as it does for GTK itself, whose `gtk-theme-name` property keeps the
 /// desktop's value while the environment overrides the theme.
 pub fn theme_scheme(environment: Option<&str>, property: Option<&str>) -> ColorScheme {
-    classify_color_scheme(
-        environment.filter(|name| !name.is_empty()).or(property),
-        None,
-    )
+    let name = environment.filter(|name| !name.is_empty()).or(property);
+    // GTK draws its dark high-contrast variant for this name, which does not say "dark".
+    if name == Some("HighContrastInverse") {
+        return ColorScheme::Dark;
+    }
+    classify_color_scheme(name, None)
 }
 
 pub fn settings_theme_scheme(settings: &gtk4::Settings) -> ColorScheme {
@@ -170,6 +220,9 @@ impl EnvironmentAppearance for GtkEnvironmentAppearance {
     }
 
     fn prefers_high_contrast(&self) -> bool {
+        if super::contrast::PROVIDER.get() {
+            return true;
+        }
         if !gtk4::is_initialized_main_thread() {
             return false;
         }
@@ -179,6 +232,15 @@ impl EnvironmentAppearance for GtkEnvironmentAppearance {
         settings
             .gtk_theme_name()
             .is_some_and(|name| name.to_ascii_lowercase().contains("highcontrast"))
+            || settings
+                .find_property(super::contrast::CONTRAST)
+                .and_then(|_| {
+                    gtk4::glib::EnumValue::from_value(
+                        &settings.property_value(super::contrast::CONTRAST),
+                    )
+                    .map(|(_, value)| value.nick() == "more")
+                })
+                .unwrap_or(false)
     }
 }
 
@@ -208,6 +270,15 @@ pub fn system_scheme(
     })
 }
 
+// The theme still exposes its old colours during a settings notification.
+fn refresh_accent_after_theme_change() {
+    gtk4::glib::idle_add_local_once(|| {
+        crate::peers::factory::reload_styles();
+        reload_fallback();
+        super::contrast::sync();
+    });
+}
+
 /// Applies the system scheme to the window, falling back to GTK settings and theme appearance.
 pub fn sync_dark(window: &gtk4::Widget, settings: &gtk4::Settings, probe: bool) {
     let theme_named_dark = settings_theme_scheme(settings) == ColorScheme::Dark;
@@ -228,14 +299,21 @@ pub fn sync_dark(window: &gtk4::Widget, settings: &gtk4::Settings, probe: bool) 
         set_color_scheme(settings, SCHEME_DARK);
     } else if !theme_named_dark && FORCED_DARK.swap(false, Ordering::Relaxed) {
         set_color_scheme(settings, SCHEME_DEFAULT);
+        // GTK chose the variant of the new theme while the scheme was still dark, and a change of
+        // the scheme alone does not choose it again.
+        settings.notify("gtk-theme-name");
     }
     let choice = SchemeChoice::from_code(CHOICE.load(Ordering::Relaxed)).unwrap_or_default();
     let effective = choice.resolve(system_scheme(settings, window, probe));
+    if !window.has_css_class(super::SYSTEM_ACCENT_CLASS) {
+        sync_fallback(effective == EffectiveScheme::Dark);
+    }
     if effective == EffectiveScheme::Dark {
         window.add_css_class(DARK_CLASS);
     } else {
         window.remove_css_class(DARK_CLASS);
     }
+    refresh_accent_after_theme_change();
 }
 
 /// Tells the window that its provider's scheme is dark or light, for a provider whose scheme
@@ -251,6 +329,7 @@ pub fn set_provider_dark(window: &impl IsA<gtk4::Widget>, dark: bool) {
             window.remove_css_class(class);
         }
     }
+    refresh_accent_after_theme_change();
 }
 /// Whether `widget` belongs to a window whose resolved GTK scheme is dark.
 pub fn is_dark(widget: &impl IsA<gtk4::Widget>) -> bool {
@@ -270,13 +349,7 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
         return;
     };
     if !INSTALLED.swap(true, Ordering::Relaxed) {
-        let fallback = gtk4::CssProvider::new();
-        fallback.load_from_string(&fallback_theme_colors());
-        gtk4::style_context_add_provider_for_display(
-            &display,
-            &fallback,
-            gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
-        );
+        install_fallback(&display);
         let provider = gtk4::CssProvider::new();
         // The interactive controls take the platform accent after the rules that would paint
         // them in the brand teal: a later rule of the same specificity wins.
@@ -289,7 +362,9 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
         );
     }
     window.add_css_class(WINDOW_CLASS);
+    super::install_legible_accent(window);
     super::install_user_accent();
+    super::contrast::install(&settings);
     let sync = {
         let weak = window.upcast_ref::<gtk4::Widget>().downgrade();
         move |settings: &gtk4::Settings| {
@@ -357,6 +432,15 @@ mod scheme_contract_tests {
             ColorScheme::Dark
         );
         assert_eq!(theme_scheme(None, None), ColorScheme::Light);
+    }
+
+    #[test]
+    fn the_inverse_high_contrast_theme_is_dark() {
+        assert_eq!(
+            theme_scheme(None, Some("HighContrastInverse")),
+            ColorScheme::Dark
+        );
+        assert_eq!(theme_scheme(None, Some("HighContrast")), ColorScheme::Light);
     }
 
     #[test]

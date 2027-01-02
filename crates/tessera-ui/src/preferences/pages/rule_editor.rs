@@ -16,6 +16,7 @@
 //! The dialog node declares its size, a form sheet: [`Measure::FormDialogWidth`] wide and never
 //! lower than [`Measure::FormDialogMinHeight`], which no form state can change.
 
+use super::rules::{Commands, Field, Message, command};
 use crate::preferences::pages::notices::banner;
 use crate::preferences::rule_form::{RuleForm, RuleMatch, RuleSaveReason};
 use crate::preferences::{OpenWindowRow, OpenWindows, RulesState};
@@ -118,7 +119,7 @@ fn with_help(id: NodeId, mut control: TreeNode, help: TextRef) -> TreeNode {
 }
 
 /// The footer: why Save is off, Cancel and Save.
-fn footer(dialog: &NodeId, form: &RuleForm) -> TreeNode {
+fn footer(bindings: &mut Commands, dialog: &NodeId, form: &RuleForm) -> TreeNode {
     let id = dialog.child(dialogs::FOOTER_KEY);
     let reason = form.save_reason().map(|reason| match reason {
         RuleSaveReason::Application => tessera_i18n::ids::UI_RULE_EDITOR_NEEDS_APP,
@@ -146,13 +147,17 @@ fn footer(dialog: &NodeId, form: &RuleForm) -> TreeNode {
                 ..LayoutSpec::of(NodeKind::Note)
             }),
         )
-        .with_child(node(
+        .with_child(command(
+            bindings,
+            Message::Close,
             id.child(dialogs::CANCEL_KEY),
             NodeKind::Button,
             tessera_i18n::ids::UI_RULE_EDITOR_CANCEL,
         ))
         .with_child(
-            node(
+            command(
+                bindings,
+                Message::Save,
                 id.child(dialogs::SAVE_KEY),
                 NodeKind::Button,
                 tessera_i18n::ids::UI_RULE_EDITOR_SAVE,
@@ -165,6 +170,15 @@ fn footer(dialog: &NodeId, form: &RuleForm) -> TreeNode {
 /// The editor of `form` under `window`; `view` says what else it shows. `state` answers what
 /// the session offers and what the exception does.
 pub fn dialog(window: &NodeId, form: &RuleForm, state: &RulesState, view: &EditorView) -> TreeNode {
+    build(&mut Commands::default(), window, form, state, view)
+}
+pub(super) fn build(
+    bindings: &mut Commands,
+    window: &NodeId,
+    form: &RuleForm,
+    state: &RulesState,
+    view: &EditorView,
+) -> TreeNode {
     let id = dialog_id(window);
     let windows = state.open_windows();
     let title = if view.editing {
@@ -188,16 +202,23 @@ pub fn dialog(window: &NodeId, form: &RuleForm, state: &RulesState, view: &Edito
         ..LayoutSpec::of(NodeKind::Dialog)
     };
     let children = [
-        TreeNode::new(id.child(dialogs::CLOSE_KEY), NodeKind::Button)
+        bindings
+            .control(
+                id.child(dialogs::CLOSE_KEY),
+                NodeKind::Button,
+                Message::Close,
+            )
             .with_symbol(Symbol::Clear)
             .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_BUTTON_CLOSE)),
-        when(&id, form, state, view, &windows),
-        then(&id, form, state),
+        when(bindings, &id, form, state, view, &windows),
+        then(bindings, &id, form, state),
         reach(&id, form, state, &reached, view.bullet),
         // Nothing to apply while no open window is reached or the rule has no effect.
         with_help(
             apply.clone(),
-            node(
+            command(
+                bindings,
+                Message::Field(Field::Apply),
                 apply.child("switch"),
                 NodeKind::Switch,
                 tessera_i18n::ids::UI_RULE_EDITOR_APPLY_EXISTING,
@@ -220,7 +241,7 @@ pub fn dialog(window: &NodeId, form: &RuleForm, state: &RulesState, view: &Edito
                     .clone()
                     .map(|reason| banner(&id, "error", Level::Failure, [reason], None)),
             )
-            .chain([footer(&id, form)]),
+            .chain([footer(bindings, &id, form)]),
     )
 }
 
@@ -263,5 +284,106 @@ mod tests {
         assert_eq!(app.id, dialog_id(&window).child("when").child("app"));
         assert_eq!(app.layout.axis, Axis::Horizontal);
         assert!(app.layout.wrap, "the application line flows on when narrow");
+    }
+}
+
+#[cfg(test)]
+mod monitor_selector_tests {
+    use std::rc::Rc;
+
+    use tessera_i18n::Localizer;
+
+    use super::*;
+    use crate::preferences::PreferencesModel;
+    use crate::toolkit::id::Surface;
+
+    #[test]
+    fn monitor_choice_follows_workspace_and_lists_any_first() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.rule_monitor_choices = vec![
+            tessera_core::rules::StableMonitor::new("one", "Display one").unwrap(),
+            tessera_core::rules::StableMonitor::new("two", "Display two").unwrap(),
+        ];
+        let form = RuleForm {
+            area: Some(1),
+            monitor: tessera_core::rules::DestinationMonitor::Any,
+            monitor_choices: model.rule_monitor_choices.clone(),
+            ..RuleForm::default()
+        };
+        let state = RulesState::new(
+            model,
+            Rc::clone(&localizer),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+        );
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let editor = dialog(&window, &form, &state, &EditorView::default());
+        let then_id = dialog_id(&window).child("then");
+        let then = editor
+            .children
+            .iter()
+            .find(|part| part.id == then_id)
+            .expect("the Then group exists");
+        let workspace = then
+            .children
+            .iter()
+            .position(|part| part.id == then_id.child("area"))
+            .expect("workspace choice exists");
+        let monitor = then
+            .children
+            .iter()
+            .position(|part| part.id == then_id.child("monitor"))
+            .expect("monitor choice exists below workspace choice");
+        assert!(workspace < monitor);
+        let choice = then.children[monitor]
+            .children
+            .iter()
+            .find(|part| part.id == then_id.child("monitor").child("choice"))
+            .expect("monitor choice control exists");
+        assert_eq!(
+            choice.options.first().map(|option| option.key.as_str()),
+            Some("any")
+        );
+    }
+
+    #[test]
+    fn a_monitor_rule_says_why_no_workspace_can_be_named() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        let why = "No way to a workspace";
+        model.general.workspace_assignments_unsupported = Some(why.to_owned());
+        model.rule_monitor_choices = ["one", "two"]
+            .map(|key| tessera_core::rules::StableMonitor::new(key, key).unwrap())
+            .to_vec();
+        let state = RulesState::new(
+            model,
+            Rc::clone(&localizer),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+        );
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let form = state.new_rule_form(None);
+        let editor = dialog(&window, &form, &state, &EditorView::default());
+        let then_id = dialog_id(&window).child("then");
+        let then = editor.children.iter().find(|part| part.id == then_id);
+        let parts = &then.expect("the Then group exists").children;
+        assert!(parts.iter().any(|part| part.id == then_id.child("monitor")));
+        let area = parts
+            .iter()
+            .find(|part| part.id == then_id.child("area"))
+            .expect("the workspace line exists");
+        assert!(
+            area.children
+                .iter()
+                .all(|part| part.kind != NodeKind::Choice)
+        );
+        let said = |part: &TreeNode| part.text.as_ref().map(|text| text.resolve(&localizer));
+        assert!(
+            area.children
+                .iter()
+                .any(|part| said(part).as_deref() == Some(why)),
+            "the editor gives the reason"
+        );
     }
 }

@@ -35,7 +35,13 @@ fn rect(x: i32) -> Rect {
 }
 
 fn drained(gate: &mut EventGate<Event>) -> Vec<u64> {
-    gate.drain().iter().map(|event| event.seq).collect()
+    gate.drain()
+        .into_iter()
+        .filter_map(|slot| match slot {
+            tessera_backend::Slot::Event(event) => Some(event.seq),
+            tessera_backend::Slot::Lost { .. } => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -63,7 +69,15 @@ fn a_gap_is_an_error_that_drops_the_event_and_demands_a_resnapshot() {
     assert!(gate.resnapshot_required());
     // The expectation moved past the gap.
     assert_eq!(gate.ingest(event(4)), Ok(Intake::Queued));
-    assert_eq!(drained(&mut gate), [1, 4]);
+    use tessera_backend::Slot;
+    assert_eq!(
+        gate.drain(),
+        [
+            Slot::Event(event(1)),
+            Slot::Lost { dropped: 1 },
+            Slot::Event(event(4))
+        ]
+    );
 }
 
 #[test]
@@ -116,6 +130,40 @@ fn each_effect_changes_only_what_it_names() {
 }
 
 #[test]
+fn a_frame_reply_supersedes_only_frames_received_before_it_for_its_window() {
+    let mut gate = EventGate::new();
+    let frame = |seq, window, x| {
+        with(
+            seq,
+            EventEffect::Frame {
+                window,
+                frame: Some(rect(x)),
+            },
+        )
+    };
+    use tessera_backend::Slot;
+    gate.ingest(frame(1, 7, 1)).unwrap();
+    gate.ingest(frame(2, 8, 2)).unwrap();
+    gate.ingest(event(3)).unwrap();
+    gate.accept_frame_reply(7, rect(3));
+    assert_eq!(gate.frame(7), Some(rect(3)));
+    gate.ingest(frame(4, 7, 4)).unwrap();
+    assert_eq!(
+        gate.drain(),
+        [
+            Slot::Event(frame(2, 8, 2)),
+            Slot::Event(event(3)),
+            Slot::Event(frame(4, 7, 4)),
+        ]
+    );
+    assert_eq!(gate.frame(7), Some(rect(4)));
+    gate.restart(false);
+    gate.ingest(frame(1, 7, 5)).unwrap();
+    assert_eq!(drained(&mut gate), [1]);
+    assert_eq!(gate.frame(7), Some(rect(5)));
+}
+
+#[test]
 fn a_full_backlog_drops_the_oldest_and_demands_a_resnapshot() {
     let mut gate = EventGate::new();
     let limit = EVENT_QUEUE_LIMIT as u64;
@@ -154,11 +202,11 @@ fn a_restart_keeps_nothing_of_the_previous_stream() {
 }
 
 #[test]
-fn clearing_the_backlog_keeps_the_expectation_and_the_frames() {
+fn draining_the_backlog_keeps_the_expectation_and_the_frames() {
     let mut gate = EventGate::new();
     gate.ingest(event(1)).expect("in order");
     gate.set_frame(9, rect(9));
-    gate.clear_backlog();
+    assert_eq!(drained(&mut gate), [1]);
     assert!(gate.drain().is_empty());
     assert_eq!(gate.frame(9), Some(rect(9)));
     assert_eq!(gate.ingest(event(2)), Ok(Intake::Queued));

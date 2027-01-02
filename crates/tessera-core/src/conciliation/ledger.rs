@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use crate::backoff::BackoffPolicy;
 use crate::geometry::Rect;
 use crate::layout::WindowId;
+use crate::observed::WindowMove;
 
 use super::frame_ledger::FrameLedger;
 use super::order::{ObservedWindow, Order, StateOrder};
@@ -38,6 +39,7 @@ pub(super) struct Core {
     /// conciliator's counter when the order is issued, and again each time a
     /// stable stretch gives the spent budget back.
     pub(super) generation: u64,
+    pub(super) movement: Option<WindowMove>,
     pub(super) wait: Wait,
     /// Since when the order has been satisfied or explained without a
     /// divergence in between; the next divergence takes it.
@@ -51,6 +53,7 @@ impl Core {
         Self {
             attempts: 0,
             generation,
+            movement: None,
             wait: Wait::Unsent,
             stable_since: None,
             reported: None,
@@ -155,7 +158,11 @@ impl StateLedger {
         self.core.send(now, timeout);
         match self.order {
             StateOrder::Iconify => Correction::Iconify { window },
-            StateOrder::Workspace(workspace) => Correction::MoveToWorkspace { window, workspace },
+            StateOrder::Workspace(workspace) => Correction::MoveToWorkspace {
+                window,
+                workspace,
+                movement: self.core.movement.clone(),
+            },
         }
     }
 }
@@ -165,7 +172,7 @@ impl StateLedger {
 /// give-up it is released by.
 #[derive(Debug)]
 pub(super) enum Ledger {
-    Frame(FrameLedger),
+    Frame(Box<FrameLedger>),
     State(StateLedger),
 }
 
@@ -190,23 +197,32 @@ impl Ledger {
             })
         };
         match order {
-            Order::Frame(frame) => Self::Frame(FrameLedger::new(frame, generation, rearm)),
+            Order::Frame(frame) => {
+                Self::Frame(Box::new(FrameLedger::new(frame, generation, rearm)))
+            }
             Order::Iconify => state(StateOrder::Iconify),
             Order::Workspace(workspace) => state(StateOrder::Workspace(workspace)),
         }
     }
 
-    fn core(&self) -> &Core {
+    pub(super) fn core(&self) -> &Core {
         match self {
             Self::Frame(ledger) => &ledger.core,
             Self::State(ledger) => &ledger.core,
         }
     }
 
-    fn core_mut(&mut self) -> &mut Core {
+    pub(super) fn core_mut(&mut self) -> &mut Core {
         match self {
             Self::Frame(ledger) => &mut ledger.core,
             Self::State(ledger) => &mut ledger.core,
+        }
+    }
+
+    pub(super) fn as_frame(&self) -> Option<&FrameLedger> {
+        match self {
+            Self::Frame(ledger) => Some(ledger),
+            Self::State(_) => None,
         }
     }
 
@@ -228,6 +244,13 @@ impl Ledger {
     pub(super) fn frame_target(&self) -> Option<Rect> {
         match self {
             Self::Frame(ledger) => Some(ledger.target),
+            Self::State(_) => None,
+        }
+    }
+
+    pub(super) fn requested_frame(&self) -> Option<Rect> {
+        match self {
+            Self::Frame(ledger) => Some(ledger.requested_frame()),
             Self::State(_) => None,
         }
     }
@@ -293,9 +316,11 @@ impl Ledger {
     pub(super) fn record_satisfied(&mut self, now: Instant) -> bool {
         match self {
             Self::Frame(ledger) => {
+                ledger.core.movement = None;
                 ledger.core.stable_since.get_or_insert(now);
                 ledger.core.wait = Wait::Unsent;
                 ledger.outcome = None;
+                ledger.replaced = None;
                 true
             }
             Self::State(_) => false,

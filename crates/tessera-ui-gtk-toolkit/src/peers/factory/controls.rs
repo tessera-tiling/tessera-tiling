@@ -57,21 +57,14 @@ impl GtkFactory {
         // A pop-up with nothing chosen shows the words of its node in its own frame: a caption
         // beside it would say them twice (the "Move to…" of a window row and of the selection
         // bar).
-        let captionless = self.captionless(node) || node.selected.is_none();
-        // Only a value beside its caption keeps the legible floor: a captionless pop-up sits in
-        // a card whose least width is `AreaCardMinWidth`, which 12 characters would outgrow.
-        let min_chars = if captionless {
-            -1
-        } else {
-            tessera_ui::toolkit::layout::VALUE_TEXT_MIN_CHARS
-        };
+        let (caption, min_chars, min_width) =
+            tessera_ui::toolkit::realize::gtk_choice_minimum(self.captionless(node), node.selected);
         let dropdown = choice_dropdown(&[], min_chars);
-        if !captionless {
+        if caption {
             value_column(&dropdown);
-        } else if node.selected.is_none() {
-            // The select of the prototype is as wide as its widest destination ("Move to…" of a
-            // window row, 130 px at 1120): the pop-up keeps that floor whatever the first label.
-            dropdown.set_size_request(MOVE_TO_CHOOSER_MIN_WIDTH, -1);
+        }
+        if let Some(min_width) = min_width {
+            dropdown.set_size_request(min_width, -1);
         }
         let send = self.reporter(node);
         let placeholder = Rc::new(Cell::new(0));
@@ -81,13 +74,14 @@ impl GtkFactory {
                 let at = dropdown.selected();
                 if at != gtk4::INVALID_LIST_POSITION
                     && let Ok(at) = usize::try_from(at)
-                    && let Some(at) = at.checked_sub(placeholder.get())
+                    && let Some(at) =
+                        tessera_ui::toolkit::realize::ChoiceDisplay::edit(at, placeholder.get())
                 {
                     send(Edit::Choice(at));
                 }
             }
         });
-        let mut built = if captionless {
+        let mut built = if !caption {
             dropdown.set_valign(gtk4::Align::Center);
             let sink = self.tooltip_sink(node, dropdown.upcast_ref());
             Built::new(&dropdown, sink)
@@ -143,6 +137,7 @@ impl GtkFactory {
             return self.control(node, built);
         }
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        root.add_css_class("tessera-option");
         let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         root.append(&radio);
         root.append(&lines);
@@ -180,7 +175,8 @@ impl GtkFactory {
         if let Some(built) = self.adopted(node) {
             return self.control(node, built);
         }
-        let button = gtk4::ColorDialogButton::new(Some(gtk4::ColorDialog::new()));
+        let dialog = gtk4::ColorDialog::builder().with_alpha(false).build();
+        let button = gtk4::ColorDialogButton::new(Some(dialog));
         value_column(&button);
         let send = self.reporter(node);
         button.connect_rgba_notify(move |button| {
@@ -272,6 +268,9 @@ impl GtkFactory {
             return self.control(node, Built::new(&label, TextSink::Label(label.clone())));
         }
         let built = chip();
+        if tessera_ui::toolkit::component::is_permission_level(&node.id) {
+            built.root.add_css_class("permission-level");
+        }
         if let Some(class) = pill_class(node.look) {
             built.root.remove_css_class(CHIP_CLASS);
             built.root.add_css_class(class);
@@ -281,7 +280,16 @@ impl GtkFactory {
                 chip.set_tooltip_text(Some(name));
             }
             let send = self.reporter(node);
-            chip.connect_clicked(move |_| send(Edit::Press));
+            let guard = self.guard(node);
+            chip.connect_clicked(move |chip| {
+                // GTK toggles before reporting a press. Restore the last
+                // checked state until the tree changes it, even when no filter is selected.
+                let previous = !chip.is_active();
+                if guard.is_shown(&Edit::Toggle(previous)) {
+                    chip.set_active(previous);
+                }
+                send(Edit::Press);
+            });
         }
         // A monitor of the map is drawn at the size the core gives it (`.mon-node`).
         // shortcut: the size is set when the chip is made; a monitor resized while the page is

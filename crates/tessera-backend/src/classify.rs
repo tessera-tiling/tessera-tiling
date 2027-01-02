@@ -34,6 +34,8 @@ pub enum FaultKind {
     Refused,
     /// The platform did not answer in time.
     Timeout,
+    /// The observation on which the request depends must be refreshed.
+    StaleState,
     /// The connection to the platform ended.
     Disconnected,
     /// The platform answered with a reply or property that is structurally invalid.
@@ -50,7 +52,7 @@ impl FaultKind {
     pub const fn class(self) -> ErrorClass {
         match self {
             Self::Refused => ErrorClass::Refused,
-            Self::Timeout => ErrorClass::Transient,
+            Self::Timeout | Self::StaleState => ErrorClass::Transient,
             Self::Malformed | Self::Unavailable => ErrorClass::Permanent,
             Self::Disconnected | Self::Internal => ErrorClass::Fatal,
         }
@@ -62,6 +64,7 @@ impl FaultKind {
         match self {
             Self::Refused => "refused",
             Self::Timeout => "timeout",
+            Self::StaleState => "stale_state",
             Self::Disconnected => "disconnected",
             Self::Malformed => "malformed",
             Self::Unavailable => "unavailable",

@@ -4,14 +4,18 @@
 
 mod about;
 mod app_glyph;
+mod button_padding;
 mod common;
+mod cycle_keys;
 mod dialogs;
+pub(crate) mod fixed_font;
 mod forms;
 mod gallery;
 mod gallery_bounds;
 mod layouts;
 mod margins;
 mod matrix;
+mod occluded_pictures;
 mod rich_controls;
 mod rich_layouts;
 mod rich_rules;
@@ -27,10 +31,14 @@ mod shortcut_recorder;
 mod shortcuts;
 mod sidebar_search;
 mod surface_tokens;
+mod text_weights;
+mod unfocused_badge;
 
 /// The tests of this group; the ones whose QML holds KDE's `KeySequenceItem` need `org/kde/kquickcontrols`.
 pub fn tests() -> Vec<(&'static str, fn())> {
     let mut all = [
+        button_padding::TESTS,
+        fixed_font::TESTS,
         gallery_bounds::TESTS,
         rich_controls::TESTS,
         rich_layouts::TESTS,
@@ -44,12 +52,14 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         &[
             about::TESTS,
             app_glyph::TESTS,
+            cycle_keys::TESTS,
             dialogs::TESTS,
             forms::TESTS,
             gallery::TESTS,
             layouts::TESTS,
             margins::TESTS,
             matrix::TESTS,
+            occluded_pictures::TESTS,
             rows::TESTS,
             rules_editor::TESTS,
             rules_list::TESTS,
@@ -60,6 +70,8 @@ pub fn tests() -> Vec<(&'static str, fn())> {
             shortcuts::TESTS,
             sidebar_search::TESTS,
             surface_tokens::TESTS,
+            unfocused_badge::TESTS,
+            text_weights::TESTS,
         ]
         .concat(),
     ));

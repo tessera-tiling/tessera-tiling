@@ -149,7 +149,7 @@ fn layout_cycle_and_default_edits_update_the_model_and_persist() {
             model.layouts.active_cycle,
             [LayoutId::Wide, LayoutId::Column]
         );
-        assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+        assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
         assert_eq!(model.selected_layout, LayoutId::Wide);
         assert!(
             announcement.is_some(),
@@ -164,7 +164,7 @@ fn layout_cycle_and_default_edits_update_the_model_and_persist() {
         )
         .unwrap();
         assert_eq!(
-            fx.session.state().shared_layout().layout,
+            fx.session.state().effective(None).layout(),
             LayoutId::Column,
             "{locale}"
         );
@@ -177,7 +177,7 @@ fn layout_cycle_and_default_edits_update_the_model_and_persist() {
             [LayoutId::Wide, LayoutId::Column]
         );
         assert_eq!(
-            restarted.state().shared_layout().layout,
+            restarted.state().effective(None).layout(),
             LayoutId::Column,
             "{locale}"
         );
@@ -273,10 +273,9 @@ fn an_empty_window_identity_selector_is_dropped_and_the_valid_rows_are_kept() {
 }
 
 #[test]
-fn a_failed_save_of_the_windows_rules_is_localized_and_rolls_the_rules_back() {
+fn a_failed_save_of_the_windows_rules_is_localized_and_keeps_the_new_rules() {
     for locale in shipped_locales() {
         let mut fx = open(locale, SEED);
-        let before = fx.session.config().clone();
         block_saves(&fx.config);
 
         let error = apply_change(
@@ -286,13 +285,16 @@ fn a_failed_save_of_the_windows_rules_is_localized_and_rolls_the_rules_back() {
         .expect_err("the save must fail");
 
         assert_localized(&error, message_ids::CONFIG_SAVE);
-        assert_eq!(fx.session.config(), &before, "{locale}: edit rolled back");
-        assert_eq!(floating_ids(&fx.session), ["Calculator"]);
+        assert_eq!(
+            floating_ids(&fx.session),
+            ["Calculator", "Gimp"],
+            "{locale}"
+        );
     }
 }
 
 #[test]
-fn a_failed_save_of_the_layout_cycle_is_localized_and_keeps_the_saved_cycle() {
+fn a_failed_save_of_the_layout_cycle_is_localized_and_keeps_the_new_cycle() {
     for locale in shipped_locales() {
         let mut fx = open(locale, SEED);
         block_saves(&fx.config);
@@ -306,8 +308,8 @@ fn a_failed_save_of_the_layout_cycle_is_localized_and_keeps_the_saved_cycle() {
         assert_localized(&error, message_ids::CONFIG_SAVE);
         assert_eq!(
             preferences_model(&fx.session).layouts.active_cycle,
-            [LayoutId::Tall, LayoutId::Wide],
-            "{locale}: the cycle the user saved stays"
+            [LayoutId::Column],
+            "{locale}"
         );
     }
 }
@@ -332,7 +334,7 @@ fn disabling_every_layout_falls_back_to_the_default_cycle_instead_of_stranding_t
         .unwrap();
         let defaults = tessera_config::AppConfig::default().layouts;
         assert!(
-            defaults.contains(&fx.session.state().shared_layout().layout),
+            defaults.contains(&fx.session.state().effective(None).layout()),
             "{locale}"
         );
     }

@@ -7,6 +7,7 @@
 
 use std::pin::Pin;
 
+use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use serde_json::json;
 use tessera_ui::SectionId;
@@ -14,15 +15,16 @@ use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
 
-use crate::peers::json::{drawn_of, node_json};
+use crate::peers::json::{drawn_json, node_json};
 use crate::platform::bridge;
-use crate::preferences::pages::layouts::*;
+use crate::preferences::app::PageRead;
 use crate::preferences::pages::settings::find;
-use crate::preferences::pictures::{layout_detail_preview_url, layout_preview_url};
 
 #[derive(Default)]
 pub struct LayoutsControllerRust {
     data: QString,
+    /// What `data` was made from.
+    read: Option<PageRead>,
 }
 
 #[cxx_qt::bridge]
@@ -55,6 +57,21 @@ mod qobject {
         /// A number field of the page changed.
         #[qinvokable]
         fn number(self: Pin<&mut LayoutsController>, id: &QString, value: i32);
+        /// Minus or plus (`by` steps) of a number of the page whose box reads `typed`.
+        #[qinvokable]
+        fn step(self: Pin<&mut LayoutsController>, id: &QString, by: i32, typed: &QString);
+        /// What `key` does in the box of a number, by the rule of the core: `keep`, `drop`,
+        /// `up`, `down` or nothing.
+        #[qinvokable]
+        #[cxx_name = "boxAct"]
+        fn box_act(self: &LayoutsController, key: &QString, edited: bool) -> QString;
+        /// Whether that minus or plus is on.
+        #[qinvokable]
+        #[cxx_name = "canStep"]
+        fn can_step(self: &LayoutsController, id: &QString, by: i32, typed: &QString) -> bool;
+        /// The reader typed `text` in a field of the page.
+        #[qinvokable]
+        fn edit(self: Pin<&mut LayoutsController>, id: &QString, text: &QString);
         /// A search answer names `anchor`: the controller shows it.
         #[qinvokable]
         fn reveal(self: Pin<&mut LayoutsController>, anchor: &QString);
@@ -78,19 +95,25 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "dropOnto"]
         fn drop_onto(self: Pin<&mut LayoutsController>, id: &QString, onto: &QString);
-        /// The picture of the layout `key` as a data URI, drawn with the main pane as the
-        /// session holds it, in the `dark` or the light colors; `""` when it has none.
         #[qinvokable]
-        fn preview(self: &LayoutsController, key: &QString, dark: bool) -> QString;
-        /// The picture of the layout `key` for the detail pane: like `preview`, with the gap and
-        /// the screen edges the user set.
+        #[cxx_name = "acceptsRowDrop"]
+        fn accepts_row_drop(self: &LayoutsController, same: bool, has_node: bool) -> bool;
         #[qinvokable]
-        #[cxx_name = "detailPreview"]
-        fn detail_preview(self: &LayoutsController, key: &QString, dark: bool) -> QString;
+        #[cxx_name = "markerAtTop"]
+        fn marker_at_top(self: &LayoutsController, target: i32, source: i32) -> bool;
     }
 }
 
 impl qobject::LayoutsController {
+    fn accepts_row_drop(&self, same: bool, has_node: bool) -> bool {
+        tessera_ui::toolkit::event::reorder::accepts_layout_drop(same, has_node)
+    }
+
+    fn marker_at_top(&self, target: i32, source: i32) -> bool {
+        use tessera_ui::toolkit::event::reorder::{DropEdge, drop_edge};
+        drop_edge(i64::from(target), i64::from(source)) == DropEdge::Top
+    }
+
     fn load(self: Pin<&mut Self>) {
         if let Some(app) = bridge::app() {
             let shown = app.controller().shown() == SectionId::Layouts;
@@ -103,23 +126,28 @@ impl qobject::LayoutsController {
         self.render();
     }
 
-    fn render(self: Pin<&mut Self>) {
+    fn render(mut self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
-        let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::Layouts)
-        else {
+        if app.controller().shown() != SectionId::Layouts {
+            return;
+        }
+        let Some(mut read) = app.page_read() else {
             return;
         };
+        // A draw is told once it is over: a page read since then is read already.
+        if self.read.as_ref() == Some(&read) {
+            return;
+        }
         let factory = app.factory();
-        let heard = app.heard();
+        let heard = &read.heard;
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, read.tree.root()),
             "dialog": app.question_json(),
-            "drawn": drawn_of(&factory),
+            "drawn": drawn_json(&factory.picture_values()),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
+        read.published(&app);
+        self.as_mut().rust_mut().read = Some(read);
         self.set_data(QString::from(data.to_string()));
     }
 
@@ -150,6 +178,46 @@ impl qobject::LayoutsController {
         if let Ok(value) = u32::try_from(value) {
             self.act(id, Edit::Number(value));
         }
+    }
+
+    fn step(self: Pin<&mut Self>, id: &QString, by: i32, typed: &QString) {
+        self.act(
+            id,
+            Edit::Step {
+                by,
+                typed: typed.to_string(),
+            },
+        );
+    }
+
+    fn box_act(&self, key: &QString, edited: bool) -> QString {
+        use tessera_ui::toolkit::input::{BoxAct, BoxKey, box_act};
+        let key = match key.to_string().as_str() {
+            "return" => BoxKey::Return,
+            "escape" => BoxKey::Escape,
+            "up" => BoxKey::Up,
+            "down" => BoxKey::Down,
+            "left" => BoxKey::FocusLeft,
+            _ => return QString::from(""),
+        };
+        QString::from(match box_act(key, edited) {
+            Some(BoxAct::Keep) => "keep",
+            Some(BoxAct::Drop) => "drop",
+            Some(BoxAct::Step(by)) if by > 0 => "up",
+            Some(BoxAct::Step(_)) => "down",
+            None => "",
+        })
+    }
+
+    fn can_step(&self, id: &QString, by: i32, typed: &QString) -> bool {
+        bridge::app().is_some_and(|app| {
+            app.controller()
+                .can_step(&id.to_string(), by, &typed.to_string())
+        })
+    }
+
+    fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
+        self.act(id, Edit::Text(text.to_string()));
     }
 
     fn reveal(self: Pin<&mut Self>, anchor: &QString) {
@@ -195,13 +263,5 @@ impl qobject::LayoutsController {
             app.post(WindowInput::Drop { node, onto });
         }
         self.render();
-    }
-
-    fn preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, layout_preview_url)
-    }
-
-    fn detail_preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, layout_detail_preview_url)
     }
 }

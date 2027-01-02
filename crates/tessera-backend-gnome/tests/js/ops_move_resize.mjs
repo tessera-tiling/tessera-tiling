@@ -53,17 +53,96 @@ for (const mode of ['later', 'never']) {
     await tick();
     assert.equal(answers(h).length, 1, `${mode}: a later frame change answers nothing more`);
 }
-// A window still maximized is restored first, since Mutter ignores a frame request for it.
-{
+// Either maximized axis must be restored before Mutter receives the frame request.
+for (const [horizontal, vertical] of [[true, false], [false, true], [true, true]]) {
     const h = await boot({}, framed('at once'));
     let restored = 0;
-    h.win.hMax = true;
-    h.win.vMax = true;
+    h.win.hMax = horizontal;
+    h.win.vMax = vertical;
     const unmaximize = h.win.unmaximize;
     h.win.unmaximize = () => { restored++; unmaximize(); };
     await moveResize(h);
-    assert.equal(restored, 1);
+    assert.equal(restored, 1, `maximized axes ${horizontal}/${vertical}`);
     assert.equal(only(h).status, 'applied');
+}
+// Restoring makes the window smaller, but neither its old size nor its old origin replaces the request.
+for (const x of [TARGET.x, TARGET.x + 640]) {
+    const h = await boot({}, framed('at once'));
+    h.win.frame = { ...TARGET };
+    h.win.hMax = h.win.vMax = true;
+    const unmaximize = h.win.unmaximize;
+    h.win.unmaximize = () => { unmaximize(); h.win.frame = { ...START }; };
+    const frame = { ...TARGET, x };
+    await moveResize(h, { frame });
+    assert.deepEqual(h.win.requested, frame);
+    assert.deepEqual(only(h).detail.observed_frame, frame);
+}
+// An X11 window in Mutter: a size that Mutter fits to what the window accepts is applied from the old frame, the side
+// the window's gravity names held still, so the requested position is lost. A bare move keeps the size.
+const x11 = (fit, gravity) => w => {
+    framed('at once')(w);
+    w.clientType = 'x11';
+    w.calls = [];
+    w.move_frame = (userOp, x, y) => {
+        w.calls.push(['move', userOp]);
+        w.frame = { ...w.frame, x, y };
+    };
+    w.move_resize_frame = (userOp, x, y, width, height) => {
+        w.calls.push(['move and resize', userOp]);
+        const size = fit(width, height);
+        const kept = size.width === width && size.height === height;
+        const old = w.frame;
+        const held = gravity === 'south-east'
+            ? { x: old.x + old.width - size.width, y: old.y + old.height - size.height }
+            : { x: old.x, y: old.y };
+        w.frame = { ...(kept ? { x, y } : held), ...size };
+    };
+};
+const steps = (width, height) => ({ width: width - width % 7, height: height - height % 13 });
+const minimum = (width, height) => ({ width: Math.max(width, 700), height });
+const exact = (width, height) => ({ width, height });
+for (const [name, fit, gravity, requests] of [
+    ['size steps', steps, 'north-west', 2],
+    ['size steps, held at the lower right', steps, 'south-east', 2],
+    ['a minimum size', minimum, 'north-west', 2],
+    ['any size', exact, 'north-west', 1],
+]) {
+    const h = await boot({}, x11(fit, gravity));
+    await moveResize(h);
+    assert.deepEqual(only(h).detail.observed_frame, { x: TARGET.x, y: TARGET.y, ...fit(TARGET.width, TARGET.height) }, name);
+    assert.deepEqual(h.win.calls, [['move and resize', true], ['move', true]].slice(0, requests), name);
+}
+// A Wayland window applies the frame once its client answers: a move before that would order its old size again.
+{
+    const h = await boot({}, w => {
+        framed('later')(w);
+        w.move_frame = () => assert.fail('a second request');
+    });
+    await moveResize(h);
+    assert.deepEqual(only(h).detail.observed_frame, START);
+}
+// Asked for a size outside the limits of a Wayland window, Mutter fits it and keeps the old position. The size the
+// window will have anyway is asked for instead, so the position arrives with it.
+for (const [name, limits, size] of [
+    ['a minimum above the place', { min: [true, 700, 300] }, { width: 700, height: 480 }],
+    ['a maximum below the place', { max: [true, 500, 400] }, { width: 500, height: 400 }],
+    ['one axis limited', { max: [true, 500, 2147483647] }, { width: 500, height: 480 }],
+    ['the place within the limits', { min: [true, 300, 200], max: [true, 900, 900] }, { width: 640, height: 480 }],
+    ['a minimum above the maximum, which Mutter resolves to the minimum', { min: [true, 700, 300], max: [true, 500, 900] }, { width: 700, height: 480 }],
+    ['no limits', { min: [false, 0, 0], max: [false, 0, 0] }, { width: 640, height: 480 }],
+    ['a minimum with a shadow', { min: [true, 740, 340], shadow: 20 }, { width: 700, height: 480 }],
+    ['a maximum with a shadow', { max: [true, 640, 440], shadow: 20 }, { width: 600, height: 400 }],
+    ['one axis limited, with a shadow', { max: [true, 540, 2147483647], shadow: 20 }, { width: 500, height: 480 }],
+]) {
+    const h = await boot({}, w => {
+        framed('later')(w);
+        w.shadow = limits.shadow;
+        w.get_min_size = () => limits.min ?? [false, 0, 0];
+        w.get_max_size = () => limits.max ?? [false, 0, 0];
+        w.move_frame = () => assert.fail('a second request');
+    });
+    await moveResize(h);
+    assert.deepEqual(h.win.requested, { x: TARGET.x, y: TARGET.y, ...size }, name);
 }
 // A window that is not there is denied, and nothing is requested.
 {

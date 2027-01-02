@@ -20,6 +20,7 @@ use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::child_form;
 use tessera_ui::toolkit::realize::Placement;
 
 use super::super::chrome::{DialogHost, GtkLook, TreeRealizer};
@@ -92,13 +93,16 @@ impl Question {
 
     /// Shows the question `request` names, whose tree is `tree`, over `parent`.
     pub(super) fn show(&self, request: &DialogRequest, tree: &Tree, parent: Option<&gtk4::Window>) {
-        let owner_hosted = matches!(request, DialogRequest::AddToCycle { .. });
+        use tessera_ui::preferences::pages::dialogs::{
+            CANCEL_KEY, question_focus, requests_owner_sheet,
+        };
+        let owner_hosted = requests_owner_sheet(request);
         let root_node = tree.root().clone();
         let root = root_node.id.clone();
         let default = default_button(&root_node);
         let escape_target = behavior(&root_node)
             .and_then(|declared| declared.escape)
-            .unwrap_or_else(|| root.child("cancel"));
+            .unwrap_or_else(|| root.child(CANCEL_KEY));
         let drawn = (self.session.snapshot_provider)().drawn;
         let spoken = self.session.spoken();
         let realized =
@@ -123,6 +127,9 @@ impl Question {
                 self.answer(&escape_target);
                 return;
             };
+            if let Some(viewport) = body.parent().and_downcast::<gtk4::Viewport>() {
+                viewport.set_child(gtk4::Widget::NONE);
+            }
             body.set_visible(true);
             let title = root_node
                 .text
@@ -137,22 +144,48 @@ impl Question {
             };
             native = Some(host);
         }
-        let focus = self
-            .realizer
-            .borrow()
-            .native(&escape_target)
-            .or_else(|| self.realizer.borrow().native(&root.child("cancel")));
+        // Keep the action row outside the scroll area even for a long list of keys.
+        let scroller = root_node
+            .children
+            .iter()
+            .map(|n| (n, child_form(&n.layout, false)))
+            .find(|(_, hint)| hint.scrolls)
+            .and_then(|(n, hint)| {
+                let body = self.realizer.borrow().native(&n.id)?;
+                let column = body.parent()?.downcast::<gtk4::Box>().ok()?;
+                let previous = body.prev_sibling();
+                let scroll = gtk4::ScrolledWindow::new();
+                scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+                scroll.set_propagate_natural_height(true);
+                if let Some(height) = hint.max_height {
+                    scroll.set_max_content_height(height as i32);
+                }
+                column.remove(&body);
+                scroll.set_child(Some(&body));
+                column.insert_child_after(&scroll, previous.as_ref());
+                scroll.set_focusable(true);
+                Some(scroll.upcast::<gtk4::Widget>())
+            });
         let default = default.and_then(|id| self.realizer.borrow().native(&id));
+        let focus = question_focus(
+            scroller,
+            Some(&escape_target),
+            &root,
+            default.clone(),
+            |id| self.realizer.borrow().native(id),
+        );
+        let mounted = || {
+            self.realizer.borrow_mut().mounted();
+        };
         if let Some(native) = native {
             self.wire_native(&native);
             if let Some(default) = &default {
                 native.set_default_widget(default);
             }
-            native.present(&parent_widget);
-            self.realizer.borrow_mut().mounted();
-            if let Some(focus) = focus.or(default) {
-                focus.grab_focus();
+            if let Some(message) = self.realizer.borrow().native(&root.child("body")) {
+                native.describe_by(&message);
             }
+            present_dialog(|| native.present(&parent_widget), mounted, focus.as_ref());
             return;
         }
         let (Some(window), Some(parent)) = (window, parent) else {
@@ -163,11 +196,7 @@ impl Question {
         window.set_transient_for(Some(parent));
         self.wire(&window);
         window.set_default_widget(default.as_ref());
-        window.present();
-        self.realizer.borrow_mut().mounted();
-        if let Some(focus) = focus.or(default) {
-            focus.grab_focus();
-        }
+        present_dialog(|| window.present(), mounted, focus.as_ref());
     }
 
     /// The question ends without a reader's answer (nothing to show it on): the cancel button is
@@ -237,5 +266,32 @@ impl Question {
         if let Some(window) = window {
             window.set_visible(false);
         }
+    }
+}
+
+/// Both looks present first and keep the same initial focus.
+///
+/// A native dialog can map its buttons only when its animation starts. GTK tells a screen reader
+/// nothing about a widget that takes the focus before that, and the question opens in silence.
+/// So a button that was not mapped takes the focus once more on its map.
+pub(super) fn present_dialog(
+    present: impl FnOnce(),
+    mounted: impl FnOnce(),
+    focus: Option<&gtk4::Widget>,
+) {
+    present();
+    mounted();
+    let Some(target) = focus else { return };
+    let early = !target.is_mapped();
+    target.grab_focus();
+    if early {
+        crate::platform::when_mapped(target, |target| {
+            if target.is_focus()
+                && let Some(root) = target.root()
+            {
+                root.set_focus(None::<&gtk4::Widget>);
+                target.grab_focus();
+            }
+        });
     }
 }

@@ -15,8 +15,9 @@ use common::uia::{
 };
 use tessera_i18n::Localizer;
 use tessera_ui::autostart::AutostartState;
+use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel};
-use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
+use tessera_ui::{ActionBus, PreferencesHost, SectionId};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
 use windows::Win32::UI::Accessibility::ToggleState_On;
@@ -57,7 +58,7 @@ fn toggling_the_live_start_at_login_switch_asks_the_session_to_turn_it_off() {
         }),
     );
 
-    adapter.activate_action(PREFERENCES_ACTION);
+    adapter.activate_action(&preferences_page_action(SectionId::Application));
     let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
     let name = localizer.text(tessera_i18n::ids::UI_LABEL_AUTOSTART);
     let switch_is_on = || {

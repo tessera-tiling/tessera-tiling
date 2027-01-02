@@ -5,10 +5,13 @@
 //!
 //! the `x11` live session runs `cargo test -p tessera-ui-adwaita --test parity -- --test-threads=1`.
 
+#[path = "../narrow_width/room.rs"]
+mod room;
 #[path = "../support/parity.rs"]
 mod support;
 
 mod app_glyph;
+mod artwork_conformance;
 mod gtk_looks_paintable_snapshots;
 mod hud_locale_and_debug;
 mod hud_probe;
@@ -18,5 +21,6 @@ mod peer_factory;
 mod probe;
 mod rows_conform;
 mod search_and_shortcuts;
+mod symbol_raster;
 mod ui_inventory;
 mod widget_looks;

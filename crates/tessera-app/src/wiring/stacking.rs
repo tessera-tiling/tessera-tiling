@@ -60,6 +60,17 @@ impl WindowStacking for SessionStacking {
             .map_or(true, |session| session.supports_window_above())
     }
 
+    fn prepare_no_focus(&self, window: WindowId) {
+        // Best effort while the session is available. The post-map request
+        // refreshes the hints in case the toolkit rewrote them during the map.
+        if let Ok(session) = self.session.try_borrow()
+            && let Ok(facet) = session.backend.window_above()
+            && let Err(error) = facet.prepare_no_focus(window)
+        {
+            tracing::debug!(?error, "could not prepare HUD focus hints");
+        }
+    }
+
     fn keep_above(&self, window: Option<WindowId>) -> StackingOutcome {
         let outcome = match window {
             None => StackingOutcome::Unsupported,
@@ -104,6 +115,32 @@ impl App {
 }
 
 impl WindowBackground for SessionStacking {
+    fn set_background_image(
+        &self,
+        window: WindowId,
+        width: u16,
+        height: u16,
+        pixels: &[u8],
+    ) -> BackgroundOutcome {
+        let Ok(session) = self.session.try_borrow() else {
+            return BackgroundOutcome::Failed;
+        };
+        match session
+            .backend
+            .window_background()
+            .and_then(|facet| facet.set_background_image(window, width, height, pixels))
+        {
+            Ok(OperationResult::Applied { .. }) => BackgroundOutcome::Applied,
+            Ok(OperationResult::Partial {
+                detail: tessera_backend::DiagnosticCode::IncompleteObservation,
+                ..
+            }) => BackgroundOutcome::Unobserved,
+            Ok(OperationResult::Unsupported { .. })
+            | Err(BackendError::UnsupportedOperation { .. }) => BackgroundOutcome::Unsupported,
+            Ok(_) | Err(_) => BackgroundOutcome::Failed,
+        }
+    }
+
     fn set_opaque_background(&self, window: Option<WindowId>, rgb: [u8; 3]) -> BackgroundOutcome {
         match window {
             None => BackgroundOutcome::Unsupported,

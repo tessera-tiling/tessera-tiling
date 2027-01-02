@@ -32,7 +32,7 @@ mod notification;
 #[cfg(target_os = "macos")]
 mod system;
 #[cfg(target_os = "macos")]
-pub use system::{AX_APP_READ_POLICY, SystemAxClient, accessibility_trusted, executable_path};
+pub use system::{SystemAxClient, accessibility_trusted, executable_path};
 
 /// One screen as AppKit reports it, flipped to the top-left global space.
 #[cfg(target_os = "macos")]
@@ -68,17 +68,6 @@ pub(crate) fn without_mirrors(displays: &[(u32, u32)]) -> Vec<u32> {
         .filter(|(_, mirrors)| *mirrors == 0)
         .map(|(id, _)| *id)
         .collect()
-}
-
-/// The identity of a display: its UUID when available, otherwise its stable display name.
-/// A missing UUID and name is reported rather than replaced with a per-boot display handle.
-pub fn output_id_of(uuid: Option<&str>, name: Option<&str>) -> Result<OutputId, DisplayReadError> {
-    if let Some(uuid) = uuid {
-        return Ok(OutputId::from_stable_key(uuid));
-    }
-    name.filter(|name| !name.is_empty())
-        .map(OutputId::from_stable_key)
-        .ok_or(DisplayReadError::IdentityUnknown)
 }
 
 /// `CGDisplayRotation` degrees as an orthogonal [`Rotation`].
@@ -225,6 +214,12 @@ pub trait AxClient: Send + Sync {
         HashSet::new()
     }
 
+    /// Every window the client knows and has not found gone, listed by the last
+    /// [`Self::windows`] or not. `None` when it keeps no such record.
+    fn tracked_windows(&self) -> Option<Vec<WindowId>> {
+        None
+    }
+
     /// Reads one window snapshot by ID.
     fn window(&self, id: WindowId) -> Result<AxWindowSnapshot, AxError>;
 
@@ -237,13 +232,20 @@ pub trait AxClient: Send + Sync {
     /// Mutates the window size (`AXUIElementSetAttributeValue(..., kAXSizeAttribute, ...)`).
     fn set_size(&self, id: WindowId, width: u32, height: u32) -> Result<(), AxError>;
 
-    /// Requests window activation / focus.
-    fn set_focused(&self, id: WindowId) -> Result<(), AxError>;
+    /// Requests focus, raising the window first when `AXMain` cannot be set.
+    fn set_focused(&self, id: WindowId, raise_first: bool) -> Result<(), AxError>;
 
     /// Whether the window's owner app reports `AXFrontmost`. Unlike `NSWorkspace` (the
     /// inventory's `focused`) it answers at once after a successful activation request, and
     /// stays false when the app refuses it. A focus request counts only when this is true.
     fn app_frontmost(&self, id: WindowId) -> Result<bool, AxError>;
+    /// Whether the application's `AXFocusedWindow` is this window.
+    fn app_focused_window_is(&self, id: WindowId) -> Result<bool, AxError>;
+
+    /// Reads the window's own minimized flag for restore confirmation.
+    fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {
+        self.window(id).map(|window| window.minimized)
+    }
 
     /// Minimizes or unminimizes a window.
     fn set_minimized(&self, id: WindowId, minimized: bool) -> Result<(), AxError>;

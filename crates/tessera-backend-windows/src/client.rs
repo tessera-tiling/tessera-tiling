@@ -11,6 +11,9 @@ use crate::types::{
     Win32WindowRecord, WinEvent,
 };
 
+/// A known absent GUID means pinned. An unread GUID leaves the desktop walk incomplete.
+pub type WindowDesktop = (Hwnd, Observed<Option<DesktopGuid>>);
+
 /// Abstract seam over Win32 User32, DWM, and IVirtualDesktopManager APIs.
 pub trait Win32Client: Send + Sync {
     /// Enumerate all top-level windows (`EnumWindows`).
@@ -21,10 +24,17 @@ pub trait Win32Client: Send + Sync {
         Win32WindowMetadata::default()
     }
 
+    /// The full path of the image `pid` runs. The adapter's executable and display names read
+    /// this one seam, never the raw API: what the system refuses reads as absent, never an error.
+    fn executable_path(&self, pid: u32) -> Option<String> {
+        let _ = pid;
+        None
+    }
+
     /// The virtual desktop of every top-level window the system lists as an application window,
     /// the ones another desktop cloaked included (`enum_windows` leaves those out); pinned
     /// windows name none.
-    fn window_desktops(&self) -> Result<Vec<DesktopGuid>, Win32CallError>;
+    fn window_desktops(&self) -> Result<Vec<WindowDesktop>, Win32CallError>;
 
     /// The virtual desktop of one window: `Known(None)` when pinned, unread when the system
     /// cannot say.
@@ -41,6 +51,9 @@ pub trait Win32Client: Send + Sync {
 
     /// Read extended frame bounds (`DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`).
     fn get_dwm_extended_frame_bounds(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError>;
+
+    /// Whether a move-size loop still has a mouse button down at observation time.
+    fn mouse_button_down(&self) -> bool;
 
     /// Whether desktop composition runs (`DwmIsCompositionEnabled`): the DWM then names itself
     /// the window manager.
@@ -84,7 +97,13 @@ pub trait Win32Client: Send + Sync {
     fn cursor_pos(&self) -> Result<Point, Win32CallError>;
 
     /// Register global hotkey (`RegisterHotKey`).
-    fn register_hotkey(&self, id: i32, modifiers: u32, vk: u32) -> Result<(), Win32CallError>;
+    fn register_hotkey(
+        &self,
+        id: i32,
+        modifiers: u32,
+        vk: u32,
+        suppress_repeat: bool,
+    ) -> Result<(), Win32CallError>;
 
     /// Unregister global hotkey (`UnregisterHotKey`).
     fn unregister_hotkey(&self, id: i32) -> Result<(), Win32CallError>;

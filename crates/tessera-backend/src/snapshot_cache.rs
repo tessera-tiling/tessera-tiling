@@ -37,6 +37,12 @@ impl SnapshotCache {
         })
     }
 
+    /// Whether nothing is cached.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lock().last.is_none()
+    }
+
     /// Stores a freshly read [`Snapshot`] unconditionally. Test-only: production stores go
     /// through [`Self::tick_with`], which rejects reads overtaken by a [`Self::clear`].
     #[cfg(test)]
@@ -83,6 +89,7 @@ impl SnapshotCache {
                 return Ok(BackendTick {
                     events,
                     snapshot: Some(cached),
+                    no_inventory: false,
                     failures: Vec::new(),
                 });
             }
@@ -121,8 +128,11 @@ mod tests {
             windows: Vec::new(),
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: workspace_names.unwrap_or_default(),
+            workspace_keys: Vec::new(),
             outputs: vec![OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),

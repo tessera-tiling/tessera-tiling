@@ -17,11 +17,13 @@ use gtk4::glib;
 
 use gtk4::prelude::*;
 use tessera_ui::WINDOW_ICON_NAME;
+use tessera_ui::preferences::PreferencesWindowPolicy;
 use tessera_ui_gtk_toolkit::preferences::{
     ChromeParts, ChromeWindow, WindowChrome, connect_section_selector, focus_section_row,
     hold_width, present_window, use_system_accent,
 };
 
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{TranslationTable, WindowSpec};
 use tessera_ui::toolkit::names::Spacing;
 
@@ -55,9 +57,9 @@ fn object<T: IsA<glib::Object>>(builder: &gtk4::Builder, id: &str) -> T {
         .unwrap_or_else(|| panic!("chrome.ui has no {id}"))
 }
 
-/// Keeps the window's dark palette in step with the style manager (`dark` property), which
-/// the GTK settings do not mirror; the handler goes with the window.
-fn follow_dark(adw: &Adw, window: &gtk4::ApplicationWindow) {
+/// Keeps the window's dark palette and the contrast in step with the style manager (`dark` and
+/// `high-contrast`), which the GTK settings do not mirror; the handlers go with the window.
+fn follow_scheme(adw: &Adw, window: &gtk4::ApplicationWindow) {
     let Ok(manager) = adw.style_manager() else {
         return;
     };
@@ -69,14 +71,20 @@ fn follow_dark(adw: &Adw, window: &gtk4::ApplicationWindow) {
                     &window,
                     manager.property::<bool>("dark"),
                 );
+                tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(
+                    manager.property::<bool>("high-contrast"),
+                );
             }
         }
     };
     sync(&manager);
-    let handler = manager.connect_notify_local(Some("dark"), move |manager, _| sync(manager));
-    let handler = RefCell::new(Some(handler));
+    let handlers = ["dark", "high-contrast"].map(|property| {
+        let sync = sync.clone();
+        manager.connect_notify_local(Some(property), move |manager, _| sync(manager))
+    });
+    let handlers = RefCell::new(Some(handlers));
     window.connect_destroy(move |_| {
-        if let Some(handler) = handler.take() {
+        for handler in handlers.take().into_iter().flatten() {
             manager.disconnect(handler);
         }
     });
@@ -123,6 +131,14 @@ impl WindowChrome for AdwChrome {
         }
     }
 }
+/// What every window of the libadwaita look carries: the palette of the style manager, the
+/// system accent, which draws its switches and focus rings, and the sheet of the look.
+pub(crate) fn dress(adw: &Adw, window: &gtk4::ApplicationWindow, drawn: &DrawnValues) {
+    follow_scheme(adw, window);
+    use_system_accent(window);
+    install_parity_style(window, drawn);
+}
+
 /// The window of `builder` with the application, palette, title and size of the chrome.
 fn style_window(
     adw: &Adw,
@@ -132,11 +148,7 @@ fn style_window(
 ) -> gtk4::ApplicationWindow {
     let window: gtk4::ApplicationWindow = object(builder, "window");
     window.set_application(Some(app));
-    follow_dark(adw, &window);
-    // The system accent draws the switches and the focus rings of this window
-    // (the focus colour is the accent).
-    use_system_accent(&window);
-    install_parity_style(&window, &parts.drawn);
+    dress(adw, &window, &parts.drawn);
     window.set_icon_name(Some(WINDOW_ICON_NAME));
     window.set_title(Some(&parts.title));
     window.set_default_size(parts.size.0, parts.size.1);
@@ -180,11 +192,11 @@ fn bind_header(
     brand.set_property("title", parts.localizer.text("ui-nav-brand"));
     // The bar shows the close button only: no minimize, no maximize.
     let header: glib::Object = object(builder, "header");
-    header.set_property("decoration-layout", ":close");
+    header.set_property("decoration-layout", PreferencesWindowPolicy::GTK_CLOSE_ONLY);
     // The sidebar title sits at the left, not centred in the bar.
     let brand_widget: gtk4::Widget = object(builder, "brand");
     let sidebar_header: gtk4::Widget = object(builder, "sidebar-header");
-    sidebar_header.set_property("decoration-layout", ":close");
+    sidebar_header.set_property("decoration-layout", PreferencesWindowPolicy::GTK_CLOSE_ONLY);
     sidebar_header.add_css_class("tessera-sidebar-header");
     brand_widget.set_halign(gtk4::Align::Start);
     brand_widget.set_hexpand(true);
@@ -196,11 +208,17 @@ fn bind_header(
         .build();
     // In a narrow window the title may end in an ellipsis; the tooltip keeps the whole text.
     let title_widget: gtk4::Widget = object(builder, "title");
+    title_widget.set_accessible_role(gtk4::AccessibleRole::Heading);
+    title_widget.update_property(&[
+        gtk4::accessible::Property::Level(1),
+        gtk4::accessible::Property::Label(&parts.section_title.label()),
+    ]);
     title_widget.set_tooltip_text(Some(parts.section_title.label().as_str()));
     parts.section_title.connect_label_notify({
         let title = title_widget.downgrade();
         move |label| {
             if let Some(title) = title.upgrade() {
+                title.update_property(&[gtk4::accessible::Property::Label(&label.label())]);
                 title.set_tooltip_text(Some(label.label().as_str()));
             }
         }
@@ -305,6 +323,7 @@ fn wire_search(
     parts: &ChromeParts,
     section: &gtk4::Box,
 ) {
+    use tessera_ui::preferences::navigation::SearchPresentation;
     let split: glib::Object = object(builder, "split");
     // Only a sidebar opened for the search closes by itself: one a reader opened to
     // walk the sections stays.
@@ -314,10 +333,9 @@ fn wire_search(
             let split = split.downgrade();
             let searching = Rc::clone(&searching);
             move |entry| {
-                if split
-                    .upgrade()
-                    .is_some_and(|split| split.property::<bool>("collapsed"))
-                {
+                if SearchPresentation::open_sidebar(
+                    split.upgrade().map(|split| split.property("collapsed")),
+                ) {
                     searching.set(true);
                     let entry = entry.clone();
                     glib::idle_add_local_once(move || {
@@ -330,9 +348,16 @@ fn wire_search(
     let shortcut = gtk4::EventControllerKey::new();
     shortcut.connect_key_pressed({
         let split = split.downgrade();
-        move |_, key, _, modifier| {
-            if modifier.contains(gtk4::gdk::ModifierType::CONTROL_MASK)
-                && matches!(key, gtk4::gdk::Key::k | gtk4::gdk::Key::K)
+        let window = window.downgrade();
+        move |_, key, code, state| {
+            if let Some(window) = window.upgrade()
+                && tessera_ui_gtk_toolkit::preferences::starts_search(
+                    window.upcast_ref(),
+                    tessera_ui::Design::Gnome,
+                    key,
+                    code,
+                    state,
+                )
                 && let Some(split) = split.upgrade()
                 && split.property::<bool>("collapsed")
             {
@@ -345,10 +370,13 @@ fn wire_search(
     let close_sidebar = {
         let split = split.downgrade();
         Rc::new(move || {
-            if searching.replace(false)
-                && let Some(split) = split.upgrade()
-                && split.property::<bool>("collapsed")
-                && split.property::<bool>("show-sidebar")
+            let opened = searching.take();
+            if let Some(split) = split.upgrade()
+                && SearchPresentation::close_sidebar(
+                    opened,
+                    split.property("collapsed"),
+                    split.property("show-sidebar"),
+                )
             {
                 split.set_property("show-sidebar", false);
             }
@@ -431,7 +459,9 @@ fn follow_breakpoint(
         // The state text beside the switch gives way in the whole narrow form
         // (`.master span { display: none }`).
         if let Some(label) = state_label.as_ref().and_then(glib::WeakRef::upgrade) {
-            label.set_visible(!narrow);
+            label.set_visible(PreferencesWindowPolicy::show_organization_status(
+                narrow, false,
+            ));
         }
         hand_over(narrow);
         // The breakpoint bin hides the whole frame for the transition, and GTK then
@@ -462,7 +492,9 @@ fn report_first_paint(
             if let Some(narrow) = report(&window)
                 && let Some(label) = state_label.as_ref().and_then(glib::WeakRef::upgrade)
             {
-                label.set_visible(!narrow);
+                label.set_visible(PreferencesWindowPolicy::show_organization_status(
+                    narrow, false,
+                ));
             }
             if let Some(id) = handler.borrow_mut().take() {
                 clock.disconnect(id);

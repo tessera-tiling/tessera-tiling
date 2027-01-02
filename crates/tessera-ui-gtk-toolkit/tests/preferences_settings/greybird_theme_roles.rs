@@ -31,6 +31,53 @@ fn under_theme(name: &str) -> ([u8; 3], [u8; 3], [u8; 3], [u8; 3]) {
             .lookup_color("theme_fg_color")
             .expect("theme_fg_color"),
     );
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_data("@define-color session_sidebar shade(@theme_bg_color, 1.07);");
+    context.add_provider(&provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    let card = rgb8(&context.lookup_color("theme_base_color").unwrap());
+    let sidebar = rgb8(&context.lookup_color("session_sidebar").unwrap());
+    let fixture = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    let dim = gtk4::Label::new(Some("Dim"));
+    dim.add_css_class("dim-label");
+    let secondary = gtk4::Label::new(Some("Secondary"));
+    secondary.add_css_class("tessera-secondary");
+    let group = gtk4::Label::new(Some("Group"));
+    group.add_css_class("tessera-group-title");
+    let list = gtk4::ListBox::new();
+    let group_header = group.clone();
+    list.set_header_func(move |row, _| row.set_header(Some(&group_header)));
+    list.append(&gtk4::Label::new(Some("Row")));
+    let sidebar_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    sidebar_box.add_css_class("tessera-sidebar");
+    sidebar_box.append(&list);
+    fixture.append(&dim);
+    fixture.append(&secondary);
+    fixture.append(&sidebar_box);
+    let fixture_window = gtk4::Window::new();
+    fixture_window.add_css_class(tessera_ui_gtk_toolkit::preferences::style::WINDOW_CLASS);
+    fixture_window.add_css_class(tessera_ui_gtk_toolkit::preferences::style::XFCE_CLASS);
+    if name.ends_with("-dark") {
+        fixture_window.add_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+    }
+    fixture_window.set_child(Some(&fixture));
+    fixture_window.present();
+    settle_until("the role labels to map", || {
+        dim.is_mapped() && group.is_mapped()
+    });
+    for (label, ground) in [(&dim, theme_bg), (&secondary, card), (&group, sidebar)] {
+        let color = label.color();
+        let alpha = f64::from(color.alpha());
+        let bg = ground.map(f64::from);
+        let fg = rgb8(&color).map(f64::from);
+        let ink = std::array::from_fn(|i| bg[i] + alpha * (fg[i] - bg[i]));
+        let ratio = tessera_ui::wcag::contrast_ratio(ink, bg);
+        assert!(
+            ratio >= 4.5,
+            "{name} {:?} {ground:?}: {ratio}",
+            label.css_classes()
+        );
+    }
+    fixture_window.destroy();
     // An allocated, mapped window has no render node until its first frame draws it, and a
     // `WidgetPaintable` of it snapshots nothing until then.
     let mut painted = None;
@@ -82,7 +129,11 @@ fn xfce_window_roles_follow_greybird_and_greybird_dark() {
         "xfce_window_roles_follow_greybird_and_greybird_dark",
         &["x11-bare", "x11", "all"],
     ) {
-        return;
+        crate::test_env::unrun(
+            "xfce_window_roles_follow_greybird_and_greybird_dark",
+            "x11-bare|x11|all",
+            "unsupported session profile",
+        );
     }
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display is available");
@@ -98,11 +149,10 @@ fn xfce_window_roles_follow_greybird_and_greybird_dark() {
             near(light_ground, light_bg),
             "Greybird ground {light_ground:?} vs {light_bg:?}"
         );
+        // Greybird-dark ships no GTK 4 files: `dark_bg` is what GTK resolves for it, not #3b3e3f.
         assert!(
-            // The prototype names the dark Xfce window `#3b3e3f` (spec: "Preferences sidebar Xfce
-            // palette matches the prototype"), not the `@theme_bg_color` of Greybird-dark.
-            near(dark_ground, [0x3b, 0x3e, 0x3f]),
-            "Greybird-dark ground {dark_ground:?} vs the prototype's #3b3e3f (theme {dark_bg:?})"
+            near(dark_ground, dark_bg),
+            "Greybird-dark ground {dark_ground:?} vs {dark_bg:?}"
         );
         assert!(
             near(light_text, light_fg),

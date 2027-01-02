@@ -60,7 +60,11 @@ pub fn at(start: Instant, millis: u64) -> Instant {
     start + Duration::from_millis(millis)
 }
 pub fn request(window: WindowId, frame: Rect) -> Correction {
-    Correction::RequestFrame { window, frame }
+    Correction::RequestFrame {
+        window,
+        frame,
+        movement: None,
+    }
 }
 pub fn mismatch(window: WindowId, requested: Rect, observed: Rect, attempts: u8) -> Divergence {
     Divergence {

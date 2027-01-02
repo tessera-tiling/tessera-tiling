@@ -13,13 +13,15 @@ use crate::peers::helpers::{child, container};
 use crate::profile::AppKitProfile;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
-use objc2_app_kit::{NSControl, NSView};
+use objc2_app_kit::{NSControl, NSStackView, NSUserInterfaceLayoutOrientation, NSView};
 use tessera_ui::Opener;
-use tessera_ui::toolkit::component::{Look, NodeKind};
+use tessera_ui::toolkit::component::{Look, NodeKind, Tree};
 use tessera_ui::toolkit::event::EventSink;
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Anchor, Axis, SizeRule, TranslationTable};
+use tessera_ui::toolkit::layout::{
+    Anchor, Axis, SharedExtent, SizeRule, TranslationTable, child_form, shared_peers,
+};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui_tables::macos::AppKitTable;
@@ -133,7 +135,43 @@ impl AppKitFactory {
         }
     }
 
-    /// Every peer made so far, in creation order.
+    /// Gives the parts that share a height in `tree` ([`shared_peers`]) the tallest of theirs while
+    /// the stack that holds them runs along the line; a board places its own cards.
+    pub(super) fn share_heights(&self, tree: &Tree) {
+        let mut scene = self.scene.borrow_mut();
+        for constraint in scene.shared.drain(..) {
+            constraint.setActive(false);
+        }
+        let mut shared = Vec::new();
+        for (id, peers) in shared_peers(tree, false) {
+            // Each group is made once, from its first part.
+            if peers.first().is_none_or(|first| {
+                first.id != id
+                    || child_form(&first.layout, false).shared_extent != Some(SharedExtent::Height)
+            }) {
+                continue;
+            }
+            let mut views = peers.iter().filter_map(|peer| scene.views.get(&peer.id));
+            let Some(first) = views.next() else { continue };
+            for other in views {
+                let holder = first
+                    .ancestorSharedWithView(other)
+                    .and_then(|holder| holder.downcast::<NSStackView>().ok());
+                if holder.is_some_and(|holder| {
+                    holder.orientation() == NSUserInterfaceLayoutOrientation::Horizontal
+                }) {
+                    let constraint = first
+                        .heightAnchor()
+                        .constraintEqualToAnchor(&other.heightAnchor());
+                    constraint.setActive(true);
+                    shared.push(constraint);
+                }
+            }
+        }
+        scene.shared = shared;
+    }
+
+    /// Every live peer, in creation order.
     pub fn peers(&self) -> Vec<PeerRecord> {
         self.scene.borrow().made.clone()
     }
@@ -143,6 +181,12 @@ impl AppKitFactory {
     /// view of its new peer.
     pub fn view_of(&self, id: &NodeId) -> Option<Retained<NSView>> {
         self.scene.borrow().views.get(id).cloned()
+    }
+
+    /// [`Self::view_of`] for a caller that changes the realizer of this factory meanwhile.
+    pub(crate) fn views(&self) -> impl Fn(&NodeId) -> Option<Retained<NSView>> + use<> {
+        let scene = Rc::clone(&self.scene);
+        move |id| scene.borrow().views.get(id).cloned()
     }
 
     pub(super) fn record(&self, node: &ResolvedNode, kind: NodeKind, native: Option<&Native>) {
@@ -212,6 +256,7 @@ impl AppKitFactory {
             centered: child(node).centered,
             before_title: child(node).before_title,
             rests: kind == NodeKind::Number && child(node).size != SizeRule::Fill,
+            spans: child(node).span == tessera_ui::toolkit::layout::Span::Full,
             keeps_with_previous: child(node).keeps_with_previous,
             max_width: child(node).max_width_name,
             kind,
@@ -229,6 +274,7 @@ impl AppKitFactory {
             rule: RefCell::default(),
             radio_group: node.radio_group.clone(),
             reason: RefCell::default(),
+            described: Cell::new(false),
             _owner: owner,
         };
         peer.name_role(kind);

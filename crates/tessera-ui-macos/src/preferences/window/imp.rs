@@ -23,7 +23,7 @@ use tessera_ui::preferences::pages::shell_state::ShellState;
 use tessera_ui::preferences::window_controller::{
     TimerId, WindowCommand, WindowController, WindowInput,
 };
-use tessera_ui::preferences::{AboutState, DiagnosticsState, PreferencesModel};
+use tessera_ui::preferences::{DiagnosticsState, PreferencesModel};
 use tessera_ui::stacking::Presentation;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
@@ -46,8 +46,8 @@ use crate::preferences::widgets::stack::{Axis, stack};
 use crate::preferences::widgets::{
     Anchor, Button, Popup, SearchBox, SearchKeys, Sidebar, SidebarRow, Toggle, Window,
     close_column, focus_view, frame_content, heading_with_level, line_label, pin_below,
-    place_inset, popup, search_box_hinted, selected_index, set_accessibility_label, set_text,
-    set_toggled, shortcut_button, sidebar_header_width, titlebar_strip, toggle, view,
+    place_inset, popup, reorder_arrow, search_box_hinted, selected_index, set_accessibility_label,
+    set_text, set_toggled, shortcut_button, sidebar_header_width, titlebar_strip, toggle, view,
 };
 
 mod build;
@@ -62,12 +62,56 @@ use search::*;
 
 mod facts;
 mod picks;
+pub(crate) fn history_input(input: WindowInput) {
+    picks::post(input);
+}
+pub(crate) fn undo_key(window: &objc2_app_kit::NSWindow) {
+    let responder = window.firstResponder();
+    let focus = responder.as_ref().and_then(|r| r.downcast_ref::<NSView>());
+    let button_focused = PREFS
+        .with(|prefs| {
+            let prefs = prefs.try_borrow().ok()?;
+            Some(prefs.as_ref()?.toast.contains_focus(focus?))
+        })
+        .unwrap_or(false);
+    history_input(WindowInput::UndoKey { button_focused });
+}
+/// Hands the core Option with an arrow on a row the reader puts in order, or on a control in it.
+/// Answers whether the key was one.
+pub(crate) fn order_key(event: &objc2_app_kit::NSEvent) -> bool {
+    if event.r#type() != objc2_app_kit::NSEventType::KeyDown {
+        return false;
+    }
+    let Some(arrow) = reorder_arrow(event.keyCode(), event.modifierFlags()) else {
+        return false;
+    };
+    let row = PREFS.with(|prefs| {
+        let prefs = prefs.try_borrow().ok()?;
+        let mounted = prefs.as_ref()?.mounted.try_borrow().ok()?;
+        mounted.as_ref()?.view.focused_order_row()
+    });
+    let Some(node) = row else {
+        return false;
+    };
+    picks::post(WindowInput::Reorder { node, arrow });
+    true
+}
+pub(crate) fn can_undo() -> bool {
+    APP.with_borrow(|app| {
+        app.as_ref()
+            .is_some_and(|app| app.controller.try_borrow().is_ok_and(|c| c.can_undo()))
+    })
+}
 pub use facts::*;
 pub(crate) use picks::*;
 
 mod drive;
+mod hold;
+pub(crate) use hold::follow_undo;
 mod folder;
 mod question;
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use build::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
 pub use folder::{folder_choice_for_test, folder_panel_for_test, folder_path_for_test};
 
@@ -92,13 +136,11 @@ pub(super) struct Prefs {
     pub heads: RefCell<Vec<String>>,
     /// Window title of each page: the localized section title.
     pub titles: RefCell<Vec<String>>,
-    /// Compact selector names: the locked label while access is locked, else the title.
+    /// Names of the offered pages in the compact selector.
     pub picker_titles: RefCell<Vec<String>>,
     pub head_title: Retained<NSTextField>,
-    /// Index of the permissions page among the pages.
-    pub permission_index: usize,
     /// Index of each section's page.
-    pub sections: Vec<(SectionId, usize)>,
+    pub sections: RefCell<Vec<(SectionId, usize)>>,
     pub permission_page: PermissionPanel,
     pub permission_scroller: Retained<NSView>,
     pub parts: Parts,
@@ -122,28 +164,41 @@ pub(super) struct Prefs {
 impl Prefs {
     /// The index of the page the window shows.
     pub(super) fn shown_index(&self) -> usize {
-        self.shown
-            .get()
-            .and_then(|section| self.page_index(section))
-            .unwrap_or(self.permission_index)
+        super::plan::shown_index(self.shown.get(), &self.sections.borrow())
     }
 
-    pub(super) fn page_index(&self, section: SectionId) -> Option<usize> {
-        self.sections
-            .iter()
-            .find(|(listed, _)| *listed == section)
-            .map(|&(_, index)| index)
-    }
-
-    /// The organization switch and its line follow the model.
+    /// The organization switch, its line and the line of the granted permissions page follow the
+    /// model and the grant.
     pub(super) fn follow_model(&self, words: &Localizer, model: &PreferencesModel) {
-        if let Some((switch, state)) = &self.parts._header {
-            set_toggled(switch.view(), model.tiling_enabled);
+        if self
+            .permission
+            .borrow_mut()
+            .set_tiling(model.tiling_enabled)
+        {
+            self.permission_page.render(self.permission.borrow().page());
+        }
+        let missing = self.permission.borrow().listed();
+        if let Some((switch, state)) = &self.parts._header
+            && let Some(header) = header_switch(words, model.tiling_enabled, missing)
+        {
+            organization_switch(switch.view(), &header);
+            if let Some(message) =
+                tessera_ui::preferences::PreferencesWindowPolicy::allowed_organization_warning(
+                    missing,
+                    model.organization_warning(),
+                )
+            {
+                switch.view().setEnabled(false);
+                set_text(state, &words.text(message));
+                return;
+            }
             organization_state(
                 state,
                 words,
                 model.tiling_enabled,
+                missing,
                 model.window_lists_unreadable,
+                model.welcome.is_some(),
                 model.permission_pane,
             );
         }
@@ -171,7 +226,7 @@ fn window_id() -> NodeId {
 
 /// Something the funnel runs in order with the inputs of the window.
 enum Task {
-    Input(WindowInput),
+    Input(Box<WindowInput>),
     Listed(bool),
 }
 
@@ -196,6 +251,7 @@ pub(crate) struct App {
     after_toast: Cell<bool>,
     question: RefCell<Option<Realizer<AppKitFactory>>>,
     question_open: Cell<bool>,
+    folder_sheet: RefCell<Option<folder::FolderSheet>>,
     /// The form the controller asked for: narrow or wide; none yet.
     form: Cell<Option<bool>>,
     /// Native tests: the window is made transparent and click-through when it shows.
@@ -217,7 +273,6 @@ impl App {
         .with_click_picker(host.click_picker.clone())
         .with_opener(Rc::clone(&host.opener))
         .with_sections(host.sections.clone());
-        ctx.offer_layout_suggestion();
         let terms = (host.snapshot)().general.terms;
         let app = Rc::new_cyclic(|me: &Weak<App>| {
             let pages = PageSet::<crate::profile::AppKitProfile>::new(
@@ -226,7 +281,9 @@ impl App {
                 controls::content_id(),
             )
             // The keys of the main menu answer in every app: the page refuses them first.
-            .with_reserved(Rc::new(crate::preferences::pages::app_menu_chord));
+            .with_reserved(Rc::new(
+                tessera_ui::toolkit::recorder::ShortcutCaptureMachine::app_menu_chord,
+            ));
             let inbox = {
                 let me = me.clone();
                 Rc::new(move |input| {
@@ -251,6 +308,7 @@ impl App {
                 after_toast: Cell::new(false),
                 question: RefCell::default(),
                 question_open: Cell::new(false),
+                folder_sheet: RefCell::default(),
                 form: Cell::new(None),
                 invisible: Cell::new(false),
                 me: me.clone(),
@@ -273,7 +331,7 @@ impl App {
     /// Hands `input` to the controller: now, or after the one that is running when this
     /// comes from inside its own commands.
     pub(crate) fn post(&self, input: WindowInput) {
-        self.run_task(Task::Input(input));
+        self.run_task(Task::Input(Box::new(input)));
     }
 
     /// Opens the window, on `page` when given, as `presentation` asks.
@@ -284,11 +342,6 @@ impl App {
         self.host.permission.borrow_mut().refresh();
         let listed = self.host.permission.borrow().listed();
         self.run_task(Task::Listed(listed));
-        // A new window with the grant missing opens on the permissions page.
-        let page = match page {
-            None if listed && !self.is_open() => Some(tessera_ui::PERMISSIONS_PAGE),
-            page => page,
-        };
         let width = fitted_size(self.mtm(), self.host.work_area_width.get()).width;
         self.post(WindowInput::Width(width));
         self.post(WindowInput::Open {
@@ -321,6 +374,9 @@ impl App {
         // Outside any borrow of `PREFS`: closing ends the editing of a text box.
         let old = PREFS.take();
         if let Some(old) = &old {
+            // The controller stays open across the rebuild: a close reported here would end its page.
+            old.window.native().setDelegate(None);
+            self.end_folder_sheet();
             old.window.close();
         }
         drop(old);
@@ -356,13 +412,17 @@ impl App {
 
     /// Builds the window when none is on screen and brings it to the front.
     fn present(&self) {
-        let visible = self
-            .with_prefs(|prefs| prefs.window.is_visible())
+        let open = self
+            .with_prefs(|prefs| prefs.window.is_open())
             .unwrap_or(false);
-        if !visible {
+        if !open {
             self.build_window(None);
         }
         self.with_prefs(|prefs| {
+            // A window in the Dock comes back with the page it holds.
+            if prefs.window.is_miniaturized() {
+                prefs.window.native().deminiaturize(None);
+            }
             if self.presentation.get().activates() {
                 prefs.window.show_in_front();
             } else {
@@ -385,6 +445,7 @@ impl App {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
             prefs.shown.set(section);
+            self.refresh_navigation(prefs);
             // Outside the borrow of the old page: dropping its sheets reports back.
             let old = prefs.mounted.borrow_mut().take();
             if let Some(mut old) = old {
@@ -395,7 +456,13 @@ impl App {
                 Some(section) => {
                     let mut page = PageView::new(&self.ctx, &post, section, prefs.compact, mtm);
                     if let Some(shown) = self.controller.borrow().page() {
-                        let _ = page.render_page(shown);
+                        let _ = page.render_page(
+                            shown,
+                            self.controller
+                                .borrow()
+                                .finished_page()
+                                .expect("the page is open"),
+                        );
                     }
                     let mounted = mount(&prefs.kit, page, section, mtm);
                     prefs.permission_scroller.setHidden(true);
@@ -426,21 +493,24 @@ impl App {
     fn render(&self) {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
+            // The permissions page is none of the controller's pages: it has no peers here.
             let controller = self.controller.borrow();
-            let Some(page) = controller.page() else {
-                return;
-            };
-            if let Some(mounted) = prefs.mounted.borrow_mut().as_mut() {
-                let _ = mounted.view.render_page(page);
+            if let Some(page) = controller.page()
+                && let Some(mounted) = prefs.mounted.borrow_mut().as_mut()
+            {
+                let _ = mounted
+                    .view
+                    .render_page(page, controller.finished_page().expect("the page is open"));
             }
+            // As in `mount`: a picture this built asks for a frame at once, so it takes its width now.
+            prefs.kit.content.layoutSubtreeIfNeeded();
             // The organization switch of the title bar follows what the session holds.
             prefs.follow_model(&self.ctx.spoken(), &(self.host.snapshot)());
             self.refresh_navigation(prefs);
         });
     }
 
-    /// The sidebar and the compact selector follow access: a lock or unlock rewords the
-    /// rows without rebuilding the window, and nothing reloads when they are unchanged.
+    /// Keep the picker, search hits and sidebar on the same snapshot.
     fn refresh_navigation(&self, prefs: &Prefs) {
         let words = self.ctx.spoken();
         let model = (self.host.snapshot)();
@@ -448,28 +518,29 @@ impl App {
             let controller = self.controller.borrow();
             listing_of_model(controller.shell(), &model, &words)
         };
-        // The accent in force may have changed under the selected row.
-        prefs.sidebar.repaint_selection();
-        if prefs.sidebar.shows_rows(&listing.rows) {
-            return;
+        let index = crate::preferences::pages::search_index(&words, &model);
+        if *prefs.search_index.borrow() != index {
+            prefs.search_index.replace(index);
+            use tessera_ui::preferences::navigation::{SearchPopupUpdate, SearchPresentation};
+            match SearchPresentation::update_popup(
+                prefs.results.visible(),
+                prefs.results.has_keys(),
+                prefs.compact,
+            ) {
+                SearchPopupUpdate::Keep => {}
+                SearchPopupUpdate::Refresh => search::refresh_results(prefs, self.mtm(), &self.ctx),
+                SearchPopupUpdate::Hide => prefs.results.hide(),
+            }
         }
-        size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
-        prefs
-            .sidebar
-            .speak(&words.text("ui-preferences-title"), listing.rows);
-        *prefs.picker_titles.borrow_mut() = listing
-            .sections
-            .iter()
-            .map(|section| section.picker.clone())
-            .chain([words.text("ui-permissions-title")])
-            .collect();
-        if let Some(picker) = &prefs.section_picker {
-            crate::preferences::widgets::fill_popup(
-                picker.view(),
-                &prefs.picker_titles.borrow(),
-                prefs.shown_index(),
-            );
+        if !prefs.sidebar.shows_rows(&listing.rows) {
+            Self::update_listing(prefs, &words, listing);
         }
-        prefs.sidebar.select_page(prefs.shown_index());
+    }
+}
+
+pub(crate) fn arrange_first() {
+    use tessera_ui::preferences::{PreferencesChange, WelcomePress};
+    if let Some(app) = APP.with_borrow(Clone::clone) {
+        let _ = (app.host.on_change)(PreferencesChange::PressWelcome(WelcomePress::Arrange));
     }
 }

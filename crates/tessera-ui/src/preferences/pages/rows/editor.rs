@@ -4,7 +4,7 @@
 
 use crate::preferences::edit::{ControlId, action_of, slider_bounds};
 use crate::toolkit::component::{
-    ChoiceOption, Look, NodeKind, NodeState, NumberState, TextArg, TextRef, TreeNode,
+    ChoiceOption, Look, NodeKind, NodeState, NumberState, Symbol, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, LayoutSpec, SizeRule, Weight};
@@ -100,6 +100,25 @@ pub(super) fn control_node(
         .with_disabled_reason(control.disabled_reason.clone())
         .with_state(state)
         .with_options(control.choices.iter().cloned(), control.chosen);
+    if control.id == ControlId::CheckNewVersion.id()
+        && control.description_id == Some(tessera_i18n::ids::UI_NEW_VERSION_AVAILABLE)
+    {
+        use crate::toolkit::layout::{Axis, Compact};
+        let notes = TreeNode::new(id.keyed("release", "notes"), NodeKind::Button)
+            .with_text(TextRef::new(tessera_i18n::ids::UI_BUTTON_NEW_VERSION_NOTES));
+        node = TreeNode::new(id.child("version-actions"), NodeKind::Group)
+            .with_layout(LayoutSpec {
+                axis: Axis::Horizontal,
+                wrap: true,
+                compact: Compact::Stack,
+                gap: Some(Spacing::Related),
+                ..LayoutSpec::of(NodeKind::Group)
+            })
+            .with_children([notes, node]);
+    }
+    if ControlId::parse(&control.id) == Some(ControlId::TestNotification) {
+        node = node.with_symbol(Symbol::Notice);
+    }
     // A colour is a small swatch at the end of its row, not a field that fills it.
     if kind == NodeKind::Color {
         node.layout.size = SizeRule::Metric(Measure::SwatchWidth);

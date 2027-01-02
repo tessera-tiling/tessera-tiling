@@ -21,15 +21,31 @@ use crate::notification::app_notification;
 use crate::shell::{self, TrayContent};
 
 /// Process-wide notification-area host: the tray provider and the notifier share it.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Win32TrayHost;
+#[derive(Clone, Debug, Default)]
+pub struct Win32TrayHost {
+    picture_directory: Option<std::path::PathBuf>,
+}
 
 impl Win32TrayHost {
     /// The host of this process.
     pub fn shared() -> Self {
-        Self
+        Self::default()
     }
 
+    pub fn with_picture_directory(mut self, directory: Option<std::path::PathBuf>) -> Self {
+        if let Some(path) = directory.as_ref()
+            && let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        {
+            let assets = tessera_ui::notification::PictureAssets::new(path.clone());
+            if let Err(error) = crate::notification::picture_file::prepare(path).and_then(|()| {
+                assets.cleanup(now.as_secs(), crate::notification::picture_file::is_regular)
+            }) {
+                tracing::warn!(%error, "Could not clean expired notification pictures");
+            }
+        }
+        self.picture_directory = directory;
+        self
+    }
     /// Sets the values the tray draws with.
     pub fn set_drawn(&self, drawn: DrawnValues) {
         shell::set_drawn(drawn);
@@ -38,7 +54,7 @@ impl Win32TrayHost {
 
 fn unavailable() -> TrayError {
     TrayError::ServiceUnavailable(TrayFailure::Host(
-        "the WinUI shell cannot run in this session".to_owned(),
+        tessera_ui::application::WINUI_TRAY_UNAVAILABLE.to_owned(),
     ))
 }
 
@@ -78,10 +94,21 @@ impl NativeNotificationBackend for Win32TrayHost {
 
     /// Sends the card as a toast through `AppNotificationManager`; a missing service is the typed
     /// refusal the notifier answers with the same payload on the HUD.
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         let payload = AppNotificationPayload::from_tree(tree, localizer)
             .ok_or_else(|| NotificationError::DeliveryFailed("not a notification card".into()))?;
-        app_notification::deliver(&payload)
+        app_notification::deliver(
+            &payload,
+            tree,
+            localizer,
+            callback,
+            self.picture_directory.as_deref(),
+        )
     }
 }
 

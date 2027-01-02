@@ -38,7 +38,9 @@ impl Open {
 
     fn with_model(id: &str, look: &Rc<dyn GtkLook>, model: &PreferencesModel) -> Self {
         let mut model = model.clone();
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         let open = OpenPreferences::builder(Rc::clone(look))
             .id(&format!("application.{id}"))
             .model(move |shown| *shown = model.clone())
@@ -332,6 +334,11 @@ fn the_notice_time_has_a_slider_and_a_field() {
                 open.window.width(),
                 slider.width()
             );
+            if style == "adwaita" {
+                let number = find_typed::<gtk4::SpinButton>(&field).expect("the number box");
+                let least = number.measure(gtk4::Orientation::Horizontal, -1).0;
+                assert!(least < 100, "the box of a number asks for {least} px");
+            }
 
             slider.set_value(2000.0);
             assert_eq!(
@@ -527,4 +534,129 @@ fn the_about_hint_sets_its_command_in_monospace() {
             );
         }
     })
+}
+
+/// The first window as the application opens it: the line of all shortcuts and the login choice
+/// are whole in it, and neither of them scrolls.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_first_window_opens_with_the_line_of_all_shortcuts_whole() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome};
+
+    crate::support::synced(|| {
+        let app = crate::application("FirstWindowHint");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let session = model.clone();
+        tessera_ui_gtk_toolkit::configure_application_with_look(
+            &app,
+            crate::support::adwaita_look(),
+            model,
+            tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
+                Rc::new(move || session.clone()),
+                Rc::new(|_| Ok(())),
+            ),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        let window = app.windows().pop().expect("the first window");
+        window.present();
+        let all = localizer.text(tessera_i18n::ids::UI_WELCOME_ALL);
+        let root = window.clone().upcast::<gtk4::Widget>();
+        let hint = find_widget(&root, &|widget| {
+            widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.text().starts_with(all.as_str()))
+        })
+        .expect("the line of all shortcuts");
+        let login = find_widget(&root, &|widget| widget.is::<gtk4::CheckButton>())
+            .expect("the login choice");
+        assert!(wait_until(|| hint.height() > 0), "the window is laid out");
+        settle();
+        let screen = WidgetExt::display(&window)
+            .monitors()
+            .item(0)
+            .and_downcast::<gtk4::gdk::Monitor>()
+            .expect("a screen")
+            .geometry()
+            .height();
+        // Nothing hides any part of the two: not the window, not a scrolled part.
+        for (what, part) in [("the hint", &hint), ("the login choice", &login)] {
+            let line = part.compute_bounds(&root).expect("a part of the window");
+            let (end, edge) = (line.y() + line.height(), root.height() as f32);
+            assert!(
+                line.height() > 0.0 && line.y() >= 0.0 && end <= edge,
+                "screen {screen}: {what} ends at {end}, the window at {edge}"
+            );
+            assert!(
+                part.ancestor(gtk4::ScrolledWindow::static_type()).is_none(),
+                "screen {screen}: {what} never scrolls"
+            );
+        }
+        // A screen that holds the window holds all of its content: nothing scrolls.
+        if window.height() >= tessera_ui::preferences::welcome::HEIGHT as i32 {
+            let scrolled = find_widget(&root, &|widget| widget.is::<gtk4::ScrolledWindow>())
+                .and_downcast::<gtk4::ScrolledWindow>()
+                .expect("the content scrolls");
+            let position = scrolled.vadjustment();
+            assert!(
+                position.upper() <= position.page_size(),
+                "screen {screen}: the content is {} high in {}",
+                position.upper(),
+                position.page_size()
+            );
+        }
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn tab_stops_only_on_the_controls_of_the_open_first_window() {
+    use tessera_ui::preferences::{PreferencesModel, Welcome};
+    use tessera_ui_linux_test_support::gtk::audit::stop_labels;
+
+    crate::support::synced(|| {
+        let app = crate::application("FirstWindowStops");
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let mut model =
+            PreferencesModel::from_config(tessera_settings::Settings::default(), &localizer);
+        model.welcome = Some(Welcome {
+            can_arrange: true,
+            start_at_login: Some(true),
+            needs_permission: false,
+        });
+        let session = model.clone();
+        tessera_ui_gtk_toolkit::configure_application_with_look(
+            &app,
+            crate::support::adwaita_look(),
+            model,
+            tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
+                Rc::new(move || session.clone()),
+                Rc::new(|_| Ok(())),
+            ),
+        );
+        app.activate_action(tessera_ui::PREFERENCES_ACTION, None);
+        crate::support::settle();
+        let window = app.windows().pop().expect("the first window");
+        window.present();
+        assert!(
+            crate::support::wait_until(|| window.is_active()),
+            "Tab starts in the active window"
+        );
+        assert_eq!(
+            stop_labels(&window, gtk4::DirectionType::TabForward),
+            [
+                "Open Tessera when I log in",
+                "Not now",
+                "Arrange my windows"
+            ]
+        );
+        window.destroy();
+    });
 }

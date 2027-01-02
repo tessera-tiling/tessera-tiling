@@ -1,123 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The state of the link between a backend and the integration it talks to, and how a restart
-//! is noticed.
-//!
-//! [`IntegrationLink`] is a pure state machine: time enters as an [`Instant`] argument, and the
-//! reconnect delay comes from the shared [`BackoffPolicy`], so no backend keeps its own sleep or
-//! redial loop. [`RestartDetector`] is what each platform implements to say that the window
-//! system restarted; [`IdentityWatch`] is the edge detector most of them need.
-
+//! Observe changes to the identity of a window system.
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use tessera_core::backoff::{Backoff, BackoffPolicy};
-use tessera_core::handle::SessionEpoch;
+use tessera_core::backoff::{Backoff, BackoffPolicy, MAX_COOLDOWN};
 
 use crate::events::SessionInvalidation;
-
-/// Where the link stands.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LinkState {
-    /// A connection attempt may be made or is in flight.
-    Connecting,
-    /// The peer answered; its session is `epoch`.
-    Up(SessionEpoch),
-    /// The peer is alive but must not be talked to (a locked screen, a paused integration).
-    Suspended,
-    /// The link failed; the next attempt is admitted at `retry_at`.
-    Down { retry_at: Instant },
-}
-
-/// The link of one backend session.
-#[derive(Clone, Debug)]
-pub struct IntegrationLink {
-    state: LinkState,
-    backoff: Backoff,
-}
-
-impl IntegrationLink {
-    /// A link that has not connected yet, retrying by `policy`.
-    #[must_use]
-    pub fn new(policy: BackoffPolicy) -> Self {
-        Self {
-            state: LinkState::Connecting,
-            backoff: Backoff::with_policy(policy),
-        }
-    }
-
-    #[must_use]
-    pub const fn state(&self) -> LinkState {
-        self.state
-    }
-
-    /// Whether an attempt may start at `now`: not while the link is up or suspended, and not
-    /// before the backoff admits one.
-    #[must_use]
-    pub fn may_attempt(&self, now: Instant) -> bool {
-        match self.state {
-            LinkState::Connecting => true,
-            LinkState::Down { retry_at } => now >= retry_at,
-            LinkState::Up(_) | LinkState::Suspended => false,
-        }
-    }
-
-    /// How long until the next attempt is admitted; `None` when none is pending.
-    #[must_use]
-    pub fn retry_in(&self, now: Instant) -> Option<Duration> {
-        match self.state {
-            LinkState::Down { retry_at } => Some(retry_at.saturating_duration_since(now)),
-            LinkState::Connecting | LinkState::Up(_) | LinkState::Suspended => None,
-        }
-    }
-
-    /// The peer answered: the link is up on `epoch` and the failure count starts over.
-    pub fn connected(&mut self, epoch: SessionEpoch) {
-        self.backoff.record_success();
-        self.state = LinkState::Up(epoch);
-    }
-
-    /// An attempt failed, or the link dropped: down until the backoff admits another attempt.
-    pub fn failed(&mut self, now: Instant) {
-        self.backoff.record_failure(now);
-        self.state = LinkState::Down {
-            retry_at: self.backoff.next_at().unwrap_or(now),
-        };
-    }
-
-    /// Stops talking to a live peer. A suspended link is not down: nothing failed, and no
-    /// backoff accrues.
-    pub fn suspend(&mut self) {
-        self.state = LinkState::Suspended;
-    }
-
-    /// Talks to the peer again: a new attempt is due at once.
-    pub fn resume(&mut self) {
-        if self.state == LinkState::Suspended {
-            self.state = LinkState::Connecting;
-        }
-    }
-
-    /// The invalidation the link's last transition owes the session, if any: a link that went
-    /// down lost its integration.
-    #[must_use]
-    pub const fn lost(previous: LinkState, now: LinkState) -> Option<SessionInvalidation> {
-        match (previous, now) {
-            (LinkState::Up(_), LinkState::Down { .. }) => {
-                Some(SessionInvalidation::IntegrationLost)
-            }
-            _ => None,
-        }
-    }
-}
-
-/// How a platform says the window system restarted.
-///
-/// X11 watches the window that `_NET_SUPPORTING_WM_CHECK` names, Windows the shell's
-/// `TaskbarCreated` message, KWin and GNOME an accepted `Hello`, macOS the observer's teardown.
-/// The contract defines only the outcome.
-pub trait RestartDetector {
-    /// Looks at the platform once. `Some` is a new session: the caller restarts its pipeline.
-    fn poll(&mut self) -> Option<SessionInvalidation>;
-}
+use crate::operation::Clock;
+use crate::timing::LINK_STEADY;
+use crate::{
+    BackendError, BackendEvent, BackendTick, HeldDrags, IpcFault, ObservationFailure, Snapshot,
+    SnapshotCache,
+};
 
 /// Edge detector over an identity the platform keeps while the same window system runs.
 ///
@@ -147,98 +42,212 @@ impl<T: PartialEq> Default for IdentityWatch<T> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const STEP: Duration = Duration::from_millis(100);
-
-    fn policy() -> BackoffPolicy {
-        BackoffPolicy {
-            threshold: 1,
-            base: STEP,
-            max: STEP * 4,
-        }
-    }
-
-    fn epoch(n: u64) -> SessionEpoch {
-        SessionEpoch::from_raw(n).unwrap()
-    }
-
-    #[test]
-    fn a_new_link_may_attempt_at_once_and_an_up_link_may_not() {
-        let now = Instant::now();
-        let mut link = IntegrationLink::new(policy());
-        assert!(link.may_attempt(now));
-        link.connected(epoch(2));
-        assert_eq!(link.state(), LinkState::Up(epoch(2)));
-        assert!(!link.may_attempt(now));
-    }
-
-    #[test]
-    fn failures_back_off_by_the_shared_policy_and_a_connection_starts_over() {
-        let t0 = Instant::now();
-        let mut link = IntegrationLink::new(policy());
-        link.failed(t0);
-        assert_eq!(link.retry_in(t0), Some(STEP));
-        assert!(!link.may_attempt(t0 + STEP / 2));
-        assert!(link.may_attempt(t0 + STEP));
-        let t1 = t0 + STEP;
-        link.failed(t1);
-        assert_eq!(link.retry_in(t1), Some(STEP * 2));
-        link.failed(t1 + STEP * 2);
-        link.failed(t1 + STEP * 4);
-        assert_eq!(
-            link.retry_in(t1 + STEP * 4),
-            Some(STEP * 4),
-            "capped at the policy maximum"
-        );
-        link.connected(epoch(1));
-        link.failed(t1);
-        assert_eq!(
-            link.retry_in(t1),
-            Some(STEP),
-            "a connection resets the backoff"
-        );
-    }
-
-    #[test]
-    fn a_suspended_link_accrues_no_backoff_and_resumes_at_once() {
-        let now = Instant::now();
-        let mut link = IntegrationLink::new(policy());
-        link.connected(epoch(1));
-        link.suspend();
-        assert_eq!(link.state(), LinkState::Suspended);
-        assert!(!link.may_attempt(now));
-        assert_eq!(link.retry_in(now), None);
-        link.resume();
-        assert!(link.may_attempt(now));
-        link.failed(now);
-        assert_eq!(link.retry_in(now), Some(STEP));
-    }
-
-    #[test]
-    fn only_an_up_link_that_goes_down_lost_its_integration() {
-        let now = Instant::now();
-        let up = LinkState::Up(epoch(1));
-        let down = LinkState::Down { retry_at: now };
-        assert_eq!(
-            IntegrationLink::lost(up, down),
-            Some(SessionInvalidation::IntegrationLost)
-        );
-        assert_eq!(IntegrationLink::lost(LinkState::Connecting, down), None);
-        assert_eq!(IntegrationLink::lost(up, LinkState::Suspended), None);
-    }
-
-    #[test]
-    fn a_changed_identity_is_a_restart_and_the_first_one_is_not() {
-        let mut watch = IdentityWatch::new();
-        assert_eq!(watch.observe(0x40_u64), None);
-        assert_eq!(watch.observe(0x40), None);
-        assert_eq!(
-            watch.observe(0x52),
-            Some(SessionInvalidation::SessionRestarted)
-        );
-        assert_eq!(watch.observe(0x52), None);
+/// Gives the answer of a first dial, or dials once more in the version the peer named, when that
+/// version is still accepted. Never a third time.
+pub fn redial_at_accepted_version<T, E>(
+    first: Result<T, E>,
+    accepted: &[u32],
+    named: impl FnOnce(&E) -> Option<u32>,
+    again: impl FnOnce(u32) -> Result<T, E>,
+) -> Result<T, E> {
+    match first {
+        Err(error) => match named(&error).filter(|version| accepted.contains(version)) {
+            Some(version) => again(version),
+            None => Err(error),
+        },
+        answered => answered,
     }
 }
+
+/// Why a dial of a compositor peer failed, as far as the pace of the next one is concerned.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DialFailure {
+    SocketAbsent,
+    Disconnected,
+    Io,
+    Timeout,
+    /// The peer's one controller slot is taken: a daemon that died frees it.
+    Contended,
+    /// Any other refusal, which waiting will not change.
+    Refused,
+}
+
+impl DialFailure {
+    /// Counts the failure in `backoff`: an absent, dropped, silent or taken peer is retried at a
+    /// growing pace, and a refusal cools down for the longest time at once.
+    pub fn record(self, backoff: &mut Backoff, now: Instant) {
+        if self == Self::Refused {
+            *backoff = Backoff::with_policy(BackoffPolicy::fixed(MAX_COOLDOWN));
+        }
+        backoff.record_failure(now);
+    }
+}
+
+/// What one [`RedialPace::dial`] ended in.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Redial<T> {
+    /// The link is up again.
+    Connected(T),
+    /// Still down: why the last dial failed, and how long until the next one may run.
+    Down { detail: String, retry_in: Duration },
+}
+
+/// Dials a lost peer again from a loop that must never sleep: at most one dial per call, and none
+/// before the backoff allows. The pace is the core's default circuit: the delay doubles from its
+/// base up to its cap, and it never gives up, because a peer that comes back has to be found
+/// whenever it does. A refusal will not change by waiting a little, so it goes straight to the cap.
+/// A link that ends before [`LINK_STEADY`] counts as one more failed dial.
+#[derive(Debug, Default)]
+pub struct RedialPace(Mutex<Pace>);
+
+#[derive(Debug, Default)]
+struct Pace {
+    backoff: Backoff,
+    last_error: String,
+    /// When the link of the last dial came up.
+    up_since: Option<Instant>,
+}
+
+impl RedialPace {
+    /// The instant the next dial may run, once dials have failed; `None` while no wait is due.
+    pub fn not_before(&self) -> Option<Instant> {
+        let pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        pace.backoff.next_at().filter(|_| pace.up_since.is_none())
+    }
+
+    /// The instant the next dial is due: `now` while no wait is.
+    pub fn due(&self, now: Instant) -> Instant {
+        self.not_before().unwrap_or(now)
+    }
+
+    /// One `dial` of a link that is down, unless the backoff says it is too soon. `failure` names
+    /// what a failed dial means for the pace of the next one. The pause runs from the end of the
+    /// dial, so a dial that takes long still leaves the loop its time.
+    pub fn dial<T, E: std::fmt::Display>(
+        &self,
+        clock: &dyn Clock,
+        dial: impl FnOnce() -> Result<T, E>,
+        failure: impl FnOnce(&E) -> DialFailure,
+    ) -> Redial<T> {
+        let mut pace = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = clock.now();
+        if let Some(up_since) = pace.up_since.take() {
+            if now.saturating_duration_since(up_since) >= LINK_STEADY {
+                *pace = Pace::default();
+            } else {
+                DialFailure::Disconnected.record(&mut pace.backoff, now);
+                pace.last_error = IpcFault::Disconnected.to_string();
+            }
+        }
+        if pace.backoff.admit(now) {
+            let dialed = dial();
+            now = clock.now();
+            match dialed {
+                Ok(link) => {
+                    pace.up_since = Some(now);
+                    return Redial::Connected(link);
+                }
+                Err(error) => {
+                    failure(&error).record(&mut pace.backoff, now);
+                    pace.last_error = error.to_string();
+                }
+            }
+        }
+        Redial::Down {
+            detail: pace.last_error.clone(),
+            retry_in: pace
+                .backoff
+                .next_at()
+                .map_or(Duration::ZERO, |at| at.saturating_duration_since(now)),
+        }
+    }
+}
+
+/// Suspends a session whose link is down. The first call of an outage drops the held drags,
+/// since the drag end that would release them cannot come; every call drops the cached
+/// inventory, which the lost peer can no longer vouch for. Returns whether this was the first.
+pub fn suspend_for_loss<T>(
+    suspended: &AtomicBool,
+    held: &mut HeldDrags<T>,
+    inventory: &SnapshotCache,
+) -> bool {
+    let first = !suspended.swap(true, Ordering::AcqRel);
+    if first {
+        held.clear();
+    }
+    inventory.clear();
+    first
+}
+
+/// What the drains of a session with a compositor peer owe the application about its link: a
+/// restart before the events of a changed epoch, and one loss per disconnection.
+#[derive(Debug, Default)]
+pub struct SessionWatch {
+    epochs: Mutex<IdentityWatch<u64>>,
+    lost: AtomicBool,
+    /// Set by a loss until the next epoch is seen: the loss already told the application the
+    /// session ended, so that epoch is not announced as a restart too.
+    loss_announced: AtomicBool,
+}
+
+impl SessionWatch {
+    /// Records the epoch of a drain; `Some(SessionRestarted)` when it changed with no loss
+    /// announced since.
+    pub fn drained(&self, epoch: u64) -> Option<SessionInvalidation> {
+        self.epochs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .observe(epoch)
+            .filter(|_| !self.loss_announced.swap(false, Ordering::AcqRel))
+    }
+
+    /// `Some(IntegrationLost)` the first time the link is found down, until it is up again.
+    pub fn lose(&self) -> Option<SessionInvalidation> {
+        if self.lost.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        self.loss_announced.store(true, Ordering::Release);
+        Some(SessionInvalidation::IntegrationLost)
+    }
+
+    /// Records that the link is up, so its next loss is announced.
+    pub fn restore(&self) {
+        self.lost.store(false, Ordering::Release);
+    }
+}
+
+/// Runs one tick over a link to a compositor peer that can drop. `relink` brings the link up,
+/// or answers the outage to report, after adding what it owes the application to the events;
+/// `read` reads the inventory; `connected` says whether the link held.
+///
+/// The peer's end can be noticed only after the events were drained, so the read is what finds
+/// the link gone. That is the same loss, handled in this tick (once) and keeping the events,
+/// instead of a snapshot failure the application would count towards giving up.
+pub fn tick_across_loss(
+    cache: &SnapshotCache,
+    mut events: Vec<BackendEvent>,
+    mut relink: impl FnMut(&mut Vec<BackendEvent>) -> Result<(), ObservationFailure>,
+    mut read: impl FnMut() -> Result<Snapshot, BackendError>,
+    connected: impl Fn() -> bool,
+) -> Result<BackendTick, BackendError> {
+    let mut retried = false;
+    loop {
+        if let Err(failure) = relink(&mut events) {
+            return Ok(BackendTick {
+                events,
+                snapshot: None,
+                no_inventory: false,
+                failures: vec![failure],
+            });
+        }
+        let tick = cache.tick_with(|| Ok(events), &mut read)?;
+        if retried || tick.snapshot.is_some() || connected() {
+            return Ok(tick);
+        }
+        retried = true;
+        events = tick.events;
+    }
+}
+
+#[cfg(test)]
+mod tests;

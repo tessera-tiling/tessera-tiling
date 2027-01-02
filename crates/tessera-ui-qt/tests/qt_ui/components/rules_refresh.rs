@@ -4,7 +4,7 @@
 //! tests watch what `RulesPageState` does when the session is read again.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, ScriptedPicker};
+use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, ScriptedPicker, change_language};
 use tessera_ui::preferences::pages::rule_editor;
 use tessera_ui::preferences::{
     ClickPickOutcome, OpenWindows, PreferencesChange, PreferencesModel, RuleCondition, RuleEffect,
@@ -26,7 +26,9 @@ fn assigned_model(apps: &[&str], assigned: &[(&str, u32)]) -> PreferencesModel {
             |(app, area)| tessera_ui::preferences::WorkspaceAssignmentRow {
                 id: (*app).to_owned(),
                 window_titles: Vec::new(),
-                workspace: *area,
+                destination: tessera_core::rules::RuleDestination::named(
+                    tessera_core::model::WorkspaceId::new(*area),
+                ),
                 enabled: true,
             },
         )
@@ -84,26 +86,10 @@ fn replace_state(page: &Rules, model: PreferencesModel) {
     support::settle();
 }
 
-/// The runtime rebuilds the window state in `locale` over the session's `model`, as it does
-/// after the language changed, and announces the language before the refresh.
+/// The session holds `model` and the language of the window changes to `locale`.
 fn replace_state_in(page: &Rules, services: &Services, model: PreferencesModel, locale: &str) {
     *page.held.borrow_mut() = model.clone();
-    bridge::open_window(
-        services,
-        &tessera_i18n::Localizer::with_locale(locale),
-        &model,
-    );
-    // The window controller speaks the new language first, as `set_localizer` of the runtime does.
-    if let Some(app) = bridge::app() {
-        app.post(
-            tessera_ui::preferences::window_controller::WindowInput::LanguageChanged(
-                std::rc::Rc::new(tessera_i18n::Localizer::with_locale(locale)),
-            ),
-        );
-    }
-    bridge::announce(bridge::Announcement::Language);
-    bridge::announce(bridge::Announcement::Refresh);
-    support::settle();
+    change_language(services, &model, locale);
 }
 
 /// The applications the rows of both lists name, in the order of the lists.
@@ -369,7 +355,7 @@ crate::support::qt_tests! {
                 title_position: 0,
                 app: "Y.app".to_owned(),
                 condition: RuleCondition::TitleContains("Docs".to_owned()),
-                effect: RuleEffect::Workspace(1),
+                effect: RuleEffect::Workspace(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(1))),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,
@@ -461,7 +447,7 @@ crate::support::qt_tests! {
                 title_position: 0,
                 app: "org.mozilla.firefox".to_owned(),
                 condition: RuleCondition::TitleContains(" Docs ".to_owned()),
-                effect: RuleEffect::Both(0),
+                effect: RuleEffect::Both(tessera_core::rules::RuleDestination::named(tessera_core::model::WorkspaceId::new(0))),
                 open_in_main: false,
                 sticky: false,
                 open_fullscreen: false,

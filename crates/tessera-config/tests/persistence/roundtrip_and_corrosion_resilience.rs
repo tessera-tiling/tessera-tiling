@@ -274,11 +274,21 @@ fn test_corrupt_yaml_file_returns_typed_error_and_never_truncates_or_overwrites(
     // Attempting to load the corrupt file must return a typed ConfigError::Parse error
     let load_result = load_config(&file.path);
     match load_result {
-        Err(ConfigError::Parse { path, message }) => {
+        Err(ConfigError::Parse {
+            path,
+            message,
+            line,
+        }) => {
             assert_eq!(path, file.path);
             assert!(!message.is_empty(), "Parse error message must not be empty");
             assert_eq!(
-                ConfigError::Parse { path, message }.message_id().as_str(),
+                ConfigError::Parse {
+                    path,
+                    message,
+                    line
+                }
+                .message_id()
+                .as_str(),
                 "error-config-parse"
             );
         }

@@ -13,13 +13,13 @@ pub(super) fn set_workspace_assignments(
         .map(|row| tessera_core::rules::WorkspaceRule {
             id: row.id,
             window_titles: row.window_titles,
-            workspace: row.workspace,
+            destination: row.destination,
             scope: None,
             enabled: row.enabled,
         })
         .collect::<Vec<_>>();
     session.store.config.set_window_workspaces(&rules);
-    session.save()?;
+    session.save_or_keep()?;
     Ok(None)
 }
 
@@ -72,7 +72,7 @@ pub(super) fn restore_workspace_assignment(
         tessera_core::rules::WorkspaceRule {
             id: row.id,
             window_titles: row.window_titles,
-            workspace: row.workspace,
+            destination: row.destination,
             scope: None,
             enabled: row.enabled,
         },

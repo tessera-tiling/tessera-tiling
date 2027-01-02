@@ -112,6 +112,7 @@ fn shown(layout: LayoutId) -> Option<PreviewFrame> {
         spacing: None,
         layout_spacing: None,
         windows: None,
+        options: None,
     })
 }
 

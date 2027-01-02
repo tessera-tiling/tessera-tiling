@@ -222,7 +222,11 @@ fn moving_window_across_monitor_boundaries_recalculates_both_displays() {
 
     // Action 1: Move window 2 across boundary to Secondary.
     state
-        .move_window_to_output(WindowId::new(2), SECONDARY_OUTPUT)
+        .move_window_to_output(
+            WindowId::new(2),
+            SECONDARY_OUTPUT,
+            tessera_core::observed::MoveOrigin::User,
+        )
         .expect("move window to secondary output");
 
     let updated_p = state.placements_for_output(PRIMARY_OUTPUT).unwrap();
@@ -251,7 +255,8 @@ fn moving_window_across_monitor_boundaries_recalculates_both_displays() {
             output: PRIMARY_OUTPUT,
         },
     )
-    .expect("command move window back");
+    .expect("command move window back")
+    .effects;
 
     // Both outputs receive independently recomputed placements.
     assert!(effects.iter().any(|effect| matches!(
@@ -414,7 +419,11 @@ fn monitor_disconnect_redistributes_active_windows_safely() {
     );
     assert_eq!(
         state
-            .move_window_to_output(WindowId::new(1), SECONDARY_OUTPUT)
+            .move_window_to_output(
+                WindowId::new(1),
+                SECONDARY_OUTPUT,
+                tessera_core::observed::MoveOrigin::User
+            )
             .unwrap_err(),
         CoreError::UnknownOutput(SECONDARY_OUTPUT)
     );
@@ -426,7 +435,11 @@ fn monitor_disconnect_redistributes_active_windows_safely() {
     // Redistribute the stranded windows through the model API.
     for id in [2, 3] {
         state
-            .move_window_to_output(WindowId::new(id), fallback)
+            .move_window_to_output(
+                WindowId::new(id),
+                fallback,
+                tessera_core::observed::MoveOrigin::User,
+            )
             .expect("move stranded window to remaining output");
     }
 

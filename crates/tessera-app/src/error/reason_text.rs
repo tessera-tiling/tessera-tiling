@@ -116,7 +116,7 @@ pub fn degraded_reason_text(
     localizer: &Localizer,
     reason: &tessera_backend::DegradedReason,
 ) -> String {
-    use tessera_backend::DegradedReason as Reason;
+    use tessera_backend::{DegradedReason as Reason, IntegrationKind as Kind};
 
     let args = FluentArgs::new();
     let id = match reason {
@@ -124,7 +124,12 @@ pub fn degraded_reason_text(
         Reason::ShortcutInventoryUnreadable => message_ids::DEGRADED_SHORTCUT_INVENTORY,
         Reason::InputControlPermissionMissing => message_ids::DEGRADED_ACCESSIBILITY_PERMISSION,
         Reason::DragDropPolled => message_ids::DEGRADED_DRAG_DROP_POLLED,
-        Reason::IntegrationDrifted { .. } => message_ids::DEGRADED_KWIN_SCRIPT_DRIFTED,
+        Reason::IntegrationDrifted {
+            kind: Kind::CompositorScript,
+        } => message_ids::DEGRADED_KWIN_SCRIPT_DRIFTED,
+        Reason::IntegrationDrifted {
+            kind: Kind::ShellExtension,
+        } => message_ids::DEGRADED_GNOME_EXTENSION_DRIFTED,
     };
     localizer.text_with(id, &args)
 }

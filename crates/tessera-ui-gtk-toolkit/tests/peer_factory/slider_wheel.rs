@@ -36,6 +36,12 @@ fn the_wheel_over_a_slider_scrolls_the_page_not_the_value() {
             .filter_map(|widget| widget.downcast::<gtk4::Scale>().ok())
             .find(|scale| scale.is_mapped() && scale.adjustment().upper() > 0.0)
             .expect("a slider on the page");
+        let pair = scale.parent().and_downcast::<gtk4::Box>();
+        assert_eq!(
+            pair.map(|pair| pair.spacing()),
+            Some(8),
+            "`.ctl {{ gap: 8px }}` parts the slider, its box and the unit"
+        );
         let page = scale
             .ancestor(gtk4::ScrolledWindow::static_type())
             .and_downcast::<gtk4::ScrolledWindow>()

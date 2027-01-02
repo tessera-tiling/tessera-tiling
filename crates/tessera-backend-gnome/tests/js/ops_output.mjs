@@ -2,7 +2,7 @@
 // loop never waits on a peer: frames leave through the stream's async write, in order, one operation in flight.
 // Usage: node ops_output.mjs <path/to/extension.js>; exits non-zero on the first failed assertion.
 import assert from 'node:assert/strict';
-import { installShell, only, tick } from './fake_gi.mjs';
+import { installShell, tick } from './fake_gi.mjs';
 
 const gnome = installShell();
 await gnome.load(process.argv[2]);

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use tessera_i18n::Localizer;
+use tessera_ui::autostart::startup::is_managed_windows_run_value;
 use tessera_ui::autostart::{
     AutostartError, AutostartProvider, AutostartState, format_autostart_run_command,
 };
@@ -12,7 +13,7 @@ use tessera_ui::autostart::{
 use tessera_ui_platform_windows::NativeWindowsRegistryBackend;
 use tessera_ui_platform_windows::{
     WINDOWS_RUN_VALUE_NAME, WindowsRegistryBackend, WindowsRegistryRunAutostartProvider,
-    format_windows_run_command, is_managed_windows_run_value,
+    format_windows_run_command,
 };
 use tessera_ui_test_support::conformance;
 

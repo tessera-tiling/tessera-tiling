@@ -11,6 +11,8 @@ mod native {
     include!("peer_factory_support_1.rs");
     include!("peer_factory_support_2.rs");
 
+    mod artwork;
+
     fn a_language_switch_changes_the_text_and_keeps_the_native_object(mtm: MainThreadMarker) {
         let tree = reference_trees()
             .into_iter()
@@ -515,7 +517,23 @@ mod native {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 14] = [
+        let cases: [Case; 18] = [
+            (
+                "every_symbol_node_draws_the_neutral_picture",
+                artwork::every_symbol_node_draws_the_neutral_picture,
+            ),
+            (
+                "a_right_to_left_view_draws_the_mirrored_symbol",
+                artwork::a_right_to_left_view_draws_the_mirrored_symbol,
+            ),
+            (
+                "a_symbol_button_keeps_its_accessible_name",
+                artwork::a_symbol_button_keeps_its_accessible_name,
+            ),
+            (
+                "icon_tile_wraps_a_tinted_image",
+                artwork::icon_tile_wraps_a_tinted_image,
+            ),
             (
                 "choice_item_announces_its_full_name",
                 choice_item_announces_its_full_name,
@@ -570,9 +588,22 @@ mod native {
                 a_disabled_control_shows_the_reason_the_core_gives_as_its_tooltip,
             ),
         ];
+        // Cases that present a window or a dialog.
+        const SHOWN: &[&str] = &[
+            "a_window_peer_presents_and_closes",
+            "a_dialog_peer_reports_whether_it_is_open",
+            "a_dialog_peer_takes_its_window_from_the_behavior_the_node_carries",
+        ];
         let failed = cases
             .into_iter()
-            .filter(|(name, case)| !run_case(mtm, name, || case(mtm)))
+            .filter(|(name, case)| {
+                let passed = if SHOWN.contains(name) {
+                    crate::common::run_shown_case(mtm, name, || case(mtm))
+                } else {
+                    run_case(mtm, name, || case(mtm))
+                };
+                !passed
+            })
             .count();
         assert_eq!(failed, 0, "{failed} case(s) failed");
     }

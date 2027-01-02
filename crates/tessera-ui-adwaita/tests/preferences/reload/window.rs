@@ -110,3 +110,12 @@ fn opening_the_shown_window_shows_what_changed_outside_it() {
         scenarios::opening_the_shown_window_shows_what_changed_outside_it,
     );
 }
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn a_reload_updates_the_organization_header() {
+    run(
+        "a_reload_updates_the_organization_header",
+        scenarios::a_reload_updates_the_organization_header,
+    );
+}

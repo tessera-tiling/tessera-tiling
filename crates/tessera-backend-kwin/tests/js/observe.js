@@ -32,7 +32,7 @@ function fakeWindow(id, refuse) {
 
 // `opts.refuseFocus` / `opts.refuseDesktop` make workspace ignore the write.
 function boot(windows, desktops, opts) {
-    const { timers, QTimer, fire } = fakeTimers();
+    const { timers, QTimer } = fakeTimers();
     const bus = fakeBus();
     const { pushed, dbus } = bus;
     let current = desktops.at(0);
@@ -60,7 +60,6 @@ function boot(windows, desktops, opts) {
         observations: () => pushed
             .filter((f) => f.kind === 'event' && f.frame.event === 'operation_observed')
             .map((f) => f.frame.payload),
-        fire,
     };
     s.command('request_snapshot_page', { epoch: 7, page_index: 0 });
     pushed.length = 0;

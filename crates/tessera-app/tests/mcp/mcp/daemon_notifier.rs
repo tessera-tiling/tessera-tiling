@@ -42,7 +42,6 @@ fn reload(running: &Running, notifier: &DaemonNotifier, gate: &ReadinessGate) {
     apply_reload(
         &running.session,
         None,
-        None,
         notifier,
         gate,
         &localizer,

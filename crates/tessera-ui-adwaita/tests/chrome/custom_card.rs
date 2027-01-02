@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The Custom layouts card of Layouts: the JS Studio row is titled and described, its segmented
 //! control and its command line fill the card, the Open folder button ends its row (or starts
 //! its own line in the compact form), and every

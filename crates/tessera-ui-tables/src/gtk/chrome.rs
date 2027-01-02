@@ -53,6 +53,8 @@ pub const OUTLINE_WIDTH: &str = "2px";
 /// the accent hue and still clears 3:1 on the dark row (the bare accent is ~1.9:1 there).
 pub const FOCUS_DARK: &str = "mix(@accent_color, white, 0.55)";
 pub const FOCUS_OFFSET: &str = "2px";
+/// The room for the digits in the box of a stepper.
+pub const STEPPER_VALUE_WIDTH: &str = "34px";
 pub const ACCENT_BAR: &str = "4px";
 pub const RING_OUTLINE: &str = "0 0 0 2px";
 pub const RECORDING_BORDER: &str = "1.5px";
@@ -80,7 +82,14 @@ pub const BLOCK_PADDING: &str = "10px 12px";
 pub const NAV_ROW_MARGIN: &str = "1px 6px";
 pub const GROUP_TITLE_PADDING: &str = "12px 10px 4px";
 /// The padding of a row inside a group frame (`row.tessera-row`).
-pub const FRAME_ROW_PADDING: &str = "8px 12px";
+pub fn frame_row_padding() -> String {
+    use tessera_ui::toolkit::design_values::DesignValues;
+    format!(
+        "{}px {}px",
+        DesignValues::LIST_ROW_PAD_BLOCK,
+        DesignValues::LIST_ROW_PAD_INLINE
+    )
+}
 pub const KBD_PADDING: &str = "1px 5px";
 pub const BANNER_PADDING: &str = "12px 14px";
 pub const BANNER_MARGIN: &str = "0";
@@ -122,9 +131,10 @@ pub const SHADOW_RAISED: &str = "0 1px 2px alpha(black, 0.2)";
 pub const SHADOW_POPOVER: &str = "0 12px 30px rgba(0, 0, 0, 0.27)";
 
 // How much of the text colour (or black) a tint keeps.
-pub const TINT: &str = "0.06";
-pub const TINT_SIDEBAR: &str = "0.03";
-pub const TINT_LINE: &str = "0.12";
+pub const TINT: f64 = 0.06;
+pub const TINT_SIDEBAR: f64 = 0.03;
+pub const TINT_INSET: f64 = 0.05;
+pub const TINT_LINE: f64 = 0.12;
 pub const TINT_KEY: &str = "0.3";
 pub const TINT_STRIP: &str = "0.45";
 pub const TINT_RECORDING: &str = "0.09";

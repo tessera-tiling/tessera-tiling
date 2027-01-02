@@ -89,7 +89,7 @@ impl App {
                 // The backend answered and did not apply the change: asking
                 // again answers the same. Report it once and drop it.
                 report(&self.localizer, &error);
-                self.push_feedback(error.render(&self.localizer));
+                self.push_feedback(error.notice(&self.localizer));
                 None
             }
             // The backend failed to answer: the tick reports it, after it

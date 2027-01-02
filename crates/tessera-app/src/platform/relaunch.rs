@@ -37,7 +37,18 @@ const GUI_EXECUTABLE: &str = "tessera-gui.exe";
 /// any host.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn gui_executable_beside(current: &Path) -> PathBuf {
-    current.with_file_name(GUI_EXECUTABLE)
+    match current.file_stem().and_then(|stem| stem.to_str()) {
+        Some(name) if name.to_ascii_lowercase().ends_with("-gui") => current.to_owned(),
+        Some(name) => current.with_file_name(format!("{name}-gui.exe")),
+        None => current.with_file_name(GUI_EXECUTABLE),
+    }
+}
+
+/// Whether `image`, the file of a running process, is Tessera as installed with `current`: a
+/// restart ends no other program, whatever process id it was told.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn is_tessera(image: &Path, current: &Path) -> bool {
+    image == current || image == gui_executable_beside(current)
 }
 
 /// What `service restart` does once it asked a running instance to relaunch itself.
@@ -56,6 +67,63 @@ pub(super) fn restart_plan(asked: Option<(bool, Option<u32>)>) -> RestartPlan {
         Some((true, Some(pid))) => RestartPlan::AwaitExit(pid),
         _ => RestartPlan::StartFresh,
     }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const RESTART_POLLS: u32 = 50;
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn finish_restart(
+    asked: Option<(bool, Option<u32>)>,
+    alive: impl Fn(u32) -> bool,
+    mut pause: impl FnMut(),
+    terminate: impl FnOnce(u32) -> bool,
+    start: impl FnOnce() -> Result<u32, AppError>,
+    occupied: impl FnOnce() -> bool,
+    mut responding: impl FnMut() -> Option<u32>,
+) -> Result<(), AppError> {
+    let still_running = || {
+        AppError::with_detail(
+            crate::message_ids::SERVICE_COMMAND_ERROR,
+            "the running Tessera does not end".to_owned(),
+        )
+    };
+    let previous = asked.and_then(|(_, pid)| pid);
+    let needs_start = match restart_plan(asked) {
+        RestartPlan::AwaitExit(pid) => {
+            let mut stays = false;
+            let forced = await_exit_or_terminate(
+                RESTART_POLLS,
+                || alive(pid),
+                &mut pause,
+                || stays = !terminate(pid) && alive(pid),
+            );
+            if stays {
+                return Err(still_running());
+            }
+            forced
+        }
+        RestartPlan::StartFresh if occupied() => return Err(still_running()),
+        RestartPlan::StartFresh => true,
+    };
+    // A self-relaunch chooses its own child. When we spawn, only our child counts.
+    let child = needs_start.then(start).transpose()?;
+    // A control read can itself block. Count that time against the startup wait.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    for _ in 0..RESTART_POLLS {
+        if std::time::Instant::now() >= deadline || child.is_some_and(|pid| !alive(pid)) {
+            break;
+        }
+        if let Some(pid) = responding()
+            && Some(pid) != previous
+            && child.is_none_or(|expected| expected == pid)
+            && alive(pid)
+        {
+            return Ok(());
+        }
+        pause();
+    }
+    Err(AppError::new(crate::message_ids::SERVICE_COMMAND_ERROR))
 }
 
 /// Polls `alive` up to `polls` times, `pause` between; if the process never exits it is
@@ -98,7 +166,7 @@ pub fn relaunch_target(current: PathBuf) -> PathBuf {
 /// On unix `exec` only returns on failure; a successful relaunch keeps the PID, so a
 /// service manager sees one uninterrupted service.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     use std::os::unix::process::CommandExt;
 
     match relaunch_plan(None, tessera_ui::Platform::Linux) {
@@ -106,17 +174,12 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
             // Give the D-Bus daemon a moment to process disconnection of the previous GApplication.
             std::thread::sleep(RELAUNCH_SETTLE);
 
-            let error = std::process::Command::new(executable)
-                .args(std::env::args_os().skip(1))
-                .env(RELAUNCH_ENV, "1")
-                .exec();
+            let error = marked_copy(executable, lost).exec();
 
             // io::Error (exec failure) has no Tessera variant to map; its text is the technical detail.
             Err(AppError::with_detail(RELAUNCH_EXEC, error.to_string()))
         }
-        RelaunchPlan::Spawn | RelaunchPlan::OpenBundle(_) => std::process::Command::new(executable)
-            .args(std::env::args_os().skip(1))
-            .env(RELAUNCH_ENV, "1")
+        RelaunchPlan::Spawn | RelaunchPlan::OpenBundle(_) => marked_copy(executable, lost)
             .spawn()
             .map(|_| ())
             .map_err(|error| AppError::with_detail(RELAUNCH_EXEC, error.to_string())),
@@ -129,9 +192,8 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
 /// returns through its normal exit path, which releases the instance lock; an unbundled
 /// binary is spawned.
 #[cfg(target_os = "macos")]
-pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     let failed = |error: std::io::Error| AppError::with_detail(RELAUNCH_EXEC, error.to_string());
-    let args = std::env::args_os().skip(1);
     match relaunch_plan(
         tessera_ui_macos::bundle_of(executable),
         tessera_ui::Platform::MacOs,
@@ -140,8 +202,8 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
             let status = std::process::Command::new("/usr/bin/open")
                 .args(open_arguments(
                     &bundle,
-                    args,
-                    std::env::vars_os().chain([(RELAUNCH_ENV.into(), "1".into())]),
+                    std::env::args_os().skip(1),
+                    std::env::vars_os().chain([(RELAUNCH_ENV.into(), marker(lost).into())]),
                 ))
                 .status()
                 .map_err(failed)?;
@@ -150,9 +212,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
                 .then_some(())
                 .ok_or_else(|| AppError::with_detail(RELAUNCH_EXEC, status.to_string()))
         }
-        RelaunchPlan::Spawn | RelaunchPlan::Exec => std::process::Command::new(executable)
-            .args(args)
-            .env(RELAUNCH_ENV, "1")
+        RelaunchPlan::Spawn | RelaunchPlan::Exec => marked_copy(executable, lost)
             .spawn()
             .map(|_| ())
             .map_err(failed),
@@ -168,7 +228,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
 /// started `tessera.exe` does not close the relaunched controller.
 /// shortcut: no process-replacement guarantee, a Windows service wrapper needs its own restart policy.
 #[cfg(not(unix))]
-pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+pub fn relaunch_marked(executable: &Path, lost: bool) -> Result<(), AppError> {
     match relaunch_plan(None, tessera_ui::Platform::Windows) {
         RelaunchPlan::Spawn => {}
         RelaunchPlan::OpenBundle(_) | RelaunchPlan::Exec => {
@@ -176,10 +236,7 @@ pub fn relaunch(executable: &Path) -> Result<(), AppError> {
         }
     }
 
-    let mut command = std::process::Command::new(executable);
-    command
-        .args(std::env::args_os().skip(1))
-        .env(RELAUNCH_ENV, "1");
+    let mut command = marked_copy(executable, lost);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -224,3 +281,36 @@ fn open_arguments(
 
 #[cfg(test)]
 mod tests;
+
+/// `executable` with the arguments of this process and the marker the copy reads back.
+fn marked_copy(executable: &Path, lost: bool) -> std::process::Command {
+    let mut command = std::process::Command::new(executable);
+    command
+        .args(std::env::args_os().skip(1))
+        .env(RELAUNCH_ENV, marker(lost));
+    command
+}
+
+fn marker(lost: bool) -> &'static str {
+    if lost { "window-system" } else { "1" }
+}
+/// Restarts the controller from an ordinary user request.
+pub fn relaunch(executable: &Path) -> Result<(), AppError> {
+    relaunch_marked(executable, false)
+}
+/// Whether the user chose to restart after a lost display connection.
+pub fn restarted_after_loss() -> bool {
+    std::env::var(RELAUNCH_ENV).as_deref() == Ok(marker(true))
+}
+#[test]
+fn a_restart_after_loss_has_its_own_marker() {
+    assert_ne!(marker(true), marker(false));
+    for lost in [true, false] {
+        let copy = marked_copy(Path::new("tessera"), lost);
+        let mut environment = copy.get_envs();
+        assert_eq!(
+            environment.next(),
+            Some((RELAUNCH_ENV.as_ref(), Some(marker(lost).as_ref())))
+        );
+    }
+}

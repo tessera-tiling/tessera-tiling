@@ -20,7 +20,7 @@ This directory holds `body.js`, the logic of the opt-in KWin script for Tessera 
    cargo run -p tessera-backend-kwin --bin tessera-kwin-package -- ~/.local/share/kwin/scripts/tessera-kwin-wayland
    ```
 
-2. Enable the script using `kwriteconfig6`:
+2. Unload any previous copy with `dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript string:tessera-kwin-wayland`. Enable the script using `kwriteconfig6`:
    ```bash
    kwriteconfig6 --file kwinrc --group Plugins --key tessera-kwin-waylandEnabled true
    ```
@@ -34,8 +34,9 @@ This directory holds `body.js`, the logic of the opt-in KWin script for Tessera 
 
 ## Manual Uninstallation
 
-1. Disable the script:
+1. Unload and disable the script:
    ```bash
+   dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript string:tessera-kwin-wayland
    kwriteconfig6 --file kwinrc --group Plugins --key tessera-kwin-waylandEnabled --delete
    dbus-send --session --dest=org.kde.KWin --type=method_call /KWin org.kde.KWin.reconfigure
    ```
@@ -47,4 +48,4 @@ This directory holds `body.js`, the logic of the opt-in KWin script for Tessera 
 
 ## License
 
-The script is licensed under GPL-2.0-or-later (it runs inside KWin, a GPL program); see LICENSE. The rest of Tessera is under its own agreement.
+The script is licensed under GPL-2.0-or-later (it runs inside KWin, a GPL program); see LICENSE. The core of Tessera is licensed under GPL-3.0-or-later, and the folder `crates/tessera-pro/` under the Elastic License 2.0.

@@ -20,7 +20,7 @@ pub enum Spacing {
     Group,
     /// Between a heading and the block it heads.
     Heading,
-    /// Between the text of a row and the control beside it.
+    /// Between the text of a row and the control beside it (`.row { gap: 16px }`).
     Row,
     /// Between a title and the help line under it.
     Help,
@@ -66,17 +66,25 @@ pub enum Spacing {
     SheetHead,
     /// Between the filter row of a page — its search field and its tabs — and what follows it
     ///. The field and the tabs keep
-    /// [`Self::Related`] between them (its `gap`).
+    /// [`Self::OptionColumn`] between them (its `gap`).
     FilterRow,
     /// Between a label and the caption under it, which follows it flush (`.check small`).
     Caption,
-    /// Between the options of a column of radios (`.radios { gap: 8px }`).
+    /// Between the options of a column of radios (`.radios { gap: 8px }`) and between the controls
+    /// of one row (`.ctl { gap: 8px }`).
     OptionColumn,
     /// Between the title line of a row and its description under it (`.copy>p { margin-top: 2px }`).
     RowDescription,
     /// Between the key caps of a combination and the sign that joins them (`.keys`): the gap
     /// of the drawn key cap.
     Keycap,
+    /// [`Self::Row`] in the compact form (`.row { gap: 10px }`), which the form gives, and the
+    /// space between the lines of the foot of a page (its row gap).
+    RowCompact,
+    /// Between the leading icon tile and the text, also in a narrow row.
+    IconTileGap,
+    /// Between the help and the button at the foot of a page, in both forms (its column gap).
+    PageFoot,
 }
 
 impl Spacing {
@@ -119,6 +127,9 @@ impl Spacing {
         Self::OptionColumn,
         Self::RowDescription,
         Self::Keycap,
+        Self::RowCompact,
+        Self::IconTileGap,
+        Self::PageFoot,
     ];
 }
 

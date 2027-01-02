@@ -100,7 +100,7 @@ QQC2.ApplicationWindow {
         property real startLeading: -1
         property real startTrailing: -1
         property real bodyWidth: -1
-        readonly property real declared: Ui.measure("descriptionchars") * Translation.measureCharPx
+        readonly property real declared: Ui.measure("descriptionchars") * Translation.values.measureCharPx
 
         function find(item) {
             if (item.text !== undefined && String(item.text).startsWith("A very long body"))
@@ -159,6 +159,7 @@ QQC2.ApplicationWindow {
     OverlaySheet {
         objectName: "placed-sheet"
         node: sheetNode({ kind: "center" })
+        onOpened: contentItem.parent.objectName = "placed-sheet-box"
     }
     OverlaySheet {
         objectName: "bare-sheet"
@@ -315,18 +316,19 @@ crate::support::qt_tests! {
         assert!(x("ask-ordered", "cancel") < x("ask-ordered", "confirm"));
         assert!(x("ask-swapped", "confirm") < x("ask-swapped", "cancel"));
         // The default is the button the node names (cancel), wherever it stands in the order.
-        assert_eq!(open.text("ask-ordered-cancel-button", "highlighted"), "true");
-        assert_eq!(open.text("ask-ordered-confirm-button", "highlighted"), "false");
-        assert_eq!(open.text("ask-swapped-cancel-button", "highlighted"), "true");
-        assert_eq!(open.text("ask-swapped-confirm-button", "highlighted"), "false");
+        assert!(open.root.invoke("sampleDefaults"));
+        assert_eq!(open.text("preferences", "sampledDefaults"), "cancel,cancel");
         // The title and the text of every button come from the node.
         assert_eq!(open.text("ask-ordered", "title"), "Delete it?");
         assert_eq!(open.text("ask-ordered-confirm", "text"), "Delete");
-        // Only the destructive question draws its last button in the negative colour.
-        assert_ne!(
-            open.text("ask-ordered-confirm-button", "palette.buttonText"),
-            open.text("ask-ordered-cancel-button", "palette.buttonText")
-        );
+        // The destructive button takes the theme's negative role, even when the theme's roles match.
+        for group in ["active", "inactive"] {
+            assert_eq!(
+                open.text("ask-ordered-confirm-button", &format!("palette.{group}.buttonText")),
+                open.text("preferences", "danger"),
+                "{group}"
+            );
+        }
         // The node declares no symbol for its buttons, so no icon is drawn.
         assert_eq!(open.text("ask-ordered-confirm", "icon.name"), "");
         assert_eq!(open.text("ask-swapped-confirm", "icon.name"), "");
@@ -400,10 +402,22 @@ crate::support::qt_tests! {
     /// A question or a sheet sits where its node's `anchor` says: the centre of the window for
     /// `center`; a node that declares none gets no placement rule of the QML's own.
     fn a_dialog_sits_where_its_node_anchors_it() {
-        let (_probe, open) = open_placement();
-        for dialog in ["placed-end", "bare-question", "placed-sheet", "bare-sheet"] {
-            open_settled(&open, dialog);
-        }
+        let (_probe, open) = crate::qml_diagnostics::without_qml_diagnostics(
+            &[
+                ("QML QuestionPrompt:", "Binding loop detected"),
+                ("org/kde/kirigami/dialogs/Dialog.qml:", "Binding loop detected"),
+                ("OverlaySheet.qml:", "must be attached"),
+                ("QML OverlaySheet:", "Binding loop detected"),
+            ],
+            || {
+                let (_probe, open) = open_placement();
+                for dialog in ["placed-end", "bare-question", "wrapped", "placed-sheet", "bare-sheet"] {
+                    open_settled(&open, dialog);
+                }
+                (_probe, open)
+            },
+        );
+        assert_eq!(open.root.accessible_name("placed-sheet-box").as_deref(), Some("Sheet"));
         for dialog in ["placed-end", "placed-sheet"] {
             let at = |property: &str| open.number(dialog, &format!("contentItem.parent.{property}"));
             let (x, y, w, h) = (at("x"), at("y"), at("width"), at("height"));

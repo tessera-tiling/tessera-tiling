@@ -18,7 +18,9 @@ use crate::protocol::{KWinEvent, KWinResponse};
 use crate::service::Session;
 use crate::session::KwinPlatform;
 use tessera_backend::operation::{OperationId, OperationResult};
-use tessera_backend_bridge::{CompositorPlatform, OperationReply, submit_focus, submit_geometry};
+use tessera_backend_bridge::{
+    CompositorPlatform, OperationReply, submit_and_observe_geometry, submit_focus,
+};
 
 const EPOCH: u64 = 3;
 
@@ -99,7 +101,7 @@ fn a_delayed_wayland_commit_is_applied_on_its_frame_signal() {
         applied(start),
         vec![frame_changed(1, target)],
     );
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&client),
         EPOCH,
         OperationId::FIRST,
@@ -127,7 +129,7 @@ fn a_correction_after_a_matching_xwayland_frame_is_clamped() {
         applied(target),
         vec![frame_changed(1, target), frame_changed(2, corrected)],
     );
-    let result = submit_geometry(
+    let result = submit_and_observe_geometry(
         &mut transport(&client),
         EPOCH,
         OperationId::FIRST,
@@ -244,4 +246,21 @@ fn an_observation_is_not_queued_for_the_app() {
         );
     }
     assert!(client.drain_events().is_empty());
+}
+
+#[test]
+fn sequence_gap_invalidates_the_script_session() {
+    use tessera_backend_bridge::CompositorBridgeClient;
+    let (client, _session) = connected(rect(0, 100));
+    client
+        .shared
+        .accept_event(&mut client.shared.state(), frame_changed(2, rect(5, 100)));
+    let events = transport(&client).drain_events().unwrap();
+    assert!(matches!(
+        events.as_slice(),
+        [tessera_backend::BackendEvent::SessionInvalidated {
+            reason: tessera_backend::SessionInvalidation::EventLoss,
+            ..
+        }]
+    ));
 }

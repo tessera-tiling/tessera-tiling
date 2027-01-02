@@ -6,7 +6,7 @@ use std::fs;
 use tessera_config::{ConfigError, InvalidReason, load_config, save_config};
 
 #[test]
-fn an_undecodable_binding_is_reported_with_the_shortcut_id_and_the_key_as_detail() {
+fn an_undecodable_binding_is_reported_with_its_id_and_its_value_as_detail() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     fs::write(&path, "command1: {mod: mod1}\n").unwrap();
@@ -19,7 +19,7 @@ fn an_undecodable_binding_is_reported_with_the_shortcut_id_and_the_key_as_detail
         .collect();
     assert_eq!(found.len(), 1, "{diagnostics:?}");
     assert_eq!(found[0].code, "error-config-invalid-shortcut");
-    assert_eq!(found[0].detail, "command1");
+    assert_eq!(found[0].detail, r#"command1: {"mod":"mod1"}"#);
 }
 
 #[test]

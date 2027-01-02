@@ -8,9 +8,9 @@
 //! value changed.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use crate::support::TempConfig;
+use crate::support::{TempConfig, crate_dir};
 
 use tessera_config::{AppConfig, ConfigError, load_config, save_config};
 use tessera_core::layout::LayoutId;
@@ -148,7 +148,7 @@ fn a_new_workspace_joins_the_existing_mapping() {
 /// changed, writes the same bytes, whatever the file holds.
 #[test]
 fn saving_an_unchanged_configuration_leaves_the_file_byte_identical() {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let fixtures = crate_dir().join("tests/fixtures");
     let mut files = vec![("the annotated sample", ANNOTATED.to_owned())];
     for name in [
         "full-config.yml",

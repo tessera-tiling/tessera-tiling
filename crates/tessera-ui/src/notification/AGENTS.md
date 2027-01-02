@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/notification
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Purpose
 Notification abstraction: the delivery strategy, native backends, the notifier that routes a notice to the system or the HUD, the body text rule and typed errors.
@@ -9,8 +9,9 @@ Notification abstraction: the delivery strategy, native backends, the notifier t
 ## Key Files
 | File | Description |
 |---|---|
-| `../notification.rs` | Module doc and constants (`NOTICE_LIFETIME`, `DELIVERY_FAILURE_WINDOW`, `DELIVERY_STALL_THRESHOLD`, `NOTIFICATION_DISPATCH_TIMEOUT_MS`) |
-| `strategy.rs` | `NotificationStrategy` trait and `HudNotificationStrategy` |
+| `../notification.rs` | Module doc and notification deadlines |
+| `strategy.rs` | `NotificationStrategy`, `HudNotificationStrategy`, and native delivery decisions |
+| `breaker.rs` | `DeliveryBreaker`: admission and recovery after a stalled send |
 | `backend.rs` | `NativeNotificationBackend`, availability and access types, `UnsupportedNotificationBackend`, `InMemoryNotificationBackend` |
 | `notifier.rs` | `Notifier`: routes a notice to the system strategy or the HUD |
 | `body.rs` | `notification_body`: the body a desktop server receives |
@@ -25,7 +26,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Delivery mechanisms (D-Bus, `UserNotifications`, toasts) belong in provider crates, not here.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --all-features`; `cargo nextest run --locked -p tessera-ui --test notification --test notification_dispatch --test notification_tree`.
+`cargo nextest run --locked -p tessera-ui --all-features`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^notification::/)) or (binary(=ui_d) and test(/^notification_dispatch::/)) or (binary(=ui_c) and test(/^notification_tree::/))'`.
 
 ## Dependencies
 

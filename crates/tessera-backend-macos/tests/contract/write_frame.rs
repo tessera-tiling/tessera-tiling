@@ -189,34 +189,27 @@ fn an_untrusted_probe_reports_a_typed_degradation_reason() {
 }
 
 #[test]
-fn an_unsettable_focus_attribute_returns_unsupported() {
+fn a_minimized_window_can_be_focused_without_settable_ax_main() {
     use tessera_backend::facets::WindowFocusRequest;
 
     let client = Arc::new(MockAxClient::new());
     client.set_trusted(true);
-    let win_id = WindowId::new(103);
-    let mut snap = make_test_window(
-        win_id,
-        Rect::new(100, 100, 500, 400).expect("frame"),
-        true,
-        true,
-    );
-    snap.settable_attributes.remove(&AxAttribute::Main);
-    // A window that already owns focus is a no-op before the attribute is consulted.
-    snap.focused = false;
-    client.add_window(snap);
+    let id = WindowId::new(103);
+    let mut window = make_test_window(id, Rect::new(100, 100, 500, 400).unwrap(), true, true);
+    window.settable_attributes.remove(&AxAttribute::Main);
+    window.minimized = true;
+    window.focused = false;
+    window.focused_in_app = false;
+    client.add_window(window);
 
-    let session = MacOsAxSession::with_clock(client.clone(), Arc::new(FakeClock::new()));
-    let result = session
-        .focus(win_id)
-        .expect("should return Ok(OperationResult::Unsupported)");
-    assert_eq!(
-        result,
-        OperationResult::Unsupported {
-            reason: DiagnosticCode::OperationAbsent,
-        }
-    );
-    assert_eq!(client.write_count(), 0);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied { .. })
+    ));
+    let window = client.window(id).unwrap();
+    assert!(!window.minimized);
+    assert!(window.focused);
 }
 
 #[test]
@@ -662,4 +655,219 @@ fn a_fixed_size_window_refuses_a_different_size_without_writing() {
         }
     );
     assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn focus_cannot_report_success_when_restore_is_unsupported() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    let mut target = ax_window(405);
+    target.minimized = true;
+    target.settable_attributes.insert(AxAttribute::Main);
+    let id = target.window_id;
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Unsupported { .. })
+    ));
+    assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn minimized_target_with_stale_focus_is_restored_before_activation() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    let mut target = ax_window(406);
+    target.minimized = true;
+    target.focused = true;
+    target.focused_in_app = true;
+    target
+        .settable_attributes
+        .extend([AxAttribute::Main, AxAttribute::Minimized]);
+    let window = target.window_id;
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(matches!(
+        session.focus(window),
+        Ok(OperationResult::Applied { .. })
+    ));
+    assert_eq!(
+        client.write_history(),
+        [
+            AxWriteAction::SetMinimized {
+                window,
+                minimized: false
+            },
+            AxWriteAction::SetFocused { window },
+        ]
+    );
+}
+#[test]
+fn restored_window_is_not_applied_when_activation_is_refused() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    client.set_activation_refused(true);
+    let mut front = ax_window(407);
+    front.pid = Some(1);
+    front.focused = true;
+    front.focused_in_app = true;
+    let mut target = ax_window(408);
+    target.pid = Some(2);
+    target.minimized = true;
+    target
+        .settable_attributes
+        .extend([AxAttribute::Main, AxAttribute::Minimized]);
+    let window = target.window_id;
+    client.add_window(front);
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(
+        matches!(session.focus(window).expect("focus"), OperationResult::Partial { observed: Some(tessera_backend::FocusOutcome::NoOp { window: observed }), .. } if observed == window)
+    );
+    assert_eq!(
+        client.write_history(),
+        [
+            AxWriteAction::SetMinimized {
+                window,
+                minimized: false,
+            },
+            AxWriteAction::SetFocused { window },
+        ]
+    );
+}
+#[test]
+fn refusing_focus_without_ax_main_is_not_reported_as_applied() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    client.set_activation_refused(true);
+    let mut front = ax_window(409);
+    front.pid = Some(1);
+    front.focused = true;
+    front.focused_in_app = true;
+    let mut target = ax_window(410);
+    target.pid = Some(2);
+    target.minimized = true;
+    target.settable_attributes.insert(AxAttribute::Minimized);
+    let id = target.window_id;
+    client.add_window(front);
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Partial { .. })
+    ));
+    let target = client.window(id).unwrap();
+    assert!(!target.minimized);
+    assert!(!target.focused);
+    assert!(client.window(WindowId::new(409)).unwrap().focused);
+}
+#[test]
+fn stale_window_focus_does_not_confirm_another_window_is_focused() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    client.set_activation_refused(true);
+    let mut front = ax_window(411);
+    front.focused = true;
+    front.focused_in_app = true;
+    let mut target = ax_window(412);
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(front);
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Partial { .. })
+    ));
+    assert!(client.window(WindowId::new(411)).unwrap().focused);
+}
+#[test]
+fn unreadable_focused_window_identity_is_not_reported_as_applied() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let target = ax_window(413);
+    let id = target.window_id;
+    client.add_window(target);
+    client.set_focus_identity_failing(true);
+    let session = MacOsAxSession::new(client);
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Partial { .. })
+    ));
+}
+#[test]
+fn already_focused_without_ax_main_needs_no_write() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let mut target = ax_window(420);
+    target.focused = true;
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied {
+            observed: tessera_backend::FocusOutcome::NoOp { .. },
+            ..
+        })
+    ));
+    assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn already_focused_does_not_need_ax_main_query() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let mut target = ax_window(421);
+    target.focused = true;
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(target);
+    client.set_main_query_failing(true);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied {
+            observed: tessera_backend::FocusOutcome::NoOp { .. },
+            ..
+        })
+    ));
+    assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn another_window_of_the_same_app_can_take_focus_without_ax_main() {
+    use tessera_backend::facets::WindowFocusRequest;
+    let client = Arc::new(MockAxClient::new());
+    let mut front = ax_window(422);
+    front.focused = true;
+    front.focused_in_app = true;
+    let mut target = ax_window(423);
+    target.focused_in_app = true;
+    let id = target.window_id;
+    client.add_window(front);
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Applied {
+            observed: tessera_backend::FocusOutcome::Executed { .. },
+            ..
+        })
+    ));
+    assert!(client.window(id).unwrap().focused);
 }

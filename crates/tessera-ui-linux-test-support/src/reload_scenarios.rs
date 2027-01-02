@@ -354,3 +354,39 @@ pub fn a_reload_does_not_take_the_focus(style: &str, look: Rc<dyn GtkLook>) {
 
 mod dialogs;
 pub use dialogs::*;
+
+/// A single open header follows recovery and a subsequent window system stop.
+pub fn a_reload_updates_the_organization_header(style: &str, look: Rc<dyn GtkLook>) {
+    let provider = Provider::new(&format!("organization.{style}"), look);
+    provider.held.borrow_mut().tiling_enabled = false;
+    provider.held.borrow_mut().configuration_fault =
+        Some(tessera_ui::preferences::ConfigurationFault {
+            title: "Broken file".into(),
+            code: None,
+            reason: "Invalid value".into(),
+        });
+    let window = provider.open_mouse(style);
+    let english = Localizer::with_locale("en");
+    let check = |active, id| {
+        let switch = find_named(window.upcast_ref(), "application.tiling").unwrap();
+        assert_eq!(switch.property::<bool>("active"), active, "{style}");
+        assert_eq!(switch.is_sensitive(), active, "{style}");
+        let label = find_named(window.upcast_ref(), "application.tiling-state").unwrap();
+        assert_eq!(
+            label.property::<String>("label"),
+            english.text(id),
+            "{style}"
+        );
+    };
+    check(false, "ui-config-paused");
+    provider.held.borrow_mut().configuration_fault = None;
+    provider.held.borrow_mut().tiling_enabled = true;
+    provider.reload();
+    check(true, "ui-header-tiling-on");
+    provider.held.borrow_mut().tiling_enabled = false;
+    provider.held.borrow_mut().stopped = true;
+    provider.reload();
+    check(false, "ui-config-stopped");
+    assert_eq!(provider.builds.get(), 1);
+    provider.assert_nothing_sent(style);
+}

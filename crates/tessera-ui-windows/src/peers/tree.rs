@@ -6,8 +6,8 @@
 
 use crate::WinUiTranslation;
 use crate::preferences::paint::{self, MonitorPaint, PlacedMonitor};
-use crate::preferences::svg::{badge_label, diagram_svg, miniature_svg, preview_svg};
-use crate::preferences::window::{Message, PreferencesWindow, dragged, order_arrow};
+use crate::preferences::svg::BadgeLabel;
+use crate::preferences::window::{Message, PreferencesWindow};
 use std::cell::Cell;
 use std::rc::Rc;
 use tessera_i18n::Localizer;
@@ -18,31 +18,31 @@ use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::preferences::diagram::DiagramGeometry;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::pages::shortcuts::keycap_titles_on;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
 use tessera_ui::toolkit::component::{
-    GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TreeNode,
+    GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TreeNode,
 };
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, TagValues};
+use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
-    Align, Axis, ChildHint, Compact, ContainerHint, SizeRule, Span, TranslationTable, Weight,
-    WindowSpec, child_hints, container_hints, describes_row, flow_lines, shown,
+    Align, Axis, ChildHint, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable, Weight,
+    child_hints, container_hints, describes_row, flow_lines, flow_lines_with_breaks, shown,
 };
-use tessera_ui::toolkit::names::{Color as Role, ColorScheme, Measure, Spacing};
+use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ControlSize, Measure, Spacing};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
 use tessera_ui_platform_windows::render::text;
 use tessera_ui_tables::windows::Win32Translation;
 use windows_reactor::{
     AutomationHeadingLevel, AutomationLiveSetting, Border, Button, ButtonStyle, CheckBox, Color,
-    ColorPicker, ComboBox, DataItem, DragDropAction, DragDropOperation, DragDropPolicy,
-    DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt, FlyoutPlacement,
-    FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton, Image, InfoBar,
-    InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView, ListViewSelectionMode,
-    Menu, MenuExt, MenuItem, NumberBox, Orientation, PointerEventInfo, RadioButton,
+    ColorPicker, ComboBox, CornerRadius, DataItem, DragDropAction, DragDropOperation,
+    DragDropPolicy, DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt,
+    FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
+    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
+    ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, Orientation, RadioButton,
     ResourceOverrides, RoutedCallback, ScrollViewer, Slider, StackPanel, Stretch, TextAlignment,
-    TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush, Thickness, ToggleSwitch,
-    VerticalAlignment, View, ViewContext,
+    TextBlock, TextBox, TextTrimming, TextWrapping, Thickness, ToggleSwitch, VerticalAlignment,
+    View, ViewContext,
 };
 
 mod bar;
@@ -50,13 +50,29 @@ mod controls;
 mod groups;
 mod labels;
 mod monitors;
+mod picture;
 mod rows;
+mod stepper;
 mod surfaces;
+mod symbol;
+mod toasts;
+mod window_row;
+pub(crate) use groups::order_key;
+pub(crate) use labels::cap_face;
+pub(crate) use symbol::{symbol_data, symbol_image};
+pub(crate) use toasts::take_toasts;
 
 mod look;
 mod measure;
 pub(crate) use look::*;
 use measure::*;
+pub(crate) use picture::picture_window_message;
+pub(crate) use stepper::Typing;
+
+fn exclusive_choice(node: &TreeNode, levels: bool) -> Option<bool> {
+    (node.kind == NodeKind::Radio || (levels && node.kind == NodeKind::Chip))
+        .then_some(matches!(node.state, NodeState::Checked(true)))
+}
 
 /// The UIA heading level the core's heading level maps to: what a screen reader navigates by.
 fn automation_heading_level(level: HeadingLevel) -> AutomationHeadingLevel {
@@ -83,7 +99,7 @@ pub(crate) fn render(
     context: &ViewContext<'_, PreferencesWindow>,
     compact: bool,
 ) -> View {
-    render_focused(node, localizer, context, compact, None)
+    render_focused(node, localizer, context, compact, None, None)
 }
 
 /// Like [`render`], and the text field `focus` names takes the keyboard focus once it is on
@@ -94,17 +110,28 @@ pub(crate) fn render_focused(
     context: &ViewContext<'_, PreferencesWindow>,
     compact: bool,
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
+    button: Option<(NodeId, &ElementRef)>,
 ) -> View {
-    render_with_focus(node, localizer, context, compact, focus, None)
+    let room = WinUiTranslation::default().metric(Measure::PageColumnMaxWidth);
+    render_with_focus(
+        node,
+        localizer,
+        context,
+        (compact, room),
+        focus,
+        button,
+        None,
+    )
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
-/// every node wrapper (used by live UI Automation conformance tests).
+/// every node wrapper (used by live UI Automation conformance tests). The form is the one of
+/// [`render_with_focus`].
 pub(crate) fn render_inspectable(
     node: &TreeNode,
     localizer: &Localizer,
     context: &ViewContext<'_, PreferencesWindow>,
-    compact: bool,
+    (compact, room): (bool, u32),
 ) -> View {
     Painter {
         localizer,
@@ -113,21 +140,34 @@ pub(crate) fn render_inspectable(
         table: WinUiTranslation::default(),
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
+        on_card: Cell::new(false),
+        row_theme: Cell::new(None),
+        segmented: Cell::new(false),
+        levels: Cell::new(false),
+        segment: Cell::new(None),
         focus: None,
         focus_button: None,
+        typed: None,
+        room: Cell::new(room),
         expose_ids: true,
+        shared: shared_minima(node, compact),
+        resolved: resolved_nodes(node, localizer, compact),
+        root: node,
     }
     .node(node)
 }
 
 /// Like [`render`], allowing focus on either an initial dialog field or a returning opener button.
+/// The form is whether the window is narrow and the width `node` is drawn in; `typed` is the
+/// stepper whose box holds a text that does not count yet.
 pub(crate) fn render_with_focus(
     node: &TreeNode,
     localizer: &Localizer,
     context: &ViewContext<'_, PreferencesWindow>,
-    compact: bool,
+    (compact, room): (bool, u32),
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
     focus_button: Option<(NodeId, &ElementRef)>,
+    typed: Option<&(NodeId, String)>,
 ) -> View {
     Painter {
         localizer,
@@ -136,34 +176,21 @@ pub(crate) fn render_with_focus(
         table: WinUiTranslation::default(),
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
+        on_card: Cell::new(false),
+        row_theme: Cell::new(None),
+        segmented: Cell::new(false),
+        levels: Cell::new(false),
+        segment: Cell::new(None),
         focus,
         focus_button,
+        typed,
+        room: Cell::new(room),
         expose_ids: false,
+        shared: shared_minima(node, compact),
+        resolved: resolved_nodes(node, localizer, compact),
+        root: node,
     }
     .node(node)
-}
-
-/// Takes the toasts out of `node` and its descendants: an overlay floats over the window, so
-/// the page that holds it does not draw it in its flow.
-pub(crate) fn take_toasts(node: &mut TreeNode) -> Vec<TreeNode> {
-    let (toasts, rest) = std::mem::take(&mut node.children)
-        .into_iter()
-        .partition(|child| {
-            child.kind == NodeKind::Toast
-                && child_hints(
-                    child,
-                    false,
-                    &WinUiTranslation::default(),
-                    &DrawnValues::for_design(Design::Windows),
-                )
-                .overlay
-        });
-    node.children = rest;
-    let mut toasts: Vec<TreeNode> = toasts;
-    for child in &mut node.children {
-        toasts.extend(take_toasts(child));
-    }
-    toasts
 }
 
 /// The size of the node's own text, in device pixels: its role's share of the page body font
@@ -180,6 +207,7 @@ fn text_size(node: &TreeNode) -> f64 {
     .map_or(base, |role| base * f64::from(role.em_permille()) / 1000.0)
 }
 
+#[derive(Clone)]
 struct Painter<'a, 'ctx> {
     localizer: &'a Localizer,
     context: &'a ViewContext<'ctx, PreferencesWindow>,
@@ -192,15 +220,59 @@ struct Painter<'a, 'ctx> {
     in_card: Cell<bool>,
     /// Set while an area card ([`Look::AreaCard`]) draws its parts.
     in_area_card: Cell<bool>,
+    /// Whether a card is being drawn around the content: a card on it paints no second face.
+    on_card: Cell<bool>,
+    /// The colours of a contrast theme for what stands on the picked row being drawn.
+    row_theme: Cell<Option<tessera_ui_tables::windows::ContrastTheme>>,
+    /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
+    segmented: Cell<bool>,
+    levels: Cell<bool>,
+    /// The width of the segment being drawn, where the segments share the line of their group.
+    segment: Cell<Option<u32>>,
     /// The text field a dialog focuses when it opens, and the reference that reaches it.
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.
     focus_button: Option<(NodeId, &'a ElementRef)>,
+    /// The stepper whose box holds a text that does not count yet, and that text.
+    typed: Option<&'a (NodeId, String)>,
+    /// The width the node being drawn has, for a flow that breaks its lines by measured text.
+    room: Cell<u32>,
     /// When set, every rendered node wrapper exposes its core `NodeId` and spoken name to UIA.
     expose_ids: bool,
+    /// Minimum height per member of a shared set.
+    shared: std::collections::HashMap<NodeId, u32>,
+    /// The node the drawing starts at: the notes that describe a control are under it.
+    root: &'a TreeNode,
+    resolved: std::collections::HashMap<NodeId, tessera_ui::toolkit::factory::ResolvedNode>,
+}
+
+pub(crate) fn resolved_nodes(
+    node: &TreeNode,
+    localizer: &Localizer,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, tessera_ui::toolkit::factory::ResolvedNode> {
+    let Ok(tree) = tessera_ui::toolkit::component::Tree::new(node.clone()) else {
+        return Default::default();
+    };
+    tessera_ui::toolkit::realize::resolve_tree(
+        &tree,
+        &DrawnValues::for_design(Design::Windows),
+        localizer,
+        tessera_ui::toolkit::realize::Placement::Containers,
+        compact,
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|node| (node.id.clone(), node))
+    .collect()
 }
 
 impl Painter<'_, '_> {
+    fn symbol(&self, node: &TreeNode) -> Option<Image> {
+        let contrast = crate::platform::theme::contrast();
+        symbol_image(self.resolved.get(&node.id)?, self.localizer, contrast)
+    }
+
     /// The container the core resolves for `node` in the form the window is in.
     fn container_hint(&self, node: &TreeNode) -> ContainerHint {
         container_hints(
@@ -221,7 +293,7 @@ impl Painter<'_, '_> {
     }
 
     fn gap(&self, node: &TreeNode) -> f64 {
-        spacing(&self.table, self.container_hint(node).gap)
+        f64::from(self.container_hint(node).resolved_gap(&self.table))
     }
 
     fn padding(&self, node: &TreeNode) -> f64 {
@@ -235,19 +307,17 @@ impl Painter<'_, '_> {
     /// The words a node draws: a fact that carries a value (a line, a tag) draws the value, as
     /// the core's `ResolvedNode::of` does; its own text then only names it.
     fn text(&self, node: &TreeNode) -> String {
-        if let (NodeKind::Info | NodeKind::Note | NodeKind::Chip, NodeState::Text(value)) =
-            (&node.kind, &node.state)
-        {
-            return value.clone();
+        if let Some(value) = tessera_ui::toolkit::component::fact_text(node.kind, &node.state) {
+            return value.to_owned();
         }
         node.text
             .as_ref()
-            .map(|text| text.resolve(self.localizer))
+            .map(|text| self.resolve(text))
             .unwrap_or_default()
     }
 
-    fn send(&self, id: &NodeId, edit: Edit) -> Message {
-        Message::Control(id.clone(), edit)
+    fn resolve(&self, text: &tessera_ui::toolkit::component::TextRef) -> String {
+        text_on_windows(text, self.localizer)
     }
 
     fn unit(&self, id: &NodeId, edit: Edit) -> windows_reactor::Callback<()> {
@@ -261,12 +331,17 @@ impl Painter<'_, '_> {
     /// every node. The product names only its controls, as before. Layout comes from the
     /// inner view; this border adds none.
     fn node(&self, node: &TreeNode) -> View {
-        let mut view = self.inner(node);
-        // A form row pads itself inside the card, which leaves its rows flush (`.list.form`).
+        let mut view = if node.kind == NodeKind::ListRow {
+            self.responsive_row(node)
+        } else {
+            self.inner(node)
+        };
+        // A form row and a row to read pad themselves inside the card, which leaves its
+        // rows flush (`.list.form`).
         if node.kind == NodeKind::ListRow
-            && matches!(node.look, Look::FormRow)
+            && matches!(node.look, Look::FormRow | Look::ReadRow)
             && self.in_card.get()
-            && let Some(inset) = DrawnValues::for_design(Design::Windows).look_box(Look::FormRow)
+            && let Some(inset) = DrawnValues::for_design(Design::Windows).look_box(node.look)
         {
             view = Border::new()
                 .padding(Thickness::xy(
@@ -276,22 +351,36 @@ impl Painter<'_, '_> {
                 .content(view)
                 .into();
         }
+        if let Some(&height) = self.shared.get(&node.id)
+            && height > 0
+        {
+            view = Border::new()
+                .min_height(f64::from(height))
+                .content(view)
+                .into();
+        }
         self.named(node, view)
     }
 
-    /// `view` of `node`, named for UI Automation when `expose_ids` is set (see [`Self::node`]).
     fn named(&self, node: &TreeNode, view: View) -> View {
-        if self.expose_ids {
-            // Layout peers without a core name are omitted by UI Automation.
-            let border = Border::new().automation_id(node.id.to_string());
-            let name = self.spoken(node);
-            return if name.is_empty() {
-                border.content(view).into()
-            } else {
-                border.automation_name(name).content(view).into()
-            };
+        if !self.expose_ids
+            && (node.kind != NodeKind::Group
+                || node.accessible_name.is_none()
+                || node.decorative
+                // The live frame of a result carries the name.
+                || node.look == Look::Verdict)
+        {
+            return view;
         }
-        view
+        let mut border = Border::new();
+        if self.expose_ids {
+            border = border.automation_id(node.id.to_string());
+        }
+        let name = self.spoken(node);
+        if !name.is_empty() {
+            border = border.automation_name(name);
+        }
+        border.content(view).into()
     }
 
     fn inner(&self, node: &TreeNode) -> View {
@@ -306,9 +395,7 @@ impl Painter<'_, '_> {
             | NodeKind::Number
             | NodeKind::Color => self.row(node),
             NodeKind::Info if node.look == Look::Keycap => self.keycap(node),
-            NodeKind::Note | NodeKind::Info | NodeKind::Chip
-                if matches!(node.look, Look::Tag(_) | Look::Here | Look::Effect) =>
-            {
+            NodeKind::Note | NodeKind::Info | NodeKind::Chip if node.look.is_tag() => {
                 self.tag(node)
             }
             NodeKind::Button if matches!(node.look, Look::AddRow) => self.add_row(node),
@@ -326,8 +413,8 @@ impl Painter<'_, '_> {
             NodeKind::Dialog => self.dialog(node),
             NodeKind::Card | NodeKind::Question => self.card(node),
             NodeKind::Sheet => self.sheet(node),
-            NodeKind::Group if matches!(node.look, Look::Verdict) => Border::new()
-                .background(rgb(verdict_fill(node.level, is_dark())))
+            NodeKind::Group if matches!(node.look, Look::Verdict) => self
+                .told(node, verdict_frame(node.level, is_dark()))
                 .content(self.group(node))
                 .into(),
             NodeKind::List if node.reorderable => self.reorderable_list(node),
@@ -347,9 +434,9 @@ impl Painter<'_, '_> {
                             item
                         } else {
                             item.border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
-                                .border_brush(ThemeBrush::CardStroke)
+                                .border_brush(role(Role::Separator))
                         };
-                        KeyedView::new(child.id.to_string(), self.chrome(item, false))
+                        KeyedView::new(child.id.to_string(), self.chrome(item, false, None, None))
                     })
                     .collect();
                 self.card_frame(Border::new())
@@ -373,23 +460,42 @@ impl Painter<'_, '_> {
             }
             // A titled list row: the core's compact form chooses its native layout.
             NodeKind::ListRow if node.text.is_some() => {
-                let row = self.list_row(node);
-                match picked_fill(node) {
-                    Some(fill) => Border::new().background(fill).content(row).into(),
-                    None => row,
-                }
+                let (fill, row) = self.on_fill(node, || self.list_row(node));
+                filled(Border::new(), fill).content(row).into()
             }
+            NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
+                let outer = self.segmented.replace(true);
+                let levels = self.levels.replace(node.look == Look::Levels);
+                let view = self.group(node);
+                self.levels.set(levels);
+                self.segmented.set(outer);
+                view
+            }
+            // The row is a card already: a group of options in it brings no second frame.
+            NodeKind::ListRow => self.in_card_group(node),
+            NodeKind::Diagram if node.look == Look::IconTile => self.icon_tile(node),
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }
-            // The About mark is the icon the executable embeds, in the size the core names.
-            NodeKind::Diagram if matches!(node.symbol, Some(Symbol::OwnApplication)) => {
-                self.brand_mark(node)
-            }
-            NodeKind::Preview | NodeKind::Diagram => {
-                picture(node, &self.spoken(node), self.expose_ids)
-                    .unwrap_or_else(|| self.group(node))
-            }
+            NodeKind::Diagram if node.symbol.is_some() => match self.row_symbol(node) {
+                Some(image) if node.children.is_empty() => image.into(),
+                Some(image) => StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .spacing(self.gap(node))
+                    .keyed_children(
+                        std::iter::once(KeyedView::new("symbol", image)).chain(self.children(node)),
+                    )
+                    .into(),
+                None => self.group(node),
+            },
+            NodeKind::Preview | NodeKind::Diagram => picture(
+                node,
+                &self.spoken(node),
+                self.expose_ids,
+                self.localizer,
+                self.compact,
+            )
+            .unwrap_or_else(|| self.group(node)),
             _ => self.group(node),
         }
     }
@@ -408,25 +514,26 @@ impl Painter<'_, '_> {
 
     /// The children of `node`, each aligned across `axis` as the core's layout asks.
     fn aligned_children(&self, node: &TreeNode, axis: Axis, align: Align) -> Vec<KeyedView> {
+        let gap = self.gap(node);
         node.children
             .iter()
             .filter(|child| {
                 shown(child, self.compact) && !paint::is_consumed_description(child, &node.children)
             })
-            .map(|child| {
+            .enumerate()
+            .map(|(index, child)| {
                 let view = self.member(child, &node.children);
+                let hint = self.child_hint(child);
                 let aligned: View = match axis {
-                    Axis::Horizontal => Border::new()
-                        .vertical_alignment(cross_vertical(align, self.child_hint(child).form_span))
-                        .content(view)
-                        .into(),
-                    Axis::Vertical => Border::new()
-                        .horizontal_alignment(cross_horizontal(
-                            align,
-                            self.child_hint(child).form_span,
-                        ))
-                        .content(view)
-                        .into(),
+                    Axis::Horizontal => wrapped_cell(view, align, hint.form_span),
+                    Axis::Vertical => vertical_cell(
+                        cross_horizontal(align, hint.form_span),
+                        index,
+                        hint.lead,
+                        gap,
+                    )
+                    .content(self.under_line(index, child, &hint, view))
+                    .into(),
                 };
                 KeyedView::new(child.id.to_string(), aligned)
             })
@@ -442,5 +549,55 @@ impl Painter<'_, '_> {
     }
 }
 
+/// The words of `text` with the name that Windows has for the Super key. What the window shows and
+/// what a screen reader says both come from here.
+pub(crate) fn text_on_windows(
+    text: &tessera_ui::toolkit::component::TextRef,
+    localizer: &Localizer,
+) -> String {
+    tessera_ui::toolkit::event::routing::recorder_text(text, localizer, ModifierNames::Win)
+}
+
+fn wrapped_cell(view: View, align: Align, span: Span) -> View {
+    Border::new()
+        .vertical_alignment(cross_vertical(align, span))
+        .content(view)
+        .into()
+}
+
+fn vertical_cell(
+    align: HorizontalAlignment,
+    index: usize,
+    lead: Option<Spacing>,
+    gap: f64,
+) -> Border {
+    let cell = Border::new().horizontal_alignment(align);
+    if index > 0
+        && let Some(lead) = lead
+    {
+        // StackPanel already inserts its gap between visible children.
+        let top = f64::from(WinUiTranslation::default().spacing(lead)) - gap;
+        cell.margin(Thickness::new(0.0, top, 0.0, 0.0))
+    } else {
+        cell
+    }
+}
+
+fn swatch_rgb(
+    state: &NodeState,
+    fallback: impl FnOnce() -> tessera_ui::preview::PreviewColor,
+) -> [u8; 3] {
+    if let NodeState::Text(text) = state
+        && let Some(rgb) = tessera_ui::accent::parse_hex_rgb(text)
+    {
+        return rgb;
+    }
+    // The core leaves the swatch empty until the system accent is reported.
+    let tessera_ui::preview::PreviewColor(red, green, blue) = fallback();
+    [red, green, blue]
+}
+
+#[cfg(test)]
+mod appearance;
 #[cfg(test)]
 mod tests;

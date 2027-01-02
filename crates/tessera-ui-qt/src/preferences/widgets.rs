@@ -6,7 +6,10 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::toolkit::component::NodeKind;
-use tessera_ui::toolkit::component::{GroupFrame, Look, NodeKind as ShellKind, Tree, TreeNode};
+use tessera_ui::toolkit::component::{
+    GroupFrame, Look, NodeKind as ShellKind, Tree, TreeNode, qt_is_command_content,
+    qt_row_control_enabled,
+};
 use tessera_ui::toolkit::factory::note_text;
 use tessera_ui::toolkit::id::NodeId;
 
@@ -68,7 +71,7 @@ impl PageRow {
 /// The kind of the control `node` of a row: a pop-up with help and a column of radios are
 /// groups the tree wraps around the control the reader acts on.
 pub fn control_kind(node: &TreeNode) -> ShellKind {
-    if node.look == Look::Command {
+    if qt_is_command_content(node.look) {
         return ShellKind::Entry;
     }
     if node.kind != ShellKind::Group {
@@ -96,7 +99,7 @@ pub fn control_kind(node: &TreeNode) -> ShellKind {
 /// The command field a list row declares inside its line.
 fn command_control(node: &TreeNode) -> Option<&TreeNode> {
     node.children.iter().find_map(|child| {
-        (child.look == Look::Command)
+        qt_is_command_content(child.look)
             .then_some(child)
             .or_else(|| command_control(child))
     })
@@ -130,32 +133,9 @@ pub fn rows_of_tree(tree: &Tree, localizer: &Localizer) -> Vec<PageRow> {
         .nodes()
         .map(|node| node.id.child("description"))
         .collect();
-    let layouts = tree.root().id.key("page") == Some(tessera_ui::SectionId::Layouts.id());
-    // The Layouts panel draws its cycle and the card beside it, "Where to use" and the
-    // custom-layouts subtrees itself (`LayoutGalleryPanel.qml`, `WhereToUse.qml`): the list
-    // leaves those subtrees out, all but the card of the resize step, which it draws as a row.
-    let apart: Vec<&NodeId> = tree
-        .nodes()
-        .filter(|node| layouts && matches!(node.id.name(), Some("split" | "where" | "custom")))
-        .map(|node| &node.id)
-        .collect();
-    let step = tessera_ui::preferences::pages::layouts::main_pane_card(&tree.root().id);
-    let about = tree.root().id.key("page") == Some(tessera_ui::SectionId::About.id());
     let mut rows = Vec::new();
-    for node in tree.nodes() {
-        if !(node.id == step || node.id.is_under(&step))
-            && apart
-                .iter()
-                .any(|root| node.id == **root || node.id.is_under(root))
-        {
-            continue;
-        }
+    for node in tessera_ui::preferences::page_composition::panel_list_nodes(tree) {
         let group = node.id.key("group").map(str::to_owned);
-        // The About page draws its session and hidden-capability cards itself (`SessionCard`,
-        // the hidden card): its list holds the rows of the log group only.
-        if about && matches!(group.as_deref(), Some("session" | "hidden")) {
-            continue;
-        }
         match node.kind {
             // A framed group is a titled list. A headed group with no children is only the
             // title over that list (`.group>h3`), so it is a heading too.
@@ -214,7 +194,7 @@ pub fn rows_of_tree(tree: &Tree, localizer: &Localizer) -> Vec<PageRow> {
                         text if text.is_empty() => copied(ShellKind::Note),
                         text => text,
                     },
-                    enabled: child.is_none_or(|child| child.enabled && child.look != Look::Command),
+                    enabled: child.is_none_or(qt_row_control_enabled),
                     has_diagram: node
                         .children
                         .iter()

@@ -6,17 +6,22 @@ use std::collections::BTreeSet;
 use crate::model::RuleSelector;
 
 mod clock;
+mod finding;
 mod select;
 
 pub use clock::{WallClock, next_change_after};
+pub use finding::{Finding, findings};
 
 pub use select::{
     ConnectedOutput, ContextFacts, Explanation, FOCUSED_APP_HOLD, Fact, LocalTime, NetworkFacts,
-    NetworkSource, ProfileRule, Reason, Selection, SelectionState, Trigger, UnknownReason, select,
+    NetworkSource, ProfileRule, Reason, Selection, SelectionState, Trigger, UnknownReason, Verdict,
+    select, verdicts,
 };
 
 /// A profile name: 1 to [`ProfileName::MAX_LEN`] characters of `[a-z0-9-]`.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(
+    Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
+)]
 pub struct ProfileName(String);
 
 impl ProfileName {
@@ -74,7 +79,7 @@ pub enum OutputsCondition {
 }
 
 /// Local weekdays and a wall-time range; `to` before `from` crosses midnight.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TimeCondition {
     pub days: BTreeSet<Weekday>,
     pub from: LocalMinute,
@@ -82,6 +87,8 @@ pub struct TimeCondition {
 }
 
 #[derive(
+    serde::Serialize,
+    serde::Deserialize,
     Clone,
     Copy,
     Debug,
@@ -116,8 +123,20 @@ impl Weekday {
     }
 }
 
-/// A local wall time with minute precision.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+/// A local wall time with minute precision, midnight by default.
+#[derive(
+    serde::Serialize,
+    serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
 pub struct LocalMinute(u16);
 
 impl LocalMinute {
@@ -129,6 +148,13 @@ impl LocalMinute {
     /// Minutes since local midnight, `0..1440`.
     pub fn minute_of_day(self) -> u16 {
         self.0
+    }
+}
+
+impl std::fmt::Display for LocalMinute {
+    /// `HH:MM`, as the configuration writes it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:02}:{:02}", self.0 / 60, self.0 % 60)
     }
 }
 

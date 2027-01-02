@@ -20,6 +20,8 @@ mod catalog_surface_coverage;
 mod cli_help;
 #[path = "count_agreement.rs"]
 mod count_agreement;
+#[path = "dock_words.rs"]
+mod dock_words;
 #[path = "error_mapping.rs"]
 mod error_mapping;
 #[path = "form_label.rs"]
@@ -28,6 +30,8 @@ mod form_label;
 mod gtk_shortcuts_page_ids;
 #[path = "language_help.rs"]
 mod language_help;
+#[path = "layout_copy.rs"]
+mod layout_copy;
 #[path = "layouts_used_notice.rs"]
 mod layouts_used_notice;
 #[path = "license_open_failed.rs"]
@@ -48,6 +52,8 @@ mod operation_diagnostics;
 mod orphan_ids;
 #[path = "page_slogan.rs"]
 mod page_slogan;
+#[path = "preferences_copy_localized.rs"]
+mod preferences_copy_localized;
 #[path = "preferences_navigation_i18n.rs"]
 mod preferences_navigation_i18n;
 #[path = "preferences_tabs_i18n.rs"]

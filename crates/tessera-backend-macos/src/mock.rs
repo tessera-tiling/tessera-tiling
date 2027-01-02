@@ -185,6 +185,7 @@ impl MockAxClient {
             scale,
             builtin: false,
             rotation: Ok(Rotation::Normal),
+            edid_numbers: tessera_backend::Redacted::default(),
             uuid: None,
         }];
         client

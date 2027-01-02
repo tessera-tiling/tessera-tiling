@@ -6,7 +6,7 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    ALT, KEY_DOWN, KEY_UP, OpenWindow, Probe, QmlProbe, logged_on_stderr,
+    ALT, KEY_DOWN, KEY_UP, OpenWindow, Probe, QmlProbe, keep_both_schemes, logged_on_stderr,
 };
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, RuleCondition, RuleEffect};
 use tessera_ui_qt::platform::bridge;
@@ -37,6 +37,60 @@ fn find_node(value: &serde_json::Value, name: &str, kind: &str) -> Option<serde_
 }
 
 crate::support::qt_tests! {
+    fn rapid_move_native_conformance() {
+        use std::rc::Rc;
+        use tessera_ui::SectionId;
+        use tessera_ui_test_support::conformance::rapid_moves::{self, HoldFirst, LAYOUTS, MoveInput, RULES};
+
+        for section in [SectionId::Rules, SectionId::Layouts] {
+            for input in [MoveInput::Key, MoveInput::Button] {
+                let hold = Rc::new(HoldFirst::default());
+                let session = Rc::clone(&hold);
+                let window = OpenWindow::builder()
+                    .model(rapid_moves::model())
+                    .judge(move |_, _| { session.before_answer(); Ok(()) })
+                    .follow(rapid_moves::advance)
+                    .open();
+                window.show(section);
+                let root = window.root;
+                hold.press_twice(move || {
+                    assert!(match (section, input) {
+                        (SectionId::Rules, MoveInput::Key) => {
+                            let button = "rules-areas-move-later-0";
+                            let space = crate::support::fixtures::KEY_SPACE;
+                            for _ in 0..36 {
+                                if root.text_of(button, "activeFocus").as_deref() == Some("true") { break; }
+                                root.press_key("", crate::support::fixtures::KEY_TAB, 0, "");
+                            }
+                            assert_eq!(root.text_of(button, "activeFocus").as_deref(), Some("true"));
+                            root.type_key(space, 0, " ")
+                        },
+                        (SectionId::Rules, MoveInput::Button) => root.emit("rules-areas-move-later-0", "clicked"),
+                        (SectionId::Layouts, MoveInput::Key) => root.press_key(&format!("layout-card-{}", LAYOUTS[0].key()), KEY_DOWN, ALT, ""),
+                        (SectionId::Layouts, MoveInput::Button) => root.emit_int("layout-move", "activated", 0),
+                        _ => unreachable!(),
+                    });
+                });
+                support::settle();
+                let (order, focused) = if section == SectionId::Rules {
+                    let order = std::array::from_fn(|rank| {
+                        let name = root.accessible_name(&format!("rules-areas-row-{rank}")).expect("drawn row name").to_ascii_lowercase();
+                        RULES.iter().position(|rule| name.contains(&rule.rsplit('.').next().unwrap().to_ascii_lowercase())).unwrap_or_else(|| panic!("unexpected rule row {name:?}"))
+                    });
+                    (order, window.text("rules-areas-row-2", "activeFocus") == "true")
+                } else {
+                    let mut order = [0, 1, 2];
+                    order.sort_by(|a, b| {
+                        let y = |i: usize| window.number(&format!("layout-card-{}", LAYOUTS[i].key()), "y");
+                        y(*a).total_cmp(&y(*b))
+                    });
+                    (order, window.text(&format!("layout-card-{}", LAYOUTS[0].key()), "activeFocus") == "true")
+                };
+                rapid_moves::assert_native_move(section, input, &window.sent.borrow(), order, focused);
+            }
+        }
+    }
+
     fn the_page_has_one_list_per_kind_of_rule() {
         let page = Session::with(&["org.mozilla.firefox"])
             .assigned(&[("org.gnome.Terminal", 1)])
@@ -92,11 +146,7 @@ crate::support::qt_tests! {
         let verdict = page.node("/test/verdict").expect("no verdict node");
         let level_color = verdict["levelColor"].as_str().unwrap_or_default();
         assert_eq!(level_color, "success", "the core gives this verdict its semantic role");
-        assert_ne!(
-            page.text("rules-verdict-fill", "color"),
-            page.text("rules-verdict-glyph", "color"),
-            "the verdict box is the accent-soft fill; the success role is on the glyph, not the fill"
-        );
+        page.assert_verdict_glyph();
         let rules = page.rules();
         assert!(!rules.open_window_choices().is_empty());
         // The verdict says what the rules do to the window, and why.
@@ -171,14 +221,13 @@ crate::support::qt_tests! {
             .and_then(|node| node.get("prominent").and_then(|prominent| prominent.as_bool()))
             .expect("the new-rule button carries the emphasis the core declares");
         assert_eq!(
-            page.text("rules-new", "highlighted"),
+            page.text("rules-new", "primary"),
             prominent.to_string(),
             "the new rule draws the emphasis the core declares"
         );
     }
 
-    /// The New rule button draws the emphasis the core declares: its highlight is the
-    /// `prominent` of the `new` node, not a hardcoded highlight.
+    /// The New rule button takes default-button paint from the `prominent` role of the node.
     fn the_new_rule_button_draws_the_core_declared_emphasis() {
         let page = Session::with(&[]).open();
         let data = page.data();
@@ -187,14 +236,13 @@ crate::support::qt_tests! {
             .expect("the new-rule button carries the emphasis the core declares");
         assert!(prominent, "the core marks the new-rule button prominent");
         assert_eq!(
-            page.text("rules-new", "highlighted"),
+            page.text("rules-new", "primary"),
             prominent.to_string(),
             "the new rule draws the emphasis the core declares"
         );
     }
 
-    /// Without the `prominent` role the button draws no emphasis: the highlight is the
-    /// tree's alone.
+    /// Without `prominent` the button is not the default.
     fn without_the_prominent_role_the_new_rule_button_draws_no_emphasis() {
         let page = Session::with(&[]).open();
         let mut data = page.data();
@@ -216,7 +264,7 @@ crate::support::qt_tests! {
         unmark(&mut data["tree"]);
         page.set("rules-controller", "data", &data.to_string());
         assert_eq!(
-            page.text("rules-new", "highlighted"),
+            page.text("rules-new", "primary"),
             "false",
             "a tree without the role draws a plain button"
         );
@@ -270,6 +318,17 @@ crate::support::qt_tests! {
             heard.contains('3') && heard.to_lowercase().contains('a'),
             "and the move names the place it took: {heard}"
         );
+        let asked = page.sent().len();
+        for (row, key, reason) in [
+            (0, KEY_UP, "Already the first rule."),
+            (2, KEY_DOWN, "Already the last rule."),
+        ] {
+            let row = format!("rules-areas-row-{row}");
+            assert!(page.root.press_key(&row, key, ALT, ""), "{row} takes the keys");
+            assert_eq!(page.text("rules-announcement", "text"), reason);
+        }
+        assert_eq!(page.sent().len(), asked, "a rule at the edge stays");
+        assert_eq!(order(), ["b", "c", "a"]);
     }
 
     /// The drop a pointer makes: the grip carries one rule onto another row and the drop of
@@ -334,6 +393,44 @@ crate::support::qt_tests! {
             heard.contains('3') && heard.to_lowercase().contains('c'),
             "and the drop names the place it took: {heard}"
         );
+    }
+
+    /// A rule with two titles has two rows, so the place of a row is not the place of its rule.
+    fn a_rule_dragged_above_a_rule_with_two_titles_moves_itself() {
+        let probe = QmlProbe::write_file(
+            "RulesDrag.qml",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/qml/RulesDrag.qml"
+            )),
+        );
+        let page = Session::with(&[])
+            .assigned(&[("a", 0), ("b", 1), ("c", 2)])
+            .first_area_titles(&["Docs", "Mail"])
+            .open_at(&probe.url);
+        assert_eq!(page.rules().area_rows().len(), 4, "one row for each title");
+        assert!(
+            page.root.invoke_text("dragRow", "2", 0),
+            "the grip of the second rule or the first row is not found"
+        );
+        support::settle();
+        let moves: Vec<_> = page
+            .sent()
+            .iter()
+            .filter_map(|change| match change {
+                PreferencesChange::MoveWorkspaceAssignment { index, to } => Some((*index, *to)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moves, [(1, 0)], "only the second rule moves, to the top");
+        let saved: Vec<_> = page
+            .held
+            .borrow()
+            .workspace_assignment_rows
+            .iter()
+            .map(|rule| rule.id.clone())
+            .collect();
+        assert_eq!(saved, ["b", "a", "c"]);
     }
 
     /// The rows and the tester are built before the core has realized its drawn values, while
@@ -552,7 +649,7 @@ crate::support::qt_tests! {
         };
         assert!(!gaps.is_empty(), "the page declares the gaps of its groups");
         assert!(
-            gaps.iter().all(|gap| ["page", "section", "related", "tight", "head", "row", "listrowgap"].contains(&gap.as_str())),
+            gaps.iter().all(|gap| ["page", "section", "related", "tight", "head", "row", "listrowgap", "optioncolumn"].contains(&gap.as_str())),
             "every gap is one the translation table names: {gaps:?}"
         );
     }
@@ -701,26 +798,89 @@ crate::support::qt_tests! {
             page.visible("rules-regex"),
             "the editor shows the expression and keeps it"
         );
+        assert_eq!(
+            super::fixed_font::family_of(&page.text("rules-regex-pattern", "font")),
+            super::fixed_font::fixed_width_family(),
+            "the hand-written expression is set in the fixed-width font"
+        );
     }
-    fn a_failure_verdict_keeps_the_accent_soft_fill_and_takes_the_danger_role_on_its_glyph() {
-        let failure_role = match tessera_ui::toolkit::component::Level::Failure {
-            tessera_ui::toolkit::component::Level::Success => "success",
-            _ => "danger",
+
+    /// Red when a new result is only drawn: a reader with the focus on the list hears none of it.
+    fn a_new_result_of_the_rule_tester_is_announced_once() {
+        use tessera_ui_qt::platform::shim::{self, Politeness};
+
+        let panel = "rules-verdict-panel";
+        // The recorder keeps the first line of a text: what happens to the window.
+        let result = |page: &super::common::Rules| {
+            let name = page.root.accessible_name(panel).unwrap_or_default();
+            name.lines().next().unwrap_or_default().to_owned()
         };
-        let source = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/RulesVerdictFailure.qml"))
-            .replace("__LEVEL_COLOR__", failure_role);
-        let probe = QmlProbe::write_file("RulesVerdictFailure.qml", &source);
-        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        shim::record_announcements(true);
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let opened = shim::take_announcements();
+        let first = result(&page);
+        let (windows, _) = page.options("/test/window");
+        let terminal = windows.iter().position(|window| window.contains("Terminal")).unwrap();
+        assert!(page.root.activate("rules-test", i32::try_from(terminal).unwrap()));
+        support::settle();
+        let picked = shim::take_announcements();
+        let second = result(&page);
+        bridge::announce(bridge::Announcement::Refresh);
+        support::settle();
+        let drawn_again = shim::take_announcements();
+        shim::record_announcements(false);
+
+        assert!(opened.is_empty(), "a page says nothing on opening: {opened:?}");
+        assert_ne!(first, second, "the two windows have different results");
+        assert_eq!(picked, vec![(Politeness::Polite, second.clone())]);
+        assert_eq!(result(&page), second, "the page kept the picked window");
+        assert!(drawn_again.is_empty(), "the same result is said again: {drawn_again:?}");
+    }
+
+    /// The rule that decides the verdict: the page draws the way from the window to the
+    /// outcome over the lines, and its button opens that rule in the editor.
+    fn the_rule_tester_chain_is_drawn_and_its_button_opens_the_rule() {
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let trail = "rules-verdict-trail";
+        assert_eq!(page.text(trail, "visible"), "true");
         assert_eq!(
-            open.text("rules-verdict-fill", "color"),
-            open.text("rules-verdict-expected-fill", "color"),
-            "the core fills the verdict box accent-soft at every level"
+            plain(&page.text(trail, "text")),
+            page.node_text("/test/verdict/lines/chain/trail")
         );
+        let edit = "rules-verdict-edit-rule";
+        assert_eq!(page.text(edit, "visible"), "true");
+        assert_eq!(page.text(edit, "text"), page.state.text("ui-rules-verdict-edit"));
+        keep_both_schemes(page.root, "rules-verdict-chain");
+        page.click(edit);
+        assert!(page.visible("rules-editor"), "the button opens the rule");
+
+        let without = firefox_session(&[]).open();
         assert_eq!(
-            open.text("rules-verdict-glyph", "color"),
-            open.text("rules-verdict-expected-level", "color"),
-            "the failure level selects the danger role on the glyph"
+            without.text(trail, "visible"),
+            "false",
+            "no rule decides, so there is no way to show"
         );
+    }
+
+    /// The level changes neither the box nor the glyph: the box is accent-soft at every level
+    /// and the core inks the glyph itself.
+    fn a_failure_verdict_keeps_the_accent_soft_fill_and_the_ink_of_its_glyph() {
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let fill = page.text("rules-verdict-fill", "color");
+        let mut data = page.data();
+        fn fail(node: &mut serde_json::Value) {
+            if node["id"].as_str().is_some_and(|id| id.ends_with("/test/verdict")) {
+                node["levelColor"] = "danger".into();
+            }
+            for child in node["children"].as_array_mut().into_iter().flatten() {
+                fail(child);
+            }
+        }
+        fail(&mut data["tree"]);
+        page.set("rules-controller", "data", &data.to_string());
+        assert_eq!(page.node("/test/verdict").unwrap()["levelColor"], "danger");
+        assert_eq!(page.text("rules-verdict-fill", "color"), fill);
+        page.assert_verdict_glyph();
     }
 }
 

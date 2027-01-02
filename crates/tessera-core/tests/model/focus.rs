@@ -149,14 +149,14 @@ mod native_empty_snapshot_list {
         ] {
             assert_eq!(
                 apply_command(&mut state, Command::Focus(direction)).expect("empty focus is safe"),
-                vec![Effect::Noop]
+                Vec::<Effect>::new()
             );
         }
         assert!(apply_command(&mut state, Command::FocusMain).is_err());
         assert_eq!(
             apply_command(&mut state, Command::SetActiveWindow(None))
                 .expect("clearing focus on empty model is safe"),
-            vec![Effect::Noop]
+            Vec::<Effect>::new()
         );
         assert_eq!(state.active_window(), None);
     }

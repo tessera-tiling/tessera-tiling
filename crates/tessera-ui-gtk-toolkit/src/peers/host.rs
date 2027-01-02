@@ -30,9 +30,15 @@ pub(super) struct Host {
     pub(super) board_margin: Cell<u32>,
     /// The columns of a wrapping grid: their least width and their most, as the core declares them.
     pub(super) grid: Cell<Option<(Measure, u32)>>,
+    /// The least width of one grid column, as the core measures the cards
+    /// ([`tessera_ui::toolkit::layout::grid_track`]); 0 until the cards are measured.
+    pub(super) track: Rc<Cell<u32>>,
     /// Whether the container is a segmented strip: every segment keeps one line, so the strip
     /// holds as many children per line as the core declares, never a provider guess.
     pub(super) segmented: Cell<bool>,
+    /// Whether the segments share their line in the wide form and in the compact one
+    /// ([`segments_share_line`]).
+    pub(super) equal: Cell<[bool; 2]>,
     /// The surface the children belong to, when the node is one.
     pub(super) surface: Option<Surface>,
     /// Inner `FlowWidget` created on demand when a `Slots::Flow` holds a `SizeRule::Fraction`
@@ -60,7 +66,9 @@ impl Host {
             folded: Cell::new(false),
             board_margin: Cell::new(0),
             grid: Cell::new(None),
+            track: Rc::new(Cell::new(0)),
             segmented: Cell::new(false),
+            equal: Cell::new([false; 2]),
             surface,
             fraction_flow: RefCell::new(None),
             table: RefCell::default(),
@@ -139,6 +147,9 @@ impl Host {
             line.append(widget);
             return;
         }
+        mark_inline_run(widget, hint.inline_run);
+        mark_keep_with_previous(widget, hint.keeps_with_previous);
+        inline_flow::mark_can_break_before(widget, hint.can_break_before);
         let slot = placed.then(|| {
             self.slots
                 .slot_for(hint.region, node.kind, hint.before_title)
@@ -151,6 +162,7 @@ impl Host {
             placed: None,
             hint,
             own_line: child_form(&node.layout, true).own_line,
+            shares_line: segments_share_line(&node.layout, node.look, true),
             indent: Self::indent_name(node, &hint),
         };
         self.insert(entry, node.index);
@@ -173,14 +185,21 @@ impl Host {
                 && let Some(group) = self.fraction_flow.borrow().as_ref()
             {
                 group.insert_child_after(&entry.widget, after.as_ref());
+                text_sink::watch_stops(&entry.widget);
                 entry.widget.clone()
             } else {
-                self.slots
-                    .put(slot, &entry.widget, after.as_ref(), position)
+                self.slots.put(
+                    slot,
+                    &entry.widget,
+                    after.as_ref(),
+                    position,
+                    self.grid.get().is_some(),
+                )
             };
             entry.placed = Some(placed);
         }
         entries.insert(at, entry);
+        self.slots.sync_text_stops(&entries);
         if self.segmented.get()
             && let Slots::Wrap(strip) = &self.slots
         {
@@ -212,10 +231,12 @@ impl Host {
                 && let Some(group) = self.fraction_flow.borrow().as_ref()
             {
                 group.remove(&placed);
+                text_sink::mind_stops(group.upcast_ref());
             } else {
                 self.slots.take(slot, &placed);
             }
         }
+        self.slots.sync_text_stops(&entries);
         Some(entry)
     }
 
@@ -243,6 +264,9 @@ impl Host {
         let Some(mut entry) = self.take_entry(id) else {
             return false;
         };
+        mark_inline_run(widget, entry.hint.inline_run);
+        mark_keep_with_previous(widget, entry.hint.keeps_with_previous);
+        inline_flow::mark_can_break_before(widget, entry.hint.can_break_before);
         entry.widget = widget.clone();
         self.insert(entry, at);
         true
@@ -275,11 +299,34 @@ impl Host {
         let mut entries = self.entries.borrow_mut();
         if let Some(at) = entries.iter().position(|entry| entry.id == node.id) {
             entries[at].hint = hint;
+            mark_inline_run(&entries[at].widget, hint.inline_run);
+            mark_keep_with_previous(&entries[at].widget, hint.keeps_with_previous);
+            inline_flow::mark_give_way(&entries[at].widget, hint.give_way);
+            inline_flow::mark_can_break_before(&entries[at].widget, hint.can_break_before);
             entries[at].own_line = child_form(&node.layout, true).own_line;
+            entries[at].shares_line = segments_share_line(&node.layout, node.look, true);
             entries[at].indent = Self::indent_name(node, &entries[at].hint);
             self.ensure_fraction_flow(&entries);
             self.arrange(&entries, at);
         }
+    }
+}
+
+/// Marks `widget` as an inline run of the text before it when its hint declares one
+/// ([`ChildHint::inline_run`]), so the wrapping layout runs it on in that text's last line.
+fn mark_inline_run(widget: &gtk4::Widget, inline_run: bool) {
+    if inline_run {
+        widget.add_css_class(inline_flow::INLINE_RUN);
+    } else {
+        widget.remove_css_class(inline_flow::INLINE_RUN);
+    }
+}
+
+fn mark_keep_with_previous(widget: &gtk4::Widget, keep: bool) {
+    if keep {
+        widget.add_css_class(inline_flow::KEEP_WITH_PREVIOUS);
+    } else {
+        widget.remove_css_class(inline_flow::KEEP_WITH_PREVIOUS);
     }
 }
 
@@ -290,34 +337,26 @@ pub(super) fn align_across(
     kind: NodeKind,
     span: Span,
 ) {
-    let across = match (span, align) {
-        (Span::Full, _) => gtk4::Align::Fill,
-        (Span::Content, Align::Stretch) => {
-            if !stretches_across(align, axis, kind, span)
-                || (axis == Axis::Vertical
-                    && (widget.has_css_class("tessera-plain-button")
-                        || widget.has_css_class(AREA_SEGMENT_STYLE.trim_start_matches('.'))
-                        || widget.is::<gtk4::Switch>()))
-            {
-                gtk4::Align::Start
-            } else if axis == Axis::Vertical
-                && widget
-                    .downcast_ref::<gtk4::Label>()
-                    .is_some_and(|label| label.max_width_chars() > 0)
-            {
-                // A text that names where it wraps is as wide as those characters, not as the page.
-                gtk4::Align::Start
-            } else {
-                gtk4::Align::Fill
-            }
-        }
-        (Span::Content, Align::Start) => gtk4::Align::Start,
-        (Span::Content, Align::Center) => gtk4::Align::Center,
-        (Span::Content, Align::End) => gtk4::Align::End,
-    };
+    let across = native_alignment(peer_cross_alignment(align, axis, kind, span, || {
+        widget.has_css_class("tessera-plain-button")
+            || widget.has_css_class(AREA_SEGMENT_STYLE.trim_start_matches('.'))
+            || widget.is::<gtk4::Switch>()
+            || widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.max_width_chars() > 0)
+    }));
     match axis {
         Axis::Horizontal => widget.set_valign(across),
         Axis::Vertical => widget.set_halign(across),
+    }
+}
+
+fn native_alignment(align: Align) -> gtk4::Align {
+    match align {
+        Align::Stretch => gtk4::Align::Fill,
+        Align::Start => gtk4::Align::Start,
+        Align::Center => gtk4::Align::Center,
+        Align::End => gtk4::Align::End,
     }
 }
 

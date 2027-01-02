@@ -25,7 +25,8 @@ pub(crate) struct Watch {
 /// The signals one settling command waits on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Watched {
-    /// The frame signals of one window.
+    /// The frame signals of one window in direct IPC tests.
+    #[cfg(feature = "test-doubles")]
     Frame { window_id: u64 },
     /// The observations the script reports for one state command.
     Operation { operation_id: u64 },
@@ -34,6 +35,7 @@ pub(crate) enum Watched {
 /// One signal a settling command heard.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Heard {
+    #[cfg(feature = "test-doubles")]
     Frame(tessera_core::geometry::Rect),
     State(crate::protocol::Observation),
 }
@@ -49,6 +51,7 @@ impl Watch {
     /// Keeps `event` when it is a signal this watch listens for; whether it did.
     pub(crate) fn offer(&mut self, event: &KWinEvent) -> bool {
         let heard = match (self.on, event) {
+            #[cfg(feature = "test-doubles")]
             (
                 Watched::Frame { window_id },
                 KWinEvent::WindowFrameChanged {
@@ -86,10 +89,16 @@ impl Session {
     }
 }
 
+pub(crate) enum Awaiting {
+    Other,
+    Frame { window_id: u64, operation_id: u64 },
+}
+
 pub(crate) struct State {
     /// Monotonic counter; bumped by every accepted `Hello`.
     pub(crate) epoch: u64,
     pub(crate) session: Option<Arc<Session>>,
+    pub(crate) reports_mouse_resize: bool,
     /// What the script announced in its `Hello`, as canonical operations.
     pub(crate) announced: OperationSet,
     /// Classification of the windows of the latest complete snapshot, replaced whole with it.
@@ -103,10 +112,10 @@ pub(crate) struct State {
     /// Sequence check, resnapshot verdict, event backlog and last known frames (snapshot, then
     /// pushed ones: what a move is compared against).
     pub(crate) gate: EventGate<KWinEvent>,
-    /// Bounded event queue preserving `Slot::Lost { dropped }` on overflow.
-    pub(crate) events: EventQueue<KWinEvent>,
+    #[cfg(feature = "test-doubles")]
+    pub(crate) wire_sequence: Option<Vec<(u64, u64)>>,
     /// A command was delivered to the script and its response is still outstanding.
-    pub(crate) awaiting: bool,
+    pub(crate) awaiting: Option<Awaiting>,
     pub(crate) last_seen: Option<Instant>,
     /// The signals the command now settling listens for; none between commands.
     pub(crate) watch: Option<Watch>,
@@ -115,6 +124,18 @@ pub(crate) struct State {
     /// `(peer, owner, epoch)` the origin last admitted: the owner pid is resolved over the bus
     /// only when this key changes. Refusals are never stored.
     pub(super) admitted: Option<(String, String, u64)>,
+    /// The shortcut that woke the script, while its event can still arrive.
+    pub(crate) woken: tessera_backend::WokenShortcut,
+    /// The session bus, once the layout is followed.
+    pub(crate) bus: Option<zbus::Connection>,
+    /// What the keys type in the layout in use; `None` until KWin has given its keymap.
+    pub(crate) layout: Option<Arc<[tessera_backend::facets::LayoutKey]>>,
+    /// The layout changed since the app last read the events.
+    pub(crate) layout_changed: bool,
+    /// The daemon quits: no `Hello` opens a session any more.
+    pub(crate) leaving: bool,
+    /// A session call was refused since the daemon began to quit.
+    pub(crate) dismissed: bool,
 }
 
 impl State {
@@ -122,18 +143,27 @@ impl State {
         Self {
             epoch: 0,
             session: None,
+            reports_mouse_resize: false,
             announced: OperationSet::empty(),
             metadata: HashMap::new(),
             pids: HashMap::new(),
             output_geometries: HashMap::new(),
             latest_pages: Vec::new(),
             gate: EventGate::new(),
-            events: EventQueue::new(|_, _| Eviction::First),
-            awaiting: false,
+            #[cfg(feature = "test-doubles")]
+            wire_sequence: None,
+
+            awaiting: None,
             last_seen: None,
             watch: None,
             last_refused_hello: None,
             admitted: None,
+            woken: Default::default(),
+            bus: None,
+            layout: None,
+            layout_changed: false,
+            leaving: false,
+            dismissed: false,
         }
     }
 
@@ -279,13 +309,6 @@ impl Shared {
         }
     }
 
-    /// Whether this process serves the script endpoint (its wake pipe exists). Unlike
-    /// [`Self::wake_fd`] it never creates the pipe, so asking does not make a dialling process
-    /// look like the daemon.
-    pub(crate) fn serves_endpoint(&self) -> bool {
-        matches!(self.pipe.get(), Some(Some(_)))
-    }
-
     pub(crate) fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
         self.wake_pipe().map(tessera_backend::WakePipe::wake_fd)
     }
@@ -309,8 +332,7 @@ impl Shared {
     pub(crate) fn accept_event(&self, state: &mut State, event: KWinEvent) {
         self.wake();
         match state.gate.ingest(event.clone()) {
-            Ok(_) => {
-                state.gate.clear_backlog();
+            Ok(intake) => {
                 if state
                     .watch
                     .as_mut()
@@ -318,11 +340,7 @@ impl Shared {
                 {
                     self.heard.notify_all();
                 }
-                if matches!(event, KWinEvent::OperationObserved { .. }) {
-                    return;
-                }
-                if state.events.push(event) {
-                    state.gate.require_resnapshot();
+                if intake == tessera_backend::Intake::Overflowed {
                     tessera_backend::trace::log_lost_integration(
                         crate::adapter::KWIN_WAYLAND_SLUG,
                         &format_args!(
@@ -357,7 +375,7 @@ impl Shared {
     pub(crate) fn poison_for_test(&self) {
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut state = self.state.lock().expect("fresh lock");
-            state.awaiting = true;
+            state.awaiting = Some(Awaiting::Other);
             panic!("interrupt the exchange");
         }));
     }
@@ -383,10 +401,10 @@ pub(crate) fn close_session(state: &mut State) {
         old.command_tx.close();
         old.response_tx.close();
     }
-    state.gate.clear_backlog();
-    state.events.clear();
-    state.awaiting = false;
+    state.gate.restart(true);
+    state.awaiting = None;
     state.watch = None;
+    state.reports_mouse_resize = false;
     state.announced = OperationSet::empty();
     state.metadata.clear();
     state.pids.clear();

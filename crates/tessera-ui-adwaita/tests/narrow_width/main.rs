@@ -5,6 +5,8 @@
 //!
 //! the `x11` live session runs `cargo test -p tessera-ui-adwaita --test narrow_width -- --test-threads=1`.
 
+#[path = "../narrow_width/room.rs"]
+mod room;
 #[path = "../support/narrow_width.rs"]
 mod support;
 use support::test_env;
@@ -17,3 +19,4 @@ mod header_title_narrow;
 mod language_combo_value;
 mod open_without_ring;
 mod row_dropdown_weight;
+mod row_gap;

@@ -20,7 +20,6 @@ fn actions_run_by_a_reload_of(file: &str, offers: bool) -> Vec<String> {
 
     apply_reload(
         &session,
-        None,
         Some(&application),
         &DaemonNotifier::with_notify(|_| Ok(())),
         &ReadinessGate::new(),
@@ -149,6 +148,51 @@ fn a_monitor_and_a_window_in_one_tick_run_only_the_reload() {
     assert_eq!(ran.take(), [tessera_ui::PREFERENCES_RELOADED_ACTION]);
 }
 
+/// Trace the real observation boundary into the provider action. This proves the shared
+/// output-change route, not that KDE startup used it for the reported second reload.
+#[test]
+fn an_output_observation_traces_one_provider_reload_action() {
+    let (_dir, mut session) = session_with_config("");
+    let mut snapshot = session.backend().snapshot().expect("fake inventory");
+    let output = |name: &str| tessera_backend::OutputInfo {
+        identity: None,
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::Unsupported,
+        ),
+        output: tessera_backend::OutputId::new(1),
+        name: name.to_owned(),
+        connector: None,
+        frame: Some(tessera_core::geometry::Rect::new(0, 0, 800, 600).unwrap()),
+        primary: true,
+        connected: true,
+    };
+    snapshot.outputs = vec![output("first monitor")];
+    session.observe_backend_snapshot(snapshot.clone()).unwrap();
+    session.take_preferences_changes();
+    let before = crate::wiring::preferences_model(&session).monitors;
+
+    snapshot.outputs = vec![output("late monitor")];
+    session.observe_backend_snapshot(snapshot).unwrap();
+    let after = crate::wiring::preferences_model(&session).monitors;
+    let session = RefCell::new(session);
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![
+            tessera_ui::PREFERENCES_RELOADED_ACTION,
+            tessera_ui::SESSION_CHANGED_ACTION,
+        ],
+    ));
+
+    assert_ne!(
+        before, after,
+        "the observed output label changes the UI model"
+    );
+    assert!(follow_session_changes(&session, &application));
+    assert!(!follow_session_changes(&session, &application));
+    assert_eq!(ran.take(), [tessera_ui::PREFERENCES_RELOADED_ACTION]);
+}
+
 /// What the provider ran when the tray asked to confirm "Reset layouts".
 fn actions_run_by_a_confirm(also: Option<&'static str>) -> Vec<String> {
     let ran = Rc::new(RefCell::new(Vec::new()));
@@ -174,4 +218,146 @@ fn confirm_reset_layouts_with_the_prompt_action_does_not_open_about() {
         actions_run_by_a_confirm(Some(tessera_ui::RESET_LAYOUTS_ACTION)),
         [tessera_ui::RESET_LAYOUTS_ACTION]
     );
+}
+
+/// "Preferences…" of the tray leaves the reader on the page that is open, as a second start does.
+#[cfg(unix)]
+#[test]
+fn preferences_in_the_tray_asks_for_no_page() {
+    use crate::wiring::Input;
+    use tessera_ui::tray::TrayAction;
+
+    let (dir, mut session) = session_with_config("");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let pages = SectionId::all().iter().map(|section| {
+        let action = preferences_page_action(*section).into_boxed_str();
+        &*Box::leak(action)
+    });
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        pages.collect(),
+    ));
+
+    let answer = session.handle(Input::Tray(TrayAction::OpenPreferences));
+    let Ok(Reply::OpenPage(page)) = answer.result else {
+        panic!("the tray opens Preferences, not {:?}", answer.result);
+    };
+    show_page(&port, &application, page);
+
+    assert_eq!(ran.take(), [PREFERENCES_ACTION]);
+}
+
+/// The window runs in a process of its own: while it is connected it hears the page of the tray
+/// entry, and the daemon starts nothing; once none is connected, the provider opens the page.
+#[cfg(unix)]
+#[test]
+fn a_tray_page_reaches_the_window_that_is_open() {
+    use crate::platform::control::connect_preferences_session;
+    use tessera_ui::preferences::remote::Push;
+
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let (waker, _wakes) = crate::platform::wake_channel().expect("a wake channel");
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let service = PreferencesService::new(
+        Rc::new(|| tessera_ui::PreferencesModel::new(&Localizer::with_locale("en"))),
+        Rc::new(|_| Ok(())),
+    );
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let page_action = preferences_page_action(SectionId::Shortcuts);
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![Box::leak(page_action.clone().into_boxed_str())],
+    ));
+
+    show_page(&port, &application, Some(SectionId::Shortcuts));
+    assert_eq!(ran.take(), [page_action]);
+
+    let runtime = dir.path().to_path_buf();
+    let (tell, told) = std::sync::mpsc::channel();
+    let (shown, asked) = std::sync::mpsc::channel();
+    let window = std::thread::spawn(move || {
+        let mut session = connect_preferences_session(&runtime).expect("connects");
+        session.subscribe().expect("subscribes");
+        tell.send(Vec::new()).expect("the test listens");
+        asked.recv().expect("the page was asked");
+        // The answer to a request comes after everything that was pushed before it.
+        session.subscribe().expect("subscribes again");
+        tell.send(session.poll().expect("the link holds"))
+            .expect("the test listens");
+    });
+    let next_from_the_window = || loop {
+        port.run_preferences(&service);
+        match told.recv_timeout(std::time::Duration::from_millis(2)) {
+            Ok(heard) => break heard,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(error) => panic!("the window ended: {error}"),
+        }
+    };
+    assert!(next_from_the_window().is_empty(), "it subscribed");
+    show_page(&port, &application, Some(SectionId::Layouts));
+    shown.send(()).expect("the window listens");
+    assert_eq!(
+        next_from_the_window(),
+        [SectionId::Shortcuts, SectionId::Layouts].map(|page| Push::Activate(Some(page))),
+        "the page asked while it started, then the one asked now"
+    );
+    window.join().expect("the window thread");
+    assert!(ran.take().is_empty(), "the daemon opens nothing itself");
+}
+
+#[cfg(unix)]
+#[test]
+fn tray_integration_selects_one_window_in_both_arrival_orders() {
+    use crate::platform::control::connect_preferences_session;
+    use tessera_ui::preferences::remote::Push;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (waker, _wakes) = crate::platform::wake_channel().unwrap();
+    let port = crate::platform::ControlPort::start_in(dir.path(), waker);
+    let service = PreferencesService::new(
+        Rc::new(|| tessera_ui::PreferencesModel::new(&Localizer::with_locale("en"))),
+        Rc::new(|_| Ok(())),
+    );
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let application = ApplicationHandle::from_runtime_with_clipboard(RecordingAdapter::offering(
+        &ran,
+        vec![tessera_ui::ASK_INTEGRATION_INSTALL_ACTION],
+    ));
+
+    show_integration_install(&port, &application);
+    assert_eq!(ran.take(), [tessera_ui::ASK_INTEGRATION_INSTALL_ACTION]);
+
+    let runtime = dir.path().to_path_buf();
+    let (tell, told) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel();
+    let window = std::thread::spawn(move || {
+        let mut session = connect_preferences_session(&runtime).unwrap();
+        session.subscribe().unwrap();
+        tell.send(session.poll().unwrap()).unwrap();
+        wait.recv().unwrap();
+        session.subscribe().unwrap();
+        tell.send(session.poll().unwrap()).unwrap();
+    });
+    let receive = || loop {
+        port.run_preferences(&service);
+        match told.recv_timeout(std::time::Duration::from_millis(2)) {
+            Ok(heard) => break heard,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(error) => panic!("window ended: {error}"),
+        }
+    };
+    assert!(
+        receive().is_empty(),
+        "a later remote window gets no duplicate question"
+    );
+    show_integration_install(&port, &application);
+    go.send(()).unwrap();
+    assert_eq!(receive(), [Push::ActivateIntegrationInstall]);
+    assert!(
+        ran.take().is_empty(),
+        "a connected remote window takes the request"
+    );
+    window.join().unwrap();
 }

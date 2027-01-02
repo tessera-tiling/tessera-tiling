@@ -4,9 +4,10 @@
 //! This crate owns the embedded `i18n/<lang>/tessera.ftl` catalogs and the
 //! locale rules recorded in `AGENTS.md` (*Internationalization*). It
 //! stays protocol neutral: no GTK, X11, YAML, or transport dependency, and no
-//! mutable state beyond the list of shipped locale ids, built once, the extension
-//! catalogs registered once ([`register_bundles`]), and a per-thread count of catalog
-//! loads ([`catalog_loads_on_this_thread`]).
+//! mutable state beyond the list of shipped locale ids, built once, the shared
+//! immutable catalog of each shipped locale, loaded once on first lookup, the
+//! extension catalogs registered once ([`register_bundles`]), and a per-thread
+//! count of catalog loads ([`catalog_loads_on_this_thread`]).
 //!
 //! The catalog tree is the source of truth for the shipped locales: adding a
 //! language is a matter of adding its catalog directory, never a Rust change.
@@ -36,7 +37,7 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 pub use fluent::{FluentArgs, FluentBundle, FluentResource, FluentValue, fluent_args};
 use i18n_embed::{
@@ -149,18 +150,95 @@ impl I18nAssets for CatalogAssets {
     }
 }
 
-/// The deferred [`FluentLanguageLoader`] build: catalogs are read on first
-/// message lookup, not at [`Localizer`] construction.
+/// The deferred [`FluentLanguageLoader`] build for test-only custom assets.
+#[cfg(test)]
 type LoaderInit = Box<dyn FnOnce() -> FluentLanguageLoader + Send>;
+
+/// One lazily built loader per shipped locale, indexed by its position in [`SHIPPED`].
+struct CatalogCache {
+    slots: LazyLock<Box<[OnceLock<FluentLanguageLoader>]>>,
+}
+
+impl CatalogCache {
+    const fn new() -> Self {
+        Self {
+            slots: LazyLock::new(|| (0..SHIPPED.len()).map(|_| OnceLock::new()).collect()),
+        }
+    }
+
+    fn get_or_load(
+        &self,
+        slot: usize,
+        locale: &'static str,
+        bundles: &[CatalogBundle],
+    ) -> &FluentLanguageLoader {
+        self.slots[slot].get_or_init(|| build_loader(&CatalogAssets, locale, bundles))
+    }
+}
+
+/// Shared embedded catalogs used before any extension bundle is registered.
+static CORE_CATALOGS: CatalogCache = CatalogCache::new();
+
+/// Shared embedded catalogs with registered extension bundles merged in.
+static EXTENDED_CATALOGS: CatalogCache = CatalogCache::new();
+
+/// Builds and configures one [`FluentLanguageLoader`] for `locale` over `assets`.
+fn build_loader<A: I18nAssets>(
+    assets: &A,
+    locale: &'static str,
+    bundles: &[CatalogBundle],
+) -> FluentLanguageLoader {
+    let loader = FluentLanguageLoader::new(DOMAIN, language_identifier(FALLBACK_LOCALE));
+    LOADS.set(LOADS.get() + 1);
+
+    // `load_languages` also loads the fallback language, so a key missing
+    // from a translation still resolves through English. A broken embedded
+    // catalog must not take the UI down: the loader stays empty and every
+    // lookup falls back to the key itself.
+    let loaded = loader.load_languages(assets, &[language_identifier(locale)]);
+    debug_assert!(
+        loaded.is_ok(),
+        "embedded catalogs must load for locale {locale}"
+    );
+    // No shipped locale is right-to-left, so the U+2068/U+2069 isolates
+    // protect nothing, yet native labels (AppKit) draw them as stray glyphs.
+    loader.set_use_isolating(false);
+    // The extension catalogs join each language's bundle; registration already
+    // refused any id they share with the core catalogs.
+    if !bundles.is_empty() {
+        loader.with_bundles_mut(|bundle| {
+            let Some(language) = bundle.locales.first().map(ToString::to_string) else {
+                return;
+            };
+            for extra in bundles {
+                if let Some(source) = (extra.source)(&language)
+                    && let Ok(resource) = FluentResource::try_new(source.to_owned())
+                {
+                    bundle.add_resource_overriding(std::sync::Arc::new(resource));
+                }
+            }
+        });
+    }
+    // `NUMBER($n, type: "ordinal")` in a catalog (1st, 2nd) is a builtin a bundle
+    // does not carry until it is asked for; without it the selector never matches.
+    loader.with_bundles_mut(|bundle| {
+        bundle
+            .add_builtins()
+            .expect("a fresh bundle has no function to clash with the builtins");
+    });
+    loader
+}
 
 thread_local! {
     /// Catalog loads run on this thread; see [`catalog_loads_on_this_thread`].
     static LOADS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// How many times this thread loaded the catalogs: every new [`Localizer`]
-/// loads them on its first lookup. Tests read it to prove that a hot path
-/// reuses a localizer instead of building one.
+/// How many times this thread loaded a language catalog.
+///
+/// Each shipped language loads lazily on its first lookup and is shared by
+/// every [`Localizer`] of that language, so repeated lookups and additional
+/// localizers add no further loads.
 pub fn catalog_loads_on_this_thread() -> usize {
     LOADS.get()
 }
@@ -177,21 +255,14 @@ pub enum TextDirection {
 /// Resolves Tessera's user-facing messages for one locale.
 #[derive(Debug)]
 pub struct Localizer {
-    loader: LazyLock<FluentLanguageLoader, LoaderInit>,
     locale: &'static str,
+    slot: usize,
+    #[cfg(test)]
+    custom: Option<LazyLock<FluentLanguageLoader, LoaderInit>>,
+    direction: Option<TextDirection>,
 }
 
 impl Localizer {
-    /// Builds a localizer for explicit locale inputs without reading the
-    /// process environment or a `language` preference.
-    pub fn from_locale_inputs(tessera_lang: Option<&str>, system: &[String]) -> Self {
-        Self::with_locale(requested_locale_from(LocaleSources {
-            tessera_lang,
-            language: None,
-            system,
-        }))
-    }
-
     /// Builds a localizer for `tag` after normalizing it to a shipped locale.
     ///
     /// The normalization is a lookup in the shipped locales: a tag this build
@@ -205,52 +276,58 @@ impl Localizer {
     ///
     /// The catalogs load on the first message lookup, not at construction.
     fn load(locale: &'static str) -> Self {
-        Self::load_from(CatalogAssets, locale)
+        let slot = SHIPPED
+            .binary_search(&locale)
+            .expect("normalized locale is shipped");
+        Self {
+            locale,
+            slot,
+            #[cfg(test)]
+            custom: None,
+            direction: None,
+        }
     }
 
-    /// Binds `locale` over `assets`: the embedded catalogs, or a catalog tree a test lays out.
+    /// Binds `locale` over custom `assets` laid out by a test.
+    #[cfg(test)]
     fn load_from<A: I18nAssets + Send + 'static>(assets: A, locale: &'static str) -> Self {
         let loader = LazyLock::new(Box::new(move || {
-            let loader = FluentLanguageLoader::new(DOMAIN, language_identifier(FALLBACK_LOCALE));
-            LOADS.set(LOADS.get() + 1);
-
-            // `load_languages` also loads the fallback language, so a key missing
-            // from a translation still resolves through English. A broken embedded
-            // catalog must not take the UI down: the loader stays empty and every
-            // lookup falls back to the key itself.
-            let loaded = loader.load_languages(&assets, &[language_identifier(locale)]);
-            debug_assert!(
-                loaded.is_ok(),
-                "embedded catalogs must load for locale {locale}"
-            );
-            // No shipped locale is right-to-left, so the U+2068/U+2069 isolates
-            // protect nothing, yet native labels (AppKit) draw them as stray glyphs.
-            loader.set_use_isolating(false);
-            // The extension catalogs join each language's bundle; registration already
-            // refused any id they share with the core catalogs.
-            loader.with_bundles_mut(|bundle| {
-                let Some(language) = bundle.locales.first().map(ToString::to_string) else {
-                    return;
-                };
-                for extra in bundle::registered_bundles() {
-                    if let Some(source) = (extra.source)(&language)
-                        && let Ok(resource) = FluentResource::try_new(source.to_owned())
-                    {
-                        bundle.add_resource_overriding(std::sync::Arc::new(resource));
-                    }
-                }
-            });
-            // `NUMBER($n, type: "ordinal")` in a catalog (1st, 2nd) is a builtin a bundle
-            // does not carry until it is asked for; without it the selector never matches.
-            loader.with_bundles_mut(|bundle| {
-                bundle
-                    .add_builtins()
-                    .expect("a fresh bundle has no function to clash with the builtins");
-            });
-            loader
+            build_loader(&assets, locale, bundle::registered_bundles())
         }) as LoaderInit);
 
-        Self { loader, locale }
+        Self {
+            locale,
+            slot: 0,
+            custom: Some(loader),
+            direction: None,
+        }
+    }
+
+    /// Returns the shared catalog loader for this localizer's locale, loading it once on first use.
+    fn loader(&self) -> &FluentLanguageLoader {
+        #[cfg(test)]
+        if let Some(loader) = &self.custom {
+            return loader;
+        }
+        match bundle::registered_bundles() {
+            [] => CORE_CATALOGS.get_or_load(self.slot, self.locale, &[]),
+            bundles => EXTENDED_CATALOGS.get_or_load(self.slot, self.locale, bundles),
+        }
+    }
+    /// The same texts in `direction`: no shipped locale runs right to left, so a live test of a
+    /// mirrored surface asks for it here.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_text_direction(mut self, direction: TextDirection) -> Self {
+        self.direction = Some(direction);
+        self
+    }
+
+    /// The direction [`Self::with_text_direction`] asked for. A localizer rebuilt from
+    /// [`Self::locale`] has to be given it again.
+    #[doc(hidden)]
+    pub const fn direction_override(&self) -> Option<TextDirection> {
+        self.direction
     }
 
     /// The normalized locale in use, always one of [`shipped_locales`].
@@ -262,6 +339,9 @@ impl Localizer {
     /// (`language-direction`), so a new catalog directory declares it without a code change. A
     /// catalog that declares nothing, or anything but `rtl`, reads as left to right.
     pub fn text_direction(&self) -> TextDirection {
+        if let Some(direction) = self.direction {
+            return direction;
+        }
         match self.text(ids::LANGUAGE_DIRECTION.as_str()).as_str() {
             "rtl" => TextDirection::Rtl,
             _ => TextDirection::Ltr,
@@ -279,12 +359,13 @@ impl Localizer {
     /// panic instead of the resolver error a release build only logs.
     pub fn text(&self, key: impl AsRef<str>) -> String {
         let key = key.as_ref();
-        if self.loader.has(key) {
+        let loader = self.loader();
+        if loader.has(key) {
             debug_assert!(
-                self.formats_without_args(key),
+                Self::formats_without_args(loader, key),
                 "message `{key}` needs arguments: format it with `text_with`"
             );
-            self.loader.get(key)
+            loader.get(key)
         } else {
             key.to_owned()
         }
@@ -292,8 +373,8 @@ impl Localizer {
 
     /// Whether `key` formats without a Fluent resolver error when no
     /// arguments are given.
-    fn formats_without_args(&self, key: &str) -> bool {
-        self.loader
+    fn formats_without_args(loader: &FluentLanguageLoader, key: &str) -> bool {
+        loader
             .with_fluent_message_and_bundle(key, |message, bundle| {
                 let mut errors = Vec::new();
                 if let Some(pattern) = message.value() {
@@ -310,8 +391,9 @@ impl Localizer {
     /// itself.
     pub fn text_with<'a>(&self, key: impl AsRef<str>, args: &FluentArgs<'a>) -> String {
         let key = key.as_ref();
-        if self.loader.has(key) {
-            self.loader.get_args_fluent(key, Some(args))
+        let loader = self.loader();
+        if loader.has(key) {
+            loader.get_args_fluent(key, Some(args))
         } else {
             key.to_owned()
         }
@@ -369,50 +451,6 @@ pub fn workspace_name(localizer: &Localizer, number: u32) -> String {
     let mut args = FluentArgs::new();
     args.set("number", number);
     localizer.text_with("ui-workspace-name", &args)
-}
-
-/// `reason` as a sentence to put after a help text: it starts with a capital and ends with a
-/// full stop. The reasons a switch is unavailable come from the same catalog ids that read
-/// inside other messages ("the operation was not applied ({reason})"), so they are lowercase
-/// fragments without a stop, and the one sentence they join is written here, not in the catalog.
-pub fn sentence_of(reason: &str) -> String {
-    let mut chars = reason.trim().chars();
-    let Some(first) = chars.next() else {
-        return String::new();
-    };
-    let mut sentence: String = first.to_uppercase().chain(chars).collect();
-    if let Some(last) = sentence.chars().last()
-        && !".!?。！？".contains(last)
-    {
-        // A Japanese or Chinese sentence ends with the ideographic stop.
-        let ideographic = ('\u{3040}'..='\u{9fff}').contains(&last);
-        sentence.push(if ideographic { '。' } else { '.' });
-    }
-
-    sentence
-}
-
-#[cfg(test)]
-mod sentence_tests {
-    use super::sentence_of;
-
-    #[test]
-    fn sentence_of_capitalizes_and_stops_a_reason() {
-        assert_eq!(
-            sentence_of("não foi possível entregar a solicitação"),
-            "Não foi possível entregar a solicitação."
-        );
-        assert_eq!(
-            sentence_of("the request could not be delivered"),
-            "The request could not be delivered."
-        );
-        assert_eq!(sentence_of("Already a sentence."), "Already a sentence.");
-        assert_eq!(
-            sentence_of("リクエストを送信できませんでした"),
-            "リクエストを送信できませんでした。"
-        );
-        assert_eq!(sentence_of(""), "");
-    }
 }
 
 #[cfg(test)]

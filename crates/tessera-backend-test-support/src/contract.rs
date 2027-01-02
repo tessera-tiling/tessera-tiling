@@ -35,7 +35,7 @@
 //!
 //! # fn run(session: &tessera_backend::BackendSession, fixture: &ContractFixture) {
 //! let subject = ContractSubject::from_driver(session.driver());
-//! let found = violations(&subject, session.capabilities(), fixture);
+//! let found = violations(&subject, &session.capabilities(), fixture);
 //! assert!(found.is_empty(), "adapter violates the semantic contract: {found:#?}");
 //! # }
 //! ```
@@ -72,6 +72,7 @@ mod focus;
 mod geometry;
 mod inspection;
 mod model;
+pub mod monitors;
 mod outputs;
 mod picker;
 mod session;
@@ -81,8 +82,6 @@ mod workspace;
 pub use self::workspace::OPAQUE_BACKGROUND;
 
 pub use self::cases::CASES;
-pub use self::decorations::decoration_violations;
-pub use self::focus::focus_violations;
 pub use self::geometry::{GeometryTarget, geometry_targets, geometry_violations, rect};
 pub use self::inspection::{
     inspection_violations, no_display_violations, unreadable_frame_violations,
@@ -92,7 +91,7 @@ pub use self::model::{
     classified_error_violations, confirm_violations, confirmation_violations,
     derived_capability_violations, derived_capability_violations_of, events_loss_violations,
     events_order_violations, focus_noop_violations, inventory_eligibility_violations,
-    session_permission_violations, session_reconnect_violations, session_restart_violations,
+    session_permission_violations, session_restart_violations,
 };
 pub use self::outputs::{
     output_identity_violations, output_violations, reserved_edge_violations, rotation_violations,
@@ -194,6 +193,8 @@ macro_rules! subject_struct {
         #[derive(Clone, Copy, Default)]
         pub struct ContractSubject<'a> {
             pub driver: Option<&'a dyn SessionDriver>,
+            /// The separate minimized window owned by the fixture population.
+            pub minimized_window: Option<WindowId>,
             pub readiness: Option<Readiness>,
             /// The time the cases wait on; the system clock when absent.
             pub timeline: Option<&'a dyn Timeline>,
@@ -207,6 +208,7 @@ macro_rules! subject_struct {
             pub fn from_driver(driver: &'a dyn SessionDriver) -> Self {
                 Self {
                     driver: Some(driver),
+                    minimized_window: None,
                     readiness: None,
                     timeline: None,
                     session_operations: driver.session_operations(),

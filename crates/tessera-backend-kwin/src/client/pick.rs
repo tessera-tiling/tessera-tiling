@@ -84,7 +84,7 @@ impl KWinIpcClient {
 
     fn pick_connection(&self) -> Result<zbus::Connection, KWinIpcError> {
         let mut bus = locked(&self.pick.bus);
-        if let Some(open) = bus.as_ref() {
+        if let Some(open) = bus.as_ref().filter(|open| !open.is_closed()) {
             return Ok(open.clone());
         }
         let open = future::block_on(zbus::Connection::session())
@@ -92,14 +92,24 @@ impl KWinIpcClient {
         Ok(bus.insert(open).clone())
     }
 
+    /// Closes the connection of the pick, as a bus that drops it does.
+    #[cfg(feature = "test-doubles")]
+    pub fn lose_pick_connection(&self) {
+        let open = locked(&self.pick.bus).clone().expect("a pick connection");
+        future::block_on(open.close()).expect("the pick connection closes");
+    }
+
     /// Starts KWin's click selector; while a pick runs this changes nothing. The outcome comes
     /// back through [`Self::drain_pick_events`], and the wake pipe is signalled.
     pub fn begin_pick(&self) -> Result<(), KWinIpcError> {
         let mut slot = locked(&self.pick.slot);
-        if slot.deadline.is_some() {
+        let Some(start_selector) = tessera_backend::inspection::begin_pick_selector(
+            slot.deadline.is_some(),
+            slot.query_open,
+        ) else {
             return Ok(());
-        }
-        if !slot.query_open {
+        };
+        if start_selector {
             let bus = self.pick_connection()?;
             let (run, shared) = (Arc::clone(&self.pick.slot), Arc::clone(&self.shared));
             std::thread::Builder::new()
@@ -143,17 +153,19 @@ impl KWinIpcClient {
 
     fn resolve_click(&self, clicked: &Clicked) -> Option<WindowId> {
         let state = self.shared.state();
-        let mut hits = state
-            .metadata
-            .iter()
-            .filter(|(window, metadata)| {
-                metadata.title == clicked.caption
-                    && metadata.class == clicked.class
-                    && state.gate.frame(window.raw()) == Some(clicked.frame)
-            })
-            .map(|(window, _)| *window);
-        let only = hits.next()?;
-        hits.next().is_none().then_some(only)
+        tessera_backend::inspection::unique_picked_window(
+            &clicked.caption,
+            &clicked.class,
+            clicked.frame,
+            state.metadata.iter().map(|(window, metadata)| {
+                (
+                    *window,
+                    metadata.title.as_str(),
+                    metadata.class.as_str(),
+                    state.gate.frame(window.raw()),
+                )
+            }),
+        )
     }
 }
 

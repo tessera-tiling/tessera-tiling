@@ -224,7 +224,11 @@ mod grabbed_border {
             options.main_pane_ratio = 0.5;
             tessera_core::commands::apply_command(
                 &mut state,
-                tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+                tessera_core::commands::Command::RestoreSlotOptions {
+                    workspace: slot.workspace,
+                    output: slot.output,
+                    options,
+                },
             )
             .unwrap();
         }

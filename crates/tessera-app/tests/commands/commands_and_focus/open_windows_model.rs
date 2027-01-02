@@ -47,6 +47,9 @@ fn debug_window(id: u64, title: &str, class: &str, instance: &str) -> WindowDebu
         is_managed: true,
         unmanaged_reason: None,
         placement: tessera_core::rules::WindowPlacementClass::Tiled,
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: None,
     }
 }
@@ -189,6 +192,18 @@ fn two_windows() -> Vec<WindowDebugInfo> {
         debug_window(1, "Inbox - Mail", "Thunderbird", "Mail"),
         debug_window(2, "notes.txt", "Mousepad", "mousepad"),
     ]
+}
+
+/// The fake backend over `shared` that also inspects its windows 1 and 2.
+pub(super) fn inspecting_two_windows(shared: Arc<common::Shared>) -> &'static dyn BackendFactory {
+    // Leaked for the same reason as in `inspecting_session_in`.
+    Box::leak(Box::new(InspectingFactory {
+        shared,
+        script: Arc::new(Script {
+            windows: Mutex::new(two_windows()),
+            ..Script::default()
+        }),
+    }))
 }
 
 #[test]

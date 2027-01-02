@@ -10,6 +10,7 @@ fn a_fault_kind_decides_the_class_of_a_protocol_error() {
     for (kind, class) in [
         (FaultKind::Refused, ErrorClass::Refused),
         (FaultKind::Timeout, ErrorClass::Transient),
+        (FaultKind::StaleState, ErrorClass::Transient),
         (FaultKind::Disconnected, ErrorClass::Fatal),
         (FaultKind::Malformed, ErrorClass::Permanent),
         (FaultKind::Unavailable, ErrorClass::Permanent),
@@ -48,27 +49,30 @@ fn a_refusal_on_a_vanished_window_is_window_gone_and_any_other_is_a_protocol_err
 }
 
 #[test]
-fn only_the_shell_extension_causes_await_an_installable_component() {
+fn both_integrations_await_an_installable_component() {
     let detail = || String::from("x");
-    let kind = IntegrationKind::ShellExtension;
-    for reason in [
-        UnavailableReason::IntegrationAbsent { kind },
-        UnavailableReason::IntegrationIncompatible {
-            kind,
-            detail: detail(),
-        },
-        UnavailableReason::PeerUnverified {
-            kind,
-            detail: detail(),
-        },
-        UnavailableReason::PeerRefused {
-            kind,
-            detail: detail(),
-        },
+    for kind in [
+        IntegrationKind::ShellExtension,
+        IntegrationKind::CompositorScript,
     ] {
-        assert!(reason.awaits_installable_component(), "{reason:?}");
+        for reason in [
+            UnavailableReason::IntegrationAbsent { kind },
+            UnavailableReason::IntegrationIncompatible {
+                kind,
+                detail: detail(),
+            },
+            UnavailableReason::PeerUnverified {
+                kind,
+                detail: detail(),
+            },
+            UnavailableReason::PeerRefused {
+                kind,
+                detail: detail(),
+            },
+        ] {
+            assert!(reason.awaits_installable_component(), "{reason:?}");
+        }
     }
-    let kind = IntegrationKind::CompositorScript;
     for reason in [
         UnavailableReason::DisplayConnectionFailed,
         UnavailableReason::DisplayScreenMissing,
@@ -79,19 +83,6 @@ fn only_the_shell_extension_causes_await_an_installable_component() {
             found: detail(),
         },
         UnavailableReason::WindowManagerQueryFailed { detail: detail() },
-        UnavailableReason::IntegrationAbsent { kind },
-        UnavailableReason::IntegrationIncompatible {
-            kind,
-            detail: detail(),
-        },
-        UnavailableReason::PeerUnverified {
-            kind,
-            detail: detail(),
-        },
-        UnavailableReason::PeerRefused {
-            kind,
-            detail: detail(),
-        },
         UnavailableReason::MissingRequiredOperation {
             operation: BackendOperation::WindowMove,
         },

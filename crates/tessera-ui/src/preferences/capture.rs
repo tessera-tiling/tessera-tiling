@@ -20,6 +20,9 @@ use crate::preferences::{
     Margins, McpListenerState, PreferencesChange, PreferencesModel, SessionTerms, SystemNotices,
 };
 
+mod reference;
+pub use reference::reference;
+mod state_setups;
 mod states;
 pub use states::*;
 
@@ -121,6 +124,9 @@ pub enum Shot {
     Window,
     /// The sheet with this catalog title.
     Sheet(&'static str),
+    /// The window of the first start, which opens in place of the preferences window and has a
+    /// size of its own.
+    FirstStart,
 }
 
 pub struct State {
@@ -136,6 +142,23 @@ pub struct State {
 }
 
 impl State {
+    /// The application action that opens the window of the state.
+    pub fn action(&self) -> String {
+        match self.shot {
+            Shot::FirstStart => crate::PREFERENCES_ACTION.to_owned(),
+            Shot::Window | Shot::Sheet(_) => {
+                crate::preferences::navigation::preferences_page_action(self.page)
+            }
+        }
+    }
+
+    /// Whether pressing buttons is all that reaches the state, which every preview can do.
+    pub fn only_presses(&self) -> bool {
+        self.steps
+            .iter()
+            .all(|step| matches!(step, Step::Press(..) | Step::Wait(_)))
+    }
+
     /// Whether a window of a session with these `terms` has the controls the steps drive.
     pub fn reachable_with(&self, terms: &SessionTerms) -> bool {
         self.notices
@@ -143,97 +166,15 @@ impl State {
     }
 }
 
-/// The facts the reference pages share, set on the model of a provider's
-/// wiring before a state's `prepare`: the Application page starts at login with the overlay as
-/// the notice, the language follows the system, the About page has a session of nine windows
-/// and three area rules, the layout cycle is (Columns before Maximized), and the Layouts page
-/// lists the prototype's two monitors by name and connector: a large one measured, a portrait
-/// one estimated. The session holds a licence, so every Pro page is offered with the
-/// prototype's sample data: two custom scripts.
-pub fn reference(model: &mut PreferencesModel) {
-    use crate::preferences::CustomLayoutRow;
-    use tessera_core::layout::LayoutId as L;
-    pro_licensed(model);
-    model.layouts.custom_layouts = ["foco-central", "grade-assimetrica"]
-        .map(|id| CustomLayoutRow {
-            id: id.to_owned(),
-            name: format!("{id}.js"),
-            error: None,
-        })
-        .to_vec();
-    model.application.autostart = crate::autostart::AutostartState::Enabled;
-    model.general.notification_style = tessera_settings::NotificationStyle::Hud;
-    model.general.language = None;
-    // A different application owns one shortcut so the Conflicts tab and About warning appear.
-    model.shortcuts.registration = crate::ShortcutRegistration::Registered;
-    shortcut_conflict(model);
-    model.debug.diagnostic_summary = Some(crate::preferences::DiagnosticSummary {
-        outputs: model.outputs.clone(),
-        window_count: 9,
-        managed_window_count: 9,
-        layout: L::Tall,
-        scope: crate::preferences::ScopeChoice::AllOutputs,
-        arrangement: crate::preferences::ArrangementChoice::Shared,
-        main_pane_count: 1,
-        main_pane_ratio: 0.5,
-        tiling_enabled: true,
-        divergences: Vec::new(),
-        geometry_outcomes: Vec::new(),
-        missing_operations: Vec::new(),
-        observation_failures: Vec::new(),
-        workspace_layout_warnings: Vec::new(),
-        workspace_assignment_diagnostics: Vec::new(),
-        config_warnings: Vec::new(),
-    });
-    model.layouts.active_cycle = vec![L::Tall, L::Wide, L::Column, L::Maximized];
-    model.layout_suggestions = [
-        ("DP-2", tessera_core::layout::OutputClass::Large, 697, true),
-        (
-            "DP-0",
-            tessera_core::layout::OutputClass::Portrait,
-            340,
-            false,
-        ),
-    ]
-    .map(
-        |(output, class, width_mm, measured)| crate::preferences::LayoutSuggestionRow {
-            output: output.to_owned(),
-            name: monitor_label(model, output),
-            class,
-            width_mm,
-            measured,
-            layout: None,
-        },
-    )
-    .to_vec();
-    model.workspace_assignment_rows = (1..=3)
-        .map(|workspace| crate::preferences::WorkspaceAssignmentRow {
-            id: format!("com.example.app{workspace}"),
-            window_titles: Vec::new(),
-            workspace,
-            enabled: true,
-        })
-        .collect();
-}
-
-/// The monitor on `connector` as the Layouts page names it, "Name (connector)", or the
-/// connector alone when no monitor has it.
-fn monitor_label(model: &PreferencesModel, connector: &str) -> String {
-    model
-        .monitor_connectors
-        .iter()
-        .find(|(_, on)| on.as_deref() == Some(connector))
-        .and_then(|(id, _)| model.monitors.iter().find(|(monitor, _)| monitor == id))
-        .map_or_else(
-            || connector.to_owned(),
-            |(_, name)| format!("{name} ({connector})"),
-        )
-}
-
 fn nothing(_: &mut PreferencesModel) {}
 
+/// A conflict on a command every session offers.
 fn shortcut_conflict(model: &mut PreferencesModel) {
-    let command = "swap-screen-cw";
+    hold_shortcut(model, tessera_core::actions::ids::SWAP_SCREEN_CW);
+}
+
+/// Another application holds the combination of `command`.
+fn hold_shortcut(model: &mut PreferencesModel, command: &str) {
     let accelerator = model
         .shortcuts
         .command_accelerators
@@ -280,7 +221,7 @@ fn follow_moves(model: &mut PreferencesModel) {
 
 fn own_accent(model: &mut PreferencesModel) {
     model.general.accent_follow = false;
-    model.general.accent_color = "#336699".to_owned();
+    model.general.accent_color = "#7B3FB3".to_owned();
 }
 
 fn access_denied(model: &mut PreferencesModel) {
@@ -296,7 +237,9 @@ fn fresh_config_duration(model: &mut PreferencesModel) {
 }
 
 fn pro_licensed(model: &mut PreferencesModel) {
-    model.custom_layouts = crate::extension::FeatureGate::Available;
+    model.features = [crate::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
 }
 
 /// The session that organizes nothing: the report of the page words the tiling as off.
@@ -315,7 +258,7 @@ const fn only(notices: SystemNotices, state: State) -> State {
 const SELECT: Text = Text::Id("ui-areas-select-hint");
 
 /// A state that opens `page`, drives it with `steps` and exports the window.
-const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [Step]) -> State {
+pub const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [Step]) -> State {
     State {
         name,
         notices: None,
@@ -328,19 +271,29 @@ const fn on(name: &'static str, page: SectionId, mode: Mode, steps: &'static [St
 }
 
 /// The same with the model prepared.
-const fn with(prepare: fn(&mut PreferencesModel), state: State) -> State {
+pub const fn with(prepare: fn(&mut PreferencesModel), state: State) -> State {
     State { prepare, ..state }
 }
 
 /// The same with a sheet as the shot.
-const fn sheet(shot: &'static str, state: State) -> State {
+pub const fn sheet(shot: &'static str, state: State) -> State {
     State {
         shot: Shot::Sheet(shot),
         ..state
     }
 }
 
-const fn press(id: &'static str) -> Step {
+/// The window of the first start, with the model prepared.
+const fn first(name: &'static str, prepare: fn(&mut PreferencesModel)) -> State {
+    State {
+        prepare,
+        shot: Shot::FirstStart,
+        ..on(name, SectionId::Application, Mode::Reject, &[])
+    }
+}
+
+/// Presses the first control with the catalog message `id`.
+pub const fn press(id: &'static str) -> Step {
     Step::Press(Text::Id(id), 0)
 }
 
@@ -353,14 +306,29 @@ const fn chip(id: &'static str) -> Step {
     Step::Segment(Text::Id(id))
 }
 
-pub fn find(name: &str) -> Option<&'static State> {
-    STATES.iter().find(|state| state.name == name)
+static CONTRIBUTED: std::sync::OnceLock<&'static [State]> = std::sync::OnceLock::new();
+
+/// Adds the states of the sections that the extensions of this preview contribute. The first call in
+/// a process stays, as for the sections themselves.
+pub fn register_states(states: &'static [State]) {
+    let _ = CONTRIBUTED.set(states);
 }
 
-/// The edits a run that confirms them ([`Mode::Accept`]) keeps in memory, so the page shows the
-/// state the user chose: the mouse options, the notices, the margins, the layout arrangement, the
-/// floating rules, the tray icon, autostart and the AI-agent switch. Any other edit is only
-/// confirmed.
+/// Every state a preview can open: the ones of the core, then the contributed ones.
+pub fn all() -> impl Iterator<Item = &'static State> {
+    STATES
+        .iter()
+        .chain(CONTRIBUTED.get().copied().unwrap_or_default())
+}
+
+pub fn find(name: &str) -> Option<&'static State> {
+    all().find(|state| state.name == name)
+}
+
+/// The model as it is once `change` is saved: for a preview that confirms the edits
+/// ([`Mode::Accept`]), and for a page that shows a value the file could not take, whose other
+/// controls follow that value. A change that moves no other control of its page may be missing:
+/// the page keeps the input of the control itself.
 pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
     use PreferencesChange as C;
     match change {
@@ -371,6 +339,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         C::SetWorkspaceAutoBackAndForth(on) => {
             model.general.workspace_auto_back_and_forth = *on;
         }
+        C::SetNotifyNewVersion(on) => model.general.updates.enabled = *on,
         C::SetNotificationStyle(style) => model.general.notification_style = *style,
         C::SetEnablesLayoutHud(on) => model.general.hud.enables_layout_hud = *on,
         C::SetEnablesWindowCountHud(on) => model.general.hud.enables_window_count_hud = *on,
@@ -385,14 +354,17 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         }
         C::SetMcpEnabled(on) => {
             model.general.mcp_enabled = *on;
+            model.general.mcp_listener_failure = None;
             model.general.mcp_listener = if *on {
                 McpListenerState::Running
             } else {
                 McpListenerState::Stopped
             };
         }
-        C::SetMcpMode(mode) => model.general.mcp_mode = *mode,
-        C::SetMcpAllowedTools(list) => model.general.mcp_allowed_tools = list.clone().into(),
+        C::SetMcpPermissions { mode, tools } => {
+            model.general.mcp_mode = *mode;
+            model.general.mcp_allowed_tools = tools.clone().into();
+        }
         C::SetWindowMargins(on) => model.general.window_margins = *on,
         C::SetSmartWindowMargins(on) => model.general.smart_window_margins = *on,
         C::SetMargins(margins) => {
@@ -421,8 +393,71 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
             };
         }
         C::SetArrangement(arrangement) => model.arrangement = *arrangement,
+        C::SetAccentFollow(on) => model.general.accent_follow = *on,
+        C::SetPerWorkspaceLayouts(on) => model.per_workspace_layouts = *on,
+        C::SetWorkspaceLayout { workspace, layout } => {
+            for row in &mut model.workspace_layout_rows {
+                if row.workspace == *workspace {
+                    row.layout = *layout;
+                }
+            }
+            // The areas that follow the active one stay behind: the model does not name them.
+            if *workspace == model.active_workspace {
+                model.selected_layout = *layout;
+            }
+        }
+        C::SetWorkspaceOutputLayout {
+            workspace,
+            output,
+            layout,
+        } => {
+            let cells = &mut model.workspace_output_layouts;
+            match cells
+                .iter_mut()
+                .find(|(area, name, _)| area == workspace && name == output)
+            {
+                Some(cell) => cell.2 = *layout,
+                None => cells.push((*workspace, output.clone(), *layout)),
+            }
+            let shown = model
+                .monitors
+                .iter()
+                .any(|(id, name)| Some(*id) == model.layout_output && name == output);
+            if shown && *workspace == model.active_workspace {
+                model.selected_layout = *layout;
+            }
+        }
         C::SetRestoreLayoutsOnLaunch(on) => model.general.restore_layouts_on_launch = *on,
         C::SetFloatingIsBlacklist(on) => model.floating.is_blacklist = *on,
+        C::SetRules(fields) => {
+            model.floating.float_small_windows = fields.small_window_threshold.is_some();
+            if let Some(limit) = fields.small_window_threshold {
+                model.floating.small_window_threshold = limit;
+            }
+        }
+        C::SetRuleEnabled { source, enabled } => {
+            model.set_rule_enabled(*source, *enabled);
+        }
+        C::SetShortcut {
+            shortcut,
+            accelerator,
+        } => keep_shortcut(model, shortcut.action_id(), accelerator),
+        C::SetCommandShortcut {
+            command,
+            accelerator,
+        } => keep_shortcut(model, command, accelerator),
+        C::SetModifierGroup { group, modifiers } => {
+            let keys = (!modifiers.is_empty()).then(|| modifiers.clone());
+            if let Some(held) =
+                group_index(*group).and_then(|index| model.shortcuts.modifier_groups.get_mut(index))
+            {
+                *held = keys;
+            }
+        }
+        C::SetDebugLayoutInfo(on) => model.debug.debug_layout_info = *on,
+        C::SetWindowSessionsLaunch(on) => model.general.window_sessions_launch = *on,
+        C::SetFollowSpaceThrownWindows(on) => model.general.follow_space_thrown_windows = *on,
+        C::SetReturnMonitor(on) => model.general.return_windows_with_monitor = *on,
         C::RemoveFloatingRule { index } if *index < model.floating.applications.len() => {
             model.floating.applications.remove(*index);
         }
@@ -435,4 +470,95 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         }
         _ => {}
     }
+}
+
+/// The combination of `command`. What the session said about the one before is not about this one.
+fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str) {
+    let shortcuts = &mut model.shortcuts;
+    shortcuts
+        .command_accelerators
+        .insert(command.to_owned(), accelerator.to_owned());
+    shortcuts.collision_holders.remove(command);
+    let holds = |holder: &Option<String>| holder.as_deref() == Some(command);
+    let freed = |other: &String| shortcuts.collision_holders.get(other).is_some_and(holds);
+    shortcuts
+        .collisions
+        .retain(|row| row.command != command && !freed(&row.command));
+    shortcuts
+        .collision_holders
+        .retain(|_, holder| !holds(holder));
+}
+
+/// The place of the base combination `group` (1 to 4).
+pub(super) fn group_index(group: u8) -> Option<usize> {
+    group.checked_sub(1).map(usize::from)
+}
+
+fn broken_configuration(model: &mut PreferencesModel) {
+    model.tiling_enabled = false;
+    model.configuration_fault = Some(super::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number without a unit.".into(),
+    });
+}
+
+/// Reference session without an answering integration.
+pub fn missing_integration(model: &mut PreferencesModel) {
+    model.debug.backend = Some(crate::preferences::BackendFacts::default());
+    integration(model, crate::IntegrationState::Absent);
+}
+
+/// The integration of the session in `state`: the extension of GNOME Shell where the model names
+/// it, and the script of KWin otherwise. Its provider can never write files.
+fn integration(model: &mut PreferencesModel, state: crate::IntegrationState) {
+    use tessera_i18n::ids;
+    let (kind, location) =
+        if model.about.window_manager == crate::preferences::WindowManagerId::GnomeShell {
+            (
+                crate::IntegrationKind::new(
+                    ids::UI_INTEGRATION_GNOME_TITLE,
+                    ids::UI_INTEGRATION_GNOME_DESCRIPTION,
+                    ids::UI_SECTION_INTEGRATION,
+                ),
+                "~/.local/share/gnome-shell/extensions/tessera-integration@tesseratiling.app",
+            )
+        } else {
+            (
+                crate::IntegrationKind::script(),
+                "~/.local/share/kwin/scripts/tessera-kwin-wayland",
+            )
+        };
+    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
+        crate::integration::wire::Detached {
+            status: crate::IntegrationStatus {
+                kind,
+                state,
+                location: location.into(),
+            },
+        },
+    )));
+}
+
+/// The first question of a session that can arrange windows.
+fn first_start(model: &mut PreferencesModel) {
+    model.welcome = Some(crate::preferences::Welcome {
+        can_arrange: true,
+        start_at_login: Some(true),
+        needs_permission: false,
+    });
+}
+
+/// The same while something is missing: the permission on a Mac, the integration elsewhere.
+fn first_start_missing(model: &mut PreferencesModel) {
+    let needs_permission =
+        model.about.window_manager == crate::preferences::WindowManagerId::MacosWindowServer;
+    if !needs_permission {
+        missing_integration(model);
+    }
+    model.welcome = Some(crate::preferences::Welcome {
+        can_arrange: false,
+        start_at_login: Some(true),
+        needs_permission,
+    });
 }

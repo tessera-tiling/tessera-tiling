@@ -17,12 +17,8 @@ use tessera_i18n::Localizer;
 use tessera_ui::HudSurface;
 use tessera_ui::NativeTrayBackend;
 use tessera_ui::UnsupportedOpener;
-use tessera_ui_test_support::conformance::{
-    Realized, assert_probe_follows, node_draws_drawn_values, unchanged_by_probe,
-};
 use tessera_ui::hud::{Hud, HudNotice};
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui_test_support::test_support::restructured;
 use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::EventSink;
@@ -33,9 +29,13 @@ use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui::toolkit::tray::tray_menu;
 use tessera_ui::tray::{TrayIcon, TrayMenuModel};
-use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
 use tessera_ui_macos::peers::AppKitFactory;
 use tessera_ui_macos::{AppKitHudSurface, set_reduce_motion_for_test};
+use tessera_ui_platform_macos::tray::NativeStatusBarBackend;
+use tessera_ui_test_support::conformance::{
+    Realized, assert_probe_follows, node_draws_drawn_values, unchanged_by_probe,
+};
+use tessera_ui_test_support::test_support::restructured;
 
 use crate::common::{run_case, settle, spin};
 
@@ -108,6 +108,15 @@ fn realized(mtm: MainThreadMarker, tree: &Tree, values: &DrawnValues) -> Vec<Rea
     out
 }
 
+/// The size of the picture of `view`: of its image, or, before a frame is prepared (this window
+/// is never shown), the size the view asks for, which is the size it prepares.
+fn picture_size(view: &NSImageView) -> Option<Drawn> {
+    let size = view
+        .image()
+        .map_or_else(|| view.intrinsicContentSize(), |image| image.size());
+    (size.width > 0.0).then(|| vec![milli(size.width), milli(size.height)])
+}
+
 fn drawn(view: &NSView) -> Drawn {
     if let Some(card) = view.downcast_ref::<NSBox>() {
         let inset = card.contentView().map_or((0.0, 0.0), |inner| {
@@ -152,20 +161,18 @@ fn drawn(view: &NSView) -> Drawn {
             })
             .collect();
     }
-    if let Some(picture) = view.downcast_ref::<NSImageView>()
-        && let Some(image) = picture.image()
-    {
-        return vec![milli(image.size().width), milli(image.size().height)];
+    if let Some(size) = view.downcast_ref::<NSImageView>().and_then(picture_size) {
+        return size;
     }
     // The thumbnail of a layout card: a holder whose picture is the drawing.
-    if let Some(holder) = view.downcast_ref::<NSStackView>()
-        && let Some(image) = holder
+    if let Some(size) = view.downcast_ref::<NSStackView>().and_then(|holder| {
+        holder
             .arrangedSubviews()
             .iter()
             .find_map(|inner| inner.downcast::<NSImageView>().ok())
-            .and_then(|picture| picture.image())
-    {
-        return vec![milli(image.size().width), milli(image.size().height)];
+            .and_then(|picture| picture_size(&picture))
+    }) {
+        return size;
     }
     // The pill of a toast: the radius of its layer, its padding and the gap of its parts.
     if let Some(pill) = view.downcast_ref::<NSStackView>()

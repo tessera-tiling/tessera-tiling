@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{ABOUT_VIEW, BACK, OPEN_PANEL, OpenWindow, PANEL, Probe};
+use crate::support::fixtures::{BACK, OPEN_PANEL, OpenWindow, PANEL, Probe, art_keys, component};
 use std::cell::RefCell;
 use std::rc::Rc;
 use tessera_settings::NotificationStyle;
 use tessera_ui::SectionId;
+use tessera_ui::preferences::navigation::SectionPanel;
 use tessera_ui::preferences::{AboutField, PreferencesChange};
 use tessera_ui::view_model::UiModel;
-use tessera_ui_qt::preferences::navigation::Panel;
 
 use super::navigation_common::{builder, open};
 
@@ -177,7 +177,7 @@ crate::support::qt_tests! {
     fn the_layouts_page_draws_its_rows_in_its_panel_in_one_scroll() {
         let open = open();
         open.choose(SectionId::Layouts);
-        assert_eq!(open.panel().as_deref(), Some(Panel::Layouts.component()));
+        assert_eq!(open.panel().as_deref(), Some(component(SectionPanel::Layouts)));
         assert_ne!(
             open.root.text_of(OPEN_PANEL, "visible").as_deref(),
             Some("true")
@@ -191,15 +191,15 @@ crate::support::qt_tests! {
         assert!(rows > 0 && gallery > 100.0, "rows {rows}, gallery {gallery}");
     }
 
-    /// The folder of the reader's layouts is a card row: its title in bold, the sentence that
-    /// says what the folder holds under it and "Open folder" at the end.
-    fn the_layouts_folder_is_a_card_row_with_an_open_folder_button() {
+    /// The folder of the reader's layouts is a form row: its title, "Open folder" beside it and
+    /// the sentence that says what the folder holds.
+    fn the_layouts_folder_is_a_form_row_with_an_open_folder_button() {
         let open = layouts_window();
         let localizer = tessera_i18n::Localizer::with_locale("en");
         open.choose(SectionId::Layouts);
         assert_eq!(open.text("layouts-custom-heading", "visible"), "true");
         assert_eq!(open.text("layouts-custom-folder", "visible"), "true");
-        assert_eq!(open.text("layouts-custom-folder", "card"), "true");
+        assert_eq!(open.text("layouts-custom-folder", "formRow"), "true");
         assert_eq!(
             open.text("layouts-custom-folder", "label"),
             localizer.text("ui-layouts-folder-label")
@@ -242,7 +242,7 @@ crate::support::qt_tests! {
         open.click(&format!("layout-card-{first}"), "the cycle lists its first layout");
         let use_button = "layout-use";
         assert!(support::until(|| open.text(use_button, "visible") == "true"));
-        assert_eq!(open.text(use_button, "highlighted"), "true");
+        assert_eq!(open.text(use_button, "primary"), "true");
         assert_eq!(
             open.text(use_button, "text"),
             tessera_ui::preferences::layout_use_in_text(
@@ -318,7 +318,9 @@ crate::support::qt_tests! {
         assert!(support::until(|| open.text("layouts-sheet", "visible") == "true"));
         let close = "preferences/window/sheet:add-to-cycle/close";
         assert_eq!(open.text(close, "visible"), "true");
-        assert_eq!(open.text(close, "icon.name"), "window-close-symbolic", "the close control shows a dismiss cross, not the clear glyph");
+        let key = open.symbol(close, "icon.source").0;
+        let data = serde_json::from_str(&open.text("layouts-controller", "data")).expect("the page data");
+        assert!(art_keys(&data, "id", close).contains(&key), "the close control draws its node's symbol");
         assert!(
             open.number(close, "y") + open.number(close, "height")
                 <= open.number("sheet-header", "height"),
@@ -467,7 +469,7 @@ crate::support::qt_tests! {
         // The action: copy the version and environment.
         let private_kwin = std::env::var("QT_QPA_PLATFORM").is_ok_and(|platform| platform == "wayland")
             && std::env::var("TESSERA_TEST_ENV").is_ok_and(|env| env.starts_with("kwin-wayland:"));
-        if private_kwin && !support::input::inject_serial() {
+        if private_kwin && !support::input::inject_serial_for(open.root) {
             support::unrun::Unrun::Profile(
                 "ydotool does not send a key on this session, so the Wayland clipboard gets no input serial".into(),
             )
@@ -513,6 +515,7 @@ crate::support::qt_tests! {
                 "{chip}"
             );
             assert_eq!(open.text(&chip, "visible"), "true", "{chip} is a chip");
+            assert_eq!(open.text(&chip, "color"), open.text("search", "placeholderTextColor"), "{chip} uses secondary ink");
         }
         // The old rows of the two cards are gone, and with them the long description.
         for gone in ["about-license", "about-description"] {
@@ -521,12 +524,18 @@ crate::support::qt_tests! {
                 "{gone}: the identity is one card"
             );
         }
-        let n = |object: &str, property: &str| open.text(object, property).parse::<f64>().unwrap();
         assert!(
-            n("about-copy", "x") > n("about-brand", "x"),
+            open.corner("about-copy")[0] > open.corner("about-brand")[0],
             "the copy button is at the right of the card, not under the text"
         );
-        assert_eq!(open.text("about-copy", "icon.name"), "edit-copy-symbolic");
+        assert!(open.text("about-copy", "icon.source").starts_with("image://tessera-symbol/"));
+        let scale = open.root.item_scale("about-mark");
+        let width = (open.number("about-mark", "width") * scale).round() as u32;
+        let height = (open.number("about-mark", "height") * scale).round() as u32;
+        assert!(width > 0 && height > 0, "the identity mark has no size");
+        assert!(support::until(|| open.root.item_rgba("about-mark", width, height)
+            .is_some_and(|pixels| pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0))),
+            "the identity mark draws no pixels");
         // The confirmation stands under the card.
         assert_eq!(open.text("about-status", "visible"), "false");
         open.click("about-copy", "the identity card has no copy button");
@@ -581,9 +590,11 @@ crate::support::qt_tests! {
             "diag-help-title",
             "diag-help-card",
         ];
+        // Group headings and cards have different parents. Compare in the window.
+        let top = |name| open.item_bounds(name)[1];
         for pair in order.windows(2) {
             assert!(
-                support::until(|| n(pair[0], "y") < n(pair[1], "y")),
+                support::until(|| top(pair[0]) < top(pair[1])),
                 "{} comes before {}",
                 pair[0],
                 pair[1]
@@ -604,7 +615,7 @@ crate::support::qt_tests! {
             let summary = format!("{fold}-summary");
             assert_eq!(open.text(&summary, "visible"), "true", "{fold}");
             assert_eq!(open.text(&summary, "text"), note, "{fold}");
-            let y = n(fold, "y");
+            let y = top(fold) - top("diag-help-card");
             assert!(
                 y > above && y < card_height,
                 "{fold} (y {y}) is not inside the one card, after the fold above it"
@@ -629,7 +640,7 @@ crate::support::qt_tests! {
         );
         assert_eq!(open.text("diag-details", "statusMessage"), "");
         // The cards of the page run its width from the left edge, as the title does.
-        let page = n(ABOUT_VIEW, "width");
+        let [left, _, page, _] = open.item_bounds("about-body");
         for card in ["about-identity", "diag-hidden", "diag-help-card"] {
             assert!(
                 support::until(|| (n(card, "width") - page).abs() < 1.0),
@@ -637,9 +648,9 @@ crate::support::qt_tests! {
                 n(card, "width")
             );
             assert!(
-                n(card, "x").abs() < 1.0,
+                (open.item_bounds(card)[0] - left).abs() < 1.0,
                 "{card} starts at x {}",
-                n(card, "x")
+                open.item_bounds(card)[0]
             );
         }
     }

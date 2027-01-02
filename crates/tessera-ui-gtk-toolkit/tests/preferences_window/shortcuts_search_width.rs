@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The search field of the Shortcuts page fills the content column, as the core declares
 //! (`SizeRule::Fill`) and the prototype draws it, in the wide window of the GNOME and Xfce looks.
 use std::rc::Rc;

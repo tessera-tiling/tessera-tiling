@@ -10,18 +10,25 @@
 
 use std::pin::Pin;
 
+use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::recorder::ShortcutCaptureMachine;
 
+use crate::peers::recorder::{QtKeyEvent, record_key};
 use crate::platform::bridge;
 use crate::preferences::pages::settings::*;
+
+#[derive(Default)]
+pub struct SettingsPolicyRust;
 
 #[derive(Default)]
 pub struct SettingsControllerRust {
     data: QString,
     /// Whether an integration change runs: the buttons are off meanwhile.
     busy: bool,
+    capture: ShortcutCaptureMachine,
 }
 
 #[cxx_qt::bridge]
@@ -31,6 +38,31 @@ mod qobject {
         type QString = cxx_qt_lib::QString;
     }
     extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qml_singleton]
+        type SettingsPolicy = super::SettingsPolicyRust;
+        #[qinvokable]
+        #[cxx_name = "areasTail"]
+        fn areas_tail(self: &SettingsPolicy) -> QString;
+        #[qinvokable]
+        #[cxx_name = "helpFoldIndex"]
+        fn help_fold_index(self: &SettingsPolicy, name: &QString) -> i32;
+        #[qinvokable]
+        #[cxx_name = "recoveryActions"]
+        fn recovery_actions(self: &SettingsPolicy) -> QString;
+        #[qinvokable]
+        #[cxx_name = "pageCache"]
+        fn page_cache(self: &SettingsPolicy) -> i32;
+        #[qinvokable]
+        #[cxx_name = "switchDiagram"]
+        fn switch_diagram(self: &SettingsPolicy, has_picture: bool, compact: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "revealThreshold"]
+        fn reveal_threshold(self: &SettingsPolicy, enabled: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "ruleListAnchor"]
+        fn rule_list_anchor(self: &SettingsPolicy, has_row: bool) -> QString;
         #[qobject]
         #[qml_element]
         #[qproperty(QString, data)]
@@ -52,6 +84,16 @@ mod qobject {
         /// An entry or a number box ended an edit with `text`.
         #[qinvokable]
         fn edit(self: Pin<&mut SettingsController>, id: &QString, text: &QString);
+        /// A key press or release reached a recorder of the page while it records. The answer is
+        /// JSON: what the recorder does next (`next`, as `ShortcutsController.capture` answers)
+        /// and the `text` it recorded, which it sends as an edit once it has stopped.
+        #[qinvokable]
+        fn capture(
+            self: Pin<&mut SettingsController>,
+            key: i32,
+            modifiers: i32,
+            pressed: bool,
+        ) -> QString;
         /// A knob or a spin box ended an edit with `value`.
         #[qinvokable]
         fn number(self: Pin<&mut SettingsController>, id: &QString, value: i32);
@@ -66,6 +108,40 @@ mod qobject {
         /// folds above it.
         #[qinvokable]
         fn reveal(self: Pin<&mut SettingsController>, anchor: &QString);
+    }
+}
+
+impl qobject::SettingsPolicy {
+    fn areas_tail(&self) -> QString {
+        use tessera_ui::toolkit::component::settings::AREAS_TAIL;
+        QString::from(serde_json::json!(AREAS_TAIL).to_string())
+    }
+    fn help_fold_index(&self, name: &QString) -> i32 {
+        use tessera_ui::toolkit::component::settings::HELP_FOLDS;
+        let name = String::from(name);
+        HELP_FOLDS
+            .iter()
+            .position(|fold| *fold == name)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1)
+    }
+    fn recovery_actions(&self) -> QString {
+        use tessera_ui::toolkit::component::settings::RECOVERY_ACTIONS;
+        QString::from(serde_json::json!(RECOVERY_ACTIONS).to_string())
+    }
+    fn page_cache(&self) -> i32 {
+        tessera_ui::toolkit::component::settings::PAGE_CACHE
+    }
+    fn switch_diagram(&self, has_picture: bool, compact: bool) -> bool {
+        tessera_ui::toolkit::component::settings::show_switch_diagram(has_picture, compact)
+    }
+    fn reveal_threshold(&self, enabled: bool) -> bool {
+        tessera_ui::toolkit::component::settings::reveal_threshold(enabled)
+    }
+    fn rule_list_anchor(&self, has_row: bool) -> QString {
+        QString::from(tessera_ui::toolkit::component::settings::rule_list_anchor(
+            has_row,
+        ))
     }
 }
 
@@ -128,6 +204,17 @@ impl qobject::SettingsController {
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
         self.act(id, Edit::Text(text.to_string()));
+    }
+
+    fn capture(mut self: Pin<&mut Self>, key: i32, modifiers: i32, pressed: bool) -> QString {
+        let event = QtKeyEvent {
+            key_code: key,
+            modifiers,
+            pressed,
+        };
+        let (next, text) = record_key(&mut self.as_mut().rust_mut().capture, event);
+        let answer = serde_json::json!({ "next": next, "text": text });
+        QString::from(answer.to_string())
     }
 
     fn number(self: Pin<&mut Self>, id: &QString, value: i32) {

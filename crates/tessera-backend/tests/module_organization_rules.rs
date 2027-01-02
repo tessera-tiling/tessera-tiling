@@ -29,6 +29,8 @@
 //! `#[cfg(test)]` (with its children) belong to `test_architecture_rules`.
 
 mod crate_roles;
+#[path = "qt_state_text_source.rs"]
+mod qt_state_text_source;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -79,17 +81,26 @@ fn each_shared_toolkit_pairs_a_provider_with_a_shared_toolkit_crate() {
     }
 }
 
+/// The crate directory at run time: Nextest remaps it to the guest checkout, so a
+/// relocated replay reads the guest instead of the build host path.
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()),
+    )
+}
+
 #[test]
 fn module_organization_rules_are_on_a_strict_ratchet() {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let manifest = manifest_dir();
+    let workspace = manifest
         .parent()
         .and_then(Path::parent)
         .expect("workspace root");
     let actual = scan(workspace);
-    let allowlist = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/module_organization_allowlist.txt"),
-    )
-    .expect("module organization allow-list");
+    let allowlist =
+        fs::read_to_string(manifest_dir().join("tests/module_organization_allowlist.txt"))
+            .expect("module organization allow-list");
     let baseline = parse_allowlist(&allowlist);
 
     let new_or_increased: Vec<_> = actual
@@ -175,7 +186,16 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
         if crate_name == "tessera-ui" {
             let view_model = src.join("view_model");
             if view_model.is_dir() {
+                // Test code belongs to `test_architecture_rules`.
+                let test_only = test_only_modules(&rust_files(&src));
                 for path in rust_files(&view_model) {
+                    let test_code = path
+                        .file_name()
+                        .is_some_and(|name| name.to_string_lossy().ends_with("_tests.rs"))
+                        || test_only.iter().any(|module| path.starts_with(module));
+                    if test_code {
+                        continue;
+                    }
                     let text = fs::read_to_string(&path).expect("UTF-8 Rust file");
                     let count = text.matches("preferences::pages").count();
                     if count > 0 {
@@ -187,6 +207,8 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
         }
         if crate_name == "tessera-ui" {
             let preferences = src.join("preferences");
+            // Test code belongs to `test_architecture_rules`.
+            let test_only = test_only_modules(&rust_files(&src));
             for path in rust_files(&preferences) {
                 let in_prefs = path
                     .strip_prefix(&preferences)
@@ -198,6 +220,13 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                     .unwrap_or_default();
                 let stem = first.trim_end_matches(".rs");
                 if stem == "pages" || PAGE_ORCHESTRATION.contains(&stem) {
+                    continue;
+                }
+                let test_code = path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().ends_with("_tests.rs"))
+                    || test_only.iter().any(|module| path.starts_with(module));
+                if test_code {
                     continue;
                 }
                 let text = fs::read_to_string(&path).expect("UTF-8 Rust file");
@@ -434,6 +463,7 @@ fn crate_dirs(crates: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<_> = fs::read_dir(crates)
         .expect("read crates directory")
         .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| !crate_roles::in_pro(path, crates.parent().expect("workspace")))
         .filter(|path| path.join("Cargo.toml").is_file())
         .collect();
     dirs.sort();
@@ -559,3 +589,6 @@ fn id_patterns(path: &Path) -> usize {
         })
         .count()
 }
+
+#[path = "module_organization_rules/page_trees.rs"]
+mod page_trees;

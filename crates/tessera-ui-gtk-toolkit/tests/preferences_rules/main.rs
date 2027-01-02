@@ -146,6 +146,13 @@ mod rules_page {
     #[test]
     #[ignore = "live session: run with --ignored under the live-session harness"]
     fn the_new_rule_button_opens_the_editor_over_the_window_and_cancel_gives_the_focus_back() {
+        // The window manager must reactivate the preferences window when its modal closes.
+        if !tessera_ui_test_support::test_support::test_env::require_profile(
+            "New Rule Cancel focus (requires a window manager)",
+            &["x11", "gnome-wayland", "kwin-wayland"],
+        ) {
+            return;
+        }
         gtk4::test_synced(|| {
             let (window, changes) = rules_window("rules-cancel");
             assert!(
@@ -164,6 +171,23 @@ mod rules_page {
             settle();
             assert!(editor(&window).is_none(), "Cancel takes the editor away");
             assert!(changes.borrow().is_empty(), "Cancel sends nothing");
+            let (_, reopened) = open_editor(&window);
+            assert!(
+                support::find_typed::<gtk4::Entry>(&reopened).is_some_and(|field| field
+                    .is_mapped()
+                    && gtk4::prelude::WidgetExt::is_visible(&field)),
+                "the reopened editor contains its application field"
+            );
+            support::press_key(
+                &dialog_of(&reopened),
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty(),
+            );
+            settle();
+            assert!(
+                editor(&window).is_none(),
+                "Escape closes the reopened editor"
+            );
             assert!(
                 wait_until(|| new.has_focus()),
                 "the focus goes back to the button that opened the editor"
@@ -267,6 +291,23 @@ mod rules_page {
             settle();
             assert!(editor(&window).is_none(), "Save takes the editor away");
             assert_eq!(changes.borrow().len(), 1, "Save sends one change");
+            let (_, reopened) = open_editor(&window);
+            assert!(
+                support::find_typed::<gtk4::Entry>(&reopened).is_some_and(|field| field
+                    .is_mapped()
+                    && gtk4::prelude::WidgetExt::is_visible(&field)),
+                "the reopened editor contains its application field"
+            );
+            support::press_key(
+                &dialog_of(&reopened),
+                gtk4::gdk::Key::Escape,
+                gtk4::gdk::ModifierType::empty(),
+            );
+            settle();
+            assert!(
+                editor(&window).is_none(),
+                "Escape closes the reopened editor"
+            );
             window.destroy();
         });
     }

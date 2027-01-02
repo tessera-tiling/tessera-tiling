@@ -11,6 +11,10 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
+    // What takes the focus that the core sends to the row.
+    readonly property Item focusTarget: sentence
     id: line
     required property var modelData
     required property int index
@@ -20,6 +24,9 @@ Item {
     required property bool compact
     // The controller that changes the rule.
     required property var controller
+    required property var orderReasons
+    // The reader asked for the editor of the rule.
+    signal editAsked()
 
     readonly property var controlsNode: Ui.part(modelData, "controls")
     readonly property var earlier: Ui.part(controlsNode, "move-earlier") ?? Ui.part(modelData, "move-earlier")
@@ -41,6 +48,8 @@ Item {
     readonly property var tagNode: Ui.part(wordsGroup, "tag")
     readonly property var iconNode: Ui.part(copyGroup, "icon")
     readonly property var gripNode: Ui.part(copyGroup, "grip")
+    // Why the rule does nothing, one note for each reason; empty while it applies.
+    readonly property var warnings: modelData ? modelData.children.filter(child => child.kind === "Note") : []
     readonly property var chips: tagNode ? [tagNode] : Ui.parts(modelData, "chip")
     readonly property string ruleText: {
         if (appNode) {
@@ -62,10 +71,11 @@ Item {
     readonly property string base: "rules-" + group + "-"
     objectName: base + "line-" + index
     Layout.fillWidth: true
-    // The row measures its content (47.25px); a wrapped sentence still grows it.
-    implicitHeight: grid.implicitHeight + 2 * pad
+    // The row measures its content (47.25px); a wrapped sentence still grows it. The drawn values
+    // arrive with the model; before that the row has no least height.
+    implicitHeight: Math.max(grid.implicitHeight + 2 * pad, drawn ? drawn.ruleRow.minHeight : 0)
     // The wide row is its 47.25px minimum with the content centred; the stacked row keeps its padding.
-    readonly property real pad: compact ? Translation.spacingRowPadV : 0
+    readonly property real pad: compact ? Translation.values.spacingRowPadV : 0
 
     // the rows of one list are one card, drawn with the card values of tessera-ui.
     CardSegment {
@@ -78,59 +88,65 @@ Item {
         anchors.fill: parent
         onDropped: drop => {
             const dragged = drop.source;
-            if (!dragged || dragged === line || dragged.group !== line.group
-                || !dragged.earlier || !dragged.later)
+            if (!dragged || !line.controller.acceptsRowDrop(dragged === line, dragged.group ?? "", line.group, !!dragged.earlier, !!dragged.later))
                 return;
-            line.controller.moveOrderTo(dragged.index, line.index);
+            line.controller.dropOnto(dragged.nodeId, line.nodeId);
         }
     }
 
-    // Core declares both sequences and which move each arrow selects.
+    // Core declares both sequences and moves the rule, or says why it stays.
     Shortcut {
         enabled: line.earlier !== null && line.later !== null
         sequence: line.controller.moveOrderUpShortcut()
         context: Qt.WidgetWithChildrenShortcut
-        onActivated: line.controller.moveOrderUp(line.earlier.id, line.later.id)
+        onActivated: line.controller.moveOrderUp(line.nodeId)
     }
     Shortcut {
         enabled: line.earlier !== null && line.later !== null
         sequence: line.controller.moveOrderDownShortcut()
         context: Qt.WidgetWithChildrenShortcut
-        onActivated: line.controller.moveOrderDown(line.earlier.id, line.later.id)
+        onActivated: line.controller.moveOrderDown(line.nodeId)
     }
 
     // One pill of a row: the mark of a regular expression and what the rule does (tinted).
     component RulePill: Rectangle {
         id: pill
+        // The node whose text the pill draws.
+        property var node: null
         property alias text: pillLabel.text
         property color tone: Ui.textColor
         property bool tinted: false
         // The glyph the core's symbol of the chip maps to; a chip without one draws its text.
-        property string glyph: ""
+        property var art: null
+        property string symbol: ""
+        readonly property bool marked: !!art || Ui.themedSymbol(symbol) !== ""
         readonly property var chip: line.drawn ? line.drawn.chip : null
-        radius: height / 2
-        color: tinted ? Qt.alpha(tone, Translation.opacityPillOutline) : "transparent"
-            border.width: tinted || glyph !== "" ? 0 : (chip ? chip.borderWidth : 0)
+        radius: StyleCatalog.rulePillRadius(height)
+        color: tinted ? Qt.alpha(tone, Translation.values.opacityPillOutline) : "transparent"
+        border.width: StyleCatalog.rulePillBorder(tinted, marked, chip ? chip.borderWidth : 0)
         border.color: Qt.alpha(tone, Translation.opacityDescription)
-            implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
-            implicitHeight: glyph !== "" ? Translation.iconSmall : pillLabel.implicitHeight + 2 * (chip ? chip.paddingBlock : 0)
+            implicitWidth: marked ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
+            implicitHeight: marked ? Translation.iconSmall : pillLabel.implicitHeight + 2 * (chip ? chip.paddingBlock : 0)
         Accessible.ignored: true
 
-        Kirigami.Icon {
-            visible: pill.glyph !== ""
+        SymbolIcon {
+            visible: pill.marked
             anchors.fill: parent
-            source: pill.glyph
-            isMask: true
-            color: Ui.mutedText
+            art: pill.art
+            symbol: pill.symbol
+            themedColor: Ui.textColor
+            opacity: Translation.opacitySecondaryText
             Accessible.ignored: true
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             id: pillLabel
-            visible: pill.glyph === ""
+            objectName: pill.objectName + "-text"
+            visible: !pill.marked
             anchors.centerIn: parent
             font.pointSize: pill.tinted ? Translation.fontPointSizeEffect : Translation.fontPointSizeTag
-            font.weight: Font.Medium
-            color: pill.tone
+            font.weight: Ui.weight(pill.node)
+            color: pill.tinted ? Translation.stateText(pill.tone, pill.color) : pill.tone
             Accessible.ignored: true
         }
     }
@@ -145,8 +161,8 @@ Item {
         anchors.bottomMargin: line.pad
         // The row stacks in the compact form when the node declares its stack.
         columns: line.compact && line.modelData.stack ? 1 : 2
-        columnSpacing: Translation.spacingTight
-        rowSpacing: Translation.spacingTight
+        columnSpacing: Translation.values.spacingTight
+        rowSpacing: Translation.values.spacingTight
 
         // The rule as one sentence, which the screen reader reads and the tests read back; a
         // rule that is off stays listed, dimmed.
@@ -172,36 +188,31 @@ Item {
                     + (event.modifiers & Qt.AltModifier ? "Alt+" : "")
                     + (event.modifiers & Qt.MetaModifier ? "Meta+" : "") + arrow;
                 if (held === line.controller.moveOrderUpShortcut()) {
-                    line.controller.moveOrderUp(line.earlier.id, line.later.id);
+                    line.controller.moveOrderUp(line.nodeId);
                     event.accepted = true;
                 } else if (held === line.controller.moveOrderDownShortcut()) {
-                    line.controller.moveOrderDown(line.earlier.id, line.later.id);
+                    line.controller.moveOrderDown(line.nodeId);
                     event.accepted = true;
                 }
             }
-            readonly property string nodeId: line.modelData.id
             opacity: ((line.copyGroup && line.copyGroup.dimmed) || line.modelData.dimmed) && line.drawn ? line.drawn.dimmedOpacity : 1.0
             Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
+            Accessible.description: line.warnings.map(note => Ui.text(note)).join(" ")
             readonly property string accessibleLabel: Accessible.name
             contentItem: RowLayout {
-                spacing: Translation.spacingRowPadH
+                spacing: Translation.values.spacingRowPadH
 
                 // The handle and the place of an area rule.
                 Item {
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.iconSmall
                     Layout.preferredHeight: Translation.iconSmall
-                    Kirigami.Icon {
+                    SymbolIcon {
                         id: grip
                         objectName: line.base + "grip-" + line.index
                         // Sized, not anchored: the drag moves the grip and resets it home after.
-                        width: parent.width
-                        height: parent.height
-                        source: Ui.symbol(line.gripNode ? line.gripNode.symbol : "")
                         // A theme without the Breeze handle draws the freedesktop one, not a blank.
-                        fallback: Ui.symbol("gripfallback")
-                        isMask: true
-                        color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
+                        opacity: Translation.opacityDescription
                         Accessible.ignored: true
                         // The drag is driven here, not bound: the move happens only on Drag.drop().
                         Drag.source: line
@@ -223,14 +234,19 @@ Item {
                                 }
                             }
                         }
+                        width: parent.width
+                        height: parent.height
+                        art: line.gripNode?.symbolArt ?? null
+                        symbol: line.gripNode?.symbol ?? ""
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: line.base + "place-" + line.index
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.measureOrdinalWidth
                     horizontalAlignment: Text.AlignHCenter
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(Ui.part(line.gripNode, "place"))
                     color: Ui.mutedText
                     text: Ui.text(Ui.part(line.gripNode, "place"))
                     Accessible.ignored: true
@@ -239,40 +255,39 @@ Item {
                 Rectangle {
                     objectName: line.base + "tile-" + line.index
                     visible: line.iconNode !== null
-                    Layout.preferredWidth: Translation.iconLarge + 2 * Translation.spacingTight
-                    Layout.preferredHeight: Translation.iconLarge + 2 * Translation.spacingTight
+                    Layout.preferredWidth: ShellActions.ruleTileSize(Translation.iconLarge, Translation.values.spacingTight)
+                    Layout.preferredHeight: ShellActions.ruleTileSize(Translation.iconLarge, Translation.values.spacingTight)
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.opacityPillOutline)
+                    color: Qt.alpha(Translation[Translation.values.ruleTileTint], Translation.values.opacityPillOutline) // state-color: non-text
                     Accessible.ignored: true
 
-                    Kirigami.Icon {
+                    SymbolIcon {
                         objectName: line.base + "icon-" + line.index
                         anchors.centerIn: parent
-                        source: line.iconNode ? Ui.symbol(line.iconNode.symbol) : ""
-                        isMask: true
-                        color: Ui.accentColor
-                        width: Translation.iconSmall
-                        height: Translation.iconSmall
                         Accessible.ignored: true
+                        art: line.iconNode?.symbolArt ?? null
+                        symbol: line.iconNode?.symbol ?? ""
                     }
                 }
                 Flow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "app-" + line.index
                         visible: line.appNode !== null
                         width: Math.min(implicitWidth, parent.width)
                         wrapMode: Text.Wrap
-                        font.weight: Font.DemiBold
+                        font.weight: Ui.weight(line.appNode)
                         text: Ui.text(line.appNode)
                         Accessible.ignored: true
                     }
                     // What the rule reaches: the catalog text opens with the one " · ".
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "text-" + line.index
                         readonly property string said: Ui.text(line.conditionNode ?? line.beforeNode)
                         visible: said !== ""
@@ -283,15 +298,17 @@ Item {
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "pattern-" + line.index
                         visible: line.patternNode !== null
                         width: Math.min(implicitWidth, parent.width)
                         wrapMode: Text.WrapAnywhere
-                        font: Kirigami.Theme.fixedWidthFont
+                        font: Translation.fontFixedWidth
                         text: Ui.text(line.patternNode)
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "after-" + line.index
                         visible: line.afterNode !== null
                         color: Ui.mutedText
@@ -303,21 +320,62 @@ Item {
                         RulePill {
                             required property var modelData
                             objectName: line.base + "chip-" + (modelData.key || "regex") + "-" + line.index
+                            node: modelData
                             text: Ui.text(modelData) || modelData.accessibleName || ""
-                            glyph: Ui.symbol(modelData.symbol ?? "")
+                            art: modelData.symbolArt ?? null
+                            symbol: modelData.symbol ?? ""
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         visible: line.arrowNode !== null
                         text: Ui.text(line.arrowNode)
                         Accessible.ignored: true
                     }
                     RulePill {
                         objectName: line.base + "effect-" + line.index
+                        node: line.effectNode
                         visible: line.effectNode !== null
                         tinted: true
                         tone: Kirigami.Theme.positiveTextColor
                         text: Ui.text(line.effectNode)
+                    }
+                    // Why a move of the rule is off: its button says it to a reader.
+                    Repeater {
+                        model: line.orderReasons
+                        QQC2.Label {
+                            textFormat: Text.PlainText
+                            required property string modelData
+                            objectName: line.base + modelData + "-" + line.index
+                            visible: text !== ""
+                            width: Math.min(implicitWidth, parent ? parent.width : 0)
+                            wrapMode: Text.Wrap
+                            color: Ui.mutedText
+                            text: Ui.text(Ui.part(line.wordsGroup, modelData))
+                            Accessible.ignored: true
+                        }
+                    }
+                    // Each warning takes a line of its own under the words.
+                    Repeater {
+                        model: line.warnings
+                        Row {
+                            id: warning
+                            required property var modelData
+                            width: parent ? parent.width : 0
+                            spacing: Translation.values.spacingTight
+                            SymbolIcon {
+                                Accessible.ignored: true
+                                art: warning.modelData.symbolArt ?? null
+                                symbol: warning.modelData.symbol ?? ""
+                            }
+                            QQC2.Label {
+                                objectName: line.base + warning.modelData.name + "-" + line.index
+                                width: parent.width - Translation.iconSmall - parent.spacing
+                                wrapMode: Text.Wrap
+                                text: Ui.text(warning.modelData)
+                                Accessible.ignored: true
+                            }
+                        }
                     }
                 }
             }
@@ -333,16 +391,18 @@ Item {
             QQC2.ToolButton {
                 objectName: line.base + "move-earlier-" + line.index
                 visible: line.earlier !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.earlier ? line.earlier.enabled : false
                 readonly property string readerName: line.earlier && line.earlier.accessibleName ? line.earlier.accessibleName : text
-                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
-                icon.name: Ui.symbol(line.earlier ? line.earlier.symbol : "")
-                icon.color: Qt.alpha(Ui.textColor, inkAlpha)
+                icon.source: Ui.symbolSource(line.earlier?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.earlier)
                 Accessible.name: readerName
+                Accessible.description: Ui.spoken(line.earlier)
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.earlier.id)
@@ -350,25 +410,28 @@ Item {
             QQC2.ToolButton {
                 objectName: line.base + "move-later-" + line.index
                 visible: line.later !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 enabled: line.later ? line.later.enabled : false
                 readonly property string readerName: line.later && line.later.accessibleName ? line.later.accessibleName : text
-                readonly property real inkAlpha: enabled || !line.drawn ? 1 : line.drawn.disabledOpacity
-                icon.name: Ui.symbol(line.later ? line.later.symbol : "")
-                icon.color: Qt.alpha(Ui.textColor, inkAlpha)
+                icon.source: Ui.symbolSource(line.later?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.later)
                 Accessible.name: readerName
+                Accessible.description: Ui.spoken(line.later)
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.later.id)
             }
             // A list with no order keeps the room of the two moves, so every switch stands in one column.
             Item {
-                visible: line.earlier === null && !line.compact
-                Layout.preferredWidth: 2 * Translation.controlRegular + controls.spacing
-                Layout.preferredHeight: 1
+                readonly property size space: line.controller.unorderedMoveSpace(line.earlier !== null, !line.compact, Translation.values.controlRegular, controls.spacing)
+                visible: space.height > 0
+                Layout.preferredWidth: space.width
+                Layout.preferredHeight: space.height
             }
             PillSwitch {
                 id: enabledSwitchControl
@@ -396,30 +459,37 @@ Item {
                 readonly property string nodeId: line.editButton ? line.editButton.id : ""
                 // A rule written by hand is not the editor's to rewrite: the tree has no button for it.
                 visible: line.editButton !== null
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string editLabel: Ui.text(line.editButton)
                 readonly property string readerName: line.editButton && line.editButton.accessibleName ? line.editButton.accessibleName : editLabel
-                icon.name: Ui.symbol(line.editButton ? line.editButton.symbol : "")
-                icon.color: Kirigami.Theme.textColor
+                icon.source: Ui.symbolSource(line.editButton?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: editLabel
                 Accessible.name: readerName
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
-                onClicked: line.controller.press(line.editButton.id)
+                onClicked: {
+                    line.controller.press(line.editButton.id);
+                    line.editAsked();
+                }
             }
             QQC2.ToolButton {
                 objectName: line.base + "remove-" + line.index
-                Layout.preferredWidth: Translation.controlRegular
-                Layout.preferredHeight: Translation.measureControlHeight
+                Layout.preferredWidth: Translation.values.controlRegular
+                Layout.preferredHeight: Translation.values.measureControlHeight
                 readonly property string removeLabel: Ui.text(line.removeButton) || Ui.tr("ui-rules-remove")
                 // What a screen reader speaks: the sentence naming the rule, else the text.
                 readonly property string readerName: line.removeButton && line.removeButton.accessibleName ? line.removeButton.accessibleName : removeLabel
                 readonly property string accessibleLabel: Accessible.name
                 readonly property color inkColor: Ui.mutedText
-                icon.name: Ui.symbol(line.removeButton ? line.removeButton.symbol : "")
-                icon.color: inkColor
+                icon.source: Ui.symbolSource(line.removeButton?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 display: QQC2.AbstractButton.IconOnly
                 text: removeLabel
                 Accessible.name: readerName

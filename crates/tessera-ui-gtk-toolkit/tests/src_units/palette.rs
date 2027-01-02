@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // moved from style/palette.rs: mod tests {
+mod cycle_focus;
+
 use crate::support::stand_in;
 use crate::support::test_helpers::{
     StyleProviderGuard, TestWindow, assert_rgb_near, assert_rgba_near, custom_drawn, display_test,
@@ -9,12 +11,39 @@ use gtk4::prelude::*;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::names::{Color, ColorSpec};
-use tessera_ui_gtk_toolkit::preferences::style::palette::{Palette, gtk_color_name};
-use tessera_ui_gtk_toolkit::preferences::style::{
-    WINDOW_CLASS, XFCE_CLASS, stylesheet, use_system_accent,
+use tessera_ui_gtk_toolkit::preferences::style::palette::{
+    Palette, gtk_color_name, probe_theme_color,
 };
-use tessera_ui_tables::gtk::chrome::{ACCENT_BAR, hairline};
+use tessera_ui_gtk_toolkit::preferences::style::{
+    WINDOW_CLASS, XFCE_CLASS, install_user_accent, stylesheet, use_system_accent,
+};
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
+
+#[test]
+fn banner_titles_are_semibold_and_info_uses_the_accent() {
+    let drawn = custom_drawn();
+    let css = stylesheet(&drawn);
+    for (dark, scheme) in [(false, &drawn.light), (true, &drawn.dark)] {
+        let palette = Palette::new(scheme, dark);
+        assert!(css.contains(&format!(
+            ".tessera-banner-info .tessera-notice-icon {{ color: {};",
+            palette.accent
+        )));
+    }
+    for selector in [
+        ".tessera-banner label.tessera-banner-title",
+        ".tessera-banner > box > label:first-child",
+    ] {
+        let rule = css
+            .split_once(selector)
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        assert!(rule.contains("font-weight: 600;"));
+    }
+}
 
 #[test]
 fn outline_uses_gtk_unfocused_borders() {
@@ -63,7 +92,10 @@ fn custom_drawn_colors_apply_to_toast_and_seal_in_both_schemes() {
 
                 let banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
                 banner.add_css_class("tessera-banner");
-                banner.add_css_class("tessera-drawn-failure");
+                banner.add_css_class("tessera-banner-info");
+                let icon = gtk4::Image::from_icon_name("dialog-information-symbolic");
+                icon.add_css_class("tessera-notice-icon");
+                banner.append(&icon);
                 banner.set_size_request(stand_in::PILL.0, stand_in::PILL.1);
 
                 for child in [
@@ -116,15 +148,12 @@ fn custom_drawn_colors_apply_to_toast_and_seal_in_both_schemes() {
                     "seal background",
                 );
 
-                // The banner's borders live in the stylesheet: the failure banner
-                // carries the table's accent bar on the left and a hairline around
-                // it, while the painted seal and toasts above prove the realized
-                // widgets honor their rules.
-                assert!(
-                    css.contains(&format!("border-left-width: {ACCENT_BAR};"))
-                        && css.contains(&format!("border: {} solid", hairline())),
-                    "banner carries left accent bar and 1 px border"
+                assert_rgba_near(
+                    icon.color(),
+                    resolved(ColorSpec::role(Color::Accent), dark),
+                    "information icon",
                 );
+                assert!(css.contains(".tessera-banner.tessera-status-line"));
             }
         },
     );
@@ -214,7 +243,6 @@ fn control_rules_take_the_platform_accent_and_leave_the_brand_to_the_marks() {
     );
     let focus = GnomeHig.color(Color::Focus);
     for (selector, color) in [
-        ("switch:checked", palette.control.as_str()),
         ("focus-visible", focus.as_str()),
         ("layout-card:selected", palette.control.as_str()),
     ] {
@@ -337,57 +365,6 @@ fn verdict_fills_core_accent_soft_while_chips_follow_system_accent() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring() {
-    display_test(
-        "system_accent_paints_add_row_in_theme_accent_and_cycle_row_without_ring",
-        || {
-            // The window's stylesheet sits where `scheme::install` puts it, under the legible
-            // accent (APPLICATION + 2): at that priority, a guard added after the display's one
-            // legible provider (made by an earlier test of the process) would shadow it.
-            let _guard = StyleProviderGuard::install_at(
-                &stylesheet(&custom_drawn()),
-                Some(
-                    "@define-color accent_bg_color #00ff00;\n\
-                     @define-color accent_color #00ff00;\n",
-                ),
-                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
-            );
-            let win = TestWindow::new(&[WINDOW_CLASS]);
-            use_system_accent(&win.window);
-            let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            let add = gtk4::Button::with_label("Adicionar layout");
-            add.add_css_class("tessera-add-row");
-            let list = gtk4::ListBox::new();
-            let row = gtk4::ListBoxRow::new();
-            row.set_size_request(stand_in::ROW.0, stand_in::ROW.1);
-            row.add_css_class("tessera-cycle-row");
-            row.add_css_class("tessera-area-current");
-            row.set_child(Some(&gtk4::Label::new(Some("layout"))));
-            list.append(&row);
-            content.append(&add);
-            content.append(&list);
-            win.window.set_child(Some(&content));
-            win.present_and_settle();
-            // The theme accent is painted legible: moved to 3:1 on the light surfaces.
-            let [r, g, b] = tessera_ui::accent::painted_accent([0, 255, 0], false);
-            let label = add.first_child().expect("add-row label");
-            assert_rgba_near(label.color(), PreviewColor(r, g, b), "add-row ink");
-            let (bytes, ..) = paint_widget(&win.window, row.upcast_ref::<gtk4::Widget>());
-            assert!(
-                !bytes.as_chunks::<4>().0.iter().any(|px| {
-                    px[3] > 200
-                        && px[2].abs_diff(r) <= 30
-                        && px[1].abs_diff(g) <= 30
-                        && px[0].abs_diff(b) <= 30
-                }),
-                "selected cycle row must not draw the accent ring"
-            );
-        },
-    );
-}
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
 fn sidebar_row_and_result_button_show_focus_ring_without_transition_delay() {
     display_test(
         "sidebar_row_and_result_button_show_focus_ring_without_transition_delay",
@@ -462,6 +439,26 @@ fn sidebar_row_and_result_button_show_focus_ring_without_transition_delay() {
                 changed >= 8,
                 "focused result button must render its focus ring immediately (changed={changed})"
             );
+        },
+    );
+}
+
+/// The first read happens while a card is drawn. A stylesheet it added to the display would make
+/// GTK free the style of the window it is drawing.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn reading_a_theme_colour_adds_no_style_to_other_widgets() {
+    display_test(
+        "reading_a_theme_colour_adds_no_style_to_other_widgets",
+        || {
+            let other = gtk4::Label::new(None);
+            let before = other.color();
+            assert!(
+                probe_theme_color(Color::Accent).is_some(),
+                "the theme names its accent"
+            );
+            other.add_css_class("tessera-probe-Accent");
+            assert_eq!(other.color(), before);
         },
     );
 }

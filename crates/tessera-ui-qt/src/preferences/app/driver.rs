@@ -2,6 +2,7 @@
 //! How the window runs: posting input to the controller, drawing the page again, following the live session, integration jobs, the clipboard and the native commands.
 
 use super::*;
+use tessera_ui::preferences::pages::rows::stack_form_rows;
 
 impl QtApp {
     /// Hands `input` to the controller: now, or after the one that runs when this comes from
@@ -31,7 +32,18 @@ impl QtApp {
                 break;
             };
             let mut commands: Vec<WindowCommand> = Vec::new();
+            let previous = self.controller.borrow().notices().voice();
             self.controller.borrow_mut().handle(input, &mut commands);
+            // A repeated failure has no new toast to carry its announcement.
+            if let Some(voice) = self.controller.borrow().notices().voice()
+                && voice.live == Some(tessera_ui::toolkit::component::Live::Assertive)
+                && previous.is_none_or(|old| old.id != voice.id)
+                && let Some(words) = voice.accessible_name
+            {
+                bridge::announce(Announcement::Alert(
+                    words.resolve(&self.localizer()).replace('\n', " "),
+                ));
+            }
             for command in commands {
                 self.host.borrow_mut().apply(command);
             }
@@ -43,8 +55,9 @@ impl QtApp {
     pub(super) fn render_page(&self) {
         {
             let controller = self.controller.borrow();
-            if let Some(page) = controller.page() {
-                let rendered = self.renderer.borrow_mut().render(page.tree());
+            if let (Some(page), Some(tree)) = (controller.page(), controller.finished_page()) {
+                let tree = stack_form_rows(tree, &self.drawn());
+                let rendered = self.renderer.borrow_mut().render(&tree);
                 debug_assert!(rendered.is_ok(), "the page realizes in containers");
                 match page.dialog() {
                     Some(sheet) => {
@@ -74,7 +87,7 @@ impl QtApp {
     pub(super) fn follow_tick(&self, generation: u64, section: SectionId) {
         let me = self.me.clone();
         (self.platform.after)(
-            Duration::from_secs(1),
+            tessera_ui::application::FOLLOW_REFRESH,
             Box::new(move || {
                 let Some(app) = me.upgrade() else {
                     return;
@@ -84,7 +97,14 @@ impl QtApp {
                     controller.is_open() && controller.shown() == section
                 };
                 if app.follow.get() == generation && shown {
-                    app.post(WindowInput::ModelChanged);
+                    if app
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_none_or(|page| page.follow_due())
+                    {
+                        app.post(WindowInput::ModelChanged);
+                    }
                     app.follow_tick(generation, section);
                 }
             }),
@@ -98,10 +118,6 @@ impl QtApp {
             return;
         };
         *self.job.borrow_mut() = Some(handle.spawn(confirmed));
-        *self.integration.borrow_mut() = Some((
-            self.localizer.borrow().text("ui-integration-working"),
-            false,
-        ));
         self.post(WindowInput::IntegrationStarted);
         self.poll_job();
     }
@@ -120,11 +136,6 @@ impl QtApp {
                     return;
                 };
                 *app.job.borrow_mut() = None;
-                let words = app.localizer.borrow().clone();
-                *app.integration.borrow_mut() = Some(match &result {
-                    Ok(outcome) => (outcome_text(outcome, &words), false),
-                    Err(error) => (error_text(error, &words), true),
-                });
                 app.post(WindowInput::IntegrationEnded(result));
             }),
         );
@@ -155,13 +166,18 @@ impl QtApp {
     /// Moves the keyboard focus to the sidebar row realizing `node`, if one does. A sidebar row
     /// is the window's own: the panels focus only their nodes.
     pub fn focus_sidebar_row(&self, node: &NodeId) {
-        if let Some(at) = self
+        if let Some(at) = self.sidebar_position(node) {
+            bridge::announce(Announcement::FocusSection(at));
+        }
+    }
+
+    /// The place in the sidebar of the row realizing `node`, if one does.
+    pub fn sidebar_position(&self, node: &NodeId) -> Option<i32> {
+        let at = self
             .sections()
             .iter()
-            .position(|section| nav_item_id(*section) == *node)
-        {
-            bridge::announce(Announcement::FocusSection(i32::try_from(at).unwrap_or(0)));
-        }
+            .position(|section| nav_item_id(*section) == *node)?;
+        i32::try_from(at).ok()
     }
 
     /// Opens the native directory dialog owned by the preferences window.
@@ -173,7 +189,7 @@ impl QtApp {
             initial,
             Box::new(move |code, path| {
                 if let Some(app) = me.upgrade() {
-                    app.post(WindowInput::FolderChosen(id, folder_choice(code, &path)));
+                    app.post(WindowInput::FolderChosen(id, folder_choice(code, path)));
                 }
             }),
         );
@@ -229,6 +245,7 @@ impl QtApp {
             }
             WindowCommand::CloseQuestion => bridge::announce(Announcement::Rendered),
             WindowCommand::Close => bridge::announce(Announcement::Close),
+            WindowCommand::ClearSearch => bridge::announce(Announcement::ClearSearch),
             WindowCommand::Refresh(node) => self.renderer.borrow_mut().refresh(node),
             WindowCommand::ArmTimer(id, after) => {
                 let me = self.me.clone();
@@ -281,16 +298,15 @@ impl QtApp {
     }
 }
 
-/// `code` 1 selects the native path bytes, 0 is cancel, and anything else failed.
-fn folder_choice(code: i32, path: &[u8]) -> FolderChoice {
+/// Converts the native reply, keeping non-UTF-8 path bytes intact.
+fn folder_choice(code: i32, path: Vec<u8>) -> FolderChoice {
     use std::os::unix::ffi::OsStringExt;
-    if code == 0 {
-        return FolderChoice::Cancelled;
+    match code {
+        0 => FolderChoice::Cancelled,
+        1 => FolderChoice::from_local_selection(
+            true,
+            Some(std::ffi::OsString::from_vec(path).into()),
+        ),
+        _ => FolderChoice::Failed,
     }
-    if code == 1 && !path.is_empty() {
-        return FolderChoice::Selected(std::path::PathBuf::from(std::ffi::OsString::from_vec(
-            path.to_vec(),
-        )));
-    }
-    FolderChoice::Failed
 }

@@ -51,11 +51,11 @@ fn preferences_window_on(
     (app, window)
 }
 
-/// The layout preview draws itself, so it reports the image role to the
-/// accessibility tree instead of a generic one.
+/// The name of the layout stands beside its preview, so the core marks the picture decorative and
+/// it stays out of the accessibility tree.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn the_layout_preview_reports_an_image_role() {
+fn the_layout_preview_stays_out_of_the_accessibility_tree() {
     gtk4::test_synced(|| {
         let (_app, window) = preferences_window("preview-role");
         // The window builds a page when it is shown.
@@ -72,8 +72,8 @@ fn the_layout_preview_reports_an_image_role() {
         .expect("the Layouts tab builds its preview drawing area");
         assert_eq!(
             preview.accessible_role(),
-            gtk4::AccessibleRole::Img,
-            "the preview exposes an image role"
+            gtk4::AccessibleRole::Presentation,
+            "the preview is decoration beside the name of its layout"
         );
     });
 }

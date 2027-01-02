@@ -70,6 +70,7 @@ impl App {
         }
         let mut released = Vec::new();
         for window in hide {
+            self.state.record_first_frame(window);
             let result = facet.set_decorations(window, Decorations::Hidden);
             if matches!(
                 &result,
@@ -155,6 +156,9 @@ impl App {
     /// moves later is adopted. A failure is
     /// logged, never returned: the window keeps its decorations.
     fn hold_frames(&mut self, frames: Vec<(WindowId, Rect)>) {
+        if self.monitors.held() {
+            return;
+        }
         if frames.is_empty() {
             return;
         }

@@ -20,7 +20,10 @@ pub fn assert_atomic(state: &mut Session, command: Command, expected: CoreError)
 /// leaves the state as it was.
 pub fn assert_no_write(state: &mut Session, command: Command, expected: Vec<Effect>) {
     let pristine = state.clone();
-    assert_eq!(apply_command(state, command), Ok(expected));
+    assert_eq!(
+        apply_command(state, command).map(|a| a.effects),
+        Ok(expected)
+    );
     assert_eq!(*state, pristine);
 }
 
@@ -102,6 +105,29 @@ pub fn visible_window_ids(state: &Session, output: OutputId) -> Vec<WindowId> {
         .collect()
 }
 
+/// The command's receipt remains available after a fixture confirms its intent.
+pub fn move_operation(
+    effects: &[Effect],
+    window: WindowId,
+) -> tessera_core::observed::MoveOperation {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::MoveWindowToOutput {
+                window: owner,
+                operation,
+                ..
+            }
+            | Effect::SetWindowWorkspace {
+                window: owner,
+                operation,
+                ..
+            } if *owner == window => Some(operation.clone()),
+            _ => None,
+        })
+        .expect("the command emitted the window's move")
+}
+
 /// Simulates a backend snapshot that confirms every pending intent on `state`.
 pub fn confirm_intents(state: &mut Session) {
     let active_workspace = state.intent.workspace.map_or(state.workspace, |i| i.value);
@@ -110,10 +136,13 @@ pub fn confirm_intents(state: &mut Session) {
         if let Some(intent) = win.intent.membership.clone() {
             win.observed.membership = intent.value;
         }
-        if let Some(intent) = win.intent.workspace
+        if let Some(intent) = win.intent.workspace.as_ref()
             && !win.observed.membership.is_sticky()
         {
             win.observed.membership = tessera_core::observed::WindowMembership::One(intent.value);
+        }
+        if let Some(intent) = &win.intent.output {
+            win.observed.output = intent.value;
         }
         if let Some(intent) = win.intent.minimized {
             win.observed.minimized = Observed::Known(intent.value);
@@ -123,6 +152,7 @@ pub fn confirm_intents(state: &mut Session) {
     let mut active_window = state
         .intent
         .active_window
+        .as_ref()
         .map_or(state.active_window(), |i| i.value);
     if active_workspace != state.workspace
         && let Some(id) = active_window
@@ -144,6 +174,7 @@ pub fn confirm_intents(state: &mut Session) {
             workspaces: state.workspaces.clone(),
             count_known: state.count_known,
             active_workspace,
+            outputs_on_every_workspace: Vec::new(),
             windows,
             active_window,
         },
@@ -155,7 +186,7 @@ pub fn apply_and_confirm(
     state: &mut Session,
     command: Command,
 ) -> Result<Vec<tessera_core::commands::Effect>, CoreError> {
-    let effects = apply_command(state, command)?;
+    let effects = apply_command(state, command)?.effects;
     confirm_intents(state);
     Ok(effects)
 }

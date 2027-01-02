@@ -40,6 +40,10 @@ fn reject_code_covers_every_core_error() {
             "workspace_topology_unavailable",
         ),
         (CoreError::InvalidWorkspace(9), "invalid_workspace"),
+        (
+            CoreError::OutputWithoutWorkspaces(tessera_core::model::OutputId::new(2)),
+            "workspace_topology_unavailable",
+        ),
         (CoreError::Unhandled, "unavailable"),
         (
             CoreError::Layout(LayoutError::InvalidMainPaneRatio),
@@ -62,9 +66,19 @@ fn outcome_serializes_to_the_wire_shape() {
     );
     assert_eq!(
         wire(Outcome::Unconfirmed {
-            reason: UnconfirmedReason::Timeout
+            reason: UnconfirmedReason::Timeout,
+            windows: vec![],
+            detail: None
         }),
         json!({"outcome": "unconfirmed", "reason": "timeout"})
+    );
+    assert_eq!(
+        wire(Outcome::Unconfirmed {
+            reason: UnconfirmedReason::Divergence,
+            windows: vec![WindowId::new(3)],
+            detail: None
+        }),
+        json!({"outcome": "unconfirmed", "reason": "divergence", "windows": [3]})
     );
     assert_eq!(
         wire(Outcome::Rejected {

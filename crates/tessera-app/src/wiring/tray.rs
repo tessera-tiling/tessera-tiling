@@ -5,15 +5,14 @@
 //! for the tray. A menu activation is an [`Input::Tray`] for
 //! [`App::handle`].
 
+use super::config_store::fault::Place;
 use super::language::relocalize_tray;
 use super::*;
 use crate::extensions::Feature;
 use tessera_backend::BackendOperation;
 use tessera_core::geometry::LayoutPlace;
-use tessera_ui::extension::FeatureGate;
-use tessera_ui::extension::TrayContribution;
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::toolkit::tray::tray_menu_with;
+use tessera_ui::toolkit::tray::{tray_menu, tray_menu_id};
 use tessera_ui::tray::{TrayIcon, TrayLayoutPlace, TrayProfiles};
 
 /// Snapshot of the session state the tray menu renders.
@@ -22,7 +21,11 @@ use tessera_ui::tray::{TrayIcon, TrayLayoutPlace, TrayProfiles};
 pub fn tray_model(session: &App) -> TrayMenuModel {
     let state = session.state();
     let shortcuts = shortcut_pane(session);
-    TrayMenuModel::new(
+    let features = session
+        .extensions()
+        .license
+        .granted(session.license_access());
+    let mut model = TrayMenuModel::new(
         state.policy.tiling_enabled,
         displayed_layout(session),
         session.config().layouts.clone(),
@@ -31,42 +34,61 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         shortcuts.as_ref(),
         tessera_core::actions::ids::TOGGLE_TILING,
     ))
+    .with_panel_shortcut(bound_shortcut(
+        shortcuts.as_ref(),
+        tessera_core::actions::ids::SHOW_SHORTCUTS,
+    ))
     .with_reevaluate_shortcut(bound_shortcut(
         shortcuts.as_ref(),
         tessera_core::actions::ids::REEVALUATE_WINDOWS,
     ))
+    .with_restore_shortcut(bound_shortcut(
+        shortcuts.as_ref(),
+        tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS,
+    ))
     .with_layout_shortcuts(layout_shortcuts(shortcuts.as_ref()))
     .with_permission_missing(crate::platform::permission_missing(session.backend.id()))
-    .with_custom_layouts(
-        session.available_custom_layouts(),
-        session.custom_layout().map(|active| active.key.clone()),
-        session.feature_gate(Feature::CUSTOM_LAYOUTS),
-    )
-    .with_layout_place(layout_place(session))
-    .with_profiles(tray_profiles(session))
-    .with_window_sessions(
-        session.feature_gate(Feature::WINDOW_SESSIONS),
+    .with_configuration(
         session
-            .window_session_facts()
-            .map(|facts| {
-                facts
-                    .saved
-                    .into_iter()
-                    .map(|saved| saved.name.as_str().to_owned())
-                    .collect()
-            })
-            .unwrap_or_default(),
+            .store
+            .fault
+            .as_ref()
+            .map(|f| f.title(session.localizer(), Place::Tray)),
+        session.store.stopped,
     )
+    .with_layout_place(layout_place(session));
+    if features.shows(Some(Feature::CUSTOM_LAYOUTS)) {
+        model = model.with_custom_layouts(
+            session.available_custom_layouts(),
+            session
+                .custom_layout_of(shown_output(state))
+                .map(|active| active.key.clone()),
+        );
+    }
+    if features.shows(Some(Feature::CONTEXT_PROFILES)) {
+        model.profiles = tray_profiles(session);
+    }
+    let menu = tray_menu_id();
+    model.entries = session
+        .extensions()
+        .tray()
+        .iter()
+        .filter(|item| features.shows(Some(item.requires())))
+        .flat_map(|item| item.entries(&menu, session))
+        .collect();
+    model.waiting_for_answer = session.first_question;
+    model.nothing_to_put_back = !state.has_moved_windows();
+    if session.backend.capabilities().operations().is_empty() {
+        model.integration = session
+            .ui
+            .integration
+            .as_ref()
+            .map(|provider| provider.status());
+    }
+    model
 }
 
-/// The context profiles the tray offers: none where they are not offered at all, inert without
-/// Pro.
 fn tray_profiles(session: &App) -> Option<TrayProfiles> {
-    let locked = match session.feature_gate(Feature::CONTEXT_PROFILES) {
-        FeatureGate::Available => false,
-        FeatureGate::Locked => true,
-        FeatureGate::Unsupported => return None,
-    };
     let (profiles, _) = session.store.config.profiles();
     Some(TrayProfiles {
         names: profiles
@@ -77,25 +99,19 @@ fn tray_profiles(session: &App) -> Option<TrayProfiles> {
             .manual_profile()
             .and(session.active_profile())
             .map(|name| name.as_str().to_owned()),
-        locked,
     })
 }
 
-/// The icon and the menu tree of `model`, with the entries of `contributions`: what the tray
-/// shows, built once and handed down.
-pub fn tray_tree(
-    model: &TrayMenuModel,
-    contributions: &[Rc<dyn TrayContribution>],
-) -> (TrayIcon, Tree) {
-    (model.icon(), tray_menu_with(model, contributions))
+/// The tray icon and menu from one snapshot.
+pub fn tray_tree(model: &TrayMenuModel) -> (TrayIcon, Tree) {
+    (model.icon(), tray_menu(model))
 }
 
 /// The place the layout in force belongs to (policy in `tessera_core::geometry`).
 fn layout_place(session: &App) -> Option<TrayLayoutPlace> {
     let state = session.state();
-    let monitor = state
-        .focused_output()
-        .and_then(|output| session.translator.output_names().get(&output));
+    let monitor =
+        shown_output(state).and_then(|output| session.translator.output_names().get(&output));
     tessera_core::geometry::layout_place(
         session
             .backend
@@ -153,15 +169,23 @@ fn layout_shortcuts(
 /// The layout the menu shows as the active one.
 ///
 /// The menu is a projection of what the user sees on the output they are
-/// looking at. When the outputs choose their layout independently, the
-/// focused output owns the layout the user sees, so the menu marks that one
-/// as active; the shared layout is only the fallback for a session with no
-/// focused output, and for the shared arrangement itself.
+/// looking at. When the outputs choose their layout independently, the menu
+/// marks the layout of the output an activation changes; the shared layout is
+/// only the fallback for a session with no such output, and for the shared
+/// arrangement itself.
 ///
 /// Reading the layout changes nothing: the global layout stays as it is, and
-/// a menu activation still selects the layout for the focused output.
-fn displayed_layout(session: &App) -> LayoutId {
-    session.state().focused_layout().layout
+/// a menu activation still selects the layout for that output.
+pub(super) fn displayed_layout(session: &App) -> LayoutId {
+    session
+        .state()
+        .effective(shown_output(session.state()))
+        .layout()
+}
+
+/// The output the menu names, and so the one whose layout it marks.
+fn shown_output(state: &Session) -> Option<OutputId> {
+    state.command_output().or_else(|| state.primary_output())
 }
 
 const LOG_STARTUP_NO_WAKE_CHANNEL: &str = "log-warning-startup-no-wake-channel";
@@ -181,8 +205,12 @@ pub(super) fn start_tray_loop(
     application: &ApplicationHandle,
     session: &Rc<RefCell<App>>,
     locale: &'static str,
+    channel: Result<
+        (crate::platform::LoopWaker, crate::platform::WakeReceiver),
+        crate::runtime::wakeup::WakeUnavailable,
+    >,
 ) -> TrayLoop {
-    let (waker, wakes, wake_error) = match crate::platform::wake_channel() {
+    let (waker, wakes, wake_error) = match channel {
         Ok((waker, wakes)) => (Some(waker), Some(wakes), None),
         Err(error) => {
             if !matches!(error, crate::runtime::wakeup::WakeUnavailable::Unsupported) {
@@ -192,6 +220,7 @@ pub(super) fn start_tray_loop(
             (None, None, Some(error))
         }
     };
+    session.borrow_mut().shortcuts.panel_waker = waker.clone();
     if let Some(layout_waker) = waker.clone() {
         session
             .borrow_mut()
@@ -268,7 +297,7 @@ fn build_tray(
     on_tray_action: tessera_ui::tray::TrayActionCallback,
 ) -> Option<Box<dyn tessera_ui::tray::TrayHandle>> {
     let localizer = Arc::new(Localizer::with_locale(locale));
-    let (icon, tree) = tray_tree(&tray_model(session), session.extensions().tray());
+    let (icon, tree) = tray_tree(&tray_model(session));
     let drawn = session.drawn();
     let result = application
         .tray()

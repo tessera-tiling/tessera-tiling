@@ -15,6 +15,9 @@ pub mod input;
 #[cfg(target_os = "linux")]
 mod layer;
 pub mod mirror;
+#[cfg(feature = "offscreen-capture")]
+pub mod offscreen;
+mod panel;
 mod picture;
 pub mod platform;
 mod preferences;
@@ -31,7 +34,7 @@ pub mod view;
 mod window_state;
 
 pub use factory::IcedFactory;
-pub use hud::{IcedHud, placement_for};
+pub use hud::IcedHud;
 pub use mirror::{IcedPeer, MirrorStore};
 pub use profile::IcedProfile;
 pub use provider::IcedProvider;

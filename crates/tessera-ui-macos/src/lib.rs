@@ -18,7 +18,16 @@ mod error;
 mod hud;
 pub use hud::AppKitHudSurface;
 #[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub use hud::ComparisonProbe;
+#[cfg(target_os = "macos")]
 pub use hud::NativeHud;
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub use hud::notice_title_for_test;
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub use hud::panel::panel_for_test;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod peers;
@@ -27,6 +36,8 @@ pub mod preferences;
 pub mod profile;
 mod provider;
 mod runtime;
+#[cfg(target_os = "macos")]
+mod translation;
 /// The layout thumbnails drawn in the status menu.
 #[cfg(target_os = "macos")]
 pub use platform::thumbnail;
@@ -40,9 +51,7 @@ pub use error::PrefsError;
 #[cfg(target_os = "macos")]
 pub use platform::host_facts::host_facts;
 pub use platform::host_facts::{HostFacts, Signing, bundle_of};
-pub use platform::{
-    AppKitApplicationCatalog, AppKitEnvironmentAppearance, MacOsSingleInstanceGuard,
-};
+pub use platform::{AppKitApplicationCatalog, AppKitEnvironmentAppearance};
 pub use preferences::permission::accessibility_trusted;
 /// Marks the preferences window stale without opening it, and reads the core's state of the
 /// open window: the inspection port of a harness.
@@ -54,7 +63,11 @@ pub use preferences::widgets::motion::set_reduce_motion_for_test;
 /// Tells a harness when a window of the preferences was ordered front, and in which state, and
 /// lets it choose the Dock-free policy for shown windows.
 #[cfg(target_os = "macos")]
-pub use preferences::widgets::{FrontOrdered, set_front_tap, set_shown_window_policy};
+pub use preferences::widgets::{
+    FrontOrdered, set_front_tap, set_shown_window_policy, set_unseen_windows_for_test,
+};
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub use preferences::window::take_page_refits_for_test;
 #[cfg(target_os = "macos")]
 pub use preferences::window::{MacHarness, ShellFacts, mark_stale_for_test, shell_for_test};
 #[cfg(target_os = "macos")]

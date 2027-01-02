@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Neutral `tessera-ui` desktop service trait implementations for Linux FreeDesktop.
 
+use std::fs::{File, OpenOptions, TryLockError};
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
 use std::process::Command;
 
 use tessera_ui::application::catalog::{ApplicationCatalog, RgbaIcon};
-use tessera_ui::autostart::service::{
-    DesktopServiceManager, ServiceStatusReport, ServiceUnitAction, ServiceUnitError,
-    ServiceUnitStatus,
-};
+use tessera_ui::application::{FreedesktopAlertTool, run_freedesktop_fatal_alert};
 use tessera_ui::{
     FatalAlert, FatalAlertError, InstanceClaim, SingleInstanceError, SingleInstanceGuard,
     SingleInstancePort,
 };
-
-use crate::autostart::{ServiceManager, Systemctl, UNIT};
 
 /// FreeDesktop `.desktop` application catalog backed by `freedesktop-desktop-entry`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,85 +23,40 @@ impl ApplicationCatalog for FreedesktopApplicationCatalog {
     }
 }
 
-/// `systemd --user` implementation of [`DesktopServiceManager`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SystemdServiceManager;
-
-impl DesktopServiceManager for SystemdServiceManager {
-    fn unit_name(&self) -> &str {
-        UNIT
-    }
-
-    fn status(&self) -> Result<ServiceStatusReport, ServiceUnitError> {
-        let installed = Systemctl
-            .unit_exists(UNIT)
-            .map_err(|e| ServiceUnitError::CommandFailed(e.to_string()))?;
-        if !installed {
-            return Ok(ServiceStatusReport::new(
-                UNIT,
-                ServiceUnitStatus::NotInstalled,
-                false,
-            ));
-        }
-        let active = Systemctl
-            .query(&["is-active", UNIT])
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-        let enabled = Systemctl
-            .query(&["is-enabled", UNIT])
-            .is_ok_and(|out| out.trim() == "enabled");
-        let status = match active.as_str() {
-            "active" => ServiceUnitStatus::Active,
-            "failed" => ServiceUnitStatus::Failed(active),
-            _ => ServiceUnitStatus::Inactive,
-        };
-        Ok(ServiceStatusReport::new(UNIT, status, enabled))
-    }
-
-    fn apply(&self, action: ServiceUnitAction) -> Result<(), ServiceUnitError> {
-        let args: &[&str] = match action {
-            ServiceUnitAction::Install => &["daemon-reload"],
-            ServiceUnitAction::EnableNow => &["enable", "--now", UNIT],
-            ServiceUnitAction::DisableNow => &["disable", "--now", UNIT],
-            ServiceUnitAction::Restart => &["restart", UNIT],
-            ServiceUnitAction::Uninstall => &["disable", "--now", UNIT],
-        };
-        Systemctl
-            .run(args)
-            .map_err(|e| ServiceUnitError::CommandFailed(e.to_string()))
-    }
-}
-
-/// Single-instance guard for Linux sessions.
-#[derive(Clone, Copy, Debug)]
-pub struct UnixSingleInstanceGuard {
-    primary: bool,
-}
-
-impl UnixSingleInstanceGuard {
-    /// Creates a guard recording whether this process holds the primary lock.
-    #[must_use]
-    pub const fn new(primary: bool) -> Self {
-        Self { primary }
-    }
+struct UnixSingleInstanceGuard {
+    file: File,
 }
 
 impl SingleInstanceGuard for UnixSingleInstanceGuard {
     fn is_primary(&self) -> bool {
-        self.primary
+        true
     }
 }
 
-/// [`SingleInstancePort`] for Linux sessions where `GApplication` arbitrates uniqueness.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LinuxSingleInstancePort;
+impl Drop for UnixSingleInstanceGuard {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
 
-impl SingleInstancePort for LinuxSingleInstancePort {
+/// The controller lock file inside the private Linux runtime directory.
+pub struct LinuxSingleInstancePort<'a>(pub &'a Path);
+
+impl SingleInstancePort for LinuxSingleInstancePort<'_> {
     fn acquire(&self) -> Result<InstanceClaim, SingleInstanceError> {
-        Ok(InstanceClaim::Primary(Box::new(
-            UnixSingleInstanceGuard::new(true),
-        )))
+        let file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(self.0)?;
+        match file.try_lock() {
+            Ok(()) => Ok(InstanceClaim::Primary(Box::new(UnixSingleInstanceGuard {
+                file,
+            }))),
+            Err(TryLockError::WouldBlock) => Ok(InstanceClaim::AlreadyRunning),
+            Err(TryLockError::Error(error)) => Err(error.into()),
+        }
     }
 }
 
@@ -121,20 +74,19 @@ impl FatalAlert for FreedesktopFatalAlert {
         })
     }
 }
-/// Tries graphical alert tools in order, stopping at the first successful delivery.
+
 fn run_fatal_alert(
     title: &str,
     message: &str,
     mut run: impl FnMut(&str, &[&str]) -> bool,
 ) -> Result<(), FatalAlertError> {
-    if run("zenity", &["--error", "--title", title, "--text", message])
-        || run("kdialog", &["--title", title, "--error", message])
-        || run("notify-send", &["-u", "critical", title, message])
-    {
-        Ok(())
-    } else {
-        Err(FatalAlertError::Failed)
-    }
+    run_freedesktop_fatal_alert(|tool| match tool {
+        FreedesktopAlertTool::Zenity => {
+            run("zenity", &["--error", "--title", title, "--text", message])
+        }
+        FreedesktopAlertTool::Kdialog => run("kdialog", &["--title", title, "--error", message]),
+        FreedesktopAlertTool::NotifySend => run("notify-send", &["-u", "critical", title, message]),
+    })
 }
 
 #[cfg(test)]
@@ -142,20 +94,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn single_instance_and_unit_name_are_exposed() {
-        let guard = UnixSingleInstanceGuard::new(true);
+    fn the_claim_excludes_another_open_until_the_guard_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("controller.lock");
+        let port = LinuxSingleInstancePort(&path);
+        let InstanceClaim::Primary(guard) = port.acquire().unwrap() else {
+            panic!("the first controller owns an uncontended lock");
+        };
         assert!(guard.is_primary());
         assert!(matches!(
-            LinuxSingleInstancePort.acquire(),
-            Ok(InstanceClaim::Primary(g)) if g.is_primary()
+            port.acquire().unwrap(),
+            InstanceClaim::AlreadyRunning
         ));
-        assert_eq!(SystemdServiceManager.unit_name(), UNIT);
-        let catalog = FreedesktopApplicationCatalog;
-        assert_eq!(catalog.load_icon("org.example.Missing", 32), None);
+        drop(guard);
+        assert!(matches!(port.acquire().unwrap(), InstanceClaim::Primary(_)));
     }
+
     #[test]
-    fn single_instance_guard_reports_secondary_process() {
-        assert!(!UnixSingleInstanceGuard::new(false).is_primary());
+    fn the_catalog_has_no_icon_for_a_missing_application() {
+        assert_eq!(
+            FreedesktopApplicationCatalog.load_icon("org.example.Missing", 32),
+            None
+        );
     }
 
     #[test]

@@ -8,20 +8,30 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+use tessera_core::actions::ids::{SELECT_LAYOUT_PREFIX, SELECT_LAYOUT_SUFFIX};
+use tessera_core::sync::snapshot::cap_of;
 use tessera_core::sync::{ConfigKey as SyncKey, is_synced};
 
 use crate::bindings::is_binding_key;
-use crate::codec::{decode_config, encode_config, parse_raw};
+use crate::codec::{decode_config, parse_raw};
 use crate::{AppConfig, ConfigError, RawValue};
 
 /// The Local list of Shared keys this machine neither exports nor imports.
 pub const SYNC_LOCAL_KEYS: &str = "sync-local-keys";
 
-/// The sync key of a YAML key; `None` for a key the codec does not know.
+/// Whether `name` is a shortcut for a layout whose name no synced script can have, such as one with a
+/// path in it. No computer takes such a key from another one or passes it on.
+fn is_for_no_script(name: &str) -> bool {
+    let layout = name.strip_prefix(SELECT_LAYOUT_PREFIX);
+    let layout = layout.and_then(|name| name.strip_suffix(SELECT_LAYOUT_SUFFIX));
+    layout.is_some_and(|layout| cap_of(&format!("layouts/{layout}.js")).is_none())
+}
+
+/// The sync key of a YAML key; `None` for a key the codec does not know or that never syncs.
 fn sync_key(name: &str) -> Option<SyncKey> {
     SyncKey::from_str(name)
         .ok()
-        .or_else(|| is_binding_key(name).then_some(SyncKey::Binding))
+        .or_else(|| (is_binding_key(name) && !is_for_no_script(name)).then_some(SyncKey::Binding))
 }
 
 /// The keys `config` pins as Local.
@@ -38,10 +48,6 @@ fn pinned(config: &AppConfig) -> Vec<SyncKey> {
     }
 }
 
-fn document(path: &Path, config: &AppConfig) -> Result<BTreeMap<String, RawValue>, ConfigError> {
-    parse_raw(&encode_config(path, config)?, path)
-}
-
 /// The keys of `config` this machine exports, by YAML name. `path` only names
 /// the file in errors.
 ///
@@ -52,7 +58,7 @@ pub fn shared_keys(
     config: &AppConfig,
 ) -> Result<BTreeMap<String, RawValue>, ConfigError> {
     let pinned = pinned(config);
-    let mut keys = document(path, config)?;
+    let mut keys = config.document(path)?;
     keys.retain(|name, _| is_synced(sync_key(name), &pinned));
     Ok(keys)
 }
@@ -65,14 +71,39 @@ pub fn encode_shared(keys: &BTreeMap<String, RawValue>) -> Result<String, Config
     serde_saphyr::to_string(keys).map_err(crate::error::serialization_error)
 }
 
+/// Whether this machine exports and imports `name`: a Shared key `config` does not pin.
+#[must_use]
+pub fn is_synced_here(name: &str, config: &AppConfig) -> bool {
+    is_synced(sync_key(name), &pinned(config))
+}
+
+/// Whether `name` is a Shared key this version knows.
+fn is_shared(name: &str) -> bool {
+    is_synced(sync_key(name), &[])
+}
+
 /// The Shared keys of another machine's `shared.yml`; every other key in it is
 /// dropped, so a synced file never carries a Local key here.
 ///
 /// # Errors
-/// [`ConfigError::Parse`] when `text` is not a YAML mapping.
+/// [`ConfigError::Parse`] when `text` is not a YAML mapping, or names a value with an anchor:
+/// [`encode_shared`] never does, and a few nested ones take seconds to read.
 pub fn decode_shared(text: &str, path: &Path) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+    let no_anchor = serde_saphyr::options! {
+        budget: serde_saphyr::budget! { max_anchors: 0, max_aliases: 0 },
+    };
+    serde_saphyr::from_str_with_options::<Option<serde::de::IgnoredAny>>(text, no_anchor).map_err(
+        |error| ConfigError::Parse {
+            line: error
+                .location()
+                .and_then(|at| usize::try_from(at.line()).ok())
+                .filter(|line| *line > 0),
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        },
+    )?;
     let mut keys = parse_raw(text, path)?;
-    keys.retain(|name, _| is_synced(sync_key(name), &[]));
+    keys.retain(|name, _| is_shared(name));
     Ok(keys)
 }
 
@@ -89,7 +120,7 @@ pub fn apply_shared(
     changes: &BTreeMap<String, Option<RawValue>>,
 ) -> Result<AppConfig, ConfigError> {
     let pinned = pinned(config);
-    let mut keys = document(path, config)?;
+    let mut keys = config.document(path)?;
     for (name, value) in changes {
         if !is_synced(sync_key(name), &pinned) {
             continue;

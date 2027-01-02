@@ -19,7 +19,7 @@ mod native {
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, Sel};
     use objc2::{MainThreadMarker, msg_send, sel};
-    use objc2_app_kit::{NSBox, NSTextField, NSWindow};
+    use objc2_app_kit::{NSBox, NSColorSpace, NSTextField, NSWindow};
     use objc2_foundation::{NSNotification, NSString};
 
     use tessera_ui::preferences::navigation::{NavigationSearch, SectionId};
@@ -216,6 +216,16 @@ mod native {
                 .find_map(|view| view.downcast_ref::<NSBox>().map(|badge| !badge.isHidden()))
                 .expect("the box draws the hint")
         };
+        let cap = search_of(&window, &localizer);
+        // SAFETY: the superview is read on the main thread, which owns the views.
+        let field = unsafe { cap.superview() }.expect("the search sits in its box");
+        let fill = field
+            .subviews()
+            .iter()
+            .find_map(|view| view.downcast_ref::<NSBox>().map(NSBox::fillColor))
+            .and_then(|fill| fill.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
+            .expect("the key cap has a fill");
+        assert!(fill.alphaComponent() > 0.0, "the key cap is filled");
         let mut core = NavigationSearch::default();
         assert_eq!(
             hint_shown(&window),
@@ -234,8 +244,65 @@ mod native {
         window.close();
     }
 
+    fn search_result_section_contrasts_with_popup(adapter: &Session) {
+        use block2::StackBlock;
+        use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+        use tessera_ui::wcag::{composite, contrast_ratio};
+
+        adapter.switch_to("en");
+        let window = present(adapter, SectionId::Mouse);
+        type_query(&window, &adapter.localizer(), "layout");
+        let popup = window
+            .childWindows()
+            .expect("search popup")
+            .firstObject()
+            .expect("popup");
+        let content = popup.contentView().expect("popup content");
+        let card = content.downcast_ref::<NSBox>().expect("popup card");
+        let mut fields: Vec<Retained<NSTextField>> = Vec::new();
+        common::collect(&content, &mut fields);
+        let section = SectionId::Layouts.title(&adapter.localizer());
+        let label = fields
+            .iter()
+            .find(|field| field.stringValue().to_string() == section)
+            .expect("section label");
+        // SAFETY: these AppKit appearance names are process-lifetime constants.
+        for name in unsafe { [NSAppearanceNameAqua, NSAppearanceNameDarkAqua] } {
+            let appearance = NSAppearance::appearanceNamed(name).expect("appearance");
+            appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                let srgb = NSColorSpace::sRGBColorSpace();
+                let ground = card
+                    .fillColor()
+                    .colorUsingColorSpace(&srgb)
+                    .expect("card sRGB");
+                let ink = label
+                    .textColor()
+                    .expect("section ink")
+                    .colorUsingColorSpace(&srgb)
+                    .expect("ink sRGB");
+                let rgb = |color: &objc2_app_kit::NSColor| {
+                    [
+                        color.redComponent(),
+                        color.greenComponent(),
+                        color.blueComponent(),
+                    ]
+                    .map(|v| (v * 255.0).round() as u8)
+                };
+                let ground = rgb(&ground);
+                let ink = composite(rgb(&ink), ground, ink.alphaComponent());
+                let ratio = contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+                assert!(ratio >= 4.5, "{name:?}: {ratio}");
+            }));
+        }
+        window.close();
+    }
+
     pub fn main() {
-        let cases: [Case; 4] = [
+        let cases: [Case; 5] = [
+            (
+                "search_result_section_contrasts_with_popup",
+                search_result_section_contrasts_with_popup,
+            ),
             (
                 "the_key_hint_follows_the_core",
                 the_key_hint_follows_the_core,

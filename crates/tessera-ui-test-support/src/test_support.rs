@@ -3,17 +3,79 @@
 
 pub mod catalog;
 pub mod extension;
+pub mod keeping_session;
 pub mod mac_preferences;
 pub mod platform_session;
 pub mod rules_session;
 pub mod session;
 
 /// Test-only environment guards shared by UI provider crates.
+#[allow(clippy::disallowed_methods)]
 pub mod test_env {
     pub use tessera_backend_test_support::live_session::*;
 
+    const GTK_ROUTES: &str = include_str!("test_support/gtk_live_routes.tsv");
+
+    fn gtk_route(binary: &str, case: &str) -> Option<(&'static str, &'static str)> {
+        GTK_ROUTES
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .find_map(|line| {
+                let mut fields = line.split('\t');
+                let (id, name, route, profile) = (
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                    fields.next()?,
+                );
+                (id == binary && name == case && fields.next().is_none())
+                    .then_some((route, profile))
+            })
+    }
+
+    fn gtk_route_accepts(binary: &str, case: &str, actual: &str) -> bool {
+        gtk_route(binary, case)
+            .is_some_and(|(_, profile)| actual.split(':').next() == Some(profile))
+    }
+
+    /// Enforces the registered route for one Nextest GTK live case.
+    pub fn require_gtk_live_route() {
+        let binary = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let case = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        let Some((route, profile)) = gtk_route(&binary, &case) else {
+            exit_unrun(
+                &case,
+                "GTK live route",
+                &format!("unregistered case {binary} {case}"),
+            );
+        };
+        let actual = std::env::var("TESSERA_TEST_ENV").unwrap_or_default();
+        if !gtk_route_accepts(&binary, &case, &actual) {
+            exit_unrun(
+                &case,
+                profile,
+                &format!("route {route} requires profile {profile}, observed {actual:?}"),
+            );
+        }
+    }
+
+    /// Uses the registered route when the current GTK case has one.
+    pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
+        let binary = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let case = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        if gtk_route(&binary, &case).is_some() {
+            require_gtk_live_route();
+            true
+        } else {
+            tessera_backend_test_support::live_session::require_profile(test, profiles)
+        }
+    }
+
     /// Display profiles accepted by GTK-family live tests.
     pub const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "gnome-wayland", "all"];
+
+    #[cfg(test)]
+    mod tests;
 }
 
 mod drawn_probe;
@@ -89,9 +151,7 @@ impl IntegrationProvider for FakeIntegration {
         match confirmed.action() {
             IntegrationAction::Install => {
                 *self.state.lock().unwrap() = IntegrationState::Installed;
-                Ok(IntegrationOutcome::Installed {
-                    enable_failure: None,
-                })
+                Ok(IntegrationOutcome::NextLogin)
             }
             IntegrationAction::Remove => {
                 *self.state.lock().unwrap() = IntegrationState::Absent;
@@ -335,7 +395,12 @@ impl NativeNotificationBackend for RecordingPeer {
         NotificationAvailability::Available
     }
 
-    fn post(&self, _: &Tree, _: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        _: &Tree,
+        _: &Localizer,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         Ok(())
     }
 }
@@ -409,5 +474,52 @@ impl ToolkitFactory for RecordingFactory {
         search_popup => Search,
         text_field => Control,
         separator => Control,
+    }
+}
+
+/// Evidence for one direction of a keyboard walk: a return to navigation counts only after focus
+/// entered the open page.
+#[derive(Default)]
+pub struct PageVisit {
+    entered: bool,
+}
+
+impl PageVisit {
+    /// Record whether the newly focused element belongs to the page content.
+    pub fn observe(&mut self, in_page: bool) {
+        self.entered |= in_page;
+    }
+
+    /// Did this pass reach at least one page descendant?
+    #[must_use]
+    pub fn entered(&self) -> bool {
+        self.entered
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PageVisit;
+
+    #[test]
+    fn a_page_without_a_stop_fails_even_when_search_and_footer_receive_focus() {
+        let mut visit = PageVisit::default();
+        assert!(!visit.entered());
+        for in_page in [false, false] {
+            visit.observe(in_page);
+        }
+        assert!(!visit.entered());
+    }
+
+    #[test]
+    fn only_the_direction_that_reached_page_content_passes() {
+        let mut forward = PageVisit::default();
+        for in_page in [false, true, false] {
+            forward.observe(in_page);
+        }
+        assert!(forward.entered());
+        let mut reverse = PageVisit::default();
+        reverse.observe(false);
+        assert!(!reverse.entered());
     }
 }

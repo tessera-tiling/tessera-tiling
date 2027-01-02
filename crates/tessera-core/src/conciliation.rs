@@ -45,6 +45,7 @@ mod settle;
 mod verdict;
 
 pub use conciliator::LayoutConciliator;
+pub use frame_ledger::MeasurementPurpose;
 pub use order::{ObservedWindow, Order, StateOrder};
 pub use report::{
     Correction, Divergence, DivergenceKind, GiveUp, GiveUpAction, OrderView, OrderWait,

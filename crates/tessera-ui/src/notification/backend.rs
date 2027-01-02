@@ -27,13 +27,6 @@ impl NotificationAvailability {
     pub fn is_unavailable(&self) -> bool {
         matches!(self, Self::Unavailable { .. })
     }
-
-    pub fn reason(&self) -> Option<&NotificationError> {
-        match self {
-            Self::Unavailable { reason } => Some(reason),
-            Self::Available => None,
-        }
-    }
 }
 
 /// What the user has allowed Tessera to do with system notifications.
@@ -56,11 +49,10 @@ pub enum NotificationAccess {
 }
 
 impl NotificationAccess {
-    /// The catalog id of the status line, or `None` when there is nothing to say.
+    /// The catalog id of the status line, or `None` when access is already allowed or inapplicable.
     pub const fn status_message_id(self) -> Option<tessera_i18n::Message> {
         match self {
-            Self::NotApplicable => None,
-            Self::Granted => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_GRANTED),
+            Self::NotApplicable | Self::Granted => None,
             Self::NotDetermined => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_NOT_DETERMINED),
             Self::Denied => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_DENIED),
             Self::AlertsOff => Some(tessera_i18n::ids::UI_NOTIFICATION_ACCESS_ALERTS_OFF),
@@ -131,6 +123,7 @@ impl NotificationGate {
 ///
 /// [`ToolkitFactory`]: crate::toolkit::factory::ToolkitFactory
 pub trait NativeNotificationBackend {
+    fn request_access(&self) {}
     /// Checks authorization status / availability of the notification platform.
     fn availability(&self) -> NotificationAvailability;
 
@@ -141,7 +134,12 @@ pub trait NativeNotificationBackend {
     /// with `localizer` and keeps no text of its own.
     ///
     /// [`notification_text`]: crate::toolkit::tray::notification_text
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError>;
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        _callback: crate::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError>;
 
     /// What the user allowed, read from the system now.
     fn access(&self) -> NotificationAccess {
@@ -170,7 +168,12 @@ impl NativeNotificationBackend for UnsupportedNotificationBackend {
         }
     }
 
-    fn post(&self, _: &Tree, _: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        _: &Tree,
+        _: &Localizer,
+        _callback: crate::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
 }
@@ -185,15 +188,6 @@ pub struct InMemoryNotificationBackend {
 
 #[cfg(test)]
 impl InMemoryNotificationBackend {
-    pub fn new() -> Self {
-        Self {
-            availability: std::sync::Arc::new(std::sync::Mutex::new(
-                NotificationAvailability::Available,
-            )),
-            delivered: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
-        }
-    }
-
     pub fn unavailable(reason: NotificationError) -> Self {
         Self {
             availability: std::sync::Arc::new(std::sync::Mutex::new(
@@ -201,20 +195,6 @@ impl InMemoryNotificationBackend {
             )),
             delivered: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
         }
-    }
-
-    pub fn set_availability(&self, availability: NotificationAvailability) {
-        *self
-            .availability
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = availability;
-    }
-
-    pub fn delivered(&self) -> Vec<(String, String)> {
-        self.delivered
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
     }
 }
 
@@ -227,7 +207,12 @@ impl NativeNotificationBackend for InMemoryNotificationBackend {
             .clone()
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        _callback: crate::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         if let NotificationAvailability::Unavailable { reason } =
             NativeNotificationBackend::availability(self)
         {
@@ -247,6 +232,7 @@ impl NativeNotificationBackend for InMemoryNotificationBackend {
 /// [`NativeNotificationBackend`].
 #[derive(Clone)]
 pub struct NativeNotificationProvider {
+    callback: crate::tray::TrayActionCallback,
     backend: std::sync::Arc<dyn NativeNotificationBackend + Send + Sync>,
 }
 
@@ -254,14 +240,16 @@ impl NativeNotificationProvider {
     pub fn with_backend(
         backend: std::sync::Arc<dyn NativeNotificationBackend + Send + Sync>,
     ) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            callback: std::sync::Arc::new(|_| {}),
+        }
     }
 
-    #[cfg(test)]
-    pub fn in_memory() -> (Self, InMemoryNotificationBackend) {
-        let backend = InMemoryNotificationBackend::new();
-        let provider = Self::with_backend(std::sync::Arc::new(backend.clone()));
-        (provider, backend)
+    /// Dispatch native activations through the same queue as the tray.
+    pub fn with_callback(mut self, callback: crate::tray::TrayActionCallback) -> Self {
+        self.callback = callback;
+        self
     }
 
     #[cfg(test)]
@@ -283,12 +271,16 @@ impl Default for NativeNotificationProvider {
 }
 
 impl NotificationStrategy for NativeNotificationProvider {
+    fn access(&self) -> NotificationAccess {
+        self.backend.access()
+    }
     /// Posts the card of `title` and `notice.text`: the notifier already worded both in the
     /// reader's language, so the tree carries them verbatim and the locale given is never read.
     fn try_deliver(&self, title: &str, notice: &HudNotice) -> Result<(), NotificationError> {
         self.backend.post(
-            &notification_of(title, &notice.text),
+            &notification_of(title, notice),
             &Localizer::with_locale("en"),
+            self.callback.clone(),
         )
     }
 }

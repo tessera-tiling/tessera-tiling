@@ -2,6 +2,8 @@
 //! The frame plan and the corrections the conciliator asks of the backend.
 
 use super::*;
+use tessera_core::WindowIntentKind;
+use tessera_core::observed::WindowMove;
 
 impl App {
     /// Logs and records the frame plan one output receives, so the host log
@@ -13,11 +15,18 @@ impl App {
     /// with it. A fullscreen Tessera did not place (the user's own F11 or the
     /// macOS green button) is never touched: it holds no tile while the OS
     /// reports it fullscreen and tiles again when it leaves.
+    ///
+    /// `script` is the custom layout that gave the placements, if one did.
     pub(in crate::wiring) fn plan_output_frames(
         &mut self,
         output: OutputId,
         placements: Vec<tessera_core::layout::Placement>,
+        script: Option<&str>,
     ) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
         self.exit_stale_fullscreen(output)?;
         let verbose = self
             .store
@@ -25,7 +34,10 @@ impl App {
             .preferences()
             .is_ok_and(|preferences| preferences.debug_layout_info);
         frame_conciliation::trace::log_output_plan(&self.localizer, output, &placements, verbose);
-        self.frames.plan_frames(output, placements);
+        for placement in &placements {
+            self.record_move(placement.window);
+        }
+        self.frames.plan_frames(output, placements, script);
         Ok(())
     }
 
@@ -66,32 +78,20 @@ impl App {
         self.frames.record_membership(&self.state);
     }
 
-    fn should_reclaim_on(&self, cause: RelayoutCause) -> bool {
-        matches!(
-            cause,
-            RelayoutCause::OutputGeometry
-                | RelayoutCause::WorkspaceLayout
-                | RelayoutCause::Preferences
-                | RelayoutCause::WindowLimit
-                | RelayoutCause::ScreenPadding
-                | RelayoutCause::ResetLayouts
-        ) || (cause == RelayoutCause::WindowTopology && self.overflow.is_reclaim_armed())
+    /// Tiles again the windows that floated for lack of space and fit on `output` now.
+    /// Returns whether one did, which makes frames computed before it stale.
+    pub(super) fn readmit_windows(&mut self, output: OutputId) -> bool {
+        if self.custom_layout_of(Some(output)).is_some() {
+            return false;
+        }
+        let policy = self.overflow_policy();
+        let readmitted = tessera_core::overflow::readmit(&mut self.state, output, policy);
+        self.overflow.sync_readmitted(&self.state);
+        !readmitted.is_empty()
     }
 
     /// Traces and queues one retile of `output`.
     pub(in crate::wiring) fn push_retile(&mut self, output: OutputId, cause: RelayoutCause) {
-        if self.should_reclaim_on(cause) {
-            let policy = self.overflow_policy();
-            if !tessera_core::overflow::reclaim_overflow_windows_for_policy(
-                &mut self.state,
-                output,
-                policy,
-            )
-            .is_empty()
-            {
-                self.overflow.sync_reclaimed(&self.state);
-            }
-        }
         frame_conciliation::trace::log_relayout(&self.localizer, output, cause);
         self.frames
             .feedback
@@ -110,11 +110,23 @@ impl App {
         cause: RelayoutCause,
         now: Instant,
     ) -> Result<(), AppError> {
+        self.push_retile_all(cause);
+        self.flush_effects_at(now)?;
+        if self.problems.first_failure.take().is_some() {
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+        Ok(())
+    }
+
+    /// Queues a retile of every output in scope.
+    pub(in crate::wiring) fn push_retile_all(&mut self, cause: RelayoutCause) {
+        if self.monitors.held() {
+            self.frames.owe(cause);
+            return;
+        }
         for output in self.state.tiled_outputs() {
             self.push_retile(output, cause);
         }
-        self.overflow.disarm_reclaim();
-        self.flush_effects_at(now)
     }
 
     /// Queues the effects a core command returned. A command that changes the
@@ -125,22 +137,13 @@ impl App {
         effects: Vec<Effect>,
         cause: Option<RelayoutCause>,
     ) {
-        self.overflow.sync_reclaimed(&self.state);
-        for effect in &effects {
-            if let Effect::Retile { output } = effect {
-                if cause.is_some_and(|c| self.should_reclaim_on(c)) {
-                    let policy = self.overflow_policy();
-                    if !tessera_core::overflow::reclaim_overflow_windows_for_policy(
-                        &mut self.state,
-                        *output,
-                        policy,
-                    )
-                    .is_empty()
-                    {
-                        self.overflow.sync_reclaimed(&self.state);
-                    }
-                }
-                if let Some(cause) = cause {
+        if effects.is_empty() && !self.state.policy.tiling_enabled {
+            self.record_membership();
+        }
+        self.overflow.sync_readmitted(&self.state);
+        if let Some(cause) = cause {
+            for effect in &effects {
+                if let Effect::Retile { output } = effect {
                     frame_conciliation::trace::log_relayout(&self.localizer, *output, cause);
                 }
             }
@@ -173,9 +176,12 @@ impl App {
         Ok(())
     }
 
-    /// Re-tiles under a changed window limit, minimizing the windows over it
+    /// Re-tiles under the window limit, minimizing the windows over it
     /// first, as a core command does (`MinimizeWindow` before the frames).
-    pub(in crate::wiring) fn retile_under_window_limit(&mut self) -> Result<(), AppError> {
+    pub(in crate::wiring) fn retile_under_window_limit(
+        &mut self,
+        cause: RelayoutCause,
+    ) -> Result<(), AppError> {
         let over_limit: Vec<WindowId> = self
             .state
             .tiled_outputs()
@@ -187,7 +193,7 @@ impl App {
                 .into_iter()
                 .map(|window| Effect::MinimizeWindow { window }),
         );
-        self.retile_all(RelayoutCause::WindowLimit)
+        self.retile_all(cause)
     }
 
     /// One conciliation step: the frame plan reaches the conciliator, which
@@ -198,11 +204,36 @@ impl App {
     /// it has now is the last that is its own (`float-small-windows` judges
     /// it), so the geometry Tessera sends cannot float it later.
     pub(in crate::wiring) fn conciliate(&mut self, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            return Ok(());
+        }
         let plan = self.frames.frame_plan(&self.state);
+        let windows: Vec<_> = self.state.windows.keys().copied().collect();
+        for window in windows {
+            let planned = plan
+                .iter()
+                .find(|placement| placement.window == window)
+                .map(|placement| placement.frame);
+            self.state.cancel_size_measurement(window, planned);
+        }
         for placement in &plan {
             self.state.freeze_natural_size(placement.window);
         }
         self.frames.conciliator.plan_frames(&plan);
+        for placement in &plan {
+            if let Some(intent) = self
+                .state
+                .window(placement.window)
+                .and_then(|window| window.intent.output.as_ref())
+            {
+                self.frames.conciliator.own_output_frame(
+                    placement.window,
+                    intent.value,
+                    placement.frame,
+                    intent.operation.clone(),
+                );
+            }
+        }
         self.reconcile_at(now)
     }
 
@@ -211,6 +242,7 @@ impl App {
     pub(in crate::wiring) fn held_windows(&self) -> HashSet<WindowId> {
         let mut held = self.backend.held_windows();
         held.extend(self.drop_hold.window());
+        held.extend(self.monitors.dropped);
         held
     }
 
@@ -231,18 +263,71 @@ impl App {
 
     /// `reconcile_now` against an instant the caller already read.
     pub(in crate::wiring) fn reconcile_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            return Ok(());
+        }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
+        for &window in &held {
+            self.state.cancel_size_measurement(window, None);
+        }
+        for index in 0..self.frames.observed().len() {
+            let seen = &self.frames.observed()[index];
+            let window = seen.window;
+            if held.contains(&window) {
+                continue;
+            }
+            if !seen.mapped || seen.fullscreen {
+                self.state.defer_size_measurement(window);
+                self.frames.conciliator.cancel_limit_measurement(window);
+                continue;
+            }
+            let observed = seen.frame;
+            if self.is_provisional(window, observed) {
+                self.state.cancel_size_measurement(window, None);
+                self.frames.conciliator.cancel_limit_measurement(window);
+                continue;
+            }
+            if self
+                .state
+                .window(window)
+                .is_some_and(|w| self.layouts.job_in_flight(w.output()))
+            {
+                self.state.defer_size_measurement(window);
+                self.frames.conciliator.cancel_limit_measurement(window);
+                continue;
+            }
+            if let Some(planned) = self.frames.conciliator.planned_frame(window) {
+                self.corroborate_size_limit(window, planned, observed)?;
+            }
+            if let Some((first, target)) = self.state.size_measurement_request(window, observed)
+                && !self.frames.conciliator.measure_frame(
+                    window,
+                    first.requested,
+                    target,
+                    tessera_core::conciliation::MeasurementPurpose::ConfirmLimit(first),
+                )
+            {
+                self.state.defer_size_measurement(window);
+            }
+        }
+        if !self.state.policy.tiling_enabled {
+            self.frames.withdraw_window_limit();
+        }
         let decision = self.frames.reconcile(&held, now);
         frame_conciliation::trace::log_reconciliation(
             &self.localizer,
             self.frames.reconciliation(),
         );
-        for (window, kind) in decision.released {
-            if self.state.drop_intent(window, kind) {
+        for (window, kind, movement) in decision.released {
+            if self
+                .state
+                .release_order_intent(window, kind, movement.as_ref())
+            {
                 self.retile_window_output(window, RelayoutCause::ConciliationReleased);
             }
         }
+        self.monitor_reconciled(now);
         self.react_to_give_ups()?;
         self.execute_corrections(&decision.corrections)
     }
@@ -254,24 +339,29 @@ impl App {
             return Ok(());
         }
         let skipped = self.localizer.text(LOG_EFFECTS_CORRECTION_SKIPPED);
-        let mut failure = None;
+        let mut failure: Option<AppError> = None;
         for correction in corrections {
             frame_conciliation::trace::log_correction(&self.localizer, correction);
-            if let Err(error) = self.execute_correction(*correction)
+            if let Err(error) = self.execute_correction(correction)
                 && let Some(error) = error.fatal(&skipped)
             {
-                failure.get_or_insert(EffectFailure::Fatal(error));
+                if let Some(first) = &mut failure {
+                    first.keep_refusals_from(&error);
+                } else {
+                    failure = Some(error);
+                }
             }
         }
-        failure.map_or(Ok(()), Err)
+        failure.map_or(Ok(()), |error| Err(EffectFailure::Fatal(error)))
     }
 
     /// Executes one correction: the only place the session asks the backend
     /// for a frame, an iconify on the conciliator's behalf, or a move to a
     /// workspace the conciliator ordered.
-    fn execute_correction(&mut self, correction: Correction) -> Result<(), EffectFailure> {
-        match correction {
-            Correction::RequestFrame { window, frame } => {
+    fn execute_correction(&mut self, correction: &Correction) -> Result<(), EffectFailure> {
+        let movement = correction.movement().cloned();
+        match *correction {
+            Correction::RequestFrame { window, frame, .. } => {
                 // The zoom slot on a Real backend is the OS mode, not a tile:
                 // the fullscreen facet places the window, and the layout frame
                 // retires against the plan instead of moving a window the
@@ -297,8 +387,21 @@ impl App {
                         .withdraw(window, tessera_core::conciliation::Order::Frame(frame));
                     return Ok(());
                 }
-                self.unmaximize_for_tile(window, frame)?;
-                self.send_frame(window, frame)
+                let delivered = self
+                    .unmaximize_for_tile(window, frame)
+                    .and_then(|()| self.send_frame(window, frame));
+                if let Err(error) = delivered {
+                    if let Some(movement) =
+                        movement.filter(|movement| movement.operation().origin().refusal_is_final())
+                    {
+                        self.take_back_move(&movement);
+                        return Err(EffectFailure::Fatal(
+                            error.into_app_error().with_refused_move(movement),
+                        ));
+                    }
+                    return Err(error);
+                }
+                Ok(())
             }
             Correction::Iconify { window } => {
                 let sent = self
@@ -315,20 +418,57 @@ impl App {
                     // The window manager never received the iconify: the
                     // order is taken back, the window is not minimized, and
                     // it is tiled again.
-                    self.frames.conciliator.withdraw(window, Order::Iconify);
-                    self.state
-                        .drop_intent(window, tessera_core::WindowIntentKind::Minimized);
-                    self.retile_window_output(window, RelayoutCause::IconifyWithdrawn);
+                    self.take_back(
+                        window,
+                        Order::Iconify,
+                        WindowIntentKind::Minimized,
+                        RelayoutCause::IconifyWithdrawn,
+                    );
                 }
                 delivered
             }
-            Correction::MoveToWorkspace { window, workspace } => {
+            Correction::MoveToWorkspace {
+                window, workspace, ..
+            } => {
                 let moved = self.backend.window_workspace_move().and_then(|facet| {
                     facet.move_window_to(window, BackendWorkspaceId::new(workspace.raw()))
                 });
-                applied_or_unsupported(moved, BackendOperation::WindowWorkspaceMove)
+                let delivered =
+                    applied_or_unsupported(moved, BackendOperation::WindowWorkspaceMove);
+                if let Err(error) = delivered {
+                    if let Some(movement) =
+                        movement.filter(|movement| movement.operation().origin().refusal_is_final())
+                    {
+                        self.take_back_move(&movement);
+                        return Err(EffectFailure::Fatal(
+                            error.into_app_error().with_refused_move(movement),
+                        ));
+                    }
+                    return Err(error);
+                }
+                Ok(())
             }
         }
+    }
+
+    fn take_back_move(&mut self, movement: &WindowMove) {
+        self.frames.conciliator.withdraw_move(movement);
+        self.state.withdraw_refused_intent(movement);
+        self.retile_window_output(movement.window(), RelayoutCause::MoveWithdrawn);
+    }
+
+    /// Takes back an order whose request failed: the window stays as it is observed, and its
+    /// output is laid out again.
+    fn take_back(
+        &mut self,
+        window: WindowId,
+        order: Order,
+        intent: WindowIntentKind,
+        cause: RelayoutCause,
+    ) {
+        self.frames.conciliator.withdraw(window, order);
+        self.state.drop_intent(window, intent);
+        self.retile_window_output(window, cause);
     }
 
     /// Takes a window out of the maximized state before its tile frame: a
@@ -362,6 +502,7 @@ impl App {
     /// Sends one frame. An asynchronous backend answers through a later
     /// `GeometryReconciled` event; a synchronous one answers here.
     fn send_frame(&mut self, window: WindowId, frame: Rect) -> Result<(), EffectFailure> {
+        self.window_sessions.denied.remove(&window);
         let id = self.diagnostics.record_geometry_dispatched(window, frame);
         match self
             .backend
@@ -399,12 +540,14 @@ impl App {
             }
             tessera_backend::OperationResult::Denied { reason } => {
                 self.diagnostics.record_geometry_failed(id);
+                self.window_sessions.denied.insert(window, reason);
                 Err(self.window_refused(BackendOperation::WindowMove, reason))
             }
-            // Delivered, not yet shown in the inventory: not a refusal. The
-            // ledger holds the order for `settle_timeout`, asks again up to
-            // the retry budget, then gives up with the not-placed warning.
-            tessera_backend::OperationResult::PendingConfirmation { .. } => {
+            // Delivered, not yet observed: the backend's confirmation deadline owns this order's wait.
+            tessera_backend::OperationResult::PendingConfirmation { deadline, .. } => {
+                self.frames
+                    .conciliator
+                    .hold_frame_until(window, frame, deadline);
                 log_pending_confirmation(&self.localizer, window, frame);
                 Ok(())
             }

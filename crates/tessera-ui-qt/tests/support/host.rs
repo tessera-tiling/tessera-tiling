@@ -41,6 +41,11 @@ pub fn track(root: Option<Root>) -> Option<Root> {
 /// re-evaluates its bindings on every `Refresh` the bus announces, so the later tests of a
 /// binary that shares one process would pay for every earlier window.
 fn destroy_loaded() {
+    destroy_loaded_and_flush();
+    shim::process_events(Duration::from_millis(10));
+}
+
+pub(crate) fn destroy_loaded_and_flush() {
     let loaded = LOADED.with(|loaded| std::mem::take(&mut *loaded.borrow_mut()));
     for root in loaded {
         // `QObject::deleteLater`: the window is deleted when the loop next turns.
@@ -49,7 +54,11 @@ fn destroy_loaded() {
             "a loaded window refuses deleteLater"
         );
     }
-    shim::process_events(Duration::from_millis(10));
+    shim::flush_deferred_deletes();
+}
+
+fn set_reason(reason: &str) {
+    unrun::REASON.with_borrow_mut(|value| *value = Some(reason.to_owned()));
 }
 
 impl Unrun {
@@ -58,6 +67,7 @@ impl Unrun {
         match self {
             Self::Tool(reason) => skip_test(what, &reason),
             Self::Profile(reason) => {
+                set_reason(&reason);
                 unrun::binary::report_reason(what, &reason);
                 SKIPPED.fetch_add(1, Ordering::Relaxed);
             }
@@ -67,6 +77,7 @@ impl Unrun {
 
 /// Records a missing tool separately from an inapplicable profile.
 pub fn skip_test(what: &str, reason: &str) {
+    set_reason(reason);
     unrun::binary::report_reason(what, reason);
     SKIPPED.fetch_add(1, Ordering::Relaxed);
     unrun::TOOL_SKIPPED.fetch_add(1, Ordering::Relaxed);
@@ -75,13 +86,32 @@ pub fn skip_test(what: &str, reason: &str) {
 /// Starts the one Qt application of the process `binary` and runs `tests` on its main thread.
 /// A host that cannot start Qt prints `UNRUN`.
 pub fn run_binary(binary: &str, tests: &[(&str, fn())]) -> ExitCode {
+    run_binary_with_skips(binary, tests, &[])
+}
+
+pub fn run_binary_with_skips(
+    binary: &str,
+    tests: &[(&str, fn())],
+    skips: &[(&str, String)],
+) -> ExitCode {
     if let Some(reason) = unrun_reason() {
+        report_unrun_with_skips(binary, tests, skips, reason.reason());
         return reason.report(binary);
     }
+    // Qt of some systems writes to the journal when stderr is no terminal; `logged_on_stderr`
+    // would then hear nothing and its test would pass.
+    // SAFETY: Qt has not started and no other thread runs yet.
+    unsafe { std::env::set_var("QT_FORCE_STDERR_LOGGING", "1") };
     tessera_ui_qt::init();
     let args = vec![format!("tessera-ui-qt-{binary}-test")];
     if !shim::app_new(&args, tessera_ui::APPLICATION_ID) {
+        report_unrun_with_skips(
+            binary,
+            tests,
+            skips,
+            "Qt could not start on the offscreen platform",
+        );
         return unrun::unrun(binary, "Qt could not start on the offscreen platform");
     }
-    run(tests, Some(destroy_loaded))
+    run_with_skips(binary, tests, skips, Some(destroy_loaded))
 }

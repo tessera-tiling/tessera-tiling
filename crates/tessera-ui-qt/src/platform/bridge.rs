@@ -25,14 +25,12 @@ use crate::preferences::window::Services;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::window_controller::WindowInput;
 
-pub(crate) use shell_controller::ShellActionsRust;
 pub(crate) use style_controller::StyleCatalogRust;
 pub(crate) use text_controller::TextCatalogRust;
 
 mod roles;
 mod rows;
 mod sections;
-mod shell_controller;
 mod style_controller;
 mod text_controller;
 mod window;
@@ -77,6 +75,8 @@ pub mod qobject {
         #[qproperty(i32, count)]
         #[qproperty(bool, search_hint_visible, cxx_name = "searchHintVisible")]
         #[qproperty(bool, search_has_query, cxx_name = "searchHasQuery")]
+        #[qproperty(QString, search_status, cxx_name = "searchStatus")]
+        #[qproperty(bool, search_leaves_out, cxx_name = "searchLeavesOut")]
         type SectionsModel = super::SectionsModelRust;
 
         /// The rows of the page the window shows.
@@ -85,10 +85,10 @@ pub mod qobject {
         #[qml_element]
         #[qproperty(i32, count)]
         #[qproperty(QString, drawn)]
-        #[qproperty(QString, feedback)]
-        #[qproperty(QString, feedback_action, cxx_name = "feedbackAction")]
+        #[qproperty(QString, bands)]
         #[qproperty(bool, restart_pending, cxx_name = "restartPending")]
         #[qproperty(QString, header_title, cxx_name = "headerTitle")]
+        #[qproperty(QString, window_title_name, cxx_name = "windowTitleName")]
         #[qproperty(QString, description)]
         type RowsModel = super::RowsModelRust;
 
@@ -97,6 +97,7 @@ pub mod qobject {
         #[qml_element]
         #[qml_singleton]
         #[qproperty(i32, revision)]
+        #[qproperty(QString, free_accent, cxx_name = "freeAccent")]
         type Bus = super::BusRust;
 
         /// The catalog text and the key sequences of the recorder.
@@ -105,21 +106,16 @@ pub mod qobject {
         #[qml_singleton]
         type TextCatalog = super::TextCatalogRust;
 
-        /// What the shell of the window asks the session: the page it opens on, which panels
-        /// are inline, the recovery actions.
-        #[qobject]
-        #[qml_element]
-        #[qml_singleton]
-        type ShellActions = super::ShellActionsRust;
-
         /// The looks the core dresses the HUD and the toast with.
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        #[qproperty(bool, high_contrast, cxx_name = "highContrast")]
         type StyleCatalog = super::StyleCatalogRust;
     }
 
     impl cxx_qt::Threading for Bus {}
+    impl cxx_qt::Threading for StyleCatalog {}
 
     unsafe extern "RustQt" {
         #[inherit]
@@ -155,29 +151,6 @@ pub mod qobject {
         #[inherit]
         #[cxx_name = "endResetModel"]
         unsafe fn rows_end_reset_model(self: Pin<&mut RowsModel>);
-
-        #[inherit]
-        #[cxx_name = "beginInsertRows"]
-        unsafe fn rows_begin_insert_rows(
-            self: Pin<&mut RowsModel>,
-            parent: &QModelIndex,
-            first: i32,
-            last: i32,
-        );
-        #[inherit]
-        #[cxx_name = "endInsertRows"]
-        unsafe fn rows_end_insert_rows(self: Pin<&mut RowsModel>);
-        #[inherit]
-        #[cxx_name = "beginRemoveRows"]
-        unsafe fn rows_begin_remove_rows(
-            self: Pin<&mut RowsModel>,
-            parent: &QModelIndex,
-            first: i32,
-            last: i32,
-        );
-        #[inherit]
-        #[cxx_name = "endRemoveRows"]
-        unsafe fn rows_end_remove_rows(self: Pin<&mut RowsModel>);
 
         #[inherit]
         fn index(self: &RowsModel, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
@@ -223,6 +196,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchLabel"]
         fn search_label(self: &SectionsModel) -> QString;
+        /// The neutral raster of the search field mark as JSON; empty for none.
+        #[qinvokable]
+        #[cxx_name = "searchArt"]
+        fn search_art(self: &SectionsModel) -> QString;
         /// The placeholder of the search field, from the shell tree.
         #[qinvokable]
         #[cxx_name = "searchPlaceholder"]
@@ -253,6 +230,14 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchText"]
         fn search_text(self: &SectionsModel) -> QString;
+        /// The row Return opens when the arrows marked row `marked` (-1: none); -1 without rows.
+        #[qinvokable]
+        #[cxx_name = "answerToOpen"]
+        fn answer_to_open(self: &SectionsModel, marked: i32) -> i32;
+        /// The row the next arrow marks; -1 without rows.
+        #[qinvokable]
+        #[cxx_name = "stepAnswer"]
+        fn step_answer(self: &SectionsModel, marked: i32, forward: bool) -> i32;
         /// Shows the rows of section `section`.
         #[qinvokable]
         #[cxx_name = "showSection"]
@@ -263,9 +248,10 @@ pub mod qobject {
         /// A combo box shows option `index`.
         #[qinvokable]
         fn select(self: Pin<&mut RowsModel>, row: i32, index: i32);
-        /// The retry of the feedback line.
+        /// The button `button` of the failure band `band`.
         #[qinvokable]
-        fn retry(self: Pin<&mut RowsModel>);
+        #[cxx_name = "pressBand"]
+        fn press_band(self: Pin<&mut RowsModel>, band: i32, button: i32);
         /// The relaunch the notice of a changed look offers.
         #[qinvokable]
         fn relaunch(self: Pin<&mut RowsModel>);
@@ -280,13 +266,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "pageToastHeld"]
         fn page_toast_held(self: &Bus, toast: i64, held: bool);
+        #[qinvokable]
+        fn history(self: &Bus, action: &QString, id: &QString, held: bool) -> QString;
         /// The catalog text of `id` in the window's language.
         #[qinvokable]
         fn tr(self: &TextCatalog, id: &QString) -> QString;
-        /// The GTK accelerator a key sequence the recorder read (`Ctrl+Alt+K`) stands for;
-        /// empty when it is no combination to keep.
-        #[qinvokable]
-        fn accelerator(self: &TextCatalog, sequence: &QString) -> QString;
         /// The key sequence (`Ctrl+Alt+K`) of a GTK accelerator, for the recorder to show;
         /// empty for a disabled shortcut.
         #[qinvokable]
@@ -299,98 +283,178 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "trForPage"]
         fn tr_for_page(self: &TextCatalog, id: &QString, page: &QString) -> QString;
-        /// A form row's label with the punctuation its language closes it with (`ui-form-label`).
+        /// The text the core gives the label of a form row, or of a `title` that stands alone.
         #[qinvokable]
-        #[cxx_name = "trFormLabel"]
-        fn tr_form_label(self: &TextCatalog, label: &QString) -> QString;
-        /// How many answers a search found, as the catalog words it (`3 results`).
+        #[cxx_name = "formLabel"]
+        fn form_label(self: &TextCatalog, label: &QString, title: bool) -> QString;
         #[qinvokable]
-        #[cxx_name = "searchCountText"]
-        fn search_count_text(self: &TextCatalog, count: i32) -> QString;
-        /// Returns the diagnostic report formatted for sharing.
+        #[cxx_name = "watchContrast"]
+        fn watch_contrast(self: Pin<&mut StyleCatalog>);
         #[qinvokable]
-        #[cxx_name = "diagnosticReport"]
-        fn diagnostic_report(self: &ShellActions) -> QString;
-        /// Whether the session organizes windows now (the header's switch).
+        #[cxx_name = "refreshContrast"]
+        fn refresh_contrast(self: &StyleCatalog);
         #[qinvokable]
-        #[cxx_name = "tilingEnabled"]
-        fn tiling_enabled(self: &ShellActions) -> bool;
-        /// The line beside the header's switch, in the shell's wording.
+        #[cxx_name = "styleValues"]
+        fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
-        #[cxx_name = "tilingStateText"]
-        fn tiling_state_text(self: &ShellActions) -> QString;
-        /// Whether the header's switch packs at the end of the line, as the core's header node
-        /// declares.
+        #[cxx_name = "bodyPoints"]
+        fn body_points(self: &StyleCatalog) -> f64;
         #[qinvokable]
-        #[cxx_name = "headerTrail"]
-        fn header_trail(self: &ShellActions) -> bool;
-        /// The level the shell tree declares for the title of the page.
+        #[cxx_name = "textLineHeight"]
+        fn text_line_height(self: &StyleCatalog, points: f64) -> f64;
         #[qinvokable]
-        #[cxx_name = "pageHeadingLevel"]
-        fn page_heading_level(self: &ShellActions) -> i32;
-        /// The position of the section the window opens on.
+        #[cxx_name = "ratioReadout"]
+        fn ratio_readout(self: &StyleCatalog, value: u32, unit: &QString) -> QString;
         #[qinvokable]
-        #[cxx_name = "initialSection"]
-        fn initial_section(self: &ShellActions) -> i32;
-        /// The catalog id of the title of the rich panel `slug`, empty when there is none.
+        #[cxx_name = "rulePillRadius"]
+        fn rule_pill_radius(self: &StyleCatalog, height: f64) -> f64;
         #[qinvokable]
-        #[cxx_name = "panelTitle"]
-        fn panel_title(self: &ShellActions, slug: &QString) -> QString;
-        /// Whether the panel `slug` is part of its section's page (no button opens it).
+        #[cxx_name = "rulePillBorder"]
+        fn rule_pill_border(self: &StyleCatalog, tinted: bool, has_glyph: bool, width: f64) -> f64;
         #[qinvokable]
-        #[cxx_name = "inlinePanel"]
-        fn inline_panel(self: &ShellActions, slug: &QString) -> bool;
-        /// Runs recovery command action.
+        #[cxx_name = "reducedMotionForLongDuration"]
+        fn reduced_motion_for_long_duration(self: &StyleCatalog, milliseconds: i32) -> bool;
         #[qinvokable]
-        #[cxx_name = "runAction"]
-        fn run_action(self: &ShellActions, name: &QString);
-        /// The reader flipped the header's organization switch to `on`: the controller sends the
-        /// change the core declares for it.
+        #[cxx_name = "accentMark"]
+        fn accent_mark(
+            self: &StyleCatalog,
+            accent: &QString,
+            dark: bool,
+            ground: &QString,
+        ) -> QString;
+        /// The outline of a chosen permission level on the window and the card, as `#rrggbb`.
+        /// `pair` is the highlight and its text while the desktop asks for more contrast, else empty.
         #[qinvokable]
-        #[cxx_name = "setTiling"]
-        fn set_tiling(self: &ShellActions, on: bool);
-        /// The window went off the screen: the controller closes it too.
+        #[cxx_name = "levelOutline"]
+        fn level_outline(
+            self: &StyleCatalog,
+            accent: &QString,
+            dark: bool,
+            window: &QString,
+            card: &QString,
+            pair: &QStringList,
+        ) -> QString;
+        /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
-        #[cxx_name = "windowClosed"]
-        fn window_closed(self: &ShellActions);
-        /// Whether the window is in compact form for the given width and threshold.
+        #[cxx_name = "keyHintInk"]
+        fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         #[qinvokable]
-        #[cxx_name = "isCompact"]
-        fn is_compact(self: &ShellActions, width: i32, compact_width: i32) -> bool;
-        /// How many card columns the Areas board lays out at the window width, as the core counts.
+        #[cxx_name = "preferenceTintOpacity"]
+        fn preference_tint_opacity(self: &StyleCatalog) -> f64;
         #[qinvokable]
-        #[cxx_name = "boardColumns"]
-        fn board_columns(self: &ShellActions, width: i32, cards: i32) -> i32;
-        /// How many columns a grid holds in a width, as the core counts.
+        #[cxx_name = "tagInk"]
+        fn tag_ink(
+            self: &StyleCatalog,
+            accent: &QString,
+            dark: bool,
+            window: &QString,
+            card: &QString,
+            sidebar: &QString,
+        ) -> QString;
+        /// The least share of the text colour `ink` that an outline on `ground` keeps (both as
+        /// `#rrggbb`), where the frames of the desktop have the share `frame` and the desktop
+        /// asks for more contrast or not. The outline paints on every ground it is read on too
+        /// (`grounds`, each `#rrggbb`): the card, the inset and the selection tint, so the
+        /// share keeps the ratio on each.
         #[qinvokable]
-        #[cxx_name = "gridColumns"]
-        fn grid_columns(
-            self: &ShellActions,
-            width: i32,
-            gap: i32,
-            minimum: i32,
-            max_columns: u32,
-            cards: i32,
-        ) -> i32;
-        /// Where each part of the Layouts split stands, as a JSON object the core declares
-        /// (`columns`, `maxWidth` or null, and `title`, `gallery`, `hint`, `detail`, each
-        /// `{row, column}`), stacked (the compact form) or side by side.
+        #[cxx_name = "outlineFloor"]
+        fn outline_floor(
+            self: &StyleCatalog,
+            ink: &QString,
+            ground: &QString,
+            grounds: &QStringList,
+            frame: f64,
+            asked: bool,
+        ) -> f64;
+        /// The grounds that text stands on (`tessera_ui::wcag::text_grounds`): the window, the
+        /// card, the inset and both kinds of selected row (all as `#rrggbb`).
         #[qinvokable]
-        #[cxx_name = "splitCells"]
-        fn split_cells(self: &ShellActions, stacked: bool) -> QString;
-        /// How many columns a line of the "Where to use" table has, as the core counts.
+        #[cxx_name = "textGrounds"]
+        fn text_grounds(
+            self: &StyleCatalog,
+            window: &QString,
+            card: &QString,
+            inset: &QString,
+            accent: &QString,
+            selection: f64,
+        ) -> QStringList;
+        /// The least share of the text colour `ink` that secondary text keeps on the window
+        /// ground `window` and on each of `grounds` (all as `#rrggbb`).
         #[qinvokable]
-        #[cxx_name = "whereLineColumns"]
-        fn where_line_columns(self: &ShellActions, stacked: bool, choices: i32) -> i32;
-        /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
-        /// dressed with.
+        #[cxx_name = "secondaryTextFloor"]
+        fn secondary_text_floor(
+            self: &StyleCatalog,
+            ink: &QString,
+            window: &QString,
+            grounds: &QStringList,
+            asked: bool,
+        ) -> f64;
+
+        /// The theme's secondary ink `muted`, readable on each of `grounds`, in a theme whose
+        /// text is `text` on the window ground `window` (all as `#rrggbb`).
         #[qinvokable]
-        #[cxx_name = "hudCardStyle"]
-        fn hud_card_style(self: &StyleCatalog) -> QString;
-        /// The core width of a number box.
+        #[cxx_name = "secondaryTextInk"]
+        fn secondary_text_ink(
+            self: &StyleCatalog,
+            muted: &QString,
+            text: &QString,
+            window: &QString,
+            grounds: &QStringList,
+            asked: bool,
+        ) -> QString;
+        /// The share of the text colour `text` that is as strong on `window` as the secondary
+        /// `ink` (all as `#rrggbb`).
         #[qinvokable]
-        #[cxx_name = "numberBoxWidth"]
-        fn number_box_width(self: &StyleCatalog) -> u32;
+        #[cxx_name = "secondaryTextShare"]
+        fn secondary_text_share(
+            self: &StyleCatalog,
+            ink: &QString,
+            text: &QString,
+            window: &QString,
+        ) -> f64;
+
+        /// The share of the text colour `ink` to mix into the state colour `state` so that text
+        /// in it reads on each of `grounds` (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "stateTextShare"]
+        fn state_text_share(
+            self: &StyleCatalog,
+            state: &QString,
+            ink: &QString,
+            grounds: &QStringList,
+        ) -> f64;
+        /// The share of the danger colour in the fill of a failure tag.
+        #[qinvokable]
+        #[cxx_name = "failureTagOpacity"]
+        fn failure_tag_opacity(self: &StyleCatalog) -> f64;
+        /// The ink of a failure tag of the colour `danger` on a card, the window and an inset
+        /// (all as `#rrggbb`).
+        #[qinvokable]
+        #[cxx_name = "failureTagInk"]
+        fn failure_tag_ink(
+            self: &StyleCatalog,
+            danger: &QString,
+            card: &QString,
+            window: &QString,
+            inset: &QString,
+        ) -> QString;
+        /// The corner of the fill of a row in a box with corners of `box_radius`, `to_end` away
+        /// from the upper or the lower end of the box.
+        #[qinvokable]
+        #[cxx_name = "rowCorner"]
+        fn row_corner(self: &StyleCatalog, box_radius: f64, to_end: f64) -> f64;
+        /// The corner of the focus ring of that row, which is `height` high.
+        #[qinvokable]
+        #[cxx_name = "rowRingCorner"]
+        fn row_ring_corner(self: &StyleCatalog, height: f64, box_radius: f64, to_end: f64) -> f64;
+        /// The width of the focus ring, wider when the desktop asks for more contrast.
+        #[qinvokable]
+        #[cxx_name = "ringWidth"]
+        fn ring_width(self: &StyleCatalog, increased_contrast: bool) -> f64;
+        /// The colour of the focus ring in the accent of the person, as `#rrggbb`.
+        #[qinvokable]
+        #[cxx_name = "ringColor"]
+        fn ring_color(self: &StyleCatalog, dark: bool) -> QString;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).
@@ -407,10 +471,6 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "languageChanged"]
         fn language_changed(self: Pin<&mut Bus>);
-        /// A window opened or closed on its own: the parts that list the session's windows read
-        /// them again. Nothing else reloads (no search is cleared, no row is rebuilt).
-        #[qsignal]
-        fn session(self: Pin<&mut Bus>);
         /// The window was asked for again.
         #[qsignal]
         fn present(self: Pin<&mut Bus>);
@@ -425,6 +485,9 @@ pub mod qobject {
         /// A notice floats over the window: its text and whether it reports a failure.
         #[qsignal]
         fn toast(self: Pin<&mut Bus>, message: &QString, error: bool);
+        /// The window speaks a new alert without showing another toast.
+        #[qsignal]
+        fn alert(self: Pin<&mut Bus>, words: &QString);
         /// The core's controller drew the page again: the panels read it.
         #[qsignal]
         fn rendered(self: Pin<&mut Bus>);
@@ -432,6 +495,10 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "toastHidden"]
         fn toast_hidden(self: Pin<&mut Bus>);
+        /// The core emptied the search query (an opened result).
+        #[qsignal]
+        #[cxx_name = "clearSearch"]
+        fn clear_search(self: Pin<&mut Bus>);
         /// The controller closed the window (Escape that nothing took).
         #[qsignal]
         #[cxx_name = "closeWindow"]
@@ -441,7 +508,8 @@ pub mod qobject {
 
 /// One row of the sidebar.
 struct Entry {
-    group: String,
+    caption: String,
+    separator: bool,
     title: String,
     /// The compact chooser label and the row's accessible name.
     choice: String,
@@ -449,10 +517,13 @@ struct Entry {
     icon: String,
     section: i32,
     anchor: String,
-    panel: String,
     description: String,
     /// The count a row carries at its end ("1" conflict); empty for none.
     badge: String,
+    /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
+    badge_look: String,
+    /// The neutral raster of the section mark as JSON (`symbols.rs`); empty for none.
+    symbol_art: Option<crate::symbols::SymbolArt>,
 }
 
 pub struct SectionsModelRust {
@@ -460,7 +531,12 @@ pub struct SectionsModelRust {
     count: i32,
     search_hint_visible: bool,
     search_has_query: bool,
+    /// What the core says of the search; empty while the query is blank.
+    search_status: QString,
+    /// Whether that text stands under the answers.
+    search_leaves_out: bool,
     entries: Vec<Entry>,
+    search_art: RefCell<Option<crate::symbols::SymbolArt>>,
 }
 
 impl Default for SectionsModelRust {
@@ -473,7 +549,10 @@ impl Default for SectionsModelRust {
             count: 0,
             search_hint_visible,
             search_has_query,
+            search_status: QString::default(),
+            search_leaves_out: false,
             entries: Vec::new(),
+            search_art: RefCell::new(None),
         }
     }
 }
@@ -482,20 +561,23 @@ impl Default for SectionsModelRust {
 pub struct RowsModelRust {
     count: i32,
     drawn: QString,
-    feedback: QString,
-    feedback_action: QString,
+    /// The failure bands of the window, as JSON.
+    bands: QString,
     restart_pending: bool,
     header_title: QString,
+    window_title_name: QString,
     description: QString,
     /// The rows of the page the controller shows, as its tree declares them.
     rows: Vec<crate::preferences::widgets::PageRow>,
     /// The tree those rows were read from.
     tree: Option<tessera_ui::toolkit::component::Tree>,
+    picture_scope: crate::preferences::pictures::sources::PictureScope,
 }
 
 #[derive(Default)]
 pub struct BusRust {
     revision: i32,
+    free_accent: QString,
 }
 
 fn variant(text: &str) -> QVariant {

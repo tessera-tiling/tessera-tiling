@@ -14,6 +14,7 @@
 #[cfg(target_os = "macos")]
 mod native {
     include!("probe_support.rs");
+    use objc2::MainThreadOnly;
 
     fn the_probe_changes_every_peer(mtm: MainThreadMarker) {
         let tree = reference_trees().swap_remove(0);
@@ -70,16 +71,20 @@ mod native {
     }
 
     fn the_probe_changes_every_tray_entry() {
-        // The Profile submenu makes an even count: reversing an odd one leaves the middle entry
-        // where it was, and the probe could not tell it moved.
-        let tree = tray_menu(
-            &TrayMenuModel::new(true, LayoutId::Column, LayoutId::ALL.to_vec()).with_profiles(
-                Some(tessera_ui::tray::TrayProfiles {
-                    names: vec!["docked".to_owned()],
-                    manual: None,
-                    locked: false,
-                }),
-            ),
+        // Reversing an odd count leaves the middle entry where it was, and the probe could not tell
+        // it moved: the Profile submenu then makes the count even.
+        let menu = TrayMenuModel::new(true, LayoutId::Column, LayoutId::ALL.to_vec());
+        let mut tree = tray_menu(&menu);
+        if tree.root().children.len() % 2 == 1 {
+            tree = tray_menu(&menu.with_profiles(Some(tessera_ui::tray::TrayProfiles {
+                names: vec!["docked".to_owned()],
+                manual: None,
+            })));
+        }
+        assert_eq!(
+            tree.root().children.len() % 2,
+            0,
+            "an even count of entries"
         );
         let other = restructured(&tree);
         let before = tray_realized(&tree, &DrawnValues::DEFAULT);
@@ -134,19 +139,20 @@ mod native {
 
     /// The HUD node is not in the peer records (its panel is the surface), so the card is read
     /// from the panel the surface opens: the mask radius, the padding and gap of the stack, the
-    /// size and colour of both lines, the thumbnail's picture and the fade-in time must all be the
-    /// probe's, after a first notice built the card and a second one updated it.
+    /// size and colour of both lines, the thumbnail's picture, the room the badge takes above
+    /// the card and the fade-in time must all be the probe's, after a first notice built the
+    /// card and a second one updated it.
     fn the_hud_card_draws_the_probe_values(mtm: MainThreadMarker) {
-        let (probe, default) = (
-            tessera_ui_test_support::test_support::DRAWN_PROBE.hud,
-            DrawnValues::DEFAULT.hud,
-        );
+        let mut drawn = tessera_ui_test_support::test_support::DRAWN_PROBE;
+        // Leave room for the card on short displays while keeping the probe distinct.
+        drawn.hud.badge_outside = 71;
+        let (probe, default) = (drawn.hud, DrawnValues::DEFAULT.hud);
         let app = NSApplication::sharedApplication(mtm);
         let en = Localizer::with_locale("en");
         let hud = AppKitHudSurface::new(
             tessera_ui::preferences::HUD_TIMEOUT,
             Arc::new(Localizer::with_locale("en")),
-            tessera_ui_test_support::test_support::DRAWN_PROBE,
+            drawn,
         );
         let primary = NSScreen::screens(mtm).iter().next().expect("a screen");
         let view = NSScreen::mainScreen(mtm)
@@ -167,12 +173,11 @@ mod native {
             Some(6),
             &en,
         )));
-        let panel = app
-            .windows()
+        let panel = crate::common::shown_cards(app.mtm())
             .into_iter()
-            .find(|window| window.isVisible())
+            .next()
             .expect("the HUD panel is on screen");
-        panel.setAlphaValue(0.0);
+        crate::common::make_invisible(&panel);
         spin();
         // The material, the background and the content are siblings under the panel's root: the
         // labels beside the material draw as they are, not through its vibrancy.
@@ -284,9 +289,45 @@ mod native {
             );
         }
 
-        let pictures = visible::<NSImageView>(&root);
-        assert_eq!(pictures.len(), 1, "the layout thumbnail shows");
-        let picture = pictures[0]
+        let thumbnail = visible::<NSStackView>(&root)
+            .into_iter()
+            .find_map(|holder| {
+                holder
+                    .arrangedSubviews()
+                    .iter()
+                    .find_map(|view| view.downcast::<NSImageView>().ok())
+            })
+            .expect("the layout thumbnail is arranged in its holder");
+        // The mark of Tessera is the image of the badge, the panel over the top edge of the card.
+        let badge = panel
+            .childWindows()
+            .expect("the card has its badge")
+            .firstObject()
+            .expect("the badge");
+        let mark = badge
+            .contentView()
+            .and_then(|view| view.subviews().firstObject())
+            .and_then(|view| view.downcast::<NSImageView>().ok())
+            .expect("the badge holds the Tessera mark");
+        let mark_image = mark.image().expect("the mark has an image");
+        let expected_mark = tessera_ui_macos::peers::tessera_icon_for_native_test(mtm)
+            .expect("the Tessera mark is available");
+        assert_eq!(
+            mark_image
+                .TIFFRepresentation()
+                .expect("the mark rasterizes"),
+            expected_mark
+                .TIFFRepresentation()
+                .expect("the Tessera icon rasterizes"),
+            "the badge is the Tessera mark"
+        );
+        is_probe(
+            badge.frame().size.height - panel.frame().size.height,
+            f64::from(probe.badge_room()),
+            f64::from(default.badge_room()),
+            "hud badge room",
+        );
+        let picture = thumbnail
             .image()
             .expect("the thumbnail has its picture")
             .size();
@@ -359,12 +400,12 @@ mod native {
         let pages = run_case(mtm, "the_probe_changes_every_page", || {
             the_probe_changes_every_page(mtm)
         });
-        let tray = run_case(
+        let tray = crate::common::run_shown_case(
             mtm,
             "the_probe_changes_every_tray_entry",
             the_probe_changes_every_tray_entry,
         );
-        let hud = run_case(mtm, "the_hud_card_draws_the_probe_values", || {
+        let hud = crate::common::run_shown_case(mtm, "the_hud_card_draws_the_probe_values", || {
             the_hud_card_draws_the_probe_values(mtm)
         });
         let table = run_case(mtm, "the_table_gives_a_value_for_every_name", || {

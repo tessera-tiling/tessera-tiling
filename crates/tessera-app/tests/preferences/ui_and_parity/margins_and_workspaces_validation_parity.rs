@@ -37,7 +37,9 @@ fn row(id: &str, titles: &[&str], workspace: u32) -> WorkspaceAssignmentRow {
         enabled: true,
         id: id.to_owned(),
         window_titles: titles.iter().map(|title| (*title).to_owned()).collect(),
-        workspace,
+        destination: tessera_core::rules::RuleDestination::named(
+            tessera_core::model::WorkspaceId::new(workspace),
+        ),
     }
 }
 
@@ -214,7 +216,7 @@ fn per_workspace_layouts_and_assignments_update_the_model_and_persist() {
         .handle(tessera_app::wiring::Input::Tick)
         .result
         .unwrap();
-    assert_eq!(restarted.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
 
     // The margins were not touched by the workspace edits.
     assert!(fx.session.config().window_margins);

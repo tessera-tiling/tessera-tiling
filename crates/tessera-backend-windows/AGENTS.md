@@ -1,22 +1,25 @@
 # tessera-backend-windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-24
 
 ## Responsibility
 
 The Windows 11 window management adapter over documented Win32 (`User32`), Desktop Window Manager (`DWM`), and `IVirtualDesktopManager` APIs. It provides mechanism only and implements `request(op)` and `observe()` behind the `Win32Client` trait seam.
 
 - Never elevates privileges. A User Interface Privilege Isolation (UIPI) refusal (`ERROR_ACCESS_DENIED`) returns `OperationResult::Denied` with `DiagnosticCode::PermissionRequired` and performs no retry or injection.
-- Checks `IsHungAppWindow` before each synchronous window call. A window that does not answer gets `OperationResult::Denied` with `DiagnosticCode::RequestFailed`.
+- Checks `IsHungAppWindow` before each synchronous window call. Known deviation: `src/session.rs` judges the result for a window that does not answer (`Denied` with `RequestFailed`); that judgement belongs in `tessera-backend`.
 - Confirms focus changes by re-reading `GetForegroundWindow`.
 - Returns `None` for `WorkspaceEnumeration`, `WorkspaceActivation`, and `WindowWorkspaceMove` because `IVirtualDesktopManager::MoveWindowToDesktop` only moves windows owned by the calling process and Tessera never calls undocumented COM interfaces.
-- Keeps zero UI toolkit code. Windows UI lives in `tessera-ui-windows` on `comctl32` v6 for now.
+- Keeps zero UI toolkit code. Windows UI lives in `tessera-ui-windows` (WinUI 3) and `tessera-ui-platform-windows`.
+
+This crate must obey `tessera-backend`: it must decide nothing and hold no rule of its own (root `AGENTS.md`, "The neutral crates decide, the adapters obey"). A rule that it still holds is a known deviation, never a model for new code.
 
 ## Main files
 
 |File|Responsibility|
 |---|---|
+|`Cargo.toml`|Manifest: the Windows-only `windows` features, the `test-doubles` feature and the four test targets.|
 |`src/lib.rs`|Crate entry. Declares the modules below.|
 |`src/adapter.rs`|`WindowsUser32Factory`: probe and session creation.|
 |`src/error.rs`|`Win32CallError` and its classification.|
@@ -45,7 +48,7 @@ The Windows 11 window management adapter over documented Win32 (`User32`), Deskt
 ## Owns
 
 - `adapter.rs` and `session/`: `WindowsUser32Factory` and `WindowsUser32Session` (`session.rs`), with `desktops.rs`, `events.rs`, `snapshot.rs`, `geometry.rs` and `inspection.rs` per concern, and one facet module per operation family (`focus.rs`, `fullscreen.rs`, `hotkeys.rs`, `outputs.rs`, `pick.rs`, `placement.rs`, `pointer.rs`, `window_state.rs`).
-- `client.rs`: the `Win32Client` trait seam (`Send + Sync`); `error.rs`: `Win32CallError`; `hotkeys.rs`: the chord to `RegisterHotKey` mapping. The `FakeWin32Client` double lives in `tessera-backend-test-support`.
+- `client.rs`: the `Win32Client` trait seam (`Send + Sync`); `error.rs`: `Win32CallError`; `hotkeys.rs`: the chord to `RegisterHotKey` mapping. The `FakeWin32Client` double is in `fake.rs`, behind the `test-doubles` feature.
 - `system/`: `SystemWin32Client` (`#[cfg(windows)]`), the only module tree that opts in to `unsafe` Win32 FFI (`conv.rs`, `monitors.rs`, `probe.rs`, `pick_hooks.rs`, `pump_thread.rs`).
 - `events.rs`, `pump.rs`, `eligibility.rs`, `pick.rs`, and `types.rs`: WinEvent hook integration, dedicated message pump, Z-order and top-level window tracker, eligibility traits, click picker, and Win32 records.
 - Thread-safety invariants: `Win32Client` is `Send + Sync`. WinEvent hooks and hotkey registrations run on the dedicated message-pump thread (`src/pump.rs`) with bounded channel handoff.
@@ -80,7 +83,7 @@ The Windows 11 window management adapter over documented Win32 (`User32`), Deskt
 ## Allowed dependencies
 
 - Workspace: `tessera-backend`, `tessera-core`
-- External (Win32, only here and in tessera-ui-windows): `windows`
+- External (Win32): `windows`
 - External: `thiserror`
 
 ## Manual Notes

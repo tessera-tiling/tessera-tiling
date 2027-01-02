@@ -1,42 +1,91 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The window chrome: the navigation shell, the search box and the frame of the shown page.
+//! The window chrome: the navigation shell and the frame of the shown page.
 
+use super::shell_chord::key_event;
 use super::*;
 use crate::platform::window::prepare_preferences_window;
+use tessera_ui::toolkit::design_values::DesignValues;
+use windows_reactor::{TextTrimming, TooltipExt};
+
+mod page;
+mod sidebar;
 
 impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
-        let title = self.app.window_title();
-        context.window_title(title.clone());
+        if tracing::enabled!(tracing::Level::DEBUG) {
+            // Observe the root without dispatching a message that could repaint the window.
+            context.on_color_scheme(|actual: windows_reactor::ColorScheme| {
+                tracing::debug!(
+                    ?actual,
+                    system = ?WindowsEnvironmentAppearance::default().color_scheme(),
+                    contrast = ?theme::contrast(),
+                    "Preferences root theme"
+                );
+            });
+        }
+        let secondary = self.secondary;
+        context.window_title(if secondary {
+            localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE)
+        } else {
+            self.app.window_title()
+        });
+        let (width, height) = if secondary {
+            (
+                f64::from(tessera_ui::preferences::welcome::WIDTH),
+                f64::from(tessera_ui::preferences::welcome::HEIGHT),
+            )
+        } else {
+            (
+                f64::from(WindowSpec::PREFERENCES.width()),
+                f64::from(WindowSpec::PREFERENCES.height()),
+            )
+        };
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
                 .theme(theme::window_theme(self.scheme))
-                .client_size(
-                    f64::from(WindowSpec::PREFERENCES.width()),
-                    f64::from(WindowSpec::PREFERENCES.height()),
-                ),
+                .caption_buttons(crate::peers::tree::caption_buttons())
+                .client_size(width, height),
         );
         // The native window exists only after the first layout: fix its frame when its size is
         // first reported.
-        context.on_window_size(context.callback(|size: windows_reactor::WindowSize| {
-            prepare_preferences_window();
+        context.on_window_size(context.callback(move |size: windows_reactor::WindowSize| {
+            prepare_preferences_window(secondary);
             Message::WindowWidth(size.width as u32)
         }));
         if let Some(trees) = &self.custom_trees {
+            let room = self
+                .width
+                .min(Win32Translation.metric(Measure::PageColumnMaxWidth));
             let views: Vec<KeyedView> = trees
                 .iter()
                 .enumerate()
                 .map(|(index, tree)| {
+                    #[cfg(test)]
+                    if let Some(target) = &self.focus_probe {
+                        let resolved = tree.root().focus_target(target);
+                        return KeyedView::new(
+                            format!("test-{index}"),
+                            crate::peers::tree::render_with_focus(
+                                tree.root(),
+                                &localizer,
+                                context,
+                                (compact, 600),
+                                None,
+                                resolved.map(|id| (id, &self.page_item)),
+                                None,
+                            ),
+                        );
+                    }
                     KeyedView::new(
                         format!("test-{index}"),
                         crate::peers::tree::render_inspectable(
                             tree.root(),
                             &localizer,
                             context,
-                            compact,
+                            (compact, room),
                         ),
                     )
                 })
@@ -44,11 +93,15 @@ impl PreferencesWindow {
             return StackPanel::new().keyed_children(views).into();
         }
         let model = self.app.model();
+        if secondary {
+            return self.welcome_view(&model, context);
+        }
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
-        let floating = page.as_mut().map(take_toasts).unwrap_or_default();
+        let (mut children, notice) = self.live_regions(page.as_mut(), &tree, &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
+        let pane = (!compact).then(|| sidebar::width(&sections, &localizer, &tree));
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
         let nav_focus = self.nav_item.borrow().clone().unwrap_or_default();
@@ -82,17 +135,21 @@ impl PreferencesWindow {
         // What the core asks the screen reader to say (a confirmed move) is a UI Automation
         // notification raised from the search field, shown in both forms; the focus stays put.
         let announcer = ElementRef::<AutoSuggestBox>::new();
-        if self.pending.leave_recorder.replace(false) {
+        if self.pending.focus_search.replace(false) {
             let search = announcer.clone();
-            context.use_effect("recorder-left", (), move || {
+            context.use_effect("focus-search", (), move || {
                 let _ = search.request_focus();
                 None
             });
         }
         let announced = {
             let host = self.app.host();
-            host.announced()
-                .map(|text| (text.resolve(&localizer), host.announce_seq()))
+            host.announced().map(|text| {
+                (
+                    crate::peers::tree::text_on_windows(text, &localizer),
+                    host.announce_seq(),
+                )
+            })
         };
         if let Some((text, seq)) = announced {
             let target = announcer.clone();
@@ -106,6 +163,7 @@ impl PreferencesWindow {
                 None
             });
         }
+        let resolved_nav = crate::peers::tree::resolved_nodes(tree.root(), &localizer, false);
         let item = |entry: &pages::NavEntry| {
             let is_selected = entry.slug == shown.id();
             let row = NavigationViewItem::new()
@@ -115,34 +173,43 @@ impl PreferencesWindow {
                         .map(|section| nav_item_id(section).to_string())
                         .unwrap_or_default(),
                 )
-                .automation_name(entry.label.as_str())
-                .is_selected(is_selected)
-                .icon(Icon::font(entry.glyph));
+                .automation_name(sidebar::spoken(&tree, entry, &localizer))
+                .is_selected(is_selected);
+            let row = if let Some((data, _)) = resolved_nav
+                .get(&nav_item_id(entry.section))
+                .and_then(|node| {
+                    crate::peers::tree::symbol_data(node, &localizer, theme::contrast())
+                }) {
+                row.icon(Icon::image_data(data))
+            } else if let Some(glyph) = pages::contributed_glyph(entry.section) {
+                row.icon(Icon::font(glyph))
+            } else {
+                row
+            };
             let row = if focused_row.map(|(section, _)| section.id()) == Some(entry.slug) {
                 row.element_ref(&nav_focus)
             } else {
                 row
             };
-            let badge = SectionId::from_id(entry.slug).and_then(|section| {
-                let id = nav_item_id(section).child("badge");
-                tree.nodes().find(|node| node.id == id)
-            });
-            let row = match badge {
-                None => row.content(entry.label.clone()),
+            let label = TextBlock::new()
+                .text(entry.label.clone())
+                .vertical_alignment(VerticalAlignment::Center)
+                .text_trimming(TextTrimming::CharacterEllipsis)
+                .tooltip(&entry.label);
+            let row = match sidebar::badge(&tree, entry) {
+                None => row.content(label),
+                // The badge stands at the right end of the row (`margin-left: auto`).
                 Some(badge) => row.content(
-                    StackPanel::new()
-                        .orientation(Orientation::Horizontal)
-                        .spacing(8.0)
+                    Grid::new()
+                        .columns([GridLength::STAR, GridLength::Auto])
+                        .column_spacing(f64::from(DesignValues::SIDEBAR_BADGE_GAP))
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
                         .keyed_children([
-                            KeyedView::new(
-                                "label",
-                                TextBlock::new()
-                                    .text(entry.label.clone())
-                                    .vertical_alignment(VerticalAlignment::Center),
-                            ),
+                            KeyedView::new("label", label),
                             KeyedView::new(
                                 "badge",
-                                Border::new()
+                                sidebar::outlined(badge, is_selected)
+                                    .grid_column(1)
                                     .vertical_alignment(VerticalAlignment::Center)
                                     .content(render(badge, &localizer, context, compact)),
                             ),
@@ -151,22 +218,8 @@ impl PreferencesWindow {
             };
             KeyedView::new(entry.slug, row)
         };
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let caption = |group: NavGroup| {
-            let bgr = Win32Translation::color(
-                ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
-                dark,
-            );
-            KeyedView::new(
-                format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                TextBlock::new()
-                    .text(group.title(&localizer))
-                    .font_size(11.0)
-                    .font_weight(FontWeight::SEMI_BOLD)
-                    .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
-                    .foreground(Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)),
-            )
-        };
+        let dark = crate::peers::tree::is_dark();
+        let caption = |group: NavGroup| sidebar::caption(group, &localizer, dark);
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
         let menu: Vec<KeyedView> = menu_slots
             .into_iter()
@@ -175,6 +228,22 @@ impl PreferencesWindow {
                 pages::NavSlot::Entry(entry) => item(entry),
             })
             .collect();
+        // Decorative, so it stays out of the menu items: WinUI would wrap it in a focusable item.
+        let rule = (!footer_entries.is_empty()).then(|| {
+            let rule = pages::pane_rule(&DrawnValues::for_design(Design::Windows), dark);
+            let [left, top, right, bottom] = rule.margin;
+            let (alpha, ink) =
+                theme::contrast().map_or(rule.fill, |contrast| (u8::MAX, contrast.window_text));
+            Border::new()
+                .height(rule.height)
+                .margin(Thickness::new(left, top, right, bottom))
+                .background(Color::argb(
+                    alpha,
+                    ink as u8,
+                    (ink >> 8) as u8,
+                    (ink >> 16) as u8,
+                ))
+        });
         let footer: Vec<KeyedView> = footer_entries.into_iter().map(&item).collect();
         let page_view = Border::new()
             .is_tab_stop(false)
@@ -185,19 +254,39 @@ impl PreferencesWindow {
                     Message::ReclaimNav
                 }
             }))
-            .content(self.page(context, page.as_ref(), &localizer, compact));
+            .content(self.page(context, page.as_ref(), &localizer, pane));
 
-        let mut children = Vec::new();
+        // The bar names the application, as the prototype's does; the window keeps its own title
+        // for the taskbar and assistive technology. The `Title` of the control would replace that
+        // title, so the name stands in its header. Narrow, the name would push the header under
+        // the caption buttons.
+        let mark = title_bar_mark_icon(&localizer);
         let title_bar = TitleBar::new()
             .preferred_height(WindowTitleBarHeight::Standard)
-            .grid_row(0)
-            .left_header(title_bar_mark_icon());
-        // Narrow, the title would push the header under the caption buttons; the window
-        // keeps its title for the taskbar and assistive technology.
-        let title_bar = if compact {
-            title_bar
+            .grid_row(0);
+        let title_bar = if let Some((gap, font)) =
+            tessera_ui::preferences::PreferencesWindowPolicy::windows_brand(compact)
+        {
+            title_bar.left_header(
+                StackPanel::new()
+                    .orientation(windows_reactor::Orientation::Horizontal)
+                    .spacing(gap)
+                    .keyed_children(
+                        mark.map(|mark| KeyedView::new("mark", mark))
+                            .into_iter()
+                            .chain([KeyedView::new(
+                                "name",
+                                TextBlock::new()
+                                    .text(ShellText::Brand.text(&localizer, 0))
+                                    .font_size(font)
+                                    .vertical_alignment(VerticalAlignment::Center),
+                            )]),
+                    ),
+            )
+        } else if let Some(mark) = mark {
+            title_bar.left_header(mark)
         } else {
-            title_bar.title(title.as_str())
+            title_bar
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),
@@ -213,7 +302,7 @@ impl PreferencesWindow {
                 .find(|node| node.children.iter().any(|child| child.id == selector));
             let mut top = vec![KeyedView::new(
                 "search",
-                self.search_box(context, &announcer),
+                self.search_box(context, &announcer, compact),
             )];
             if let Some(band) = band {
                 top.push(KeyedView::new(
@@ -225,7 +314,7 @@ impl PreferencesWindow {
                 "search",
                 Border::new()
                     .grid_row(1)
-                    .padding(Thickness::new(12.0, 4.0, 12.0, 4.0))
+                    .padding(sidebar::compact_padding())
                     .content(StackPanel::new().keyed_children(top)),
             ));
             children.push(KeyedView::new(
@@ -234,7 +323,7 @@ impl PreferencesWindow {
             ));
         } else {
             let navigation = NavigationView::new()
-                .open_pane_length(f64::from(Win32Translation.metric(Measure::SidebarWidth)))
+                .open_pane_length(f64::from(pane.unwrap_or_default()))
                 .pane_display_mode(NavigationViewPaneDisplayMode::Left)
                 .is_settings_visible(false)
                 .is_pane_toggle_button_visible(false)
@@ -245,21 +334,29 @@ impl PreferencesWindow {
                 .keyed_menu_items(menu)
                 .keyed_footer_menu_items(footer)
                 .content(page_view)
-                .pane_custom_content(self.search_box(context, &announcer));
+                .pane_custom_content(self.search_box(context, &announcer, compact));
+            let navigation =
+                match rule {
+                    // WinUI shows a line of its own there once the items overflow the pane.
+                    Some(rule) => navigation.pane_footer(rule).resource_overrides(
+                        ResourceOverrides::new().set(
+                            "NavigationViewItemSeparatorForeground",
+                            Color::argb(0, 0, 0, 0),
+                        ),
+                    ),
+                    None => navigation,
+                };
             children.push(KeyedView::new(
                 "navigation-wide",
                 Border::new().grid_row(2).content(navigation),
             ));
         }
         let edge_gap = f64::from(DrawnValues::for_design(Design::Windows).toast.edge_gap);
-        let notices = self.app.notices();
-        let notice = notices
-            .toast()
-            .into_iter()
-            .chain(notices.voice())
-            .chain(floating);
-        drop(notices);
         for toast in notice {
+            let enter = toast.id.clone();
+            let exit = enter.clone();
+            let focus = enter.clone();
+            let blur = enter.clone();
             children.push(KeyedView::new(
                 toast.id.to_string(),
                 Border::new()
@@ -267,6 +364,18 @@ impl PreferencesWindow {
                     .horizontal_alignment(HorizontalAlignment::Center)
                     .vertical_alignment(VerticalAlignment::Bottom)
                     .margin(Thickness::new(0.0, 0.0, 0.0, edge_gap))
+                    .on_pointer_entered(
+                        context.callback(move |_| Message::Hold(enter.clone(), true, true)),
+                    )
+                    .on_pointer_exited(
+                        context.callback(move |_| Message::Hold(exit.clone(), true, false)),
+                    )
+                    .on_got_focus(
+                        context.callback(move |_| Message::Hold(focus.clone(), false, true)),
+                    )
+                    .on_lost_focus(
+                        context.callback(move |_| Message::Hold(blur.clone(), false, false)),
+                    )
                     .content(render(&toast, &localizer, context, compact)),
             ));
         }
@@ -293,12 +402,14 @@ impl PreferencesWindow {
                 }
                 ContentDialog::new()
                     .title(dialog_title(&question_tree, &localizer))
-                    .content(render_focused(
+                    .content(render_with_focus(
                         question_tree.root(),
                         &localizer,
                         context,
-                        compact,
+                        (compact, self.width),
                         target.map(|target| (target, &focus)),
+                        None,
+                        None,
                     ))
                     .is_open(true)
                     .on_closed(
@@ -324,17 +435,30 @@ impl PreferencesWindow {
                 );
             }
             let generation = self.page_dialog_gen;
+            let item = ElementRef::new();
+            let host = self.app.host();
+            let requested = host.focused().and_then(|id| dialog.root().focus_target(id));
+            if requested.is_some() {
+                let reference = item.clone();
+                context.use_effect("sheet-focus", (generation, host.focus_seq()), move || {
+                    let _ = reference.request_focus();
+                    None
+                });
+            }
+            drop(host);
             children.push(KeyedView::new(
                 format!("page-dialog-{generation}"),
                 Border::new().grid_row(3).content_dialog(
                     ContentDialog::new()
                         .title(dialog_title(&dialog, &localizer))
-                        .content(render_focused(
+                        .content(crate::peers::tree::render_with_focus(
                             dialog.root(),
                             &localizer,
                             context,
-                            compact,
+                            (compact, self.width),
                             target.map(|target| (target, &focus)),
+                            requested.map(|id| (id, &item)),
+                            None,
                         ))
                         .is_open(true)
                         .on_closed(
@@ -343,176 +467,17 @@ impl PreferencesWindow {
                 ),
             ));
         }
-        Grid::new()
+        let grid = Grid::new()
             .rows([
                 GridLength::Auto,
                 GridLength::Auto,
                 GridLength::Star(1.0),
                 GridLength::Auto,
             ])
-            .keyed_children(children)
-            .into()
-    }
-
-    pub(crate) fn search_box(
-        &self,
-        context: &mut ViewContext<Self>,
-        announcer: &ElementRef<AutoSuggestBox>,
-    ) -> View {
-        let field = AutoSuggestBox::new()
-            .element_ref(announcer)
-            .placeholder_text(self.app.search_placeholder())
-            .text(self.app.search_query())
-            .items_source(
-                self.app
-                    .search_suggestions()
-                    .into_iter()
-                    .map(|hit| hit.label),
-            )
-            .on_text_changed(context.callback(|text: Rc<str>| Message::Search(text.to_string())));
-        // shortcut: the capsule is only shown, the reactor has no accelerator for the K key,
-        // upgrade when it has.
-        let mut children = vec![KeyedView::new("field", field)];
-        let Some(shortcut) = self.app.search_shortcut_hint() else {
-            return Grid::new().keyed_children(children).into();
-        };
-        let keycap = DrawnValues::for_design(Design::Windows).sidebar_keycap;
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
-        let ink = Win32Translation::color(
-            ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
-            dark,
-        );
-        let capsule = Border::new()
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .vertical_alignment(VerticalAlignment::Center)
-            .margin(Thickness::new(0.0, 0.0, f64::from(keycap.gap) * 2.0, 0.0))
-            .padding(Thickness::xy(
-                f64::from(keycap.shape.padding_inline),
-                f64::from(keycap.shape.padding_block),
-            ))
-            .corner_radius(f64::from(keycap.shape.radius))
-            .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
-            .border_brush(ThemeBrush::CardStroke)
-            .background(ThemeBrush::CardBackground)
-            .content(
-                TextBlock::new()
-                    .text(shortcut)
-                    .font_size(14.0 * f64::from(keycap.text_percent) / 100.0)
-                    .font_weight(FontWeight::new(keycap.weight.css()).unwrap_or(FontWeight::NORMAL))
-                    .foreground(Color::rgb(ink as u8, (ink >> 8) as u8, (ink >> 16) as u8)),
-            );
-        children.push(KeyedView::new("shortcut", capsule));
-        Grid::new().keyed_children(children).into()
-    }
-
-    pub(crate) fn page(
-        &self,
-        context: &mut ViewContext<Self>,
-        tree: Option<&TreeNode>,
-        localizer: &Localizer,
-        compact: bool,
-    ) -> View {
-        let Some(tree) = tree else {
-            return StackPanel::new().into();
-        };
-        let drawn = DrawnValues::for_design(Design::Windows);
-        let foot = f64::from(page_foot(tree));
-        let return_ref: ElementRef = ElementRef::new();
-        let host = self.app.host();
-        let focus_button = if let Some(target) = host.focused()
-            && contains_node(tree, target)
-        {
-            let seq = host.focus_seq();
-            let effect_ref = return_ref.clone();
-            context.use_effect("dialog-focus-return", seq, move || {
-                let _ = effect_ref.request_focus();
-                None
-            });
-            Some((target.clone(), &return_ref))
-        } else {
-            None
-        };
-        drop(host);
-        // The page tree heads itself with its title; the window adds none.
-        let children = vec![KeyedView::new(
-            "controls",
-            render_with_focus(tree, localizer, context, compact, None, focus_button),
-        )];
-        let side = f64::from(if compact {
-            drawn.page_padding_compact
-        } else {
-            drawn.page_padding
-        });
-        let block = f64::from(drawn.page_padding_block);
-        let scroll = ScrollViewer::new().content(
-            Border::new()
-                .padding(Thickness::new(
-                    side,
-                    if compact {
-                        f64::from(drawn.page_compact_top)
-                    } else {
-                        block
-                    },
-                    side,
-                    foot,
-                ))
-                .content(
-                    StackPanel::new()
-                        .spacing(f64::from(drawn.page_gap))
-                        .keyed_children(children),
-                ),
-        );
-        let view: View = Grid::new()
-            .keyed_children([KeyedView::new(self.app.shown().id(), scroll)])
-            .into();
-        let page = Border::new().content(view);
-        let Some(id) = recording_recorder(tree) else {
-            super::shell_chord::uninstall();
-            return page.into();
-        };
-        super::shell_chord::install(
-            self.completion.clone(),
-            std::sync::Arc::clone(&self.shell_key),
-        );
-        let shell_key = std::sync::Arc::clone(&self.shell_key);
-        let step = |pressed: bool| {
-            let id = id.clone();
-            let capture = Rc::clone(&self.recording);
-            let sender = context.sender();
-            let leave_recorder = Rc::clone(&self.pending);
-            let shell_key = std::sync::Arc::clone(&shell_key);
-            move |info: KeyEventInfo| {
-                if shell_key.swap(false, std::sync::atomic::Ordering::Relaxed) {
-                    return true;
-                }
-                let event = Win32KeyEvent {
-                    virtual_key: info.key.0,
-                    mods: ChordMods {
-                        control: info.modifiers.contains(InputModifiers::CONTROL),
-                        alt: info.modifiers.contains(InputModifiers::ALT),
-                        shift: info.modifiers.contains(InputModifiers::SHIFT),
-                        super_key: info.modifiers.contains(InputModifiers::WINDOWS),
-                    },
-                    pressed,
-                };
-                let transition = capture.borrow_mut().step(&id, &event);
-                let leave = matches!(
-                    transition,
-                    tessera_ui::toolkit::recorder::CaptureTransition::Left
-                );
-                let keep = keeps_press(&transition);
-                if sender.send(Message::RecorderStep(
-                    id.clone(),
-                    edit_of(transition, &event),
-                )) && leave
-                {
-                    leave_recorder.leave_recorder.set(true);
-                }
-                keep
-            }
-        };
-        page.on_preview_key_down(RoutedCallback::new(step(true)))
-            .on_key_up(RoutedCallback::new(step(false)))
+            .keyed_children(children);
+        Border::new()
+            .content(grid)
+            .on_preview_key_down(self.window_keys(context))
             .into()
     }
 }

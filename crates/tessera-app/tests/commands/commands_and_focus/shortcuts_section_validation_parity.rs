@@ -310,6 +310,7 @@ fn the_window_shows_a_taken_combination_without_the_generic_prefix() {
 
     let on_change = preferences_on_change(
         Rc::clone(&session),
+        Rc::default(),
         Rc::new(RefCell::new(Notifier::with_strategies(
             NotificationStyle::Hud,
             Rc::new(Silent),
@@ -357,7 +358,11 @@ fn a_layout_selection_command_applies_its_layout_and_records_its_combination() {
             "`{id}` ships its combination"
         );
         fx.session.handle(Input::Action(id.into())).result.unwrap();
-        assert_eq!(fx.session.state().shared_layout().layout, layout, "`{id}`");
+        assert_eq!(
+            fx.session.state().effective(None).layout(),
+            layout,
+            "`{id}`"
+        );
     }
 
     let record = |accelerator: &str| PreferencesChange::SetCommandShortcut {

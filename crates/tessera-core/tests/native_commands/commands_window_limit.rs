@@ -11,7 +11,9 @@ fn increase_window_max_count_retiles_every_output_with_the_cap() {
     let mut state = state();
     assert_eq!(placements(&state, A).len(), 3);
 
-    let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount).unwrap();
+    let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount)
+        .unwrap()
+        .effects;
     assert_eq!(state.policy.window_max_count, 1);
     let apply_frames: Vec<_> = effects
         .iter()
@@ -78,7 +80,9 @@ fn decrease_window_max_count_keeps_unlimited_unlimited() {
 fn window_max_count_only_touches_in_scope_outputs() {
     let mut state = state();
     state.update_policy(|policy| policy.scope = TilingScope::Output(B));
-    let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount).unwrap();
+    let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount)
+        .unwrap()
+        .effects;
     assert_eq!(effects.len(), 1);
     assert!(matches!(effects[0], Effect::ApplyFrames { output, .. } if output == B));
 }
@@ -87,8 +91,10 @@ fn window_max_count_only_touches_in_scope_outputs() {
 fn window_max_count_while_tiling_disabled_emits_noop_but_keeps_the_value() {
     let mut state = state();
     apply_command(&mut state, Command::DisableTiling).unwrap();
-    let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount).unwrap();
-    assert_eq!(effects, vec![Effect::Noop]);
+    let effects = apply_command(&mut state, Command::IncreaseWindowMaxCount)
+        .unwrap()
+        .effects;
+    assert_eq!(effects, Vec::<Effect>::new());
     assert_eq!(state.policy.window_max_count, 1);
 }
 
@@ -99,7 +105,7 @@ fn window_max_count_ignores_floating_windows_when_capping() {
         .window_mut(WindowId::new(1))
         .unwrap()
         .model
-        .floating_by_rule = true;
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     state.update_policy(|policy| policy.window_max_count = 1);
     assert_eq!(placements(&state, A), vec![WindowId::new(2)]);
 }

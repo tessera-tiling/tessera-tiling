@@ -21,7 +21,7 @@ The UI plugin ABI: a UI provider that lives in a shared library loaded at run ti
 - A changed signature migrates every caller (`tessera-ui-plugin-gtk`, `tessera-ui-plugin-iced`, `tessera-ui-qt`, `tessera-app/src/platform/ui_plugin.rs`) in the same commit.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test plugin_abi`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^plugin_abi::/))'`.
 
 ## Dependencies
 

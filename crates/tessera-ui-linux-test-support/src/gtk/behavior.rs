@@ -12,6 +12,35 @@ use tessera_ui_gtk_toolkit::preferences::GtkLook;
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
+mod accent_overlays;
+mod cycle_list;
+mod drop_edge;
+pub use cycle_list::{assert_cycle_row_ring, assert_one_cycle_border};
+pub use drop_edge::assert_cycle_drop_edge;
+
+mod keyboard;
+pub use keyboard::KeyboardWindow;
+mod keyed_window;
+pub use keyed_window::KeyedWindow;
+mod live_hud;
+mod notice_press;
+mod pixels;
+mod rapid_moves;
+pub use rapid_moves::check as assert_rapid_moves;
+mod selected_page;
+pub use selected_page::{assert_selected_page_at_both_scales, check_selected_pages};
+mod reduced_motion;
+pub use reduced_motion::{assert_card_without_motion, assert_pictures_without_motion};
+mod read_controls;
+pub use read_controls::read_controls;
+mod session_recorder;
+mod shown_reason;
+pub use live_hud::{LiveHud, assert_hud_window_plays_timeline};
+pub use notice_press::{assert_notice_click, assert_notice_press};
+pub use shown_reason::shown_reason;
+mod whole_texts;
+pub use whole_texts::{assert_whole_texts, assert_wrapped_parts};
+
 use super::{OpenPreferences, descendants, pump_frames, settle_layout, wait_until_within};
 
 /// What `widget` paints, as the bytes of its texture (B, G, R, A per pixel, premultiplied).
@@ -49,17 +78,86 @@ pub fn paints(widget: &gtk4::Widget, rgb: [u8; 3]) -> bool {
         .any(|&[blue, green, red, alpha]| alpha == 255 && [red, green, blue] == rgb)
 }
 
+pub fn assert_system_primary_pair(look: Rc<dyn GtkLook>) {
+    use tessera_ui::accent::accent_fill;
+    use tessera_ui::system_appearance::{
+        follow_system_appearance, stop_following_system_appearance,
+    };
+    use tessera_ui_test_support::adapters::FakeSystemAppearance;
+
+    let open = OpenPreferences::builder(look)
+        .id("systemPrimaryPair")
+        .model(|model| model.active_tab = SectionId::Rules)
+        .open();
+    let page = open.page(SectionId::Rules);
+    let button = super::find_widget(&page, &|w| {
+        w.is_mapped() && w.has_css_class("suggested-action")
+    })
+    .expect("the Rules page shows its primary button");
+    let label =
+        super::find_widget(&button, &|w| w.is::<gtk4::Label>()).expect("the primary caption");
+    let platform = FakeSystemAppearance::watching(Some([205, 77, 32]));
+    follow_system_appearance(platform.clone());
+    tessera_ui::plugin::notify_accent(None);
+    for chosen in [[205, 77, 32], [53, 132, 228]] {
+        platform.change(Some(chosen));
+        let (fill, ink) = accent_fill(chosen);
+        assert!(
+            super::wait_until(|| {
+                let got = label.color();
+                let channels =
+                    [got.red(), got.green(), got.blue()].map(|v| (v * 255.0).round() as u8);
+                channels == ink && paints(&button, fill)
+            }),
+            "the live primary button did not paint {ink:?} on {fill:?} for reported {chosen:?}"
+        );
+    }
+    let _cleanup = std::mem::DropGuard::new((), |()| {
+        tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(false);
+        tessera_ui::plugin::notify_accent(None);
+    });
+    tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(true);
+    pump_frames(&open.window, 3);
+    let native = label.color();
+    let forbidden = accent_fill([205, 77, 32]).0;
+    assert!(!paints(&button, forbidden), "native high-contrast baseline");
+    tessera_ui::plugin::notify_accent(Some([205, 77, 32]));
+    pump_frames(&open.window, 3);
+    assert_eq!(
+        label.color(),
+        native,
+        "a free colour changed the high-contrast label"
+    );
+    assert!(
+        !paints(&button, forbidden),
+        "a free colour changed the high-contrast primary face"
+    );
+    stop_following_system_appearance();
+    open.window.close();
+}
+
 /// The Preferences window of a look, opened on the page of the layout previews, as the accent
 /// suite reads it: the colour each realized preview paints.
 pub struct AccentWindow {
     look: Rc<dyn GtkLook>,
     open: Option<OpenPreferences>,
+    runtime: tessera_ui_gtk_toolkit::GtkRuntimeAdapter,
+    /// The raw accent of each tile colour the suite has asked for while it was in force.
+    tiles: std::cell::RefCell<std::collections::BTreeMap<[u8; 3], [u8; 3]>>,
 }
 
 impl AccentWindow {
     #[must_use]
     pub fn new(look: Rc<dyn GtkLook>) -> Self {
-        Self { look, open: None }
+        use tessera_ui::AppLifecycle;
+        let runtime = tessera_ui_gtk_toolkit::GtkRuntimeAdapter::new_isolated(Rc::clone(&look));
+        runtime.register().expect("isolated GTK application");
+        Self {
+            look,
+            open: None,
+            runtime,
+            tiles: Default::default(),
+        }
     }
 
     /// The previews on screen: the drawing areas the factory makes for a preview node.
@@ -97,6 +195,7 @@ impl RealizedAccent for AccentWindow {
         settle_layout();
         if let Some(open) = &self.open {
             pump_frames(&open.window, 3);
+            accent_overlays::check(&self.runtime, open);
         }
     }
 
@@ -119,25 +218,132 @@ impl RealizedAccent for AccentWindow {
                     && widget
                         .downcast_ref::<gtk4::Switch>()
                         .is_some_and(gtk4::Switch::is_active)
-            })?,
+            }),
             tessera_ui::accent::AccentPart::Number => {
                 let slider = shown.into_iter().find(|widget| {
                     widget.is_drawable()
                         && widget
                             .downcast_ref::<gtk4::Scale>()
                             .is_some_and(|scale| scale.value() > scale.adjustment().lower())
-                })?;
-                descendants(&slider)
-                    .into_iter()
-                    .find(|widget| widget.css_name() == "highlight" && widget.width() > 0)?
+                });
+                if let Some(slider) = slider {
+                    let highlight = descendants(&slider)
+                        .into_iter()
+                        .find(|widget| widget.css_name() == "highlight" && widget.width() > 0);
+                    if highlight.is_none() {
+                        eprintln!(
+                            "Number: scale found, highlight missing; scale bounds {:?}, scale factor {}",
+                            slider.compute_bounds(&open.window),
+                            slider.scale_factor()
+                        );
+                    }
+                    highlight
+                } else {
+                    eprintln!("Number: no drawable scale above its lower bound");
+                    None
+                }
             }
             _ => return None,
         };
-        paints(&painted, accent).then_some(accent)
+        let Some(painted) = painted else {
+            eprintln!("{part:?}: selected widget missing; expected {accent:?}");
+            return None;
+        };
+        let matched = paints(&painted, accent);
+        if !matched {
+            let pixels = painted_pixels(&painted);
+            let mut counts = std::collections::BTreeMap::new();
+            for &[b, g, r, a] in pixels.as_chunks::<4>().0 {
+                *counts.entry([r, g, b, a]).or_insert(0usize) += 1;
+            }
+            let mut colors: Vec<_> = counts.into_iter().collect();
+            colors.sort_unstable_by_key(|(_, count)| std::cmp::Reverse(*count));
+            colors.truncate(16);
+            eprintln!(
+                "{part:?}: widget {} bounds {:?}, scale {}, expected {accent:?}, most frequent RGBA pixels {colors:?}",
+                painted.css_name(),
+                painted.compute_bounds(&open.window),
+                painted.scale_factor()
+            );
+        }
+        matched.then_some(accent)
     }
 
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-        self.previews().iter().any(|preview| paints(preview, rgb))
+        // The suite names an accent by its tile colour; a picture draws the accent's gradient,
+        // so the read compares with the colours the neutral picture gives that accent.
+        if let Some(raw) = tessera_ui::accent::raw_accent_in_force(self.dark())
+            .filter(|&raw| tessera_ui::accent::accent_fill(raw).0 == rgb)
+        {
+            self.tiles.borrow_mut().insert(rgb, raw);
+        }
+        let Some(raw) = self.tiles.borrow().get(&rgb).copied() else {
+            return false;
+        };
+        let previews: Vec<_> = self
+            .previews()
+            .into_iter()
+            .map(|preview| {
+                let (width, height) = (preview.width().max(1), preview.height().max(1));
+                let own = super::neutral_accent_colours(
+                    tessera_core::layout::LayoutId::Tall,
+                    &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+                    raw,
+                    self.dark(),
+                    width.unsigned_abs(),
+                    height.unsigned_abs(),
+                );
+                (preview, width, height, own)
+            })
+            .collect();
+        // A picture is prepared off-thread and repainted after every accent change: the read
+        // waits, bounded, for a painted frame holding the accent, the readiness rule of the
+        // picture cases. A frame painted without it leaves the fault with the product, and the
+        // dump below says what the pictures did paint.
+        let mut painted = Vec::new();
+        let shown = super::wait_until_within(std::time::Duration::from_secs(5), || {
+            painted.clear();
+            previews.iter().any(|(preview, width, height, own)| {
+                let Some((data, _)) = super::painted_picture(
+                    preview,
+                    *width,
+                    *height,
+                    std::time::Duration::from_millis(100),
+                ) else {
+                    return false;
+                };
+                let mut counts = std::collections::BTreeMap::new();
+                for pixel in data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|pixel| pixel[3] == 255)
+                {
+                    *counts
+                        .entry([pixel[2], pixel[1], pixel[0]])
+                        .or_insert(0usize) += 1;
+                }
+                let of_accent: usize = counts
+                    .iter()
+                    .filter(|&(&colour, _)| super::near_any(own, colour))
+                    .map(|(_, count)| count)
+                    .sum();
+                // A twentieth of the picture: far more than the blended edges of another
+                // accent, far less than the main pane and its tints.
+                let holds = of_accent > 0 && of_accent * 20 >= counts.values().sum::<usize>();
+                painted.push(counts);
+                holds
+            })
+        });
+        if !shown {
+            for counts in painted {
+                let mut top: Vec<_> = counts.into_iter().collect();
+                top.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+                top.truncate(8);
+                eprintln!("preview missing the accent of {rgb:?}; top opaque colours {top:?}");
+            }
+        }
+        shown
     }
 
     fn close(&mut self) {
@@ -160,106 +366,8 @@ pub fn live(test: &'static str, scenario: impl FnOnce() + Send + std::panic::Unw
     });
 }
 
-/// Two platform accents the accent suite switches between: legible in both schemes and far
-/// from the brand teal and from each other.
+/// The platform accent before the shared suite publishes its first change.
 pub const FIRST_ACCENT: [u8; 3] = [0x1c, 0x71, 0xd8];
-pub const SECOND_ACCENT: [u8; 3] = [0xc6, 0x46, 0x00];
-
-/// The live HUD both GTK providers show, as the HUD suite reads it back: the texts its card's
-/// labels draw and the accessible label of the card, the line a screen reader hears.
-pub struct LiveHud {
-    pub hud: tessera_ui_gtk_toolkit::GtkHud,
-}
-
-impl LiveHud {
-    /// A HUD of `app` in English with the core's card and timeout, placed in a work area of the
-    /// screen so a notice is shown.
-    #[must_use]
-    pub fn new(app: &gtk4::Application) -> Self {
-        use tessera_ui::HudSurface;
-        let hud = tessera_ui_gtk_toolkit::GtkHud::with_options(
-            app,
-            tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
-            tessera_ui::hud::HUD_TIMEOUT,
-            &tessera_i18n::Localizer::with_locale("en"),
-        );
-        hud.place_within(
-            tessera_core::geometry::Rect::new(0, 0, 1280, 800).expect("a screen has room"),
-        );
-        Self { hud }
-    }
-
-    fn card(&self) -> Option<gtk4::Widget> {
-        self.hud.window().child()
-    }
-}
-
-impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
-    fn show(&mut self, tree: &tessera_ui::toolkit::component::Tree) {
-        use tessera_ui::HudSurface;
-        self.hud.show(tree);
-        settle_layout();
-    }
-
-    fn drawn_texts(&self) -> Vec<String> {
-        let Some(card) = self.card() else {
-            return Vec::new();
-        };
-        descendants(&card)
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-            .filter(|label| super::is_shown(label.upcast_ref()) && !label.label().is_empty())
-            .map(|label| label.label().to_string())
-            .collect()
-    }
-
-    fn accessible_text(&self) -> String {
-        self.card()
-            .and_then(|card| {
-                super::accessible_property_text(&card, gtk4::AccessibleProperty::Label)
-            })
-            .unwrap_or_default()
-    }
-}
-
-/// Plays the core timeline on the HUD window of `hud` and reads the opacity back from the
-/// native window. GTK fades a window only on a compositing display. On a non-compositing
-/// display the test reports `UNRUN` and exits with code 3.
-pub fn assert_hud_window_plays_timeline(test: &str, hud: &LiveHud) {
-    use tessera_ui::HudSurface;
-    use tessera_ui::hud::{Hud, HudNotice};
-    use tessera_ui_test_support::test_support::test_env;
-    if !WidgetExt::display(hud.hud.window()).is_composited() {
-        test_env::unrun(
-            test,
-            "compositor",
-            "GTK fades a window only on a compositing display (x11-xfwm4-compositor)",
-        );
-        return;
-    }
-    // The layer shows a card an announcement filled: announce one first. The announcement plays
-    // on the real clock; a hold longer than any settle keeps it from hiding the window before the
-    // timeline below takes over.
-    // Puts the real hold back even when the settle panics, so no later test inherits the long one.
-    struct RestoreHold<'a, S: HudSurface>(&'a S);
-    impl<S: HudSurface> Drop for RestoreHold<'_, S> {
-        fn drop(&mut self) {
-            self.0.set_timeout(tessera_ui::hud::HUD_TIMEOUT);
-        }
-    }
-    hud.hud.set_timeout(std::time::Duration::from_secs(3600));
-    let hold = RestoreHold(&hud.hud);
-    hud.hud
-        .show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
-    settle_layout();
-    drop(hold);
-    tessera_ui_test_support::conformance::assert_hud_plays_timeline(
-        hud.hud.driver(),
-        tessera_ui::hud::HUD_CARD,
-        tessera_ui::hud::HUD_TIMEOUT,
-        tessera_ui_gtk_toolkit::hud::RcHudWindow::shown_opacity,
-    );
-}
 
 /// The shortcut recorder of a look, realized once from the core's reference tree in its own
 /// window, recording: each press is a real key event of the session, which reaches the recorder
@@ -350,7 +458,10 @@ impl LiveRecorder {
     /// Closes the window of the recorder; the next press realizes a new one.
     fn hide(&mut self) {
         if let Some(shown) = self.shown.take() {
-            shown.window.destroy();
+            // Every peer the realizer holds is a child of the window: the realizer goes before
+            // the window is destroyed, and no event is pumped over the dead widgets after it.
+            let ShownRecorder { window, .. } = shown;
+            window.destroy();
             super::settle();
         }
     }
@@ -412,130 +523,6 @@ impl tessera_ui_test_support::conformance::NativeRecorder for LiveRecorder {
             [] => RecorderOutcome::Cancelled,
             other => panic!("the recorder stopped after sending {other:?}"),
         }
-    }
-}
-
-/// The Preferences window of a look under its own production controller, as the keyboard suite
-/// drives it: real X key events (`xdotool`) to the window that holds the keyboard focus, and
-/// the sidebar rows read back as GTK's accessible objects (the widget: its type, its label,
-/// whether it accepts input).
-pub struct KeyboardWindow {
-    native: tessera_ui_gtk_toolkit::preferences::NativeWindow,
-}
-
-impl KeyboardWindow {
-    #[must_use]
-    pub fn new(app: &gtk4::Application, look: Rc<dyn GtkLook>) -> Self {
-        let model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
-        let services = tessera_ui_gtk_toolkit::preferences::PreferencesServices::new(
-            Rc::new(move || model.clone()),
-            Rc::new(|_| Ok(())),
-        );
-        Self {
-            native: tessera_ui_gtk_toolkit::preferences::NativeWindow::new(app, look, &services),
-        }
-    }
-
-    /// The toplevel over the Preferences window that holds the keyboard focus: the question,
-    /// when the look shows it as a window of its own.
-    fn active_over(&self) -> Option<gtk4::Window> {
-        let main = self.native.window()?;
-        gtk4::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|window| window.downcast::<gtk4::Window>().ok())
-            .find(|window| {
-                window.is_visible()
-                    && window.is_active()
-                    && window.transient_for().as_ref() == Some(main.upcast_ref())
-            })
-    }
-}
-
-impl tessera_ui_test_support::conformance::NativeKeyboard for KeyboardWindow {
-    type Role = Option<&'static str>;
-
-    fn open(&mut self) {
-        self.native.open(None);
-        settle_layout();
-        if let Some(window) = self.native.window() {
-            pump_frames(&window, 2);
-        }
-    }
-
-    fn visible(&self) -> bool {
-        self.native.visible()
-    }
-
-    fn focused(&self) -> Option<tessera_ui::toolkit::id::NodeId> {
-        if self.active_over().is_some() {
-            return None;
-        }
-        self.native.focused()
-    }
-
-    fn question_open(&self) -> bool {
-        self.native.question_open()
-    }
-
-    fn ask(
-        &mut self,
-        request: tessera_ui::preferences::pages::dialogs::DialogRequest,
-        focus_return: Option<tessera_ui::toolkit::id::NodeId>,
-    ) {
-        self.native.post(
-            tessera_ui::preferences::window_controller::WindowInput::Ask {
-                request,
-                focus_return,
-            },
-        );
-        settle_layout();
-        super::wait_until(|| self.active_over().is_some() || self.native.focused().is_none());
-    }
-
-    fn press(&mut self, key: tessera_ui::preferences::chord::NamedKey) {
-        let name = tessera_ui::preferences::chord::ChordKey::Named(key)
-            .name()
-            .expect("a named key has a name");
-        let target = self
-            .active_over()
-            .or_else(|| self.native.window().map(gtk4::prelude::Cast::upcast));
-        let Some(target) = target else {
-            return;
-        };
-        super::KeyboardInput::new(&target).press(&name);
-        settle_layout();
-    }
-
-    fn accessible(
-        &self,
-        id: &tessera_ui::toolkit::id::NodeId,
-    ) -> Option<tessera_ui_test_support::conformance::AccessibleFacts<Option<&'static str>>> {
-        let section = SectionId::all()
-            .iter()
-            .copied()
-            .find(|section| tessera_ui::preferences::pages::shell::nav_item_id(*section) == *id)?;
-        let row = self.native.sidebar_row(section)?;
-        let name = super::accessible_property_text(&row, gtk4::AccessibleProperty::Label)
-            .or_else(|| {
-                descendants(&row)
-                    .into_iter()
-                    .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-                    .find(|label| super::is_shown(label.upcast_ref()))
-                    .map(|label| label.label().to_string())
-            })
-            .unwrap_or_default();
-        Some(tessera_ui_test_support::conformance::AccessibleFacts {
-            role: Some(row.type_().name()),
-            name,
-            enabled: row.is_sensitive(),
-        })
-    }
-
-    fn close(&mut self) {
-        if let Some(window) = self.native.window() {
-            window.close();
-        }
-        settle_layout();
     }
 }
 

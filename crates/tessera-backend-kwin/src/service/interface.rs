@@ -29,11 +29,11 @@ impl KWinService {
         frame: &str,
     ) -> String {
         if let Some(reply) = self.precheck_session_call(sender(&header).as_deref(), frame) {
-            return encode(&reply);
+            return self.answer(&reply);
         }
         let observed_epoch = self.shared.state().epoch;
         let owner = compositor_owner(connection).await;
-        encode(
+        self.answer(
             &self
                 .next_command(
                     sender(&header),
@@ -52,11 +52,11 @@ impl KWinService {
         frame: &str,
     ) -> String {
         if let Some(reply) = self.precheck_session_call(sender(&header).as_deref(), frame) {
-            return encode(&reply);
+            return self.answer(&reply);
         }
         let observed_epoch = self.shared.state().epoch;
         let owner = compositor_owner(connection).await;
-        encode(&self.ingest(
+        self.answer(&self.ingest(
             sender(&header),
             OwnerAnswer::new(owner, observed_epoch),
             frame,

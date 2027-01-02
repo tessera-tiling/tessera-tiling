@@ -32,9 +32,14 @@ pub struct ChildHint {
     pub divider: u32,
     /// The child goes before the title of the row it belongs to ([`LayoutSpec::before_title`]).
     pub before_title: bool,
-    /// The child stays on the line of the sibling before it
-    /// ([`LayoutSpec::keeps_with_previous`]).
+    /// The child stays with its previous sibling ([`LayoutSpec::keeps_with_previous`]); a kept
+    /// run stays together except at a declared break in a run wider than a full line.
     pub keeps_with_previous: bool,
+    /// The child may start a line when its kept group exceeds the full line width.
+    pub can_break_before: bool,
+    /// The child runs on in the last line of the wrapping text before it
+    /// ([`LayoutSpec::inline_run`]).
+    pub inline_run: bool,
     /// The size of the child's text style, when it declares one ([`LayoutSpec::text`]).
     pub text_size: Option<u32>,
     /// The weight of the child's text ([`LayoutSpec::weight`]).
@@ -96,8 +101,26 @@ pub struct ChildHint {
     pub buttons_beside: bool,
     /// The width of the bar the child draws at its start ([`LayoutSpec::bar`]).
     pub bar: Option<Measure>,
+    /// When the child yields its width to its siblings ([`LayoutSpec::give_way`]).
+    pub give_way: GiveWay,
     /// The child keeps the width of its widest option ([`LayoutSpec::keeps_widest`]).
     pub keeps_widest: bool,
     /// How the header of the child, a fold, is laid out ([`LayoutSpec::header`]).
     pub header: Option<FoldHeader>,
+    /// The child keeps its text on one line ([`LayoutSpec::lines`]).
+    pub one_line: bool,
+    /// What the child shares with the nodes at its place ([`LayoutSpec::shared_extent`]).
+    pub shared_extent: Option<SharedExtent>,
+}
+
+impl ChildHint {
+    /// The width a field or a note that fills a wrapping line counts with when the line breaks
+    /// (`flex: 1 1 <least>`): it stays beside its siblings while they leave it this much, and then
+    /// takes what they leave. `None` for a child that counts with its own width.
+    pub const fn line_least(&self, kind: NodeKind) -> Option<Measure> {
+        match (self.size, kind) {
+            (SizeRule::Fill, NodeKind::TextField | NodeKind::Note) => self.min_width_name,
+            _ => None,
+        }
+    }
 }

@@ -150,10 +150,12 @@ fn calculates_minimum_necessary_mutation_diffs_without_unnecessary_repositioning
             Correction::RequestFrame {
                 window: wid(2),
                 frame: f2,
+                movement: None,
             },
             Correction::MoveToWorkspace {
                 window: wid(5),
                 workspace: ws(3),
+                movement: None,
             },
         ]
     );
@@ -276,22 +278,27 @@ fn concurrent_window_property_updates_reconcile_deterministically() {
         Correction::RequestFrame {
             window: wid(1),
             frame: f1,
+            movement: None,
         },
         Correction::MoveToWorkspace {
             window: wid(1),
             workspace: ws(1),
+            movement: None,
         },
         Correction::RequestFrame {
             window: wid(2),
             frame: f2,
+            movement: None,
         },
         Correction::MoveToWorkspace {
             window: wid(2),
             workspace: ws(2),
+            movement: None,
         },
         Correction::RequestFrame {
             window: wid(3),
             frame: f3,
+            movement: None,
         },
         Correction::Iconify { window: wid(3) },
     ];

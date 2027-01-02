@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// Shows the step buttons of a number field, or not, as the core says; the arrow keys step it
+/// either way.
+fn show_steppers(spin: &gtk4::SpinButton) {
+    let mut child = spin.first_child();
+    while let Some(widget) = child {
+        if widget.is::<gtk4::Button>() {
+            widget.set_visible(tessera_ui::toolkit::layout::NUMBER_STEPPERS_VISIBLE);
+        }
+        child = widget.next_sibling();
+    }
+}
+
 impl AdwFactory {
     pub(super) fn realize_list_row(&mut self, node: &ResolvedNode) -> AdwControl {
         let link = Rc::new(Link::new(self.adw.clone()));
@@ -21,6 +33,11 @@ impl AdwFactory {
             let mark = |row: &gtk4::Widget| {
                 if let Some(list) = row.parent() {
                     list.add_css_class("tessera-cycle-list");
+                    if let Some(scroller) = list.ancestor(gtk4::ScrolledWindow::static_type())
+                        && scroller.has_css_class("tessera-boxed")
+                    {
+                        scroller.add_css_class("tessera-cycle-scroller");
+                    }
                 }
             };
             mark(&row);
@@ -196,7 +213,8 @@ impl AdwFactory {
                 let at = row.property::<u32>("selected");
                 if at != gtk4::INVALID_LIST_POSITION
                     && let Ok(at) = usize::try_from(at)
-                    && let Some(option) = at.checked_sub(offset.get())
+                    && let Some(option) =
+                        tessera_ui::toolkit::realize::ChoiceDisplay::edit(at, offset.get())
                 {
                     send(Edit::Choice(option));
                 }
@@ -207,17 +225,27 @@ impl AdwFactory {
         self.row_peer(node, row, Some(input), offset, Some(held))
     }
 
+    /// The number field that stands in no libadwaita row.
+    fn plain_number(&mut self, node: &ResolvedNode) -> AdwControl {
+        let control = self.gtk.number(node).into();
+        if let Some(spin) = self.gtk.control_of(&node.id).and_downcast() {
+            show_steppers(&spin);
+        }
+        control
+    }
+
     pub(super) fn realize_number(&mut self, node: &ResolvedNode) -> AdwControl {
-        if node.value_box_width().is_some() {
+        if node.value_box_width().is_some() || node.stepper {
             // No libadwaita row takes the place of this row: its title, unit and note stay where
-            // the tree puts them, beside and under the plain spin button.
+            // the tree puts them, beside and under the plain spin button. A stepper draws its own
+            // minus, box and plus there, as on the other systems: `AdwSpinRow` has none.
             if let Some(parent) = node.parent.as_ref() {
                 self.links.remove(parent);
             }
-            return self.gtk.number(node).into();
+            return self.plain_number(node);
         }
         if !is_row_control(node) {
-            return self.gtk.number(node).into();
+            return self.plain_number(node);
         }
         let row = Self::row(node, "AdwSpinRow");
         row.set_property("adjustment", gtk4::Adjustment::default());
@@ -236,23 +264,19 @@ impl AdwFactory {
             title_box.set_hexpand(true);
         }
         // The box of a number row is a number field: as wide as the table's
-        // entry and one control tall, whatever width its text could ask for.
+        // number box and one control tall, whatever width its text could ask for.
         if let Some(spin) = crate::preferences::widgets::find::<gtk4::SpinButton>(&row) {
             let table = tessera_ui_tables::adwaita::Libadwaita;
             let px = |name| i32::try_from(table.metric(name)).unwrap_or(i32::MAX);
             spin.set_width_chars(0);
-            spin.set_size_request(px(Measure::EntryMinWidth), px(Measure::ControlHeight));
+            spin.set_size_request(
+                tessera_ui_gtk_toolkit::peers::number_box_px(&table),
+                px(Measure::ControlHeight),
+            );
             // The filled row gives its suffix room: the box keeps the width of the table.
             spin.set_hexpand(false);
             spin.set_halign(gtk4::Align::End);
-            // The number field has no steppers; the arrow keys still step it.
-            let mut child = spin.first_child();
-            while let Some(widget) = child {
-                if widget.is::<gtk4::Button>() {
-                    widget.set_visible(false);
-                }
-                child = widget.next_sibling();
-            }
+            show_steppers(&spin);
         }
         let knob_pair = if node.box_only {
             None
@@ -334,8 +358,12 @@ impl AdwFactory {
         let send = self.gtk.reporter(node);
         let held = row.downgrade();
         let input = row.connect_local("entry-activated", false, move |_| {
-            if let Some(row) = held.upgrade() {
-                send(Edit::Text(row.property::<String>("text")));
+            if let Some(row) = held.upgrade()
+                && let Some(edit) = tessera_ui::toolkit::input::numeric::entry_text(true, || {
+                    row.property::<String>("text")
+                })
+            {
+                send(edit);
             }
             None
         });
@@ -390,6 +418,7 @@ impl AdwFactory {
                 holder.set_hexpand(true);
             }
             *link.row.borrow_mut() = Some(row.downgrade());
+            link.describe(node);
             link.show();
             self.carried_subtitle(&link, &row);
             Some(link)
@@ -456,24 +485,25 @@ impl AdwFactory {
         // The list row resolves to the row that stands in its place in the list.
         self.gtk.rehome(parent, row);
         *link.row.borrow_mut() = Some(row.downgrade());
+        link.describe(node);
         link.show();
         self.carried_subtitle(&link, row);
         Some(link)
     }
 
-    /// The row carries the link's subtitle itself: readers hear it as the row's description,
-    /// so the plain note the row replaced needs no relation to the row.
+    /// The row carries the link's subtitle itself and [`Link::speak`] says it, so the plain note
+    /// the row replaced needs no relation to the row.
     pub(super) fn carried_subtitle(&mut self, link: &Rc<Link>, row: &gtk4::Widget) {
         if row.find_property("subtitle").is_none() {
+            // The row before this one may have carried the note, which now shows by itself.
+            if let Some((note, widget)) = link.plain_note() {
+                self.gtk.rehome(&note, &widget);
+            }
             return;
         }
         let notes = std::mem::take(&mut *link.subtitle_notes.borrow_mut());
         if notes.is_empty() {
             return;
-        }
-        let subtitle = row.property::<String>("subtitle");
-        if !subtitle.is_empty() {
-            row.update_property(&[gtk4::accessible::Property::Description(&subtitle)]);
         }
         self.gtk.carry_notes(&notes);
         // A carried note is the subtitle the row shows.

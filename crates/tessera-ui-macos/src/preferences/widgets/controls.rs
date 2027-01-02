@@ -7,7 +7,8 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{
-    ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel,
+    AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class,
+    msg_send, sel,
 };
 use objc2_app_kit::{
     NSAccessibility, NSAccessibilityHeadingLevelAttribute, NSAccessibilityHeadingRole, NSButton,
@@ -18,7 +19,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSArray, NSInteger, NSNotification, NSNumber, NSObject, NSObjectProtocol, NSString,
+    NSArray, NSData, NSInteger, NSNotification, NSNumber, NSObject, NSObjectProtocol, NSString,
 };
 
 use crate::peers::EscapeHook;
@@ -204,19 +205,25 @@ pub fn push_button(mtm: MainThreadMarker, title: &str, run: impl Fn() + 'static)
     }
 }
 
-/// `control` with the SF Symbol `name` before its title, a few points apart (the symbol's own
-/// image hugs the title; leaves about 8 pt).
-pub fn symbol_before_title(control: &NSButton, name: &str) {
-    let symbol = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-        &NSString::from_str(name),
-        None,
-    );
-    control.setImage(symbol.map(|symbol| gapped(&symbol)).as_deref());
+/// A template for the control to tint, from the system or the registered SVG.
+pub(crate) fn system_symbol(symbol: crate::translation::SfSymbol) -> Option<Retained<NSImage>> {
+    let name = symbol.name();
+    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
+        .or_else(|| {
+            let icon = tessera_ui::extension::registered_icons().icon(name)?;
+            let image = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(icon.svg))?;
+            image.setTemplate(true);
+            Some(image)
+        })
+}
+
+/// `control` with `symbol` before its title, a few points apart (the image alone hugs the title).
+pub fn symbol_before_title(control: &NSButton, symbol: &NSImage) {
+    control.setImage(Some(&gapped(symbol)));
     control.setImagePosition(NSCellImagePosition::ImageLeft);
 }
 
-/// `symbol` drawn in a canvas `Spacing::Symbol` wider on the trailing side; still a template, so
-/// the button tints it.
+/// `symbol` drawn in a canvas `Spacing::Symbol` wider on the trailing side; a template stays one.
 fn gapped(symbol: &NSImage) -> Retained<NSImage> {
     let size = symbol.size();
     let drawn = symbol.retain();
@@ -233,7 +240,7 @@ fn gapped(symbol: &NSImage) -> Retained<NSImage> {
         false,
         &draw,
     );
-    image.setTemplate(true);
+    image.setTemplate(symbol.isTemplate());
     image
 }
 

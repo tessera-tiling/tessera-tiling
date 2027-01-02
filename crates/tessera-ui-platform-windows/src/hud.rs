@@ -3,9 +3,31 @@
 //! on the monitor the root picked, and hands it to the WinUI shell, which shows it in a
 //! borderless window that never takes the focus.
 
+#[cfg(windows)]
+mod badge;
+#[cfg(windows)]
+mod badge_window;
+#[cfg(windows)]
+mod colors;
+#[cfg(windows)]
+pub mod focus_guard;
+#[cfg(windows)]
+mod overlay;
 pub(crate) mod stage;
 #[cfg(windows)]
 pub(crate) mod window;
+#[cfg(windows)]
+pub(crate) use badge_window::BadgeWindow;
+#[cfg(windows)]
+pub use badge_window::{PanelBadge, PanelBadgeInput};
+#[cfg(windows)]
+#[doc(hidden)]
+pub use overlay::show_badges_to_readers;
+#[cfg(windows)]
+#[doc(hidden)]
+pub use window::probe::{ComparisonPin, pin_comparison, retained_comparisons};
+#[cfg(windows)]
+pub use window::{badge_within, window_within};
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -40,12 +62,15 @@ struct Layer {
     /// The layered alpha the card is composed with. The card's window applies it once it
     /// exists, as a frame that comes before the window would otherwise be lost.
     alpha: Arc<AtomicU8>,
+    #[cfg(windows)]
+    refresh: RefCell<Option<window::RefreshHandle>>,
 }
 
 /// The [`HudSurface`] and the Hud peer of the factory: a handle to the card window of the WinUI
 /// shell, made on the first card and closed by [`HudSurface::destroy`].
 #[derive(Clone)]
 pub struct Win32HudSurface {
+    input: Rc<tessera_ui::hud::HudInput>,
     layer: Rc<Layer>,
 }
 
@@ -57,6 +82,7 @@ impl Win32HudSurface {
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
     ) -> Self {
         Self {
+            input: Default::default(),
             layer: Rc::new(Layer {
                 timeout: Cell::new(timeout),
                 errors,
@@ -66,6 +92,8 @@ impl Win32HudSurface {
                 shown: Cell::new(0),
                 title: RefCell::new(String::new()),
                 alpha: Arc::new(AtomicU8::new(u8::MAX)),
+                #[cfg(windows)]
+                refresh: RefCell::new(None),
             }),
         }
     }
@@ -73,7 +101,11 @@ impl Win32HudSurface {
 
 impl HudSurface for Win32HudSurface {
     /// Hands the card of `tree` to the shell, which shows it for the timeout.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(parts) = HudParts::of(tree) else {
             return;
         };
@@ -83,33 +115,66 @@ impl HudSurface for Win32HudSurface {
         self.layer.shown.set(seq);
         #[cfg(windows)]
         {
-            use crate::hud::window::plan_show;
+            use crate::hud::window::{RefreshSource, plan_show, refresh_worker};
             use crate::shell;
+            self.layer.refresh.borrow_mut().take();
+            let content = (
+                name,
+                press.labels(&self.layer.localizer),
+                tree.root().live.is_some(),
+            );
             let Some(card) = plan_show(
                 &parts,
-                name,
+                content.clone(),
                 &self.layer.localizer,
-                &self.layer.drawn,
+                &self
+                    .layer
+                    .drawn
+                    .for_notice(&crate::appearance::WindowsEnvironmentAppearance::default()),
+                crate::appearance::contrast_theme(),
                 self.layer.area.get(),
                 self.layer.timeout.get(),
-                seq,
             ) else {
                 shell::hide_hud();
                 return;
             };
             let mut card = card;
+            card.seq = seq;
+            card.press = press.clone();
             card.alpha = Arc::clone(&self.layer.alpha);
-            if !shell::show_hud(card) {
+            let deadline = card.deadline;
+            if shell::show_hud(card) {
+                if parts.comparison.is_some()
+                    && let Some(area) = self.layer.area.get()
+                {
+                    self.layer.refresh.replace(Some(refresh_worker(
+                        RefreshSource {
+                            tree: tree.clone(),
+                            content,
+                            localizer: Arc::clone(&self.layer.localizer),
+                            drawn: self.layer.drawn,
+                            press,
+                            alpha: Arc::clone(&self.layer.alpha),
+                            seq,
+                            deadline,
+                        },
+                        area,
+                    )));
+                }
+            } else {
                 self.layer.errors.record(Win32UiError::HudOpen(
-                    "the WinUI shell cannot run".to_owned(),
+                    tessera_ui::application::WINUI_HUD_UNAVAILABLE.to_owned(),
                 ));
             }
         }
         #[cfg(not(windows))]
-        let _ = (parts, name, &self.layer.errors);
+        let _ = (parts, name, &self.layer.errors, press);
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
+        #[cfg(windows)]
+        self.layer.refresh.borrow_mut().take();
         #[cfg(windows)]
         crate::shell::hide_hud();
     }
@@ -124,7 +189,13 @@ impl HudSurface for Win32HudSurface {
 
     /// Keeps the work area the root picked for the next card: the surface picks no screen.
     fn place_within(&self, area: Rect) {
-        self.layer.area.set(Some(area));
+        let changed = self.layer.area.replace(Some(area)) != Some(area);
+        #[cfg(windows)]
+        if changed && let Some(refresh) = self.layer.refresh.borrow().as_ref() {
+            refresh.place(area);
+        }
+        #[cfg(not(windows))]
+        let _ = changed;
     }
 }
 
@@ -141,15 +212,20 @@ impl HudWindowLayer for Win32HudSurface {
             Ordering::SeqCst,
         );
         #[cfg(windows)]
-        window::set_opacity(&self.layer.title.borrow(), opacity);
+        {
+            overlay::set_opacity(&self.layer.title.borrow(), opacity);
+            overlay::set_opacity(badge_window::TITLE, opacity);
+        }
     }
 
     fn hide(&mut self) {
         self.layer.alpha.store(0, Ordering::SeqCst);
         #[cfg(windows)]
         {
+            self.layer.refresh.borrow_mut().take();
             // The window closes on the shell thread: it is clear from now on.
-            window::set_opacity(&self.layer.title.borrow(), 0.0);
+            overlay::set_opacity(&self.layer.title.borrow(), 0.0);
+            overlay::set_opacity(badge_window::TITLE, 0.0);
             crate::shell::hide_hud();
         }
     }

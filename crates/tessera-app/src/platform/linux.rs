@@ -25,11 +25,11 @@ use tessera_ui::autostart::AutostartProvider;
 use tessera_ui::tray::TrayProvider;
 use tessera_ui::{Platform, UiRegistry};
 
-use super::NativePlatform;
+use super::{NativePlatform, PlatformDirs};
 use crate::cli::service_cli;
 use crate::{AppError, ServiceCommand};
 
-/// How long `serve_integrations_for` waits for the script's `Hello` before selection proceeds.
+/// How long a background start waits for the script's `Hello` before selection proceeds.
 const HELLO_GRACE: Duration = Duration::from_secs(10);
 
 /// `$XDG_DATA_HOME`, where KWin keeps the installed script; `None` (no HOME) skips the check.
@@ -37,12 +37,25 @@ fn data_home() -> Option<PathBuf> {
     super::dirs().ok().map(|dirs| dirs.data_home.clone())
 }
 
-/// The GNOME Shell extension of `data_home`, managed through the Shell's own tools.
+/// The GNOME Shell extension of `data_home`, managed through the Shell's own tools. The
+/// session paths come from the platform seam: the runtime directory from [`super::dirs`]
+/// and the Wayland socket name from the once-read [`super::SessionEnvironment`].
 pub(crate) fn gnome_extension(
     data_home: PathBuf,
     home: PathBuf,
 ) -> Box<dyn IntegrationInstaller + Send + Sync> {
-    Box::new(GnomeExtension::with_system_tools(data_home, home))
+    let runtime_dir = super::dirs()
+        .ok()
+        .and_then(|dirs| dirs.runtime_dir().ok().map(|dir| dir.to_path_buf()));
+    let wayland_display = super::SessionEnvironment::from_process()
+        .wayland_display
+        .map(PathBuf::from);
+    Box::new(GnomeExtension::with_system_tools(
+        data_home,
+        home,
+        runtime_dir,
+        wayland_display,
+    ))
 }
 
 /// The KWin script of `data_home`.
@@ -140,9 +153,6 @@ fn build_gnome() -> GnomeWaylandAdapter {
 /// Adapters and once-only flags of this process.
 struct Integrations {
     kwin: KWinWaylandAdapter,
-    /// Kept for the process lifetime: dropping the connection would release
-    /// `app.tesseratiling.Tessera.KWin` and the script's next `Hello` would find no daemon.
-    served_kwin: OnceLock<zbus::Connection>,
     gnome: GnomeWaylandAdapter,
     /// Whether this process already dialed the GNOME extension (the outcome lives in the adapter).
     dialed_gnome: AtomicBool,
@@ -152,7 +162,6 @@ struct Integrations {
 // adapters, and the KWin bus name and the extension dial are once-per-process by nature.
 static PROCESS: LazyLock<Integrations> = LazyLock::new(|| Integrations {
     kwin: build_kwin(),
-    served_kwin: OnceLock::new(),
     gnome: build_gnome(),
     dialed_gnome: AtomicBool::new(false),
 });
@@ -195,41 +204,85 @@ const INTEGRATIONS: [Integration; 2] = [serve_kwin, |facts, _| connect_gnome(fac
 
 /// The KWin script endpoint, served on the session bus for a Plasma Wayland session.
 fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Result<(), AppError> {
-    if !PROCESS.kwin.serves(facts) || PROCESS.served_kwin.get().is_some() {
+    if !PROCESS.kwin.serves(facts) || PROCESS.kwin.serves_endpoint() {
         return Ok(());
     }
     // The adapter is built before the configuration is read; its refusal sink reads this.
     let _ = HELLO_LANGUAGE.set(language.clone());
     let connection = PROCESS
         .kwin
-        .serve(zbus::connection::Builder::session())
+        .serve(zbus::connection::Builder::session)
         .map_err(|error| match error {
             tessera_backend_kwin::KWinIpcError::NameTaken => {
                 AppError::new(crate::message_ids::KWIN_SERVICE_NAME_TAKEN)
             }
             other => AppError::backend_start(other),
         })?;
-    let _ = PROCESS.served_kwin.set(connection);
-    // The script retries its `Hello` after `HELLO_BACKOFF_MIN_MS`; wait through that retry but
-    // stay below systemd's startup timeout.
-    wait_for_hello(&PROCESS.kwin, HELLO_GRACE);
+    PROCESS.kwin.follow_layout(connection);
+    if data_home().is_some_and(|home| kwin_script(home).state() != IntegrationState::Absent) {
+        begin_wait(true);
+    }
     Ok(())
 }
 
-/// Waits (bounded) for the script's `Hello` where the script is installed: with no install no
-/// `Hello` can arrive, so selection reports `KWinScriptAbsent` at once.
-fn wait_for_hello(adapter: &KWinWaylandAdapter, grace: Duration) {
+/// Wakes the script beside the start, so a compositor that does not answer never holds it.
+pub(super) fn wake_script(chord: tessera_backend::facets::KeyChord) {
+    std::thread::spawn(move || {
+        if let Err(error) = PROCESS.kwin.wake_script(&chord) {
+            tracing::debug!(%error, "the KWin script was not woken");
+        }
+    });
+}
+
+static HELLO_START: std::sync::Mutex<Option<(Instant, bool)>> = std::sync::Mutex::new(None);
+pub(super) fn begin_wait(script: bool) {
+    *HELLO_START
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((Instant::now(), script));
+}
+fn awaiting_hello(start: Instant, now: Instant, connected: bool, refused: bool) -> bool {
+    now.duration_since(start) < HELLO_GRACE && !connected && !refused
+}
+pub(super) fn waiting() -> bool {
+    integration_deadline().is_some()
+}
+
+pub(super) fn integration_deadline() -> Option<Instant> {
+    let (start, script) = (*HELLO_START
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner))?;
+    awaiting_hello(
+        start,
+        Instant::now(),
+        false,
+        script && PROCESS.kwin.hello_refused(),
+    )
+    .then_some(start + HELLO_GRACE)
+}
+
+pub(super) fn reset_refusal() {
+    PROCESS.kwin.reset_refusal();
+}
+pub(crate) fn wait_for_integrations() {
+    if PROCESS.kwin.serves_endpoint() {
+        wait_for_hello(&PROCESS.kwin);
+    }
+}
+fn wait_for_hello(adapter: &KWinWaylandAdapter) {
     let Some(home) = data_home() else {
         return;
     };
     if kwin_script(home).state() == IntegrationState::Absent {
         return;
     }
-    let deadline = Instant::now() + grace;
-    while Instant::now() < deadline {
-        if adapter.probe().is_available() {
-            return;
-        }
+    let start = Instant::now();
+    let deadline = start + HELLO_GRACE;
+    while awaiting_hello(
+        start,
+        Instant::now(),
+        adapter.probe().is_available(),
+        adapter.hello_refused(),
+    ) {
         let Some(wake_fd) = adapter.wake_fd() else {
             return;
         };
@@ -244,6 +297,30 @@ fn wait_for_hello(adapter: &KWinWaylandAdapter, grace: Duration) {
         let _ = poll(&mut fds, Some(&timeout));
         adapter.drain_wake();
     }
+}
+
+fn desktop_integration(
+    facts: SessionFacts<'_>,
+    sandbox: bool,
+    dirs: Option<&PlatformDirs>,
+) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
+    if sandbox {
+        return None;
+    }
+    if PROCESS.kwin.serves(&facts) {
+        return Some(Arc::new(crate::platform::gnome::DesktopIntegration::new(
+            kwin_script(dirs?.data_home.clone()),
+            Box::new(|| PROCESS.kwin.probe().is_available()),
+        )));
+    }
+    if !PROCESS.gnome.serves(&facts) {
+        return None;
+    }
+    let dirs = dirs?;
+    Some(Arc::new(crate::platform::gnome::DesktopIntegration::new(
+        gnome_extension(dirs.data_home.clone(), dirs.home.clone()),
+        Box::new(|| PROCESS.gnome.probe().is_available()),
+    )))
 }
 
 /// The Linux session adapters.
@@ -271,24 +348,22 @@ impl NativePlatform for Native {
             .try_for_each(|integration| integration(&facts, language))
     }
 
+    /// The KWin script is told at once, so it looks for the next controller without delay. The
+    /// GNOME extension sees its socket close.
+    fn leave_integrations() {
+        if PROCESS.kwin.serves_endpoint() {
+            PROCESS.kwin.leave();
+        }
+    }
+
     /// What a read-only command (`--debug-info`) needs of the integrations: only those that dial a
     /// peer already there. Serving an endpoint would claim a bus name the running controller holds.
     fn connect_integrations_for(facts: SessionFacts<'_>) -> Result<(), AppError> {
         connect_gnome(&facts)
     }
 
-    /// The GNOME Shell extension the preferences window can install and remove, only in a GNOME
-    /// Wayland session (the one the adapter serves) whose user data directory is known. It reads
-    /// "connected" from the adapter's probe: the files match and the handshake succeeded.
     fn integration(facts: SessionFacts<'_>) -> Option<Arc<dyn tessera_ui::IntegrationProvider>> {
-        if !PROCESS.gnome.serves(&facts) {
-            return None;
-        }
-        let dirs = super::dirs().ok()?;
-        Some(Arc::new(crate::platform::gnome::GnomeIntegration::new(
-            gnome_extension(dirs.data_home.clone(), dirs.home.clone()),
-            Box::new(|| PROCESS.gnome.probe().is_available()),
-        )))
+        desktop_integration(facts, super::in_flatpak_sandbox(), super::dirs().ok())
     }
 
     /// What the UI plugins provide: GTK and libadwaita from `libtessera_ui_plugin_gtk.so`, Qt from
@@ -301,15 +376,24 @@ impl NativePlatform for Native {
         registry
     }
 
-    /// `GApplication` registration on the session bus arbitrates the instance.
     fn claim_single_instance() -> Result<bool, AppError> {
-        use tessera_ui::{InstanceClaim, SingleInstancePort};
-        match tessera_ui_platform_freedesktop::contracts::LinuxSingleInstancePort
+        use tessera_ui::{InstanceClaim, SingleInstanceGuard, SingleInstancePort};
+        thread_local! {
+            static HELD: std::cell::OnceCell<Box<dyn SingleInstanceGuard>> = const { std::cell::OnceCell::new() };
+        }
+        let failed = |error: &dyn std::fmt::Display| {
+            AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
+        };
+        let runtime = super::dirs()?
+            .runtime_dir()
+            .map_err(|error| failed(&error))?;
+        super::control::prepare_runtime(runtime).map_err(|error| failed(&error))?;
+        let path = runtime.join("tessera-controller.lock");
+        match tessera_ui_platform_freedesktop::contracts::LinuxSingleInstancePort(&path)
             .acquire()
-            .map_err(|error| {
-                AppError::with_detail(crate::message_ids::LIFECYCLE, error.to_string())
-            })? {
-            InstanceClaim::Primary(_) => Ok(true),
+            .map_err(|error| failed(&error))?
+        {
+            InstanceClaim::Primary(guard) => Ok(HELD.with(|held| held.set(guard).is_ok())),
             InstanceClaim::AlreadyRunning => Ok(false),
         }
     }
@@ -375,6 +459,7 @@ mod tests {
                 < HELLO_GRACE
         );
         assert!(HELLO_GRACE < Duration::from_secs(unit_value("TimeoutStartSec")));
+        assert!(HELLO_GRACE < crate::platform::control::START_WAIT);
     }
 
     #[test]
@@ -440,5 +525,53 @@ mod tests {
             &notice(HelloRefusal::Unverified("sem prova".to_owned())),
         );
         assert!(text.contains("recusado"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+
+    #[test]
+    fn integration_wait_ends_on_either_hello_or_at_ten_seconds() {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(10);
+        let before = deadline - Duration::from_nanos(1);
+        assert!(awaiting_hello(start, before, false, false));
+        assert!(!awaiting_hello(start, deadline, false, false));
+        assert!(!awaiting_hello(start, before, true, false));
+        assert!(!awaiting_hello(start, before, false, true));
+    }
+
+    #[test]
+    fn integration_provider_selects_the_desktop_and_excludes_flatpak() {
+        use tessera_i18n::ids as m;
+        let home = tempfile::tempdir().expect("a home of its own");
+        let base = crate::platform::BaseDirs {
+            home: home.path().to_path_buf(),
+            config: home.path().join("config"),
+            data: home.path().join("data"),
+            state: None,
+            runtime: None,
+        };
+        let dirs = PlatformDirs::from_base(Some(Platform::Linux), base, |_| None);
+        for (desktop, protocol, expected) in [
+            ("GNOME", "wayland", Some(m::UI_INTEGRATION_GNOME_TITLE)),
+            ("KDE", "wayland", Some(m::UI_INTEGRATION_SCRIPT_TITLE)),
+            ("XFCE", "x11", None),
+            ("KDE", "x11", None),
+        ] {
+            let facts = || {
+                SessionFacts::default()
+                    .with_desktop(Some(desktop))
+                    .with_session_type(Some(protocol))
+            };
+            assert_eq!(
+                desktop_integration(facts(), false, Some(&dirs))
+                    .map(|p| p.status().kind.title_id()),
+                expected
+            );
+            assert!(desktop_integration(facts(), true, Some(&dirs)).is_none());
+        }
     }
 }

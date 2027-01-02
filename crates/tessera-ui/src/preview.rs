@@ -6,12 +6,14 @@
 //! `tessera-core` layout frames, so the documentation SVGs and the native
 //! widget draw the same geometry on the same timeline.
 
+pub mod artwork;
 mod build;
 mod cells;
 mod easing;
 mod palette;
 mod picture;
 mod plan;
+mod presentation;
 mod scene;
 mod screen;
 mod spacing;
@@ -28,7 +30,7 @@ pub use cells::{
     thumbnail_hidden, thumbnail_hidden_with, thumbnail_plan,
 };
 pub(crate) use easing::EASING;
-pub use easing::{SWAP_MS, ease, scene_poses, swap_pose, swapping, window_pose};
+pub use easing::{ease, window_pose};
 pub use palette::{PreviewColor, PreviewPalette, PreviewRect, WindowColors};
 pub(crate) use palette::{TILE_GAP_FLOOR_PX, WINDOW_GAP, WINDOW_RADIUS, WINDOW_STROKE};
 pub use picture::{extent, scene_plan, scene_plan_settled, spacing_plan};
@@ -36,6 +38,7 @@ pub use plan::{
     Badge, Canvas, CellPlan, PaletteRole, PictureClock, PictureFit, PicturePlan, RoundRect,
     ScreenGradient, ScreenPlan, Strip, TitleLine, WindowPlan,
 };
+pub use presentation::*;
 pub use scene::{PreviewScene, PreviewWindow, WindowPose};
 pub use screen::{screen_frame_height, screen_picture};
 
@@ -49,10 +52,7 @@ pub use spacing::{
     LayoutSpacing, SpacedWindow, SpacingStyle, main_pane_ratio_fraction, spacing_rects,
     spacing_windows, thumb_percent, visible_windows,
 };
-pub use spacing_svg::{
-    render_spacing_svg, render_spacing_svg_with, render_spacing_windows_svg,
-    render_spacing_windows_svg_with,
-};
+pub use spacing_svg::{render_spacing_windows_svg, render_spacing_windows_svg_with};
 pub use svg::{render_svg, render_svg_with};
 
 /// Sample windows in a scene unless the page asks for another count.

@@ -138,12 +138,10 @@ fn verify_localized_search_and_keyboard_focus(locale: &str, query: &str) {
         hit.entry.anchor
     );
 
-    // 7. Clearing query hides the results and keeps the section navigation
-    search.set_text("");
-    support::settle_layout();
+    // 7. The choice ends the search and keeps the section navigation
     assert!(
-        nav_buttons(&results_list).is_empty() && !results_list.is_visible(),
-        "clearing search empties and hides the results in locale '{locale}'"
+        search.text().is_empty() && !results_list.is_visible(),
+        "choosing a result clears the query and closes the results in locale '{locale}'"
     );
     assert_eq!(
         nav_section_rows(&nav_list),

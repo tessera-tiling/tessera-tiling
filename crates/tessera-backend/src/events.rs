@@ -9,6 +9,9 @@ pub mod queue;
 pub mod shell;
 pub mod sink;
 
+pub mod lifecycle;
+pub mod move_size;
+pub mod retention;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tessera_core::WorkspaceId;
@@ -121,6 +124,8 @@ pub enum BackendEvent {
     WindowMetadataChanged(WindowId),
     /// Debounced hover, not a request to steal focus from modal clients.
     PointerEntered(WindowId),
+    /// A completed primary click on a managed window, excluding moves and resizes.
+    WindowClicked(WindowId),
     /// Position-only change observed while a pointer button was held.
     /// Policy (swap versus float) belongs to the application.
     WindowDragged {
@@ -132,7 +137,7 @@ pub enum BackendEvent {
         window: WindowId,
         target: DropTarget,
     },
-    /// Window was resized with the mouse and released with `frame`.
+    /// Frame observed during a pointer resize or at release. The hold identifies a live grab.
     WindowResizedByMouse {
         window: WindowId,
         frame: tessera_core::geometry::Rect,
@@ -178,6 +183,34 @@ pub enum BackendEvent {
     },
 }
 
+/// The platform-neutral kind used to classify event queue behavior.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BackendEventKind {
+    WindowMovement,
+    WindowRename,
+    PickCompletion,
+    Shortcut,
+    ShellRestart,
+    Other,
+}
+
+impl BackendEventKind {
+    /// Whether adjacent events of this kind can collapse to one.
+    #[must_use]
+    pub const fn coalesces(self) -> bool {
+        matches!(self, Self::WindowMovement | Self::WindowRename)
+    }
+
+    /// Whether this event kind must survive a full producer queue.
+    #[must_use]
+    pub const fn survives_flood(self) -> bool {
+        matches!(
+            self,
+            Self::PickCompletion | Self::Shortcut | Self::ShellRestart
+        )
+    }
+}
+
 impl BackendEvent {
     /// Whether this event may have changed the window, output or workspace inventory.
     ///
@@ -201,6 +234,7 @@ impl BackendEvent {
             | Self::SessionInvalidated { .. }
             | Self::SnapshotReady { .. } => true,
             Self::PointerEntered(_)
+            | Self::WindowClicked(_)
             | Self::KeyboardLayoutChanged
             | Self::ShortcutTriggered(_)
             | Self::WindowPicked { .. }

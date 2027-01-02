@@ -1,33 +1,103 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live HUD acceptance (iced task 3.3): the real iced daemon shows one card, and after a few
 //! seconds, on the daemon's own thread, the window the session gave it is inspected: no
-//! frame, above the other windows, never focused, click-through. No harness: winit wants the
-//! main thread. A session without a display prints `UNRUN` and exits 0; UNRUN is never a pass.
+//! frame, above the other windows, never focused, click-through. On X11 a second card has an
+//! action: a held press on it leaves the focus where it was. No harness: winit wants the main
+//! thread. A session without a display prints `UNRUN` and exits 3; UNRUN is never a pass.
 
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HudMessage, HudNotice, HudPlacement, NativeWindow};
+use tessera_ui::hud::{HudMessage, HudNotice, HudPlacement, HudSurface, NativeWindow};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::{AppLifecycle, HudHost, Timers};
 use tessera_ui_iced::IcedRuntime;
 use tessera_ui_iced::runtime::IcedRenderer;
 
+/// The case this run reports.
+fn scenario() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if let Some(name) = card_badge::scenario() {
+        return name;
+    }
+    let scenarios: &[&str] = if cfg!(windows) {
+        &["card_order", "card_room"]
+    } else {
+        &[]
+    };
+    tessera_ui_test_support::report::scenario("smoke_hud_live", scenarios)
+}
+
+static REPORT: std::sync::Mutex<
+    Option<(tessera_ui_test_support::report::Report, std::time::Instant)>,
+> = std::sync::Mutex::new(None);
+
+fn finish_report(outcome: tessera_ui_test_support::report::Outcome<'_>) {
+    if let Some((mut report, started)) = REPORT.lock().expect("test report lock").take() {
+        report
+            .case(scenario(), outcome, started.elapsed())
+            .expect("write test report");
+    }
+}
 /// How long the card shows before the check runs: enough for the window to open and be dressed.
 const SETTLE: Duration = Duration::from_secs(5);
 
+#[cfg(target_os = "linux")]
+#[path = "smoke_hud_live/card_badge.rs"]
+mod card_badge;
+
+#[cfg(windows)]
+#[path = "smoke_hud_live/card_order.rs"]
+mod card_order;
+#[cfg(windows)]
+#[path = "smoke_hud_live/card_room.rs"]
+mod card_room;
+
 fn main() -> ExitCode {
+    *REPORT.lock().expect("test report lock") = tessera_ui_test_support::report::Report::from_env(
+        "tessera-ui-iced::smoke_hud_live",
+        &[scenario()],
+    )
+    .expect("open test report")
+    .map(|report| (report, std::time::Instant::now()));
+    #[cfg(target_os = "linux")]
+    if let Some(result) = card_badge::requested() {
+        return result;
+    }
+    #[cfg(windows)]
+    if let Some(result) = card_order::requested().or_else(card_room::requested) {
+        if result == ExitCode::SUCCESS {
+            finish_report(tessera_ui_test_support::report::Outcome::Passed);
+        } else {
+            finish_report(tessera_ui_test_support::report::Outcome::Failed(
+                "HUD case failed",
+            ));
+        }
+        return result;
+    }
+    #[cfg(target_os = "macos")]
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "needs TESSERA_DISPOSABLE_DESKTOP=1",
+        ));
+    }
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_hud_live");
     #[cfg(target_os = "linux")]
     if wayland::session() {
         return wayland::main();
     }
     let Some(before) = session::before() else {
+        finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+            "no display session",
+        ));
         println!("UNRUN hud_live: no display session");
-        return ExitCode::SUCCESS;
+        return ExitCode::from(3);
     };
     let placement = HudPlacement::WindowManager(NativeWindow {
         id: 0,
@@ -36,27 +106,38 @@ fn main() -> ExitCode {
     });
     show(
         placement,
-        Box::new(move || {
-            std::process::exit(report(&session::checks(&before)));
+        Box::new(move |_runtime, _surface| {
+            let checks = session::checks(&before);
+            #[cfg(target_os = "linux")]
+            session::press(_runtime, _surface, before, checks);
+            #[cfg(not(target_os = "linux"))]
+            std::process::exit(report(&checks));
         }),
     )
 }
 
+type AfterShown = Box<dyn FnOnce(&IcedRuntime, &dyn HudSurface)>;
+
 /// Shows one card through the real daemon and runs `after` on the daemon's thread once the
 /// window had time to open and be dressed. Only returns when the daemon fails.
-fn show(placement: HudPlacement, after: Box<dyn FnOnce()>) -> ExitCode {
-    let runtime = IcedRuntime::new(IcedRenderer::Wgpu, placement);
+fn show(placement: HudPlacement, after: AfterShown) -> ExitCode {
+    let runtime = Rc::new(IcedRuntime::new(IcedRenderer::Wgpu, placement));
     let localizer = Arc::new(Localizer::with_locale("en"));
-    let surface = runtime.create_hud(
+    let surface: Rc<dyn HudSurface> = Rc::from(runtime.create_hud(
         Duration::from_secs(60),
         Arc::clone(&localizer),
         DrawnValues::DEFAULT,
-    );
+    ));
     let notice = HudNotice::new(HudMessage::WindowCount(3), &localizer);
-    surface.show(&hud(&notice));
     surface.place_within(Rect::new(0, 0, 1024, 768).expect("work area"));
-    runtime.once_after(SETTLE, after);
+    surface.show(&hud(&notice));
+    let shown = Rc::clone(&surface);
+    let running = Rc::clone(&runtime);
+    runtime.once_after(SETTLE, Box::new(move || after(&running, &*shown)));
     let code = runtime.run(&[]);
+    finish_report(tessera_ui_test_support::report::Outcome::Failed(
+        "the daemon exited before the check ran",
+    ));
     println!("FAIL hud_live: the daemon exited ({code}) before the check ran");
     ExitCode::FAILURE
 }
@@ -68,6 +149,11 @@ fn report(checks: &[(&str, bool)]) -> i32 {
         println!("{} hud_live: {name}", if *ok { "PASS" } else { "FAIL" });
     }
     println!("hud_live: {} checks, {failed} failed", checks.len());
+    if let Some((name, _)) = checks.iter().find(|(_, ok)| !ok) {
+        finish_report(tessera_ui_test_support::report::Outcome::Failed(name));
+    } else {
+        finish_report(tessera_ui_test_support::report::Outcome::Passed);
+    }
     i32::from(failed != 0)
 }
 
@@ -78,9 +164,8 @@ fn report(checks: &[(&str, bool)]) -> i32 {
 mod wayland {
     use std::process::{Command, ExitCode};
 
-    use tessera_ui::hud::HudPlacement;
+    use tessera_ui::hud::{HudPlacement, session_placement};
     use tessera_ui::{Platform, UiSessionFacts};
-    use tessera_ui_iced::placement_for;
 
     pub fn session() -> bool {
         std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
@@ -89,14 +174,14 @@ mod wayland {
                 .is_none_or(|kind| kind != "x11")
     }
 
-    /// Where the HUD goes on this session, by the provider's own rule.
+    /// Where the HUD goes on this session.
     fn placement() -> HudPlacement {
         // The runner names the desktop its compositor belongs to (`--desktop=KDE`); a login
         // session has it in `XDG_CURRENT_DESKTOP`.
         let desktop = std::env::args()
             .find_map(|arg| arg.strip_prefix("--desktop=").map(str::to_owned))
             .or_else(|| std::env::var("XDG_CURRENT_DESKTOP").ok());
-        placement_for(
+        session_placement(
             &UiSessionFacts::new(Platform::Linux)
                 .with_desktop(desktop.as_deref())
                 .with_session_type(Some("wayland")),
@@ -106,12 +191,16 @@ mod wayland {
     pub fn main() -> ExitCode {
         if std::env::var_os("WAYLAND_DEBUG").is_some() {
             // The traced child: show the card, then leave.
-            return super::show(placement(), Box::new(|| std::process::exit(0)));
+            super::finish_report(tessera_ui_test_support::report::Outcome::Unrun(
+                "trace child does not check the result",
+            ));
+            return super::show(placement(), Box::new(|_, _| std::process::exit(0)));
         }
         let exe = std::env::current_exe().expect("this test binary");
         let child = Command::new(exe)
             .args(std::env::args().skip(1))
             .env("WAYLAND_DEBUG", "1")
+            .env_remove("TESSERA_TEST_REPORT")
             .output()
             .expect("the traced child starts");
         let trace = String::from_utf8_lossy(&child.stderr);
@@ -192,12 +281,22 @@ mod wayland {
 
 #[cfg(target_os = "linux")]
 mod session {
+    use std::sync::Arc;
+
+    use tessera_ui::Timers as _;
+    use tessera_ui::hud::HudSurface;
+    use tessera_ui::tray::TrayAction;
+    use tessera_ui::working_set::{Card, CardEvent};
+    use tessera_ui_iced::IcedRuntime;
     use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
     use x11rb::protocol::shape::{ConnectionExt as _, SK};
     use x11rb::protocol::xproto::{
-        ConnectionExt as _, CreateWindowAux, MapState, Window, WindowClass,
+        ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, MapState, StackMode,
+        Window, WindowClass,
     };
     use x11rb::rust_connection::RustConnection;
+    use x11rb::wrapper::ConnectionExt as _;
 
     /// An ordinary client window the card must stay above, and the input focus with it open.
     pub struct Before {
@@ -235,6 +334,145 @@ mod session {
             client,
             focus,
         })
+    }
+
+    /// Shows a card with an action and holds the pointer button on it, from a thread of its own so
+    /// the daemon goes on drawing. Ends the run with `checks` and what the press did, on the
+    /// daemon's own thread: an exit from another one takes the graphics driver away while it draws.
+    pub fn press(
+        runtime: &IcedRuntime,
+        surface: &dyn HudSurface,
+        before: Before,
+        mut checks: Vec<(&'static str, bool)>,
+    ) {
+        let progress = Card {
+            title: "Desk".into(),
+            placed: 0,
+            total: 1,
+            lines: vec![],
+            action: Some("Cancel".into()),
+            close: None,
+            speak: true,
+        };
+        let (pressed, actions) = std::sync::mpsc::channel();
+        let input = surface.input().expect("the card hears a press");
+        input.bind(Arc::new(move |action| {
+            let _ = pressed.send(action);
+        }));
+        surface.show(&progress.tree());
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(super::SETTLE);
+            checks.extend(held_press(&before));
+            checks.push((
+                "the press runs the action",
+                actions.recv_timeout(super::SETTLE)
+                    == Ok(TrayAction::SessionCard(CardEvent::Cancel)),
+            ));
+            let _ = done.send(checks);
+        });
+        runtime.every(
+            std::time::Duration::from_millis(50),
+            Box::new(move || {
+                if let Ok(checks) = finished.try_recv() {
+                    std::process::exit(super::report(&checks));
+                }
+                true
+            }),
+        );
+    }
+
+    fn held_press(before: &Before) -> Vec<(&'static str, bool)> {
+        let (conn, screen) = x11rb::connect(None).expect("the X server answers");
+        let root = conn.setup().roots[screen].root;
+        let atom = |name: &[u8]| conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
+        let Some(card) = find(&conn, root, atom(b"_NET_WM_NAME"), atom(b"UTF8_STRING")) else {
+            return vec![("a card with an action shows", false)];
+        };
+        let size = conn.get_geometry(card).unwrap().reply().unwrap();
+        let origin = conn.translate_coordinates(card, root, 0, 0);
+        let origin = origin.unwrap().reply().unwrap();
+        // The clear room of the window is no part of its input shape: a press there goes below.
+        let shape = conn.shape_get_rectangles(card, SK::INPUT);
+        let shape = shape.unwrap().reply().unwrap().rectangles;
+        let [taken] = shape[..] else {
+            println!("DETAIL hud_live: input shape {shape:?}");
+            return vec![("the card alone takes a press", false)];
+        };
+        let compositor = atom(format!("_NET_WM_CM_S{screen}").as_bytes());
+        let compositor = conn.get_selection_owner(compositor).unwrap();
+        let clear = compositor.reply().unwrap().owner != x11rb::NONE;
+        println!("DETAIL hud_live: window {size:?} takes {taken:?}, compositor {clear}");
+        let alone = (taken.x > 0 && taken.y > 0) == clear
+            && (taken.width < size.width && taken.height < size.height) == clear;
+        let xdotool = |args: &[&str]| {
+            let status = std::process::Command::new("xdotool").args(args).status();
+            assert!(status.expect("xdotool runs").success(), "xdotool {args:?}");
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        };
+        let card_style = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.hud;
+        let inset = card_style.padding_bottom + card_style.title_font_size + 6;
+        // The label of the button is longer than the title, so the button reaches the right padding.
+        let aside = card_style.padding_right + card_style.title_font_size;
+        // A window right under the card, which counts the clicks that reach it.
+        let ground = conn.generate_id().unwrap();
+        let screen = &conn.setup().roots[screen];
+        let look = CreateWindowAux::new()
+            .override_redirect(1)
+            .background_pixel(screen.white_pixel)
+            .event_mask(EventMask::BUTTON_PRESS);
+        let (wide, high) = (screen.width_in_pixels, screen.height_in_pixels);
+        let class = WindowClass::INPUT_OUTPUT;
+        conn.create_window(0, ground, root, 0, 0, wide, high, 0, class, 0, &look)
+            .unwrap();
+        let under = ConfigureWindowAux::new()
+            .sibling(card)
+            .stack_mode(StackMode::BELOW);
+        conn.configure_window(ground, &under).unwrap();
+        conn.map_window(ground).unwrap();
+        conn.sync().unwrap();
+        let (left, top) = (origin.dst_x + taken.x, origin.dst_y + taken.y);
+        let click = |x: i16, y: i16| {
+            xdotool(&["mousemove", &x.to_string(), &y.to_string()]);
+            xdotool(&["click", "1"]);
+            conn.sync().unwrap();
+            std::iter::from_fn(|| conn.poll_for_event().unwrap())
+                .any(|event| matches!(event, Event::ButtonPress(_)))
+        };
+        let above = click(left + taken.width as i16 / 2, top - 5);
+        let beside = click(left - 5, top + taken.height as i16 / 2);
+        let badge = click(left + 30, top - 8);
+        let kept = !click(left + 5, top + taken.height as i16 / 2);
+        let focus = || conn.get_input_focus().unwrap().reply().unwrap().focus;
+        xdotool(&[
+            "mousemove",
+            &(i32::from(origin.dst_x + taken.x) + i32::from(taken.width) - aside as i32)
+                .to_string(),
+            &(i32::from(origin.dst_y + taken.y) + i32::from(taken.height) - inset as i32)
+                .to_string(),
+        ]);
+        xdotool(&["mousedown", "1"]);
+        let held = focus();
+        xdotool(&["mouseup", "1"]);
+        vec![
+            ("a card with an action shows", true),
+            ("the card alone takes a press, not its clear room", alone),
+            ("a click above the card reaches the window below", above),
+            ("a click beside the card reaches the window below", beside),
+            (
+                "a click on the badge above the edge reaches the window below",
+                badge,
+            ),
+            ("a click on the card does not", kept),
+            (
+                "a held press leaves the input focus where it was",
+                held == before.focus,
+            ),
+            (
+                "the released press leaves the input focus where it was",
+                focus() == before.focus,
+            ),
+        ]
     }
 
     fn find(conn: &RustConnection, parent: Window, net_name: u32, utf8: u32) -> Option<Window> {
@@ -416,6 +654,12 @@ mod session {
                 hud.level() >= NSFloatingWindowLevel,
             ),
             ("it is not the key window", !hud.isKeyWindow()),
+            (
+                "its badge stands over it in a window that takes no click",
+                hud.childWindows().is_some_and(|all| {
+                    all.count() == 1 && all.iter().all(|badge| badge.ignoresMouseEvents())
+                }),
+            ),
         ]
     }
 }

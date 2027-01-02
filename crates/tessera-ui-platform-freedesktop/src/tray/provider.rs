@@ -62,13 +62,6 @@ impl BackendState {
     }
 }
 
-#[cfg(test)]
-impl Default for SniTrayBackend {
-    fn default() -> Self {
-        Self::new(&DrawnValues::DEFAULT)
-    }
-}
-
 impl SniTrayBackend {
     /// A backend with `drawn`, until a realization hands it its own.
     pub fn new(drawn: &DrawnValues) -> Self {

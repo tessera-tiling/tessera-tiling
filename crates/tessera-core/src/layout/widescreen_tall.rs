@@ -57,6 +57,7 @@ pub(super) fn widescreen_tall(
     restack(
         &mut columns,
         Strip {
+            axis: None,
             start: area.x(),
             length: area.width(),
             floors: &column_floors,
@@ -64,7 +65,16 @@ pub(super) fn widescreen_tall(
             range: 0..span,
         },
         false,
-    )?;
+    )
+    .map_err(|error| {
+        group_error(
+            error,
+            super::SizeAxis::Width,
+            0..count,
+            &column_floors,
+            area.width(),
+        )
+    })?;
     let secondary_width = if secondary > 0 {
         columns.pop().map_or(secondary_width, |(_, width)| width)
     } else {
@@ -102,6 +112,7 @@ pub(super) fn widescreen_tall(
         };
         for (y, height) in divide_with_floors(
             Strip {
+                axis: Some(super::SizeAxis::Height),
                 start: area.y(),
                 length: area.height(),
                 floors: height_floors,

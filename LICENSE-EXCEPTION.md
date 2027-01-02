@@ -2,9 +2,10 @@
 
 Copyright (c) 2026 Fábio Luciano Nogueira de Góis
 
-Tessera is licensed under the GNU General Public License, version 3 or (at your option) any
-later version (`LICENSE`). As the copyright holder, I grant this additional permission under
-section 7 of that license.
+The core of Tessera (every file outside `crates/tessera-pro/`, except the separate works and
+third-party parts named below) is licensed under the GNU General
+Public License, version 3 or (at your option) any later version (`LICENSE`). As the copyright
+holder, I grant this additional permission under section 7 of that license.
 
 If you modify Tessera, or any covered work, by linking or combining it with either of these
 components, or with a modified version of them:

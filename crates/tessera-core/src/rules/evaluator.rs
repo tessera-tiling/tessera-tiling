@@ -274,14 +274,6 @@ impl PlacementVerdict {
         matches!(self, Self::Tiled)
     }
 
-    /// The reason the window holds no tiled frame; `None` when it tiles.
-    pub const fn untiled_reason(self) -> Option<UntiledReason> {
-        match self {
-            Self::Tiled => None,
-            Self::Untiled(reason) => Some(reason),
-        }
-    }
-
     /// The tiling state this verdict puts the window in.
     pub const fn class(self) -> WindowPlacementClass {
         use UntiledReason::*;

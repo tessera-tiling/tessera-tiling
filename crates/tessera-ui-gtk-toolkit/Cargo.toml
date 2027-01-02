@@ -16,7 +16,9 @@ tessera-settings = { workspace = true }
 tessera-core = { workspace = true }
 tessera-i18n = { workspace = true }
 gtk4.workspace = true
+gdk4-wayland.workspace = true
 gdk4-x11.workspace = true
+x11rb = { workspace = true, features = ["shape"] }
 # The StatusNotifierItem tray and the FreeDesktop notification `create_tray` and `create_notifier` use.
 tessera-ui-platform-freedesktop = { workspace = true }
 tracing.workspace = true
@@ -24,15 +26,12 @@ tessera-ui = { workspace = true }
 tessera-ui-tables = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-# The root-grab regression test takes a key on the root window the way the daemon does.
-x11rb = { workspace = true }
 tempfile = { workspace = true }
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
 # Shared GTK test support, kept separate from the published GTK API.
 tessera-ui-linux-test-support.workspace = true
 # The AT-SPI tree probe reads the accessibility bus the way a screen reader does.
-zbus = { workspace = true }
 # The preview's step error.
 thiserror = { workspace = true }
 

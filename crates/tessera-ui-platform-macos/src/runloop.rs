@@ -46,7 +46,6 @@ mod imp {
     fn main_thread() -> MainThreadMarker {
         MainThreadMarker::new().expect("the AppKit runtime must be driven from the main thread")
     }
-
     /// `kCoreEventClass` and `kAEQuitApplication` ('aevt', 'quit'): the Apple event that
     /// logout, restart, shutdown, AppleScript `quit` and Activity Monitor's Quit send.
     /// `objc2-core-services` defines them but is not a dependency.
@@ -59,7 +58,7 @@ mod imp {
         #[thread_kind = MainThreadOnly]
         #[name = "TesseraAppDelegate"]
         #[ivars = Handlers]
-        struct AppDelegate;
+        pub struct AppDelegate;
 
         // SAFETY: `NSObjectProtocol` has no extra requirements.
         unsafe impl NSObjectProtocol for AppDelegate {}
@@ -107,7 +106,7 @@ mod imp {
             /// other first launch (Finder, `open`) shows Preferences, as `--preferences` asks.
             #[unsafe(method(applicationDidFinishLaunching:))]
             fn application_did_finish_launching(&self, _notification: &NSNotification) {
-                if !launched_as_login_item() {
+                if tessera_ui::preferences::window_actions::launch_activates(launched_as_login_item()) {
                     call(&self.ivars().launch);
                 }
             }
@@ -158,7 +157,7 @@ mod imp {
     );
 
     /// What the delegate does on the events [`run`] hands it.
-    struct Handlers {
+    pub struct Handlers {
         /// What a reopen request does.
         reopen: RefCell<Option<Rc<dyn Fn()>>>,
         /// What the first launch does.
@@ -166,7 +165,8 @@ mod imp {
     }
 
     impl AppDelegate {
-        fn new(
+        /// Creates the application's responder for menu and lifecycle actions.
+        pub fn new(
             mtm: MainThreadMarker,
             reopen: Rc<dyn Fn()>,
             launch: Rc<dyn Fn()>,
@@ -314,13 +314,13 @@ mod imp {
         }
     }
 
-    pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) {
+    pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) -> Pending {
         let callback = RefCell::new(callback);
-        schedule(interval, true, move |timer| {
+        Pending(schedule(interval, true, move |timer| {
             if !(callback.borrow_mut())() {
                 timer.invalidate();
             }
-        });
+        }))
     }
 
     /// A timer scheduled by [`once_after`]; cancelling it keeps its callback from running.
@@ -498,7 +498,9 @@ mod imp {
 
     pub fn activate() {}
 
-    pub fn every(_interval: Duration, _callback: Box<dyn FnMut() -> bool>) {}
+    pub fn every(_interval: Duration, _callback: Box<dyn FnMut() -> bool>) -> Pending {
+        Pending
+    }
 
     pub struct Pending;
 
@@ -529,6 +531,9 @@ fn is_login_item_launch(event_id: u32, prop_data: Option<u32>) -> bool {
     event_id == u32::from_be_bytes(*b"oapp") && prop_data == Some(u32::from_be_bytes(*b"lgit"))
 }
 
+#[cfg(target_os = "macos")]
+pub use imp::AppDelegate;
+
 /// Installs the main menu worded in `localizer`, at start and again when the language changes.
 /// It needs the main thread: anywhere else nothing is installed.
 pub fn install_main_menu(localizer: &Localizer) {
@@ -555,12 +560,31 @@ pub fn set_about_handler(handler: std::rc::Rc<dyn Fn()>) {
     imp::set_about_handler(handler);
 }
 
-pub fn activate() {
-    imp::activate();
+/// What takes the requests of a test program for the activation.
+pub type ActivationTap = std::rc::Rc<dyn Fn()>;
+
+thread_local! {
+    static ACTIVATION_TAP: std::cell::RefCell<Option<ActivationTap>> =
+        const { std::cell::RefCell::new(None) };
 }
 
-pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) {
-    imp::every(interval, callback);
+/// Gives each request of this thread to come forward to `tap`, and the system gets none: the port
+/// of a test program, which must not take the keyboard from the person at the Mac. With `None`,
+/// as in the product, the requests go to the system.
+pub fn set_activation_tap(tap: Option<ActivationTap>) {
+    ACTIVATION_TAP.set(tap);
+}
+
+pub fn activate() {
+    match ACTIVATION_TAP.with_borrow(Clone::clone) {
+        Some(tap) => tap(),
+        None => imp::activate(),
+    }
+}
+
+/// Runs `callback` repeatedly; the returned handle can cancel it.
+pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) -> Pending {
+    imp::every(interval, callback)
 }
 
 /// Runs `callback` once after `delay`; the returned handle cancels it.
@@ -577,10 +601,22 @@ pub fn register_wake(
 
 #[cfg(test)]
 mod tests {
-    use super::is_login_item_launch;
+    use super::{activate, is_login_item_launch, set_activation_tap};
 
     fn code(four: &[u8; 4]) -> u32 {
         u32::from_be_bytes(*four)
+    }
+
+    /// A test thread is not the main thread, so a request that reached AppKit would panic.
+    #[test]
+    fn a_tapped_request_to_come_forward_does_not_reach_the_system() {
+        let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+        let count = std::rc::Rc::clone(&asked);
+        set_activation_tap(Some(std::rc::Rc::new(move || count.set(count.get() + 1))));
+        activate();
+        activate();
+        set_activation_tap(None);
+        assert_eq!(asked.get(), 2);
     }
 
     #[test]

@@ -2,9 +2,13 @@
 //! The keys of a page: the shortcuts it installs, what each key does and the order hint it draws.
 
 use super::*;
+use tessera_ui::preferences::chord::NamedKey;
+use tessera_ui::toolkit::event::reorder::{
+    DirectionalOrder, combined_order_hint, order_arrow, ordered_rows,
+};
 
 impl PageView {
-    /// Puts the key controller of the gallery on `root`, once.
+    /// Puts the key controller of the page on `root`, once.
     pub(super) fn install_keys(&self, root: &gtk4::Widget) {
         if self
             .keyed
@@ -31,19 +35,22 @@ impl PageView {
         *self.keyed.borrow_mut() = Some(root.downgrade());
     }
 
-    /// The keys of the Layouts gallery, on the row or the card that holds the focus: Alt plus an
-    /// arrow moves the layout one place, Delete (on the card itself, not on a field inside it)
-    /// presses its remove button. Whether the move or the press is offered is the state's to say.
+    /// The keys of the rows the reader puts in order, on the row or the card of a layout that holds
+    /// the focus: Alt plus an arrow moves what it shows one place, Delete (on the row or the card
+    /// of a layout itself, not on a field inside it) presses its remove button. Whether the move or
+    /// the press is offered is the state's to say.
     pub(in crate::preferences::window) fn key(&self, key: Key, modifiers: ModifierType) -> bool {
-        let alt = modifiers.contains(ModifierType::ALT_MASK);
+        let mods = crate::peers::mods_of(modifiers);
         let Some(tree) = self.tree.borrow().clone() else {
             return false;
         };
         let page = tree.root().id.clone();
         let detail = detail_id(&page);
-        let step = match key {
-            Key::Up | Key::Left if alt => Some(CycleMove::Earlier),
-            Key::Down | Key::Right if alt => Some(CycleMove::Later),
+        let arrow = match key {
+            Key::Up => Some(NamedKey::Up),
+            Key::Down => Some(NamedKey::Down),
+            Key::Left => Some(NamedKey::Left),
+            Key::Right => Some(NamedKey::Right),
             Key::Delete => None,
             _ => return false,
         };
@@ -54,11 +61,9 @@ impl PageView {
         else {
             return false;
         };
-        let target = tree
-            .nodes()
-            .filter(|node| {
-                (node.kind == NodeKind::ListRow && node.look == Look::CycleRow) || node.id == detail
-            })
+        let target = ordered_rows(&tree)
+            .filter(|row| key != Key::Delete || row.look == Look::CycleRow)
+            .chain(tree.get(&detail))
             .find_map(|node| {
                 let widget = self.native(&node.id)?;
                 // The focus may sit on the row/card itself or on the wrapper around it.
@@ -74,30 +79,21 @@ impl PageView {
         let Some(held) = target else {
             return false;
         };
-        let Some(step) = step else {
+        let Some(arrow) = arrow else {
             if held.kind == NodeKind::ListRow && held.state != NodeState::Checked(true) {
                 (self.post)(WindowInput::Edit(held.id.clone(), Edit::Press));
             }
             (self.post)(WindowInput::Edit(remove_id(&page), Edit::Press));
             return true;
         };
-        // The card moves the layout it shows, the selected row.
-        let rows: Vec<&TreeNode> = tree
-            .nodes()
-            .filter(|node| node.kind == NodeKind::ListRow && node.look == Look::CycleRow)
-            .collect();
-        let place = rows.iter().position(|row| {
-            if held.kind == NodeKind::ListRow {
-                row.id == held.id
-            } else {
-                row.state == NodeState::Checked(true)
-            }
+        let Some(arrow) = order_arrow(arrow, mods, DirectionalOrder::of(held)) else {
+            return false;
+        };
+        // The core moves what the row or the card shows.
+        (self.post)(WindowInput::Reorder {
+            node: held.id.clone(),
+            arrow,
         });
-        if let Some((from, to)) =
-            place.and_then(|from| Some((from, step.target(from, rows.len())?)))
-        {
-            (self.post)(WindowInput::MoveItem { from, to });
-        }
         true
     }
 
@@ -112,14 +108,11 @@ impl PageView {
     ) {
         // The tree declares the hint as a sentence and the keys sentence; the sentence label
         // takes both, so the keys sentence is hidden.
-        let hint = page.child("areas").child("hint");
-        let Some(label) = realizer
-            .native(&hint.child("sentence"))
-            .and_downcast::<gtk4::Label>()
-        else {
+        let (sentence, more) = combined_order_hint(page);
+        let Some(label) = realizer.native(&sentence).and_downcast::<gtk4::Label>() else {
             return;
         };
-        if let Some(more) = realizer.native(&hint.child("more")) {
+        if let Some(more) = realizer.native(&more) {
             more.set_visible(false);
         }
         let lead = segments
@@ -164,6 +157,9 @@ impl PageView {
         }
         let keys = gtk4::Box::new(gtk4::Orientation::Horizontal, self.order_key_gap);
         keys.set_widget_name(ORDER_KEYS);
+        // The core declares this phrase an inline run of the sentence before it: mark it so
+        // the wrapping layout runs it on in that sentence's last line when it fits there.
+        keys.add_css_class(crate::peers::INLINE_RUN);
         keys.set_valign(gtk4::Align::Center);
         for segment in &segments[lead..] {
             let (text, cap) = match segment {
@@ -178,7 +174,13 @@ impl PageView {
             keys.append(&part);
         }
         match (&slot, &flow) {
-            (Some(slot), Some(flow)) => flow.insert(&keys, slot.index() + 1),
+            (Some(slot), Some(flow)) => {
+                flow.insert(&keys, slot.index() + 1);
+                // The child that GTK puts around the keys has the padding of the theme.
+                if let Some(item) = keys.parent() {
+                    item.add_css_class("tessera-flow-child");
+                }
+            }
             _ => keys.insert_after(&parent, Some(&label)),
         }
     }

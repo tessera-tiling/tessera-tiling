@@ -11,8 +11,8 @@ use tessera_ui::autostart::{
 };
 use tessera_ui::{APP_NAME, APPLICATION_ID};
 use tessera_ui_platform_freedesktop::autostart::{
-    AutostartPaths, ServiceError, ServiceVerb, UNIT, execute, is_autostart_enabled_with,
-    render_unit, set_autostart_enabled,
+    AutostartPaths, ServiceError, ServiceManager, ServiceVerb, UNIT, execute,
+    is_autostart_enabled_with, render_unit, set_autostart_enabled,
 };
 
 #[path = "support/autostart_fixture.rs"]
@@ -388,6 +388,38 @@ fn set_autostart_enabled_true_restores_menu_copy_when_enable_fails() {
     assert!(result.is_err());
     assert_eq!(std::fs::read_to_string(&menu).unwrap(), SHIPPED.menu_entry);
     assert!(!desktop.exists());
+}
+
+/// Another program writes the entry after Tessera saw none and before it writes its own.
+#[test]
+fn a_failed_enable_keeps_an_entry_that_appeared_meanwhile() {
+    struct EntryAppears<'a>(&'a Path);
+    impl ServiceManager for EntryAppears<'_> {
+        fn run(&self, _: &[&str]) -> Result<(), ServiceError> {
+            Ok(())
+        }
+        fn query(&self, _: &[&str]) -> Result<String, ServiceError> {
+            std::fs::create_dir_all(self.0.parent().unwrap()).unwrap();
+            std::fs::write(self.0, "foreign").unwrap();
+            Ok("/usr/lib/systemd/user/tessera.service".to_owned())
+        }
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let unit = temp.path().join("systemd/user/tessera.service");
+    let desktop = temp.path().join("autostart").join(&*AUTOSTART_ENTRY);
+
+    let result = set_autostart_enabled(
+        true,
+        &paths(&unit, Path::new("/usr/bin/tessera")),
+        &SHIPPED,
+        &EntryAppears(&desktop),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(
+        std::fs::read_to_string(&desktop).unwrap_or_default(),
+        "foreign"
+    );
 }
 
 #[test]

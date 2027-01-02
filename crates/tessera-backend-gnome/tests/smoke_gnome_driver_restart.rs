@@ -9,10 +9,11 @@
 //! test binary, hence its own container run, because it replaces the profile's compositor. Outside
 //! that profile it reports UNRUN.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process};
 use tessera_backend::SessionInvalidation;
+use tessera_backend::facets::GeometryStatus;
 use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendEvent, BackendFactory, BackendTick, ObservationStage};
 use tessera_backend_gnome::GnomeWaylandAdapter;
@@ -134,11 +135,9 @@ fn a_restarted_shell_is_redialed_by_the_driver_that_suspended() {
         assert!(suspended(&tick) && tick.snapshot.is_none(), "{tick:?}");
         tick::wait_for_work(&*driver, POLL);
     }
-    let geometry = driver.geometry_request().expect("geometry offered");
-    let outcome = geometry.request(old_window, Rect::new(0, 0, 400, 300).unwrap());
     assert!(
-        matches!(outcome, Ok(OperationResult::Unsupported { .. })),
-        "an operation of the gone Shell must never apply: {outcome:?}"
+        driver.geometry_request().is_none(),
+        "a driver without its Shell must offer no operation"
     );
     assert!(!adapter.probe().is_available());
 
@@ -205,10 +204,51 @@ fn a_restarted_shell_is_redialed_by_the_driver_that_suspended() {
     let geometry = driver
         .geometry_request()
         .expect("the driver still moves windows after the redial");
-    let outcome = geometry.request(window, Rect::new(200, 150, 600, 450).unwrap());
-    assert!(
-        matches!(outcome, Ok(OperationResult::Applied { .. })),
-        "a move after the redial is not applied: {outcome:?}"
+    let requested = Rect::new(200, 150, 600, 450).unwrap();
+    let outcome = geometry
+        .request(window, requested)
+        .expect("send the move after redial");
+    let OperationResult::PendingConfirmation { deadline, .. } = outcome else {
+        panic!("the resize should await a frame read after redial: {outcome:?}");
+    };
+    let settled = loop {
+        assert!(
+            Instant::now() <= deadline,
+            "the new Shell never settled {requested:?}"
+        );
+        let observed = driver.tick().expect("the redialed driver can tick");
+        assert!(observed.failures.is_empty(), "{observed:?}");
+        if let Some(outcome) = observed.events.iter().find_map(|event| match event {
+            BackendEvent::GeometryReconciled(outcome) if outcome.window == window => Some(*outcome),
+            _ => None,
+        }) {
+            assert!(
+                Instant::now() <= deadline,
+                "the new Shell settled too late: {outcome:?}"
+            );
+            break outcome;
+        }
+        tick::wait_for_work(
+            &*driver,
+            POLL.min(deadline.saturating_duration_since(Instant::now())),
+        );
+    };
+    assert_eq!(
+        (settled.status, settled.requested, settled.effective),
+        (GeometryStatus::Applied, requested, requested)
+    );
+    let shell = adapter
+        .client()
+        .lock()
+        .unwrap()
+        .fetch_snapshot()
+        .expect("reread the restarted Shell");
+    assert_eq!(
+        shell
+            .window(window)
+            .expect("window still in the new Shell")
+            .frame,
+        requested
     );
 
     // The workspaces are read from the new Shell too (dynamic workspaces: one holding

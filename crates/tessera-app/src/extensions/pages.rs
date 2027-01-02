@@ -15,11 +15,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::extensions::FeatureGate;
 use tessera_config::AppConfig;
 use tessera_core::profiles::{Explanation, ProfileName};
 use tessera_core::saved_session::{RestoreOutcome, SavedSession};
 use tessera_i18n::Localizer;
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::preferences::navigation::SectionId;
 
 use super::Feature;
@@ -35,6 +35,14 @@ pub trait PageHost {
     /// The configuration in force, as read from its file.
     fn config(&self) -> &AppConfig;
     /// Why the profile in force is in force, once the follower has decided.
+    fn profile_facts(&self) -> ProfileFacts;
+    /// Writes one change against the revision shown when editing began.
+    fn save_profiles(
+        &mut self,
+        revision: &str,
+        edit: &tessera_config::ProfileEdit,
+    ) -> Result<(), AppError>;
+    /// Why the follower chose the active profile.
     fn profile_explanation(&self) -> Option<&Explanation>;
     /// The context profile in force, if any.
     fn active_profile(&self) -> Option<&ProfileName>;
@@ -79,21 +87,32 @@ pub trait PageHost {
     ///
     /// Sync is off, the conflict is unknown or the folder failed.
     fn resolve_sync_conflict(&mut self, key: &str, take_remote: bool) -> Result<(), AppError>;
+    /// Closes the notice about the files that came back.
+    ///
+    /// # Errors
+    ///
+    /// Sync has no state, or it could not be saved.
+    fn close_restored_notice(&mut self) -> Result<(), AppError>;
     /// The saved window sessions, the restore in progress and the last one that ended;
     /// `None` where the session keeps no sessions folder.
     fn window_sessions(&self) -> Option<WindowSessionFacts>;
-    /// Saves the open windows as the session `name`; never replaces one saved before.
+    /// Saves the open windows as the session `name`; replaces only after a warning.
     ///
     /// # Errors
     ///
     /// The name is not a session name, sessions are refused or the session exists.
-    fn save_session(&mut self, name: &str) -> Result<(), AppError>;
-    /// Restores the session `name`; with `launch`, missing applications are started.
+    fn save_session(&mut self, name: &str, windows: &[u64], replace: bool) -> Result<(), AppError>;
+    fn cancel_session(&mut self);
+    /// # Errors
+    /// Registration, persistence or a conflicting shortcut.
+    fn bind_session(&mut self, name: &str, keys: &str) -> Result<(), AppError>;
+    /// Restores the session `name`; the saved setting says whether missing applications
+    /// are started.
     ///
     /// # Errors
     ///
     /// The name is not a session name, sessions are refused or the session does not read.
-    fn restore_session(&mut self, name: &str, launch: bool) -> Result<(), AppError>;
+    fn restore_session(&mut self, name: &str) -> Result<(), AppError>;
     /// Renames the session `from` to `to`.
     ///
     /// # Errors
@@ -111,13 +130,43 @@ pub trait PageHost {
 /// What the session knows about saved window sessions.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WindowSessionFacts {
+    pub windows: Vec<(u64, String)>,
+    pub refused: Vec<String>,
+    pub workspace_moves: bool,
     /// The sessions that read, in the order the folder lists them.
     pub saved: Vec<SavedSession>,
+    /// The files of the folder that no session can be called, so `saved` leaves them out.
+    pub misnamed_files: Vec<String>,
     /// Whether a restore runs.
     pub restoring: bool,
     /// The last restore that ended: its session and, per saved entry, the application and
     /// what restoring it did.
     pub last_restore: Option<(String, Vec<(String, RestoreOutcome)>)>,
+}
+
+/// Identity and delivery information for a computer in the selected folder.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SyncComputer {
+    pub machine: String,
+    pub label: String,
+    pub system: Option<String>,
+    pub format: u32,
+    pub written_at_unix: u64,
+    #[serde(default)]
+    pub imported_at: Option<u64>,
+}
+
+/// The two values awaiting a decision.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SyncConflict {
+    pub key: String,
+    pub label: String,
+    pub local: Option<serde_json::Value>,
+    pub remote: Option<serde_json::Value>,
+    /// The resolve argument for these two values. The session makes it: a number can change in its
+    /// last digit on the way to a window in another process.
+    #[serde(default)]
+    pub answer_key: String,
 }
 
 /// What the session knows about folder sync.
@@ -129,23 +178,26 @@ pub struct SyncFacts {
     pub folder: Option<String>,
     /// The label of this machine.
     pub machine: Option<String>,
+    pub unreachable: bool,
     /// Whole minutes since the last export and import, absent before the first.
     pub last_export_minutes: Option<u64>,
     pub last_import_minutes: Option<u64>,
     /// The other machines seen, by label.
-    pub machines: Vec<String>,
+    pub machines: Vec<SyncComputer>,
     /// Machines whose snapshot the sync client has not delivered whole for a while.
     pub waiting: Vec<String>,
     /// The keys changed on two machines at once, awaiting a choice.
-    pub conflicts: Vec<String>,
+    pub conflicts: Vec<SyncConflict>,
+    /// The files and folders that were missing and came back, until the user closes the notice.
+    pub restored: Vec<String>,
     /// The last sync failure, already in the session's language.
     pub last_error: Option<String>,
 }
 
 /// The pages an extension contributes whose state the session holds.
 pub trait PagePort {
-    /// The state of each page the port fills, by section slug, read from `host`.
-    fn pages(&self, host: &dyn PageHost) -> BTreeMap<String, serde_json::Value>;
+    /// The optional state of a granted section, read from `host`.
+    fn state(&self, section: SectionId, host: &dyn PageHost) -> Option<serde_json::Value>;
 
     /// Applies `change`, which the page of `section` sent, to `host`.
     ///
@@ -165,8 +217,8 @@ pub trait PagePort {
 pub struct NoPages;
 
 impl PagePort for NoPages {
-    fn pages(&self, _host: &dyn PageHost) -> BTreeMap<String, serde_json::Value> {
-        BTreeMap::new()
+    fn state(&self, _section: SectionId, _host: &dyn PageHost) -> Option<serde_json::Value> {
+        None
     }
 
     fn apply(
@@ -177,4 +229,25 @@ impl PagePort for NoPages {
     ) -> Result<(), AppError> {
         Err(AppError::new(message_ids::COMMAND_UNAVAILABLE))
     }
+}
+
+/// The context of one page snapshot. The revision contains no configuration text.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProfileFacts {
+    pub revision: String,
+    pub context: tessera_core::profiles::ContextFacts,
+    pub applications: Vec<tessera_core::ApplicationIdentity>,
+    pub layouts: BTreeMap<String, String>,
+    pub gap: u32,
+    pub padding: u32,
+}
+
+/// A menu contribution evaluated only for a granted feature.
+pub trait TrayContribution {
+    fn requires(&self) -> super::Feature;
+    fn entries(
+        &self,
+        menu: &tessera_ui::toolkit::id::NodeId,
+        host: &dyn PageHost,
+    ) -> Vec<tessera_ui::toolkit::component::TreeNode>;
 }

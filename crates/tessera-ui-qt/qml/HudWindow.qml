@@ -6,23 +6,38 @@
 // core declares (`DrawnValues.hud`); this file holds none of its own. `HudLayer.qml` is this
 // window as a layer-shell overlay for Wayland.
 import QtQuick
-import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Window {
     id: hud
 
-    // What the card shows, as `present` was given it: `{message, detail, summary, frames}`.
+    // What the card shows, as `present` was given it: `{message, detail, summary, frames, sign}`.
     // `message` is the line in bold, `detail` the smaller one under it (empty shows none),
     // `summary` the whole announcement on one line for a screen reader (empty means `message`),
-    // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels.
-    property var shown: ({ message: "", detail: "", summary: "", frames: "" })
-    // The motion the card declares, as the JSON `{fadeInMs, fadeInScale, fadeInCurve}`: the
-    // fade-in with its easing (the control points `[x1, y1, x2, y2]` of a cubic Bezier). The
-    // card's own style is set on `card`.
-    property string motion: "{}"
-    // Until the core declares them, no fade: no duration, no scale.
-    readonly property var drawnMotion: JSON.parse(motion)
+    // `frames` the layout as a JSON array of `{x, y, w, h, main, float}` in the card's own pixels,
+    // and `sign` what the core paints before the title.
+    property var shown: ({ message: "", detail: "", summary: "", frames: "", sign: "" })
+    property string updatedArtwork: ""
+    onUpdatedArtworkChanged: {
+        if (updatedArtwork !== "")
+            shown = Object.assign({}, shown, { artwork: JSON.parse(updatedArtwork) });
+    }
+
+    // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
+    // timeline of the core moves the card, this window never does.
+    property bool lessMotion: Translation.lessMotion
+    property bool moreContrast: Translation.moreContrast
+    property real deviceScale: Screen.devicePixelRatio
+    property string swapCacheKey: ""
+    Component.onDestruction: if (swapCacheKey !== "") ShellActions.forgetSwapPicture(swapCacheKey)
+    onVisibleChanged: if (!visible && swapCacheKey !== "") {
+        const key = swapCacheKey;
+        swapCacheKey = "";
+        ShellActions.forgetSwapPicture(key);
+    }
+    onDeviceScaleChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
+    onMoreContrastChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
+    onLessMotionChanged: if (visible && swapCacheKey !== "") ShellActions.refreshSwapPicture(swapCacheKey)
     // Where the core puts the card: the window's offset from the top-left corner of the screen
     // it appears on, set by `hud.rs` for each announcement (the layer-shell overlay reads it,
     // `HudLayer.qml`), and the index of that screen in `screenRects`.
@@ -36,26 +51,37 @@ Window {
     })))
     // Whether the core stacks the HUD above other applications' windows, set from `Surface::Hud`.
     property bool above: false
-    // `Qt.Tool` is part of `flags`; the test reads this, not a second copy of the flag.
-    readonly property bool toolWindow: (flags & Qt.Tool) !== 0
-    // The fade-in's Bezier spline as Qt reads it: the control points, then the end point (1, 1).
-    readonly property var fadeInSpline: (JSON.parse(motion).fadeInCurve || []).concat([1, 1])
 
     // The size in device pixels the composition root places the window by.
     readonly property real pixelWidth: width * Screen.devicePixelRatio
     readonly property real pixelHeight: height * Screen.devicePixelRatio
-    // Room around the card for its shadow, the same on every side so the card stays centred.
-    readonly property real shadowRoom: card.shadowBlur + card.shadowOffsetY
 
-    // Shows `content` (the JSON object `shown` holds); the card fades in and goes away after
-    // `milliseconds`.
+    // Shows `content` (the JSON object `shown` holds); the card goes away after `milliseconds`.
     function present(content, milliseconds) {
+        updatedArtwork = "";
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
-        appear.restart();
-        hideTimer.interval = milliseconds;
-        hideTimer.restart();
+        const speech = shown.summary || shown.message;
+        if (speak && speech)
+            card.Accessible.announce(speech, Accessible.Polite);
+        hideTimer.stop();
+        if (milliseconds >= 0) {
+            hideTimer.interval = milliseconds;
+            hideTimer.start();
+        }
+    }
+
+    function refreshSwapPicture(content, index) {
+        const next = Object.assign({}, shown);
+        next.comparison = JSON.parse(content);
+        shown = next;
+        card.comparisonIndex = index;
+    }
+    function clearSwapPicture() {
+        const next = Object.assign({}, shown);
+        next.comparison = null;
+        shown = next;
     }
 
     // Takes the card away at once.
@@ -64,42 +90,32 @@ Window {
         visible = false;
     }
 
+    function clickButton(label, unused) {
+        for (let i = 0; i < card.buttons.count; ++i) {
+            const button = card.buttons.itemAt(i);
+            if (button.text === label) {
+                button.click();
+                return;
+            }
+        }
+    }
+
+    property string buttonLabels: "[]"
+    property bool speak: true
+
     objectName: "hud"
     title: TextCatalog.tr("hud-window-title")
-    flags: Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    property bool layerRejectsKeyboard: true
+    property string pointerMode: ""
+    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
-    width: Math.ceil(card.width + 2 * shadowRoom)
-    height: Math.ceil(card.height + 2 * shadowRoom)
+    width: Math.ceil(card.width + 2 * card.room)
+    height: Math.ceil(card.height + 2 * card.room)
 
     Timer {
         id: hideTimer
 
         onTriggered: hud.visible = false
-    }
-
-    ParallelAnimation {
-        id: appear
-
-        // The card's own fade-in curve.
-        NumberAnimation {
-            objectName: "fadeIn"
-            target: card
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: hud.drawnMotion.fadeInMs ?? 0
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: hud.fadeInSpline
-        }
-        NumberAnimation {
-            target: card
-            property: "scale"
-            from: hud.drawnMotion.fadeInScale ?? 1
-            to: 1
-            duration: hud.drawnMotion.fadeInMs ?? 0
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: hud.fadeInSpline
-        }
     }
 
     HudCard {
@@ -111,5 +127,12 @@ Window {
         detail: hud.shown.detail
         summary: hud.shown.summary
         frames: hud.shown.frames
+        artwork: hud.shown.artwork ?? null
+        comparison: hud.shown.comparison ?? null
+        sign: hud.shown.sign
+        mark: hud.shown.mark ?? null
+        announces: hud.speak
+        labels: JSON.parse(hud.buttonLabels)
+        onActivated: index => ShellActions.activateNotice(index)
     }
 }

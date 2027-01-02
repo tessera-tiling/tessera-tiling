@@ -8,6 +8,9 @@ use crate::TrayAction;
 use crate::preferences::edit::Edit;
 use crate::preferences::{OrderArrow, PreferencesChange};
 
+pub mod reorder;
+pub mod routing;
+
 /// What the reader did to a notice (a HUD card or a notification).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NoticeEvent {
@@ -31,7 +34,7 @@ pub enum UiEvent {
         input: Edit,
     },
     /// The reader pressed Alt and `arrow` on the node `node` to move what it shows one place
-    /// (a layout of the cycle). The window turns it into
+    /// (a layout of the cycle, an area rule). The window turns it into
     /// [`WindowInput::Reorder`](crate::preferences::window_controller::WindowInput::Reorder).
     Reorder {
         node: NodeId,

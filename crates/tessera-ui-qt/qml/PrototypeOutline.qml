@@ -23,6 +23,6 @@ Rectangle {
     visible: darkish
     color: "transparent"
     radius: Translation.measureControlRadius
-    border.width: Translation.measureCardBorder
+    border.width: Translation.values.measureCardBorder
     border.color: parent && parent.hovered ? Ui.accentColor : Ui.outline(true, Translation.opacityOutline)
 }

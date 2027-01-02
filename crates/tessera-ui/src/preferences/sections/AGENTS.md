@@ -20,7 +20,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The section table itself lives in `../navigation/`; do not duplicate it here.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test preferences_sections --test mouse_controls_unreachable --test shortcut_subject`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^preferences_sections::/)) or (binary(=ui_d) and test(/^mouse_controls_unreachable::/)) or (binary(=ui_c) and test(/^shortcut_subject::/))'`.
 
 ## Dependencies
 

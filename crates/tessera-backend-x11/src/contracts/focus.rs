@@ -14,11 +14,15 @@ impl WindowFocusRequest for Xfwm4Session {
         self.drive_reread(|| {
             let mut op = TracedOp::begin(self);
             let raw = raw_window(window)?;
-            if self.focused()? == Some(window) {
-                return Ok(OperationResult::Applied {
-                    observed: FocusOutcome::NoOp { window },
-                    at: self.clock.now(),
-                });
+            let before = self.focused()?;
+            let plan = tessera_backend::facets::plan_focus(
+                window,
+                before,
+                false,
+                tessera_backend::facets::RestoreFailurePolicy::Unconfirmed,
+            );
+            if matches!(plan, tessera_backend::facets::FocusPlan::NoOp { .. }) {
+                return Ok(plan.result(None, None, self.clock.as_ref()));
             }
             // Let Xfwm4 implement ICCCM focus models and modal redirection.
             ewmh::send_client_message(
@@ -29,14 +33,8 @@ impl WindowFocusRequest for Xfwm4Session {
                 [2, x11rb::CURRENT_TIME, 0, 0, 0],
             )?;
             op.record(TraceStage::Reread);
-            if self.focused()? == Some(window) {
-                return Ok(OperationResult::Applied {
-                    observed: FocusOutcome::Executed { window },
-                    at: self.clock.now(),
-                });
-            }
-            // Sent but not yet confirmed: the active window read decides it.
-            Xfwm4Session::unconfirmed()
+            let after = self.focused()?;
+            Ok(plan.result(after, None, self.clock.as_ref()))
         })
     }
 

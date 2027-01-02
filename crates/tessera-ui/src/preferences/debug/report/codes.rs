@@ -108,8 +108,9 @@ fn code_list<T>(items: &[T], code: impl Fn(&T) -> String) -> String {
 }
 
 /// Renders the typed snapshot as one `key=value` line with untranslated
-/// identifiers, so a pasted report reads the same for every maintainer.
-pub(super) fn diagnostic_line(summary: &DiagnosticSummary) -> String {
+/// identifiers, so a pasted report reads the same for every maintainer. Only the entries of
+/// `file_warnings`, the ignored settings of the file, keep the sentence the page shows.
+pub(super) fn diagnostic_line(summary: &DiagnosticSummary, file_warnings: &[String]) -> String {
     let scope = summary.scope.code();
     let arrangement = summary.arrangement.code();
     let outputs = if summary.outputs.is_empty() {
@@ -129,7 +130,13 @@ pub(super) fn diagnostic_line(summary: &DiagnosticSummary) -> String {
     let workspace_layout_warnings = code_list(&summary.workspace_layout_warnings, diagnostic_code);
     let workspace_assignment_diagnostics =
         code_list(&summary.workspace_assignment_diagnostics, diagnostic_code);
-    let config_warnings = code_list(&summary.config_warnings, diagnostic_code);
+    let config_warnings: Vec<String> = summary
+        .config_warnings
+        .iter()
+        .map(diagnostic_code)
+        .chain(file_warnings.iter().map(|line| report_value(line)))
+        .collect();
+    let config_warnings = code_list(&config_warnings, String::clone);
     format!(
         "layout={}; scope={scope}; arrangement={arrangement}; main-pane-count={}; main-pane-ratio={:.3}; outputs={outputs}; {REPORT_WINDOWS_FIELD}{}; {REPORT_TILING_ENABLED_FIELD}{}; divergences={}; geometry-outcomes={}; missing-operations={missing_operations}; observation-failures={}; workspace-layout-warnings={}; workspace-assignment-diagnostics={}; config-warnings={}",
         layout_preview_slug(summary.layout),

@@ -6,15 +6,19 @@
 
 use std::pin::Pin;
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QSizeF, QString};
 use serde_json::json;
 use tessera_ui::SectionId;
 use tessera_ui::preferences::OrderArrow;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::toolkit::event::reorder::{self, ORDER_REASONS};
+use tessera_ui::toolkit::id::NodeId;
 
 use crate::peers::json::{drawn_of, node_json};
 use crate::platform::bridge;
+use crate::preferences::app::QtApp;
+use crate::preferences::pages::settings::{editor_json, find};
 
 #[derive(Default)]
 pub struct RulesControllerRust {
@@ -25,6 +29,8 @@ pub struct RulesControllerRust {
 mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
+        include!("cxx-qt-lib/qsizef.h");
+        type QSizeF = cxx_qt_lib::QSizeF;
         type QString = cxx_qt_lib::QString;
     }
     extern "RustQt" {
@@ -53,6 +59,9 @@ mod qobject {
         /// A field of the rules page changed.
         #[qinvokable]
         fn edit(self: Pin<&mut RulesController>, id: &QString, text: &QString);
+        /// A search answer names `anchor`: the controller shows it.
+        #[qinvokable]
+        fn reveal(self: Pin<&mut RulesController>, anchor: &QString);
         /// Escape on the rules page: the controller decides what it drops or whether the
         /// window closes. Always `true`: the window closes itself.
         #[qinvokable]
@@ -65,22 +74,72 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "moveOrderDownShortcut"]
         fn move_order_down_shortcut(self: &RulesController) -> QString;
-        /// The reader moved an area rule earlier: `earlier` is the button of that move.
+        /// Alt+Up on the row `id` of an area rule: its rule moves one place earlier.
         #[qinvokable]
         #[cxx_name = "moveOrderUp"]
-        fn move_order_up(self: Pin<&mut RulesController>, earlier: &QString, later: &QString);
-        /// The reader moved an area rule later: `later` is the button of that move.
+        fn move_order_up(self: Pin<&mut RulesController>, id: &QString);
+        /// Alt+Down on the row `id` of an area rule: its rule moves one place later.
         #[qinvokable]
         #[cxx_name = "moveOrderDown"]
-        fn move_order_down(self: Pin<&mut RulesController>, earlier: &QString, later: &QString);
-        /// The reader dropped an area rule at `from` onto the place `to`.
+        fn move_order_down(self: Pin<&mut RulesController>, id: &QString);
+        /// The row `id` of an area rule was dragged and dropped on the row `onto`: its rule takes
+        /// the place of the other.
         #[qinvokable]
-        #[cxx_name = "moveOrderTo"]
-        fn move_order_to(self: Pin<&mut RulesController>, from: i32, to: i32);
+        #[cxx_name = "dropOnto"]
+        fn drop_onto(self: Pin<&mut RulesController>, id: &QString, onto: &QString);
+        #[qinvokable]
+        #[cxx_name = "acceptsRowDrop"]
+        fn accepts_row_drop(
+            self: &RulesController,
+            same: bool,
+            source: &QString,
+            target: &QString,
+            earlier: bool,
+            later: bool,
+        ) -> bool;
+        #[qinvokable]
+        #[cxx_name = "usesOrderKeycaps"]
+        fn uses_order_keycaps(self: &RulesController, group: &QString, has_hint: bool) -> bool;
+        #[qinvokable]
+        #[cxx_name = "unorderedMoveSpace"]
+        fn unordered_move_space(
+            self: &RulesController,
+            has_order: bool,
+            wide: bool,
+            control: f64,
+            gap: f64,
+        ) -> QSizeF;
     }
 }
 
 impl qobject::RulesController {
+    fn accepts_row_drop(
+        &self,
+        same: bool,
+        source: &QString,
+        target: &QString,
+        earlier: bool,
+        later: bool,
+    ) -> bool {
+        reorder::accepts_rule_drop(
+            same,
+            &String::from(source),
+            &String::from(target),
+            earlier,
+            later,
+        )
+    }
+
+    fn uses_order_keycaps(&self, group: &QString, has_hint: bool) -> bool {
+        reorder::uses_order_keycaps(&String::from(group), has_hint)
+    }
+
+    fn unordered_move_space(&self, has_order: bool, wide: bool, control: f64, gap: f64) -> QSizeF {
+        let (width, height) =
+            reorder::unordered_move_space(has_order, wide, control, gap).unwrap_or_default();
+        QSizeF::new(width, height)
+    }
+
     fn load(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
         let open = app.controller().shown() == SectionId::Rules;
@@ -101,38 +160,27 @@ impl qobject::RulesController {
         else {
             return;
         };
+        let tree = controller.finished_page().expect("the Rules page is open");
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
-            "dialog": page.dialog().and_then(|tree| node_json(&app.dialog_factory(), tree.root())),
+            "tree": node_json(&factory, tree.root()),
+            "dialog": editor_json(&app, page),
             "drawn": drawn_of(&factory),
             "notice": app.page_notice(),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
             "orderHint": app.order_hint_json(),
+            "orderReasons": ORDER_REASONS,
         });
+        // QML answers new data at once and can call back.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 
     /// The reader acted on the node `id` of the page or of its editor.
     fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
         let Some(app) = bridge::app() else { return };
-        let id = id.to_string();
-        let node = {
-            let controller = app.controller();
-            controller
-                .page()
-                .filter(|page| page.section() == SectionId::Rules)
-                .and_then(|page| {
-                    let find = |tree: &tessera_ui::toolkit::component::Tree| {
-                        tree.nodes()
-                            .find(|node| node.id.to_string() == id)
-                            .map(|node| node.id.clone())
-                    };
-                    find(page.tree()).or_else(|| page.dialog().and_then(find))
-                })
-        };
-        if let Some(node) = node {
+        if let Some(node) = rule_node(&app, &id.to_string()) {
             app.post(WindowInput::Edit(node, edit));
             self.render();
         }
@@ -162,6 +210,15 @@ impl qobject::RulesController {
         self.act(id, Edit::Text(text.to_string()));
     }
 
+    fn reveal(self: Pin<&mut Self>, anchor: &QString) {
+        let Some(app) = bridge::app() else { return };
+        app.post(WindowInput::SearchHit {
+            section: SectionId::Rules,
+            anchor: anchor.to_string(),
+        });
+        self.render();
+    }
+
     fn escape(self: Pin<&mut Self>) -> bool {
         let Some(app) = bridge::app() else {
             return false;
@@ -179,29 +236,38 @@ impl qobject::RulesController {
         QString::from(OrderArrow::Down.shortcut_sequence())
     }
 
-    fn move_order(self: Pin<&mut Self>, earlier: &QString, later: &QString, arrow: OrderArrow) {
-        let id = if arrow.moves_earlier() {
-            earlier
-        } else {
-            later
-        };
-        self.act(id, Edit::Press);
-    }
-
-    fn move_order_up(self: Pin<&mut Self>, earlier: &QString, later: &QString) {
-        self.move_order(earlier, later, OrderArrow::Up);
-    }
-
-    fn move_order_down(self: Pin<&mut Self>, earlier: &QString, later: &QString) {
-        self.move_order(earlier, later, OrderArrow::Down);
-    }
-
-    fn move_order_to(self: Pin<&mut Self>, from: i32, to: i32) {
-        let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
-            return;
-        };
-        let Some(app) = bridge::app() else { return };
-        app.post(WindowInput::MoveItem { from, to });
+    fn move_order(self: Pin<&mut Self>, id: &QString, arrow: OrderArrow) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = rule_node(&app, &id.to_string())
+        {
+            app.post(WindowInput::Reorder { node, arrow });
+        }
         self.render();
     }
+
+    fn move_order_up(self: Pin<&mut Self>, id: &QString) {
+        self.move_order(id, OrderArrow::Up);
+    }
+
+    fn move_order_down(self: Pin<&mut Self>, id: &QString) {
+        self.move_order(id, OrderArrow::Down);
+    }
+
+    fn drop_onto(self: Pin<&mut Self>, id: &QString, onto: &QString) {
+        if let Some(app) = bridge::app()
+            && let Some(node) = rule_node(&app, &id.to_string())
+            && let Some(onto) = rule_node(&app, &onto.to_string())
+        {
+            app.post(WindowInput::Drop { node, onto });
+        }
+        self.render();
+    }
+}
+
+/// The node of the Rules page or of its editor that `id` names.
+fn rule_node(app: &QtApp, id: &str) -> Option<NodeId> {
+    if app.controller().shown() != SectionId::Rules {
+        return None;
+    }
+    find(app, id)
 }

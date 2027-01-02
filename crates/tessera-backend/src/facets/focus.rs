@@ -8,6 +8,110 @@ use tessera_core::layout::WindowId;
 use crate::operation::OperationResult;
 use crate::registry::BackendError;
 
+/// What a focus plan reports when restore is not observed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestoreFailurePolicy {
+    Unconfirmed,
+    Refuse,
+}
+
+/// The neutral action for one focus request.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusPlan {
+    NoOp {
+        window: WindowId,
+    },
+    Focus {
+        window: WindowId,
+    },
+    RestoreThenFocus {
+        window: WindowId,
+        failure: RestoreFailurePolicy,
+    },
+}
+
+/// Chooses the focus action from the observed focus and minimized state.
+#[must_use]
+pub fn plan_focus(
+    window: WindowId,
+    before: Option<WindowId>,
+    minimized: bool,
+    failure: RestoreFailurePolicy,
+) -> FocusPlan {
+    if minimized {
+        FocusPlan::RestoreThenFocus { window, failure }
+    } else if before == Some(window) {
+        FocusPlan::NoOp { window }
+    } else {
+        FocusPlan::Focus { window }
+    }
+}
+
+impl FocusPlan {
+    /// Whether the neutral plan requires a focus request after restore.
+    #[must_use]
+    pub const fn should_request_focus_after_restore(self, restored: Option<bool>) -> bool {
+        match self {
+            Self::NoOp { .. } => false,
+            Self::Focus { .. } => true,
+            Self::RestoreThenFocus {
+                failure: RestoreFailurePolicy::Unconfirmed,
+                ..
+            } => true,
+            Self::RestoreThenFocus {
+                failure: RestoreFailurePolicy::Refuse,
+                ..
+            } => matches!(restored, Some(true)),
+        }
+    }
+
+    /// Confirms the plan from fresh focus and restore observations.
+    #[must_use]
+    pub fn result(
+        self,
+        focused_after: Option<WindowId>,
+        restored: Option<bool>,
+        clock: &dyn crate::operation::Clock,
+    ) -> OperationResult<FocusOutcome> {
+        let window = match self {
+            Self::NoOp { window } => {
+                return OperationResult::applied(FocusOutcome::NoOp { window }, clock);
+            }
+            Self::Focus { window } => window,
+            Self::RestoreThenFocus { window, failure } => {
+                if restored != Some(true) {
+                    return match failure {
+                        RestoreFailurePolicy::Unconfirmed => OperationResult::unconfirmed(),
+                        RestoreFailurePolicy::Refuse => OperationResult::refused(),
+                    };
+                }
+                window
+            }
+        };
+        confirm_focus(window, None, focused_after)
+            .map_or_else(OperationResult::unconfirmed, |outcome| {
+                OperationResult::applied(outcome, clock)
+            })
+    }
+
+    /// Some focus APIs report the target as unchanged when activation cannot be confirmed.
+    pub fn result_with_unconfirmed_noop(
+        self,
+        window: WindowId,
+        focused_after: Option<WindowId>,
+        restored: Option<bool>,
+        clock: &dyn crate::operation::Clock,
+    ) -> OperationResult<FocusOutcome> {
+        match self.result(focused_after, restored, clock) {
+            OperationResult::Partial { detail, .. } => OperationResult::Partial {
+                observed: Some(FocusOutcome::NoOp { window }),
+                detail,
+            },
+            result => result,
+        }
+    }
+}
+
 /// What a focus request achieved.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FocusOutcome {
@@ -108,6 +212,7 @@ pub trait WindowFocusRead {
 /// Requests changing the focused window and optional pointer warping.
 pub trait WindowFocusRequest {
     /// Requests that the window manager give input focus to `window`.
+    /// If the window is minimized, the request restores it and gives it input focus.
     ///
     /// A window that already owns input focus is answered with [`FocusOutcome::NoOp`], on every
     /// backend; [`FocusOutcome::Executed`] means focus moved.
@@ -159,5 +264,79 @@ mod tests {
         );
         assert_eq!(FocusOutcome::confirm(window, Some(8), false), None);
         assert_eq!(FocusOutcome::confirm(window, None, false), None);
+    }
+    #[test]
+    fn focus_plan_owns_restore_and_observation_verdicts() {
+        use crate::operation::{Clock, TestClock};
+
+        let (window, other) = (WindowId::new(7), WindowId::new(8));
+        let clock = TestClock::new();
+        let noop = plan_focus(
+            window,
+            Some(window),
+            false,
+            RestoreFailurePolicy::Unconfirmed,
+        );
+        assert_eq!(noop, FocusPlan::NoOp { window });
+        assert_eq!(
+            noop.result(None, None, &clock),
+            OperationResult::Applied {
+                observed: FocusOutcome::NoOp { window },
+                at: clock.now(),
+            }
+        );
+
+        let restore = plan_focus(window, Some(other), true, RestoreFailurePolicy::Unconfirmed);
+        assert_eq!(
+            restore,
+            FocusPlan::RestoreThenFocus {
+                window,
+                failure: RestoreFailurePolicy::Unconfirmed,
+            }
+        );
+        assert_eq!(
+            restore.result(Some(window), Some(false), &clock),
+            OperationResult::unconfirmed()
+        );
+        assert_eq!(
+            restore.result(Some(window), Some(true), &clock),
+            OperationResult::Applied {
+                observed: FocusOutcome::Executed { window },
+                at: clock.now(),
+            }
+        );
+
+        let focus = plan_focus(
+            window,
+            Some(other),
+            false,
+            RestoreFailurePolicy::Unconfirmed,
+        );
+        assert_eq!(focus, FocusPlan::Focus { window });
+        assert_eq!(
+            focus.result(Some(other), None, &clock),
+            OperationResult::unconfirmed()
+        );
+    }
+    #[test]
+    fn restore_failure_policy_preserves_adapter_sequences() {
+        use crate::operation::TestClock;
+
+        let window = WindowId::new(7);
+        let clock = TestClock::new();
+        let macos = plan_focus(window, None, true, RestoreFailurePolicy::Unconfirmed);
+        assert!(macos.should_request_focus_after_restore(Some(false)));
+        assert_eq!(
+            macos.result(Some(window), Some(false), &clock),
+            OperationResult::unconfirmed()
+        );
+
+        let windows = plan_focus(window, None, true, RestoreFailurePolicy::Refuse);
+        assert!(!windows.should_request_focus_after_restore(Some(false)));
+        assert_eq!(
+            windows.result(Some(window), Some(false), &clock),
+            OperationResult::refused()
+        );
+        assert!(windows.should_request_focus_after_restore(Some(true)));
     }
 }

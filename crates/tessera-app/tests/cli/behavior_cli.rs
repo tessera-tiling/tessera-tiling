@@ -8,8 +8,10 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 fn tessera_cmd(temp_home: &std::path::Path) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("tessera"));
+    let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
     cmd.env("HOME", temp_home)
+        .env("USERPROFILE", temp_home)
+        .env("LOCALAPPDATA", temp_home.join("localappdata"))
         .env("XDG_CONFIG_HOME", temp_home.join("config"))
         .env("XDG_DATA_HOME", temp_home.join("data"))
         .env("XDG_STATE_HOME", temp_home.join("state"))
@@ -27,11 +29,7 @@ fn tessera_cmd(temp_home: &std::path::Path) -> Command {
 }
 
 fn isolated_config_dir(temp_home: &std::path::Path) -> PathBuf {
-    if cfg!(target_os = "macos") {
-        temp_home.join("Library/Application Support/Tessera")
-    } else {
-        temp_home.join("config/tessera")
-    }
+    temp_home.join("config/tessera")
 }
 
 #[test]
@@ -70,7 +68,7 @@ fn config_doctor_and_diff_json_report_clean_state_for_valid_config() {
     let home = tempfile::tempdir().expect("tempdir");
     let cfg_dir = isolated_config_dir(home.path());
     fs::create_dir_all(&cfg_dir).expect("create config dir");
-    fs::write(cfg_dir.join("tessera.yml"), "window-max-count: 4\n").expect("write tessera.yml");
+    fs::write(cfg_dir.join("tessera.yml"), "window-max-count: 4\nworkspace-assignments:\n  - id: editor\n    workspace: current\n    monitor: {key: another-machine-output, name: Studio}\n").expect("write tessera.yml");
 
     let doctor_out = tessera_cmd(home.path())
         .args(["config", "doctor", "--json"])
@@ -93,7 +91,17 @@ fn config_doctor_and_diff_json_report_clean_state_for_valid_config() {
         .stdout
         .clone();
     let diff: serde_json::Value = serde_json::from_slice(&diff_out).expect("valid diff JSON");
-    assert!(diff["differences"].is_array());
+    let rule = diff["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["key"] == "workspace-assignments")
+        .unwrap();
+    assert_eq!(rule["current"][0]["workspace"], "current");
+    assert_eq!(
+        rule["current"][0]["monitor"],
+        serde_json::json!({"key": "another-machine-output", "name": "Studio"})
+    );
 }
 
 #[test]
@@ -110,7 +118,6 @@ fn config_doctor_json_exits_nonzero_on_malformed_yaml() {
         .stderr(predicate::str::is_empty().not());
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn layout_commands_without_a_licence_are_unavailable_and_write_nothing() {
     let home = tempfile::tempdir().expect("tempdir");
@@ -133,7 +140,6 @@ fn layout_commands_without_a_licence_are_unavailable_and_write_nothing() {
     assert!(!isolated_config_dir(home.path()).join("layouts").exists());
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_core_build_refuses_the_profile_and_session_commands() {
     let home = tempfile::tempdir().expect("tempdir");
@@ -156,7 +162,6 @@ fn the_core_build_refuses_the_profile_and_session_commands() {
 #[path = "behavior_cli/sync.rs"]
 mod sync;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_core_build_has_no_licence_command() {
     let home = tempfile::tempdir().expect("tempdir");

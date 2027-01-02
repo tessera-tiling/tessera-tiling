@@ -109,6 +109,8 @@ pub const WM_PROTOCOLS: &str = "WM_PROTOCOLS";
 
 pub const WM_DELETE_WINDOW: &str = "WM_DELETE_WINDOW";
 
+pub const WM_TAKE_FOCUS: &str = "WM_TAKE_FOCUS";
+
 pub const EDID: &str = "EDID";
 
 /// Declares each atom once: the struct field, its name and the interning order cannot drift apart.
@@ -191,6 +193,7 @@ atoms! {
     net_wm_state_maximized_vert => NET_WM_STATE_MAXIMIZED_VERT,
     wm_protocols => WM_PROTOCOLS,
     wm_delete_window => WM_DELETE_WINDOW,
+    wm_take_focus => WM_TAKE_FOCUS,
     wm_change_state => WM_CHANGE_STATE,
     motif_wm_hints => MOTIF_WM_HINTS,
     tessera_saved_motif_wm_hints => TESSERA_SAVED_MOTIF_WM_HINTS,

@@ -12,6 +12,8 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import app.tesseratiling.tessera
 
 FormCard.FormCard {
+    property string nodeId: ""
+    readonly property bool placesItself: true
     id: help
     // The nodes of the tree: the four folds.
     required property var report
@@ -26,7 +28,8 @@ FormCard.FormCard {
 
     objectName: "diag-help-card"
     Layout.fillWidth: true
-    maximumWidth: parent.width
+    // Qt detaches the card from its parent before it destroys the delegate.
+    maximumWidth: parent?.width ?? Number.POSITIVE_INFINITY
 
     // What the card paints behind its folds. kirigami-addons 1.16 draws it in a private
     // background that ignores the Theme overrides of its parents, so the fill is copied onto
@@ -44,7 +47,7 @@ FormCard.FormCard {
     Binding {
         target: help.cardBackground
         property: "radius"
-        value: Translation.measureCardRadius
+        value: Translation.values.measureCardRadius
     }
     Binding {
         target: help.cardBackground
@@ -76,10 +79,18 @@ FormCard.FormCard {
         Layout.rightMargin: 0
     }
 
+    GridLayout {
+        columns: 1
+        rowSpacing: 0
+        Layout.fillWidth: true
+
     FormDelegateCollapsible {
+        readonly property string nodeId: help.report?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("report")
         id: reportToggle
         background: FoldBackground { control: reportToggle }
         objectName: "diag-details"
+        art: help.report?.symbolArt ?? null
         label: Ui.text(help.report)
         // Heard with the fold, not drawn: the summary beside the title says the essential.
         spokenNote: Ui.tr("ui-debug-privacy-warning")
@@ -91,7 +102,7 @@ FormCard.FormCard {
 
         ColumnLayout {
             width: parent.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.TextArea {
                 objectName: "diag-report"
@@ -101,21 +112,25 @@ FormCard.FormCard {
                 // Read again after a refresh, so what is shown is what copy would put.
                 text: { Bus.revision; return ShellActions.diagnosticReport(); }
                 wrapMode: Text.Wrap
-                font: Kirigami.Theme.fixedWidthFont
+                font: Translation.fontFixedWidth
                 padding: Translation.measureBandInlineInset
                 background: Rectangle {
                     color: Kirigami.Theme.backgroundColor
                     radius: Translation.measureKeyHintInlineInset
-                    border.width: Translation.measureCardBorder
+                    border.width: Translation.values.measureCardBorder
                     border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
                 }
             }
 
             // Under the report it copies; the sentence that says so is its description.
             QQC2.Button {
+                readonly property string nodeId: node?.id ?? ""
                 objectName: "diag-copy"
                 readonly property var node: Ui.part(Ui.part(Ui.part(help.report, "body"), "actions"), "copy-report")
-                icon.name: Ui.symbol(node?.symbol ?? "")
+                icon.source: Ui.symbolSource(node?.symbolArt, Ui.dark, Screen.devicePixelRatio)
+                icon.color: "transparent"
+                icon.width: Translation.iconSmall
+                icon.height: Translation.iconSmall
                 text: Ui.text(node)
                 Accessible.name: text
                 Accessible.description: Ui.tr("ui-tooltip-copy-debug-info")
@@ -125,14 +140,18 @@ FormCard.FormCard {
     }
 
     FoldRule {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("recovery") - 1
         above: reportToggle
         below: recoveryToggle
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.recovery?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("recovery")
         id: recoveryToggle
         background: FoldBackground { control: recoveryToggle }
         objectName: "diag-recovery"
+        art: help.recovery?.symbolArt ?? null
         label: Ui.text(help.recovery)
         summary: help.recovery ? (help.recovery.summary ?? "") : ""
         // Open or closed is the core's: the fold node says, and a press reports to it.
@@ -142,9 +161,10 @@ FormCard.FormCard {
 
         ColumnLayout {
             width: parent.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "diag-recovery-explains"
                 Layout.fillWidth: true
                 text: Ui.text(Ui.part(Ui.part(help.recovery, "body"), "hint"))
@@ -153,46 +173,38 @@ FormCard.FormCard {
             }
             Flow {
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
-                QQC2.Button {
-                    objectName: "diag-reset-layouts"
-                    readonly property var node: Ui.part(help.buttons, "reset-layouts")
-                    text: Ui.text(node)
-                    Accessible.name: text
-                    Accessible.description: Ui.tr("ui-debug-recovery-reset-layouts-keeps")
-                    onClicked: if (node) help.controller.press(node.id)
-                }
-
-                QQC2.Button {
-                    objectName: "diag-relaunch"
-                    readonly property var node: Ui.part(help.buttons, "relaunch")
-                    text: Ui.text(node)
-                    Accessible.name: text
-                    Accessible.description: Ui.tr("ui-debug-recovery-relaunch-keeps")
-                    onClicked: if (node) help.controller.press(node.id)
-                }
-
-                QQC2.Button {
-                    objectName: "diag-quit"
-                    readonly property var node: Ui.part(help.buttons, "quit")
-                    text: Ui.text(node)
-                    Accessible.name: text
-                    onClicked: if (node) help.controller.press(node.id)
+                Repeater {
+                    model: JSON.parse(SettingsPolicy.recoveryActions())
+                    QQC2.Button {
+                        required property string modelData
+                        readonly property var node: Ui.part(help.buttons, modelData)
+                        readonly property string nodeId: node?.id ?? ""
+                        objectName: "diag-" + modelData
+                        text: Ui.text(node)
+                        Accessible.name: text
+                        Accessible.description: modelData === "quit" ? "" : Ui.tr("ui-debug-recovery-" + modelData + "-keeps")
+                        onClicked: if (node) help.controller.press(node.id)
+                    }
                 }
             }
         }
     }
 
     FoldRule {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("log") - 1
         above: recoveryToggle
         below: logToggle
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.advanced?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("log")
         id: logToggle
         background: FoldBackground { control: logToggle }
         objectName: "diag-log"
+        art: help.advanced?.symbolArt ?? null
         label: Ui.text(help.advanced)
         summary: help.advanced ? (help.advanced.summary ?? "") : ""
         // Open or closed is the core's: the fold node says, and a press reports to it.
@@ -204,6 +216,7 @@ FormCard.FormCard {
     // The rows drawn as the page draws them, in the card's own row form; a list as tall
     // as its rows, the page scrolls.
     ListView {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("log") + 1
         objectName: "diag-log-rows"
         Layout.fillWidth: true
         implicitHeight: contentHeight
@@ -220,14 +233,18 @@ FormCard.FormCard {
     }
 
     FoldRule {
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("license") - 1
         above: logToggle
         below: licenseToggle
     }
 
     FormDelegateCollapsible {
+        readonly property string nodeId: help.license?.id ?? ""
+        Layout.row: 3 * SettingsPolicy.helpFoldIndex("license")
         id: licenseToggle
         background: FoldBackground { control: licenseToggle }
         objectName: "about-license-toggle"
+        art: help.license?.symbolArt ?? null
         label: Ui.text(help.license)
         summary: help.license ? (help.license.summary ?? "") : ""
         // Open or closed is the core's: the fold node says, and a press reports to it.
@@ -237,10 +254,11 @@ FormCard.FormCard {
 
         ColumnLayout {
             width: parent.width
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             // The summary in the reader's language; the whole text is on the site, a button away.
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "about-license-summary"
                 Layout.fillWidth: true
                 text: Ui.text(Ui.part(Ui.part(help.license, "body"), "text"))
@@ -249,9 +267,10 @@ FormCard.FormCard {
             }
             Flow {
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "about-license-view"
                     readonly property var node: Ui.part(Ui.part(Ui.part(help.license, "body"), "actions"), "view-license")
                     text: Ui.text(node)
@@ -260,6 +279,7 @@ FormCard.FormCard {
                 }
 
                 QQC2.Button {
+                    readonly property string nodeId: node?.id ?? ""
                     objectName: "about-third-party-licenses"
                     readonly property var node: Ui.part(Ui.part(Ui.part(help.license, "body"), "actions"), "third-party-licenses")
                     text: Ui.text(node)
@@ -269,6 +289,8 @@ FormCard.FormCard {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
+                readonly property string nodeId: node?.id ?? ""
                 objectName: "about-license-refusal"
                 readonly property var node: Ui.part(Ui.part(help.license, "body"), "open-failure")
                 Layout.fillWidth: true
@@ -279,5 +301,6 @@ FormCard.FormCard {
                 Accessible.role: Accessible.StatusBar
             }
         }
+    }
     }
 }

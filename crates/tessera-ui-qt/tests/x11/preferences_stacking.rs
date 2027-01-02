@@ -39,7 +39,7 @@ crate::support::qt_tests! {
         assert!(root.set_bool("visible", false));
         support::settle();
 
-        let root = load_window(&DrawnValues::DEFAULT).expect("the HUD window loads");
+        let root = support::track(load_window(&DrawnValues::DEFAULT)).expect("the HUD window loads");
         assert!(root.invoke_text("present", &line("Layout: columns"), 5000));
         support::settle();
         let id = root.window_id();

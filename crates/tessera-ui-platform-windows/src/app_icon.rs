@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The real Tessera icon the executable embeds (`tessera.ico`): the frames the About card, the
-//! title bar and the tray draw, never a drawn stand-in.
+//! The real Tessera icon the executable embeds (`tessera.ico`): the frames the About card and
+//! title bar draw, never a drawn stand-in.
 
 /// The icon file the exe's resource (`tessera-app/build.rs`) is made from.
 pub const ICO: &[u8] = include_bytes!("../../tessera-ui/assets/icons/tessera.ico");

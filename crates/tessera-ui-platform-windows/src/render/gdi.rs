@@ -51,11 +51,11 @@ pub unsafe fn draw_text(
 
 /// The first of the variable face and the fallback that `installed` reports present.
 fn pick_face(installed: impl Fn(&str) -> bool) -> &'static str {
-    if installed(Win32Translation::VARIABLE_FACE) {
-        Win32Translation::VARIABLE_FACE
-    } else {
-        Win32Translation::FALLBACK_FACE
-    }
+    tessera_ui::toolkit::component::preferred_font(
+        Win32Translation::VARIABLE_FACE,
+        Win32Translation::FALLBACK_FACE,
+        installed,
+    )
 }
 
 unsafe extern "system" fn face_enumerated(

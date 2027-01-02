@@ -44,6 +44,12 @@ fn bar_title(
         .as_ref()
         .and_then(|bar| bar.title_widget())
         .and_downcast::<gtk4::Label>();
+    let heading = bar_label.as_ref().expect("title");
+    assert_eq!(heading.accessible_role(), gtk4::AccessibleRole::Heading);
+    assert!(gtk4::test_accessible_has_property(
+        heading,
+        gtk4::AccessibleProperty::Level
+    ));
     let named = match &bar_label {
         Some(label) => (
             label.text().to_string(),
@@ -101,6 +107,34 @@ fn the_xfce_bar_titles_the_page_and_the_application_whole() {
         );
         let (title, _, _, _) = bar_title(&app, &PlainLook, "Appearance", &localizer);
         assert_eq!(title, "Appearance", "the GNOME bar names the page alone");
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_narrower_monitor_does_not_erase_the_asked_width() {
+    use crate::preferences::test_support::display_available;
+    if !display_available("a_narrower_monitor_does_not_erase_the_asked_width") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        if gtk4::init().is_err() {
+            return;
+        }
+        let app = gtk4::Application::builder()
+            .application_id("app.tessera.test.holdWidth")
+            .build();
+        let window = gtk4::ApplicationWindow::new(&app);
+        window.set_child(Some(&gtk4::Label::new(Some("content"))));
+        window.present();
+        let held = Cell::new(Held::at_width(100_000));
+        apply_held_width(&window, &held);
+        assert_eq!(
+            held.get().width,
+            100_000,
+            "a monitor narrower than the asked width must not erase the ask"
+        );
+        window.destroy();
     });
 }
 

@@ -61,12 +61,8 @@ pub(crate) fn flyout_items(
                     0 => Key::from(next_key("inert", inert)),
                     id => Key::from(id),
                 };
-                // shortcut: WinUI shows the hint inside the label (the reactor has no
-                // accelerator-text field); upgrade when it gains one.
-                let text = match shortcut {
-                    Some(hint) => format!("{label}  {hint}"),
-                    None => (*label).to_owned(),
-                };
+                // The hint is the item's accelerator text, so UI Automation names it by its label.
+                let text = *label;
                 let enabled = !*grayed && *id != 0;
                 // The core decides the mark: a single-choice member is a radio, a checkable
                 // action an on/off toggle even when unchecked, anything else is plain.
@@ -79,6 +75,10 @@ pub(crate) fn flyout_items(
                     (Mark::Check, false) => MenuItem::disabled_toggle(key, text, *checked),
                     (Mark::Plain, true) => MenuItem::item(key, text),
                     (Mark::Plain, false) => MenuItem::disabled(key, text),
+                };
+                let item = match shortcut {
+                    Some(hint) => item.with_accelerator(hint.as_str()),
+                    None => item,
                 };
                 match layout.and_then(icon_of) {
                     Some(uri) => item.with_icon(uri),

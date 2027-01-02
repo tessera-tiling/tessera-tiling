@@ -11,6 +11,8 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Rectangle {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
     id: line
 
     required property var modelData
@@ -36,14 +38,15 @@ Rectangle {
     readonly property var appTitle: part(modelData, "title")
     readonly property var mode: part(modelData, "mode")
     // The tags after the mode (`.win-tags`): the main pane, pinned, scratchpad and zoomed marks the window has.
-    readonly property var marks: ["pane", "sticky", "scratchpad", "zoomed"].map(name => part(modelData, name)).filter(node => node !== null)
+    readonly property var marks: modelData.marksStart === null ? [] : (part(modelData, "says")?.children.slice(modelData.marksStart) ?? [])
     readonly property var move: part(modelData, "move")
+    readonly property var gripNode: part(modelData, "grip")
     readonly property var rule: part(modelData, "rule")
     objectName: "areas-row-bg-" + modelData.key
     Layout.fillWidth: true
     implicitHeight: Math.max(row.implicitHeight + Translation.spacingComfortable, line.drawn.windowRow.minHeight)
     // The chosen windows take the selection colour over the whole line.
-    color: select && select.checked ? Qt.alpha(Kirigami.Theme.highlightColor, Translation.opacitySelection) : "transparent"
+    color: select && select.checked ? Ui.selectionColor : "transparent"
 
     // The node under `node` the tree calls `name` (the row holds its parts in two groups),
     // `null` when it has none.
@@ -69,33 +72,33 @@ Rectangle {
         id: row
         objectName: "areas-row-" + line.modelData.key
         anchors.fill: parent
-        anchors.margins: Translation.spacingTight
+        anchors.margins: Translation.values.spacingTight
         // In the compact window the window takes the whole line, with
         // "Move to" and the rule button under it, so the label is never cut.
         readonly property bool stacked: line.compact && line.modelData.stack
         columns: stacked ? 2 : 3
         // The pill, the choice and the rule button keep a gap wide enough that the text column
         // never runs under them.
-        columnSpacing: Math.max(Ui.space(line.modelData.gap), Translation.spacingRelated)
+        columnSpacing: ShellActions.windowRowGap(Ui.space(line.modelData.gap), Translation.values.spacingRelated)
         rowSpacing: columnSpacing
         RowLayout {
             Layout.fillWidth: true
             Layout.columnSpan: row.stacked ? 2 : 1
-            spacing: Translation.spacingRelated
+            spacing: Translation.values.spacingRelated
             // The grip carries the row to a card of the board: the drag in
             // progress is held here, the drop is the card's.
             Item {
                 implicitWidth: Translation.iconSmall
                 implicitHeight: Translation.iconSmall
-                visible: line.move !== null
-                Kirigami.Icon {
+                visible: line.gripNode !== null
+                SymbolIcon {
                     id: grip
                     objectName: "areas-grip-" + line.modelData.key
-                    source: "handle-sort-symbolic"
-                    isMask: true
-                    color: Ui.mutedText
-                    width: parent.width
-                    height: parent.height
+                    art: line.gripNode?.symbolArt ?? null
+                    symbol: line.gripNode?.symbol ?? ""
+                    opacity: Translation.opacitySecondaryText
+                    width: implicitWidth
+                    height: implicitHeight
                     Accessible.ignored: true
                     // The drag is driven here, not bound: the move happens only on `Drag.drop()`.
                     Drag.source: line
@@ -130,6 +133,7 @@ Rectangle {
             }
             QQC2.CheckBox {
                 id: pick
+                readonly property color mark: Ui.accentMark(Ui.surfaceBackground)
                 padding: 0
                 spacing: Translation.spacingNone
                 contentItem: null
@@ -139,17 +143,28 @@ Rectangle {
                 indicator: Rectangle {
                     implicitWidth: Translation.iconSmall
                     implicitHeight: Translation.iconSmall
-                    radius: Translation.measureControlRadius / 2
-                    color: pick.checked ? Kirigami.Theme.highlightColor : "transparent"
-                    border.width: Translation.measureCardBorder
-                    border.color: pick.checked ? Kirigami.Theme.highlightColor : Ui.mutedText
+                    radius: ShellActions.checkboxRadius(Translation.measureControlRadius)
+                    color: pick.checked ? (Ui.freeAccent ? pick.palette.highlight : Translation.colorAccent) : "transparent"
+                    border.width: Translation.values.measureCardBorder
+                    border.color: pick.checked ? color : Ui.mutedText
+                    Rectangle {
+                        objectName: pick.objectName + "-focus"
+                        visible: pick.visualFocus
+                        anchors.fill: parent
+                        anchors.margins: -Translation.measureControlBorder - Translation.spacingHairline
+                        radius: parent.radius - anchors.margins
+                        color: "transparent"
+                        border.width: Translation.measureControlBorder
+                        border.color: pick.mark
+                    }
                     Kirigami.Icon {
+                        objectName: pick.objectName + "-check"
                         anchors.centerIn: parent
-                        width: parent.width - 2
+                        width: ShellActions.checkboxMarkSize(parent.width)
                         height: width
                         source: "checkmark-symbolic"
                         isMask: true
-                        color: Kirigami.Theme.highlightedTextColor
+                        color: Ui.freeAccent ? pick.palette.highlightedText : Translation.colorOnAccent
                         visible: pick.checked
                         Accessible.ignored: true
                     }
@@ -163,38 +178,37 @@ Rectangle {
             Rectangle {
                 objectName: "areas-window-tile-" + line.modelData.key
                 visible: line.iconNode !== null
-                Layout.preferredWidth: Translation.measureAppTileSize
-                Layout.preferredHeight: Translation.measureAppTileSize
+                Layout.preferredWidth: Translation.values.measureAppTileSize
+                Layout.preferredHeight: Translation.values.measureAppTileSize
                 radius: Translation.measureControlRadius
                 color: line.scheme ? line.scheme.window.fill : "transparent"
-                Kirigami.Icon {
+                SymbolIcon {
                     objectName: "areas-window-icon-" + line.modelData.key
                     anchors.centerIn: parent
-                    width: Translation.iconSmall
-                    height: Translation.iconSmall
-                    source: line.iconNode ? Ui.symbol(line.iconNode.symbol) : ""
-                    isMask: true
-                    color: line.scheme ? line.scheme.accent.fill : Ui.textColor
                     Accessible.ignored: true
+                    art: line.iconNode?.symbolArt ?? null
+                    symbol: line.iconNode?.symbol ?? ""
                 }
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 // The text gives way first: the pill and the choice keep their width.
                 Layout.minimumWidth: 0
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-window-app-" + line.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
                     font.pointSize: Translation.fontPointSizeBody
-                    font.weight: Font.DemiBold
+                    font.weight: Ui.weight(line.appName ?? line.modelData)
                     text: line.appName ? Ui.text(line.appName) : Ui.text(line.modelData)
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-window-title-" + line.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -210,7 +224,8 @@ Rectangle {
             // Organized and floating windows read the same: the tree names the state.
             Pill {
                 objectName: "areas-state-" + line.modelData.key
-                tone: line.mode && line.mode.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                tone: line.mode && line.mode.brand && line.scheme ? Ui.tagInk : Ui.mutedText
+                maximumRadius: line.drawn.tagRadius
                 text: Ui.text(line.mode)
             }
             Repeater {
@@ -218,7 +233,8 @@ Rectangle {
                 Pill {
                     required property var modelData
                     objectName: "areas-mark-" + modelData.name + "-" + line.modelData.key
-                    tone: modelData.brand && line.scheme ? line.scheme.accent.fill : Ui.mutedText
+                    tone: modelData.brand && line.scheme ? Ui.tagInk : Ui.mutedText
+                    maximumRadius: line.drawn.tagRadius
                     text: Ui.text(modelData)
                 }
             }
@@ -229,11 +245,11 @@ Rectangle {
             background: Rectangle {
                 // `.win-row` select takes its content's width, which leaves the
                 // application's name its room in the longest locale.
-                implicitWidth: Translation.measureEntryMinWidth
-                implicitHeight: Translation.measureControlHeight
+                implicitWidth: Translation.values.measureEntryMinWidth
+                implicitHeight: Translation.values.measureControlHeight
                 radius: Translation.measureControlRadius
                 color: Ui.surfaceBackground
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: moveBox.activeFocus || moveBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
             }
             Layout.fillWidth: line.compact
@@ -245,22 +261,22 @@ Rectangle {
             displayText: Ui.text(line.move)
             Accessible.name: line.move ? (line.move.accessibleName || displayText) : ""
             model: line.move ? line.move.options.map(option => option.text) : []
-            currentIndex: -1
             onActivated: index => line.controller.choose(line.move.id, index)
         }
         QQC2.ToolButton {
             objectName: "areas-rule-" + line.modelData.key
+            implicitWidth: Translation.values.controlRegular
+            implicitHeight: Translation.values.measureControlHeight
             readonly property string ruleLabel: line.rule ? (line.rule.accessibleName || Ui.text(line.rule)) : ""
             // `sliders` glyph (the rules section's own, bundled), drawn in the ink of the page: the style's own
             // tool-button icon takes the theme ink, which the white row leaves unreadable.
-            icon.name: "app.tesseratiling.Tessera-rules-symbolic"
+            icon.source: Ui.symbolSource(line.rule?.symbolArt, Ui.dark, Screen.devicePixelRatio)
             display: QQC2.AbstractButton.IconOnly
-            contentItem: Kirigami.Icon {
-                source: parent.icon.name
-                isMask: true
-                color: Ui.textColor
-                implicitWidth: Translation.iconRegular
-                implicitHeight: Translation.iconRegular
+            contentItem: Item {
+                SymbolIcon {
+                    anchors.centerIn: parent
+                    art: line.rule?.symbolArt ?? null
+                }
             }
             Accessible.name: ruleLabel
             QQC2.ToolTip.text: ruleLabel

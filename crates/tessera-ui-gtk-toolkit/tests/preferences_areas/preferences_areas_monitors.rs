@@ -8,6 +8,7 @@
 //! The page lives in a GTK window, so these need a display:
 //! the `x11` live session runs `cargo test -p tessera-ui-gtk --test preferences_areas_monitors`.
 
+use super::fixture::{destinations, row_select, selection_move};
 use crate::support;
 
 use support::{cards, find_by, find_named, press_card, row_control, texts_under};
@@ -20,16 +21,6 @@ use tessera_ui::preferences::{
     OpenWindowRow, OpenWindows, PreferenceTab, PreferencesModel, WindowPlacement,
     WorkspaceLayoutRow,
 };
-
-/// The select control of the row of the window `id`: the check box the core draws there.
-fn row_select(root: &gtk4::Widget, id: &str) -> gtk4::CheckButton {
-    let rule = row_control::<gtk4::Button>(root, id);
-    let row = rule
-        .ancestor(gtk4::ListBoxRow::static_type())
-        .expect("the row of the control");
-    find_by(&row, |_: &gtk4::CheckButton| true)
-        .unwrap_or_else(|| panic!("no select control in the row of {id}"))
-}
 
 fn on(app: &str, title: Option<&str>, window: u64, area: u32, output: u32) -> OpenWindowRow {
     OpenWindowRow {
@@ -241,35 +232,6 @@ fn the_cards_count_the_windows_of_the_chosen_monitor() {
     });
 }
 
-/// The entries of the pop-up `dropdown`, in order.
-fn entries(dropdown: &gtk4::DropDown) -> Vec<String> {
-    let model = dropdown.model().expect("the pop-up has a model");
-    (0..model.n_items())
-        .filter_map(|position| model.item(position))
-        .filter_map(|item| item.downcast::<gtk4::StringObject>().ok())
-        .map(|text| text.string().to_string())
-        .collect()
-}
-
-/// The destinations a pop-up offers: the entries after the one that says what it does, each
-/// without the count of windows it carries.
-fn destinations(dropdown: &gtk4::DropDown) -> Vec<String> {
-    entries(dropdown)
-        .into_iter()
-        .skip(1)
-        .map(|entry| entry.split(" · ").next().unwrap_or_default().to_owned())
-        .collect()
-}
-
-/// The pop-up of the selection bar, named for accessibility by its own label.
-fn selection_move(root: &gtk4::Widget) -> gtk4::DropDown {
-    let label = Localizer::with_locale("en").text("ui-areas-move-selected-to");
-    find_by(root, |dropdown: &gtk4::DropDown| {
-        support::accessible_label_is(dropdown, &label)
-    })
-    .expect("the selection bar offers its move")
-}
-
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn moving_to_monitors_the_cards_show_their_size_and_the_move_skips_the_shown_one() {
@@ -432,6 +394,49 @@ fn the_monitor_selector_names_the_scope_and_the_list_heading() {
         assert!(
             texts.iter().any(|text| text == "Windows in Main · DP-1"),
             "the list heading carries the monitor: {texts:?}"
+        );
+        window.close();
+    });
+}
+
+/// The mark of the card the user is on and a name longer than its line move nothing: the names
+/// and the selectors of both cards start at one height, and the long name ends in an ellipsis.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
+    const LONG: &str = "A portrait monitor with a name longer than the line of its card";
+    gtk4::test_synced(|| {
+        let mut model = monitor_moves(model(&[(1, "Left"), (2, LONG)]));
+        model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+        model.focused_output = Some(1);
+        let window = present("line-up", model);
+        let root = window.upcast_ref::<gtk4::Widget>();
+        let cards = cards(&support::named::<gtk4::Widget>(root, "session.board"));
+        let top = |widget: &gtk4::Widget| {
+            widget
+                .compute_bounds(root)
+                .expect("the part is laid out")
+                .y()
+        };
+        let [left, long] = [(0, "Left"), (1, LONG)].map(|(card, name)| {
+            let label = find_by(&cards[card], |label: &gtk4::Label| label.text() == name)
+                .unwrap_or_else(|| panic!("the name of card {card}"));
+            let selector = find_by(&cards[card], |_: &gtk4::DropDown| true).expect("a selector");
+            (label, top(selector.upcast_ref()))
+        });
+        assert!(
+            (left.1 - long.1).abs() < 0.5,
+            "the selectors start at one height: {} and {}",
+            left.1,
+            long.1
+        );
+        assert!(
+            (top(left.0.upcast_ref()) - top(long.0.upcast_ref())).abs() < 0.5,
+            "the names start at one height"
+        );
+        assert!(
+            long.0.layout().is_ellipsized() && long.0.layout().line_count() == 1,
+            "the long name ends in an ellipsis on its line"
         );
         window.close();
     });

@@ -5,15 +5,19 @@
 
 #[allow(unused_imports)]
 use crate::common;
-use common::fixture;
+use common::fixture_on;
+use tessera_ui::Platform;
 
 use tessera_app::wiring::preferences_model;
 use tessera_settings::UiStyle;
 use tessera_ui::view_model::UiStyleChoice;
 
-#[test]
-fn win32_is_never_listed_as_a_look() {
-    let fx = fixture("");
+#[rstest::rstest]
+#[case::linux(Platform::Linux)]
+#[case::macos(Platform::MacOs)]
+#[case::windows(Platform::Windows)]
+fn win32_is_never_listed_as_a_look(#[case] platform: Platform) {
+    let fx = fixture_on(platform, "");
     let model = preferences_model(&fx.session);
     assert!(
         model
@@ -27,7 +31,7 @@ fn win32_is_never_listed_as_a_look() {
 
 #[test]
 fn auto_plus_winui_offers_no_look_row() {
-    let fx = fixture("");
+    let fx = fixture_on(Platform::Windows, "");
     let mut general = preferences_model(&fx.session).general;
     general.ui_styles = vec![
         UiStyleChoice::AUTO,

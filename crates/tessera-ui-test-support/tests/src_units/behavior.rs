@@ -3,13 +3,14 @@
 //! that keeps a decision of its own: each double stands for a provider, conforming or not.
 
 use std::cell::Cell;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use std::rc::Rc;
 use std::time::Duration;
 
-use tessera_i18n::Localizer;
+use tessera_core::geometry::Rect;
+use tessera_i18n::{Localizer, TextDirection};
 use tessera_ui::accent::{AccentPart, AccentUptake, accent_in_force};
-use tessera_ui::hud::{HUD_CARD, HudDriver, HudWindowLayer, spoken_text, texts};
+use tessera_ui::hud::{BADGE, HUD_CARD, HudDriver, HudWindowLayer, spoken_text, texts};
 use tessera_ui::plugin::connect_accent_changed;
 use tessera_ui::preferences::SessionTerms;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey, RecordedChord, record_chord};
@@ -20,22 +21,26 @@ use tessera_ui::preferences::pages::shell_state::OPENING_PAGE;
 use tessera_ui::preferences::window_controller::{
     WindowCommand, WindowController, WindowHost, WindowInput,
 };
-use tessera_ui::toolkit::component::{NodeKind, Tree};
+use tessera_ui::toolkit::component::{NodeKind, Symbol, Tree};
+use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
+use tessera_ui_test_support::conformance::hud::DrawnBadge;
 use tessera_ui_test_support::conformance::{
     AccessibleFacts, NativeKeyboard, NativeRecorder, RealizedAccent, RealizedHud, RecorderOutcome,
     ReferenceHost, WindowHarness, assert_accent_refresh_conforms, assert_hud_conforms,
     assert_hud_plays_timeline, assert_keyboard_conforms, assert_recorder_follows_core,
 };
 
-fn fails(run: impl FnOnce()) -> bool {
-    catch_unwind(AssertUnwindSafe(run)).is_err()
+fn fails(expected: &str, run: impl FnOnce()) -> bool {
+    tessera_ui_test_support::expect_refusal(expected, run);
+    true
 }
 
 /// A profile whose role is the kind itself.
-struct Kinds;
+pub(crate) struct Kinds;
 
 impl Profile for Kinds {
     fn accent_uptake(_: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {
@@ -165,8 +170,12 @@ fn keyboard(host: Keyboard) {
 #[test]
 fn the_keyboard_suite_passes_a_window_that_obeys_the_core_and_fails_one_that_does_not() {
     keyboard(Keyboard::new(false, false));
-    assert!(fails(|| keyboard(Keyboard::new(true, false))));
-    assert!(fails(|| keyboard(Keyboard::new(false, true))));
+    assert!(fails("a native Escape closes the question", || keyboard(
+        Keyboard::new(true, false)
+    )));
+    assert!(fails("the accessibility tree exposes", || keyboard(
+        Keyboard::new(false, true)
+    )));
 }
 
 /// A recorder that maps the native press to the core grammar, or (`own_rule`) lets Shift alone
@@ -188,28 +197,42 @@ impl NativeRecorder for Recorder {
 #[test]
 fn the_chord_suite_fails_a_recorder_with_a_rule_of_its_own() {
     assert_recorder_follows_core(&mut Recorder { own_rule: false });
-    assert!(fails(|| assert_recorder_follows_core(&mut Recorder {
-        own_rule: true
-    })));
+    assert!(fails(
+        "the recorder does not follow the core chord grammar",
+        || assert_recorder_follows_core(&mut Recorder { own_rule: true })
+    ));
 }
 
-/// Previews that paint what they were realized with: realized again on every core refresh, or
-/// (`stale`) only when opened. Its switch paints the accent in force, or (`system_switch`) the
-/// system accent whatever the accent in force is.
+/// An open picture and a switch with one optional fault in the refresh path.
 struct Previews {
     painted: Rc<Cell<Option<[u8; 3]>>>,
-    stale: bool,
-    system_switch: bool,
+    tile: Rc<Cell<Option<[u8; 3]>>>,
+    fault: Option<Fault>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    Stale,
+    IgnoreCustom,
+    SystemSwitch,
 }
 
 const SYSTEM_ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
 
 impl RealizedAccent for Previews {
     fn open(&mut self) {
-        self.painted.set(accent_in_force(false));
-        if !self.stale {
+        let paint = |mark: &Cell<_>, tile: &Cell<_>| {
+            mark.set(accent_in_force(false));
+            tile.set(
+                tessera_ui::accent::raw_accent_in_force(false)
+                    .map(|raw| tessera_ui::accent::accent_fill(raw).0),
+            );
+        };
+        paint(&self.painted, &self.tile);
+        if self.fault != Some(Fault::Stale) {
             let painted = Rc::clone(&self.painted);
-            connect_accent_changed(move |_| painted.set(accent_in_force(false)));
+            let tile = Rc::clone(&self.tile);
+            connect_accent_changed(move |_| paint(&painted, &tile));
         }
     }
     fn settle(&mut self) {}
@@ -217,11 +240,14 @@ impl RealizedAccent for Previews {
         false
     }
     fn preview_paints(&self, rgb: [u8; 3]) -> bool {
-        self.painted.get() == Some(rgb)
+        if self.fault == Some(Fault::IgnoreCustom) && tessera_ui::accent::user_accent().is_some() {
+            return false;
+        }
+        self.tile.get() == Some(rgb)
     }
     fn part_accent(&self, part: AccentPart) -> Option<[u8; 3]> {
         match part {
-            AccentPart::Switch if self.system_switch => Some(SYSTEM_ACCENT),
+            AccentPart::Switch if self.fault == Some(Fault::SystemSwitch) => Some(SYSTEM_ACCENT),
             AccentPart::Switch => self.painted.get(),
             _ => None,
         }
@@ -252,37 +278,56 @@ impl Profile for TintedSwitch {
     }
 }
 
-fn accent(stale: bool, system_switch: bool) {
+fn accent(fault: Option<Fault>) {
     let source = FakeSystemAppearance::watching(Some(SYSTEM_ACCENT));
-    let changer = Rc::clone(&source);
     assert_accent_refresh_conforms::<TintedSwitch>(
         &mut Previews {
             painted: Rc::new(Cell::new(None)),
-            stale,
-            system_switch,
+            tile: Rc::new(Cell::new(None)),
+            fault,
         },
         source,
-        move || changer.change(Some([0xff, 0x80, 0x00])),
     );
 }
 
 #[test]
 fn the_accent_suite_fails_previews_that_keep_the_old_accent() {
-    accent(false, false);
-    assert!(fails(|| accent(true, false)));
+    accent(None);
+    assert!(fails("missing system tile", || accent(Some(Fault::Stale))));
 }
 
 #[test]
 fn the_accent_suite_fails_a_part_answered_tinted_that_paints_the_system_accent() {
-    accent(false, false);
-    assert!(fails(|| accent(false, true)));
+    accent(None);
+    assert!(fails("accent conformance: Switch", || accent(Some(
+        Fault::SystemSwitch
+    ))));
+}
+
+#[test]
+fn the_accent_suite_restores_the_override_even_after_a_fault() {
+    let previous = tessera_ui::accent::user_accent();
+    let own = [1, 24, 138];
+    tessera_ui::plugin::notify_accent(Some(own));
+    assert!(fails("accent conformance: Switch", || accent(Some(
+        Fault::SystemSwitch
+    ))));
+    let restored = tessera_ui::accent::user_accent();
+    tessera_ui::plugin::notify_accent(previous);
+    assert_eq!(restored, Some(own));
 }
 
 /// A HUD card that draws the title and detail of the tree, or (`always_counts`) also a window
-/// count of its own.
+/// count of its own, or (`no_sign`) leaves out the sign of a level, or
+/// (`cuts_badge`) has a window that ends at the card.
+#[derive(Default)]
 struct Card {
     tree: Option<Tree>,
     always_counts: bool,
+    no_sign: bool,
+    cuts_badge: bool,
+    locale: &'static str,
+    drops_title: bool,
 }
 
 impl RealizedHud for Card {
@@ -290,12 +335,18 @@ impl RealizedHud for Card {
         self.tree = Some(tree.clone());
     }
     fn drawn_texts(&self) -> Vec<String> {
-        let localizer = Localizer::with_locale("en");
+        let localizer = Localizer::with_locale(self.locale);
         let tree = self.tree.as_ref().expect("shown");
         let mut drawn: Vec<String> = texts(tree, &localizer)
-            .filter(|(node, _)| node.id != tree.root().id)
+            .filter(|(node, _)| {
+                node.id != tree.root().id
+                    && !matches!(node.kind, tessera_ui::toolkit::component::NodeKind::Preview)
+            })
             .map(|(_, text)| text)
             .collect();
+        if self.drops_title && HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()) {
+            drawn.remove(0);
+        }
         if self.always_counts {
             drawn.push(tessera_ui::hud_text(
                 tessera_ui::HudMessage::WindowCount(3),
@@ -307,28 +358,85 @@ impl RealizedHud for Card {
     fn accessible_text(&self) -> String {
         spoken_text(
             self.tree.as_ref().expect("shown"),
-            &Localizer::with_locale("en"),
+            &Localizer::with_locale(self.locale),
         )
+    }
+    fn drawn_symbols(&self) -> Vec<(Symbol, u32)> {
+        let hud = DrawnValues::DEFAULT.hud;
+        let parts = HudParts::of(self.tree.as_ref().expect("shown")).expect("a card");
+        let sign = parts.sign().filter(|_| !self.no_sign);
+        std::iter::once((Symbol::BrandMark, BADGE.image))
+            .chain(sign.map(|level| (Symbol::Level(level), hud.sign)))
+            .collect()
+    }
+    fn drawn_badge(&self) -> DrawnBadge {
+        let look = DrawnValues::DEFAULT.hud;
+        let card = Rect::new(40, 40, 300, 90).expect("a card");
+        DrawnBadge {
+            window: if self.cuts_badge {
+                card
+            } else {
+                Rect::new(0, 0, 380, 184).expect("a window")
+            },
+            card,
+            badge: look.badge(card, TextDirection::Ltr).expect("a badge"),
+            content_top: card.y() + look.padding_top as i32,
+        }
     }
 }
 
 #[test]
 fn the_hud_suite_fails_a_card_that_shows_a_count_the_model_hides() {
     let localizer = Localizer::with_locale("en");
-    assert_hud_conforms(
-        &mut Card {
-            tree: None,
-            always_counts: false,
-        },
-        &localizer,
-    );
-    assert!(fails(|| assert_hud_conforms(
-        &mut Card {
-            tree: None,
-            always_counts: true,
-        },
-        &localizer,
+    assert_hud_conforms(&mut Card::default(), &localizer);
+    assert!(fails(
+        "HUD conformance: Tall draws",
+        || assert_hud_conforms(
+            &mut Card {
+                always_counts: true,
+                ..Card::default()
+            },
+            &localizer,
+        )
+    ));
+}
+
+#[test]
+fn the_hud_suite_fails_a_card_without_the_sign_of_its_level() {
+    let mut card = Card {
+        no_sign: true,
+        ..Card::default()
+    };
+    assert!(fails("HUD conformance: a notice draws", || {
+        assert_hud_conforms(&mut card, &Localizer::with_locale("en"))
+    }));
+}
+
+#[test]
+fn the_hud_suite_fails_a_window_that_cuts_the_badge() {
+    let mut card = Card {
+        cuts_badge: true,
+        ..Card::default()
+    };
+    assert!(fails("cuts the badge", || assert_hud_conforms(
+        &mut card,
+        &Localizer::with_locale("en")
     )));
+}
+
+#[test]
+fn the_hud_suite_fails_a_german_layout_card_that_loses_its_title() {
+    let localizer = Localizer::with_locale("de");
+    let mut card = Card {
+        locale: "de",
+        ..Card::default()
+    };
+    assert_hud_conforms(&mut card, &localizer);
+    card.drops_title = true;
+    assert!(fails(
+        "HUD conformance: Tall draws",
+        || assert_hud_conforms(&mut card, &localizer)
+    ));
 }
 
 /// A HUD window whose opacity is what the driver set, or (`opaque`) always full.
@@ -369,5 +477,13 @@ fn plays(opaque: bool) {
 #[test]
 fn the_timeline_suite_fails_a_window_that_skips_the_fade() {
     plays(false);
-    assert!(fails(|| plays(true)));
+    assert!(fails("HUD timeline: frame", || plays(true)));
+}
+
+#[test]
+fn the_open_picture_must_repaint_on_a_free_accent() {
+    accent(None);
+    assert!(fails("missing custom tile", || accent(Some(
+        Fault::IgnoreCustom
+    ))));
 }

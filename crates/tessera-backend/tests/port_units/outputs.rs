@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(unused_imports)]
-use std::collections::*;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tessera_backend::*;
 use tessera_core::geometry::*;
 
@@ -77,6 +74,7 @@ fn output_enumeration_finds_by_stable_id() {
     let driver = EnumOnlyDriver {
         outputs: vec![
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -88,6 +86,7 @@ fn output_enumeration_finds_by_stable_id() {
                 connector: None,
             },
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),

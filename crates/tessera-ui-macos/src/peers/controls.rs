@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Buttons, links and text entries.
 
+pub(super) use crate::preferences::widgets::system_symbol;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell, NSImage,
+    NSButton, NSCellImagePosition, NSColor, NSColorSpace, NSColorWell,
     NSLayoutConstraintOrientation, NSLayoutPriorityDefaultHigh, NSLineBreakMode, NSTextField,
 };
 use objc2_foundation::NSString;
-use tessera_ui::toolkit::app_glyph::AppGlyph;
-use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
+use tessera_ui::toolkit::component::{Look, NodeKind, Symbol};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::{SizeRule, TranslationTable};
 use tessera_ui::toolkit::names::Measure;
 
 use super::add_row::AddRowButton;
-use super::face::FaceButton;
+use super::face::{FaceButton, KeyboardButton};
 use super::factory::AppKitFactory;
 use super::helpers::priority;
 use super::native::Built;
 use super::peer::AppKitPeer;
 use super::window::DialogButton;
-use crate::peers::helpers::child;
+use crate::peers::helpers::{child, container};
 use crate::preferences::widgets::{self};
-use crate::preferences::window::nav_symbol;
+use crate::translation::SfSymbol;
 use tessera_ui_tables::macos::AppKitTable;
 
 /// A button whose title is longer than the room it has shows the head of the title and an
@@ -51,19 +51,13 @@ pub fn accent_color() -> Retained<objc2_app_kit::NSColor> {
     accent_for(dark)
 }
 
-/// [`accent_color`] while a user accent is in force, for the controls whose fill AppKit lets a
-/// caller set; `None` leaves them in the system accent they draw by themselves.
-pub(crate) fn user_accent_color() -> Option<Retained<NSColor>> {
-    tessera_ui::accent::user_accent().map(|_| accent_color())
-}
-
 /// The platform accent, `NSColor.controlAccentColor`, as sRGB bytes.
-pub fn system_accent_rgb() -> [u8; 3] {
+pub fn system_accent_rgb() -> Option<[u8; 3]> {
     let system = NSColor::controlAccentColor();
     let byte = |c: f64| (c * 255.0).round().clamp(0.0, 255.0) as u8;
     system
         .colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace())
-        .map_or([0, 0, 0], |srgb| {
+        .map(|srgb| {
             [
                 byte(srgb.redComponent()),
                 byte(srgb.greenComponent()),
@@ -72,12 +66,33 @@ pub fn system_accent_rgb() -> [u8; 3] {
         })
 }
 
-/// [`accent_color`] for a named scheme: the accent the core holds in force, else the platform
-/// accent painted as the core paints one.
+/// [`accent_color`] for a named scheme, as sRGB bytes: the accent the core holds in force, else the
+/// platform accent painted as the core paints one.
+pub(crate) fn accent_rgb(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::accent_in_force(dark)
+        .or_else(|| system_accent_rgb().map(|rgb| tessera_ui::accent::painted_accent(rgb, dark)))
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
+}
+
+pub(super) fn raw_accent_rgb(dark: bool) -> [u8; 3] {
+    tessera_ui::accent::raw_accent_in_force(dark)
+        .or_else(system_accent_rgb)
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Accent.srgb(dark))
+}
+
+pub(super) fn card_rgb(dark: bool) -> [u8; 3] {
+    hex_of_color(&NSColor::controlBackgroundColor())
+        .and_then(|hex| tessera_ui::accent::parse_hex_rgb(&hex))
+        .unwrap_or_else(|| tessera_ui::toolkit::names::Color::Card.srgb(dark))
+}
+
+pub(super) fn accent_paint(dark: bool, ground: [u8; 3]) -> tessera_ui::accent::AccentPaint {
+    tessera_ui::accent::AccentPaint::new(raw_accent_rgb(dark), dark, ground)
+}
+
 fn accent_for(dark: bool) -> Retained<objc2_app_kit::NSColor> {
-    let painted = tessera_ui::accent::accent_in_force(dark)
-        .unwrap_or_else(|| tessera_ui::accent::painted_accent(system_accent_rgb(), dark));
-    color_of_hex(&tessera_ui::accent::to_hex(painted)).unwrap_or_else(NSColor::controlAccentColor)
+    color_of_hex(&tessera_ui::accent::to_hex(accent_rgb(dark)))
+        .unwrap_or_else(NSColor::controlAccentColor)
 }
 
 /// The colour of `hex` (`#rrggbb`) in sRGB; `None` for anything else.
@@ -117,51 +132,22 @@ mod color_tests {
     }
 }
 
-/// The SF Symbols name of a core symbol a button or a picture of a page draws (the
-/// system's names of its own symbols). A section is the symbol its row of the sidebar draws.
-/// `None` for a symbol another table draws: the drawn parts their own marks.
-pub(super) fn sf_symbol(symbol: Symbol) -> Option<&'static str> {
-    match symbol {
-        Symbol::Section(_) => nav_symbol(symbol),
-        Symbol::Copy => Some("doc.on.doc"),
-        Symbol::Plus => Some("plus"),
-        Symbol::Edit => Some("pencil"),
-        Symbol::Remove => Some("trash"),
-        Symbol::Target => Some("scope"),
-        Symbol::Grip => Some("line.3.horizontal"),
-        Symbol::Regex => Some("chevron.left.forwardslash.chevron.right"),
-        Symbol::MoveEarlier => Some("chevron.up"),
-        Symbol::MoveLater => Some("chevron.down"),
-        // One SF Symbol per kind of application; a plain window for one the core cannot tell.
-        Symbol::Application(glyph) => Some(match glyph {
-            AppGlyph::Browser => "safari",
-            AppGlyph::Terminal => "terminal",
-            AppGlyph::Editor => "square.and.pencil",
-            AppGlyph::Calculator => "plus.forwardslash.minus",
-            AppGlyph::Folder => "folder",
-            AppGlyph::Music => "music.note",
-            AppGlyph::Window => "macwindow",
-        }),
-        Symbol::Monitor => Some("display"),
-        Symbol::Clear => Some("xmark"),
-        // The glyph a banner leads with: the status of a permission, or its level.
-        // The core name identifies the state; SF Symbols owns the platform glyph.
-        Symbol::StatusGranted | Symbol::Level(Level::Success) => Some("checkmark.circle.fill"),
-        Symbol::StatusDenied => Some("nosign"),
-        Symbol::Warning | Symbol::Level(Level::Failure | Level::Warning) => {
-            Some("exclamationmark.triangle")
-        }
-        Symbol::Level(Level::Info) => Some("info.circle"),
-        Symbol::StatusUnknown
-        | Symbol::StatusRevoked
-        | Symbol::BenefitArrange
-        | Symbol::BenefitNoRecording
-        | Symbol::BenefitLocal
-        | Symbol::BrandMark
-        | Symbol::OwnApplication
-        | Symbol::Permission
-        | Symbol::Disclosure
-        | Symbol::Search => None,
+/// Puts the picture of the symbol of `node` on `button`: before its title, after it for a
+/// disclosure, or alone on an icon button.
+pub(super) fn set_button_symbol(button: &NSButton, node: &ResolvedNode) {
+    let Some(image) = super::symbol::image(node, button)
+        .or_else(|| node.symbol.and_then(SfSymbol::of).and_then(system_symbol))
+    else {
+        return;
+    };
+    if node.text.is_none() {
+        button.setImage(Some(&image));
+        button.setImagePosition(NSCellImagePosition::ImageOnly);
+    } else if node.symbol == Some(Symbol::Disclosure) {
+        button.setImage(Some(&image));
+        button.setImagePosition(NSCellImagePosition::ImageTrailing);
+    } else {
+        widgets::symbol_before_title(button, &image);
     }
 }
 
@@ -173,8 +159,8 @@ pub(super) fn sf_symbol(symbol: Symbol) -> Option<&'static str> {
 fn decorate_button(button: &NSButton, node: &ResolvedNode) {
     if node.opens.is_some() {
         // A text link keeps no bezel; a button that opens a section is bordered.
-        button.setBordered(node.kind != NodeKind::Link);
-        button.setImage(system_symbol("chevron.right").as_deref());
+        button.setBordered(node.kind != NodeKind::Link && !node.prominent);
+        button.setImage(system_symbol(SfSymbol::LINK).as_deref());
         button.setImagePosition(NSCellImagePosition::ImageTrailing);
         // It is as wide as its title and chevron, above the 250 at which the text column of a
         // row grows into the room: the room stays between them, the button never stretches.
@@ -183,36 +169,34 @@ fn decorate_button(button: &NSButton, node: &ResolvedNode) {
             NSLayoutConstraintOrientation::Horizontal,
         );
     }
-    // The symbol of a section is the one its row of the sidebar draws.
-    let symbol = node
-        .symbol
-        .and_then(|symbol| sf_symbol(symbol).or_else(|| nav_symbol(symbol)));
-    match (symbol, &node.text) {
-        (Some(name), Some(_)) => widgets::symbol_before_title(button, name),
-        (Some(name), None) => {
-            button.setImage(system_symbol(name).as_deref());
-            button.setImagePosition(NSCellImagePosition::ImageOnly);
-        }
-        (None, _) => {}
-    }
-}
-
-/// The image of the SF Symbol `name`, a template the control tints; `None` on a system that
-/// lacks it.
-pub(super) fn system_symbol(name: &str) -> Option<Retained<NSImage>> {
-    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
+    set_button_symbol(button, node);
 }
 
 impl AppKitFactory {
+    /// A button with no bezel. Beside its text it keeps the padding and the border of a push button,
+    /// unless its node is flush.
+    fn borderless(&self, node: &ResolvedNode) -> Retained<NSButton> {
+        let inline = if node.text.is_none() || container(node).flush {
+            0
+        } else {
+            node.drawn.button_padding_inline + self.table.metric(Measure::Hairline)
+        };
+        Retained::into_super(KeyboardButton::new(self.mtm, f64::from(inline)))
+    }
+
     pub(super) fn button_of(
         &mut self,
         node: &ResolvedNode,
         kind: NodeKind,
         borderless: bool,
     ) -> AppKitPeer {
-        // SAFETY: a button with no target and no action is valid; it reports nothing yet.
-        let button = unsafe {
-            NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
+        let button = if borderless {
+            self.borderless(node)
+        } else {
+            // SAFETY: a button with no target and no action is valid; it reports nothing yet.
+            unsafe {
+                NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
+            }
         };
         button.setBordered(!borderless);
         decorate_button(&button, node);
@@ -253,18 +237,24 @@ impl AppKitFactory {
                 Retained::into_super(AddRowButton::new(self.mtm)),
             );
         }
-        // The accent button, the borderless one and the disclosure one keep the system's own
-        // look; every other button draws the face the core declares.
-        let button = if node.look == Look::Borderless || node.prominent || node.opens.is_some() {
+        // The borderless button and the disclosure one keep the system's own look; every other
+        // button draws the face the core declares, and the main action the accent in force.
+        let button = if !node.prominent && node.look == Look::Borderless {
+            self.borderless(node)
+        } else if !node.prominent && node.opens.is_some() {
             // SAFETY: a button with no target and no action is valid; `reporting` sets both.
             unsafe {
                 NSButton::buttonWithTitle_target_action(&NSString::new(), None, None, self.mtm)
             }
         } else {
-            Retained::into_super(FaceButton::new(self.mtm, node.drawn.clone()))
+            Retained::into_super(FaceButton::new(
+                self.mtm,
+                node.drawn.clone(),
+                node.prominent,
+            ))
         };
         decorate_button(&button, node);
-        if node.look == Look::Borderless {
+        if node.look == Look::Borderless && !node.prominent {
             button.setBordered(false);
             // An unbordered title draws dimmed by default; is the text colour,
             // and AppKit still dims it when the button is disabled.
@@ -277,8 +267,8 @@ impl AppKitFactory {
         if let Some(content) = self.scene.borrow().escapes.get(&node.id) {
             content.set_escape(&button);
         }
-        // A default button that is also the prominent one draws as the system default; one that
-        // is not (a question's cancel, beside a prominent confirm) is only pressed by Return.
+        // A default button that is also the prominent one takes Return itself; one that is not (a
+        // question's cancel, beside a prominent confirm) is only pressed by Return.
         if role == Some(DialogButton::Default) {
             if node.prominent {
                 button.setKeyEquivalent(&NSString::from_str("\r"));
@@ -287,64 +277,12 @@ impl AppKitFactory {
             }
         }
         button.setHasDestructiveAction(role == Some(DialogButton::Destructive));
-        // The automatic bezel ignores a bezel colour. The push bezel paints the accent
-        // colour, and it does not take Return. A disabled button keeps the plain bezel.
-        // The system draws that button grey.
-        if node.prominent && role != Some(DialogButton::Default) && node.enabled {
-            button.setBezelStyle(NSBezelStyle::Push);
-            button.setBezelColor(Some(&accent_color()));
-        }
         // `.btn` keeps a min-height the button's own bezel is under.
         button
             .heightAnchor()
             .constraintGreaterThanOrEqualToConstant(f64::from(node.drawn.button_min_height))
             .setActive(true);
         self.reporting(node, NodeKind::Button, button)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const GLYPHS: [AppGlyph; 7] = [
-        AppGlyph::Browser,
-        AppGlyph::Terminal,
-        AppGlyph::Editor,
-        AppGlyph::Calculator,
-        AppGlyph::Folder,
-        AppGlyph::Music,
-        AppGlyph::Window,
-    ];
-
-    /// Every kind of application has its own SF Symbol, and the system knows it.
-    #[test]
-    fn each_app_glyph_has_a_distinct_system_symbol() {
-        let mut names = Vec::new();
-        for glyph in GLYPHS {
-            let name = sf_symbol(Symbol::Application(glyph)).expect("a name");
-            assert!(
-                system_symbol(name).is_some(),
-                "{name} missing on this system"
-            );
-            names.push(name);
-        }
-        names.sort_unstable();
-        names.dedup();
-        assert_eq!(names.len(), GLYPHS.len());
-    }
-
-    /// A section a page draws (the glyph of a Pro benefit) is the symbol of its sidebar row.
-    #[test]
-    fn a_section_symbol_is_the_symbol_of_its_sidebar_row() {
-        use tessera_ui::preferences::navigation::SectionId;
-        let symbol = Symbol::Section(SectionId::Layouts);
-        let name = sf_symbol(symbol).expect("a section has an SF symbol");
-        assert_eq!(Some(name), nav_symbol(symbol));
-        assert!(
-            system_symbol(name).is_some(),
-            "{name} missing on this system"
-        );
     }
 }
 
@@ -385,16 +323,73 @@ mod accent_tests {
             assert!(ratio >= 3.0, "{dark}: {ratio}");
         }
     }
+}
 
-    /// A custom accent is the fill the settable controls take, the same accent every other
-    /// surface paints; following the system again hands the fill back to AppKit.
+#[cfg(test)]
+mod accent_paint {
+    use super::*;
+    use objc2_app_kit::{NSColor, NSColorSpace};
+
     #[test]
-    fn a_custom_accent_is_the_fill_of_the_settable_controls_until_the_system_is_followed() {
-        use tessera_ui_test_support::assert_eq;
-        tessera_ui::plugin::notify_accent(Some([0x28, 0xa7, 0x45]));
-        let fill = super::user_accent_color().map(|color| rgb(&color));
-        assert_eq!(fill, Some(rgb(&super::accent_color())));
-        tessera_ui::plugin::notify_accent(None);
-        assert_eq!(super::user_accent_color().map(|color| rgb(&color)), None);
+    fn accent_paints_the_supported_native_parts() {
+        for dark in [false, true] {
+            let card = tessera_ui::toolkit::names::Color::Card.srgb(dark);
+            tessera_ui_test_support::conformance::assert_accent_paint(dark, card, |paint| {
+                assert_eq!(super::super::number::track_rgb(dark, card), paint.mark());
+                assert_eq!(
+                    super::accent_paint(dark, card).action(true).1,
+                    paint.action(true).1
+                );
+                super::accent_paint(dark, card).action(true).0
+            });
+        }
+    }
+
+    #[test]
+    fn permission_and_secondary_paint() {
+        use super::super::{helpers::system_color, segmented::permission_colors};
+        use objc2_app_kit::{
+            NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSWorkspace,
+        };
+        use tessera_ui::toolkit::names::Color;
+        use tessera_ui::wcag::composite;
+
+        let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+        let secondary = system_color(Color::SecondaryText);
+        let painted = |color: &NSColor, ground| {
+            let srgb = color
+                .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())
+                .expect("label in sRGB");
+            let bytes = [
+                srgb.redComponent(),
+                srgb.greenComponent(),
+                srgb.blueComponent(),
+            ]
+            .map(|value| (value * 255.0).round() as u8);
+            composite(bytes, ground, srgb.alphaComponent())
+        };
+
+        // SAFETY: AppKit defines both appearance names for the process lifetime.
+        let names = unsafe {
+            [
+                (false, NSAppearanceNameAqua),
+                (true, NSAppearanceNameDarkAqua),
+            ]
+        };
+        for (dark, name) in names {
+            let appearance = NSAppearance::appearanceNamed(name).expect("a system appearance");
+            appearance.performAsCurrentDrawingAppearance(&block2::StackBlock::new(|| {
+                let ground = card_rgb(dark);
+                let text = Color::Text.srgb(dark);
+                tessera_ui_test_support::conformance::assert_permission_paint(
+                    accent_paint(dark, ground),
+                    text,
+                    high,
+                    painted(&secondary, ground),
+                    &[ground],
+                    |chosen| permission_colors(dark, chosen, text),
+                );
+            }));
+        }
     }
 }

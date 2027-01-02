@@ -2,6 +2,10 @@
 //! The CSS of the GTK peers: the classes the factory sets and the rules it loads from the core's drawn values.
 
 use super::*;
+use std::borrow::Cow;
+use std::rc::Weak;
+use tessera_ui::toolkit::drawn::GtkPillColor;
+use tessera_ui_tables::gtk::SMALL_MUTED_LIGHT;
 
 /// The class of the tinted column of the sidebar (`style.rs`).
 pub(super) const SIDEBAR_CLASS: &str = "tessera-sidebar";
@@ -17,6 +21,8 @@ pub(in crate::peers) const BOARD_CLASS: &str = "tessera-board";
 
 /// The class of a row with the rule above it the core declares (`.list > .row + .row`).
 pub(in crate::peers) const DIVIDED_CLASS: &str = "tessera-divided";
+/// The title of a group that is a row of a card: it stands inside the pad of the row.
+pub(in crate::peers) const ROW_TITLE_CLASS: &str = "tessera-row-title";
 
 /// The reason line of a dialog footer. A sentence wraps to two lines in the width the buttons
 /// leave, so the line keeps room for both and the card keeps its height as the reason comes and
@@ -33,10 +39,22 @@ pub(super) const FOOTER_REASON_CLASS: &str = "tessera-footer-reason";
 /// and the selector matches the specificity of the card fill in the stylesheet of the look, which
 /// the two providers (same priority) would otherwise leave on top.
 pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
+    let row_padding = frame_row_padding();
+    // A health card holds the box of its look: the padding and, between its glyph and its
+    // text, the gap the core reserves (`Solver::pad`).
+    let status = drawn.look_box(Look::StatusBanner).map_or_else(String::new, |status| {
+        format!(
+            "window.tessera-preferences .{CARD_CLASS}.tessera-health-card {{ padding: {}px {}px; \
+             border-spacing: {}px; }}\n",
+            status.padding_block,
+            status.padding_inline,
+            status.gap.unwrap_or_default(),
+        )
+    });
     format!(
         ".{ROW_CLASS} {{ padding: {NO_PADDING}; }}\n\
          frame.tessera-group-frame {{ border: {NO_BORDER}; outline: {width}px solid {border}; outline-offset: -{width}px; }}\n\
-         window.tessera-preferences.{COMPACT_CLASS} frame.tessera-group-frame list row.{ROW_CLASS} {{ padding: {FRAME_ROW_PADDING}; }}\n\
+         window.tessera-preferences.{COMPACT_CLASS} frame.tessera-group-frame list row.{ROW_CLASS} {{ padding: {row_padding}; }}\n\
          window.tessera-preferences:not(.tessera-adw) frame.tessera-group-frame .{CARD_CLASS} {{ background-color: transparent; border: none; \
          border-radius: {SQUARE_RADIUS}; padding: {NO_PADDING}; margin: {NO_MARGIN}; box-shadow: none; }}\n\
          window.tessera-preferences .{CARD_CLASS}.tessera-flush {{ margin: {NO_MARGIN}; }}\n\
@@ -67,25 +85,44 @@ pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
         identity_block = drawn.identity.padding_block,
         identity_inline = drawn.identity.padding_inline,
         row_least = drawn.shortcut_row.min_height.unwrap_or(0),
-    ) + &pill_rules(drawn)
+    ) + &status
+        + &pill_rules(drawn)
 }
 
 /// The class a pill look is drawn in (`None` for a look that is no pill).
-/// The least width of a pop-up that shows its words, not a choice.
-pub(super) const MOVE_TO_CHOOSER_MIN_WIDTH: i32 = 130;
-
 pub(in crate::peers) fn pill_class(look: Look) -> Option<&'static str> {
     Some(match look {
         Look::Tag(TagTone::Muted) => "tessera-pill-muted",
         Look::Tag(TagTone::Brand) => "tessera-pill-brand",
+        Look::Tag(TagTone::Failure) => "tessera-pill-failure",
         Look::Here => "tessera-pill-here",
         Look::Effect => "tessera-pill-effect",
         Look::Code => "tessera-pill-code",
         Look::Command => "tessera-pill-command",
+        Look::NavBadge(level) => nav_badge_class(level),
         // A key cap is drawn as the recorder draws its caps.
         Look::Keycap => "keycap",
         _ => return None,
     })
+}
+
+/// Every level a sidebar badge is drawn in.
+const NAV_BADGE_LEVELS: [Level; 4] = [Level::Info, Level::Success, Level::Warning, Level::Failure];
+
+/// The class of the sidebar badge (`.nav-badge`) of `level`: the pill of `DrawnValues::nav_badge`
+/// filled and inked in the colour of the level.
+pub(crate) const fn nav_badge_class(level: Level) -> &'static str {
+    match level {
+        Level::Info => "tessera-nav-badge-info",
+        Level::Success => "tessera-nav-badge-success",
+        Level::Warning => "tessera-nav-badge-warning",
+        Level::Failure => "tessera-nav-badge-failure",
+    }
+}
+
+/// Every class `nav_badge_class` gives, so a badge that changes level drops the one it had.
+pub(crate) fn nav_badge_classes() -> impl Iterator<Item = &'static str> {
+    NAV_BADGE_LEVELS.into_iter().map(nav_badge_class)
 }
 
 /// The pills the core declares (`.tag`, `.here`, `.fx`, `code`, `.codeline code`): the shape,
@@ -111,37 +148,95 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             ".{class} {{ border-color: {outline}; background-color: {fill}; color: {color}; }}\n"
         )
     };
-    let separator = GnomeHig.color(Color::Separator);
-    let secondary = GnomeHig.color(Color::SecondaryText);
+    let pills = |dark| {
+        DrawnValues::GTK_PILL_LOOKS
+            .into_iter()
+            .filter_map(move |look| Some((pill_class(look)?, drawn.gtk_pill_paint(look, dark)?)))
+    };
     let text = GnomeHig.color(Color::Text);
     let mut css = String::new();
-    css += &shape("tessera-pill-muted", &drawn.areas.tag, false);
-    css += &shape("tessera-pill-brand", &drawn.areas.tag, false);
-    css += &shape("tessera-pill-here", &drawn.areas.here, false);
-    css += &shape("tessera-pill-effect", &drawn.rules.effect, false);
-    css += &shape("tessera-pill-code", &drawn.rules.code, true);
-    css += &shape("tessera-pill-command", &drawn.well.code, true);
+    let tile = drawn.icon_tile();
+    css += &format!(
+        ".tessera-icon-tile {{ border-radius: {}px; background-color: {}; color: {}; }}\n",
+        tile.radius,
+        GnomeHig::spec_theme_css(tile.fill),
+        GnomeHig::spec_theme_css(tile.ink)
+    );
+    for (class, paint) in pills(false) {
+        css += &shape(class, &paint.values, paint.monospace);
+    }
+    // The theme's named colours, so the warning and the failure follow the theme in force.
+    for level in NAV_BADGE_LEVELS {
+        let class = nav_badge_class(level);
+        css += &shape(class, &drawn.nav_badge.pill, false);
+        if let Some(width) = drawn.nav_badge.outline(level) {
+            // Outside the pill, so the row keeps its layout.
+            css += &format!(
+                "row:selected .{class} {{ box-shadow: 0 0 0 {width}px {}; }}\n",
+                GnomeHig::spec_theme_css(ColorSpec::role(drawn.badge_outline_ink(false)))
+            );
+        }
+        for (prefix, dark) in [("", false), ("tessera-dark .", true)] {
+            let (fill, text) = drawn.nav_badge.colors(level, dark);
+            let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+            css += &ink(
+                &format!("{prefix}{class}"),
+                "transparent",
+                &hex(fill),
+                &hex(text),
+            );
+        }
+    }
     for (scope, dark) in [("", false), ("tessera-dark .", true)] {
-        let accent = ColorSpec::role(Color::Accent);
-        let brand = GnomeHig::spec_css(accent, dark);
-        let scheme = if dark { &drawn.dark } else { &drawn.light };
-        let soft = GnomeHig::spec_css(scheme.accent_soft, dark);
-        let field = GnomeHig::spec_css(scheme.field, dark);
-        let line = |class: &str| format!("{scope}{class}");
-        css += &ink(
-            &line("tessera-pill-muted"),
-            &separator,
-            "transparent",
-            &secondary,
-        );
-        css += &ink(&line("tessera-pill-brand"), &brand, "transparent", &brand);
-        css += &ink(&line("tessera-pill-here"), &brand, "transparent", &brand);
-        css += &ink(&line("tessera-pill-effect"), &brand, &soft, &brand);
-        css += &ink(&line("tessera-pill-code"), &separator, &field, &text);
-        css += &ink(&line("tessera-pill-command"), &separator, &field, &text);
-        css += &format!(".{scope}tessera-info-success {{ color: {brand}; }}\n");
+        let color = |source| -> Cow<'static, str> {
+            match source {
+                GtkPillColor::Native(role) => GnomeHig.color(role).into(),
+                GtkPillColor::Spec(spec) => GnomeHig::spec_css(spec, dark).into(),
+                GtkPillColor::Theme(spec) => GnomeHig::spec_theme_css(spec).into(),
+                GtkPillColor::FailureInk => {
+                    let scheme = if dark {
+                        tessera_ui::toolkit::names::ColorScheme::Dark
+                    } else {
+                        tessera_ui::toolkit::names::ColorScheme::Light
+                    };
+                    let text =
+                        TagTone::failure_ink(&crate::preferences::style::GtkThemePalette, scheme);
+                    format!("#{:02x}{:02x}{:02x}", text.red, text.green, text.blue).into()
+                }
+                GtkPillColor::StrongMutedLight => Cow::Borrowed(SMALL_MUTED_LIGHT),
+                GtkPillColor::Transparent => Cow::Borrowed("transparent"),
+            }
+        };
+        for (class, paint) in pills(dark) {
+            css += &ink(
+                &format!("{scope}{class}"),
+                &color(paint.outline),
+                &color(paint.fill),
+                &color(paint.ink),
+            );
+            if paint.explicit_ink_next {
+                css += &format!(".{scope}tessera-pill-ink {{ color: {text}; }}\n");
+            }
+        }
+        let brand = GnomeHig::spec_css(ColorSpec::role(Color::Accent), dark);
+        css += &format!(".{scope}tessera-info-accent {{ color: {brand}; }}\n");
     }
     css
+}
+
+thread_local! {
+    /// The live stylesheets, for a change of scheme that no GTK setting reports.
+    static STYLES: RefCell<Vec<Weak<Style>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Loads every live stylesheet again: an ink resolved from the theme's colours is only right
+/// for the scheme those colours were read in, and libadwaita changes it without a GTK setting.
+pub(crate) fn reload_styles() {
+    let live: Vec<_> =
+        STYLES.with_borrow(|styles| styles.iter().filter_map(Weak::upgrade).collect());
+    for style in live {
+        style.reload();
+    }
 }
 
 /// The stylesheet of the drawn content, on the display for as long as the factory lives and
@@ -150,20 +245,15 @@ pub(in crate::peers) struct Style {
     pub(super) display: Option<gtk4::gdk::Display>,
     pub(super) provider: gtk4::CssProvider,
     pub(super) loaded: Cell<Option<DrawnValues>>,
+    settings_handlers: RefCell<Option<(gtk4::Settings, Vec<gtk4::glib::SignalHandlerId>)>>,
 }
 
 impl Style {
-    pub(super) fn install() -> Rc<Self> {
+    pub(in crate::peers) fn install() -> Rc<Self> {
         let provider = gtk4::CssProvider::new();
         let display = gtk4::gdk::Display::default();
         if let Some(display) = &display {
-            let fallback = gtk4::CssProvider::new();
-            fallback.load_from_string(&crate::preferences::style::fallback_theme_colors());
-            gtk4::style_context_add_provider_for_display(
-                display,
-                &fallback,
-                gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
-            );
+            crate::preferences::style::install_fallback(display);
             gtk4::style_context_add_provider_for_display(
                 display,
                 &provider,
@@ -171,11 +261,43 @@ impl Style {
             );
             crate::preferences::style::install_user_accent();
         }
-        Rc::new(Self {
+        let style = Rc::new(Self {
             display,
             provider,
             loaded: Cell::new(None),
-        })
+            settings_handlers: RefCell::new(None),
+        });
+        STYLES.with_borrow_mut(|styles| {
+            styles.retain(|live| live.strong_count() > 0);
+            styles.push(Rc::downgrade(&style));
+        });
+        if style.display.is_some()
+            && let Some(settings) = gtk4::Settings::default()
+        {
+            let mut handlers = Vec::new();
+            for property in ["gtk-theme-name", "gtk-application-prefer-dark-theme"] {
+                let weak = Rc::downgrade(&style);
+                handlers.push(settings.connect_notify_local(Some(property), move |_, _| {
+                    let weak = weak.clone();
+                    gtk4::glib::idle_add_local_once(move || {
+                        if let Some(style) = weak.upgrade() {
+                            style.reload();
+                        }
+                    });
+                }));
+            }
+            *style.settings_handlers.borrow_mut() = Some((settings, handlers));
+        }
+        style
+    }
+    pub(in crate::peers) fn drawn(&self, fallback: DrawnValues) -> DrawnValues {
+        self.loaded.get().unwrap_or(fallback)
+    }
+
+    fn reload(&self) {
+        if let Some(drawn) = self.loaded.take() {
+            self.sync(&drawn);
+        }
     }
 
     pub(in crate::peers) fn sync(&self, drawn: &DrawnValues) {
@@ -190,6 +312,11 @@ impl Style {
 
 impl Drop for Style {
     fn drop(&mut self) {
+        if let Some((settings, handlers)) = self.settings_handlers.borrow_mut().take() {
+            for handler in handlers {
+                settings.disconnect(handler);
+            }
+        }
         if let Some(display) = &self.display {
             gtk4::style_context_remove_provider_for_display(display, &self.provider);
         }

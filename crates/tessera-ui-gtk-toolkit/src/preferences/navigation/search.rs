@@ -60,14 +60,14 @@ pub(super) fn build_search_bar(
     hint.set_margin_end(gap(Spacing::Tight));
     // The clicks reach the field under it.
     hint.set_can_target(false);
+    hint.set_visible(state.borrow().overlay_hint_visible());
     // The typed text is an edit of the core query; a typed query shows the field's own clear
     // icon where the hint sits, and the core says when.
     search.connect_changed({
         let hint = hint.clone();
         let state = Rc::clone(state);
         move |entry| {
-            state.borrow_mut().set_query(&entry.text());
-            hint.set_visible(state.borrow().hint_visible());
+            update_query(&state, &hint, &entry.text());
         }
     });
     let overlay = gtk4::Overlay::new();
@@ -75,28 +75,34 @@ pub(super) fn build_search_bar(
     overlay.add_overlay(&hint);
     bar.append(&overlay);
 
-    // The count is announced from the window; the label keeps it for the accessibility
-    // tree and shows nothing.
-    status.set_visible(false);
-    bar.append(status);
-
     let scroller = gtk4::ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
         .vscrollbar_policy(gtk4::PolicyType::Automatic)
         .propagate_natural_height(true)
-        .max_content_height(
-            px(GnomeHig.metric(Measure::SearchResultRows))
-                * px(GnomeHig.metric(Measure::MinRowHeight)),
-        )
+        .max_content_height({
+            let (rows, height) = SearchPresentation::POPUP_HEIGHT_METRICS;
+            SearchPresentation::popup_height(px(GnomeHig.metric(rows)), px(GnomeHig.metric(height)))
+        })
         .child(results)
         .build();
+    // Outside the scroller, so the line under a cut list stays in view.
+    status.set_visible(false);
+    status.set_wrap(true);
+    status.add_css_class("dim-label");
+    status.set_margin_top(gap(Spacing::Tight));
+    status.set_margin_bottom(gap(Spacing::Tight));
+    status.set_margin_start(gap(Spacing::Related));
+    status.set_margin_end(gap(Spacing::Related));
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    content.append(&scroller);
+    content.append(status);
     // Under the field and over the page. The field keeps focus while the box is open.
     let popover = gtk4::Popover::builder()
         .autohide(false)
         .has_arrow(false)
         .position(gtk4::PositionType::Bottom)
         .halign(gtk4::Align::Start)
-        .child(&scroller)
+        .child(&content)
         .build();
     popover.add_css_class("tessera-search-results");
     popover.set_parent(search);
@@ -113,12 +119,13 @@ pub(super) fn build_search_bar(
                 // Inside the window, with the field's left margin on the right too: a popup
                 // that reaches the window's edge is closed at once on some backends
                 // (Broadway), and the plain look's field spans the window.
-                let room = search.root().map_or(i32::MAX, |root| {
+                let cap = px(GnomeHig.metric(SearchPresentation::POPUP_WIDTH_METRIC));
+                let width = search.root().map_or(cap, |root| {
                     let window = root.upcast_ref::<gtk4::Widget>();
                     let left = search.compute_bounds(window).map_or(0.0, |b| b.x());
-                    window.width() - 2 * left as i32
+                    SearchPresentation::popup_width(cap, window.width(), left as i32)
                 });
-                popover.set_width_request(px(GnomeHig.metric(Measure::PopupMaxWidth)).min(room));
+                popover.set_width_request(width);
                 // The property, not `is_visible`: that one also asks the popover. A field
                 // outside a window has no surface to parent the popup: GTK crashes there.
                 popover.set_visible(results.property("visible") && search.root().is_some());
@@ -126,6 +133,12 @@ pub(super) fn build_search_bar(
         }
     });
     (bar, hint)
+}
+
+pub(super) fn update_query(state: &RefCell<NavigationSearch>, hint: &gtk4::Label, query: &str) {
+    state.borrow_mut().set_query(query);
+    let visible = state.borrow().overlay_hint_visible();
+    hint.set_visible(visible);
 }
 
 /// The `max_width_chars` of a label whose cap the table names.

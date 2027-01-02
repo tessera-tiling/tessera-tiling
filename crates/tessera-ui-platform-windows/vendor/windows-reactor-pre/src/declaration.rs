@@ -74,6 +74,31 @@ impl PartialEq for EncodedImage {
     }
 }
 
+/// Tessera patch: a picture that is already drawn, in physical pixels. WinUI shows it in the next
+/// frame it draws: there is nothing to decode.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PixelImage {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) bytes: EncodedImage,
+}
+
+impl PixelImage {
+    /// `bgra` holds the rows from the top, blue first, the colours multiplied by their alpha.
+    pub fn new(width: u32, height: u32, bgra: Vec<u8>) -> Self {
+        assert_eq!(
+            bgra.len() as u64,
+            u64::from(width) * u64::from(height) * 4,
+            "a pixel image has four bytes for each pixel"
+        );
+        Self {
+            width,
+            height,
+            bytes: EncodedImage::new(bgra),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImageSource(ImageSourceValue);
 
@@ -81,6 +106,7 @@ pub struct ImageSource(ImageSourceValue);
 pub(crate) enum ImageSourceValue {
     Encoded(EncodedImage),
     Svg(EncodedImage),
+    Pixels(PixelImage),
     Uri(Rc<str>),
 }
 
@@ -101,6 +127,11 @@ impl ImageSource {
 
     pub fn svg(value: EncodedImage) -> Self {
         Self(ImageSourceValue::Svg(value))
+    }
+
+    /// Tessera patch: see [`PixelImage`].
+    pub fn pixels(value: PixelImage) -> Self {
+        Self(ImageSourceValue::Pixels(value))
     }
 
     pub(crate) fn value(&self) -> &ImageSourceValue {
@@ -765,6 +796,9 @@ pub enum MenuItem {
         label: Rc<str>,
         enabled: bool,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     /// A checkable item (`ToggleMenuFlyoutItem`); UI Automation exposes `checked` as its toggle state.
     Toggle {
@@ -773,6 +807,9 @@ pub enum MenuItem {
         enabled: bool,
         checked: bool,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     /// A single-choice item (`RadioMenuFlyoutItem`); items of one submenu sharing `group` are
     /// mutually exclusive and UI Automation exposes `checked` as the selection state.
@@ -783,6 +820,9 @@ pub enum MenuItem {
         checked: bool,
         group: Rc<str>,
         icon: Option<Rc<str>>,
+        /// The shortcut hint shown after the label (`KeyboardAcceleratorTextOverride`): UI
+        /// Automation keeps `label` alone as the item's name.
+        accelerator: Option<Rc<str>>,
     },
     Separator {
         key: Key,
@@ -802,6 +842,7 @@ impl MenuItem {
             enabled: true,
             checked,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -812,6 +853,7 @@ impl MenuItem {
             enabled: false,
             checked,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -821,6 +863,7 @@ impl MenuItem {
             label: label.into(),
             enabled: true,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -830,6 +873,7 @@ impl MenuItem {
             label: label.into(),
             enabled: false,
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -840,6 +884,18 @@ impl MenuItem {
             &mut self
         {
             *icon = Some(uri.into());
+        }
+        self
+    }
+
+    /// Shows `text` as the item's shortcut hint, apart from its label. Separators and submenus
+    /// take none.
+    pub fn with_accelerator(mut self, text: impl Into<Rc<str>>) -> Self {
+        if let Self::Item { accelerator, .. }
+        | Self::Toggle { accelerator, .. }
+        | Self::Radio { accelerator, .. } = &mut self
+        {
+            *accelerator = Some(text.into());
         }
         self
     }
@@ -873,6 +929,7 @@ impl MenuItem {
             checked,
             group: group.into(),
             icon: None,
+            accelerator: None,
         }
     }
 
@@ -889,6 +946,7 @@ impl MenuItem {
             checked,
             group: group.into(),
             icon: None,
+            accelerator: None,
         }
     }
 }
@@ -1287,7 +1345,15 @@ impl<T> PartialEq for Callback<T> {
     }
 }
 
-pub struct RoutedCallback<T>(Rc<dyn Fn(T) -> bool>);
+type RoutedHandler<T> = dyn Fn(T, &KeySource) -> bool;
+
+/// What a preview key can read of the Border it passes.
+pub(crate) struct KeySource<'a> {
+    pub(crate) text: &'a dyn Fn() -> Option<String>,
+    pub(crate) list_item: &'a dyn Fn() -> Option<usize>,
+}
+
+pub struct RoutedCallback<T>(Rc<RoutedHandler<T>>);
 
 impl<T> Clone for RoutedCallback<T> {
     fn clone(&self) -> Self {
@@ -1297,11 +1363,45 @@ impl<T> Clone for RoutedCallback<T> {
 
 impl<T> RoutedCallback<T> {
     pub fn new(callback: impl Fn(T) -> bool + 'static) -> Self {
-        Self(Rc::new(callback))
+        Self(Rc::new(move |value, _| callback(value)))
     }
 
     pub fn call(&self, value: T) -> bool {
-        (self.0)(value)
+        self.call_from(
+            value,
+            &KeySource {
+                text: &|| None,
+                list_item: &|| None,
+            },
+        )
+    }
+
+    pub(crate) fn call_from(&self, value: T, source: &KeySource) -> bool {
+        (self.0)(value, source)
+    }
+}
+
+impl RoutedCallback<KeyEventInfo> {
+    /// Reads the live text of a Border's TextBox child for selected preview keys.
+    pub fn with_text_box<K: 'static>(
+        select: impl Fn(KeyEventInfo) -> Option<K> + 'static,
+        callback: impl Fn(K, String) -> bool + 'static,
+    ) -> Self {
+        Self(Rc::new(move |info, source| {
+            select(info).is_some_and(|key| (source.text)().is_some_and(|text| callback(key, text)))
+        }))
+    }
+
+    /// Reads which item has the focus, itself or in a control it holds, in the ListView of a
+    /// Border's StackPanel child for selected preview keys.
+    pub fn with_list_item<K: 'static>(
+        select: impl Fn(KeyEventInfo) -> Option<K> + 'static,
+        callback: impl Fn(K, usize) -> bool + 'static,
+    ) -> Self {
+        Self(Rc::new(move |info, source| {
+            select(info)
+                .is_some_and(|key| (source.list_item)().is_some_and(|item| callback(key, item)))
+        }))
     }
 }
 
@@ -1847,6 +1947,8 @@ pub(crate) struct Declaration {
     pub reference: Option<ElementRef>,
     pub exit_transition: Option<ExitTransition>,
     pub window_title_bar: Option<WindowTitleBarHeight>,
+    pub automation_raw: bool,
+    pub automation_is_dialog: bool,
     pub attachments: Option<Box<DeclaredAttachments>>,
     pub properties: SharedList<Property>,
     pub events: SharedList<Event>,
@@ -2144,6 +2246,8 @@ impl Declaration {
             reference: self.reference.clone(),
             exit_transition: self.exit_transition,
             window_title_bar: self.window_title_bar,
+            automation_raw: self.automation_raw,
+            automation_is_dialog: self.automation_is_dialog,
             attachments,
             properties: self.properties.clone(),
             events: self.events.clone(),
@@ -2160,6 +2264,8 @@ impl Declaration {
             reference: None,
             exit_transition: None,
             window_title_bar: None,
+            automation_raw: false,
+            automation_is_dialog: false,
             attachments: None,
             properties: SharedList::Empty,
             events: SharedList::Empty,
@@ -2663,6 +2769,109 @@ pub(crate) mod generated_declarations {
     impl ReferenceElement for NavigationViewItem {}
     impl NavigationViewItem {
         reference_methods!(NavigationViewItem);
+    }
+    impl Border {
+        pub fn automation_is_dialog(mut self, is_dialog: bool) -> Self {
+            self.0.automation_is_dialog = is_dialog;
+            self
+        }
+    }
+    impl Sealed for TextBlock {}
+    impl ReferenceElement for TextBlock {}
+    impl TextBlock {
+        reference_methods!(TextBlock);
+
+        /// Excludes this text from the UI Automation control and content views.
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
+    }
+    // Tessera patch: decorative pictures stay out of UI Automation's control and content views.
+    impl Grid {
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
+    }
+    impl Image {
+        pub fn automation_raw(mut self, raw: bool) -> Self {
+            self.0.automation_raw = raw;
+            self
+        }
+
+        /// Shows a picture that is already drawn. See [`PixelImage`].
+        pub fn source_pixels(mut self, value: PixelImage) -> Self {
+            self.0 = self.0.property(
+                PropertyId::Source,
+                PropertyValue::ImageSource(ImageSource::pixels(value)),
+            );
+            self
+        }
+    }
+    // Tessera patch: a drop-down button takes one too, so the search can move the focus to it.
+    impl Sealed for DropDownButton {}
+    impl ReferenceElement for DropDownButton {}
+    impl DropDownButton {
+        reference_methods!(DropDownButton);
+    }
+
+    // Tessera patch: a repeat button can leave the keyboard focus where it is, as the buttons of
+    // a number box do.
+    impl RepeatButton {
+        pub fn is_tab_stop(mut self, is_tab_stop: bool) -> Self {
+            self.0 = self
+                .0
+                .property(PropertyId::IsTabStop, PropertyValue::Bool(is_tab_stop));
+            self
+        }
+        pub fn allow_focus_on_interaction(mut self, allow_focus_on_interaction: bool) -> Self {
+            self.0 = self.0.property(
+                PropertyId::AllowFocusOnInteraction,
+                PropertyValue::Bool(allow_focus_on_interaction),
+            );
+            self
+        }
+    }
+
+    // Tessera patch: a button takes a padding. Its style reads `ButtonPadding` as a static
+    // resource, so a resource override does not reach it.
+    impl Button {
+        pub fn padding(mut self, padding: impl Into<Thickness>) -> Self {
+            let padding = padding.into();
+            assert!(
+                padding.is_finite_non_negative(),
+                "Button.Padding requires finite_non_negative"
+            );
+            self.0 = self
+                .0
+                .property(PropertyId::Padding, PropertyValue::Thickness(padding));
+            self
+        }
+    }
+
+    // Tessera patch: a navigation view takes resource overrides, as a button does, so an
+    // application can restyle the parts its template draws.
+    impl NavigationView {
+        pub fn resource_overrides(mut self, resource_overrides: ResourceOverrides) -> Self {
+            self.0 = self.0.property(
+                PropertyId::Resources,
+                PropertyValue::ResourceOverrides(resource_overrides),
+            );
+            self
+        }
+    }
+
+    // Tessera patch: a search field reports that the reader asks for a result, with Return or
+    // with a press on a suggestion. The text is the one of the field, or the marked suggestion.
+    impl AutoSuggestBox {
+        pub fn on_query_submitted(mut self, callback: impl IntoPayloadCallback<Rc<str>>) -> Self {
+            self.0 = self.0.event(
+                EventId::QuerySubmitted,
+                EventValue::String(callback.into_payload_callback()),
+            );
+            self
+        }
     }
 }
 

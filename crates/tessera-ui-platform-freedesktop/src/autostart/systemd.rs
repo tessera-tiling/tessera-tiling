@@ -10,7 +10,10 @@ use std::time::Duration;
 
 use super::ServiceError;
 use super::provider::{AutostartPaths, ShippedFiles, launchable, write_atomically};
-use tessera_ui::autostart::{AUTOSTART_ARG, SERVICE_MANAGER_CALL_TIMEOUT, is_controller_command};
+use tessera_ui::autostart::{
+    AUTOSTART_ARG, AutostartState, SERVICE_MANAGER_CALL_TIMEOUT, SERVICE_MANAGER_REAP_GRACE,
+    ServiceUnitStatus, is_controller_command,
+};
 
 pub const UNIT: &str = "tessera.service";
 
@@ -53,28 +56,6 @@ pub struct UnitStatus {
     pub installed: bool,
     pub enabled: String,
     pub active: String,
-}
-/// The recognized states returned by `systemctl is-active`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SystemdUnitState {
-    Active,
-    Failed,
-    Inactive,
-    Activating,
-    Deactivating,
-}
-
-/// Maps `systemctl is-active` output to its systemd state.
-#[must_use]
-pub fn unit_state(word: &str) -> Option<SystemdUnitState> {
-    match word {
-        "active" | "reloading" | "refreshing" => Some(SystemdUnitState::Active),
-        "failed" => Some(SystemdUnitState::Failed),
-        "inactive" => Some(SystemdUnitState::Inactive),
-        "activating" => Some(SystemdUnitState::Activating),
-        "deactivating" | "maintenance" => Some(SystemdUnitState::Deactivating),
-        _ => None,
-    }
 }
 
 /// Injection boundary: tests never contact the user's service manager.
@@ -122,7 +103,7 @@ fn output_within(mut command: Command, bound: Duration) -> Result<Output, Servic
                 .status();
             // Wait for the wait_with_output thread to reap the killed child so
             // callers never observe a still-living or zombie pid after Timeout.
-            let _ = receiver.recv_timeout(Duration::from_secs(2));
+            let _ = receiver.recv_timeout(SERVICE_MANAGER_REAP_GRACE);
             Err(ServiceError::Timeout)
         }
         Err(RecvTimeoutError::Disconnected) => {
@@ -148,13 +129,10 @@ impl ServiceManager for Systemctl {
 
     fn query(&self, arguments: &[&str]) -> Result<String, ServiceError> {
         let output = output_within(systemctl(arguments), SERVICE_MANAGER_CALL_TIMEOUT)?;
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if !stdout.is_empty() {
-            // Commands like `is-enabled` print a recognized state keyword on stdout
-            // even when exiting with non-zero exit code (e.g. 1 for "disabled", 4 for "not-found").
-            Ok(stdout)
-        } else if output.status.success() {
-            Ok(String::new())
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stdout = stdout.trim();
+        if ServiceUnitStatus::query_has_answer(stdout, output.status.success()) {
+            Ok(stdout.to_owned())
         } else {
             // Empty stdout on failure means an operational/connection failure, e.g.
             // cannot connect to dbus / user scope bus.
@@ -316,7 +294,8 @@ pub fn execute(
                 return Err(ServiceError::Path(path.clone()));
             }
             if let Ok(status) = manager.query(&["is-enabled", UNIT])
-                && is_enabled_state(status.trim())
+                && AutostartState::from_enabled_status(&status)
+                    .is_some_and(|state| state.is_enabled())
             {
                 manager.run(&["disable", UNIT])?;
             }
@@ -341,50 +320,17 @@ pub fn unit_status(manager: &impl ServiceManager) -> Result<UnitStatus, ServiceE
 }
 
 /// Checks whether the user service is enabled via systemd --user.
-///
-/// States follow the `is-enabled` table of systemctl(1)
-/// (<https://www.freedesktop.org/software/systemd/man/latest/systemctl.html#is-enabled%20UNIT%E2%80%A6>):
-/// only `enabled` and `enabled-runtime` mean the unit starts at login. `linked` and
-/// `linked-runtime` (a symlink to a unit outside the search path) exit non-zero there,
-/// so they are not enabled. `bad` is documented as never printed, so it stays an error.
-///
-/// Returns `Ok(false)` for every other documented non-enabled state.
 /// Propagates `Err(ServiceError)` if systemctl query fails (e.g. systemd connection error).
 pub fn is_autostart_enabled_with(manager: &impl ServiceManager) -> Result<bool, ServiceError> {
     let status = manager.query(&["is-enabled", UNIT])?;
-    match status.trim() {
-        state if is_enabled_state(state) => Ok(true),
-        "disabled" | "masked" | "masked-runtime" | "static" | "not-found" | "alias"
-        | "indirect" | "generated" | "transient" | "linked" | "linked-runtime" => Ok(false),
-        other => Err(ServiceError::UnitState(other.to_owned())),
-    }
-}
-
-/// `is-enabled` output that means the unit starts at login.
-fn is_enabled_state(status: &str) -> bool {
-    matches!(status, "enabled" | "enabled-runtime")
+    AutostartState::from_enabled_status(&status)
+        .map(|state| state.is_enabled())
+        .ok_or_else(|| ServiceError::UnitState(status.trim().to_owned()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn unit_state_classifies_systemd_activity_states() {
-        for (word, expected) in [
-            ("active", Some(SystemdUnitState::Active)),
-            ("reloading", Some(SystemdUnitState::Active)),
-            ("refreshing", Some(SystemdUnitState::Active)),
-            ("failed", Some(SystemdUnitState::Failed)),
-            ("inactive", Some(SystemdUnitState::Inactive)),
-            ("activating", Some(SystemdUnitState::Activating)),
-            ("deactivating", Some(SystemdUnitState::Deactivating)),
-            ("maintenance", Some(SystemdUnitState::Deactivating)),
-            ("unknown", None),
-        ] {
-            assert_eq!(unit_state(word), expected, "{word}");
-        }
-    }
 
     #[test]
     fn a_child_past_the_bound_is_killed_and_reported_as_a_timeout() {

@@ -16,9 +16,9 @@ mod native {
     use objc2::MainThreadMarker;
     use objc2::rc::{Retained, autoreleasepool};
     use objc2_app_kit::{
-        NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSBezelStyle, NSBox,
-        NSButton, NSEvent, NSEventModifierFlags, NSEventType, NSImageView, NSScrollView,
-        NSTextField, NSView, NSWindow, NSWindowStyleMask,
+        NSAccessibility, NSAppearanceCustomization, NSApplication, NSApplicationActivationPolicy,
+        NSBox, NSButton, NSColor, NSColorSpace, NSEvent, NSEventModifierFlags, NSEventType,
+        NSImageView, NSScrollView, NSTextField, NSView, NSWindow, NSWindowStyleMask,
     };
     use objc2_core_foundation::CGPoint;
     use objc2_foundation::NSString;
@@ -40,6 +40,33 @@ mod native {
     const ENTER: &str = "\r";
 
     /// Types `key` (`code`) into `window`, as the keyboard would.
+    /// Whether the face of `button` is the accent in force, as the core fills a main action.
+    fn is_filled(button: &NSButton) -> bool {
+        let dark = button
+            .effectiveAppearance()
+            .name()
+            .to_string()
+            .contains("Dark");
+        let accent =
+            tessera_ui::accent::raw_accent_in_force(dark).expect("the adapter reported one");
+        let wanted = tessera_ui::accent::accent_fill(accent).0;
+        button
+            .layer()
+            .and_then(|layer| layer.backgroundColor())
+            .and_then(|fill| NSColor::colorWithCGColor(&fill))
+            .and_then(|fill| fill.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
+            .is_some_and(|fill| {
+                [
+                    fill.redComponent(),
+                    fill.greenComponent(),
+                    fill.blueComponent(),
+                ]
+                .into_iter()
+                .zip(wanted)
+                .all(|(found, wanted)| (found * 255.0 - f64::from(wanted)).abs() <= 1.0)
+            })
+    }
+
     fn press_key(window: &NSWindow, key: &str, code: u16) {
         let key = NSString::from_str(key);
         let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
@@ -68,7 +95,7 @@ mod native {
         let sheet = window
             .attachedSheet()
             .expect("the question is a sheet of the Preferences window");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         sheet
     }
 
@@ -100,6 +127,7 @@ mod native {
     fn open(
         mtm: MainThreadMarker,
         section: SectionId,
+        accent: Option<[u8; 3]>,
     ) -> (AppKitRuntimeAdapter, Retained<NSWindow>) {
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
@@ -110,6 +138,9 @@ mod native {
             None,
             Rc::new(|_: PreferencesChange| Ok(())),
         );
+        if let Some(accent) = accent {
+            tessera_ui::accent::report_system_accent(accent);
+        }
         let window = crate::common::present(&adapter, mtm, section);
         window.makeKeyWindow();
         (adapter, window)
@@ -126,8 +157,8 @@ mod native {
     /// The question is a sheet of the Preferences window, `FormDialogWidth` wide, fixed in size;
     /// its cancel button comes before the confirm button on one line, Escape presses cancel,
     /// Enter presses nothing that confirms, and confirm is drawn prominent.
-    fn the_question_is_the_sheet_the_core_declares(mtm: MainThreadMarker) {
-        let (adapter, window) = open(mtm, SectionId::About);
+    fn the_question_is_the_sheet_the_core_declares(mtm: MainThreadMarker, accent: [u8; 3]) {
+        let (adapter, window) = open(mtm, SectionId::About, Some(accent));
         let node = reset_layouts(&window_id());
         let declared = dialog_size(&node.layout, &AppKitTable);
         let sheet = ask(&adapter, &window);
@@ -242,10 +273,10 @@ mod native {
             "Enter never confirms a question"
         );
         assert!(
-            confirm.bezelColor().is_some(),
+            is_filled(&confirm),
             "the confirm button is drawn prominent, as the tree declares"
         );
-        assert!(cancel.bezelColor().is_none(), "cancel is the plain button");
+        assert!(!is_filled(&cancel), "cancel is the plain button");
 
         press_key(&sheet, ENTER, RETURN_KEY_CODE);
         assert!(
@@ -265,7 +296,7 @@ mod native {
 
     /// The sheet that adds a layout keeps the margin of the prototype's layer under its foot.
     fn the_gallery_sheet_keeps_a_margin_under_its_foot(mtm: MainThreadMarker) {
-        let (_adapter, window) = open(mtm, SectionId::Layouts);
+        let (_adapter, window) = open(mtm, SectionId::Layouts, None);
         spin_pooled();
         let content = window.contentView().expect("the window has content");
         let label = Localizer::with_locale("en").text("ui-layouts-add-layout");
@@ -281,7 +312,7 @@ mod native {
         unsafe { add.performClick(None) };
         spin_pooled();
         let sheet = window.attachedSheet().expect("the gallery is a sheet");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let room = window.contentLayoutRect().size.height;
         assert!(
             sheet.frame().size.height <= room - 16.0 + 1.0,
@@ -294,7 +325,7 @@ mod native {
     /// The gallery is as tall as its layouts, no shorter than the height its node declares and
     /// no taller than the screen; what does not fit scrolls inside it.
     fn the_gallery_fits_its_layouts_up_to_the_screen_and_scrolls(mtm: MainThreadMarker) {
-        let (_adapter, window) = open(mtm, SectionId::Layouts);
+        let (_adapter, window) = open(mtm, SectionId::Layouts, None);
         spin_pooled();
         let content = window.contentView().expect("the window has content");
         let label = Localizer::with_locale("en").text("ui-layouts-add-layout");
@@ -310,7 +341,7 @@ mod native {
         unsafe { add.performClick(None) };
         spin_pooled();
         let sheet = window.attachedSheet().expect("the gallery is a sheet");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let available = window
             .screen()
             .expect("the owner has a screen")
@@ -409,22 +440,17 @@ mod native {
 
     /// The rule editor is a sheet of the Preferences window, `FormDialogWidth` wide and no
     /// shorter than `FormDialogMinHeight`; Escape presses its close button and Enter its Save.
-    fn the_rule_editor_is_the_dialog_the_core_declares(mtm: MainThreadMarker) {
-        let (_adapter, window) = open(mtm, SectionId::Rules);
+    fn the_rule_editor_is_the_dialog_the_core_declares(mtm: MainThreadMarker, accent: [u8; 3]) {
+        let (_adapter, window) = open(mtm, SectionId::Rules, Some(accent));
         let localizer = Localizer::with_locale("en");
         let page = window.contentView().expect("the window has content");
         let new_rule = titled(&page, &localizer.text("ui-rules-new"));
         assert!(
             new_rule.isEnabled(),
-            "the page button is on, so the accent bezel is the filled one"
-        );
-        assert_eq!(
-            new_rule.bezelStyle(),
-            NSBezelStyle::Push,
-            "a prominent page button uses the bezel that paints the accent colour"
+            "the page button is on, so its fill is the full accent"
         );
         assert!(
-            new_rule.bezelColor().is_some(),
+            is_filled(&new_rule),
             "a prominent page button fills with the accent colour"
         );
         assert_ne!(
@@ -438,7 +464,7 @@ mod native {
         let sheet = window
             .attachedSheet()
             .expect("the rule editor is a sheet of the Preferences window");
-        sheet.setAlphaValue(0.0);
+        crate::common::make_invisible(&sheet);
         let content = sheet.contentView().expect("the editor has content");
         assert_eq!(
             content.frame().size.width,
@@ -453,8 +479,8 @@ mod native {
         assert!(!sheet.styleMask().contains(NSWindowStyleMask::Resizable));
         let save = titled(&content, &localizer.text("ui-rule-editor-save"));
         assert!(
-            save.bezelColor().is_none(),
-            "the default button uses AppKit's native default appearance"
+            !is_filled(&save),
+            "a main action that is off does not show the full accent"
         );
         assert!(
             !save.isEnabled(),
@@ -498,11 +524,19 @@ mod native {
             ),
             (
                 "the_question_is_the_sheet_the_core_declares",
-                Box::new(move || the_question_is_the_sheet_the_core_declares(mtm)),
+                Box::new(move || {
+                    crate::common::with_system_accents(mtm, |accent| {
+                        the_question_is_the_sheet_the_core_declares(mtm, accent)
+                    })
+                }),
             ),
             (
                 "the_rule_editor_is_the_dialog_the_core_declares",
-                Box::new(move || the_rule_editor_is_the_dialog_the_core_declares(mtm)),
+                Box::new(move || {
+                    crate::common::with_system_accents(mtm, |accent| {
+                        the_rule_editor_is_the_dialog_the_core_declares(mtm, accent)
+                    })
+                }),
             ),
         ];
         let mut failed = Vec::new();

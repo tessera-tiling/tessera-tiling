@@ -6,7 +6,17 @@ use super::*;
 #[test]
 fn the_minimize_policy_floats_a_window_that_does_not_fit_instead_of_iconifying_it() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\noverflow-policy: minimize\n");
-    fx.push_event(refusal());
+    fx.shared.metadata.lock().unwrap().insert(
+        WindowId::new(1),
+        tessera_backend::facets::WindowMetadata {
+            minimum_size: Some(tessera_backend::MinimumClientSize {
+                width: 1200,
+                height: 0,
+            }),
+            ..Default::default()
+        },
+    );
+    fx.handle(Input::Start).unwrap();
     fx.session.handle(Input::Tick).result.unwrap();
     assert!(
         !fx.shared
@@ -20,5 +30,5 @@ fn the_minimize_policy_floats_a_window_that_does_not_fit_instead_of_iconifying_i
         state.effective_minimized(window),
         tessera_core::observed::Observed::Known(false)
     );
-    assert!(window.model.floating_by_overflow, "the window floats");
+    assert!(window.waits_for_space(), "the window floats");
 }

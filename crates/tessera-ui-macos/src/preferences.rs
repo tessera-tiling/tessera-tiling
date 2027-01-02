@@ -18,6 +18,8 @@ pub mod style;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub(crate) mod toast;
+#[cfg(target_os = "macos")]
+mod welcome;
 #[allow(unsafe_code)]
 pub mod widgets;
 #[allow(unsafe_code)]
@@ -35,6 +37,8 @@ use window::PrefsHost;
 /// of it is cloned (as an `Rc`) into every registered action.
 pub(crate) struct PrefsController {
     #[cfg(target_os = "macos")]
+    welcome: RefCell<Option<welcome::Surface>>,
+    #[cfg(target_os = "macos")]
     app: Rc<window::App>,
     failures: Rc<RefCell<Vec<tessera_ui::UiRuntimeFailure>>>,
     host: PrefsHost,
@@ -51,6 +55,8 @@ impl PrefsController {
             &tessera_i18n::Localizer::with_locale((host.snapshot)().locale),
         );
         Self {
+            #[cfg(target_os = "macos")]
+            welcome: RefCell::new(None),
             #[cfg(target_os = "macos")]
             app,
             failures,

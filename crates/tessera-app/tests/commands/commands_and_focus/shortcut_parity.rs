@@ -20,8 +20,12 @@ use tessera_settings::shortcuts::CommandBinding;
 use crate::commands_and_focus::common;
 use common::{Fixture, start_shortcuts};
 
-/// Unmodified default bindings from tag v0.24.3
-/// (0bc5f6a37db84963baffd0b78815831421980735), the pinned upstream reference.
+/// Adapted from Amethyst v0.24.3 (MIT), Amethyst/default.amethyst at
+/// 0bc5f6a37db84963baffd0b78815831421980735. The fixture renames fullscreen
+/// to maximized in the layout list and selector, changes throw-screen-3 from
+/// r to y and throw-space-left/right from left/right to b/f, adds
+/// restore-window-positions set to false, and renames relaunch-amethyst
+/// to relaunch-controller.
 const DEFAULT_BINDINGS_FIXTURE: &str =
     include_str!("../../../../tessera-config/tests/fixtures/default-bindings.txt");
 

@@ -1,7 +1,7 @@
 # tessera-logfile
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-17
+**Generated:** 2026-12-17 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -12,6 +12,12 @@
 | Directory | Purpose |
 |---|---|
 | `src/` | `lib.rs`: `RotatingLog`, `LogTee` and their unit tests |
+
+## Main files
+
+| File | Responsibility |
+|---|---|
+| `Cargo.toml` | Manifest of the crate; it declares no dependency |
 
 ## Owns
 

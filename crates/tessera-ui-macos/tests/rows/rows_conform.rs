@@ -92,7 +92,9 @@ const WINDOW_EXEMPTS: &[(&str, &str)] = &[];
 #[test]
 fn appkit_rows_conform_to_the_shared_table() {
     let mut prefs = UiModel::for_locale("en").preferences;
-    prefs.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    prefs.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     // Overlay switches apply only to the overlay channel. Smart margins apply only when
     // window margins are on. A disabled control refuses input by design.
     prefs.general.notification_style = tessera_settings::NotificationStyle::Hud;

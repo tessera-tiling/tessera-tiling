@@ -12,30 +12,27 @@
 //! keeps whether one runs.
 
 use super::{
-    add_to_cycle, consent, default_button, reset_layouts, shortcuts_cheat_sheet, window_id,
+    button, confirm_button_id, consent, default_button, gallery, reset_layouts, sheet, sheet_id,
+    window_id,
 };
 use crate::integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationFlow, IntegrationStatus,
 };
 use crate::preferences::edit::Edit;
 use crate::preferences::{PreferencesChange, ResetLayoutsConfirmation};
-use crate::toolkit::component::Tree;
+use crate::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::NodeId;
-use crate::toolkit::input::CopyRequest;
 use tessera_core::layout::LayoutId;
-
-/// One entry in the keyboard shortcuts cheat sheet.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CheatSheetEntry {
-    pub section: tessera_i18n::Message,
-    pub label: String,
-    pub keycaps: Vec<String>,
-}
 
 /// What a page or the tray asks the window to open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DialogRequest {
+    RestorePage {
+        body: crate::toolkit::component::TextRef,
+        count: usize,
+    },
+    FileWarnings(Vec<String>),
     /// The request that opens the layout-reset confirmation.
     ResetLayouts,
     /// The consent question of one integration change, on the status the session reports.
@@ -45,14 +42,10 @@ pub enum DialogRequest {
     },
     /// The sheet that adds one of the layouts `outside` the cycle to it.
     AddToCycle {
+        custom: bool,
         outside: Vec<LayoutId>,
         /// The drawn values the layout pictures of the sheet are drawn with.
         drawn: Box<DrawnValues>,
-    },
-    /// The keyboard shortcuts cheat sheet grouped by section with keycaps and a Markdown copy button.
-    ShortcutsCheatSheet {
-        entries: Vec<CheatSheetEntry>,
-        markdown: String,
     },
 }
 
@@ -62,6 +55,8 @@ pub enum DialogRefusal {
     /// Another one is open.
     #[error("dialog-busy")]
     Busy,
+    #[error("dialog-incomplete")]
+    Incomplete,
     /// The integration flow does not offer the change.
     #[error("dialog-flow-refused: {0:?}")]
     Flow(FlowRefusal),
@@ -70,6 +65,7 @@ pub enum DialogRefusal {
 /// What an event did to the open dialog.
 #[derive(Debug)]
 pub enum DialogResult {
+    RestorePage,
     /// The event does not fit the dialog: nothing changed.
     Unchanged,
     /// The user answered no, or closed the sheet: the dialog is gone and nothing changed.
@@ -101,7 +97,7 @@ pub struct DialogsState {
     reset: ResetLayoutsConfirmation,
     integration: IntegrationFlow,
     open: Option<Open>,
-    copy: Option<CopyRequest>,
+
     last_generation: u64,
 }
 
@@ -126,17 +122,46 @@ impl DialogsState {
             reset: ResetLayoutsConfirmation::default(),
             integration: IntegrationFlow::default(),
             open: None,
-            copy: None,
+
             last_generation: 0,
         }
     }
 
     /// Opens the dialog `request` names. While one is open it refuses and changes nothing.
     pub fn open(&mut self, request: DialogRequest) -> Result<(), DialogRefusal> {
+        self.open_with(request, Tree::whole)
+    }
+
+    fn open_with(
+        &mut self,
+        request: DialogRequest,
+        build: impl FnOnce(TreeNode) -> Option<Tree>,
+    ) -> Result<(), DialogRefusal> {
         if self.open.is_some() {
             return Err(DialogRefusal::Busy);
         }
         let node = match &request {
+            DialogRequest::RestorePage { body, count } => {
+                use crate::toolkit::component::{TextArg, TextRef};
+                use tessera_i18n::ids::*;
+                let mut q = super::question(
+                    &self.window,
+                    "restore-page",
+                    super::QuestionContent {
+                        title: TextRef::new(UI_RESTORE_PAGE),
+                        body: body.clone(),
+                        cancel: TextRef::new(UI_RESET_LAYOUTS_CANCEL),
+                        confirm: TextRef::new(UI_RESTORE_CONFIRM)
+                            .arg("count", TextArg::Count(*count as i64)),
+                        destructive: false,
+                    },
+                );
+                q.layout.scrolls = true;
+                q.children[0].layout.scrolls = true;
+                q.children[0].layout.max_height = Some(320);
+                q
+            }
+            DialogRequest::FileWarnings(lines) => file_warnings(&self.window, lines),
             DialogRequest::ResetLayouts => {
                 self.reset.request();
                 reset_layouts(&self.window)
@@ -147,14 +172,16 @@ impl DialogsState {
                     .map_err(DialogRefusal::Flow)?;
                 consent(&self.window, *action, status)
             }
-            DialogRequest::AddToCycle { outside, drawn } => {
-                add_to_cycle(&self.window, outside, drawn)
-            }
-            DialogRequest::ShortcutsCheatSheet { entries, .. } => {
-                shortcuts_cheat_sheet(&self.window, entries)
-            }
+            DialogRequest::AddToCycle {
+                outside,
+                drawn,
+                custom,
+            } => gallery(&self.window, outside, drawn, *custom),
         };
-        let tree = Tree::new(node).expect("the nodes of a dialog are unique and nested under it");
+        let Some(tree) = build(node) else {
+            self.close();
+            return Err(DialogRefusal::Incomplete);
+        };
         self.last_generation += 1;
         let generation = DialogGeneration(self.last_generation);
         self.open = Some(Open {
@@ -197,17 +224,11 @@ impl DialogsState {
         }
     }
 
-    /// The text the last input asked the window to copy to the clipboard, if any.
-    pub const fn copy_request(&self) -> Option<&CopyRequest> {
-        self.copy.as_ref()
-    }
-
     /// What the user did to the node `node` of the open dialog. Only a press on one of its
     /// buttons or cards does anything; every other node or edit changes nothing. A confirmed
     /// restore is [`DialogResult::Submit`]: the window sends the change, and the dialog is
     /// already gone, since the user had answered.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> DialogResult {
-        self.copy = None;
         let Some(open) = &self.open else {
             return DialogResult::Unchanged;
         };
@@ -222,15 +243,7 @@ impl DialogsState {
         if *node == super::confirm_button_id(&id) {
             return self.confirm();
         }
-        if *node == super::cheat_sheet_copy_button(&self.window)
-            && let DialogRequest::ShortcutsCheatSheet { markdown, .. } = &open.request
-        {
-            self.copy = Some(CopyRequest {
-                text: markdown.clone(),
-                confirmation: tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPIED,
-            });
-            return DialogResult::Unchanged;
-        }
+
         let chosen = match &open.request {
             DialogRequest::AddToCycle { outside, .. } => outside
                 .iter()
@@ -249,6 +262,10 @@ impl DialogsState {
             return DialogResult::Unchanged;
         };
         match open.request {
+            DialogRequest::RestorePage { .. } => DialogResult::RestorePage,
+            DialogRequest::FileWarnings(_) => {
+                DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+            }
             DialogRequest::ResetLayouts => self
                 .reset
                 .confirm()
@@ -259,9 +276,7 @@ impl DialogsState {
                 self.integration.finish();
                 confirmed.map_or(DialogResult::Unchanged, DialogResult::Run)
             }
-            DialogRequest::AddToCycle { .. } | DialogRequest::ShortcutsCheatSheet { .. } => {
-                DialogResult::Unchanged
-            }
+            DialogRequest::AddToCycle { .. } => DialogResult::Unchanged,
         }
     }
 
@@ -270,6 +285,23 @@ impl DialogsState {
         self.reset.cancel();
         self.integration.cancel();
     }
+}
+
+/// The settings of the file that were ignored: their names and a safe reason, never the value a
+/// line of the file holds.
+pub fn file_warnings(window: &NodeId, lines: &[String]) -> TreeNode {
+    use crate::preferences::problems::label;
+    let id = sheet_id(window, "file-warnings");
+    let entries = lines.iter().enumerate().map(|(index, line)| {
+        TreeNode::new(id.keyed("entry", index.to_string()), NodeKind::Note)
+            .with_text(TextRef::verbatim(line.clone()))
+    });
+    sheet(
+        window,
+        "file-warnings",
+        label("ui-problem-file"),
+        entries.chain([button(confirm_button_id(&id), label("ui-problem-reread"))]),
+    )
 }
 
 #[cfg(test)]
@@ -305,5 +337,54 @@ mod tests {
 
         dialogs.dismiss(second);
         assert!(!dialogs.is_open());
+    }
+}
+
+#[cfg(test)]
+mod refusal {
+    use super::*;
+    use crate::{IntegrationKind, IntegrationState};
+    use tessera_i18n::ids::*;
+
+    #[test]
+    fn a_refused_body_cancels_the_request_and_leaves_confirm_inert() {
+        let mut state = DialogsState::new();
+        for request in [
+            DialogRequest::ResetLayouts,
+            DialogRequest::Consent {
+                action: IntegrationAction::Install,
+                status: IntegrationStatus {
+                    kind: IntegrationKind::new(
+                        UI_INTEGRATION_GNOME_TITLE,
+                        UI_INTEGRATION_GNOME_DESCRIPTION,
+                        UI_SECTION_INTEGRATION,
+                    ),
+                    state: IntegrationState::Absent,
+                    location: String::new(),
+                },
+            },
+        ] {
+            let mut confirm = None;
+            let result = state.open_with(request.clone(), |mut question| {
+                confirm = Some(confirm_button_id(&question.id));
+                question.children.push(question.children[0].clone());
+                Tree::whole(question)
+            });
+            assert_eq!(result, Err(DialogRefusal::Incomplete));
+            assert!(state.tree().is_none());
+            let confirm = confirm.unwrap();
+            assert!(matches!(
+                state.on_event(&confirm, Edit::Press),
+                DialogResult::Unchanged
+            ));
+            assert!(state.reset.confirm().is_none());
+            assert!(state.integration.confirm().is_none());
+            state.open(request.clone()).unwrap();
+            assert!(matches!(
+                (request, state.on_event(&confirm, Edit::Press)),
+                (DialogRequest::ResetLayouts, DialogResult::Submit(_))
+                    | (DialogRequest::Consent { .. }, DialogResult::Run(_))
+            ));
+        }
     }
 }

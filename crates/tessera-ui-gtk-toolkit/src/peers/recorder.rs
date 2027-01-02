@@ -29,6 +29,7 @@ use tessera_ui_tables::gtk::GnomeHig;
 
 mod keys;
 use keys::*;
+pub(crate) use keys::{mods_of, press_of};
 
 /// Whether the system granted the request to leave every key to the window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -105,8 +106,12 @@ pub(super) struct Recording {
     send: Rc<dyn Fn(Edit)>,
     /// The combination the tree holds, in GTK syntax; empty when the shortcut is off.
     accelerator: RefCell<String>,
-    /// What the button asks for while it listens: the text of its node.
+    /// What the button asks for while it listens.
     prompt: RefCell<String>,
+    off_text: RefCell<String>,
+    /// What a reader hears after the name of the button, as the core words it.
+    description: RefCell<Option<String>>,
+    action: Cell<bool>,
     listening: Cell<Listening>,
     machine: RefCell<ShortcutCaptureMachine>,
     /// The last press or release that reached the button: the system shortcut inhibition names
@@ -122,26 +127,37 @@ impl Recording {
         out
     }
 
-    /// The combination as a person reads it ("Ctrl+Alt+Space"); the word for "off" when empty.
+    /// The readable combination or the idle caption supplied by the page.
     fn combination_text(&self) -> String {
         let accelerator = self.accelerator.borrow();
         if accelerator.is_empty() {
-            return self.localizer.text("ui-shortcut-disabled");
+            return self.off_text.borrow().clone();
         }
         tessera_ui::combination_label(&accelerator, &self.localizer)
             .unwrap_or_else(|| accelerator.clone())
     }
 
-    /// Keeps what the node declares now: the prompt is its text, empty when it has none.
+    /// Refresh both captions when the page or locale changes.
     fn take(&self, node: &ResolvedNode) {
         if let NodeState::Text(accelerator) = &node.state {
             self.accelerator.replace(accelerator.clone());
         }
-        self.prompt.replace(node.text.clone().unwrap_or_default());
+        self.prompt
+            .replace(node.shortcut_prompt.clone().unwrap_or_default());
+        self.action.set(node.shortcut_action);
+        let idle = ShortcutCaptureMachine::idle_caption(
+            node.shortcut_action,
+            node.text.as_ref(),
+            node.off_text.as_ref(),
+        );
+        self.off_text.replace(idle.cloned().unwrap_or_default());
+        // GTK passes no value of a button: the core puts the keys in the description.
+        self.description
+            .replace(node.reader_text(false).description);
     }
 
     /// Shows what the button says now: the prompt (or the refusal) while it listens, else the
-    /// combination, which also describes the button for a reader.
+    /// combination, and gives a reader the description of the core.
     fn show(&self) {
         let Some(button) = self.button.upgrade() else {
             return;
@@ -155,13 +171,24 @@ impl Recording {
                 button.set_label(&prompt);
                 changed = true;
             }
+        } else if self.action.get() {
+            button.remove_css_class("flat");
+            let caption = self.off_text.borrow();
+            if button.label().as_deref() != Some(caption.as_str()) {
+                button.set_label(&caption);
+                changed = true;
+            }
         } else {
             button.add_css_class("flat");
             let accelerator = self.accelerator.borrow();
-            let keys = (!accelerator.is_empty())
-                .then(|| tessera_ui::combination_keys(&accelerator, &self.localizer))
-                .flatten()
-                .filter(|keys| !keys.is_empty());
+            let keys = ShortcutCaptureMachine::shows_keys(
+                self.listening.get().is_recording(),
+                self.action.get(),
+                !accelerator.is_empty(),
+            )
+            .then(|| tessera_ui::combination_keys(&accelerator, &self.localizer))
+            .flatten()
+            .filter(|keys| !keys.is_empty());
             if let Some(keys) = keys {
                 if !same_keycaps(&button, &keys) {
                     button.set_child(Some(&keycap_row(&keys)));
@@ -176,7 +203,10 @@ impl Recording {
             // The caption is the text of the button, not what names it: the name is the node's.
             button.reset_relation(gtk4::AccessibleRelation::LabelledBy);
         }
-        button.update_property(&[gtk4::accessible::Property::Description(&combination)]);
+        match self.description.borrow().as_deref() {
+            Some(text) => button.update_property(&[gtk4::accessible::Property::Description(text)]),
+            None => button.reset_property(gtk4::AccessibleProperty::Description),
+        }
     }
 
     fn start(&self) {
@@ -259,7 +289,6 @@ impl Recording {
             keyval,
             keycode,
             state,
-            pressed: true,
         };
         let transition = self
             .machine
@@ -322,6 +351,9 @@ impl GtkRecorder {
             send,
             accelerator: RefCell::default(),
             prompt: RefCell::default(),
+            off_text: RefCell::default(),
+            description: RefCell::default(),
+            action: Cell::new(false),
             listening: Cell::new(Listening::Idle),
             machine: RefCell::new(ShortcutCaptureMachine::new()),
             last_input: RefCell::default(),

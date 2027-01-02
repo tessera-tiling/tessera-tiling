@@ -192,9 +192,37 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The small-window line stacks its label over its controls in the compact window because the
-    /// node says `Compact::Stack` (the `ListRow` default), not because the QML decides it.
-    fn the_small_window_line_stacks_in_the_compact_window() {
+    /// The small-window line stands inside the padding of its row, as the other rows of the card do,
+    /// and its help has the size and the lines of a caption.
+    fn the_small_window_line_keeps_the_padding_of_its_row() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Rules);
+        for width in ["1120", "430"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let rect = |part: &str| {
+                let name = format!("rules-small-windows{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{name} is not drawn"))
+            };
+            let [x, y, w, h] = rect("");
+            for part in ["-label", "-help", "-threshold", "-switch"] {
+                let [left, top, wide, high] = rect(part);
+                assert!(left >= x + 12.0 && left + wide <= x + w - 12.0, "{width} px: {part} leaves the padding at a side");
+                assert!(top >= y + 10.0 && top + high <= y + h - 10.0, "{width} px: {part} leaves the padding above or below");
+            }
+            let help = "rules-small-windows-help";
+            assert!(open.number(help, "font.pointSize") < open.number("rules-small-windows-label", "font.pointSize"));
+            let lines = open.number(help, "lineCount") * open.number(help, "lineHeight");
+            assert!(lines > 0.0 && (rect("-help")[3] - lines).abs() < 1.0, "{width} px: the help is not as high as its lines");
+            if width == "1120" {
+                assert!((h - lines - 20.0).abs() < 1.0, "the row is {h} px, its help {lines} px");
+            }
+        }
+    }
+
+    /// The compact window keeps the small-window line a line: the label with its help under it,
+    /// both from the left, and the controls beside them. A row with a pop-up does stack there.
+    fn the_small_window_line_keeps_its_controls_beside_the_text_when_compact() {
         let open = OpenWindow::open();
         open.show(SectionId::Rules);
         let label = "rules-small-windows-label";
@@ -203,6 +231,18 @@ crate::support::qt_tests! {
         support::settle();
         assert_eq!(open.text("preferences", "compact"), "true");
         assert_eq!(open.text(label, "horizontalAlignment"), "AlignLeft");
+        let help = "rules-small-windows-help";
+        assert_eq!(open.number(help, "x"), open.number(label, "x"));
+        assert!(open.number(help, "y") >= open.number(label, "y") + open.number(label, "height"));
+        assert_eq!(open.text("rules-small-windows", "columns"), "2");
+
+        open.show(SectionId::Application);
+        let row = open.row("application.language");
+        let (label, controls) = (format!("{row}-label"), format!("{row}-controls"));
+        assert!(
+            open.number(&controls, "y") >= open.number(&label, "y") + open.number(&label, "height"),
+            "the pop-up does not stand under its label"
+        );
     }
 
     /// Scrolling the About page without a flick (its scroll bar, Page Up) lets go of the card

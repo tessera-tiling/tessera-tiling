@@ -329,6 +329,7 @@ pub enum EventId {
     PointerPressed,
     PointerReleased,
     PreviewKeyDown,
+    QuerySubmitted,
     SelectedDateChanged,
     SelectedDatesChanged,
     SelectedTimeChanged,
@@ -706,6 +707,10 @@ pub fn event_contracts(kind: ObjectType) -> &'static [EventContract] {
             },
             EventContract {
                 id: EventId::SuggestionChosen,
+                value: ValueType::String,
+            },
+            EventContract {
+                id: EventId::QuerySubmitted,
                 value: ValueType::String,
             },
         ],
@@ -1296,6 +1301,11 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
             id,
             value: ValueType::ResourceOverrides,
         }),
+        // Tessera patch: see `Button::padding`.
+        (ObjectType::Button, PropertyId::Padding) => Some(PropertyContract {
+            id,
+            value: ValueType::Thickness,
+        }),
         (ObjectType::Button, PropertyId::Style) => Some(PropertyContract {
             id,
             value: ValueType::ButtonStyle,
@@ -1529,6 +1539,13 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
             id,
             value: ValueType::I32,
         }),
+        // Tessera patch: see `RepeatButton::allow_focus_on_interaction`.
+        (ObjectType::RepeatButton, PropertyId::IsTabStop | PropertyId::AllowFocusOnInteraction) => {
+            Some(PropertyContract {
+                id,
+                value: ValueType::Bool,
+            })
+        }
         (ObjectType::BreadcrumbBar, PropertyId::ItemsSource) => Some(PropertyContract {
             id,
             value: ValueType::StringList,
@@ -1649,6 +1666,11 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
         (ObjectType::NavigationView, PropertyId::IsPaneOpen) => Some(PropertyContract {
             id,
             value: ValueType::Bool,
+        }),
+        // Tessera patch: see `NavigationView::resource_overrides`.
+        (ObjectType::NavigationView, PropertyId::Resources) => Some(PropertyContract {
+            id,
+            value: ValueType::ResourceOverrides,
         }),
         (ObjectType::NavigationViewItem, PropertyId::IsSelected) => Some(PropertyContract {
             id,
@@ -2513,6 +2535,7 @@ pub(crate) fn property_order(kind: ObjectType, id: PropertyId) -> usize {
         (ObjectType::Button, PropertyId::Style) => 33,
         (ObjectType::Button, PropertyId::KeyboardAccelerators) => 34,
         (ObjectType::Button, PropertyId::IsEnabled) => 35,
+        (ObjectType::Button, PropertyId::Padding) => 36,
         (ObjectType::CheckBox, PropertyId::IsChecked) => 29,
         (ObjectType::CheckBox, PropertyId::IsEnabled) => 30,
         (ObjectType::Border, PropertyId::Background) => 29,
@@ -2569,6 +2592,8 @@ pub(crate) fn property_order(kind: ObjectType, id: PropertyId) -> usize {
         (ObjectType::RepeatButton, PropertyId::Delay) => 29,
         (ObjectType::RepeatButton, PropertyId::Interval) => 30,
         (ObjectType::RepeatButton, PropertyId::IsEnabled) => 31,
+        (ObjectType::RepeatButton, PropertyId::IsTabStop) => 32,
+        (ObjectType::RepeatButton, PropertyId::AllowFocusOnInteraction) => 33,
         (ObjectType::BreadcrumbBar, PropertyId::ItemsSource) => 29,
         (ObjectType::VariableSizedWrapGrid, PropertyId::Orientation) => 29,
         (ObjectType::VariableSizedWrapGrid, PropertyId::ItemWidth) => 30,
@@ -2599,6 +2624,7 @@ pub(crate) fn property_order(kind: ObjectType, id: PropertyId) -> usize {
         (ObjectType::NavigationView, PropertyId::OpenPaneLength) => 37,
         (ObjectType::NavigationView, PropertyId::IsPaneOpen) => 38,
         (ObjectType::NavigationView, PropertyId::IsEnabled) => 39,
+        (ObjectType::NavigationView, PropertyId::Resources) => 40,
         (ObjectType::NavigationViewItem, PropertyId::IsSelected) => 29,
         (ObjectType::NavigationViewItem, PropertyId::SelectsOnInvoked) => 30,
         (ObjectType::NavigationViewItem, PropertyId::IsExpanded) => 31,

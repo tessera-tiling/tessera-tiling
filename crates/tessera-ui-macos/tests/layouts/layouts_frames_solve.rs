@@ -30,7 +30,7 @@ mod native {
     use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
-    use tessera_ui::toolkit::layout::{Direction, Rect, Size, Viewport, solve};
+    use tessera_ui::toolkit::layout::{Direction, Rect, Size, SizeRule, Viewport, solve};
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui::view_model::{PreferencesDraft, UiModel};
     use tessera_ui_macos::peers::AppKitFactory;
@@ -56,7 +56,16 @@ mod native {
 
     impl Shown {
         fn new(mtm: MainThreadMarker, width: f64, compact: bool) -> Self {
-            let localizer = Rc::new(Localizer::with_locale("en"));
+            Self::in_language(mtm, width, compact, "en")
+        }
+
+        fn in_language(
+            mtm: MainThreadMarker,
+            width: f64,
+            compact: bool,
+            language: &'static str,
+        ) -> Self {
+            let localizer = Rc::new(Localizer::with_locale(language));
             let mut model = crate::common::mac_model(&localizer);
             // Every layout is in the cycle: the list is taller than its compact cap.
             model.layouts.active_cycle = LayoutId::ALL.to_vec();
@@ -68,7 +77,7 @@ mod native {
                 content.clone(),
                 Rc::clone(&localizer),
                 Box::new(move || {
-                    let mut ui = UiModel::for_locale("en");
+                    let mut ui = UiModel::for_locale(language);
                     ui.preferences = model.clone();
                     PreferencesDraft::from_model(ui)
                 }),
@@ -195,6 +204,18 @@ mod native {
                 let measured = match crate::common::first_of::<objc2_app_kit::NSSlider>(&view) {
                     Some(knob) if node.look == tessera_ui::toolkit::component::Look::KnobLine => {
                         self.rect(&knob)
+                    }
+                    // A label that takes a part of the room is wider than its text: the core
+                    // asks for the width of the text, and the shares it rounds do not add up.
+                    _ if node.layout.size == SizeRule::Fill
+                        && view.downcast_ref::<NSTextField>().is_some() =>
+                    {
+                        Rect {
+                            width: rect
+                                .width
+                                .min(view.intrinsicContentSize().width.ceil() as u32),
+                            ..rect
+                        }
                     }
                     _ => rect,
                 };
@@ -379,31 +400,34 @@ mod native {
         shown.window.close();
     }
 
+    /// In German the hint over the card takes more lines than the heading over the list.
     fn the_wide_cycle_and_detail_share_their_edges(mtm: MainThreadMarker) {
-        let shown = Shown::new(mtm, WIDE, false);
-        let part = |suffix: &str| {
-            shown
-                .tree
-                .nodes()
-                .find(|node| node.id.to_string().ends_with(suffix))
-                .expect("the split declares its part")
-        };
-        // The column of the cycle (heading, list and hint) is the part beside the card.
-        let (cycle, detail) = (part("/split/cycle"), part("/split/detail"));
-        let cycle = shown.rect(&shown.view(&cycle.id).expect("the cycle view"));
-        let detail = shown.rect(&shown.view(&detail.id).expect("the detail view"));
-        assert!(
-            cycle.y.abs_diff(detail.y) <= 1,
-            "top edges: {cycle:?}, {detail:?}"
-        );
-        assert!(
-            cycle.height.abs_diff(detail.height) <= 1,
-            "heights: {cycle:?}, {detail:?}"
-        );
-        shown.window.close();
+        for language in ["en", "de"] {
+            let shown = Shown::in_language(mtm, WIDE, false, language);
+            let part = |suffix: &str| {
+                let node = shown
+                    .tree
+                    .nodes()
+                    .find(|node| node.id.to_string().ends_with(suffix))
+                    .expect("the split declares its part");
+                shown.rect(&shown.view(&node.id).expect("the part has its view"))
+            };
+            // The list of the cycle stands beside the card; the heading and the hint stand over
+            // them.
+            let (cycle, detail) = (part("/split/cycle/gallery"), part("/split/shown/detail"));
+            assert!(
+                cycle.y.abs_diff(detail.y) <= 1,
+                "{language} top edges: {cycle:?}, {detail:?}"
+            );
+            assert!(
+                cycle.height.abs_diff(detail.height) <= 1,
+                "{language} heights: {cycle:?}, {detail:?}"
+            );
+            shown.window.close();
+        }
     }
 
-    /// The sample windows are a stepper: the box with an `NSStepper` beside it, no slider; and
+    /// The sample windows are a stepper: the box between minus and plus, no slider; and
     /// the picture of the layout takes the width of its card, as the box of the stepper does.
     fn the_sample_windows_are_a_stepper_and_the_picture_fills_its_card(mtm: MainThreadMarker) {
         fn find<T: objc2::DowncastTarget>(view: &NSView) -> bool {
@@ -417,7 +441,7 @@ mod native {
             .find(|node| node.stepper)
             .expect("the page declares a stepper");
         let outer = shown.view(&count.id).expect("the stepper has its view");
-        assert!(find::<objc2_app_kit::NSStepper>(&outer), "an NSStepper");
+        assert!(find::<objc2_app_kit::NSButton>(&outer), "its buttons");
         assert!(!find::<objc2_app_kit::NSSlider>(&outer), "no slider");
         let picture = shown
             .tree

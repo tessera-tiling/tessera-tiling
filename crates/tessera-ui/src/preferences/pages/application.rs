@@ -118,26 +118,29 @@ fn autostart_row_mut(nodes: &mut [TreeNode]) -> Option<&mut TreeNode> {
     })
 }
 
-/// The autostart approval-required notice, rendered as a warning banner with a prominent action.
+/// The autostart approval-required notice, rendered as a warning banner with an ordinary action.
 fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDescriptor) {
     let group = autostart.id.keyed("row", &open.id);
     let mut banner = super::notices::banner(
         &group,
         "autostart-approval",
         Level::Warning,
-        [TextRef::new(
+        [
+            tessera_i18n::ids::UI_AUTOSTART_APPROVAL_TITLE,
             tessera_i18n::ids::ERROR_APP_AUTOSTART_REQUIRES_APPROVAL,
-        )],
+        ]
+        .map(TextRef::new),
         Some(TextRef::new(
             tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS,
         )),
     );
+    super::notices::band_shape(&mut banner, true);
     if let Some(button) = banner
         .children
         .iter_mut()
         .find(|child| child.kind == NodeKind::Button)
     {
-        button.prominent = true;
+        button.read_only = true;
     }
     autostart
         .children
@@ -145,24 +148,24 @@ fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDesc
 }
 
 /// The look saved: a status banner under the look row says it takes effect at the next start and
-/// offers a prominent button that restarts now.
+/// offers an ordinary button that restarts now.
 fn relaunch_in_look(look: &mut TreeNode, relaunch: &SectionControlDescriptor) {
     // The group takes the id of the row it replaces, so the events of the button still name
     // the control they edit.
     let group = look.id.keyed("row", &relaunch.id);
-    let mut banner = super::notices::banner(
+    let mut banner = super::notices::titled(super::notices::banner(
         &group,
         "relaunch",
         Level::Info,
         [TextRef::new(ControlId::UiStyleRelaunch.label_id())],
         Some(TextRef::new(tessera_i18n::ids::UI_BUTTON_RELAUNCH_NOW)),
-    );
+    ));
     if let Some(button) = banner
         .children
         .iter_mut()
         .find(|child| child.kind == NodeKind::Button)
     {
-        button.prominent = true;
+        button.read_only = true;
     }
     look.children
         .push(TreeNode::new(group, NodeKind::Group).with_child(banner));
@@ -180,6 +183,7 @@ fn test_of_notice<P: Profile>(
     let group = channel.keyed("row", &control.id);
     let mut parts = row_at::<P>(&group, control)?.children;
     parts.sort_by_key(|part| part.kind != NodeKind::Button);
+    parts.iter_mut().for_each(|part| part.read_only = true);
     Ok(TreeNode::new(group, NodeKind::Group)
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
@@ -221,13 +225,14 @@ fn access_group(
             tessera_i18n::ids::UI_BUTTON_OPEN_NOTIFICATION_SETTINGS,
         )),
     );
-    // `.banner.info`: the brand bar and a title in the level's colour over smaller details.
+    // `.banner.info`: a neutral title over smaller details.
     super::notices::band_shape(&mut banner, true);
     if let Some(button) = banner
         .children
         .iter_mut()
         .find(|child| child.kind == NodeKind::Button)
     {
+        button.read_only = true;
         button.prominent = true;
     }
     // `.list.form > .row`: the banner stands in the row of a card, the row padding itself.

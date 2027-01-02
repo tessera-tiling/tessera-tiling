@@ -15,25 +15,22 @@ pub(super) fn on_wayland() -> bool {
 /// or colour of its own.
 pub fn load(url: &str, drawn: &DrawnValues) -> Option<Root> {
     let root = shim::load(url)?;
-    for (property, value) in card_numbers(drawn) {
-        let object = if WINDOW_PROPERTIES.contains(&property) {
-            OBJECT_NAME
-        } else {
-            CARD_OBJECT_NAME
-        };
-        if object == CARD_OBJECT_NAME {
-            root.set_text(object, property, &value.to_string());
-        }
-    }
-    root.set_text(OBJECT_NAME, "motion", &motion_json(drawn));
+    dress(root, drawn);
     // Whether the window stays above the others is the core's value for the HUD surface.
     let above =
         tessera_ui::toolkit::id::Surface::Hud.stacking() == tessera_ui::stacking::Stacking::Above;
     root.set_text(OBJECT_NAME, "above", &above.to_string());
+    Some(root)
+}
+
+/// Gives the card of `root` the measures and colours of `drawn`.
+pub(super) fn dress(root: Root, drawn: &DrawnValues) {
+    for (property, value) in card_numbers(drawn) {
+        set_card_number(root, property, value);
+    }
     for (property, color) in card_colors(drawn) {
         root.set_text(CARD_OBJECT_NAME, property, &qml_color(color));
     }
-    Some(root)
 }
 
 /// Loads the window the session needs: the layer-shell overlay on Wayland, else (or when the
@@ -70,7 +67,7 @@ pub(super) fn screens(root: Root) -> Vec<Rect> {
 
 /// Overlay window layer for Qt/QML driven by [`HudTimeline`].
 pub struct QtHudLayer {
-    pub(super) root: Option<Root>,
+    pub(super) root: Option<Rc<shim::GuardedRoot>>,
     pub(super) bounds: Option<Rect>,
     pub(super) opacity: f64,
     pub(super) scale: f64,
@@ -94,7 +91,7 @@ impl QtHudLayer {
     }
 
     /// Realizes the timeline on the loaded HUD window `root`.
-    pub(super) const fn attach(&mut self, root: Root) {
+    pub(super) fn attach(&mut self, root: Rc<shim::GuardedRoot>) {
         self.root = Some(root);
     }
 
@@ -120,7 +117,7 @@ impl QtHudLayer {
     /// is hidden or the layer has none.
     #[must_use]
     pub fn shown_opacity(&self) -> Option<f64> {
-        let root = self.root?;
+        let root = self.root.as_ref()?.get()?;
         if root.text_of(OBJECT_NAME, "visible")? != "true" {
             return None;
         }
@@ -157,7 +154,7 @@ impl HudWindowLayer for QtHudLayer {
         let clamped_opacity = opacity.clamp(0.0, 1.0);
         self.opacity = clamped_opacity;
         self.scale = scale;
-        if let Some(root) = self.root {
+        if let Some(root) = self.root.as_ref().and_then(|root| root.get()) {
             set_card_number(root, "opacity", clamped_opacity);
             set_card_number(root, "scale", scale);
         }
@@ -165,15 +162,35 @@ impl HudWindowLayer for QtHudLayer {
 
     fn hide(&mut self) {
         self.visible = false;
-        if let Some(root) = self.root {
+        if let Some(root) = self.root.as_ref().and_then(|root| root.get()) {
+            super::card::forget_comparison(root);
+        }
+        if let Some(root) = self.root.as_ref().and_then(|root| root.get()) {
+            if let Some(key) = root
+                .text_of(OBJECT_NAME, "swapCacheKey")
+                .filter(|key| !key.is_empty())
+            {
+                shim::clear_swap_frames(&key);
+                root.set_text(OBJECT_NAME, "swapCacheKey", "");
+            }
             root.invoke("dismiss");
         }
     }
 
     fn destroy(&mut self) {
         self.visible = false;
+        if let Some(root) = self.root.as_ref().and_then(|root| root.get()) {
+            super::card::forget_comparison(root);
+        }
         self.destroyed = true;
-        if let Some(root) = self.root.take() {
+        if let Some(root) = self.root.take().and_then(|root| root.get()) {
+            if let Some(key) = root
+                .text_of(OBJECT_NAME, "swapCacheKey")
+                .filter(|key| !key.is_empty())
+            {
+                shim::clear_swap_frames(&key);
+                root.set_text(OBJECT_NAME, "swapCacheKey", "");
+            }
             root.invoke("dismiss");
         }
     }

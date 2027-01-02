@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Session driver and BackendFactory adapter implementation for GNOME Shell Wayland.
-#[cfg(unix)]
 use std::collections::HashSet;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
+#[cfg(unix)]
+use tessera_backend::link::{Redial, suspend_for_loss};
 
-use crate::connector::{Redial, Redialer};
+use crate::connector::Redialer;
 
 use crate::client::bridge::GnomeBridgeClient;
 use crate::client::{GnomeIpcClient, GnomeWakePipe};
-use crate::error::protocol_error;
+use crate::error::read_error;
 use crate::hotkeys::HotkeyBook;
 use tessera_backend::facets::{
     ConflictDetection, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, OutputId,
@@ -113,7 +114,9 @@ impl GnomePlatform {
     fn fresh_outputs(&self) -> Result<MutexGuard<'_, GnomeIpcClient>, BackendError> {
         let mut client = lock_client(&self.client);
         if !self.outputs_fresh.load(Ordering::Acquire) {
-            client.fetch_outputs().map_err(protocol_error)?;
+            client
+                .fetch_outputs()
+                .map_err(|error| read_error("outputs", error))?;
         }
         Ok(client)
     }
@@ -125,23 +128,20 @@ impl GnomePlatform {
         redial: &Redialer,
         core: &BridgeSessionCore<GnomeBridgeClient>,
         events: &mut Vec<BackendEvent>,
-    ) -> Link {
-        let mut client = lock_client(&self.client);
+    ) -> Result<(), ObservationFailure> {
+        let client = lock_client(&self.client);
         if client.is_connected() {
-            return Link::Live;
+            return Ok(());
         }
         let gone = session_epoch(client.epoch());
-        let first_loss = !self.suspended.swap(true, Ordering::AcqRel);
-        if first_loss {
-            // The drag-ended that would release a held window cannot come now.
-            self.held().clear();
-        }
+        drop(client);
+        let first_loss = suspend_for_loss(&self.suspended, &mut self.held(), core.snapshot_cache());
         // The event drain usually announced this loss already; the core announces it once.
         events.extend(core.announce_link_loss(gone));
-        match redial.redial(&mut client, self.clock.now()) {
-            Redial::Connected { epoch } => {
+        let mut client = lock_client(&self.client);
+        match redial.redial(&mut client, self.clock.as_ref()) {
+            Redial::Connected(epoch) => {
                 core.link_restored();
-                core.snapshot_cache().clear();
                 self.outputs_fresh.store(false, Ordering::Release);
                 self.suspended.store(false, Ordering::Release);
                 tessera_backend::trace::log_integration_restored(
@@ -151,11 +151,10 @@ impl GnomePlatform {
                         epoch
                     ),
                 );
-                Link::Reconnected
+                Ok(())
             }
             Redial::Down { detail, .. } => {
                 drop(client);
-                core.snapshot_cache().clear();
                 self.outputs_fresh.store(false, Ordering::Release);
                 if first_loss {
                     tessera_backend::trace::log_lost_integration(
@@ -166,7 +165,7 @@ impl GnomePlatform {
                         ),
                     );
                 }
-                Link::Down(ObservationFailure {
+                Err(ObservationFailure {
                     stage: ObservationStage::Integration,
                     detail,
                 })
@@ -178,16 +177,6 @@ impl GnomePlatform {
 /// The extension's epoch as the app's; the peer may assign `0`.
 pub(crate) fn session_epoch(wire: u64) -> SessionEpoch {
     SessionEpoch::from_raw(wire).unwrap_or(SessionEpoch::initial())
-}
-
-/// Where the link to the extension stands once a tick has tried to bring it up.
-enum Link {
-    /// Connected all along.
-    Live,
-    /// Dialed again and handshaken this tick: the old connection's grabs are gone.
-    Reconnected,
-    /// Still gone; the failure to report in place of an observation.
-    Down(ObservationFailure),
 }
 
 #[cfg(test)]

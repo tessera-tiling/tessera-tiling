@@ -2,7 +2,7 @@
 //! Integration tests: schema.
 
 mod default_roundtrip;
-mod example;
+pub(super) mod example;
 mod key_defaults;
 mod schema_parity;
 mod value_validation;

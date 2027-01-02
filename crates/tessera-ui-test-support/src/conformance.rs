@@ -10,50 +10,90 @@
 //! reaches the sink the provider was spawned with; every error renders through
 //! the catalog.
 
+mod problems;
+#[cfg(target_os = "linux")]
+pub use problems::preview_notice;
+pub use problems::{ignored_settings_notice, problem_trees};
 mod accent;
 mod announcements;
+mod artwork;
+mod badge;
+pub use badge::{BadgeDrawn, assert_badge_is_core};
 mod chord;
 mod cycle_rows;
-mod hud;
+mod disabled_reason;
+pub mod guide;
+pub mod hud;
 mod invariants;
 mod keyboard;
 mod navigation;
+pub mod offscreen;
+mod page_notices;
 mod peers;
+pub mod rapid_moves;
 mod reorder_hint;
 mod rows;
+mod swap_offer;
+mod swap_offer_text;
 mod sweep;
+mod undo;
 mod window;
-pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_conforms};
+mod wrapped_parts;
+pub use accent::{
+    RealizedAccent, assert_accent_ceiling, assert_accent_paint, assert_accent_refresh_conforms,
+    assert_permission_paint,
+};
 pub use announcements::RecordedAnnouncements;
+pub use artwork::{
+    ARTWORK_CHANNEL_TOLERANCE, ArtworkCase, ArtworkMotion, RealizedArtwork, RealizedStillArtwork,
+    assert_artwork_conforms, assert_artwork_conforms_at_scale, assert_artwork_pixels,
+    assert_still_artwork_at_scale, assert_still_artwork_conforms, check_still_artwork_at_scale,
+    compare_artwork_pixels,
+};
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
-pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
+pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
+pub use guide::{GuidePeer, check_guide_dump, guide_dump};
+pub use hud::{
+    DrawnBadge, ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline,
+};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
 };
 pub use keyboard::{AccessibleFacts, NativeKeyboard, assert_keyboard_conforms};
-pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
+pub use navigation::{RealizedNavRow, assert_navigation_rows_match, assert_only_selected};
+pub use page_notices::assert_page_notices;
 pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, draws_drawn_values, layout_suggestion_page_tree,
-    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
+    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
+    contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
+    integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
+    realized_from_inventory, swap_bands_tree, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
-    BuiltAnchors, PreferenceRow, RowAction, RowInput, RowOutcome, anchors_match,
+    BuiltAnchors, MAIN_PANE_KEPT_SIZES, MainPaneArrowCase, MainPanePointerCase, PreferenceRow,
+    RowAction, RowInput, RowOutcome, anchors_match, main_pane_arrow_cases, main_pane_pointer_cases,
     operate_through_state, page_conditions, preference_rows, preference_rows_cover_the_sections,
     preference_rows_dispatch, provider_rows_conform, searchable_anchors, section_control_ids,
     state_built_anchors,
 };
+pub use swap_offer::{
+    OfferCardCase, OfferPreparationWork, RealizedOfferCard, assert_offer_card_conforms,
+};
+pub use swap_offer_text::{RealizedOffer, assert_swap_offer_conforms};
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
-    dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
+    dump_swept_page, node_dump, order_violations, patched_violations, sweep, swept_session,
+    transitions, welcome_sweep, welcome_window_tree,
 };
+pub use undo::assert_undo_conforms;
 pub use window::{
-    ReferenceHost, WindowHarness, assert_tiling_search_hits_header, assert_window_conforms,
+    BackgroundProjection, ReferenceHost, WindowHarness, assert_pro_withdrawal_in_background,
+    assert_tiling_search_hits_header, assert_window_conforms,
 };
+pub use wrapped_parts::{drag_row_faults, fill_wrapped_parts, places_line};
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -70,6 +110,7 @@ use crate::autostart::{AutostartError, AutostartProvider, AutostartState};
 use crate::hud::HudNotice;
 use crate::notification::{NotificationError, NotificationStrategy};
 use crate::preferences::{OpenWindows, WindowPicker};
+use crate::toolkit::component::Level;
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::tray::tray_menu;
 use crate::tray::{
@@ -198,11 +239,11 @@ pub fn notification_delivers(
     delivered: &dyn Fn() -> Vec<(String, String)>,
 ) {
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("one"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "one")),
         Ok(())
     );
     assert_eq!(
-        strategy.try_deliver("Tessera", &HudNotice::from(String::from("two"))),
+        strategy.try_deliver("Tessera", &HudNotice::told(Level::Info, "two")),
         Ok(())
     );
     assert_eq!(
@@ -215,7 +256,7 @@ pub fn notification_delivers(
 /// localized reason (so the notifier falls back to the HUD).
 pub fn notification_refuses(strategy: &dyn NotificationStrategy) -> NotificationError {
     let error = strategy
-        .try_deliver("Tessera", &HudNotice::from(String::from("lost")))
+        .try_deliver("Tessera", &HudNotice::told(Level::Info, "lost"))
         .expect_err("an undeliverable notification must not succeed");
     assert_localized(error.message_id(), |localizer| error.text(localizer));
     error
@@ -333,7 +374,187 @@ impl TrayHost for NoopRuntime {
         crate::tray::UnsupportedTrayProvider::new("noop")
             .spawn(icon, tree, &_drawn, localizer, on_action)
     }
-    fn create_notifier(&self, _drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        _drawn: DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         Rc::new(crate::NativeNotificationProvider::default())
     }
 }
+
+/// A press on a notice button runs its action once and takes the card away for good, and a
+/// target the provider installed for an earlier card runs nothing.
+///
+/// `press` targets the named button. `frames` lets the interface draw
+/// for a while, shorter than the surface holds a card, and `shown` reads its window.
+pub fn assert_notice_press(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: impl Fn(&str),
+    shown: impl Fn() -> bool,
+) {
+    check_notice_press(surface, frames, &press, None, shown);
+}
+
+/// Exercise the same button checks with a press on the title before each notice action.
+/// The second argument to `press` is true for a button and false for the title.
+pub fn assert_notice_press_with_title(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: impl Fn(&str, bool),
+    shown: impl Fn() -> bool,
+) {
+    check_notice_press(
+        surface,
+        frames,
+        &|label| press(label, true),
+        Some(&|title| press(title, false)),
+        shown,
+    );
+}
+
+fn check_notice_press(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: &dyn Fn(&str),
+    press_title: Option<&dyn Fn(&str)>,
+    shown: impl Fn() -> bool,
+) {
+    use tessera_ui::{
+        hud::{Hud, HudNotice, NoticeAction},
+        toolkit::component::TextRef,
+        tray::TrayAction,
+    };
+    let input = surface.input().expect("the card accepts actions");
+    let (tx, rx) = std::sync::mpsc::channel();
+    input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+    let plain = HudNotice::told(Level::Info, "Done");
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let longest = longest_notice_label();
+    let primary = NoticeAction {
+        label: TextRef::verbatim(longest.clone()),
+        action: TrayAction::OpenPreferences,
+    };
+    let action = plain
+        .clone()
+        .with_actions(primary.clone(), None, &localizer);
+    let pair = plain.clone().with_actions(
+        primary,
+        Some(NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenConfigFile,
+        }),
+        &localizer,
+    );
+    for (notice, label, expected) in [
+        (&action, longest.as_str(), TrayAction::OpenPreferences),
+        (&pair, longest.as_str(), TrayAction::OpenPreferences),
+        (&pair, "Open", TrayAction::OpenConfigFile),
+    ] {
+        surface.show(&Hud::tree(notice));
+        let target = input.current();
+        assert!(target.enabled());
+        frames();
+        assert!(shown(), "the card is on the screen");
+        if let Some(press_title) = press_title {
+            press_title(&plain.text);
+            frames();
+            assert!(shown(), "pressing the title dismissed the card");
+            assert!(rx.try_recv().is_err(), "pressing the title ran an action");
+        }
+        press(label);
+        frames();
+        assert_eq!(rx.try_recv(), Ok(expected));
+        assert!(rx.try_recv().is_err());
+        assert!(!shown(), "the pressed card stays away");
+        assert!(!target.activate());
+    }
+
+    // Exercise the same native press and focus checks on session progress.
+    use tessera_ui::working_set::{Card, CardEvent};
+    let progress = Card {
+        title: "Work — 1 of 2 in place".into(),
+        placed: 1,
+        total: 2,
+        lines: vec!["Opening Editor".into()],
+        action: Some("Cancel".into()),
+        close: None,
+        speak: true,
+    };
+    surface.show(&progress.tree());
+    frames();
+    assert!(shown());
+    press("Cancel");
+    frames();
+    assert_eq!(
+        rx.try_recv(),
+        Ok(TrayAction::SessionCard(CardEvent::Cancel))
+    );
+    assert!(!shown());
+    let partial = Card {
+        lines: vec!["Editor unavailable".into()],
+        action: Some("Try again".into()),
+        close: Some("Close".into()),
+        ..progress
+    };
+    for (label, event) in [("Try again", CardEvent::Retry), ("Close", CardEvent::Close)] {
+        surface.show(&partial.tree());
+        frames();
+        assert!(shown());
+        press(label);
+        frames();
+        assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+        assert!(rx.try_recv().is_err());
+        assert!(!shown());
+    }
+    surface.show(&Hud::tree(&action));
+    let stale = input.current();
+    surface.show(&Hud::tree(&plain));
+    assert!(!stale.activate());
+    assert!(!input.current().enabled());
+    assert!(!input.current().activate());
+    assert!(rx.try_recv().is_err());
+}
+
+fn longest_notice_label() -> String {
+    use tessera_i18n::ids::*;
+    tessera_i18n::shipped_locales()
+        .into_iter()
+        .flat_map(|locale| {
+            let l = tessera_i18n::Localizer::with_locale(locale);
+            [
+                UI_COMMAND_RESTORE_WINDOW_POSITIONS,
+                UI_TRAY_ORGANIZE,
+                UI_WELCOME_OPEN,
+                UI_BUTTON_NEW_VERSION_NOTES,
+                UI_ARRANGE_AGAIN,
+                UI_CONFIG_PREFERENCES,
+                UI_CONFIG_OPEN,
+                UI_TRAY_RELAUNCH,
+                UI_PROBLEM_VIEW,
+                UI_WORKING_CANCEL,
+                UI_WORKING_RETRY,
+                UI_WORKING_CLOSE,
+            ]
+            .into_iter()
+            .map(move |id| l.text(id))
+        })
+        .max_by_key(|label| label.chars().count())
+        .expect("notice labels")
+}
+
+#[cfg(any(target_os = "linux", windows))]
+mod notice_events;
+#[cfg(any(target_os = "linux", windows))]
+pub use notice_events::NoticeEvents;
+mod keyed_edits;
+pub use keyed_edits::{
+    KeyedReader, ReadValue, area_rules, assert_changed_values_are_read, assert_moved_rule_is_heard,
+    assert_rule_result_is_heard, changeable, model_value,
+};
+mod row_ring;
+pub use row_ring::{RING_ACCENT, RowRing, assert_row_ring_conforms};
+mod reader;
+pub use reader::*;
+pub mod session_recorder;

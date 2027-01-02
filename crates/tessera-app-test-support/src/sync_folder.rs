@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use tessera_core::sync::folder::{
-    MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, is_folder_path,
+    FileNames, MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, folder_cap,
 };
 
 /// A sync folder in memory, seen by machine `own`.
@@ -46,13 +46,25 @@ impl SyncFolder for FakeSyncFolder {
     }
 
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
-        if !is_folder_path(path) {
-            return Err(SyncFolderError::UnsafePath(path.to_owned()));
+        let cap = folder_cap(path, self.file_names())?;
+        let files = self.lock();
+        let bytes = files.get(&(machine.to_owned(), path.to_owned()));
+        if bytes.is_some_and(|bytes| bytes.len() as u64 > cap) {
+            return Err(SyncFolderError::TooLarge {
+                machine: machine.to_owned(),
+                path: path.to_owned(),
+                cap,
+            });
         }
-        Ok(self
-            .lock()
-            .get(&(machine.to_owned(), path.to_owned()))
-            .cloned())
+        Ok(bytes.cloned())
+    }
+
+    fn file_names(&self) -> FileNames {
+        tessera_app::platform::file_names()
+    }
+
+    fn is_one_place(&self, _: &str, _: &str, _: &str) -> Result<bool, SyncFolderError> {
+        Ok(false)
     }
 
     fn publish(
@@ -60,7 +72,7 @@ impl SyncFolder for FakeSyncFolder {
         files: &BTreeMap<String, Vec<u8>>,
         manifest: &[u8],
     ) -> Result<(), SyncFolderError> {
-        check_paths(files.keys())?;
+        check_paths(files.keys(), self.file_names())?;
         for (path, bytes) in files {
             self.put(&self.own, path, bytes);
         }

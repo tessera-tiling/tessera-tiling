@@ -15,6 +15,8 @@ pub mod autostart;
 #[cfg(windows)]
 pub mod clipboard;
 pub mod error;
+#[cfg(windows)]
+pub mod folder;
 pub mod guard;
 pub mod hud;
 pub mod notification;
@@ -30,8 +32,8 @@ mod window;
 
 pub use appearance::{
     Win32KeyCaptureTranslator, Win32KeyEvent, WindowsApplicationCatalog,
-    WindowsEnvironmentAppearance, WindowsFatalAlert, WindowsSingleInstanceGuard,
-    WindowsSystemAppearance, publish_accent_in_force, system_accent,
+    WindowsEnvironmentAppearance, WindowsFatalAlert, WindowsSystemAppearance, accent_shade,
+    contrast_theme, preview_accent, system_accent, system_raw_accent,
 };
 pub use autostart::*;
 pub use error::{

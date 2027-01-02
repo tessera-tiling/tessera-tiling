@@ -32,10 +32,15 @@ pub(super) struct Link {
     /// Children kept inline with the row control (`LayoutSpec::keeps_with_previous`), attached
     /// as suffixes when a libadwaita action row takes the place of the `ListRow`.
     pub(super) suffixes: RefCell<Vec<glib::WeakRef<gtk4::Widget>>>,
-    /// The plain `ListRow` note widget, hidden once an `Adw*Row` carries the subtitle.
-    pub(super) note_widget: RefCell<Option<glib::WeakRef<gtk4::Widget>>>,
+    /// The line whose text holder was hidden when the control took over the row.
+    pub(super) line: glib::WeakRef<gtk4::Widget>,
+    /// The plain `ListRow` note and its widget, hidden while an `Adw*Row` carries the subtitle.
+    pub(super) note: RefCell<Option<(NodeId, glib::WeakRef<gtk4::Widget>)>>,
     /// The notes whose text the row carries as its subtitle: the row speaks them itself.
     pub(super) subtitle_notes: RefCell<Vec<NodeId>>,
+    /// The description the core gives the row's control (a box's unit, its notes, why it is
+    /// off): the row speaks it in place of its subtitle alone.
+    pub(super) description: RefCell<Option<String>>,
 }
 
 impl Link {
@@ -47,9 +52,37 @@ impl Link {
             subtitle: RefCell::default(),
             prefixes: RefCell::default(),
             suffixes: RefCell::default(),
-            note_widget: RefCell::default(),
+            line: glib::WeakRef::new(),
+            note: RefCell::default(),
             subtitle_notes: RefCell::default(),
+            description: RefCell::default(),
         }
+    }
+
+    /// Records the description of the row's control `node`.
+    pub(super) fn describe(&self, node: &ResolvedNode) {
+        self.description.borrow_mut().clone_from(&node.description);
+    }
+
+    /// Says the description of the control, or else the subtitle `row` shows. GTK would read a
+    /// relation to the plain note in its place.
+    pub(super) fn speak(&self, row: &gtk4::Widget) {
+        row.reset_relation(gtk4::AccessibleRelation::DescribedBy);
+        let description = self.description.borrow().clone().or_else(|| {
+            row.find_property("subtitle")
+                .map(|_| self.subtitle.borrow().clone())
+        });
+        match description.filter(|text| !text.is_empty()) {
+            Some(text) => row.update_property(&[gtk4::accessible::Property::Description(&text)]),
+            None => row.reset_property(gtk4::AccessibleProperty::Description),
+        }
+    }
+
+    /// The widget of the plain note, while the row has one.
+    pub(super) fn plain_note(&self) -> Option<(NodeId, gtk4::Widget)> {
+        let note = self.note.borrow();
+        let (id, widget) = note.as_ref()?;
+        Some((id.clone(), widget.upgrade()?))
     }
 
     pub(super) fn show(&self) {
@@ -61,17 +94,20 @@ impl Link {
             if carries_subtitle {
                 row.set_property("subtitle", self.subtitle.borrow().as_str());
             }
-            if let Some(note) = self
-                .note_widget
-                .borrow()
-                .as_ref()
-                .and_then(glib::WeakRef::upgrade)
-            {
+            self.speak(&row);
+            if let Some((_, note)) = self.plain_note() {
                 note.set_visible(!carries_subtitle);
                 if !carries_subtitle {
-                    // The note, its column and the texts holder: `hide_row_chrome` hid them.
-                    for holder in std::iter::successors(note.parent(), |w| w.parent()).take(2) {
-                        holder.set_visible(true);
+                    // A wrap limit can add a box. Stop at the row line so a hidden
+                    // card or page stays hidden.
+                    if let Some(line) = self.line.upgrade()
+                        && note.is_ancestor(&line)
+                    {
+                        for holder in std::iter::successors(note.parent(), |w| w.parent())
+                            .take_while(|holder| holder != &line)
+                        {
+                            holder.set_visible(true);
+                        }
                     }
                     // The holder shows the plain row's title above the note: a row drawn in
                     // that plain row draws no title of its own and keeps it as its name.
@@ -140,7 +176,7 @@ impl Part {
                 *link.subtitle.borrow_mut() = text;
                 link.subtitle_notes.borrow_mut().push(node.id.clone());
             }
-            Self::Row => {}
+            Self::Row => link.describe(node),
         }
         link.show();
     }
@@ -241,7 +277,7 @@ impl Peer for AdwControl {
             label.set_label(node.text.as_deref().unwrap_or_default());
         }
         if let Some((notice, adw)) = &self.notice {
-            if let Some((label, _)) = &mut notice.borrow_mut().action {
+            if let Some((label, _, _)) = &mut notice.borrow_mut().action {
                 *label = node.text.clone().unwrap_or_default();
             }
             queue(notice, adw);
@@ -293,6 +329,12 @@ impl Peer for AdwControl {
             && let Some(parent) = label.parent().and_downcast::<gtk4::Box>()
         {
             parent.remove(&label);
+        }
+        // The row drew the note as its subtitle: with no note it draws none.
+        if let Some((link, Part::Subtitle)) = &self.link {
+            link.note.take();
+            link.subtitle.borrow_mut().clear();
+            link.show();
         }
         if let Some((notice, adw)) = &self.notice {
             notice.borrow_mut().action = None;

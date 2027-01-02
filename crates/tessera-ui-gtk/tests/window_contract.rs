@@ -7,7 +7,6 @@
 
 use tessera_ui_linux_test_support::gtk as support;
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -25,6 +24,7 @@ struct Harness {
     inner: NativeWindow,
     toast_lifetime: bool,
     section_order: bool,
+    section_order_after_toast: bool,
 }
 
 impl WindowHost for Harness {
@@ -62,23 +62,29 @@ impl WindowHarness for Harness {
     }
     fn sidebar_order(&self) -> Vec<SectionId> {
         let mut order = self.inner.sidebar_order();
-        if self.section_order {
+        if self.section_order || (self.section_order_after_toast && self.inner.toast_shown()) {
             order.reverse();
         }
         order
     }
 }
 
-fn harness(id: &str, toast_lifetime: bool, section_order: bool) -> Harness {
+fn harness(
+    id: &str,
+    toast_lifetime: bool,
+    section_order: bool,
+    section_order_after_toast: bool,
+) -> Harness {
     let app = support::application(format!("app.tesseratiling.test.window_contract.{id}"));
     // The kit's scenario expects the sidebar of a session that offers every gated feature.
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     let services = PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
     Harness {
         inner: NativeWindow::new(&app, Rc::new(PlainLook), &services),
         toast_lifetime,
         section_order,
+        section_order_after_toast,
     }
 }
 
@@ -100,7 +106,7 @@ fn live(test: &'static str, scenario: fn()) {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_gtk_window_conforms_to_the_window_contract() {
     live("the_gtk_window_conforms_to_the_window_contract", || {
-        let mut harness = harness("conforms", false, false);
+        let mut harness = harness("conforms", false, false, false);
         let mut controller = harness.inner.controller();
         assert_window_conforms(&mut controller, &mut harness);
     });
@@ -110,16 +116,23 @@ fn the_gtk_window_conforms_to_the_window_contract() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_window_that_restates_a_core_value_fails_the_kit() {
     live("a_window_that_restates_a_core_value_fails_the_kit", || {
-        for (id, lifetime, order) in [("lifetime", true, false), ("order", false, true)] {
-            let outcome = catch_unwind(AssertUnwindSafe(|| {
-                let mut harness = harness(id, lifetime, order);
+        for (id, lifetime, order, order_after_toast) in [
+            ("lifetime", true, false, false),
+            ("order", false, true, false),
+            ("order-after-toast", false, false, true),
+        ] {
+            let expected = if order {
+                "step `open` failed: sidebar order"
+            } else if lifetime {
+                "step `saved toast` failed: toast lifetime"
+            } else {
+                "step `saved toast` failed: sidebar order"
+            };
+            tessera_ui_test_support::expect_refusal(expected, || {
+                let mut harness = harness(id, lifetime, order, order_after_toast);
                 let mut controller = harness.inner.controller();
                 assert_window_conforms(&mut controller, &mut harness);
-            }));
-            assert!(
-                outcome.is_err(),
-                "the kit must fail a window that restates the {id}"
-            );
+            });
         }
     });
 }

@@ -32,9 +32,6 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
         let (mut main_width, mut secondary_width) =
             main_split(area.width(), options.main_pane_ratio, has_secondary)?;
         if has_secondary {
-            // The two panes are the only columns of this layout, so the floors
-            // and ceilings of the windows in each pane become the bounds of
-            // that column.
             let mut widths = [main_width, secondary_width];
             let column_floors = [
                 column_floor(floors, 0..main),
@@ -44,26 +41,54 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
                 column_ceiling(ceilings, 0..main),
                 column_ceiling(ceilings, main..count),
             ];
-            apply_floors(&mut widths, &column_floors)?;
+            apply_floors(&mut widths, &column_floors).map_err(|error| {
+                group_error(
+                    error,
+                    super::SizeAxis::Width,
+                    0..count,
+                    &column_floors,
+                    area.width(),
+                )
+            })?;
             apply_ceilings(&mut widths, &column_floors, &column_ceilings)?;
             main_width = widths[0];
             secondary_width = widths[1];
+        } else {
+            main_width = bounded_shared_span(
+                main_width,
+                column_floor(floors, 0..main),
+                column_ceiling(ceilings, 0..main),
+            )?;
         }
+        let main_height = bounded_shared_span(
+            area.height(),
+            column_floor(height_floors, 0..main),
+            column_ceiling(height_ceilings, 0..main),
+        )?;
+        let secondary_height = if has_secondary {
+            bounded_shared_span(
+                area.height(),
+                column_floor(height_floors, main..count),
+                column_ceiling(height_ceilings, main..count),
+            )?
+        } else {
+            0
+        };
         let main_x = match side {
             PaneSide::Left => i64::from(area.x()),
-            PaneSide::Right => i64::from(area.x()) + i64::from(secondary_width),
+            PaneSide::Right => i64::from(area.x()) + i64::from(area.width() - main_width),
         };
         let secondary_x = match side {
-            PaneSide::Left => i64::from(area.x()) + i64::from(main_width),
+            PaneSide::Left => i64::from(area.x()) + i64::from(area.width() - secondary_width),
             PaneSide::Right => i64::from(area.x()),
         };
-        let main_frame = make_frame(main_x, i64::from(area.y()), main_width, area.height())?;
+        let main_frame = make_frame(main_x, i64::from(area.y()), main_width, main_height)?;
         let secondary_frame = if has_secondary {
             Some(make_frame(
                 secondary_x,
                 i64::from(area.y()),
                 secondary_width,
-                area.height(),
+                secondary_height,
             )?)
         } else {
             None
@@ -73,7 +98,6 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
         let (mut main_height, mut secondary_height) =
             main_split(area.height(), options.main_pane_ratio, has_secondary)?;
         if has_secondary {
-            // The two panes are the only rows of this layout, mirrored.
             let mut heights = [main_height, secondary_height];
             let row_floors = [
                 column_floor(height_floors, 0..main),
@@ -83,22 +107,51 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
                 column_ceiling(height_ceilings, 0..main),
                 column_ceiling(height_ceilings, main..count),
             ];
-            apply_floors(&mut heights, &row_floors)?;
+            apply_floors(&mut heights, &row_floors).map_err(|error| {
+                group_error(
+                    error,
+                    super::SizeAxis::Height,
+                    0..count,
+                    &row_floors,
+                    area.height(),
+                )
+            })?;
             apply_ceilings(&mut heights, &row_floors, &row_ceilings)?;
             main_height = heights[0];
             secondary_height = heights[1];
+        } else {
+            main_height = bounded_shared_span(
+                main_height,
+                column_floor(height_floors, 0..main),
+                column_ceiling(height_ceilings, 0..main),
+            )?;
         }
+        let main_width = bounded_shared_span(
+            area.width(),
+            column_floor(floors, 0..main),
+            column_ceiling(ceilings, 0..main),
+        )?;
+        let secondary_width = if has_secondary {
+            bounded_shared_span(
+                area.width(),
+                column_floor(floors, main..count),
+                column_ceiling(ceilings, main..count),
+            )?
+        } else {
+            0
+        };
         let main_frame = make_frame(
             i64::from(area.x()),
             i64::from(area.y()),
-            area.width(),
+            main_width,
             main_height,
         )?;
         let secondary_frame = if has_secondary {
+            let y = i64::from(area.y()) + i64::from(area.height() - secondary_height);
             Some(make_frame(
                 i64::from(area.x()),
-                i64::from(area.y()) + i64::from(main_height),
-                area.width(),
+                y,
+                secondary_width,
                 secondary_height,
             )?)
         } else {
@@ -117,4 +170,15 @@ pub(super) fn two_pane(input: SplitInput<'_>, side: PaneSide) -> Result<Vec<Rect
             }
         })
         .collect()
+}
+
+fn bounded_shared_span(length: u32, floor: u32, ceiling: u32) -> Result<u32, LayoutError> {
+    if floor > length {
+        return Err(LayoutError::FloorsExceedArea);
+    }
+    Ok(if ceiling > 0 && ceiling >= floor {
+        length.min(ceiling).max(floor)
+    } else {
+        length
+    })
 }

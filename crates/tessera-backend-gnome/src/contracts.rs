@@ -75,7 +75,7 @@ impl CompositorPackage for GnomeCompositorPackage {
         PackageDescriptor {
             title_id: "ui-integration-gnome-title",
             description_id: "ui-integration-gnome-description",
-            group_title_id: "ui-integration-group-title",
+            group_title_id: "ui-section-integration",
         }
     }
 
@@ -109,10 +109,8 @@ impl CompositorPackage for GnomeCompositorPackage {
     }
 
     fn remove(&self, data_home: &Path) -> Result<PackageRemoveOutcome, PackageError> {
-        let dir = self.location(data_home);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir).map_err(|e| PackageError::Files(e.to_string()))?;
-        }
+        crate::extension::remove_files(data_home)
+            .map_err(|e| PackageError::Files(e.to_string()))?;
         Ok(PackageRemoveOutcome {
             cleanup_failures: Vec::new(),
         })

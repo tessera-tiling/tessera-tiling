@@ -12,7 +12,7 @@ use tessera_ui::system_appearance::follow_system_appearance;
 
 use crate::error::NativeError;
 use crate::platform::appearance::AdwSystemAppearance;
-use crate::platform::color_scheme::{self, ColorScheme, ColorSchemeSource};
+use crate::platform::color_scheme::{self, ColorSchemeSource};
 use crate::platform::loader::Adw;
 
 /// Initializes libadwaita for the application and keeps its colour scheme in step
@@ -30,7 +30,8 @@ pub fn start(
 ) -> Result<(), NativeError> {
     let system = system_nick(source);
     adw.init()?;
-    apply_nick(&adw.style_manager()?, scheme_nick(choice, system))?;
+    let manager = adw.style_manager()?;
+    apply_nick(&manager, scheme_nick(choice, system))?;
     // The core follows the style manager's accent from the start: every change repaints through
     // its accent listeners.
     follow_system_appearance(Rc::new(AdwSystemAppearance::new(adw.clone())));
@@ -42,9 +43,23 @@ pub fn start(
         });
         if first {
             tessera_ui::plugin::connect_scheme_changed(follow);
+            follow_contrast(&manager);
         }
     });
     Ok(())
+}
+
+/// Tells the GTK surfaces whether the style manager asks for more contrast, now and at each
+/// change: a notice opens without a window that follows it. The manager lives as long as the
+/// display, so the handler stays connected.
+fn follow_contrast(manager: &glib::Object) {
+    let tell = |manager: &glib::Object| {
+        tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(
+            manager.property::<bool>("high-contrast"),
+        );
+    };
+    tell(manager);
+    manager.connect_notify_local(Some("high-contrast"), move |manager, _| tell(manager));
 }
 
 /// The libadwaita this thread follows, set by [`start`]. The one scheme listener reads it, so
@@ -72,13 +87,10 @@ fn follow(chosen: SchemeChoice) {
 /// The nick the system choice resolves to: `default` keeps the portal in control,
 /// otherwise the local GTK scheme is forced.
 fn system_nick(source: &dyn ColorSchemeSource) -> &'static str {
-    if source.portal().is_some() {
-        return "default";
-    }
-    match color_scheme::local_from(source) {
-        ColorScheme::Dark => "force-dark",
-        ColorScheme::Light => "default",
-    }
+    let choice = tessera_ui::toolkit::appearance::adwaita_system_scheme(source.portal(), || {
+        color_scheme::local_from(source)
+    });
+    scheme_nick(choice, "default")
 }
 
 fn scheme_nick(choice: SchemeChoice, system: &'static str) -> &'static str {

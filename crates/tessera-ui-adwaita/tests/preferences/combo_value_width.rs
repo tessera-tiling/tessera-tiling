@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! A dropdown row in libadwaita is as wide as the value it shows, as in the prototype: the value
 //! takes the width of its own text, and no blank space sits before a short value.
 //!

@@ -18,6 +18,8 @@ mod margins;
 mod row;
 mod split;
 mod suggest;
+mod swap_plan;
+mod swap_search;
 mod tall;
 mod tall_right;
 mod three_column;
@@ -35,14 +37,18 @@ pub use id::{LAYOUT_META, LayoutId, LayoutMeta};
 pub use split::{apply_ceilings, apply_floors};
 pub use suggest::{
     Aspect, LARGE_MIN_WIDTH_MM, OutputClass, PORTRAIT_MAX_ASPECT, SUPER_ULTRAWIDE_MIN_ASPECT,
-    ULTRAWIDE_MIN_ASPECT, classify_output, suggest_layout,
+    SwapCandidateOutput, SwapScore, ULTRAWIDE_MIN_ASPECT, classify_output, score_swap_candidate,
+    suggest_builtin_swap_layout, suggest_layout,
 };
+pub use swap_plan::{SwapInverse, SwapSearchPlan, SwapWitness};
+pub use swap_search::{SwapChoice, SwapRanking, SwapSearchResult};
 pub use types::{
     ADAPTIVE_MAX_COLUMNS, ESTIMATE_LOGICAL_PPI, LayoutOptions, OutputWidth, Placement,
     ScreenPadding, SmartGapsMode, WidthLimits, WindowFrameMargins, WindowId, WindowMinimumSize,
     WindowTile,
 };
-pub use weights::{DEFAULT_WEIGHT, MAX_WEIGHT, MIN_WEIGHT, scan_weights, weight_slot_count};
+pub(crate) use weights::scaled_down;
+pub use weights::{DEFAULT_WEIGHT, MAX_WEIGHT, MIN_WEIGHT, weight_slot_count, weights_are_usable};
 
 /// Maximum layout changes kept until a custom layout evaluation drains them.
 pub const MAX_QUEUED_LAYOUT_CHANGES: usize = 64;
@@ -92,7 +98,7 @@ pub fn layout_windows<'a>(
 }
 
 /// Reasons a layout request cannot produce valid frames.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LayoutError {
     /// Applying the configured margins left no usable area.
     #[error("area is empty after applying margins")]
@@ -109,4 +115,55 @@ pub enum LayoutError {
     /// The learned minimum sizes of the windows do not fit the area.
     #[error("learned minimum sizes do not fit the area")]
     FloorsExceedArea,
+    /// The contiguous group of windows whose minimums exceed its split.
+    #[error(
+        "minimum sizes of slots {first}..{end} require {required} of {available} points on {axis:?}"
+    )]
+    StripFloorsExceedArea {
+        axis: SizeAxis,
+        first: usize,
+        end: usize,
+        required: u64,
+        available: u32,
+    },
+    /// An outer split failed; its parts can contain several window slots.
+    #[error(transparent)]
+    GroupFloorsExceedArea(SplitGroupViolation),
+}
+
+/// Axis of a size constraint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SizeAxis {
+    Width,
+    Height,
+}
+
+/// Minimum demand of a group of split parts on one axis.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error(
+    "minimum sizes of slots {first}..{end} require {required} of {available} points on {axis:?}"
+)]
+pub struct SplitGroupViolation {
+    pub axis: SizeAxis,
+    pub first: usize,
+    pub end: usize,
+    pub required: u64,
+    pub available: u32,
+    pub parts: usize,
+    pub(crate) bounded: usize,
+    pub gap: u32,
+    /// Windows whose established floors contribute to this split.
+    pub contributors: Vec<WindowId>,
+}
+
+impl LayoutError {
+    pub(crate) fn floor_group(&self) -> Option<(SizeAxis, std::ops::Range<usize>)> {
+        match self {
+            Self::StripFloorsExceedArea {
+                axis, first, end, ..
+            } => Some((*axis, *first..*end)),
+            Self::GroupFloorsExceedArea(group) => Some((group.axis, group.first..group.end)),
+            _ => None,
+        }
+    }
 }

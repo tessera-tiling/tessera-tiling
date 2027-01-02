@@ -3,4 +3,7 @@
 
 mod crate_root;
 mod hud;
+#[cfg(target_os = "macos")]
+#[path = "../areas/monitor_width.rs"]
+mod monitor_width;
 mod shortcuts;

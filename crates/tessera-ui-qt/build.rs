@@ -252,7 +252,7 @@ fn main() {
     // Removing stale exported QML files before cxx-qt-build allows rebuilding cleanly.
     clean_exported_qml_modules("app.tesseratiling.tessera");
 
-    use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+    use cxx_qt_build::{CppFile, CxxQtBuilder, QmlFile, QmlModule};
 
     // The URI is the import namespace of the module inside this application
     // (`import app.tesseratiling.tessera`); the application id (`app.tesseratiling.Tessera`) names the desktop
@@ -262,6 +262,7 @@ fn main() {
         .qml_file(QmlFile::from("qml/Translation.qml").singleton(true))
         .qml_files([
             "qml/PreferencesWindow.qml",
+            "qml/PanelLayout.qml",
             "qml/Sidebar.qml",
             "qml/RowDelegate.qml",
             "qml/FieldRow.qml",
@@ -271,13 +272,19 @@ fn main() {
             "qml/PillSwitch.qml",
             "qml/Pill.qml",
             "qml/Keycap.qml",
+            "qml/KeycapRow.qml",
             "qml/ChoiceBox.qml",
             "qml/ChoiceRow.qml",
             "qml/ButtonRow.qml",
             "qml/OutlineButton.qml",
+            "qml/ActionButton.qml",
             "qml/InfoRow.qml",
+            "qml/HelpText.qml",
             "qml/StatusBand.qml",
+            "qml/NoticeBand.qml",
             "qml/HudCard.qml",
+            "qml/CardBadge.qml",
+            "qml/SymbolIcon.qml",
             "qml/NumberRow.qml",
             "qml/ColorRow.qml",
             "qml/ColorDialogHost.qml",
@@ -290,11 +297,17 @@ fn main() {
             "qml/RadioRow.qml",
             "qml/Toast.qml",
             "qml/OverlaySheet.qml",
+            "qml/PaintedPicture.qml",
+            "qml/ArtworkView.qml",
             "qml/RowDiagram.qml",
             "qml/HudWindow.qml",
+            "qml/GuideWindow.qml",
+            "qml/WelcomeWindow.qml",
+            "qml/GuideLayer.qml",
             "qml/HudLayer.qml",
             "qml/FormDelegateCollapsible.qml",
             "qml/QuestionPrompt.qml",
+            "qml/HiddenBadge.qml",
             "qml/LayoutGalleryPanel.qml",
             "qml/AboutPanel.qml",
             "qml/AreasPanel.qml",
@@ -312,6 +325,10 @@ fn main() {
             "qml/about/ResetPrompt.qml",
             "qml/about/IntegrationGroup.qml",
             "qml/settings/SettingsCell.qml",
+            "qml/settings/PermissionLevelsRow.qml",
+            "qml/settings/NodeActionButton.qml",
+            "qml/settings/ModifierRow.qml",
+            "qml/settings/RecorderControl.qml",
             "qml/settings/TreeNodeView.qml",
             "qml/settings/SpacingPreview.qml",
             "qml/layouts/WhereToUse.qml",
@@ -319,6 +336,7 @@ fn main() {
             "qml/areas/AreaRow.qml",
             "qml/prefs/PageHeader.qml",
             "qml/prefs/StyleRestart.qml",
+            "qml/prefs/FailureBand.qml",
             "qml/prefs/PageList.qml",
             "qml/prefs/CompactBand.qml",
             "qml/prefs/ShortcutsHeader.qml",
@@ -331,14 +349,21 @@ fn main() {
         .qrc("icons.qrc")
         .files([
             "src/platform/bridge.rs",
+            "src/platform/artwork.rs",
+            "src/platform/button_geometry.rs",
             "src/platform/areas.rs",
             "src/platform/layouts.rs",
             "src/platform/rules.rs",
             "src/platform/settings.rs",
+            "src/platform/shell_actions.rs",
             "src/platform/shortcuts.rs",
             "src/platform/about.rs",
         ])
-        .cpp_file("cpp/shim.cpp");
+        .cpp_file("cpp/shim.cpp")
+        .cpp_file("cpp/artwork_item.cpp")
+        .cpp_file("cpp/button_geometry.cpp")
+        .cpp_file(CppFile::from("cpp/artwork_item.h").moc(true))
+        .cpp_file("cpp/input_area.cpp");
     // The QML test driver is part of the build only for the tests (feature `probe`).
     let builder = if std::env::var_os("CARGO_FEATURE_PROBE").is_some() {
         builder.cpp_file("cpp/shim_probe.cpp")
@@ -353,6 +378,7 @@ fn main() {
                 cc.include(dir);
             }
             cc.include(&qml_integration);
+            cc.include("cpp");
         })
     };
     // qt-build-utils runs rcc with env_clear(), so SOURCE_DATE_EPOCH never reaches it and the

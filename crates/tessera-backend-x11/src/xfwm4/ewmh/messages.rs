@@ -249,6 +249,49 @@ pub fn set_background_rgb(
     Ok(true)
 }
 
+/// Marks `window`, a window of this process, as one that takes no focus: `WM_HINTS` refuses the
+/// input and `WM_PROTOCOLS` does not offer `WM_TAKE_FOCUS` (ICCCM 4.1.7, the "No Input" model).
+/// Everything else the two properties hold stays. A window that is marked already is left alone.
+pub fn refuse_focus(
+    connection: &RustConnection,
+    window: Window,
+    atoms: &Atoms,
+) -> Result<(), BackendError> {
+    use x11rb::protocol::xproto::PropMode;
+    use x11rb::wrapper::ConnectionExt as _;
+    const INPUT_HINT: u32 = 1;
+    const WM_HINTS_ELEMENTS: usize = 9;
+
+    let items = |property, name| -> Result<Vec<u32>, BackendError> {
+        read_property(connection, window, property)?.map_or_else(
+            || Ok(Vec::new()),
+            |read| parse_cardinals(name, &read.bytes).map_err(malformed(name)),
+        )
+    };
+    let write = |property: Atom, type_: Atom, items: &[u32]| {
+        let operation = tessera_backend::BackendOperation::WindowObserve;
+        connection
+            .change_property32(PropMode::REPLACE, window, property, type_, items)
+            .map_err(protocol_error(operation))?
+            .check()
+            .map_err(|error| crate::error::window_failure(window, operation, error))
+    };
+    let mut hints = items(atoms.wm_hints, WM_HINTS)?;
+    let refuses = |hints: &[u32]| matches!(hints, [flags, 0, ..] if flags & INPUT_HINT != 0);
+    if !refuses(&hints) {
+        hints.resize(WM_HINTS_ELEMENTS, 0);
+        hints[0] |= INPUT_HINT;
+        hints[1] = 0;
+        write(atoms.wm_hints, atoms.wm_hints, &hints)?;
+    }
+    let mut protocols = items(atoms.wm_protocols, WM_PROTOCOLS)?;
+    if protocols.contains(&atoms.wm_take_focus) {
+        protocols.retain(|&protocol| protocol != atoms.wm_take_focus);
+        write(atoms.wm_protocols, AtomEnum::ATOM.into(), &protocols)?;
+    }
+    Ok(())
+}
+
 /// Asks the window manager to keep `window` above the others (`_NET_WM_STATE_ADD` of
 /// `_NET_WM_STATE_ABOVE`, source indication 2: a pager/tool). The change is the window
 /// manager's to make; [`window_is_above`] reads it back.

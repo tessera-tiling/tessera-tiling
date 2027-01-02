@@ -10,35 +10,37 @@ use std::mem::DropGuard;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSScreen, NSWorkspace};
+use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFNumber, CFPreferencesGetAppBooleanValue, CFRetained,
     CFString, CFType, CFUUID, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
-    CGDisplayBounds, CGDisplayIsBuiltin, CGDisplayMirrorsDisplay, CGDisplayRotation,
-    CGDisplayScreenSize, CGError, CGEvent, CGEventSource, CGEventSourceStateID,
-    CGGetActiveDisplayList, CGMainDisplayID, CGMouseButton, CGRectMakeWithDictionaryRepresentation,
-    CGWarpMouseCursorPosition, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
-    kCGWindowLayer, kCGWindowOwnerPID,
+    CGDisplayBounds, CGDisplayIsBuiltin, CGDisplayMirrorsDisplay, CGDisplayModelNumber,
+    CGDisplayRotation, CGDisplayScreenSize, CGDisplaySerialNumber, CGDisplayVendorNumber, CGError,
+    CGEvent, CGEventSource, CGEventSourceStateID, CGGetActiveDisplayList, CGMainDisplayID,
+    CGMouseButton, CGRectMakeWithDictionaryRepresentation, CGWarpMouseCursorPosition,
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds, kCGWindowLayer,
+    kCGWindowOwnerPID,
 };
 use objc2_foundation::{NSNumber, NSString};
 use tessera_backend::WindowId;
+use tessera_backend::every_foreign_app_unlisted;
 use tessera_backend::operation::{Clock, SystemClock};
-use tessera_core::backoff::{Backoff, BackoffPolicy};
+use tessera_backend::timing::BackendTimings;
+
+use tessera_core::backoff::Backoff;
 use tessera_core::geometry::{Rect, bottom_left_frame_to_top_left};
 use tessera_core::window::{counts_as_minimized, holds_focus};
 
 use super::rational_scale_from_factor;
 use super::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxObservation, AxSink, AxWindowKind,
-    AxWindowSnapshot, ScreenInfo, ScreenWindow, output_id_of, rotation_of, screen_info_of,
-    without_mirrors,
+    AxWindowSnapshot, ScreenInfo, ScreenWindow, rotation_of, screen_info_of, without_mirrors,
 };
 use crate::error::lock;
 use crate::error::{AxError, DisplayReadError};
@@ -47,11 +49,17 @@ use crate::registry::{Entry, TrackedWindows};
 use tessera_core::rules::{AppWindowVerdict, is_app_window};
 use tracking::{LastKnown, Settled};
 
+mod apps;
 mod attributes;
 mod ax;
+mod reads;
 mod snapshot;
 mod tracking;
+#[cfg(feature = "test-doubles")]
+use apps::OwnedApps;
+use apps::read_apps;
 use attributes::*;
+use reads::per_app;
 pub use snapshot::*;
 /// Attributes whose settability is reported on every snapshot.
 const WRITABLE: [AxAttribute; 4] = [
@@ -60,19 +68,6 @@ const WRITABLE: [AxAttribute; 4] = [
     AxAttribute::Focused,
     AxAttribute::Minimized,
 ];
-/// Default budget for writes and child-window reads, including apps under load.
-const AX_MESSAGING_TIMEOUT_SECONDS: f32 = 1.0;
-/// Only the application root's inventory reads of an app already listed once use the shorter
-/// scan budget; the first read has the default one, since a launching or loaded app answers
-/// slowly.
-const AX_APP_SCAN_TIMEOUT_SECONDS: f32 = 0.25;
-/// A busy app must not consume the scan budget again on every event-driven scan: the first
-/// timeout skips it for this long, and each further one doubles that, up to the cap.
-pub const AX_APP_READ_POLICY: BackoffPolicy = BackoffPolicy {
-    threshold: 1,
-    base: Duration::from_secs(5),
-    max: Duration::from_secs(60),
-};
 
 /// The system clock unless a test injects one.
 struct AxClock(Arc<dyn Clock>);
@@ -142,6 +137,9 @@ pub struct SystemAxClient {
     /// Apps that timed out, each with its backoff circuit. A relaunched app has a new pid,
     /// so it starts without an entry.
     retry_after: Mutex<HashMap<u32, Backoff>>,
+    /// Apps a notification came from, or that the observer attached to, since their last
+    /// read: such an app answers again, so its next read does not wait for the backoff.
+    heard: Arc<Mutex<HashSet<u32>>>,
     /// Time source of the per-pid backoff.
     clock: AxClock,
     /// Apps whose window list was read at least once; only these get the short scan budget.
@@ -150,6 +148,21 @@ pub struct SystemAxClient {
     foreign_unreadable: AtomicBool,
     /// Start no observer, so the session falls back to the inventory poll (smoke hook).
     force_poll: bool,
+    /// Read only the other processes of this bundle; `None`, the only value of a shipped
+    /// build, reads every regular app.
+    only_app: Option<&'static str>,
+    #[cfg(feature = "test-doubles")]
+    probe_target: Mutex<Option<ProbeTarget>>,
+    /// Read and write only the app instances a test launched.
+    #[cfg(feature = "test-doubles")]
+    owned: Option<OwnedApps>,
+}
+
+#[cfg(feature = "test-doubles")]
+#[derive(Clone, Copy)]
+struct ProbeTarget {
+    number: u32,
+    point: (i32, i32),
 }
 
 /// What one scan of the running apps found, before it is merged with the registry.
@@ -166,6 +179,12 @@ struct ScanOutcome {
     reasons: HashMap<u32, (String, UnreadableReason)>,
     /// The apps other than Tessera that the scan tried.
     foreign: HashSet<u32>,
+}
+
+/// What the scan of one app read; each window with whether only `off_list_windows` named it.
+struct AppScan {
+    windows: Vec<(Element, bool)>,
+    subrole_unreadable: bool,
 }
 
 /// Why an app's windows are left out of a scan; only the log reads it.
@@ -209,6 +228,53 @@ impl SystemAxClient {
         self
     }
 
+    /// Supply the host's window number and a synthetic pointer without sampling the desktop.
+    #[cfg(feature = "test-doubles")]
+    pub fn point_at_host(&self, number: u32, point: (i32, i32)) {
+        *lock(&self.probe_target) = Some(ProbeTarget { number, point });
+    }
+
+    /// Reports where a test-owned application's windows leave the inventory.
+    #[cfg(feature = "test-doubles")]
+    pub fn owned_window_diagnostics(&self, pid: u32) -> String {
+        let listed = read_apps(None).iter().any(|(app, _)| *app == pid as i32);
+        // SAFETY: the pid is the test-owned child; the token does not borrow the process.
+        let root = unsafe { AXUIElement::new_application(pid as i32) };
+        let raw = copy(&root, AxAttribute::Custom("AXWindows"))
+            .and_then(|value| value.downcast::<CFArray>().map_err(|_| AxError::NoValue))
+            .map(|windows| windows.len());
+        let scan = Self::new()
+            .scan_app(pid)
+            .map(|scan| (scan.windows.len(), scan.subrole_unreadable));
+        format!("regular app listed={listed}; raw AXWindows={raw:?}; managed AX scan={scan:?}")
+    }
+
+    /// Reads only the other processes of the bundle `only_app`, regular apps or not: a probe
+    /// measures its own test apps and leaves the windows of the person alone.
+    #[cfg(feature = "test-doubles")]
+    #[must_use]
+    pub fn with_only_app(mut self, only_app: &'static str) -> Self {
+        self.only_app = Some(only_app);
+        self
+    }
+
+    /// Reads only the app instances in `launched` (process and bundle id), which the test started
+    /// itself, and writes only the size of their windows, and the position when `moves` is set.
+    /// Every write checks the window again; every other write is refused.
+    #[cfg(feature = "test-doubles")]
+    #[must_use]
+    pub fn with_owned_apps(mut self, launched: HashMap<u32, String>, moves: bool) -> Self {
+        self.owned = Some(OwnedApps::new(launched, moves));
+        self
+    }
+
+    /// How many windows on screen belong to apps the test did not launch. A number only: nothing
+    /// else of such a window leaves the client.
+    #[cfg(feature = "test-doubles")]
+    pub fn foreign_windows(&self) -> Option<usize> {
+        Some(self.owned.as_ref()?.foreign(&self.screen_windows()?))
+    }
+
     #[must_use]
     pub fn new() -> Self {
         // SAFETY: system-wide element is a process-global token; setting the messaging
@@ -218,7 +284,13 @@ impl SystemAxClient {
         // and a hung app can block the main thread that long, so say so and carry on.
         unsafe {
             let sys = AXUIElement::new_system_wide();
-            if let Err(error) = check(sys.set_messaging_timeout(AX_MESSAGING_TIMEOUT_SECONDS)) {
+            if let Err(error) = check(
+                sys.set_messaging_timeout(
+                    BackendTimings::DEFAULT
+                        .application_scan_budget(false)
+                        .as_secs_f32(),
+                ),
+            ) {
                 tessera_backend::trace::log_lost_integration(
                     crate::adapter::MACOS_SLUG,
                     &format_args!(
@@ -231,66 +303,55 @@ impl SystemAxClient {
         Self::default()
     }
 
-    /// Runs an application's inventory IPC unless a previous timeout is still cooling down.
-    ///
-    /// `read` is the AX boundary; injecting it and its monotonic start time lets callers
-    /// exercise the same retry policy without contacting another process.
-    pub fn read_application<T>(
-        &self,
-        pid: u32,
-        read: impl FnOnce() -> Result<T, AxError>,
-    ) -> Result<T, AxError> {
-        let now = self.clock.0.now();
-        if lock(&self.retry_after)
-            .get(&pid)
-            .is_some_and(|backoff| !backoff.admit(now))
-        {
-            return Err(AxError::CannotComplete);
-        }
-        let result = read();
-        let mut retry_after = lock(&self.retry_after);
-        if matches!(result, Err(AxError::CannotComplete)) {
-            retry_after
-                .entry(pid)
-                .or_insert_with(|| Backoff::with_policy(AX_APP_READ_POLICY))
-                .record_failure(now);
-        } else if retry_after.remove(&pid).is_some() {
-            tessera_backend::trace::log_event_detail(
-                crate::adapter::MACOS_SLUG,
-                &format_args!("AX app answered; per-pid backoff cleared pid={}", pid),
-            );
-        }
-        result
-    }
-
-    /// Reads an app's `AXWindows`: `read` gets the messaging budget in seconds, the default
-    /// for an app never listed before and the short scan one afterwards.
-    pub fn read_app_windows<T>(
-        &self,
-        pid: u32,
-        read: impl FnOnce(f32) -> Result<T, AxError>,
-    ) -> Result<T, AxError> {
-        let tracked = lock(&self.listed_apps).contains(&pid);
-        let seconds = if tracked {
-            AX_APP_SCAN_TIMEOUT_SECONDS
-        } else {
-            AX_MESSAGING_TIMEOUT_SECONDS
-        };
-        let result = self.read_application(pid, || read(seconds));
-        if result.is_ok() {
-            lock(&self.listed_apps).insert(pid);
-        }
-        result
-    }
-
     /// Writes need the TCC grant. This never prompts: the system prompt belongs to the
     /// Preferences permissions page the user clicks (`tessera-ui-macos`), never to a mutation.
     fn authorize_write(&self) -> Result<(), AxError> {
-        if self.is_process_trusted() {
+        self.write_rule(|| self.is_process_trusted())
+    }
+
+    fn write_rule(&self, trusted: impl FnOnce() -> bool) -> Result<(), AxError> {
+        if self.restricted() {
+            return Err(AxError::ActionUnsupported);
+        }
+        if trusted() {
             Ok(())
         } else {
             Err(AxError::ApiDisabled)
         }
+    }
+
+    /// Whether a test limits the client to its own apps; never in a shipped build.
+    fn restricted(&self) -> bool {
+        #[cfg(feature = "test-doubles")]
+        if self.owned.is_some() {
+            return true;
+        }
+        self.only_app.is_some()
+    }
+
+    /// The element a write of `attr` goes to, once that write is allowed.
+    #[cfg_attr(not(feature = "test-doubles"), allow(unused_variables))]
+    fn writable(
+        &self,
+        id: WindowId,
+        attr: AxAttribute,
+        trusted: impl FnOnce() -> bool,
+    ) -> Result<CFRetained<AXUIElement>, AxError> {
+        #[cfg(feature = "test-doubles")]
+        if let Some(owned) = &self.owned {
+            let entry = lock(&self.registry).get(id).cloned();
+            let entry = entry.ok_or(AxError::InvalidUiElement)?;
+            if !owned.may_write(&entry, attr) {
+                return Err(AxError::ActionUnsupported);
+            }
+            return if trusted() {
+                Ok(entry.element.0)
+            } else {
+                Err(AxError::ApiDisabled)
+            };
+        }
+        self.write_rule(trusted)?;
+        Ok(self.element(id)?.0)
     }
 
     fn element(&self, id: WindowId) -> Result<(CFRetained<AXUIElement>, u32, String), AxError> {
@@ -301,8 +362,7 @@ impl SystemAxClient {
 
     /// Settable pre-check, then write.
     fn write(&self, id: WindowId, attr: AxAttribute, value: &CFType) -> Result<(), AxError> {
-        self.authorize_write()?;
-        let (el, _, _) = self.element(id)?;
+        let el = self.writable(id, attr, || self.is_process_trusted())?;
         let name = CFString::from_str(attr.as_str());
         if !settable(&el, &name)? {
             return Err(AxError::AttributeUnsupported);
@@ -311,74 +371,107 @@ impl SystemAxClient {
         check(unsafe { el.set_attribute_value(&name, value) })
     }
 
+    /// The apps a scan reads.
+    fn apps(&self) -> Vec<(u32, String)> {
+        #[cfg(feature = "test-doubles")]
+        if let Some(owned) = &self.owned {
+            return owned.running();
+        }
+        read_apps(self.only_app)
+            .into_iter()
+            .filter_map(|(pid, app_id)| Some((u32::try_from(pid).ok()?, app_id)))
+            .collect()
+    }
+
     /// Enumerates the running apps' windows from the AX server, never the registry.
     fn scan_apps(&self) -> ScanOutcome {
         let mut scan = ScanOutcome::default();
-        for app in NSWorkspace::sharedWorkspace()
-            .runningApplications()
-            .to_vec()
-        {
-            if app.activationPolicy() != NSApplicationActivationPolicy::Regular {
-                continue;
-            }
-            let Ok(pid) = u32::try_from(app.processIdentifier()) else {
-                continue;
-            };
+        for (pid, app_id, read) in per_app(self.apps(), |(pid, app_id)| {
+            (pid, app_id, self.scan_app(pid))
+        }) {
             if pid != std::process::id() {
                 scan.foreign.insert(pid);
             }
-            let (executable, _) = app_names(&app);
-            let app_id = stable_app_id(
-                app.bundleIdentifier().map(|s| s.to_string()),
-                &executable,
-                pid,
-            );
-            // SAFETY: a valid pid; the call has no other preconditions.
-            let root = unsafe { AXUIElement::new_application(pid as i32) };
-            // A busy app or one that denies AX contributes no windows; its tracked windows
-            // keep their last state (see `reconcile`). An app whose list was read is
-            // authoritative: `AXWindows` may omit the windows of other Spaces.
-            let list = self.read_app_windows(pid, |seconds| {
-                // SAFETY: this live application token and positive timeout are valid.
-                // This setting affects only this root token, not its child windows or
-                // writes; those keep the process-global one-second timeout in `new`.
-                check(unsafe { root.set_messaging_timeout(seconds) })?;
-                copy(&root, AxAttribute::Custom("AXWindows"))?
-                    .downcast::<CFArray>()
-                    .map_err(|_| AxError::NoValue)
-            });
-            let list = match list {
-                Ok(list) => list,
-                Err(error) => {
-                    scan.list_unreadable(pid, app_id, &error);
-                    continue;
-                }
-            };
-            // SAFETY: AXWindows is an array of AXUIElement, all CFType.
-            let list = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(list) };
-            let listed: Vec<CFRetained<AXUIElement>> = list
-                .iter()
-                .filter_map(|item| item.downcast::<AXUIElement>().ok())
-                .collect();
-            let listed_len = listed.len();
-            let windows = with_extra(listed, off_list_windows(&root), |a, b| {
-                let (a, b): (&CFType, &CFType) = (a.as_ref(), b.as_ref());
-                a == b
-            });
-            for (index, el) in windows.into_iter().enumerate() {
-                match check_managed(&el) {
-                    AppWindowVerdict::AppWindow => {
-                        scan.fresh.push((pid, app_id.clone(), Element(el)));
-                        scan.off_list.push(index >= listed_len);
-                    }
-                    AppWindowVerdict::NotAppWindow => {}
-                    AppWindowVerdict::Unreadable => {
+            match read {
+                Ok(app) => {
+                    if app.subrole_unreadable {
                         scan.subrole_unreadable(pid, &app_id);
                     }
+                    for (element, off_list) in app.windows {
+                        scan.fresh.push((pid, app_id.clone(), element));
+                        scan.off_list.push(off_list);
+                    }
                 }
+                Err(error) => scan.list_unreadable(pid, app_id, &error),
             }
         }
         scan
+    }
+
+    /// Reads the window list of one app. A busy app or one that denies AX contributes no
+    /// windows; its tracked windows keep their last state (see `reconcile`). An app whose list
+    /// was read is authoritative: `AXWindows` may omit the windows of other Spaces.
+    fn scan_app(&self, pid: u32) -> Result<AppScan, AxError> {
+        // SAFETY: a valid pid; the call has no other preconditions.
+        let root = unsafe { AXUIElement::new_application(pid as i32) };
+        let list = self.read_app_windows(pid, |seconds| {
+            // SAFETY: this live application token and positive timeout are valid.
+            // This setting affects only this root token, not its child windows or
+            // writes; those keep the process-global one-second timeout in `new`.
+            check(unsafe { root.set_messaging_timeout(seconds) })?;
+            copy(&root, AxAttribute::Custom("AXWindows"))?
+                .downcast::<CFArray>()
+                .map_err(|_| AxError::NoValue)
+        })?;
+        // SAFETY: AXWindows is an array of AXUIElement, all CFType.
+        let list = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(list) };
+        let listed: Vec<CFRetained<AXUIElement>> = list
+            .iter()
+            .filter_map(|item| item.downcast::<AXUIElement>().ok())
+            .collect();
+        let listed_len = listed.len();
+        let windows = with_extra(listed, off_list_windows(&root), |a, b| {
+            let (a, b): (&CFType, &CFType) = (a.as_ref(), b.as_ref());
+            a == b
+        });
+        let mut scan = AppScan {
+            windows: Vec::with_capacity(windows.len()),
+            subrole_unreadable: false,
+        };
+        for (index, el) in windows.into_iter().enumerate() {
+            match check_managed(&el) {
+                AppWindowVerdict::AppWindow => {
+                    scan.windows.push((Element(el), index >= listed_len));
+                }
+                AppWindowVerdict::NotAppWindow => {}
+                AppWindowVerdict::Unreadable => scan.subrole_unreadable = true,
+            }
+        }
+        Ok(scan)
+    }
+
+    /// Reads the state of each scanned window, in the order of the scan, which lists the
+    /// windows of one app together: the apps are read concurrently, one app's windows in turn.
+    fn read_scanned(
+        &self,
+        scanned: Vec<Entry<Element>>,
+    ) -> Vec<(Entry<Element>, Result<AxWindowSnapshot, AxError>)> {
+        let mut apps: Vec<Vec<Entry<Element>>> = Vec::new();
+        for entry in scanned {
+            match apps.last_mut() {
+                Some(app) if app[0].pid == entry.pid => app.push(entry),
+                _ => apps.push(vec![entry]),
+            }
+        }
+        let read = per_app(apps, |app| {
+            app.into_iter()
+                .map(|entry| {
+                    let read = self.read_application(entry.pid, || snapshot(&entry));
+                    (entry, read)
+                })
+                .collect::<Vec<_>>()
+        });
+        read.into_iter().flatten().collect()
     }
 
     /// Prunes retry state of departed apps, logs apps that just started failing, and
@@ -473,13 +566,6 @@ fn newly_failed(previous: &HashSet<u32>, failed: impl Iterator<Item = u32>) -> V
     new
 }
 
-/// Whether this scan saw an app other than Tessera and listed no window of any of them.
-/// Only a failed `AXWindows` read counts: an app whose list was read but one subrole was not
-/// is readable, so the header must not tell the user to re-grant Accessibility.
-fn every_foreign_app_unlisted(foreign: &HashSet<u32>, unlisted: &HashSet<u32>) -> bool {
-    !foreign.is_empty() && foreign.is_subset(unlisted)
-}
-
 /// A window only `AXMainWindow`/`AXFocusedWindow`/`AXChildren` name, not `AXWindows`, is on another
 /// Space (those attributes ignore Spaces): known, but not on screen, so never tiled.
 fn mark_off_list(windows: &mut [AxWindowSnapshot], off_list: &HashSet<WindowId>) {
@@ -505,6 +591,8 @@ fn replayed(state: AxWindowSnapshot, off_space: bool) -> AxWindowSnapshot {
 
 #[cfg(test)]
 mod tests {
+    mod owned_writes;
+
     #[test]
     fn scan_outcome_records_unlisted_and_unreadable_subrole_apps() {
         let mut scan = ScanOutcome::default();
@@ -525,18 +613,18 @@ mod tests {
         AxWindowSnapshot, ScanOutcome, UnreadableReason, every_foreign_app_unlisted, mark_off_list,
         newly_failed, replayed, with_extra,
     };
-    use tessera_backend::WindowId;
+    use tessera_backend::{WindowId, window_is_resizable};
     use tessera_core::geometry::Rect;
 
     #[test]
     fn an_enabled_zoom_button_prevents_a_temporarily_fixed_size_from_being_unmanaged() {
         let window = AxWindowSnapshot {
-            resizable: super::is_resizable(false, true),
+            resizable: window_is_resizable(false, true),
             ..base_window()
         };
         assert!(!crate::client::AxWindowState::from(&window).fixed_size);
-        assert!(!super::is_resizable(false, false));
-        assert!(super::is_resizable(true, false));
+        assert!(!window_is_resizable(false, false));
+        assert!(window_is_resizable(true, false));
     }
 
     // Ghostty in a fullscreen Space answers `AXWindows` empty while `AXMainWindow` names its window.

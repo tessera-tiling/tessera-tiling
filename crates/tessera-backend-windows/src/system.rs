@@ -52,7 +52,7 @@ pub fn native_session_facts() -> Option<tessera_backend::NativeSessionFacts> {
     // SAFETY: `info` is a valid out-pointer with its size field set.
     unsafe { RtlGetVersion(&mut info) }.ok().ok()?;
     Some(tessera_backend::NativeSessionFacts::Windows {
-        major: if info.dwBuildNumber >= 22_000 { 11 } else { 10 },
+        major: tessera_backend::inspection::windows_desktop_major(info.dwBuildNumber),
     })
 }
 
@@ -81,12 +81,6 @@ pub(crate) fn executable_path(pid: u32) -> Option<String> {
     }
     .ok()?;
     Some(String::from_utf16_lossy(&buffer[..length as usize]))
-}
-
-/// Resolves the user-facing name embedded in the executable image of process `pid`.
-pub(crate) fn executable_display_name(pid: u32) -> Option<String> {
-    let path = executable_path(pid)?;
-    crate::session::version_resource::name(&path)
 }
 
 // ----------------------------------------------------------------- the client

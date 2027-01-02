@@ -15,8 +15,9 @@
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
+use tessera_backend::IpcFault;
 
-use tessera_backend_bridge::{IpcFault, MAX_FRAME_BYTES};
+use tessera_backend_bridge::MAX_FRAME_BYTES;
 use tessera_frame::{self as frame, FrameError, FrameLimits};
 
 use crate::error::GnomeIpcError;

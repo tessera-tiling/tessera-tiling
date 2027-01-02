@@ -8,8 +8,9 @@ pub use registry::NativeWindowsRegistryBackend;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use tessera_ui::autostart::startup::{verify_windows_run, windows_run_enabled};
 use tessera_ui::autostart::{
-    AUTOSTART_ARG, AutostartError, AutostartProvider, AutostartState, format_autostart_run_command,
+    AutostartError, AutostartProvider, AutostartState, format_autostart_run_command,
 };
 /// Windows registry value name for Tessera under the `Run` key.
 pub const WINDOWS_RUN_VALUE_NAME: &str = "Tessera";
@@ -39,17 +40,6 @@ pub fn format_windows_run_command(executable: &Path) -> String {
     format_autostart_run_command(&exe)
 }
 
-/// Returns `true` if `value` is a `Run` registry command managed by Tessera.
-pub fn is_managed_windows_run_value(value: &str) -> bool {
-    let trimmed = value.trim();
-    trimmed.ends_with(AUTOSTART_ARG)
-        && trimmed.starts_with('"')
-        && trimmed
-            .as_bytes()
-            .windows(WINDOWS_RUN_VALUE_NAME.len())
-            .any(|part| part.eq_ignore_ascii_case(WINDOWS_RUN_VALUE_NAME.as_bytes()))
-}
-
 /// Windows `AutostartProvider` managing `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`Tessera`).
 pub struct WindowsRegistryRunAutostartProvider {
     executable: PathBuf,
@@ -76,102 +66,48 @@ impl WindowsRegistryRunAutostartProvider {
 
 impl AutostartProvider for WindowsRegistryRunAutostartProvider {
     fn state(&self) -> AutostartState {
-        match self.backend.read_run_value() {
-            Ok(Some(value)) => {
-                if is_managed_windows_run_value(&value) {
-                    AutostartState::Enabled
-                } else {
-                    AutostartState::Unavailable {
-                        reason: AutostartError::VerificationFailed(
-                            WINDOWS_RUN_VALUE_NAME.to_owned(),
-                        ),
-                    }
-                }
-            }
-            Ok(None) => AutostartState::Disabled,
+        match self
+            .backend
+            .read_run_value()
+            .and_then(|value| windows_run_enabled(value.as_deref(), WINDOWS_RUN_VALUE_NAME))
+        {
+            Ok(true) => AutostartState::Enabled,
+            Ok(false) => AutostartState::Disabled,
             Err(reason) => AutostartState::Unavailable { reason },
         }
     }
 
     fn try_enable(&self) -> Result<AutostartState, AutostartError> {
-        if let Some(existing) = self.backend.read_run_value()?
-            && !is_managed_windows_run_value(&existing)
-        {
-            return Err(AutostartError::VerificationFailed(
-                WINDOWS_RUN_VALUE_NAME.to_owned(),
-            ));
-        }
+        windows_run_enabled(
+            self.backend.read_run_value()?.as_deref(),
+            WINDOWS_RUN_VALUE_NAME,
+        )?;
 
         let command = self.formatted_command();
-        if !is_managed_windows_run_value(&command) {
-            return Err(AutostartError::VerificationFailed(
-                WINDOWS_RUN_VALUE_NAME.to_owned(),
-            ));
-        }
+        windows_run_enabled(Some(&command), WINDOWS_RUN_VALUE_NAME)?;
         self.backend.write_run_value(&command)?;
 
-        // Readback verification before reporting Enabled.
-        match self.backend.read_run_value()? {
-            Some(readback) if readback == command => Ok(AutostartState::Enabled),
-            _ => Err(AutostartError::VerificationFailed(
-                WINDOWS_RUN_VALUE_NAME.to_owned(),
-            )),
-        }
+        verify_windows_run(
+            Some(&command),
+            self.backend.read_run_value()?.as_deref(),
+            WINDOWS_RUN_VALUE_NAME,
+        )
     }
 
     fn try_disable(&self) -> Result<AutostartState, AutostartError> {
-        match self.backend.read_run_value()? {
-            None => return Ok(AutostartState::Disabled),
-            Some(existing) if !is_managed_windows_run_value(&existing) => {
-                return Err(AutostartError::VerificationFailed(
-                    WINDOWS_RUN_VALUE_NAME.to_owned(),
-                ));
-            }
-            Some(_) => {}
+        if !windows_run_enabled(
+            self.backend.read_run_value()?.as_deref(),
+            WINDOWS_RUN_VALUE_NAME,
+        )? {
+            return Ok(AutostartState::Disabled);
         }
 
         self.backend.delete_run_value()?;
 
-        // Readback verification before reporting Disabled.
-        match self.backend.read_run_value()? {
-            None => Ok(AutostartState::Disabled),
-            Some(_) => Err(AutostartError::VerificationFailed(
-                WINDOWS_RUN_VALUE_NAME.to_owned(),
-            )),
-        }
-    }
-}
-
-/// Windows service manager contract (`tessera` uses Registry `Run` rather than SCM).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct WindowsServiceManager;
-
-impl tessera_ui::autostart::service::DesktopServiceManager for WindowsServiceManager {
-    fn unit_name(&self) -> &str {
-        "Tessera"
-    }
-
-    fn status(
-        &self,
-    ) -> Result<
-        tessera_ui::autostart::service::ServiceStatusReport,
-        tessera_ui::autostart::service::ServiceUnitError,
-    > {
-        Err(
-            tessera_ui::autostart::service::ServiceUnitError::Unsupported(
-                "windows-service-not-supported",
-            ),
-        )
-    }
-
-    fn apply(
-        &self,
-        _action: tessera_ui::autostart::service::ServiceUnitAction,
-    ) -> Result<(), tessera_ui::autostart::service::ServiceUnitError> {
-        Err(
-            tessera_ui::autostart::service::ServiceUnitError::Unsupported(
-                "windows-service-not-supported",
-            ),
+        verify_windows_run(
+            None,
+            self.backend.read_run_value()?.as_deref(),
+            WINDOWS_RUN_VALUE_NAME,
         )
     }
 }

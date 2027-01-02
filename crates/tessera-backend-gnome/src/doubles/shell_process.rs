@@ -102,6 +102,26 @@ pub fn session_xwayland() -> Option<(String, String)> {
     })
 }
 
+/// `session` with the X11 display and authority of the Shell's own Xwayland where neither it nor this
+/// process names them: its command line names the display and the authority file it was started with.
+pub(super) fn with_x11_display<'a>(session: &[(&'a str, String)]) -> Vec<(&'a str, String)> {
+    let mut session = session.to_vec();
+    let named = |session: &[(&str, String)], key: &str| {
+        session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
+    };
+    if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
+        let (display, auth) = session_xwayland()
+            .expect("no Xwayland of this user's session is running, so the X11 display is unknown");
+        if !named(&session, "DISPLAY") {
+            session.push(("DISPLAY", display));
+        }
+        if !named(&session, "XAUTHORITY") {
+            session.push(("XAUTHORITY", auth));
+        }
+    }
+    session
+}
+
 /// The lowest X display of this user in `x11_dir` that still accepts connections and the newest
 /// Mutter authority file in `runtime`: the first client that connects to that display starts
 /// Mutter's Xwayland. Mutter takes its public display first, scanning up from `:0`, and its

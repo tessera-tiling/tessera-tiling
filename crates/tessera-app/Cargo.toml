@@ -41,7 +41,17 @@ name = "tessera-gui"
 path = "src/bin/tessera-gui.rs"
 
 [dependencies]
-clap = { version = "4.6.7", features = ["derive"] }
+ureq = { version = "=3.6.1", default-features = false, features = [
+  "rustls-no-provider",
+  "platform-verifier",
+] }
+rustls = { version = "=0.23.49", default-features = false, features = [
+  "ring",
+  "std",
+  "tls12",
+] }
+semver = "=1.0.28"
+clap = { version = "4.6.10", features = ["derive"] }
 thiserror.workspace = true
 tessera-backend = { workspace = true }
 tessera-config = { workspace = true }
@@ -52,9 +62,8 @@ tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
-# The random bits of the sync machine id (`platform/sync_folder.rs`). A direct dep also keeps
-# getrandom 0.3's default runtime backends enabled for targets where none would be selected.
-getrandom = "0.3"
+# The random bits of the sync machine id (`platform/sync_folder.rs`).
+getrandom = "0.4.4"
 tessera-control = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time", "rt", "net", "macros"] }
 tempfile.workspace = true
@@ -73,14 +82,14 @@ tessera-ui-platform-freedesktop = { workspace = true }
 # Opens the UI plugin libraries (`platform::ui_plugin`); the one other `dlopen` of the
 # workspace is the libadwaita loader of `tessera-ui-adwaita`, inside the GTK plugin.
 libloading = { workspace = true, optional = true }
-sd-notify = "0.5.0"
+sd-notify = "0.5.1"
 # The KWin script endpoint is served on the session bus (platform/linux.rs).
 zbus.workspace = true
 
 # Signals: signal-hook on unix, ctrlc (console control events) on Windows,
 # which signal-hook does not cover.
 [target.'cfg(unix)'.dependencies]
-signal-hook = "0.4.6"
+signal-hook = "0.4.7"
 # `AT_SECURE` and the real/effective ids (`platform::trust`): the plugin loader ignores its
 # environment override when the process runs with elevated privileges.
 libc.workspace = true
@@ -104,9 +113,10 @@ tessera-ui-platform-windows = { workspace = true }
 tessera-ui-windows = { workspace = true }
 # Optional: the experimental iced provider, behind the `ui-iced` feature.
 tessera-ui-iced = { workspace = true, optional = true }
-ctrlc = "3.5.2"
+ctrlc = "3.5.4"
 windows = { workspace = true, features = [
   "Win32_Foundation",
+  "Win32_System_Recovery",
   "Win32_System_RemoteDesktop",
   "Win32_System_Threading",
 ] }
@@ -118,6 +128,7 @@ features = ["test-doubles"]
 
 
 [dev-dependencies]
+proptest = "1.12.0"
 tessera-app-build-support.workspace = true
 assert_cmd.workspace = true
 rstest.workspace = true
@@ -126,7 +137,6 @@ predicates.workspace = true
 tessera-app-test-support.workspace = true
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
-clap_complete.workspace = true
 # The passwd entry the XDG fallback test compares against (xdg_config_path.rs).
 libc.workspace = true
 clap_mangen.workspace = true
@@ -134,6 +144,14 @@ clap_mangen.workspace = true
 tessera-backend-test-support.workspace = true
 # The GNOME fake-shell test support (`tessera-backend-gnome/tests/support/dto.rs`) builds wire DTOs.
 tessera-backend-bridge = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-foundation = { workspace = true, features = [
+  "std",
+  "NSDate",
+  "NSRunLoop",
+] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The GNOME Shell extension doubles (`tessera_backend_gnome::doubles`).
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
@@ -144,7 +162,6 @@ tessera-ui-gtk-toolkit = { workspace = true }
 tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
 # The cross-provider equivalence proof drives the real GTK and libadwaita windows.
 tessera-ui-adwaita = { workspace = true }
-tessera-ui-tables = { workspace = true }
 gtk4.workspace = true
 # Shared GTK test support and X11 surface reads for the Linux UI tests.
 gdk4-x11.workspace = true
@@ -157,7 +174,8 @@ futures-lite.workspace = true
 name = "smoke_macos_live_move"
 path = "tests/smoke_macos_live_move.rs"
 harness = false
-# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_move` in a logged-in session.
+# Tier 4: `cargo test` skips it; run it with
+# `cargo test --test smoke_macos_live_move -- <case>` in a logged-in session.
 test = false
 
 # The saved-session restore on macOS, for the same main-thread reason.
@@ -165,11 +183,10 @@ test = false
 name = "smoke_macos_live_main_pane"
 path = "tests/smoke_macos_live_main_pane.rs"
 harness = false
-# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_main_pane` in a logged-in session.
+# Tier 4: `cargo test` skips it; run it with
+# `cargo test --test smoke_macos_live_main_pane -- smoke_macos_live_main_pane` in a logged-in session.
 test = false
 
 [build-dependencies]
 tessera-app-build-support.workspace = true
-clap = { version = "4.6.7", features = ["derive"] }
-clap_complete.workspace = true
-clap_mangen.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }

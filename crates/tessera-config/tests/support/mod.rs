@@ -9,12 +9,20 @@ use std::path::{Path, PathBuf};
 
 use tessera_config::{AppConfig, ConfigDiagnostic, ConfigError, load_config};
 
+/// The crate source directory at test runtime.
+///
+/// Nextest archive replay remaps the runtime `CARGO_MANIFEST_DIR` to the
+/// guest checkout; a direct binary invocation falls back to the build-time
+/// path.
+pub fn crate_dir() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf())
+}
+
 /// A fixture under `tests/fixtures/`.
 pub fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-        .join(name)
+    crate_dir().join("tests").join("fixtures").join(name)
 }
 
 /// A self-cleaning temporary directory; one per test.

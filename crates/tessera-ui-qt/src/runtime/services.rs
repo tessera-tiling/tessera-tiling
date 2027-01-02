@@ -3,10 +3,6 @@
 
 use super::*;
 
-/// How long a clipboard offer is watched before the copy counts as done: a compositor that
-/// refuses it answers within a round trip.
-pub(super) const CLIPBOARD_SETTLE: Duration = Duration::from_millis(150);
-
 impl Timers for QtRuntime {
     fn every(&self, interval: Duration, callback: Box<dyn FnMut() -> bool>) {
         shim::every(interval, callback);
@@ -47,6 +43,11 @@ impl Timers for QtRuntime {
 }
 
 impl HudHost for QtRuntime {
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new(
+            self.preferences.localizer.borrow().text_direction(),
+        )))
+    }
     fn create_hud(
         &self,
         timeout: Duration,
@@ -77,8 +78,9 @@ impl TrayHost for QtRuntime {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn NotificationStrategy> {
-        self.tray.create_notifier(drawn)
+        self.tray.create_notifier(drawn, callback)
     }
 }
 
@@ -89,7 +91,7 @@ impl Clipboard for QtRuntime {
         // a recent input serial (a tray click carries none) a round trip later: confirm only
         // what this process still owns after that.
         shim::once(
-            CLIPBOARD_SETTLE,
+            tessera_ui::application::CLIPBOARD_SETTLE,
             Box::new(move || {
                 done(if shim::clipboard_owned() {
                     Ok(())

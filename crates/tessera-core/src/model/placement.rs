@@ -25,7 +25,7 @@ impl Session {
     /// `ceiling_widths` and `ceiling_heights` are the per-window maximums the
     /// caller collected; they ride on the request so every layout path sees
     /// them without a second argument list.
-    pub(super) fn layout_request<'a>(
+    pub(crate) fn layout_request<'a>(
         &self,
         output: OutputId,
         layout: LayoutId,
@@ -70,19 +70,41 @@ impl Session {
     /// [`crate::observed::Window::is_tiled_on`] the active workspace (a sticky
     /// window floats and holds no slot).
     pub fn placements_for_output(&self, output: OutputId) -> Result<Vec<Placement>, CoreError> {
+        let options = self.effective(Some(output)).options;
+        self.shown_arrangement(output, options, None, None)
+            .map(|(_, _, placements)| placements)
+    }
+
+    pub(super) fn shown_arrangement(
+        &self,
+        output: OutputId,
+        options: LayoutOptions,
+        tree: Option<&BspTree>,
+        weights: Option<&[u16]>,
+    ) -> Result<(LayoutId, LayoutOptions, Vec<Placement>), CoreError> {
         let work_area = self
             .output_work_area(output)
             .ok_or(CoreError::UnknownOutput(output))?;
+        let layout = self.effective(Some(output)).layout();
         if !self.policy.tiling_enabled {
-            return Ok(Vec::new());
+            return Ok((layout, options, Vec::new()));
         }
         let tiles = self.tiles_for_output(output);
-        let layout = self.output_layout(output).unwrap_or_default().layout;
-        let options = self.output_options(output);
-
         let global_visible_window_count = self.tiled_window_count();
-        let floors_of = |tiles: &[WindowTile]| self.floors(tiles, |minimum| minimum.width);
-        let height_floors_of = |tiles: &[WindowTile]| self.floors(tiles, |minimum| minimum.height);
+        let floors_of = |tiles: &[WindowTile]| {
+            self.floors(
+                tiles,
+                |minimum| minimum.width,
+                self.policy.window_minimum_size.width,
+            )
+        };
+        let height_floors_of = |tiles: &[WindowTile]| {
+            self.floors(
+                tiles,
+                |minimum| minimum.height,
+                self.policy.window_minimum_size.height,
+            )
+        };
         let ceilings_of = |tiles: &[WindowTile]| self.ceilings(tiles, |maximum| maximum.width);
         let height_ceilings_of =
             |tiles: &[WindowTile]| self.ceilings(tiles, |maximum| maximum.height);
@@ -110,45 +132,60 @@ impl Session {
                 &floors_of(&zoomed_tile),
                 &height_floors_of(&zoomed_tile),
             )
+            .map(|placements| (LayoutId::Maximized, options, placements))
             .map_err(CoreError::Layout);
         }
         if layout == LayoutId::Bsp {
-            let tree = self.reconciled_bsp_tree(output, &tiles);
+            let default_tree = self.reconciled_bsp_tree(output, &tiles);
+            let tree = tree.unwrap_or(&default_tree);
             return self
-                .bsp_placements(output, work_area, &options, &tiles, &tree)
+                .bsp_placements(output, work_area, &options, &tiles, tree)
+                .map(|placements| (layout, options, placements))
                 .map_err(CoreError::Layout);
         }
-        if let Some(slots) = weight_slot_count(layout, tiles.len()) {
-            let weights = self
-                .areas
-                .get(&(self.workspace, output))
-                .and_then(|area| area.weights.get(&layout))
-                .filter(|weights| weights.len() == slots)
-                .map_or(&[][..], Vec::as_slice);
-            return self
-                .weighted_placements(output, work_area, &options, &tiles, layout, weights)
-                .map_err(CoreError::Layout);
-        }
+        let tile_floors = floors_of(&tiles);
+        let tile_height_floors = height_floors_of(&tiles);
         let tile_ceilings = ceilings_of(&tiles);
         let tile_height_ceilings = height_ceilings_of(&tiles);
-        compute_layout_with_floors(
-            {
-                let mut request = self.layout_request(
-                    output,
-                    layout,
-                    work_area,
-                    &tiles,
-                    &options,
-                    global_visible_window_count,
-                );
-                request.ceiling_widths = &tile_ceilings;
-                request.ceiling_heights = &tile_height_ceilings;
-                request
-            },
-            &floors_of(&tiles),
-            &height_floors_of(&tiles),
-        )
-        .map_err(CoreError::Layout)
+        let stored = weight_slot_count(layout, tiles.len())
+            .and_then(|slots| {
+                self.areas
+                    .get(&self.area_key(self.workspace, output))
+                    .and_then(|area| area.weights.get(&layout))
+                    .filter(|weights| weights.len() == slots)
+            })
+            .map_or(&[][..], Vec::as_slice);
+        let weights = weights.unwrap_or(stored);
+        let mut request = self.layout_request(
+            output,
+            layout,
+            work_area,
+            &tiles,
+            &options,
+            global_visible_window_count,
+        );
+        request.ceiling_widths = &tile_ceilings;
+        request.ceiling_heights = &tile_height_ceilings;
+        let placements = if weight_slot_count(layout, tiles.len()).is_some() {
+            compute_layout_with_weights(request, &tile_floors, &tile_height_floors, weights)
+        } else {
+            compute_layout_with_floors(request, &tile_floors, &tile_height_floors)
+        }?;
+        if !matches!(
+            layout,
+            LayoutId::Floating | LayoutId::Maximized | LayoutId::TwoPane | LayoutId::TwoPaneRight
+        ) && !placements_fit(
+            work_area,
+            &tiles,
+            &placements,
+            &tile_floors,
+            &tile_height_floors,
+            &tile_ceilings,
+            &tile_height_ceilings,
+        ) {
+            return Err(CoreError::Layout(LayoutError::FloorsExceedArea));
+        }
+        Ok((layout, options, placements))
     }
 
     /// Computes the tiled placements for `output` and transforms their frames
@@ -184,7 +221,7 @@ impl Session {
     pub(super) fn reconciled_bsp_tree(&self, output: OutputId, tiles: &[WindowTile]) -> BspTree {
         let mut tree = self
             .areas
-            .get(&(self.workspace, output))
+            .get(&self.area_key(self.workspace, output))
             .and_then(|area| area.bsp.clone())
             .unwrap_or_default();
         let eligible: Vec<WindowId> = tiles.iter().map(|tile| tile.window).collect();
@@ -197,6 +234,75 @@ impl Session {
             tree.insert(*id);
         }
         tree
+    }
+
+    pub(crate) fn allocation_order(&self, output: OutputId) -> Vec<WindowId> {
+        if self.effective(Some(output)).layout() == LayoutId::Bsp {
+            self.reconciled_bsp_tree(output, &self.tiles_for_output(output))
+                .windows()
+        } else {
+            self.tiled_window_ids(output)
+        }
+    }
+
+    /// Returns the first refusal in proposed frames from an external layout.
+    #[must_use]
+    pub fn script_frames_refusal(
+        &self,
+        output: OutputId,
+        placements: &[Placement],
+    ) -> Option<LayoutError> {
+        let Some(area) = self.output_work_area(output) else {
+            return Some(LayoutError::DegenerateGeometry);
+        };
+        for (index, placement) in placements.iter().enumerate() {
+            let frame = placement.frame;
+            if !self
+                .window(placement.window)
+                .is_some_and(|window| window.output() == output && self.is_window_tiled(window))
+                || area.intersection(frame) != Some(frame)
+                || placements[..index]
+                    .iter()
+                    .any(|other| other.window == placement.window)
+            {
+                return Some(LayoutError::DegenerateGeometry);
+            }
+            let floor = self.minimum_floor(placement.window);
+            let ceiling = self.maximum_ceiling(placement.window);
+            for (axis, required, available, maximum) in [
+                (
+                    crate::layout::SizeAxis::Width,
+                    floor.width,
+                    frame.width(),
+                    ceiling.width,
+                ),
+                (
+                    crate::layout::SizeAxis::Height,
+                    floor.height,
+                    frame.height(),
+                    ceiling.height,
+                ),
+            ] {
+                if available < required {
+                    let first = self
+                        .allocation_order(output)
+                        .iter()
+                        .position(|&window| window == placement.window)
+                        .unwrap_or(index);
+                    return Some(LayoutError::StripFloorsExceedArea {
+                        axis,
+                        first,
+                        end: first + 1,
+                        required: u64::from(required),
+                        available,
+                    });
+                }
+                if maximum != 0 && available > maximum {
+                    return Some(LayoutError::DegenerateGeometry);
+                }
+            }
+        }
+        None
     }
 
     /// Placements of the BSP `tree` over `work_area`.
@@ -232,39 +338,16 @@ impl Session {
         compute_layout_with_bsp_tree(
             request,
             tree,
-            &self.floors(&ordered, |minimum| minimum.width),
-            &self.floors(&ordered, |minimum| minimum.height),
-        )
-    }
-
-    /// Placements of a layout with resizable lines over `work_area`, sized by
-    /// `weights`.
-    pub(super) fn weighted_placements(
-        &self,
-        output: OutputId,
-        work_area: Rect,
-        options: &LayoutOptions,
-        tiles: &[WindowTile],
-        layout: LayoutId,
-        weights: &[u16],
-    ) -> Result<Vec<Placement>, LayoutError> {
-        let ceiling_widths = self.ceilings(tiles, |maximum| maximum.width);
-        let ceiling_heights = self.ceilings(tiles, |maximum| maximum.height);
-        let mut request = self.layout_request(
-            output,
-            layout,
-            work_area,
-            tiles,
-            options,
-            self.tiled_window_count(),
-        );
-        request.ceiling_widths = &ceiling_widths;
-        request.ceiling_heights = &ceiling_heights;
-        compute_layout_with_weights(
-            request,
-            &self.floors(tiles, |minimum| minimum.width),
-            &self.floors(tiles, |minimum| minimum.height),
-            weights,
+            &self.floors(
+                &ordered,
+                |minimum| minimum.width,
+                self.policy.window_minimum_size.width,
+            ),
+            &self.floors(
+                &ordered,
+                |minimum| minimum.height,
+                self.policy.window_minimum_size.height,
+            ),
         )
     }
 
@@ -272,11 +355,14 @@ impl Session {
     /// workspace, so commands and placements see the windows actually tiled.
     pub fn sync_bsp_trees(&mut self) {
         for output in self.ordered_outputs() {
-            if self.output_layout(output).unwrap_or_default().layout != LayoutId::Bsp {
+            if self.effective(Some(output)).layout() != LayoutId::Bsp {
                 continue;
             }
             let tree = self.reconciled_bsp_tree(output, &self.tiles_for_output(output));
-            self.areas.entry((self.workspace, output)).or_default().bsp = Some(tree);
+            self.areas
+                .entry(self.area_key(self.workspace, output))
+                .or_default()
+                .bsp = Some(tree);
         }
     }
 
@@ -293,22 +379,20 @@ impl Session {
             .collect()
     }
 
-    /// One floor per tile, in tile order: the `dimension` of the minimum of
-    /// each window (what it declares, raised by what the window manager
-    /// taught), or zero when nothing is known.
+    /// One floor per tile, in tile order: the larger of the window's declared or learned minimum
+    /// and the configured minimum for this dimension.
     ///
-    /// The minimum of each window becomes the floor of the column or row it
-    /// occupies, so a window that refuses to shrink never overlaps its
-    /// neighbour. Every layout computation, the ratio recommendation
-    /// included, reads the floors from here.
+    /// A floor applies to the column or row that holds its window, so the
+    /// layout allocates space before frame expansion can overlap a neighbour.
     pub(super) fn floors(
         &self,
         tiles: &[WindowTile],
         dimension: fn(&LearnedMinimum) -> u32,
+        configured: u32,
     ) -> Vec<u32> {
         tiles
             .iter()
-            .map(|tile| dimension(&self.minimum_floor(tile.window)))
+            .map(|tile| dimension(&self.minimum_floor(tile.window)).max(configured))
             .collect()
     }
 
@@ -329,4 +413,40 @@ impl Session {
             .map(|tile| dimension(&self.maximum_ceiling(tile.window)))
             .collect()
     }
+}
+fn placements_fit(
+    area: Rect,
+    tiles: &[WindowTile],
+    placements: &[Placement],
+    width_floors: &[u32],
+    height_floors: &[u32],
+    width_ceilings: &[u32],
+    height_ceilings: &[u32],
+) -> bool {
+    if placements.len() != tiles.len() {
+        return false;
+    }
+    for (index, placement) in placements.iter().enumerate() {
+        let frame = placement.frame;
+        if placement.window != tiles[index].window
+            || area.intersection(frame) != Some(frame)
+            || frame.width() < width_floors.get(index).copied().unwrap_or(0)
+            || frame.height() < height_floors.get(index).copied().unwrap_or(0)
+            || width_ceilings
+                .get(index)
+                .is_some_and(|ceiling| *ceiling > 0 && frame.width() > *ceiling)
+            || height_ceilings
+                .get(index)
+                .is_some_and(|ceiling| *ceiling > 0 && frame.height() > *ceiling)
+        {
+            return false;
+        }
+        if placements[index + 1..]
+            .iter()
+            .any(|other| frame.intersection(other.frame).is_some())
+        {
+            return false;
+        }
+    }
+    true
 }

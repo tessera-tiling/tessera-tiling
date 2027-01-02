@@ -9,6 +9,19 @@ pub(super) fn apply(
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
     match change {
+        PreferencesChange::SetBindings(values) => {
+            super::super::shortcuts::change_and_register(session, |session| {
+                let config = &mut session.store.config;
+                let mut bindings = config
+                    .bindings()
+                    .map_err(|error| AppError::config_error(&error))?;
+                *bindings = *values;
+                config
+                    .set_bindings(&bindings)
+                    .map_err(|error| AppError::config_error(&error))
+            })
+            .map(|()| None)
+        }
         PreferencesChange::SetShortcut {
             shortcut,
             accelerator,
@@ -17,9 +30,10 @@ pub(super) fn apply(
             command,
             accelerator,
         } => {
-            if !tessera_core::actions::action_ids()
-                .iter()
-                .any(|id| id == &command)
+            if tessera_core::actions::layout_selection_layout(&command).is_none()
+                && !tessera_core::actions::action_ids()
+                    .iter()
+                    .any(|id| id == &command)
             {
                 return Err(unsupported("shortcut"));
             }
