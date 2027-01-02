@@ -476,7 +476,7 @@ pub(crate) mod imp {
                             if let Some(placement) = row.placement.as_mut()
                                 && placement.window == *window
                             {
-                                placement.workspace = *area;
+                                placement.area = *area;
                                 row.workspace = Some(*area);
                             }
                         }
