@@ -129,7 +129,20 @@ pub trait ShellControl {
 }
 
 /// The real `gnome-extensions` and `gsettings` tools.
-pub struct GnomeTools;
+pub struct GnomeTools {
+    runtime_dir: Option<PathBuf>,
+    wayland_display: Option<PathBuf>,
+}
+
+impl GnomeTools {
+    /// The real tools; the session paths come from the platform seam, never the environment here.
+    pub fn new(runtime_dir: Option<PathBuf>, wayland_display: Option<PathBuf>) -> Self {
+        Self {
+            runtime_dir,
+            wayland_display,
+        }
+    }
+}
 
 fn run(program: &'static str, arguments: &[&str]) -> Result<String, ShellError> {
     let output = Command::new(program)
@@ -215,8 +228,8 @@ impl ShellControl for GnomeTools {
     /// The Shell is the compositor: it makes the Wayland socket when it starts.
     fn started(&self) -> Option<SystemTime> {
         socket_time(
-            Path::new(&std::env::var_os("XDG_RUNTIME_DIR")?),
-            Path::new(&std::env::var_os("WAYLAND_DISPLAY")?),
+            self.runtime_dir.as_deref()?,
+            self.wayland_display.as_deref()?,
         )
     }
     fn turned_on(&self) -> bool {
@@ -538,8 +551,17 @@ impl GnomeExtension {
     }
 
     /// The extension managed through the real `gnome-extensions` and `gsettings` tools.
-    pub fn with_system_tools(data_home: PathBuf, home: PathBuf) -> Self {
-        Self::new(data_home, home, Box::new(GnomeTools))
+    pub fn with_system_tools(
+        data_home: PathBuf,
+        home: PathBuf,
+        runtime_dir: Option<PathBuf>,
+        wayland_display: Option<PathBuf>,
+    ) -> Self {
+        Self::new(
+            data_home,
+            home,
+            Box::new(GnomeTools::new(runtime_dir, wayland_display)),
+        )
     }
 }
 

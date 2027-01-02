@@ -37,12 +37,25 @@ fn data_home() -> Option<PathBuf> {
     super::dirs().ok().map(|dirs| dirs.data_home.clone())
 }
 
-/// The GNOME Shell extension of `data_home`, managed through the Shell's own tools.
+/// The GNOME Shell extension of `data_home`, managed through the Shell's own tools. The
+/// session paths come from the platform seam: the runtime directory from [`super::dirs`]
+/// and the Wayland socket name from the once-read [`super::SessionEnvironment`].
 pub(crate) fn gnome_extension(
     data_home: PathBuf,
     home: PathBuf,
 ) -> Box<dyn IntegrationInstaller + Send + Sync> {
-    Box::new(GnomeExtension::with_system_tools(data_home, home))
+    let runtime_dir = super::dirs()
+        .ok()
+        .and_then(|dirs| dirs.runtime_dir().ok().map(|dir| dir.to_path_buf()));
+    let wayland_display = super::SessionEnvironment::from_process()
+        .wayland_display
+        .map(PathBuf::from);
+    Box::new(GnomeExtension::with_system_tools(
+        data_home,
+        home,
+        runtime_dir,
+        wayland_display,
+    ))
 }
 
 /// The KWin script of `data_home`.
