@@ -38,8 +38,8 @@ fn looping_picture() -> Picture {
         Position::Frame(Rect {
             x: 0,
             y: 0,
-            width: WIDTH,
-            height: HEIGHT,
+            width: WIDTH as u32,
+            height: HEIGHT as u32,
         }),
         &tessera_i18n::Localizer::with_locale("en"),
         Rc::new(DrawnValues::DEFAULT),
