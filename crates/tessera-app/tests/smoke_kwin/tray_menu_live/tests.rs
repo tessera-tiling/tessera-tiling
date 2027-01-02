@@ -50,10 +50,10 @@ fn a_postspawn_panic_keeps_the_writer_owned_until_drop_restores() {
 }
 
 #[rstest::rstest]
-#[case::not_reaped(|_, _| Ok(None))]
-#[case::reap_error(|_, _| Err(io::Error::other("reap unavailable")))]
+#[case::not_reaped(|_: &mut Child, _: Instant| Ok(None))]
+#[case::reap_error(|_: &mut Child, _: Instant| Err(io::Error::other("reap unavailable")))]
 fn an_unconfirmed_writer_blocks_restore_and_keeps_ownership(
-    #[case] wait: fn(&mut Child, Instant) -> io::Result<Option<ExitStatus>>,
+    #[case] wait: for<'a> fn(&'a mut Child, Instant) -> io::Result<Option<ExitStatus>>,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let mut setting = private_accessibility(directory.path());
