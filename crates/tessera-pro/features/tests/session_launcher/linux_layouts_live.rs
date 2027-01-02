@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
-use tessera_app_test_support::undo_live::{RULES, TITLES, x11_windows};
+use tessera_app_test_support::undo_live::{TITLES, rules, x11_windows};
 use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
 use tessera_backend_gnome::doubles::gnome_live;
 use tessera_backend_test_support::live_session::require_profile;
@@ -90,7 +90,10 @@ impl Desk {
         let file = dir.path().join("tessera.yml");
         std::fs::write(
             &file,
-            format!("tiling-enabled: true\nfloat-small-windows: false\n{settings}{RULES}"),
+            format!(
+                "tiling-enabled: true\nfloat-small-windows: false\n{settings}{}",
+                rules()
+            ),
         )
         .expect("the settings");
         let registry =
